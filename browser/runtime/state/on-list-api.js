@@ -1,36 +1,38 @@
-/* Compiled from queue-api.ts by build/typescript.mjs; edit that file. */ /* Complete obligation selections and typed activation, shared by core and packages.
+/* Compiled from on-list-api.ts by build/typescript.mjs; edit that file. */ /* Complete obligation selections and typed activation, shared by core and packages.
 
    The application publisher alone derives membership. This boundary selects its
    immutable lists and correlates workflow context, without folding events or
    keeping another state. A row is named by its record's id, which no other row of any
    list shares; activation resolves that id against the current reading, so a stale
    row cannot revive an old route. An obligation is answered only through its source,
-   so no list action answers one. Navigation is supplied once by the existing queue
+   so no list action answers one. Navigation is supplied once by the existing On Me
    walk. */
 import { selectPart } from "./semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
 
 
-const queuesPart = selectPart((root) => root.effective.queues);
-export const queuesAtom = queuesPart.atom;
+const onListsPart = selectPart((root) => root.effective.on_lists);
+export const onListsAtom = onListsPart.atom;
 
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
 const onUserCountPart = selectPart((root) =>
-  root.effective.queues.phase === "ready" ? root.effective.queues.on_user.length : 0,
+  root.effective.on_lists.phase === "ready"
+    ? root.effective.on_lists.on_user.length
+    : 0,
 );
 export const onUserCountAtom = onUserCountPart.atom;
 const planPart = selectPart((root) => root.effective.plan);
 export const planAtom = planPart.atom;
 
 
-export function createQueueActions({
+export function createOnListActions({
   arrive,
 }
 
  ) {
   return Object.freeze({
     open(id        ) {
-      const reading = readAtom(queuesAtom);
+      const reading = readAtom(onListsAtom);
       const item = [...reading.on_user, ...reading.on_agent, ...reading.done].find(
         (candidate) => candidate.id === id,
       );

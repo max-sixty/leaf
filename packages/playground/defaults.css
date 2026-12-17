@@ -573,9 +573,13 @@ lf-playground[controls="rail"] {
     padding: 4px 10px;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
     box-sizing: border-box;
-    border: 1px solid var(--lf-rule);
-    border-radius: calc(var(--lf-r) * 2);
-    background: var(--lf-ground);
+    border: 1px solid transparent;
+    border-radius: var(--lf-r);
+    /* Matches `.lf-radio-group` (controls.css) using only `$public-styling` tokens. */
+    background: light-dark(
+      color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+      oklab(from var(--lf-ground) calc(l - 0.032) a b)
+    );
     color: var(--lf-ink-2);
     font: var(--lf-font-choice);
     cursor: pointer;
@@ -588,7 +592,7 @@ lf-playground[controls="rail"] {
     position: absolute;
     inset: 2px;
     border: 1px solid transparent;
-    border-radius: calc(var(--lf-r) * 2 - 2px);
+    border-radius: var(--lf-r-s);
     z-index: -1;
     pointer-events: none;
   }
@@ -599,21 +603,16 @@ lf-playground[controls="rail"] {
     color: var(--lf-accent);
   }
   :where(:scope button[aria-pressed="true"])::before {
-    border-color: var(--lf-accent);
-    background: var(--lf-accent-tint);
+    border-color: var(--lf-rule);
+    background: light-dark(var(--lf-card), var(--lf-chip));
   }
-  /* Neutral selected face for local Preview controls (`<form method="dialog">`): radio
-   * groups keep the shared recessed track and raised thumb with `--lf-ink` words, while
-   * standalone `button[aria-pressed]` toggles keep their own chip fill. */
+  /* Neutral selected ink for local Preview controls (`<form method="dialog">`); both
+   * radio groups and standalone `button[aria-pressed]` toggles keep the raised thumb. */
   :where(
     form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
   ),
   :where(form[method="dialog" i]:scope button[aria-pressed="true"]) {
     color: var(--lf-ink);
-  }
-  :where(form[method="dialog" i]:scope button[aria-pressed="true"])::before {
-    border-color: var(--lf-border);
-    background: var(--lf-chip);
   }
   /* Option `<small>` explanations stay in the label's accessible name, open in Leaf's
    * hover/focus tooltip on pointer devices without adding link-like underlines to every

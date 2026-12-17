@@ -347,7 +347,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
 test("a revision that rewords a suggestion renames its thread and its On Me row from the Source", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { anchorLabel } = await import("/runtime/widget-api.js");
-  const { queueTitleWith } = await import("/runtime/panel/queue-title.js");
+  const { onListTitleWith } = await import("/runtime/panel/on-list-title.js");
   const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
   declare({
     "lf-suggestion": { inline: true },
@@ -372,7 +372,7 @@ test("a revision that rewords a suggestion renames its thread and its On Me row 
   };
   const names = Atom.make((get) => [
     anchorLabel(get, { element: "swap" }),
-    queueTitleWith(get, /** @type {any} */ (record)),
+    onListTitleWith(get, /** @type {any} */ (record)),
   ]);
   /** @type {string[] | undefined} */
   let latest;

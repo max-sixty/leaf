@@ -2383,13 +2383,12 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
           const el = document.querySelector(sel);
           const s = getComputedStyle(el);
           const pill = getComputedStyle(el, '::before');
-          return [s.color, s.boxShadow, pill.backgroundColor, pill.borderTopColor];
+          return [s.color, s.boxShadow, pill.backgroundColor, pill.borderTopColor, s.backgroundColor];
         })"""
     )
-    # A chosen Preview radio sits on the radio group's raised thumb and a pressed toggle
-    # keeps its own chip fill, but both take the same neutral ink.
-    assert case_on[:2] == btn_on[:2]
+    assert case_on == btn_on
     assert case_off == btn_off
+    assert cutoff_off != case_off
     assert case_on != case_off
     assert cutoff_on != cutoff_off
     assert cutoff_on != case_on
@@ -2929,7 +2928,7 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
     on_user = page.evaluate(
         """async () => {
           const { readApplication } = await window.__lfCheckApi();
-          return readApplication().effective.queues.on_user;
+          return readApplication().effective.on_lists.on_user;
         }"""
     )
     assert on_user == [], on_user

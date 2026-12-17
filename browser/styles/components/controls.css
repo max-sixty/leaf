@@ -2059,8 +2059,9 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* A choice among a few views, such as a recording's scope, an image pair's view or a
    dial's depth, is a radio group of buttons that a widget offers in the word role:
-   words in a recessed, borderless track (`--lf-radio-track`), the chosen one seated on
-   a raised neutral thumb (`--lf-radio-thumb`) with accent ink. The track is opaque, so
+   words in a recessed, borderless track derived from the local `--lf-ground` so tinted
+   surfaces keep their own hue, with the chosen one seated on a raised neutral thumb
+   (`--lf-radio-thumb`) and accent ink. The track is opaque, so
    a group the page scrolls under stays legible. The transparent hairline preserves the
    `--lf-chooser` height and stays visible under `forced-colors`. The user chose this
    over the double-bordered blue toggle pill, bare words, upstream's framed and joined
@@ -2078,7 +2079,10 @@ input[data-lf-voice="leaf"]::placeholder {
   padding: 2px;
   border: 1px solid transparent;
   border-radius: var(--lf-r);
-  background: var(--lf-radio-track);
+  background: light-dark(
+    color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+    oklab(from var(--lf-ground) calc(l - 0.032) a b)
+  );
 }
 .lf-radio-group > [role="radio"] {
   font: var(--lf-font-choice);

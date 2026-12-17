@@ -128,7 +128,7 @@ def attention_reading(readings) -> dict:
         "requests": [source["id"] for source, spec in inputs if spec.get("attention")],
         "on_user": [
             item["id"]
-            for item in work.all_obligations["unanswered"]
+            for item in work.questions["unanswered"]
             if item["next_actor"] is not None
         ],
         # The updates the agent owes an answer, by their records.
@@ -311,7 +311,7 @@ def handed_over(
 
     A start in force (`todos.item_starts`) holds an update it names, and a start running
     on an open to-do over a widget holds that widget's actions delivered before it, as
-    the work the to-do answers. A `status` declaration in the log (`events.md`) ends
+    the work the to-do answers. A `handover` in the log (`events.md`) ends
     every start before it, so the updates they named are no longer in hand. The
     workflow names the start holding it as `start`,
     which `activity` takes off before serving.

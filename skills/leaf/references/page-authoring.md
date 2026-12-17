@@ -58,20 +58,27 @@ a decision. Use your own HTML and CSS where they suit the work better.
 For interactive behaviour see `page-behavior.md`.
 
 Look through the selected packages before building a part. Read their
-author guidance and scan the available elements and classes. For those
-you use, read their examples, attributes and instructions. This example
-looks up a choice.
+instructions, scan the available elements and classes, and read the
+schema and instructions for each entry you use. This example looks up a
+choice.
 
 ```bash
-leaf page vocabulary <page> | jq -r '.["$instructions"].author // empty,
-  (to_entries[] | select(.key | startswith("$") | not) | "\(.key)  \(.value.description)")'
-leaf page vocabulary <page> | jq '.["lf-options"] | {example, attributes, content}'
-leaf page instructions <page> --use lf-options | jq -r '.author // empty'
+leaf page vocabulary <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
+leaf page vocabulary <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
+leaf page vocabulary <page> | jq -c '.["lf-options"] | {example, attributes, content}'
+leaf page instructions <page> --use lf-options | jq -r 'to_entries[] | "# \(.key)\n\n\(.value)"'
 ```
 
-`--use` includes instructions for dependencies in examples and data contracts.
-Use `--contract` for a contract directly. Keys beginning with `$` in the
-vocabulary describe the layer as a whole.
+When combined package instructions exceed your tool's output limit,
+inspect `.["$instructions"] | map_values(map_values(length))` and read
+one package's instructions with
+`.["$instructions"]["<audience>"]["<package>"] // empty`. Check sizes
+first when a page selects several packages. Select
+`.["<name>"].description` for any unfamiliar entry name.
+
+`--use` includes instructions for dependencies in examples and data
+contracts. Use `--contract` for a contract directly. Keys beginning with
+`$` in the vocabulary describe the layer as a whole.
 
 ## Style the page
 

@@ -482,7 +482,7 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
     )
     assert (
         "Use them for short notices."
-        in layer.vocabulary.instructions["author.md"].decode()
+        in layer.vocabulary.instructions["author"][".leaf"]
     )
     assert "/widgets/lf-callout.js" in layer.files
     assert (

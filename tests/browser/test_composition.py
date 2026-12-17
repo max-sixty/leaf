@@ -1,5 +1,6 @@
 """Independent packages compose behavior, typed data and nested presentation."""
 
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -23,9 +24,11 @@ def test_independent_packages_keep_their_actions_data_and_nested_styles(browser,
             ),
         ),
     )
-    expect(page.get_by_role("treeitem", name="session.py", exact=True)).to_be_visible()
     expect(
-        page.get_by_role("treeitem", name="test_session.py", exact=True)
+        page.get_by_role("treeitem", name=re.compile(r"^session\.py,"))
+    ).to_be_visible()
+    expect(
+        page.get_by_role("treeitem", name=re.compile(r"^test_session\.py,"))
     ).to_be_visible()
     styles = page.evaluate("""() => Object.fromEntries(
       ['composition-owned-note', 'composition-nested-note'].map(id =>

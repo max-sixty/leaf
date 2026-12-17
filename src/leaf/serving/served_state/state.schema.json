@@ -122,12 +122,12 @@
             "additionalProperties": false
           }
         },
-        "status": {
-          "description": "When the agent last declared the page open (`activity.declaration`), as `presence.presence` reads it; that module owns the presence fields below.",
+        "handover": {
+          "description": "When the agent last handed the page over (`activity.handover`), as `presence.presence` reads it; that module owns the presence fields below.",
           "type": "object",
           "properties": {
             "ts": {
-              "description": "When the agent last declared the page open; absent before the first declaration.",
+              "description": "When the agent last handed the page over; absent before the first `handover`.",
               "type": "string"
             }
           },
@@ -279,7 +279,7 @@
         "source_error",
         "data",
         "files",
-        "status",
+        "handover",
         "listening",
         "session_alive",
         "live_turn",
@@ -380,7 +380,7 @@
       ]
     },
     "WorkState": {
-      "description": "Where the page's work stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, or `done`.",
+      "description": "Where the page's work stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, or `done` while it owes nothing.",
       "enum": ["waiting", "running", "stalled", "done"]
     },
     "WorkflowState": {
@@ -388,15 +388,15 @@
       "enum": ["waiting", "running", "stalled"]
     },
     "RecordState": {
-      "description": "Where an obligation or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `done`. The log alone says `waiting`, `later`, `on_hold`, or `done`; `activity.py` is the one producer of `running` and `stalled`.",
-      "enum": ["waiting", "running", "stalled", "later", "on_hold", "done"]
+      "description": "Where an obligation or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
+      "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
       "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
       "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {
-      "description": "How a `done` piece of work ended, or null while it is open.",
+      "description": "How an `ended` piece of work ended, or null while it is open.",
       "enum": ["done", "failed", "dropped", null]
     },
     "Activity": {
@@ -653,11 +653,12 @@
         "reason": { "$ref": "#/$defs/WorkReason" },
         "outcome": { "$ref": "#/$defs/Outcome" },
         "item": {
+          "description": "The obligation the step names, by its id and its side: a `question` the user answers or a `task` the agent owes. Null on a heading.",
           "anyOf": [
             {
               "type": "object",
               "properties": {
-                "kind": { "enum": ["todo", "obligation"] },
+                "kind": { "enum": ["question", "task"] },
                 "id": { "type": "string" }
               },
               "required": ["kind", "id"],
@@ -935,25 +936,25 @@
             "additionalProperties": false
           }
         },
-        "queues": {
-          "description": "On Me and On <agent> and what each has finished, newest first (`served_state.queues`).",
+        "on_lists": {
+          "description": "On Me and On <agent> and what each has finished, newest first (`served_state.on_lists`).",
           "type": "object",
           "properties": {
             "on_user": {
               "type": "array",
-              "items": { "$ref": "#/$defs/QueueRow" }
+              "items": { "$ref": "#/$defs/OnListRow" }
             },
             "on_agent": {
               "type": "array",
-              "items": { "$ref": "#/$defs/QueueRow" }
+              "items": { "$ref": "#/$defs/OnListRow" }
             },
-            "done": { "type": "array", "items": { "$ref": "#/$defs/QueueRow" } }
+            "done": { "type": "array", "items": { "$ref": "#/$defs/OnListRow" } }
           },
           "required": ["on_user", "on_agent", "done"],
           "additionalProperties": false
         }
       },
-      "required": ["basis", "document", "thread", "obligations", "undo", "queues"],
+      "required": ["basis", "document", "thread", "obligations", "undo", "on_lists"],
       "additionalProperties": false
     },
     "Projection": {
@@ -1090,7 +1091,7 @@
       "additionalProperties": false
     },
     "Obligation": {
-      "description": "One thing owed, the record every list, thread and plan step reads (`obligations.py`): what a message or widget waits on the user for, what a user update is owed (`workflows.handed_over`), or a to-do the agent opened (`todos.py`). It says where it stands in the fields every record does (`standing.py`). The source owns the canonical value; identity includes its kind so authored ids and message ids cannot collide, but a to-do's, which is its opening event's.",
+      "description": "One thing owed, the record every list, thread and plan step reads (`obligations.py`): what a message or widget waits on the user for, what a user update is owed (`workflows.handed_over`), or a to-do the agent opened (`todos.py`). It says where it stands in the fields every record does (`standing.py`). The source owns the canonical value; a question's id includes its kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide; an update's is its input event's id and a to-do's its opening event's, which are distinct events.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -1279,8 +1280,8 @@
         }
       ]
     },
-    "QueueRow": {
-      "description": "One row of On Me, On <agent> or Done (`served_state.queues`); `owner` names its list. It names its obligation by `id`, whose record is the view's `obligations` entry.",
+    "OnListRow": {
+      "description": "One row of On Me, On <agent> or Done (`served_state.on_lists`); `owner` names its list. It names its obligation by `id`, whose record is the view's `obligations` entry.",
       "$ref": "#/$defs/ObligationRow",
       "unevaluatedProperties": false
     },
@@ -1300,7 +1301,7 @@
           }
         }
       ],
-      "description": "An obligation record's row in On Me, On <agent> or Done (`served_state.queues`). The record says where it stands, whether the agent has it in hand and how a done one ended.",
+      "description": "An obligation record's row in On Me, On <agent> or Done (`served_state.on_lists`). The record says where it stands, whether the agent has it in hand and how a done one ended.",
       "type": "object",
       "properties": {
         "kind": {

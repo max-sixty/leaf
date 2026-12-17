@@ -441,7 +441,7 @@ export function createObligationView({
   }
 
   // Being on one obligation: what m and Shift+m do once the queue walk has decided on an obligation
-  // (panel/queue-walk.js), what an On Me row does, and what a Page Map entry does having
+  // (panel/on-list-walk.js), what an On Me row does, and what a Page Map entry does having
   // been told outright. One
   // function because it is one act — a second would be a second answer to "how do I put
   // the user on an obligation", and the two would drift the first time either the reveal or the

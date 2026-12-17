@@ -638,17 +638,15 @@ def batch_data(
     answers = current_answers(page_dir, events, work)
     durable = work.durable if reads_obligations else None
     settled = (
-        settled_by_message(durable.all_obligations["all"])
-        if durable is not None
-        else {}
+        settled_by_message(durable.questions["all"]) if durable is not None else {}
     )
     about = (
-        waiting_about(durable.all_obligations["all"], durable.threads, durable.within)
+        waiting_about(durable.questions["all"], durable.threads, durable.within)
         if durable is not None and any(event["kind"] == "action" for event in batch)
         else None
     )
     in_thread = (
-        waiting_in_thread(durable.all_obligations["all"], durable.threads)
+        waiting_in_thread(durable.questions["all"], durable.threads)
         if durable is not None and replies
         else None
     )
@@ -663,7 +661,7 @@ def batch_data(
     }
     in_discussion = (
         discussed_in_thread(
-            work.durable.all_obligations["all"],
+            work.durable.questions["all"],
             work.durable.threads,
             work.durable.within,
         )
@@ -1129,8 +1127,8 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     item already running doesn't. So while an item stays running, a session is
     reminded of it at most once (`activity.marked_running`): the agent answers a
     running check by saying what carries the item, and that word stands rather than
-    arming another check. The item stops running at a status change, at a `status`
-    declaration, which puts down every start (`todos.item_starts`), and at a new
+    arming another check. The item stops running at a status change, at a
+    `handover`, which puts down every start (`todos.item_starts`), and at a new
     delivery of an update, a new input it answers; a start after any of these moves
     it again."""
     from leaf.records.todos import start_reading
@@ -1147,7 +1145,7 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
         elif event["kind"] == "task_status":
             if event["item"] in items:
                 moved, running = event["seq"], False
-        elif event["kind"] == "status":
+        elif event["kind"] == "handover":
             running = False
         elif start := start_reading(event):
             if start["item"] in items and not running:
@@ -1199,7 +1197,7 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    owed updates or due active to-dos (`reminder=True`, skipping the user-attention
+    owed updates or due to-dos (`reminder=True`, skipping the user-attention
     filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
     """
     claim = page.claim

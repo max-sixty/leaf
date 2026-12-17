@@ -878,7 +878,7 @@ export function createAnnotationInventory({
     // A thread's to-do is its thread's attention (above); the page's is the floating
     // panel's.
     for (const todo of reading.obligations.all) {
-      if (todo.source.kind !== "todo" || todo.state === "done") continue;
+      if (todo.source.kind !== "todo" || todo.state === "ended") continue;
       const { subject } = todo.source;
       if (
         (subject.kind !== "widget" && subject.kind !== "element") ||

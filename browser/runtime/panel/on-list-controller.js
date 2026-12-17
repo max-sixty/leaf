@@ -1,7 +1,7 @@
-/* Compiled from queue-controller.ts by build/typescript.mjs; edit that file. */ /* On Me and On <agent> queue controller for the floating panel (`floating-panel.js`):
-   owns the active queue tab, On Me card seating and carried records, agent layout
-   choice, plan/summary/item prop builders for `queue-view.ts`, `m`-walk stand-in
-   tracking, card open/fold height fitting, and emitted queue events. */
+/* Compiled from on-list-controller.ts by build/typescript.mjs; edit that file. */ /* The On lists' controller for the floating panel (`floating-panel.js`), On Me and
+   On <agent>: owns the active list tab, On Me card seating and carried records, agent
+   layout choice, plan/summary/item prop builders for `on-list-view.ts`, `m`-walk
+   stand-in tracking, card open/fold height fitting, and emitted On-list events. */
 import { Atom, Schema } from "/vendor/effect-ui.js";
 
 import { PanelAct } from "./panel-view.js";
@@ -44,15 +44,15 @@ import { todoWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
-import { planAtom, queuesAtom,             } from "../state/queue-api.js";
+import { planAtom, onListsAtom,              } from "../state/on-list-api.js";
 import {
-  carriesObligation,
+  asksQuestion,
   emptyOnList,
   itemEnding,
   itemNoun,
   itemOutcome,
   onList,
-} from "../state/queues.js";
+} from "../state/on-lists.js";
 
 import { agentAtom } from "../state/semantic-state.js";
 import { preference } from "../state/storage.js";
@@ -65,7 +65,7 @@ import {
   threadByKey,
 } from "./panel-routes.js";
 
-import { queueTitleWith } from "./queue-title.js";
+import { onListTitleWith } from "./on-list-title.js";
 import {
   workStatus,
   workGroups,
@@ -88,8 +88,8 @@ import {
 
   groupingLabel,
   ON_ME_GROUPINGS,
-  queueStop,
-} from "./queue-walk.js";
+  onListStop,
+} from "./on-list-walk.js";
 
 
 
@@ -101,7 +101,6 @@ import {
 
 
 
-const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" }         );
 const AGENT_LAYOUTS = Object.freeze(["list", "summary"]         );
 // How On <agent> lays its list out, kept for every page as the chrome the user arranges is.
 export const agentLayout = preference({
@@ -137,9 +136,9 @@ const ageProps = (ts        , get           = readAtom)           => ({
   text: shortAgo(get, ts),
 });
 
-// A step's face: where it stands, and for a done one how it ended.
+// A step's face: where it stands, and for an ended one how it ended.
 const planFace = (step                ) =>
-  step.state === "done" ? (step.outcome ?? "done") : step.state;
+  step.state === "ended" ? (step.outcome ?? "done") : step.state;
 
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
 // says so in the word its item says on every other surface.
@@ -149,7 +148,7 @@ const planWord = (step                ) =>
   step.state === "later" ||
   step.reason !== null
     ? todoWord(step).text
-    : PLAN_STATES[step.state === "done" ? (step.outcome ?? "done") : step.state];
+    : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
 
 // Each goal counts its children (plans.py). A task at the top of the plan
 // is also a step in its own right, including on a plan with no headings.
@@ -167,7 +166,7 @@ function planProgress(goals                           ) {
   return { done, total };
 }
 
-const hasOpenItem = (group                 ) =>
+const hasOpenItem = (group                  ) =>
   group.items.some((item) => "opened" in item && item.opened);
 
 function planStepProps(
@@ -217,13 +216,13 @@ const planCardsProps = (
   }));
 
 // What the agent's list calls an item: a to-do, or the reply or answer it owes.
-const agentNoun = (item                ) =>
+const agentNoun = (item                 ) =>
   item.kind === "todo" ? "" : capitalized(itemNoun(item));
 
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
 // says it, and since when.
-const workOn = (item                , agent        ) => ({
+const workOn = (item                 , agent        ) => ({
   word: workStatus(item, agent),
   ...(item.obligation.source.kind === "todo"
     ? {
@@ -247,14 +246,14 @@ const answerGesture = (item                  , get           = readAtom) => {
   return entry?.event ?? null;
 };
 
-// An On list's empty text (state/queues.js, `emptyOnList`), a sentence but for the
+// An On list's empty text (state/on-lists.js, `emptyOnList`), a sentence but for the
 // ellipsis of one still loading.
 const emptyListText = (name        , get           = readAtom) => {
-  const words = emptyOnList(get(queuesAtom).phase, name);
+  const words = emptyOnList(get(onListsAtom).phase, name);
   return words.endsWith("…") ? words : `${words}.`;
 };
 
-export const tabLabel = (tab          , agent        ) =>
+export const tabLabel = (tab           , agent        ) =>
   onList(tab === "agent" ? agent : "me");
 
 // The stop the `m` walk stands on while the field says its position
@@ -300,14 +299,14 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-export function createQueueController({
+export function createOnListController({
   stage,
-  queueActions,
+  onListActions,
   withdraw,
   onMe,
   commentOnTarget,
-  getQueueTab,
-  selectQueueTab,
+  getOnListTab,
+  selectOnListTab,
   entering,
   tell,
   getOpenItem,
@@ -317,7 +316,7 @@ export function createQueueController({
   toggleFoldGroup,
   getTop,
   getOpening,
-  showingQueue,
+  showingOnList,
   shownView,
   hasPrimaryReader,
   open,
@@ -327,9 +326,9 @@ export function createQueueController({
   extendViewMotion,
   syncRoom,
   playPendingHeight,
-}                        ) {
+}                         ) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
-  // `m` walk steps through in the same order (queue-walk.js, `groupsOf`), with what
+  // `m` walk steps through in the same order (on-list-walk.js, `groupsOf`), with what
   // left the list under Done. A card says what the item is and where it stands, then
   // its question and its answers, Discuss, Undo, and Show, which travels where `m`
   // would. An item answered here keeps its seat, saying its answer, until the view
@@ -342,7 +341,7 @@ export function createQueueController({
   // together? Keep its authored order, including goals and decisions, on demand.
   //
   // The panel store keeps the item standing open, by its key (`openItem`, `panel-state.ts`),
-  // and `HoldCardSeat` (`queue-view.ts`) holds each open card's initial `min-height` on
+  // and `HoldCardSeat` (`on-list-view.ts`) holds each open card's initial `min-height` on
   // its own node while it stands, so an answer that shortens it moves nothing below
   // without feeding back into the panel's props. The items On Me seats, and what each card carries, stay
   // out of it: a view opened over On Me seats again what still waits on the user
@@ -352,7 +351,7 @@ export function createQueueController({
   const onMeSeat = createStateAtom                 (null, { registry });
   const seatOnMe = (prev                 ) => {
     const next = computeOnMeSeat(
-      queueLists(readAtom),
+      panelLists(readAtom),
       prev?.ids ?? null,
       prev?.carrying ?? new Map(),
     );
@@ -361,8 +360,8 @@ export function createQueueController({
       carrying: next.carrying,
     });
   };
-  registry.subscribe(queuesAtom, () => {
-    if (showingQueue?.() && getQueueTab() === "you") seatOnMe(onMeSeat.peek());
+  registry.subscribe(onListsAtom, () => {
+    if (showingOnList?.() && getOnListTab() === "user") seatOnMe(onMeSeat.peek());
   });
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
@@ -378,9 +377,9 @@ export function createQueueController({
   }
 
   // Turning to another list seats its items afresh, in a view that fits it.
-  const chooseQueueTab = (tab          , entry                )          => {
-    if (!selectQueueTab(tab, entry)) return false;
-    if (tab === "you" && showingQueue()) seatOnMe(null);
+  const chooseOnListTab = (tab           , entry                )          => {
+    if (!selectOnListTab(tab, entry)) return false;
+    if (tab === "user" && showingOnList()) seatOnMe(null);
     else onMeSeat.set(null);
     refit();
     fromTop = true;
@@ -391,25 +390,25 @@ export function createQueueController({
   // list, turned to it where the view shows the other, else opened or closed. Turning
   // enters the list as opening it does (panel-view.js, `entered`), since the row they
   // stood on went with the other list.
-  function openOnList(tab          ) {
-    const turned = chooseQueueTab(tab, entering());
-    if (!turned || !showingQueue()) open({ view: "queue" });
+  function openOnList(tab           ) {
+    const turned = chooseOnListTab(tab, entering());
+    if (!turned || !showingOnList()) open({ view: "queue" });
   }
 
   // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
   // <agent>'s strongest workflow first, and Done newest first.
-  const queueLists = (get           = readAtom) => {
-    const reading = get(queuesAtom);
+  const panelLists = (get           = readAtom) => {
+    const reading = get(onListsAtom);
     if (reading.phase !== "ready")
       return {
-        you: []                          ,
+        user: []                          ,
         agent: []                           ,
         done: []                       ,
       };
     return {
-      you: reading.on_user,
+      user: reading.on_user,
       agent: reading.on_agent,
-      done: reading.done.filter((item) => item.owner === QUEUE_TABS[getQueueTab(get)]),
+      done: reading.done.filter((item) => item.owner === getOnListTab(get)),
     };
   };
 
@@ -419,7 +418,7 @@ export function createQueueController({
   let watchedNode                 = null;
   const currentFocus = () => focused(readAtom);
   const walkedCardFor = (node         , obscured         ) =>
-    obscured && node === currentFocus() && showingQueue() && walkedStop()
+    obscured && node === currentFocus() && showingOnList() && walkedStop()
       ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
       : null;
   function setWalkedProxy(card                ) {
@@ -429,7 +428,7 @@ export function createQueueController({
   }
   function syncWalkedProxy() {
     const node = currentFocus();
-    if (!node || !showingQueue() || !walkedStop()) {
+    if (!node || !showingOnList() || !walkedStop()) {
       unwatchWalked?.();
       unwatchWalked = null;
       watchedNode = null;
@@ -448,7 +447,7 @@ export function createQueueController({
     setWalkedProxy(walkedCardFor(node, !seenRect(node, new Map())));
   }
   function landWalked() {
-    const key = showingQueue() ? walkedStop() : null;
+    const key = showingOnList() ? walkedStop() : null;
     if (key !== walkedLanded) {
       walkedLanded = key;
       const view = shownView();
@@ -481,7 +480,7 @@ export function createQueueController({
 
   // The open item still drawn by the current list, or null when it has left the list.
   function listedOpenItem(
-    items                           ,
+    items                            ,
     get           = readAtom,
   )                {
     const open = getOpenItem(get);
@@ -491,7 +490,7 @@ export function createQueueController({
   function visibleOpenItem(get           = readAtom)                {
     const open = getOpenItem(get);
     if (!open) return null;
-    const view = queueProps(get);
+    const view = onListProps(get);
     return view.kind === "list" && view.groups.some(hasOpenItem) ? open : null;
   }
 
@@ -540,15 +539,15 @@ export function createQueueController({
       scrollIntoView(card, { block: "nearest", within: view });
   }
 
-  function heardQueue(event                 ) {
+  function heardOnList(event                  ) {
     switch (event._tag) {
       case "PressedPlanOnMe":
-        // `FloatingPanelView` moves focus to `TabRef.at("you")` via `HtmlCommand.focus`
+        // `FloatingPanelView` moves focus to `TabRef.at("user")` via `HtmlCommand.focus`
         // once the tab switch commits so focus never falls to the page.
-        chooseQueueTab("you");
+        chooseOnListTab("user");
         return;
       case "ToggledGroup": {
-        const view = getUnfolded().has(event.key) ? queueProps() : null;
+        const view = getUnfolded().has(event.key) ? onListProps() : null;
         if (
           view?.kind === "list" &&
           view.groups.some((group) => group.key === event.key && hasOpenItem(group))
@@ -565,7 +564,7 @@ export function createQueueController({
         return;
       case "PressedComment": {
         const route = getTop();
-        void queueActions.open(event.key).then((arrived) => {
+        void onListActions.open(event.key).then((arrived) => {
           if (!arrived || getTop() !== route) return;
           const node = elementById(event.target);
           const target = node ? aimTargetAt(node) : null;
@@ -576,7 +575,7 @@ export function createQueueController({
       }
       case "PressedShow": {
         const route = getTop();
-        void queueActions.open(event.key).then((arrived) => {
+        void onListActions.open(event.key).then((arrived) => {
           if (arrived && getTop() === route) close();
         });
         return;
@@ -600,16 +599,16 @@ export function createQueueController({
     }
   }
 
-  // One item's props for `queueView` (`panel/queue-view.ts`): On Me's card standing open
+  // One item's props for `onListView` (`panel/on-list-view.ts`): On Me's card standing open
   // (`card`), else a line opened into its card while it is the open item. `says` names
   // what the group's heading already says of it, which the card leaves out where that is
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
   // which alone wears the walk's ring. `drawing` collects the ids of the messages this
   // paint's cards have drawn so far, so a later card offers a widget's choices of its
-  // own in place of one already drawn (queue-view.js, `askedMessage`).
-  function queueItemProps(
-    item                ,
-    list                ,
+  // own in place of one already drawn (on-list-view.js, `askedMessage`).
+  function onListItemProps(
+    item                 ,
+    list             ,
     {
       card = false,
       says = null,
@@ -626,8 +625,8 @@ export function createQueueController({
 
       = {},
     get           = readAtom,
-  )                 {
-    const record = carriesObligation(item) ? item.obligation : null;
+  )                  {
+    const record = asksQuestion(item) ? item.obligation : null;
     const threads = item.thread || also.length ? get(threadStateAtom) : null;
     const thread = item.thread && threads ? threadByKey(item.thread, threads) : null;
     const inWords = record !== null && answeredInWords(record);
@@ -641,7 +640,7 @@ export function createQueueController({
         : null;
     const key = item.id;
     const reader = hasPrimaryReader();
-    // A question asked in words reads as its whole thread message (queue-view.js,
+    // A question asked in words reads as its whole thread message (on-list-view.js,
     // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
     // its plain text stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),
@@ -661,7 +660,7 @@ export function createQueueController({
             : threadName(message.thread)))
         : asking && thread
           ? threadName(thread)
-          : queueTitleWith(get, item.obligation);
+          : onListTitleWith(get, item.obligation);
     const said = message
       ? ""
       : asking
@@ -688,7 +687,7 @@ export function createQueueController({
       thread && inlineText(title) === inlineText(threadName(thread))
         ? threadHeadingProp(thread)
         : { kind: "text", text: title };
-    const answered = Boolean(record && record.state === "done");
+    const answered = Boolean(record && record.state === "ended");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
         ? choicesOf(get, record)
@@ -698,7 +697,7 @@ export function createQueueController({
     const commentPlace =
       !offlineInteractive &&
       card &&
-      list === "you" &&
+      list === "user" &&
       canShow &&
       record &&
       record.thread === null &&
@@ -706,10 +705,10 @@ export function createQueueController({
         ? obligationPlace(record, obligations ?? get(obligationsAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
-    let answers                            = { kind: "none" };
+    let answers                             = { kind: "none" };
     let discussHere = true;
     const ending =
-      !record && item.obligation.state === "done" ? itemEnding(item) : null;
+      !record && item.obligation.state === "ended" ? itemEnding(item) : null;
     if (ending) {
       if (card)
         answers = {
@@ -717,7 +716,7 @@ export function createQueueController({
           outcome: runOf(itemOutcome(item)),
           ended: ending.ended ? ageProps(ending.ended, get) : null,
         };
-    } else if (list !== "you" && !answered) {
+    } else if (list !== "user" && !answered) {
       answers = { kind: "none" };
     } else if (answered && record) {
       discussHere = false;
@@ -745,11 +744,11 @@ export function createQueueController({
       discussHere = false;
       answers = { kind: "reply", threadKey: thread.key };
     }
-    const stop = queueStop(item);
+    const stop = onListStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.placeWith(get, item);
-    const walked = leads && getQueueTab() === "you" && walkedStop(get) === stop.key;
-    let end                        = { kind: "none" };
+    const walked = leads && getOnListTab() === "user" && walkedStop(get) === stop.key;
+    let end                         = { kind: "none" };
     let previewAt                = null;
     const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
     if (work) {
@@ -789,7 +788,7 @@ export function createQueueController({
         ? heading
         : thread
           ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitleWith(get, item.obligation) };
+          : { kind: "text", text: onListTitleWith(get, item.obligation) };
     return {
       key,
       list,
@@ -854,12 +853,12 @@ export function createQueueController({
 
 
     {
-    const all = [...lists.you, ...lists.agent, ...lists.done];
+    const all = [...lists.user, ...lists.agent, ...lists.done];
     const byKey = new Map(all.map((item) => [item.id, item]));
     const nextCarrying = new Map                  (
       prevSeated === null ? [] : [...prevCarrying].map(([k, ids]) => [k, [...ids]]),
     );
-    for (const item of lists.you) {
+    for (const item of lists.user) {
       const key = item.id;
       const elsewhere = new Set(
         [...nextCarrying].flatMap(([other, ids]) => (other === key ? [] : ids)),
@@ -881,7 +880,7 @@ export function createQueueController({
     const retainedKeys = new Set(retained.map((item) => item.id));
     const items = [
       ...retained,
-      ...lists.you.filter(
+      ...lists.user.filter(
         (item) => !retainedKeys.has(item.id) && !carried.has(item.id),
       ),
     ];
@@ -891,7 +890,7 @@ export function createQueueController({
   function onMeProps(
     lists                               ,
     get          ,
-  )                 {
+  )                  {
     const currentSeat = get(onMeSeat.atom);
     const { items, carrying: nextCarrying } = computeOnMeSeat(
       lists,
@@ -900,9 +899,9 @@ export function createQueueController({
     );
     const seatedKeys = new Set(items.map((item) => item.id));
     const drawing = new Set        ();
-    const listOf = (item                )                 =>
-      lists.you.some((current) => current === item)
-        ? "you"
+    const listOf = (item                 )              =>
+      lists.user.some((current) => current === item)
+        ? "user"
         : lists.agent.some((current) => current === item)
           ? "agent"
           : "done";
@@ -915,11 +914,11 @@ export function createQueueController({
     const finished = lists.done.filter(
       (item) => !seatedKeys.has(item.id) && !held.has(item.id),
     );
-    const waitsOnUser = (item                ) =>
-      lists.you.some((current) => current === item);
-    const doneOpen = getUnfolded(get).has("done:you");
+    const waitsOnUser = (item                 ) =>
+      lists.user.some((current) => current === item);
+    const doneOpen = getUnfolded(get).has("done:user");
     const activeOpen = listedOpenItem(doneOpen ? finished : [], get);
-    const groups                    = onMe
+    const groups                     = onMe
       .groupsWith(get, items, grouping, held)
       .map((group) => ({
         key: group.key,
@@ -928,7 +927,7 @@ export function createQueueController({
         folds: false,
         open: true,
         items: group.items.map((item) =>
-          queueItemProps(
+          onListItemProps(
             item,
             listOf(item),
             {
@@ -945,14 +944,14 @@ export function createQueueController({
       }));
     if (finished.length)
       groups.push({
-        key: "done:you",
+        key: "done:user",
         title: "Done",
         count: finished.length,
         folds: true,
         open: doneOpen,
         items: doneOpen
           ? finished.map((item) =>
-              queueItemProps(
+              onListItemProps(
                 item,
                 "done",
                 {
@@ -967,7 +966,7 @@ export function createQueueController({
     return {
       kind: "list",
       latest: null,
-      loading: get(queuesAtom).phase === "waiting",
+      loading: get(onListsAtom).phase === "waiting",
       empty: items.length ? null : emptyListText("me", get),
       groups,
     };
@@ -977,12 +976,12 @@ export function createQueueController({
   function workProps(
     lists                               ,
     get          ,
-  )                 {
+  )                  {
     const { agent, done } = lists;
     const byState = workGroups(agent);
     // A summary says what the agent's list holds, so until the list has arrived the
     // list's own line says it loads or is unavailable.
-    if (get(agentLayout) === "summary" && get(queuesAtom).phase === "ready") {
+    if (get(agentLayout) === "summary" && get(onListsAtom).phase === "ready") {
       return {
         kind: "summary",
         summary: workSummaryProps(byState, done, get),
@@ -991,7 +990,7 @@ export function createQueueController({
     const goals = get(planAtom)?.steps ?? [];
     const doneOpen = getUnfolded(get).has("done:agent");
     const activeOpen = listedOpenItem([...agent, ...(doneOpen ? done : [])], get);
-    const groups                    = [
+    const groups                     = [
       ...byState.map((group) => ({ ...group, folds: false })),
       { key: "done:agent", title: "Done", items: done, folds: true },
     ]
@@ -1006,7 +1005,7 @@ export function createQueueController({
           open,
           items: open
             ? group.items.map((item) =>
-                queueItemProps(
+                onListItemProps(
                   item,
                   group.folds ? "done" : "agent",
                   {
@@ -1034,7 +1033,7 @@ export function createQueueController({
     return {
       kind: "list",
       latest: !doneOpen && done[0] ? latestResult(done[0], get) : null,
-      loading: get(queuesAtom).phase === "waiting",
+      loading: get(onListsAtom).phase === "waiting",
       empty: agent.length ? null : emptyListText(agentLabel, get),
       groups,
     };
@@ -1042,10 +1041,10 @@ export function createQueueController({
 
   // A closed history still shows the most recent outcome, including a failure or
   // an explicit withdrawal. A title alone would imply that the work succeeded.
-  function latestResult(item                , get          ) {
+  function latestResult(item                 , get          ) {
     const { ended } = itemEnding(item);
     return {
-      title: queueTitleWith(get, item.obligation),
+      title: onListTitleWith(get, item.obligation),
       outcome: itemOutcome(item),
       detail: workResult(get, item),
       ended: ended ? ageProps(ended, get) : null,
@@ -1090,14 +1089,16 @@ export function createQueueController({
     };
   }
 
-  function queueProps(get           = readAtom)                 {
-    const lists = queueLists(get);
-    return getQueueTab(get) === "agent" ? workProps(lists, get) : onMeProps(lists, get);
+  function onListProps(get           = readAtom)                  {
+    const lists = panelLists(get);
+    return getOnListTab(get) === "agent"
+      ? workProps(lists, get)
+      : onMeProps(lists, get);
   }
 
-  function queueControlsAux(get           = readAtom)                            {
+  function onListControlsAux(get           = readAtom)                            {
     const agent = get(agentAtom);
-    if (getQueueTab(get) === "you") {
+    if (getOnListTab(get) === "user") {
       const grouping = onMe.groupingWith(get);
       return {
         kind: "chooser",
@@ -1124,7 +1125,7 @@ export function createQueueController({
   }
 
   function selectArrangement(value        ) {
-    if (getQueueTab() === "you") {
+    if (getOnListTab() === "user") {
       const option = ON_ME_GROUPINGS.find((candidate) => candidate === value);
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
@@ -1151,12 +1152,12 @@ export function createQueueController({
   // it, as its chooser would, and the chooser turns it back.
   function showTodo(todo        ) {
     Atom.batch(() => {
-      chooseQueueTab("agent");
+      chooseOnListTab("agent");
       if (readAtom(agentLayout) !== "list") {
         registry.set(agentLayout, "list");
         refit();
       }
-      if (!showingQueue()) open({ view: "queue" }, { focus: false });
+      if (!showingOnList()) open({ view: "queue" }, { focus: false });
       setOpenItem(todo);
     });
     fitting = true;
@@ -1176,7 +1177,7 @@ export function createQueueController({
   ) {
     if (after?.view !== "queue") syncWalkedProxy();
     const keep =
-      getQueueTab() === "you" &&
+      getOnListTab() === "user" &&
       (after?.view === "queue" ||
         (before?.view === "queue" && nextTrail.at(-2) === before));
     if (!keep) return onMeSeat.set(null);
@@ -1192,18 +1193,18 @@ export function createQueueController({
   }
 
   return {
-    chooseQueueTab,
+    chooseOnListTab,
     openOnList,
-    queueLists,
+    panelLists,
     visibleOpenItem,
     afterCommit,
     fitOpened,
     foldItem,
     showTodo,
     selectArrangement,
-    queueControlsAux,
+    onListControlsAux,
     onTransition,
-    queueProps,
-    heardQueue,
+    onListProps,
+    heardOnList,
   };
 }

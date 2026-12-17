@@ -504,7 +504,9 @@ def test_worktree_disclosures_keep_diff_reading_state_and_unknown_totals(
     # A related navigator must reveal the worktree around its destination too.
     summary.click()
     expect(row).not_to_have_attribute("open")
-    page.locator("#files").get_by_role("treeitem", name="app.py", exact=True).click()
+    page.locator("#files").get_by_role(
+        "treeitem", name=re.compile(r"^app\.py,")
+    ).click()
     expect(row).to_have_attribute("open", "")
     expect(diff.locator("[data-line]:visible").filter(has_text="new")).to_be_visible()
     # A changed snapshot attribute rebuilds the rows; each keeps the reader's choice,
@@ -603,7 +605,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
         assert tree_box["y"] + tree_box["height"] == pytest.approx(
             pane_box["y"] + pane_box["height"] - border, abs=0.5
         ), "the navigator must fill the pane without an authored height override"
-    second = tree.get_by_role("treeitem", name="second.md", exact=True)
+    second = tree.get_by_role("treeitem", name=re.compile(r"^second\.md,"))
 
     def scroll_into_file():
         evidence.hover()
@@ -647,7 +649,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
     # its pinned heading alone is not evidence that the beginning is visible.
     scroll_into_file()
     second.press("ArrowDown")
-    third = tree.get_by_role("treeitem", name="third.md", exact=True)
+    third = tree.get_by_role("treeitem", name=re.compile(r"^third\.md,"))
     expect(third).to_be_focused()
     page.keyboard.press("Enter")
     expect(visible).to_contain_text("third.md")
@@ -655,7 +657,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
     expect(third).to_be_focused()
     # A mode-only file has a commentable metadata row, without a textual body.
     third.press("ArrowDown")
-    mode = tree.get_by_role("treeitem", name="z-mode.sh", exact=True)
+    mode = tree.get_by_role("treeitem", name=re.compile(r"^z-mode\.sh,"))
     expect(mode).to_be_focused()
     page.keyboard.press("Enter")
     metadata = page.locator("#patch .lf-diff-metadata:visible")
@@ -722,7 +724,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     search.fill("")
     search.press("Tab")
     expect(row).to_be_focused()
-    folder = tree.get_by_role("treeitem", name="src", exact=True)
+    folder = tree.get_by_role("treeitem", name=re.compile(r"^src,"))
     page.keyboard.press("ArrowLeft")
     expect(folder).to_be_focused()
     page.keyboard.press("ArrowLeft")
@@ -738,7 +740,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     page.keyboard.press("ArrowDown")
     expect(row).to_be_focused()
     page.keyboard.press("ArrowDown")
-    expect(tree.get_by_role("treeitem", name="tests", exact=True)).to_be_focused()
+    expect(tree.get_by_role("treeitem", name=re.compile(r"^tests,"))).to_be_focused()
     page.keyboard.press("ArrowDown")
     other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).last
     expect(other).to_be_focused()
@@ -750,25 +752,24 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         expect(folds.first).not_to_be_visible()
         expect(folds.last).to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
-        # Enter in search selects the focused match and keeps the search; once
-        # Escape closes it, Tab reaches that row, which opens its file.
+        # Enter in search selects the focused match and opens it while keeping
+        # the field's text and focus; Escape closes search and leaves it shown.
         for path, visible in [
             ("src/importer.py", folds.first),
             ("tests/importer.py", folds.last),
         ]:
             match = tree.locator(f'[data-item-path="{path}"]')
             search.fill(path)
-            search.press("ArrowDown")
             search.press("Enter")
             expect(search).to_have_value(path)
             expect(search).to_be_focused()
             expect(match).to_have_attribute("aria-selected", "true")
+            expect(visible).to_be_visible()
             search.press("Escape")
             expect(search).to_have_value("")
+            expect(visible).to_be_visible()
             search.press("Tab")
             expect(match).to_be_focused()
-            page.keyboard.press("Enter")
-            expect(visible).to_be_visible()
         folds.last.locator("summary").press("{")
         expect(folds.first).to_be_visible()
         expect(folds.last).not_to_be_visible()

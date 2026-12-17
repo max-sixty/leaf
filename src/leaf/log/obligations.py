@@ -142,12 +142,13 @@ def update_obligation(
     answer: dict | None = None,
 ) -> dict:
     """The record an update the user handed over publishes: `source` is the input's
-    event id, `subject` the thread or widget it stands on. Open while someone owes it
-    a move, done once `answer`, the reply that answered it, stands. Its prompt
-    names no words of its own: a row reads its thread's or widget's name. `activity`
-    adds how far the agent has got with an open one (`taken_in`, `workflow`)."""
+    event id, which is the record's id too, and `subject` the thread or widget it stands
+    on. Open while someone owes it a move, ended once `answer`, the reply that answered
+    it, stands. Its prompt names no words of its own: a row reads its thread's or
+    widget's name. `activity` adds how far the agent has got with an open one (`taken_in`,
+    `workflow`)."""
     return {
-        "id": f"update:{source}",
+        "id": source,
         "source": {"kind": "update", "id": source, "subject": subject},
         "thread": thread,
         "message": message,

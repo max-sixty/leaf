@@ -165,7 +165,7 @@ test("a chart's data marks say their values unless the author picks others", () 
   assert.deepEqual(picked.points.map(said), [{ name: "y 0", detail: [] }]);
 });
 
-test("a mark's title channel keeps it tipped beside a tipped mark and without one", () => {
+test("a title channel opts the chart in alongside tip, silencing marks with neither", () => {
   const rows = [
     { x: 1, y: 2, label: "Day 1" },
     { x: 2, y: 3, label: "Day 2" },
@@ -190,19 +190,21 @@ test("a mark's title channel keeps it tipped beside a tipped mark and without on
       [1, 1],
     ],
   );
-  // Setting title alone does not turn the chart opt-in, and a titled rule picks along y.
-  const open = read({
+  // Setting title alone also turns the chart opt-in, so untitled area and dot marks stay
+  // silent, and a titled rule still picks along y.
+  const titleOnly = read({
     marks: [
+      Plot.areaY(rows, { x: "x", y: "y" }),
       Plot.lineY(rows, { x: "x", y: "y", title: "label" }),
       Plot.dot([{ x: 3, y: 4 }], { x: "x", y: "y" }),
       Plot.ruleY([0], { title: () => "Target" }),
     ],
   });
   assert.deepEqual(
-    open.points.map((point) => said(point)?.name),
-    ["Day 1", "Day 2", "x 3", "Target"],
+    titleOnly.points.map((point) => said(point)?.name),
+    ["Day 1", "Day 2", "Target"],
   );
-  assert.deepEqual([open.frames[2]?.kx, open.frames[2]?.ky], [0.01, 1]);
+  assert.deepEqual([titleOnly.frames[1]?.kx, titleOnly.frames[1]?.ky], [0.01, 1]);
 });
 
 // Where Plot drew each circle of `svg`, its facet's offset included, and whether a

@@ -20,16 +20,16 @@ from interact_support import (
     append_command,
     continued,
     declare_data_input,
-    declare_open,
-    declared,
     delivered,
     entered_wait,
+    handed_over,
     heard_next,
     inlined,
     last_deliverable_seq,
     serving,
     state_json,
     working,
+    write_handover,
 )
 
 from leaf.agents import delivery as delivery_model
@@ -196,7 +196,7 @@ def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     assert pass_page.reads == [], item
 
     with entered_wait(monkeypatch, pass_page.dir):
-        assert declared(pass_page.dir)["ts"] is not None
+        assert handed_over(pass_page.dir)["ts"] is not None
         assert activity_reading(pass_page.dir)["state"] != "running"
         pass_page.passes.look()
         assert len(pass_page.reads) == 1
@@ -225,7 +225,7 @@ def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_p
     # The save that binds the data, which a tab makes live.
     declare_data_input(pass_page.dir, "builds", {"type": "array"})
     activate_source(pass_page.dir)
-    declare_open(pass_page.dir)
+    write_handover(pass_page.dir)
     page_data_model.cmd_data_set(pass_page.dir, "builds", ["green"])
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
@@ -236,7 +236,7 @@ def test_a_declaration_in_the_millisecond_of_the_save_hands_it_over(pass_page):
     millisecond was made before it."""
     write_unread(pass_page.dir, "handed over at once")
     activate_source(pass_page.dir)
-    status = declare_open(pass_page.dir)
+    status = write_handover(pass_page.dir)
     declared_ms = round(datetime.fromisoformat(status["ts"]).timestamp() * 1000)
     saved = declared_ms * 1_000_000 + 999_999
     os.utime(pass_page.dir / "index.html", ns=(saved, saved))

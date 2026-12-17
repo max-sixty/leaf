@@ -49,10 +49,10 @@
  * were.
  *
  * Which marks say their values: every mark with Plot's `tip` option or a `title` channel
- * (whose SVG `<title>` `chart-drawing.ts` removes), plus every line, area, bar, cell,
- * dot and rect when no mark sets `tip`. Plot collapses omitted `tip`, `tip: false` and
- * `tip: null` to `null`, so a mark stays silent beside a `tip` mark by omitting `title`
- * or setting `title: null`.
+ * (whose SVG `<title>` `chart-drawing.ts` removes); when no mark sets either, every
+ * line, area, bar, cell, dot and rect. Plot collapses omitted `tip`, `tip: false` and
+ * `tip: null` to `null`, and drops `title: null` from `channels`, so a mark stays silent
+ * beside a tipped or titled mark by omitting both or setting `title: null`.
  *
  * What a point says: the rows Plot's tip says (`tipSources` and `tipRows`, Plot's
  * `getSourceChannels` and `formatChannels`), a line each, its label then its value as
@@ -241,7 +241,7 @@ function frameAnchored(
  * Plot draws no tip for them. */
 export function readPoints({ Plot, tipSources, tipRows }            , marks         ) {
   const all = [...marksIn(Plot, marks)];
-  const optIn = all.some((mark) => mark.tip);
+  const asked = all.filter((mark) => mark.tip || mark.channels?.title);
   const drawsData = [
     Plot.Area,
     Plot.BarX,
@@ -251,12 +251,9 @@ export function readPoints({ Plot, tipSources, tipRows }            , marks     
     Plot.Line,
     Plot.Rect,
   ];
-  const tipped = all.filter(
-    (mark) =>
-      mark.tip ||
-      mark.channels?.title ||
-      (!optIn && drawsData.some((kind) => mark instanceof kind)),
-  );
+  const tipped = asked.length
+    ? asked
+    : all.filter((mark) => drawsData.some((kind) => mark instanceof kind));
   const number = Plot.formatNumber();
   const points          = [];
   const frames          = [];

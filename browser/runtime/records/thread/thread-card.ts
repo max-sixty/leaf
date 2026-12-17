@@ -394,7 +394,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   );
   const openTodos = new Map(
     thread.obligations
-      .filter((item) => item.source.kind === "todo" && item.state !== "done")
+      .filter((item) => item.source.kind === "todo" && item.state !== "ended")
       .map((todo) => [todo.id, todo]),
   );
   const leaves = (message: ThreadRecord["msgs"][number]) => {

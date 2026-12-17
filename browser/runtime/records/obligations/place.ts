@@ -29,15 +29,15 @@
      source is the region or stands under it, shadow trees included, less withdrawn ones —
      so widget progress denominators (`"2 of 3 answered"`) never shift when a conversation
      opens or closes.
-   - `user` holds the leading obligations of the region's actionable On Me queue rows
-     (`queuesAtom`'s `on_user`), filed once by each row's canonical place: its widget's
+   - `user` holds the leading obligations of the region's actionable On Me rows
+     (`onListsAtom`'s `on_user`), filed once by each row's canonical place: its widget's
      Source for a page widget, its subject's Source for a page-widget resend, and its
      thread's resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s
      quote index) for a row about an anchored thread; a widget an agent's message holds
      is matched where the page draws it in `userBy`, just as `heldBy` matches
      `inMessages`. Page comments and page-wide to-dos stand in no region.
      `places` maps each obligation id in `user` or `all` to its resolved `Element` inside
-     `region`, as the page stands when it is read. Because the queues' `on_user` already
+     `region`, as the page stands when it is read. Because the On lists' `on_user` already
      groups conversational questions onto their unanswered page widget via `also` while
      keeping independent thread widgets separate, regional counts (`lf-tally`, `lf-tabs`,
      `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and On Me list.
@@ -50,7 +50,7 @@
    answer through both.
    Which part of the page holds a widget is what the author's markup settles, so the
    page's widgets, On Me rows and asking widgets are filed under each Source element
-   above them, once for the page's Source, inventory, queue, captured widgets and, for a
+   above them, once for the page's Source, inventory, On lists, captured widgets and, for a
    row about a thread, placement (`filedObligations`, `askingOnPage`). So a widget that
    reads every panel or card of its own pays one climb per item for the page, a region's
    reading costs a lookup, no region's elements are searched (a panel holding a
@@ -75,7 +75,11 @@ import {
   sourceParentsOf,
   type SourceElement,
 } from "../../state/page-source.js";
-import { planAtom, queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
+import {
+  planAtom,
+  onListsAtom,
+  type CurrentOnListItem,
+} from "../../state/on-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { seatedThreadsAtom } from "../thread/outlets.js";
@@ -113,10 +117,10 @@ type RegionObligations = Omit<
 // Lists group related prompts at the same destination and place current work
 // first. Readers of counts and locations need neither the plan nor reply text.
 const workAtom = Atom.make((get) => {
-  const { on_user, on_agent, done } = get(queuesAtom);
+  const { on_user, on_agent, done } = get(onListsAtom);
   const { byId } = get(obligationsAtom);
   const agent = get(agentAtom);
-  const describe = (row: CurrentQueueItem) => ({
+  const describe = (row: CurrentOnListItem) => ({
     obligation: row.obligation,
     question: questionFor(get, row.id) ?? null,
     status: workStatus(row, agent),
@@ -127,11 +131,11 @@ const workAtom = Atom.make((get) => {
   });
   return {
     plan: get(planAtom),
-    questions: on_user.map(({ obligation, also }) => [
+    on_user: on_user.map(({ obligation, also }) => [
       obligation,
       ...also.map((id) => byId.get(id)!),
     ]),
-    agent: workGroups(on_agent).flatMap((group) => group.items.map(describe)),
+    on_agent: workGroups(on_agent).flatMap((group) => group.items.map(describe)),
     answered: done.filter((row) => row.owner === "user").map((row) => row.obligation),
     finished: done.filter((row) => row.owner === "agent").map(describe),
   };
@@ -165,7 +169,7 @@ export function readObligations(
     phase: page.phase,
     all,
     user,
-    unanswered: all.filter((item) => item.state !== "done"),
+    unanswered: all.filter((item) => item.state !== "ended"),
     // Read when asked, so regional counters that don't need element positions allocate
     // no per-region map. Each is where the page stands now.
     get places() {
@@ -257,12 +261,12 @@ export const subjectPlace = (subject: ServedSubject, get?: AtomRead) =>
 // by the canonical place of each row: its widget's or its subject's Source for a page
 // widget or a page-widget resend, and where placement stands its thread
 // (`resolveThreadPlace`) for a row about an anchored thread, with each such place
-// (`threadPlaces`). So it follows the page's Source, the inventory, the queues and
+// (`threadPlaces`). So it follows the page's Source, the inventory, the On lists and
 // placement, and reads nothing of the page but where placement stands a thread.
 // Unanchored threads and page-wide to-dos stand in no region, and a widget an agent's
-// message holds stands where the page draws it (`drawnInMessages`). The one walk of the
-// queue here also keeps its rows' obligations in order (`rows`) and those a message's
-// widget stands for (`inMessages`), so a region's reading walks the queue no further.
+// message holds stands where the page draws it (`drawnInMessages`). The one walk of On
+// Me here also keeps its rows' obligations in order (`rows`) and those a message's
+// widget stands for (`inMessages`), so a region's reading walks On Me no further.
 const filedObligations = Atom.make((get) => {
   const sourceIndex = readPageSourceIndex(get);
   const sourceParents = sourceParentsOf(sourceIndex);
@@ -279,7 +283,7 @@ const filedObligations = Atom.make((get) => {
   const placedItems: ObligationRecord[] = [];
   const rows: ObligationRecord[] = [];
   const inMessages: ObligationRecord[] = [];
-  for (const item of get(queuesAtom).on_user) {
+  for (const item of get(onListsAtom).on_user) {
     const { obligation } = item;
     rows.push(obligation);
     if (item.thread !== null) {
@@ -312,7 +316,7 @@ const filedObligations = Atom.make((get) => {
 // The id of what an On Me row of the authored page is about, where an element of the
 // page stands for it: its widget, or a resend's widget or element; null for a row about
 // the page, a thread or nothing.
-const rowSubject = (item: CurrentQueueItem) => {
+const rowSubject = (item: CurrentOnListItem) => {
   if (item.kind === "widget" && item.obligation.source.kind === "widget")
     return item.obligation.source.id;
   if (item.kind !== "update") return null;
@@ -450,7 +454,7 @@ const messageElementIn = (id: string, region: ThreadRegion) => {
   return null;
 };
 
-// Actionable On Me obligations held by `region` in the queue's `on_user` order: the
+// Actionable On Me obligations held by `region` in `on_user`'s order: the
 // rows of the authored page it holds, and any widget an agent's message holds that the
 // page draws inside it (`inMessages`), each once.
 function userBy(

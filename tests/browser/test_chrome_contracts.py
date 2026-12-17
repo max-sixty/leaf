@@ -1197,6 +1197,8 @@ def test_the_delivered_stylesheets_read_exactly_as_their_files_do(browser, serve
     actual annotation sheet. The chrome names the layer's mark inline, so the leaf it
     masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read as
     the file's but for where each URL points, and the mark is the layer's icon.svg.
+    The chrome's file is Leaf's runtime chrome followed by the layer's chrome.css,
+    which carries the packages' restyling of it.
     """
     page = open_page(
         browser, serve(LONG_PAGE.replace("<body>", f'<body data-annotations="{mode}">'))
@@ -1220,6 +1222,9 @@ def test_the_delivered_stylesheets_read_exactly_as_their_files_do(browser, serve
         answer = page.request.get(urljoin(layer, f"{directory}/{name}.css"))
         assert answer.ok, answer.status
         files[name] = answer.text()
+    restyle = page.request.get(urljoin(layer, "chrome.css"))
+    assert restyle.ok, restyle.status
+    files["chrome"] += restyle.text()
 
     readings = page.evaluate(
         r"""async (files) => {

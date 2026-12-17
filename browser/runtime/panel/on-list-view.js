@@ -1,11 +1,11 @@
-/* Compiled from queue-view.ts by build/typescript.mjs; edit that file. */ /* On Me and On <agent>, the floating panel's queue views (`panel/floating-panel.js`):
+/* Compiled from on-list-view.ts by build/typescript.mjs; edit that file. */ /* On Me and On <agent>, the floating panel's On-list views (`panel/floating-panel.js`):
    On Me's open obligation cards grouped by place, kind or plan with Done folded at the
    foot; On <agent>'s plan cards, state-grouped work lines (expandable into cards), and
    Summary mode.
 
-   A stateless Effect UI view (`queueView`) rendered directly inside `FloatingPanelView`
+   A stateless Effect UI view (`onListView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
-   in `queue-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
+   in `on-list-controller.ts` under the panel's frame atom (including pre-computed relative ages so clock
    ticks stay subscribed and folded groups skip row derivation). A question an agent's
    message asks draws as that message (`askedMessage`), a part of its thread
    (records/thread/message-part.js, `MessagePart`), whose news the list measures once
@@ -34,7 +34,7 @@
      over a heading only for groups of two or more with a lone card naming its group over
      its place.
    - The latest outcome is visible until history opens. The plan can be inspected
-     across owners without taking the place of the queue. */
+     across owners without taking the place of the list. */
 import {
   MeasureParts,
   MessagePart,
@@ -225,11 +225,11 @@ const LineEndProps = Schema.Union([
   }),
 ]);
 
-const QueueListKind = Schema.Literals(["you", "agent", "done"]);
+const OnListKind = Schema.Literals(["user", "agent", "done"]);
 
-const QueueItemProps = Schema.Struct({
+const OnListItemProps = Schema.Struct({
   key: Schema.String,
-  list: QueueListKind,
+  list: OnListKind,
   card: Schema.Boolean,
   opened: Schema.Boolean,
   obligationId: Schema.NullOr(Schema.String),
@@ -255,17 +255,17 @@ const QueueItemProps = Schema.Struct({
 });
 
 
-const QueueGroupProps = Schema.Struct({
+const OnListGroupProps = Schema.Struct({
   key: Schema.String,
   title: InlineSchema,
-  items: Schema.Array(Schema.Union([QueueItemProps, PlanCardProps])),
+  items: Schema.Array(Schema.Union([OnListItemProps, PlanCardProps])),
   count: Schema.Union([Schema.Number, Schema.String]),
   folds: Schema.Boolean,
   open: Schema.Boolean,
 });
 
 
-export const QueueViewProps = Schema.Union([
+export const OnListViewProps = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("summary"),
     summary: WorkSummaryProps,
@@ -277,12 +277,12 @@ export const QueueViewProps = Schema.Union([
     // listener (`aria-busy`).
     loading: Schema.Boolean,
     empty: Schema.NullOr(Schema.String),
-    groups: Schema.Array(QueueGroupProps),
+    groups: Schema.Array(OnListGroupProps),
   }),
 ]);
 
 
-export const QueueViewEvents = UiSchema.TaggedEnum({
+export const OnListViewEvents = UiSchema.TaggedEnum({
   PressedPlanOnMe: {},
   ToggledGroup: { key: Schema.String },
   ToggledItem: { key: Schema.String },
@@ -336,7 +336,7 @@ const planStepView =      (
             { key: `plan:${step.title}` },
             (press) =>
               press
-                .on("click", onEvent(QueueViewEvents.PressedPlanOnMe()))
+                .on("click", onEvent(OnListViewEvents.PressedPlanOnMe()))
                 .children("On Me"),
           )
         : step.runningAge
@@ -460,7 +460,7 @@ const commentButton =      (
     undefined,
     { action: "comment", key: `comment:${key}` },
     (press) =>
-      press.on("click", onEvent(QueueViewEvents.PressedComment({ key, target }))),
+      press.on("click", onEvent(OnListViewEvents.PressedComment({ key, target }))),
   );
 
 const showButton =      (h             , key        , onEvent           ) =>
@@ -470,7 +470,7 @@ const showButton =      (h             , key        , onEvent           ) =>
     "lf-fp-show",
     undefined,
     { action: "show", key: `show:${key}` },
-    (press) => press.on("click", onEvent(QueueViewEvents.PressedShow({ key }))),
+    (press) => press.on("click", onEvent(OnListViewEvents.PressedShow({ key }))),
   );
 
 const discussButton =      (h             , threadKey        , onEvent           ) =>
@@ -482,13 +482,13 @@ const discussButton =      (h             , threadKey        , onEvent          
     { key: `discuss:${threadKey}` },
     (press) =>
       press
-        .on("click", onEvent(QueueViewEvents.PressedDiscuss({ threadKey })))
+        .on("click", onEvent(OnListViewEvents.PressedDiscuss({ threadKey })))
         .children("Discuss"),
   );
 
 const answersNodes =      (
   h             ,
-  item                ,
+  item                 ,
   onEvent           ,
 )                            => {
   const { answers } = item;
@@ -531,7 +531,7 @@ const answersNodes =      (
               (press) =>
                 press.on(
                   "click",
-                  onEvent(QueueViewEvents.PressedUndo({ key: item.key })),
+                  onEvent(OnListViewEvents.PressedUndo({ key: item.key })),
                 ),
             ),
           ]
@@ -549,7 +549,7 @@ const answersNodes =      (
                   .on(
                     "click",
                     onEvent(
-                      QueueViewEvents.PressedDiscuss({
+                      OnListViewEvents.PressedDiscuss({
                         threadKey: waiting,
                       }),
                     ),
@@ -579,7 +579,7 @@ const answersNodes =      (
               .on(
                 "click",
                 onEvent(
-                  QueueViewEvents.PressedChoice({
+                  OnListViewEvents.PressedChoice({
                     key: obligationKey,
                     choiceKey: choice.key,
                   }),
@@ -601,7 +601,7 @@ const answersNodes =      (
             .on(
               "click",
               onEvent(
-                QueueViewEvents.PressedChoice({
+                OnListViewEvents.PressedChoice({
                   key: obligationKey,
                   choiceKey: choice.key,
                 }),
@@ -641,7 +641,7 @@ const answersNodes =      (
         press
           .on(
             "click",
-            onEvent(QueueViewEvents.PressedDiscuss({ threadKey: answers.threadKey })),
+            onEvent(OnListViewEvents.PressedDiscuss({ threadKey: answers.threadKey })),
           )
           .children("Reply"),
     ),
@@ -721,9 +721,9 @@ const askedMessage =      (
     );
 };
 
-const queueItemView =      (
+const onListItemView =      (
   h             ,
-  item                ,
+  item                 ,
   onEvent           ,
   drawn              ,
 ) => {
@@ -847,7 +847,7 @@ const queueItemView =      (
             "data-lf-resolved",
             !item.opened && (item.list === "done" || item.answered) ? "" : undefined,
           )
-          .on("click", onEvent(QueueViewEvents.ToggledItem({ key: item.key })))
+          .on("click", onEvent(OnListViewEvents.ToggledItem({ key: item.key })))
           .children(
             h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
             h.span
@@ -890,7 +890,7 @@ const queueItemView =      (
   return item.opened ? section.onMount(HoldCardSeat()) : section;
 };
 
-export const queueWalkStops = (props                )           => {
+export const onListWalkStops = (props                 )           => {
   if (props.kind === "summary") return [];
   const stops           = [];
   for (const group of props.groups) {
@@ -904,9 +904,9 @@ export const queueWalkStops = (props                )           => {
   return stops;
 };
 
-export const queueView =      (
+export const onListView =      (
   h             ,
-  props                ,
+  props                 ,
   onEvent           ,
   commands                     ,
 ) => {
@@ -919,8 +919,8 @@ export const queueView =      (
     (item) =>
       "steps" in item
         ? planCardView(h, item, onEvent)
-        : queueItemView(h, item, onEvent, parts),
-    (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
+        : onListItemView(h, item, onEvent, parts),
+    (key) => onEvent(OnListViewEvents.ToggledGroup({ key })),
   );
   const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
     thread,

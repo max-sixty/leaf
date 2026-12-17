@@ -21,7 +21,7 @@ export function tally(
   held                                                           ,
   user                                                            ,
 ) {
-  const open = held.filter((item) => item.state !== "done");
+  const open = held.filter((item) => item.state !== "ended");
   return {
     onUser: user
       ? user.length

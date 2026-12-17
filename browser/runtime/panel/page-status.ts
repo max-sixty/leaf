@@ -18,7 +18,7 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { queuesAtom } from "../state/queue-api.js";
+import { onListsAtom } from "../state/on-list-api.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 
 // ---------- status ----------
@@ -47,7 +47,7 @@ function computeStatus(get: AtomRead) {
     answer.reach === "waiting"
       ? LOADING
       : pageStatus(get, get(runtimeAtoms.state), answer);
-  return { status, model: statusModel(status, get(queuesAtom), get(agentAtom)) };
+  return { status, model: statusModel(status, get(onListsAtom), get(agentAtom)) };
 }
 type StatusEntry = NonNullable<ReturnType<typeof computeStatus>>;
 export const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make(

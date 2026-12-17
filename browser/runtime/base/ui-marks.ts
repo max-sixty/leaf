@@ -75,7 +75,7 @@ export const inChrome = (node: Node | null) =>
 // and paper strikes the same bargain with it as with data-lf-said — the press goes,
 // the words stay. Paper is the medium that bargain holds in.
 //
-// Neither marker touches data-lf-offer. That attribute is what `offer` made: this is a
+// Neither marker touches data-lf-offer. That attribute is `offerAttributes`' mark: a
 // control a widget injected, true for the mark's whole life however it is worded, and
 // four passes ask it (print, the drag guard `reachedForWords` in dom/widget-elements.js,
 // the render check, and the theme's one pressable rule, which reads the value to tell a

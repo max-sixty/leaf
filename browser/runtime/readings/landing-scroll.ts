@@ -592,7 +592,7 @@ function readingBandMoves(
         else if (block === "end") {
           top = bottom - 1;
           bottom += scrollMargin(where, "Bottom");
-        }
+        } else if (block === "nearest") bottom += scrollMargin(where, "Bottom");
         // Preserve a short destination's full extent. A tall one promises its opening
         // and as much as this region can show, rather than demanding its whole height.
         if (block === "start") bottom = Math.min(bottom, top + band.bottom - band.top);

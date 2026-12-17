@@ -36,8 +36,8 @@
  * Unresolved delivery defers either install.
  * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
  * deferred reload); Open latest, which the floating panel's field offers at its end
- * while it says the page is an older version, and the leaf's menu's row for the latest,
- * explicitly release that hold.
+ * while it says the page is an older revision, and the leaf's menu's row for the
+ * latest, explicitly release that hold.
  *
  * Explicit historical travel carries reading position and the decision landmark,
  * without mechanical carry or obligation location. State application serializes
@@ -96,7 +96,7 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -208,7 +208,7 @@ function rawSourceTemplate(html        )                {
  *  elements run. */
 async function authoredDocument(url        , signal              ) {
   const response = await fetch(url, signal ? { signal } : undefined);
-  if (!response.ok) throw new Error(`couldn't load ${url} (${response.status})`);
+  if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
   if (!parsed.body) throw new Error(`${url} holds no authored document`);
@@ -233,7 +233,7 @@ const authoredDocumentEffect = (
 )                                            =>
   Effect.tryPromise({
     try: (signal) => authoredDocument(url, signal),
-    catch: (cause) => new VersionLoadError({ message: `couldn't load ${url}`, cause }),
+    catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
 
 const revisionDocuments = new Map                           ();
@@ -267,7 +267,7 @@ function reviseAttributes(
   for (const token of next.classList)
     if (!prior.classList.contains(token)) target.classList.add(token);
   if (prior.style.cssText !== next.style.cssText) {
-    // The new version's style goes in as its author's text, since a property read back
+    // The new revision's style goes in as its author's text, since a property read back
     // by itself loses an empty custom property and a shorthand's `var()`.
     const carried = (target.cloneNode(false)               ).style;
     for (const property of [...prior.style, ...next.style])
@@ -384,16 +384,16 @@ const diffMarked = new Set         ();
 // The marked blocks the base held an element of the same id for, each with where that
 // element stood among the base's blocks, or null where it is not one of them.
 const diffPaired = new Map                        ();
-// What each marked block said in the base version and says in this version's source.
+// What each marked block said in the base version and says in this revision's source.
 // The marks say a block changed; these say what it changed from, on its change's card,
 // so learning it costs no travel to the other version and back.
 //
-// Identity across versions is the id — the fact threads and reading position already
+// Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
 // with no id names nothing in the base document, so the comparison holds no earlier
 // words for it, and the block it replaced reads as taken out. An opaque widget holds
 // nothing either: what the user reads there is its module's rendering, not the source
-// words the two versions hold.
+// words the two revisions hold.
 const diffWordsOf                                = new Map();
 // The comparison being loaded, from its fetches to its marks. Writing a base starts
 // loading it, and a later write interrupts the load before it, which aborts its fetches
@@ -442,9 +442,7 @@ const comparisonLoad = Atom.fn((base                , get) => {
     Effect.catch(() =>
       clearComparison().pipe(
         Effect.andThen(
-          Effect.sync(() =>
-            getService(Errors).raiseError(`Couldn't load ${base.name}`),
-          ),
+          Effect.sync(() => getService(Errors).raiseError(`${base.name} not loaded`)),
         ),
       ),
     ),
@@ -460,7 +458,7 @@ const comparisonLoad = Atom.fn((base                , get) => {
 const comparing = (base                       ) =>
   documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
 
-// The live elements this version's source drew (`drawnFrom`), a message's on one of
+// The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
 export function servedElements() {
   const served = new Set         ();
@@ -490,9 +488,9 @@ export function changeAccount(change        ) {
 }
 
 /** What a change's words and card say of the comparison: the version the page is
- * compared with, the change whose card stands open, and the stamp of the version shown,
- * as a reader through `get` reads them (`comparingWith`), or as a reading that holds
- * them passes them (features/annotation-inventory.js, `inventoryReading`). */
+ * compared with, the change whose card stands open, and the stamp of the revision
+ * shown, as a reader through `get` reads them (`comparingWith`), or as a reading that
+ * holds them passes them (features/annotation-inventory.js, `inventoryReading`). */
 
 
 
@@ -714,8 +712,8 @@ export function createVersionController({
 
  ) {
   bindVersionsShown(versionsShown);
-  // `authoredSource` is the showing version's `<body>` as authored, in a document of its
-  // own whose `<html>` holds that version's attributes too.
+  // `authoredSource` is the showing revision's `<body>` as authored, in a document of
+  // its own whose `<html>` holds that revision's attributes too.
   let { authoredHeadNodes, source: authoredSource } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
   let authoredRoot = layerRoot(document);
@@ -828,7 +826,7 @@ export function createVersionController({
         // the revision publishes below (document-root.js), and puts the author's
         // values back each time it writes, so a value a page script set there stands
         // only until then. The head's marker (`HtmlHead.marker`), which delivery
-        // writes on every version and the head rewrites with what it holds, is the
+        // writes on every revision and the head rewrites with what it holds, is the
         // head's too, so no revision writes it.
         reviseAttributes(
           document.documentElement,
@@ -900,7 +898,7 @@ export function createVersionController({
   // changed, since the server answers this tab in its revision's layer (http.py,
   // `_named_layer`); only one this Leaf can no longer admit input against is refused
   // instead, and the refusal's probe of the document source reloads it at once
-  // (transport/layer-client.js, `sourceMovedOn`).
+  // (transport/server-client.js, `sourceMovedOn`).
   // Whether the move happens now is asked at the commit: an unresolved delivery or
   // `midComposition` defers it, unless the chip was pressed (goActive)
   // — the one override, spent by the install it forced or by a load that failed, after
@@ -963,7 +961,7 @@ export function createVersionController({
       incomingNodes = buildPageSource(source);
     } catch (error) {
       forceActivation = false;
-      getService(LayerClient).reportPageError(
+      getService(ServerClient).reportPageError(
         error,
         `revision ${target.revision} failed to load`,
       );

@@ -51,7 +51,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1029,7 +1029,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "picked",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["pk-keep"]},
             "answered": True,
         },

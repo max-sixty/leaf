@@ -231,12 +231,12 @@ const actionEvent = (
   detail,
   attempt,
   seq,
-  { action = "choose", origin = "lf-options", record = CHOOSE_SPEC.record } = {},
+  { verb = "choose", origin = "lf-options", record = CHOOSE_SPEC.record } = {},
 ) => ({
   kind: "action",
   author: "user",
   widget,
-  action,
+  verb,
   detail,
   revision: 1,
   attempt,
@@ -252,11 +252,11 @@ const actionEvent = (
 });
 
 const projectionEntry = (event, spec = CHOOSE_SPEC) => ({
-  coordinate: [event.widget, event.widget, event.action],
+  coordinate: [event.widget, event.widget, event.verb],
   event,
   restated: [],
   rank: null,
-  stands: true,
+  in_force: true,
   scope: "page",
   spec,
   value: event.detail.value ?? null,
@@ -283,7 +283,7 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
   const pendingA = {
     kind: "action",
     widget: "ship-opts",
-    action: "choose",
+    verb: "choose",
     detail: { value: ["a"] },
     revision: 1,
     attempt: "att-a",
@@ -313,7 +313,7 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
       {
         event: eventB,
         newest: true,
-        gesture: { form: "choice", chosen: ["Option B"] },
+        action: { form: "choice", chosen: ["Option B"] },
       },
       { event: eventA },
     ],
@@ -415,20 +415,20 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
     "att-draft",
     7,
     {
-      action: "edit",
+      verb: "edit",
       origin: "lf-draft",
       record: EDIT_SPEC.record,
     },
   );
   const playEvent = actionEvent("e-play", "pg", { value: "preset-1" }, "att-play", 8, {
-    action: "choose",
+    verb: "choose",
     origin: "lf-playground",
     record: PICK_SPEC.record,
   });
   adoptUndo(
     [
-      { event: playEvent, newest: true, gesture: { form: "set", value: "preset-1" } },
-      { event: draftEvent, gesture: { form: "edit" } },
+      { event: playEvent, newest: true, action: { form: "set", value: "preset-1" } },
+      { event: draftEvent, action: { form: "edit" } },
     ],
     [projectionEntry(draftEvent, EDIT_SPEC), projectionEntry(playEvent, PICK_SPEC)],
   );
@@ -455,7 +455,7 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
     {
       kind: "action",
       widget: "ship-opts",
-      action: "unknown_verb",
+      verb: "unknown_verb",
       detail: {},
       revision: 1,
       attempt: "att-unknown",

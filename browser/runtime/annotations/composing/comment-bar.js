@@ -410,12 +410,13 @@ const home = offlineInteractive
  *  (`commentSeatAtom`), which draws the bar (threads.ts, `ThreadCards`), else at its
  *  home, `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"`
  *  (panel/panel-view.ts), or nowhere, before the composer stands. */
-export const CommentSeat = UiAtom.share(
-  Atom.make((get) =>
-    get(composerStands.atom) ? (get(commentSeatAtom)?.outlet ?? home) : null,
-  ),
-  { name: "CommentSeat", schema: Schema.NullOr(Schema.String) },
+export const commentSeat = Atom.make((get) =>
+  get(composerStands.atom) ? (get(commentSeatAtom)?.outlet ?? home) : null,
 );
+export const CommentSeat = UiAtom.share(commentSeat, {
+  name: "CommentSeat",
+  schema: Schema.NullOr(Schema.String),
+});
 
 // ---------------------------------------------------------------------------
 // What the bar acts by

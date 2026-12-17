@@ -18,7 +18,7 @@
  * container captured it, which the store serves only to that release. A session's
  * containers run the deployed image from the deploy's first request on (`LeafSession`),
  * so a tab reloads onto the deployed release at its first answer after the deploy
- * (`transport/layer-client.js`).
+ * (`transport/server-client.js`).
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -44,8 +44,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type {
   Event,
-  ServedEventAnswer,
-  ServedSampleAnswer,
+  ServedEventResponse,
+  ServedSampleResponse,
   ServedState,
 } from "../../browser/types/contract.js";
 import {
@@ -702,7 +702,7 @@ function unrecordedRead(
   route: PageRoute,
   reference: string,
 ): Response {
-  const refusal: ServedEventAnswer = {
+  const refusal: ServedEventResponse = {
     ok: false,
     final: true,
     error: "A published page records no reads until you act on it",
@@ -780,7 +780,7 @@ async function recordInteractions(
 async function acceptedEvent(response: Response): Promise<AcceptedEvent | null> {
   if (!response.ok) return null;
   try {
-    const answer = (await response.clone().json()) as ServedEventAnswer;
+    const answer = (await response.clone().json()) as ServedEventResponse;
     if (answer.ok !== true) return null;
     return { event: answer.event, needsReply: answer.needs_reply };
   } catch {
@@ -801,7 +801,7 @@ function recordAcceptedEvent(
       route.root,
       route.kind,
       accepted.event.kind,
-      accepted.event.action ?? null,
+      accepted.event.verb ?? null,
       release,
       reference,
     ],
@@ -1082,7 +1082,7 @@ export default {
     }
     let body: BodyInit | null = response.body;
     if (request.method === "POST" && route.inside === "api/samples" && response.ok) {
-      const answer = (await response.json()) as ServedSampleAnswer;
+      const answer = (await response.json()) as ServedSampleResponse;
       const allocated = new URL(answer.url, request.url);
       const objectId = env.PAGES.idFromName(privateContainer).toString();
       allocated.pathname = `${allocated.pathname.slice(0, -1)}~${objectId}/`;

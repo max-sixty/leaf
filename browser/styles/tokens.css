@@ -573,7 +573,7 @@
   --lf-focus-ring-landing: calc(var(--lf-focus-region-room) + 2px);
   /* Shiki's theme reads these CSS variables directly. The palette follows the
      page's color scheme and can be overridden wherever code is drawn. The render
-     gate checks the colors the browser actually paints on each code canvas. */
+     check checks the colors the browser actually paints on each code canvas. */
   --lf-syn-comment: light-dark(#5a5549, #cac2b3);
   --lf-syn-keyword: light-dark(#8d251d, #efafa0);
   --lf-syn-string: light-dark(#1d4f6b, #9dc4dd);

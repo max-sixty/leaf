@@ -14,9 +14,9 @@ from interact_support import (
     claim_page,
     delivered,
     last_deliverable_seq,
-    publish,
     receive_through,
     serving,
+    stamp_version,
     state_json,
 )
 
@@ -90,7 +90,7 @@ def test_the_envelope_stops_growing_with_the_thread(page_dir, capsys):
     digest keeps the message that opened the thread and the most recent, and
     says how many it dropped between."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     markup = (
         '<lf-options id="{i}">'

@@ -4,8 +4,8 @@
 (`cli.Reported`): `status`, the exit status; `findings`, every finding as
 `findings.Finding.json` gives it, the markup checks' first; and `browser`, the browser
 gates `asked` for and those that `ran` (failing page code ends the check before the
-render gate reads anything), in which browser or why none could, with the render
-gate's margin widths and saved screens even when it reports findings, unless the page
+render check reads anything), in which browser or why none could, with the render
+check's margin widths and saved screens even when it reports findings, unless the page
 was not ready for them. `browser` is null where no gate needed one. The agent's render
 check leaves its reading (`render_reading`) for `page state` and for the page's server
 (`handover_pass`), which runs the same check without its screens
@@ -30,7 +30,7 @@ from leaf.records.authored_checks.source import (
     moved_threads,
     source_advice,
 )
-from leaf.records.revision_publication import prospective_activation
+from leaf.records.revision_activation import prospective_activation
 from leaf.serving.handover_pass import remember_reading
 from leaf.source.anchor_capture import undrawn_threads
 from leaf.source.browser_judged import needs_browser
@@ -66,9 +66,9 @@ def other_version_drafts(page_dir: Path) -> list[Finding]:
 
 
 def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
-    """`page check`'s report, and where a render check ran, the digest of the version it
-    read and the version of the data it read it with (`data.data_version`), with what
-    the browser read (`render_gate.command.BrowserCheck`), else None. Freezes the
+    """`page check`'s report, and where a render check ran, the digest of the revision
+    it read and the version of the data it read it with (`data.data_version`), with what
+    the browser read (`render_check.command.BrowserCheck`), else None. Freezes the
     checked source and data before running slow, read-only browser work."""
 
     def reported(status, findings, browser=None):
@@ -119,7 +119,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             log=[*events, activation] if activation else events,
         )
 
-    from leaf.pages.render_gate.command import browser_check
+    from leaf.pages.render_check.command import browser_check
 
     browser = browser_check(
         page_dir,

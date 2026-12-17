@@ -32,7 +32,7 @@ from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import json_block
 from leaf.log import event_log as events_model
-from leaf.log import interaction_log as interaction_model
+from leaf.log import observation_log as observation_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf_dev.claude_code_module import claude_code_module, pi_extension
 
@@ -57,7 +57,7 @@ def title_records(page_dir: Path) -> list[dict]:
     diagnostics."""
     return [
         row
-        for row in interaction_model.read_interactions(page_dir)
+        for row in observation_model.read_observations(page_dir)
         if row["source"] == "server" and row["type"].startswith("thread_title")
     ]
 

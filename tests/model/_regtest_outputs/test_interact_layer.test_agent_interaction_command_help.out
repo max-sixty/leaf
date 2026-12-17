@@ -201,8 +201,8 @@ Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
   An answer declares what it leaves with --done, --no-reply, --todo, or
   --obligation; --ephemeral progress declares nothing, and --done and --no-reply
   need a reference. Add --resolve with --done, --no-reply, or PAGE MESSAGE to
-  resolve the thread atomically. The reply publishes your saved page edits,
-  checked as `page check` checks them without a browser. The Leaf skill's
+  resolve the thread atomically. The reply activates your saved source, checked
+  as `page check` checks it without a browser. The Leaf skill's
   references/threads.md says which to use and what each leaves.
 
 Options:
@@ -310,8 +310,8 @@ Options:
 ## leaf task show --help
 Usage: leaf task show [OPTIONS] PAGE ID
 
-  Read ID on PAGE, even after it ends or the server stops. This reads the
-  published page without activating saved edits, claiming it or acknowledging
+  Read ID on PAGE, even after it ends or the server stops. This reads the active
+  revision; it activates no saved source, claims no page and acknowledges no
   input.
 
 Options:
@@ -349,9 +349,9 @@ Options:
 ## leaf page stamp --help
 Usage: leaf page stamp [OPTIONS] PAGE
 
-  Stamp PAGE/index.html with a changelog.
+  Stamp PAGE/index.html with a version note.
 
-  Checks the source first, then records it as the next public version.
+  Checks the source first, then records it as the next stamped version.
 
   --replace DIR DIGEST replaces index.html and the whole page/ tree from DIR and
   stamps them in one step. DIGEST is source.digest from page state before
@@ -359,9 +359,9 @@ Usage: leaf page stamp [OPTIONS] PAGE
   left as it was.
 
 Options:
-  --text TEXT           the changelog
-  --file PATH           read the changelog from PATH, - for stdin; with neither
-                        option, from piped stdin
+  --text TEXT           the version note
+  --file PATH           read the version note from PATH, - for stdin; with
+                        neither option, from piped stdin
   --replace DIR DIGEST  replace index.html and page/ together from candidate
                         DIR, if the source still has DIGEST, the source.digest
                         page state printed

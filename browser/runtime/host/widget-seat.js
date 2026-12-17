@@ -87,7 +87,7 @@ import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import {
   drawSource,
   mergeSourceAttrs,
@@ -353,7 +353,7 @@ const seatIdentity = (node               , drawing               )              
 const inputFailure = Atom.family((words        ) =>
   Atom.make((get) => {
     get.addFinalizer(getService(Errors).raiseError(words).clear);
-    getService(LayerClient).reportPageError(words);
+    getService(ServerClient).reportPageError(words);
   }),
 );
 

@@ -23,7 +23,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(

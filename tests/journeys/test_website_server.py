@@ -22,11 +22,11 @@ from render_harness import (
     write,
 )
 
-from leaf.agents.delivery import current_responses, response_addresses
-from leaf.agents.thread import cmd_resolve, post_response
+from leaf.agents.delivery import answer_addresses, current_answers
+from leaf.agents.thread import cmd_resolve, post_answer
 from leaf.log.event_log import read_events
 from leaf.records.activity import WORKING_GRACE
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
 from leaf_website import server as website_server
@@ -58,7 +58,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    [address] = response_addresses(prepared.payload)
+    [address] = answer_addresses(prepared.payload)
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
     # The send opens the new thread's view in the panel and leaves the user on it.
@@ -69,7 +69,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     reply = panel_field(page)
     write(reply, "While you look")
     turn.begin()
-    post_response(address["ref"], "Looking at the page.", ephemeral=True)
+    post_answer(address["ref"], "Looking at the page.", ephemeral=True)
     # Present the accepted turn before resolving it: coalescing these server writes
     # would never exercise a workflow receipt disappearing beside the news control.
     told(page)
@@ -136,7 +136,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         expect(other_thread).to_be_visible()
 
     committed = page.evaluate("Date.now()")
-    post_response(address["ref"], "deployment verified")
+    post_answer(address["ref"], "deployment verified")
     turn.commit({"id": "app-server-turn", "status": "completed", "items": []})
 
     told(page)
@@ -145,7 +145,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         # The user's new thread stands in the view, so the answer shows nowhere yet.
         expect(other_thread).to_be_visible()
         expect(thread).to_have_count(0)
-        assert set(current_responses(page_dir, read_events(page_dir))) == {other["id"]}
+        assert set(current_answers(page_dir, read_events(page_dir))) == {other["id"]}
         [elsewhere] = [
             event
             for event in read_events(page_dir)
@@ -197,7 +197,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         )
         assert shown["message"] is not None
         assert committed <= shown["at"] <= shown["message"]
-        assert current_responses(page_dir, read_events(page_dir)) == {}
+        assert current_answers(page_dir, read_events(page_dir)) == {}
     [answer] = [
         event
         for event in read_events(page_dir)

@@ -38,11 +38,11 @@ from interact_support import (
     last_deliverable_seq,
     owed_answers,
     page_state,
-    publish,
     receive_through,
     record_claim,
     said,
     serving,
+    stamp_version,
     vendored_at_another_protocol,
     wait_for,
     working,
@@ -72,7 +72,7 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
@@ -144,7 +144,7 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
     """A page's row counts the asks On Me holds, which the session's name, its
     Claude Code band and `leaf page list` read. A developer preview's row counts
     none, since its asks are test material, while its own On Me still lists them."""
-    publish(claimed)
+    stamp_version(claimed)
     append_carried_log_record(
         claimed,
         {
@@ -763,8 +763,8 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
         str(claimed),
         [comments[claimed]["id"]],
     )
-    [offer] = read_interactions(claimed, types=("hook_delivery",))
-    [copy] = read_interactions(moved, types=("hook_delivery",))
+    [offer] = read_observations(claimed, types=("hook_delivery",))
+    [copy] = read_observations(moved, types=("hook_delivery",))
     assert copy == offer
     assert offer["route"] == "inline" and offer["omittedPages"] == [str(moved)]
     assert offer["contextBytes"] < offer["candidateBytes"]
@@ -828,7 +828,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
 
     # Confirmed by reading the pointer: the session's watch is the background Stop
     # hook's, which a wait the model ran would only take the lease from.
-    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
+    monkeypatch.setattr("leaf.log.observation_log.launched", time.time)
     read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert read.exit_code == 0, read.output
     confirmed = json.loads(read.output)
@@ -840,7 +840,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
         f"Leaf's note on `leaf delivery read` ({delivery_id}): "
         f"delivery {delivery_id} acknowledged"
     )
-    command = read_interactions(claimed, types=("leaf_command",))[-1]
+    command = read_observations(claimed, types=("leaf_command",))[-1]
     assert command["command"] == "delivery read"
     assert command["stdoutBytes"] == len(read.stdout_bytes) > 0
     [batch] = confirmed["batches"]
@@ -2363,7 +2363,7 @@ def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot)
     page = claimed
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     (page / "index.html").write_text(source)
-    publish(page)
+    stamp_version(page)
     observations = {}
 
     def hook(name):
@@ -2498,7 +2498,7 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
         page.take_claim(claude_code_model.ClaudeCodeHarness("s2", "Claude"))
     assert (
         "ref"
-        not in delivery_model.current_responses(
+        not in delivery_model.current_answers(
             claimed, events_model.read_events(claimed)
         )[asked["id"]]
     )
@@ -2861,7 +2861,7 @@ def replaced_logged_without_its_ranks(page_dir: Path) -> None:
     the older protocol: its log holding an activation whose `replaced` has no
     `ranks`. Every fold of the log reads them, the one renewal takes to check the
     page's source under the new layer included."""
-    publish(page_dir)
+    stamp_version(page_dir)
     events_model.append_event(
         page_dir,
         {
@@ -3336,7 +3336,7 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
     )
     assert acknowledged_through(claimed) < event["seq"]
     assert delivery_model.read_delivery(delivery_id)["acknowledge"] is None
-    [offer] = read_interactions(claimed, types=("hook_delivery",))
+    [offer] = read_observations(claimed, types=("hook_delivery",))
     assert (offer["delivery"], offer["route"], offer["reason"]) == (
         delivery_id,
         "pointer",

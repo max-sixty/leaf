@@ -60,7 +60,10 @@ scopes follow the DOM tree, a thread rendered in the margin, the panel, or a wid
 inherits whatever scopes surround it, and moving focus notifies only the scopes entered
 or left. When one logical scope appears in several places (such as a question whose
 number keys work from its thread, its On Me card, and the authored group around the
-widget), each of those elements names that scope in `data-lf-key-scope`.
+widget), each of those elements names that scope in `data-lf-key-scope`. One
+maintainer-approved exception (not ideal, but useful) reaches outside the DOM climb: a
+focused selected tab activates the sole live widget question in its controlled panel when
+both sit in the same native layer (`key-location.ts`, `declareContainerScope`).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
 slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s

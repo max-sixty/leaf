@@ -275,7 +275,7 @@ export const runtime = {
     return readAtom(runtimeAtoms.reading);
   },
   sessionReference: null                 ,
-  // Whether the server's latest answer refused this tab's key (`transport/layer-client.js`).
+  // Whether the server's latest answer refused this tab's key (`transport/server-client.js`).
   keyRefused: false,
   get state() {
     return readAtom(runtimeAtoms.state);
@@ -299,7 +299,7 @@ export const runtime = {
   get view() {
     return readAtom(runtimeAtoms.view);
   },
-  // The gestures that can still be taken back, newest first; empty between versions.
+  // The gestures that can still be taken back, newest first; empty between revisions.
   get undo() {
     return readAtom(runtimeAtoms.undo);
   },

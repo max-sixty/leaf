@@ -5,7 +5,7 @@ from browser.margin import PANE_PIN_PAGE, _comment_on
 from browser.margin.test_scrollers import WIDENED_TABLE_PAGE, _outline_and_copy_stand_on
 from render_harness import margins_laid_out, open_page, pane_scroll_behavior, resized
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

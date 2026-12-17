@@ -69,17 +69,17 @@ from leaf.base.state import kernel_protocol
 from leaf.log.event_log import read_events
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_gate import version as render_gate_model
+from leaf.pages.render_check import version as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.source import data as data_model
 from leaf.source import file_bindings
 from leaf.source import layer as layer_model
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.storage import layer_packages, layer_record
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
@@ -335,14 +335,14 @@ def test_product_pages_select_the_sources_packages(site):
 
 @pytest.mark.parametrize("name", ["index", "using", "how-it-works"])
 def test_published_product_page_renders(site, browser, name):
-    """The render gate passes the published product pages: the landing page, a
+    """The render check passes the published product pages: the landing page, a
     guide of prose, tables and a live sample, and the page that holds every widget
     the docs use. The other routes share their sheet and parts, and
     `test_every_product_route_is_a_live_leaf_page` opens each of them."""
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
-        failures = render_gate_model.render_version(browser, url).failures
+        failures = render_check_model.render_revision(browser, url).failures
     assert failures == [], "\n".join(map(str, failures))
 
 
@@ -647,7 +647,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         contracts = data_model.read_contracts(page_dir)
 
         assert (page_dir / "index.html").read_bytes() == versions[-1].read_bytes()
-        assert files_model.published_versions(page_dir, events) == list(
+        assert files_model.stamped_versions(page_dir, events) == list(
             range(1, len(versions) + 1)
         )
         for number, authored in enumerate(versions, start=1):
@@ -1382,7 +1382,7 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
             expect(samples).to_have_count(3)
             # A sample starts its page as it nears the window, and these stand in a
             # shut tab.
-            render_checks_model.start_near_work(page)
+            render_probes_model.start_near_work(page)
             for sample in samples.all():
                 expect(sample).to_have_attribute("data-lf-load-state", "ready")
         if source.stem in framed:

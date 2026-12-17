@@ -36,7 +36,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, start_near_work, wait_until_ready
+from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed

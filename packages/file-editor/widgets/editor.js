@@ -123,7 +123,7 @@ const colouredAs = async (lang        )                     => {
   const { tokenize, declarations } = await syntaxNow(lang);
   // The tokenizer runs inside CodeMirror's update, where a throw would take the
   // keystroke that reached the line with it, and every one after. A line it fails on
-  // stays plain instead, and the failure is said once, where the render gate reads it.
+  // stays plain instead, and the failure is said once, where the render check reads it.
   let failed = false;
   const lineTokens = (line        , grammar                      )            => {
     try {

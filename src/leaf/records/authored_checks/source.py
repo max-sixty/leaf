@@ -1,4 +1,4 @@
-"""Static checks for the mutable source document."""
+"""Static checks for the saved source."""
 
 from pathlib import Path
 from typing import NamedTuple
@@ -157,7 +157,7 @@ def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[F
     held would read as one a change dropped, and the page shows such a thread on its
     element once its words go.
 
-    The file's reading stands in for the drawn words, as it does for a version's, so
+    The file's reading stands in for the drawn words, as it does for a revision's, so
     this is evidence for the agent to weigh, never a refusal: where the readings
     differ, a thread the page still places may be named."""
     registry = checked.registry
@@ -247,7 +247,7 @@ def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:
 
 
 def check_source(page_dir: Path, events: list) -> SourceCheck:
-    """Validate current source declarations and derive automatic anchor moves.
+    """Validate the saved source's declarations and derive automatic anchor moves.
 
     Each finding's code decides whether it refuses the source (`errors`) or is
     reported beside it (`notes`)."""

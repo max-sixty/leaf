@@ -20,8 +20,8 @@ from interact_support import (
     fetch,
     found,
     page_packages,
-    publish,
     read_page_data,
+    stamp_version,
 )
 from model.interact_contract import _value_verb
 
@@ -48,7 +48,7 @@ def test_revendoring_serializes_with_thread_markup_entering_the_log(
     declare_on_page(
         page_dir, lambda registry: registry.__setitem__("lf-local-thread", local)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "choose"},
@@ -221,7 +221,7 @@ def test_the_widget_that_records_a_parts_position_is_the_one_that_places_it(
     )
     html = re.sub(r"<main>.*?</main>", f"<main>{board}</main>", PAGE, flags=re.DOTALL)
     (page_dir / "index.html").write_text(html)
-    publish(page_dir)
+    stamp_version(page_dir)
     revision = events_model.read_events(page_dir)[-1]["revision"]
 
     status, body = fetch(
@@ -231,7 +231,7 @@ def test_the_widget_that_records_a_parts_position_is_the_one_that_places_it(
                 "kind": "action",
                 "revision": revision,
                 "widget": "board",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card", "value": "done", "rank": "0i"},
             }
         ).encode(),
@@ -240,7 +240,7 @@ def test_the_widget_that_records_a_parts_position_is_the_one_that_places_it(
 
 
 def test_check_names_a_media_reference_the_directory_cannot_answer(page_dir):
-    """A broken image is silent in the file and obvious on the page. The render gate
+    """A broken image is silent in the file and obvious on the page. The render check
     would see the 404, but it runs once; this runs on every version, and whether a
     file is there is as deterministic as whether an id is."""
     (page_dir / "index.html").write_text(
@@ -476,7 +476,7 @@ def test_sample_fixture_anchors_are_captured_in_the_child_reading(
             {
                 "kind": "action",
                 "widget": "message-widget",
-                "action": "add",
+                "verb": "add",
                 "detail": {"option": "generated-option", "text": "Generated passage"},
                 "answered": False,
             },

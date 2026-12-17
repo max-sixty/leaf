@@ -35,12 +35,12 @@ from interact_support import (
     leaf,
     lock_contention,
     package_findings,
-    publish,
     read_record,
     record_claim,
     registry_refusal,
     serving,
     shipped_payload,
+    stamp_version,
     vendored_at_another_protocol,
     wait_for,
     write_record,
@@ -67,8 +67,8 @@ from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.page import page_instructions
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_gate import browser as browser_model
-from leaf.pages.render_gate.preview import preview_server
+from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check.preview import preview_server
 from leaf.records.revisioning import activate_source
 from leaf.serving.http_assets import page_delivery
 from leaf.source import data as data_model
@@ -197,7 +197,7 @@ def test_agent_interaction_command_help(regtest):
 def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     """Actual CLI recovery after two user messages arrive in one delivery."""
     page = claimed
-    publish(page)
+    stamp_version(page)
     ids = []
     outputs = []
     references = []
@@ -383,7 +383,7 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
     file."""
     from leaf.records.event_contracts import write_refusal
 
-    publish(claimed)
+    stamp_version(claimed)
     path = claimed / schema_model.LAYER_FILE
     record = registry_storage.layer_record(claimed)
     assert record is not None
@@ -416,7 +416,7 @@ def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):
     A fresh process, as an agent's is: this one holds the revision `publish`
     captured in memory, under the vocabulary before the change."""
     page_dir = claimed
-    publish(page_dir)
+    stamp_version(page_dir)
     vendored_at_another_protocol(page_dir)
     source = page_dir / "index.html"
     source.write_text(source.read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>"))
@@ -580,7 +580,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 
     stamped = written(["page", "stamp", str(page_dir), "--text", "first cut"])
     assert stamped == logged(stamped)
-    assert (stamped["kind"], stamped["version"], stamped["seq"]) == ("note", 1, 1)
+    assert (stamped["kind"], stamped["version"], stamped["seq"]) == ("version", 1, 1)
 
     again = leaf("page", "stamp", page_dir, "--text", "again")
     assert again.exit_code != 0  # nothing changed, so there is no second version
@@ -1824,7 +1824,7 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
 
     One selector spelled the same on both sides is what this reads, which is the shape
     a copy takes. Two different selectors that tie on one element are the same defect
-    and cannot be seen in a file; `adopted_sheet_findings` (test_render_gate.py) puts
+    and cannot be seen in a file; `adopted_sheet_findings` (test_render_check.py) puts
     that question to a browser."""
     adopted = _stated_faces(
         schema_model.ASSETS / "runtime" / "chrome.css", only_top_level=True
@@ -2022,7 +2022,7 @@ def test_site_page_accepts_events_across_build_and_container_python_versions(
 ):
     """The build host and serving container can run different Python releases."""
     page = claimed
-    publish(page)
+    stamp_version(page)
     monkeypatch.setattr(sys, "version", "container Python version")
     planned = leaf("page", "init", "--dry-run", page)
     assert planned.exit_code == 0, planned.output
@@ -4642,7 +4642,7 @@ def test_selected_instructions_cover_dependencies_without_loading_unused_vocabul
     assert selected["producer"] == (
         "# Data contract `instruction-records`\n\nSupply records in one snapshot.\n"
     )
-    assert author.count("# Vocabulary `lf-instruction-owner`") == 1
+    assert author.count("# Element `lf-instruction-owner`") == 1
     # A widget holding a contract's value selects the contract as one reading it does.
     holder = page_instructions(instruction_page, entries=("lf-instruction-unused",))
     assert (

@@ -47,7 +47,7 @@ from render_harness import (
 from browser.margin import MARGIN_EDITOR_ROOTS
 from browser.threads import clear_of_the_panel, paste_image
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

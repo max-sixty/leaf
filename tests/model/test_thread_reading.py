@@ -15,10 +15,10 @@ from interact_support import (
     leaf,
     owed,
     page_state,
-    publish,
     receive_through,
     served_thread,
     serving,
+    stamp_version,
     yaml_document,
 )
 
@@ -674,7 +674,7 @@ def test_a_summary_hint_replaces_whole_the_summaries_it_reaches_into(page_dir):
     ],
 )
 def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, suggested):
-    publish(claimed)
+    stamp_version(claimed)
     root = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": older_texts[0]}
     )
@@ -758,7 +758,7 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
 
 
 def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Which rollout?"}
@@ -804,7 +804,7 @@ def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_di
     """A delivery's thread digest omits superseded ephemeral progress messages and
     messages already folded into `summaries`, keeping standing progress, pinned
     widget messages, and `whole=True` intact."""
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Open question"}
     )
@@ -838,7 +838,7 @@ def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_di
             "kind": "action",
             "author": "user",
             "widget": "pick",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["a"]},
             "revision": 1,
             "answered": True,
@@ -879,7 +879,7 @@ def test_cmd_summarize_hints_empty_fold_on_none_text(
     """Calling `cmd_summarize` with `text=None` hints `--text ''`."""
     from leaf.base.refusals import Refused
 
-    publish(page_dir)
+    stamp_version(page_dir)
     m1 = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Point 1"}
     )

@@ -177,7 +177,7 @@ export function createAim({
     refreshAim();
   }
   // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
-  // a new version — never hears it, and claimPress reads live modifier state, so every
+  // a new revision — never hears it, and claimPress reads live modifier state, so every
   // press on the new page was claimed while nothing could paint the promise. Mouse events
   // carry that same live state, so the move re-derives the arm from the freshest carrier,
   // through the one setter, rather than trusting the latch.

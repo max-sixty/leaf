@@ -31,8 +31,8 @@ from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
     DRAFTS_LOCK,
-    INTERACTIONS_ARCHIVE_DIR,
-    INTERACTIONS_FILE,
+    OBSERVATIONS_ARCHIVE_DIR,
+    OBSERVATIONS_FILE,
     SESSION_FILES,
     USER_VIEWS_FILE,
     USER_VIEWS_LOCK,
@@ -50,8 +50,8 @@ from leaf.source.file_bindings import bound_paths, observed
 # the agent never reads.
 UNWATCHED = frozenset(
     {
-        INTERACTIONS_FILE,
-        INTERACTIONS_ARCHIVE_DIR,
+        OBSERVATIONS_FILE,
+        OBSERVATIONS_ARCHIVE_DIR,
         USER_VIEWS_FILE,
         USER_VIEWS_LOCK,
         DRAFTS_FILE,

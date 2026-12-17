@@ -13,8 +13,8 @@ rules, such as writing nothing that changes nothing (`write_watch.js`), which an
 author's script owes nobody.
 
 For each page the test asks what `page check --render` asks, through the same
-readings (`render_gate.command.browser_check`): the source check, the page's code and
-the render gate refuse nothing. Then it serves the page twice, as a static site and as
+readings (`render_check.command.browser_check`): the source check, the page's code and
+the render check refuse nothing. Then it serves the page twice, as a static site and as
 the candidate the gate read, and compares what the author's CSS decides. Which
 properties those are it reads from the standalone page through the DevTools protocol:
 a property is the author's on an element when an author rule or the element's own
@@ -59,11 +59,11 @@ from render_harness import ROOT
 
 from leaf.log.event_log import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_gate.preview import preview_server
-from leaf.pages.render_gate.version import render_version
+from leaf.pages.render_check.preview import preview_server
+from leaf.pages.render_check.version import render_revision
 from leaf.records.authored_checks.source import check_source
 from leaf.source.browser_judged import needs_browser
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 SOURCES = sorted((ROOT / "tests" / "fixtures" / "plain").glob("*.html"))
 # The obstacles a decision has yet to lift, and below, each page's findings they
@@ -595,7 +595,7 @@ def checked(browser, page_dir: Path):
     with preview_server(page_dir, snapshot) as url:
         assert result.artifact is not None
         page_code = [] if needs_browser(result.document, result.artifact) else None
-        reading = render_version(
+        reading = render_revision(
             browser,
             url,
             page_declarations=result.artifact.page_declarations,

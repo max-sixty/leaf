@@ -13,7 +13,7 @@ import { applicationState, readApplication } from "../../state/semantic-state.js
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
 import { ServerClock } from "../../state/clock.js";
-import { LayerClient } from "../../transport/layer-client.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
@@ -71,7 +71,7 @@ export function createCommandDispatch() {
           isThreadEvent(event) || event.kind === "edit"
             ? messageText(event)
             : undefined,
-        launching: getService(LayerClient).writeLaunchesAgent(),
+        launching: getService(ServerClient).writeLaunchesAgent(),
         answered: widgetAnswered,
       });
     },
@@ -86,7 +86,7 @@ export function createCommandDispatch() {
     const entry = ledger.enqueue(event);
     if (!entry) {
       getService(Errors).raiseError(
-        `Couldn't send — attempt ${event.attempt} is already in use`,
+        `Not sent — attempt ${event.attempt} is already in use`,
       );
       return null;
     }

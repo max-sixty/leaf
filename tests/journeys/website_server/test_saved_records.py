@@ -12,9 +12,9 @@ from interact_support import (
     PAGE_GROUP,
     append_command,
     page_packages,
-    publish,
     revision_root,
     running_http_server,
+    stamp_version,
 )
 from process.website_server import (  # noqa: F401 (fixture)
     FakeCodexHarness,
@@ -53,7 +53,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)
@@ -75,7 +75,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 "author": "user",
                 "revision": 1,
                 "widget": "choice",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": ["backfill-first"]},
                 "answered": True,
             },
@@ -166,7 +166,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
             for message in thread["msgs"]
         }
         assert state["cursor"] == reply["seq"]
-        assert state["pending"] == 0
+        assert state["user_unacknowledged"] == 0
         assert state["active"]["revision"] == 2
         assert state["session_alive"] is None and state["listening"] is False
         assert state["activity"].get("next_transition_at") is None
@@ -282,7 +282,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
         manifest_path.write_text(json.dumps(manifest))
         return site, entry
 
-    publish(page_dir)
+    stamp_version(page_dir)
     earlier, _ = release_site("earlier", page_dir, "0" * 64)
     visited = revision_path(earlier / "page", 1).stem
     republished = initialized_page(
@@ -295,7 +295,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
             ),
         ),
     )
-    publish(republished)
+    stamp_version(republished)
     later, entry = release_site("later", republished, "1" * 64)
     assert revision_path(later / "page", 1).stem != visited
     with durable_page_store() as (store_url, stored):
@@ -374,7 +374,7 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     every revision, and both images at the page root."""
     from leaf_website.storage import restore
 
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)

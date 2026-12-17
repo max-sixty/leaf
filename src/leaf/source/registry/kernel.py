@@ -1,10 +1,10 @@
 """Leaf's fixed kernel facts, read off the kernel registry (`state.KERNEL_REGISTRY`).
 
 Every `$events` member but `handling` and `answering` is the transport contract no
-layer can change (`layer.merge_layer_declarations`), `$passages` is how a page reads
+package can change (`layer.merge_layer_declarations`), `$passages` is how a page reads
 as text, `$marks` the declarations painted for stylesheets, `$names` the widget and
 attribute name grammars, and `$authored` the page-wide declarations `page check` holds
-an author to. A layer that declares any of these differently is told the layer's
+an author to. A package that declares any of these differently is told the package's
 value has no effect (`layer.kernel_fact_advice`). All are read from the running Leaf's
 kernel registry, which the browser reads too (`runtime/state/kernel-facts.js`), rather
 than from a page's composed vocabulary, which may be another Leaf's at the same
@@ -42,7 +42,7 @@ def kernel_event_ownership() -> dict:
 def kinds_declaring(flag: str) -> frozenset[str]:
     """The kinds whose `$events.kinds` contract sets `flag`: `bookkeeping`, a fact
     about the user's view of the page that is never an update the agent answers;
-    `message`, words said in a thread; `undoable`, a gesture of the user's own an
+    `message`, words said in a thread; `undoable`, an event of the user's own an
     `undo` may withdraw. `$events.description` owns what each means."""
     return frozenset(
         kind for kind, contract in kernel_event_kinds().items() if contract.get(flag)
@@ -62,7 +62,7 @@ def verb_writers() -> dict[str, str]:
 
 def answer_kinds() -> list[str]:
     """The answers an update may owe (`reply`, `task`), each of which
-    `$events.answering` instructs; a layer restates only these."""
+    `$events.answering` instructs; a package restates only these."""
     return list(_kernel_events()["answering"])
 
 

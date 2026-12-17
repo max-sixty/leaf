@@ -2,13 +2,13 @@
 each render check leaves behind.
 
 `page check --render` blocks the agent for the whole browser pass, so an agent making a
-quick edit can hand the page over without it. So the server reads the version itself,
+quick edit can hand the page over without it. So the server reads the revision itself,
 and the agent hears what it found at its next delivery.
 
 **What starts a reading.** A live claimant has handed the page over
 (`activity.source_handed_over`, the same handover boundary the served state uses to
-surface a failing save's `source_error`), no file its version
-is built from has been written for `QUIET_S` (`version_written`), and its live version
+surface a failing save's `source_error`), no file its revision
+is built from has been written for `QUIET_S` (`revision_written`), and its live revision
 is not the one the latest reading read. A handover is the turn's end, as the activity
 fold reads it (`presence.claimant_reading`), or a `status` declaration (from
 `leaf wait` or a host) after its last save, whichever its harness records first: a
@@ -18,20 +18,20 @@ inside a turn coalesce into the one reading at its handover, and `QUIET_S` coale
 saves that keep landing after it, such as a build the agent left running. The server
 makes a save live only once a reading is due, so on a page with no tab open the saves
 inside a turn make no revisions. A page nobody holds has nobody to tell. The reading
-outlives the server, so a page served again reads only a version no reading has read:
+outlives the server, so a page served again reads only a revision no reading has read:
 an older page, its first time served by this Leaf, is read once. A reading runs in a process of its own at low priority, away from the server that
-answers the user's gestures, and a server waits for its reading before it looks again.
+answers the user's updates, and a server waits for its reading before it looks again.
 Readings of different pages run side by side, with no lock across the state home to run
 one at a time: on a real page such a lock rarely holds anything back, and a reading that
 never ends would stop every page's. A server started again while its predecessor's
-reading still runs may read that version a second time. The first of the two to tell,
-inside the page's transaction, tells the version, and the other tells nothing and leaves
-its reading. A reading that runs past `DEADLINE_S` is ended by its own alarm. Only a
-page whose own script never stops gets there, so its server tells the agent, as a
-failure, that the version couldn't be read, and keeps that as the version's reading, so
-the page costs the deadline once. Until the alarm, its server reads no later version of
-the page. A handover right after the last save waits 10 to 15 s for the version to stand
-and the next look, then for the reading.
+reading still runs may read that revision a second time. The first of the two to tell,
+inside the page's transaction, tells the revision, and the other tells nothing and
+leaves its reading. A reading that runs past `DEADLINE_S` is ended by its own alarm.
+Only a page whose own script never stops gets there, so its server tells the agent, as
+a failure, that the revision couldn't be read, and keeps that as the revision's
+reading, so the page costs the deadline once. Until the alarm, its server reads no
+later revision of the page. A handover right after the last save waits 10 to 15 s for
+the revision to stand and the next look, then for the reading.
 
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
@@ -44,7 +44,7 @@ one reading.
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept
 only once the agent has heard every finding in it: an agent's own `page check --render`
 reports them all, and the server keeps its reading once it has told the agent what was
-new in it. A reading whose version a save has replaced since the check froze the source
+new in it. A reading whose revision a save has replaced since the check froze the source
 tells nothing and leaves the page's reading as it was, so the next reading tells its
 findings. Under the `error` event's clause agents change the page for advice; this
 clause keeps failures fixed and has agents mostly leave the advice. A failure wakes the
@@ -54,8 +54,8 @@ pages often hold only advice, and a wake for it would mostly spend a turn
 deciding to leave the page alone. A finding keeps its place by the element it names
 (`_place`), so an edit that moves a measurement doesn't tell it again and a fault fixed
 and reintroduced is told again. A failure told once isn't told again while it stands, so
-an agent that can't fix it isn't woken for each attempt, and a version the agent checked
-itself is neither read twice nor told back to it.
+an agent that can't fix it isn't woken for each attempt, and a revision the agent
+checked itself is neither read twice nor told back to it.
 
 A reading a browser couldn't finish (`findings.Finding.unread`) says nothing of the
 page, so it leaves no reading. A reading refuses nothing: recording a layout fault
@@ -76,21 +76,21 @@ from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import note
+from leaf.log.observation_log import note
 from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, requires_agent_attention
 from leaf.source.page_inputs import source_readings
-from leaf.source.revision_artifact import read_revision, version_written
+from leaf.source.revision_artifact import read_revision, revision_written
 
 # Set to `off` by a caller whose pages must hold only what it wrote: the suite.
 VARIABLE = "LEAF_RENDER_PASS"
 # How often a server looks. A look that finds nothing new compares the page's file
 # stamps (`source_readings`).
 LOOK_S = 5
-# How long a version stands before anyone reads it.
+# How long a revision stands before anyone reads it.
 QUIET_S = 10
 # The whole reading, which only a page whose own script never stops should reach: 47
 # times the 38 s of the slowest real reading, and 5 times the 384 s of the corpus, the
@@ -103,9 +103,9 @@ NICENESS = 10
 
 
 def remember_reading(page_dir: Path, digest: str, data: str, checked) -> None:
-    """Leave what `checked`, a `command.BrowserCheck`, read of the version `digest` with
-    the data version `data` as the page's latest reading, where a browser finished it:
-    the agent that ran the check read every finding. It writes inside the page's
+    """Leave what `checked`, a `command.BrowserCheck`, read of the revision `digest`
+    with the data version `data` as the page's latest reading, where a browser finished
+    it: the agent that ran the check read every finding. It writes inside the page's
     transaction, so a server's reading that `_tell` is weighing under it can't replace
     this one unseen."""
     if (found := _finished(checked)) is not None:
@@ -117,7 +117,7 @@ def _finished(checked) -> tuple[list[dict], dict[str, dict]] | None:
     """Every finding of a browser that finished reading the page, as
     `findings.Finding.json` gives it, with what each visual drew
     (`RenderReading.visuals`, none where failing page code ended the check before the
-    render gate), or None where it didn't."""
+    render check), or None where it didn't."""
     findings = checked.findings()
     if any(f.unread for f in findings):
         return None
@@ -149,8 +149,8 @@ def untold(before: dict | None, findings: list[dict]) -> list[dict]:
 
 
 def read_and_tell(page_dir: Path, check: Callable) -> None:
-    """Read the page's live version, where no reading has read it, and tell its agent
-    what it hasn't heard, in a `render` event on that version, unless a save has since
+    """Read the page's live revision, where no reading has read it, and tell its agent
+    what it hasn't heard, in a `render` event on that revision, unless a save has since
     moved the page past it: the next reading tells them. A diagnostic records what a
     reading cost. `check` is `validation.command.check_page`, which reads the page as
     `page check --render` does; its caller passes it in, since the check sits above
@@ -210,14 +210,14 @@ def _tell(
     found: list[dict],
     visuals: dict[str, dict],
 ) -> list[dict]:
-    """Tell the agent the findings `found` of the version `digest`, read with the data
+    """Tell the agent the findings `found` of the revision `digest`, read with the data
     version `data`, that the page's latest reading didn't hold, and leave them, with
-    the `visuals` it read, as its reading, where that version is still live and no
+    the `visuals` it read, as its reading, where that revision is still live and no
     reading of it beside this one told first. The findings told."""
     with PageTransaction(page_dir) as page:
         live = _live(page_dir, page)
         before = read_reading(page_dir)
-        # A reading of this version beside this one that told first, under this
+        # A reading of this revision beside this one that told first, under this
         # transaction, has told it.
         if live is None or live[1] != digest or _has_read(before, digest):
             return []
@@ -239,15 +239,15 @@ def _tell(
 
 
 def _has_read(reading: dict | None, digest: str) -> bool:
-    """Whether the page's latest reading, `reading`, read the version `digest`."""
+    """Whether the page's latest reading, `reading`, read the revision `digest`."""
     return reading is not None and reading["digest"] == digest
 
 
 def _live(page_dir: Path, transaction=None) -> tuple[int, str] | None:
-    """The page's live version as of now, with its artifact digest, a save since a
+    """The page's live revision as of now, with its artifact digest, a save since a
     check froze the source included, made live as a tab would make it; None where the
-    page has no valid version. `transaction` is the caller's `PageTransaction`, where it
-    holds one."""
+    page has no valid revision. `transaction` is the caller's `PageTransaction`, where
+    it holds one."""
     revision = activate_source(page_dir, transaction=transaction).revision
     if revision is None:
         return None
@@ -255,7 +255,7 @@ def _live(page_dir: Path, transaction=None) -> tuple[int, str] | None:
 
 
 def _unread(page_dir: Path) -> str | None:
-    """The digest of the page's live version, which this makes live where no tab has,
+    """The digest of the page's live revision, which this makes live where no tab has,
     where no reading has read it."""
     if (live := _live(page_dir)) is None:
         return None
@@ -297,7 +297,7 @@ class HandoverPass:
             return
         present, turn = claimant_reading(page_dir, read_events(page_dir))
         if present["session_alive"]:
-            saved = version_written(page_dir)
+            saved = revision_written(page_dir)
             if (
                 not source_handed_over(present, turn, saved)
                 or time.time() - saved / 1e9 < QUIET_S
@@ -308,9 +308,9 @@ class HandoverPass:
         self.settled = source
 
     def _read(self, digest: str) -> None:
-        """Read the version `digest` in a child that speaks for no harness session, so
+        """Read the revision `digest` in a child that speaks for no harness session, so
         the claimant's command diagnostics don't count its seconds as the agent's. A
-        child ended by its alarm told nothing, so this tells the agent that the version
+        child ended by its alarm told nothing, so this tells the agent that the revision
         couldn't be read."""
         started = time.monotonic()
         ended = subprocess.run(

@@ -895,7 +895,7 @@ def payload_server_inputs(root: Path) -> list[Path]:
         root / "browser" / RUNTIME_ENTRY,
         *(root / "browser" / name for name in RUNTIME_DIRS),
         root / "dist/kernel",
-        root / "src/leaf/source/render-checks",
+        root / "src/leaf/source/render-probes",
     ]
     served = sorted(
         path

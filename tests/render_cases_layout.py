@@ -19,11 +19,11 @@ from render_harness import (
     rgb_pixel,
 )
 
-from leaf.pages.render_gate import scheme as render_gate_model
-from leaf.source import render_checks as render_checks_model
+from leaf.pages.render_check import scheme as render_check_model
+from leaf.source import render_probes as render_probes_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
 from leaf_dev.rings import NAMED
 
@@ -72,12 +72,12 @@ def resize_notice_after_last_probe(page):
 
 def user_view_restore_cases(page):
     """The return states declared by the runtime that restores them."""
-    return render_checks_model.evaluate_probe(page, "userViewRestoreCases")
+    return render_probes_model.evaluate_probe(page, "userViewRestoreCases")
 
 
 def apply_restore_case(page, restore_case):
     """Put exactly one declared return state into this user's stores."""
-    render_checks_model.evaluate_probe(page, "applyRestoreCase", restore_case)
+    render_probes_model.evaluate_probe(page, "applyRestoreCase", restore_case)
 
 
 def arrival_transition_findings(page, arrival):
@@ -91,7 +91,7 @@ def arrival_transition_findings(page, arrival):
 def arrival_findings(browser, url):
     """Whether a page comes up at all in each restore case a user can return to.
 
-    The suite's, not `render_version`'s, and the line between them is whose fault a
+    The suite's, not `render_revision`'s, and the line between them is whose fault a
     finding is. Everything the gate reads is something the page's author wrote and
     can change; a restore is the layer's, identical under every version, so an agent
     running the gate at handover would be paying for a verdict on code it did not
@@ -111,7 +111,7 @@ def arrival_findings(browser, url):
     """
 
     page = browser.new_page(
-        viewport=render_checks_model.RENDER_VIEWPORT, color_scheme="light"
+        viewport=render_probes_model.RENDER_VIEWPORT, color_scheme="light"
     )
     # A transition is transient, so preserve its own event through presentation.
     page.add_init_script(ARRIVAL_TRANSITIONS)
@@ -119,17 +119,17 @@ def arrival_findings(browser, url):
     notices = []
 
     def console_message(message):
-        found = render_gate_model.console_finding(message, warnings=False)
+        found = render_check_model.console_finding(message, warnings=False)
         if found is not None:
             errors.append(found)
 
     def window_error(error):
-        found = render_gate_model.window_finding(error)
+        found = render_check_model.window_finding(error)
         (notices if found.code == "resize-loop" else errors).append(found)
 
     page.on("console", console_message)
-    render_gate_model.collect_page_exceptions(page, errors)
-    render_checks_model.install_window_errors(page, window_error)
+    render_check_model.collect_page_exceptions(page, errors)
+    render_probes_model.install_window_errors(page, window_error)
     found = []
     # A first visit, from which to read the restore cases. Reported
     # rather than raised when it doesn't arrive: this is the reading that says what
@@ -143,8 +143,8 @@ def arrival_findings(browser, url):
         # above are already attached to. Network quiet can cost more than the load
         # event does over the five navigations here, and buys this nothing.
         page.goto(url, wait_until="load")
-        render_checks_model.wait_until_ready(page)
-    except (PlaywrightTimeout, render_checks_model.PageNotReady):
+        render_probes_model.wait_until_ready(page)
+    except (PlaywrightTimeout, render_probes_model.PageNotReady):
         return [
             "[arrivals] the page never came up unarranged, so nothing could be "
             "arranged — "
@@ -161,8 +161,8 @@ def arrival_findings(browser, url):
         notices.clear()
         try:
             page.reload(wait_until="load")
-            render_checks_model.wait_until_ready(page)
-        except (PlaywrightTimeout, render_checks_model.PageNotReady):
+            render_probes_model.wait_until_ready(page)
+        except (PlaywrightTimeout, render_probes_model.PageNotReady):
             found.append(
                 f"[{restore_case['name']}] the page never finished coming up — "
                 + (
@@ -181,7 +181,7 @@ def arrival_findings(browser, url):
 def motions(events):
     """The settling motions the browser reported, keyed by the motion, not by its target.
 
-    Settling and not living, which is the render gate's `moving` distinction and is here for
+    Settling and not living, which is the render check's `moving` distinction and is here for
     its reason: the panel's status sheens for as long as the agent works, and something
     that never ends never arrived anywhere. An unbounded iteration count cannot cross
     JSON, so the browser omits it, and that omission is the reading.
@@ -696,7 +696,7 @@ def unfolded_button(control):
 def page_at_rest(page):
     """Render the known edge, finish finite motion, then render its ending."""
     rendered(page)
-    render_checks_model.wait_for_probe(page, "pageSettled")
+    render_probes_model.wait_for_probe(page, "pageSettled")
     rendered(page)
 
 

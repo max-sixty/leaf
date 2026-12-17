@@ -368,7 +368,7 @@ def unset_properties(package: Path, composition: LayerComposition) -> list:
 
 
 def copy_package_contract(package: Path, staged: Path) -> None:
-    """Copy exactly what a layer input reads (`layer.package_files`), and the
+    """Copy exactly what a layer reads of a package (`layer.package_files`), and the
     package's scripts, into an empty directory.
 
     The rest of the source directory — a README, the author's own tests, `.git` —
@@ -531,7 +531,7 @@ def cmd_package_check(package: Path, render: bool = False) -> dict:
     ]
     if not render:
         return reported(0, advice)
-    from leaf.pages.render_gate.command import widget_quality
+    from leaf.pages.render_check.command import widget_quality
 
     check = widget_quality(package)
     return reported(check.status, [*advice, *check.findings], check.json())

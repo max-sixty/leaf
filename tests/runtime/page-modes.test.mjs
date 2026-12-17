@@ -8,8 +8,13 @@ import test from "node:test";
 
 const { Layer } = await import("/vendor/effect-ui.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-const { enterPageMode, leavePageMode, leavePageModes, pageModeStands, PageModeSurfaces } =
-  await import("/runtime/dom/page-modes.js");
+const {
+  enterPageMode,
+  leavePageMode,
+  leavePageModes,
+  pageModeStands,
+  PageModeSurfaces,
+} = await import("/runtime/dom/page-modes.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 
 const stands = (id) => pageModeStands(readAtom, id);

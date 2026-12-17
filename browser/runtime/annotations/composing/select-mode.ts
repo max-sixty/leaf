@@ -160,7 +160,8 @@ const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words
 // even when accepting a match retains its list.
 const selectModeOpen = (get: AtomRead) => pageModeStands(get, "select-mode");
 const pickerMode = createStateAtom<"hints" | "search">("hints");
-const pickerShows = (get: AtomRead) => (selectModeOpen(get) ? get(pickerMode.atom) : null);
+const pickerShows = (get: AtomRead) =>
+  selectModeOpen(get) ? get(pickerMode.atom) : null;
 // Whether the picker's map stands: a direct slash opens the mode for search alone, and
 // the map stands while the mode shows the hints.
 export const choosingTarget = (get: AtomRead) => pickerShows(get) === "hints";

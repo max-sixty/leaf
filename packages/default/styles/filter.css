@@ -38,7 +38,8 @@ lf-filter {
   position-anchor: --lf-filter-trigger;
   position-area: block-end span-inline-end;
   position-try-fallbacks: flip-block, flip-inline;
-  margin: var(--lf-sp-1) 0 0;
+  margin-block: var(--lf-sp-1) 0;
+  margin-inline: 0 max(12px, env(safe-area-inset-right));
   padding: var(--lf-sp-1) 0;
   min-inline-size: 14rem;
   max-inline-size: min(20rem, calc(100vw - 24px));

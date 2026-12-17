@@ -893,7 +893,7 @@ html[data-lf-draw-mode] {
     --lf-page-map-top: max(10dvh, calc(var(--lf-safe-top) + 12px));
     position: fixed;
     inset: var(--lf-page-map-top) 0 auto;
-    width: min(560px, calc(100vw - 24px));
+    width: min(560px, calc(100% - 24px));
     max-height: min(
       720px,
       calc(100dvh - var(--lf-page-map-top) - var(--lf-safe-bottom) - 12px)
@@ -1611,8 +1611,10 @@ html[data-lf-draw-mode] {
        window, and this is the block that asks it. */
     .lf-page-map-dialog,
     .lf-inspection-dialog {
-      inset-inline: 8px;
-      width: calc(100vw - 16px);
+      left: max(8px, var(--lf-safe-left));
+      right: max(8px, var(--lf-safe-right));
+      width: auto;
+      max-width: none;
       margin-inline: 0;
       padding-bottom: max(var(--lf-sheet-inset), env(safe-area-inset-bottom));
     }

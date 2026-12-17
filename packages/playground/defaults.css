@@ -745,7 +745,7 @@ lf-playground[controls="rail"] {
   flex-wrap: wrap;
   /* Wrapped rows keep each preset's reach, which stands past its face under a
      finger, clear of the row above it. */
-  gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room)) var(--lf-sp-2);
+  gap: var(--lf-wrap-row-gap) var(--lf-sp-2);
 }
 
 lf-playground-preset {

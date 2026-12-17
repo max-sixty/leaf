@@ -225,14 +225,14 @@ export function unreachableWords() {
   const speaks = (/** @type {Element} */ el) =>
     Boolean(el.closest(".lf-ui, [data-lf-said]")?.matches("[data-lf-said]"));
   // Where a control's own words may sit: the control a widget declared (data-lf-offer,
-  // asked instead of the role it wears, because lf-tabs overwrites `offer`'s
-  // role="button" with "tab", so a Δ badge in a tab would read as a heading somebody
-  // hid while the identical badge in a settled row reads as chrome), or a native
+  // asked instead of the role it wears, because a tab wears role="tab" rather than a
+  // button's, so a Δ badge in a tab would read as a heading somebody hid while the
+  // identical badge in a settled row reads as chrome), or a native
   // control. `label` is among those because a radio and a checkbox have nowhere else to
   // put their words: a button holds its own, an input cannot, and HTML's answer is an
   // element beside it. lf-shot's flip is a checkbox, so that it keeps working in a page
   // whose script is gone. The line counting a passage's comments is one of these too —
-  // the runtime builds it through `offer`, as a widget builds its own.
+  // the runtime builds it with `pressAttributes`, as a widget builds its own.
   const CONTROL = `button, ${TEXT_BOX}, input, select, label, a[href], [data-lf-offer]`;
   // The page and Leaf's chrome, where a widget riding a message stands; text outside
   // any .lf-ui is passed over below.

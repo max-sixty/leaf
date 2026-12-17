@@ -221,8 +221,7 @@ Each document-pass stage goes in the PR that removes its last user.
   imperative `present` and its call in the annotations stage, the inline seat's
   `lfTarget` expando, the contribution notification pump (`watchContributions`,
   `presentingContributions`), the rail's and the Page Map's own tracking of a control,
-  and the stage's own print listener. `paintFace` stays for the feature gallery alone
-  (1d, D; "Open maintainer decisions").
+  and the stage's own print listener.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`margin-card.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -410,9 +409,11 @@ Each document-pass stage goes in the PR that removes its last user.
     back once a draw that shows it again has committed (`FloatingPlace`, `shown`). It
     deleted `createWritingBeacon`'s own node, its append into `chromeRoot`, its face
     painted by hand and its handlers, `surfaceGrip`'s own grip and the box's `append` of
-    it, and the withhold's `closeLayer` with its `data-lf-withheld` writes. `paintFace`,
-    `presentContributionEntry` and its `widget-api.ts` export stand for the feature
-    gallery's `lf-margin-entry-gallery.js` alone ("Open maintainer decisions").
+    it, and the withhold's `closeLayer` with its `data-lf-withheld` writes. Every
+    margin entry's face is a view's (`entryFace`), and `uv run leaf-dev margin-entries`
+    draws each one Leaf draws, on a generated page, for review beside a base, where the
+    feature gallery kept a catalogue of faces painted by hand (#PR). That deleted
+    `paintFace`, `presentContributionEntry` and its `widget-api.ts` export.
   - **E. Reactions' margin form** keeps its look and its underlying disclosure, and
     becomes state: the temporary override (pressing `e` from an unfolded cluster replaces
     the choices; Escape restores the fold and the covered control unless a newer gesture
@@ -646,15 +647,6 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
-- **Open:** how the feature gallery's margin entry samples
-  (`examples/developer/feature-gallery.page/widgets/lf-margin-entry-gallery.js`) draw
-  Leaf's face once `paintFace` goes, its last use. `Contribute` can't carry them: a
-  contributed control shows no selection, turn or unread dot, and a widget's one
-  contribution folds them into one margin cluster, out of the gallery's still. Either
-  `widget-api.ts` exports `entryFace`, `presentContributionHost` and
-  `presentContributionReceipts`, which Leaf's own surfaces draw with, in place of
-  `presentContributionEntry`, or the gallery draws a copy of the face that nothing
-  keeps matching Leaf's.
 - **Open:** whether to retire the let-go's mute (`withoutFocusEvents`,
   `dom/focus-layers.ts`, `landAtReading`). Retiring it lets every reader of where the
   user is hear the let-go's passing focus on the reading block; the walk cursor then

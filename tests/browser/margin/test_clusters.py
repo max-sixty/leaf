@@ -74,7 +74,7 @@ def test_question_binding_badges_follow_the_visible_margin_entries(
     page.keyboard.press("m")
     expect(page.locator("#s-replace")).to_be_focused()
     # Each answer wears the digit that runs it in its own face (contribution-controls.js,
-    # `paintFace`).
+    # `entryFace`).
     expect(
         page.locator(
             '[data-lf-margin-for="s-replace"] .lf-margin-entry .lf-key-badge:not(:empty)'

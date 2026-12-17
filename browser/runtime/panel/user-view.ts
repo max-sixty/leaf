@@ -17,7 +17,7 @@ import { pageIdentity } from "../state/page-identity.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { DocumentConfig, offlineInteractive, runtime } from "../state/context.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../dom/geometry.js";
-import { randomId } from "../base/ids.js";
+import { tabId } from "../base/ids.js";
 import { executeHttp } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 import { onMotionPreferenceChange, reducedMotion } from "../dom/motion.js";
@@ -43,7 +43,6 @@ const rectangle = ({
   height: number;
 }) => ({ x, y, width, height });
 
-const session = randomId();
 let sequence = 0;
 type ViewReader = typeof readViewChecks;
 type ViewContext = NonNullable<ReturnType<typeof context>>;
@@ -78,7 +77,7 @@ function context() {
   const shown = shownWindow();
   const clips = new Map();
   return {
-    session,
+    tab: tabId,
     identity: pageIdentity(),
     sequence: ++sequence,
     visible: document.visibilityState !== "hidden",

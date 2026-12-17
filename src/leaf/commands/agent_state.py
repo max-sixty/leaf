@@ -438,10 +438,10 @@ def _compact_whole_page(state: dict) -> dict:
     resolved_threads = len(threads) - len(open_threads)
 
     user_views = state["user_views"]
-    sessions = user_views["sessions"]
-    fresh_sessions = [entry for entry in sessions if entry["freshness"] == "fresh"]
-    kept_sessions = fresh_sessions if fresh_sessions else sessions[:1]
-    stale_user_views = len(sessions) - len(kept_sessions)
+    tabs = user_views["tabs"]
+    fresh_tabs = [entry for entry in tabs if entry["freshness"] == "fresh"]
+    kept_tabs = fresh_tabs if fresh_tabs else tabs[:1]
+    stale_user_views = len(tabs) - len(kept_tabs)
 
     omitted = {
         key: count
@@ -456,7 +456,7 @@ def _compact_whole_page(state: dict) -> dict:
         **state,
         "obligations": open_obligations,
         "threads": open_threads,
-        "user_views": {**user_views, "sessions": kept_sessions},
+        "user_views": {**user_views, "tabs": kept_tabs},
         **({"omitted": omitted} if omitted else {}),
     }
 

@@ -282,7 +282,7 @@ def test_query_reports_clock_errors_and_requires_qualified_timestamps(tmp_path):
             {
                 **row,
                 "source": "client",
-                "session": "origin",
+                "tab": "origin",
                 "page": "/",
                 "ts": "2026-10-14T12:00:06Z",
                 "visibility": "visible",

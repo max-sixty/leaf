@@ -23,7 +23,8 @@ at its version and nothing else: no `.git`, examples or notes, so a child cannot
 its way to another arm's version.
 
 `MODELS` and `JUDGE_MODELS` are the canonical model pins for all developer tooling;
-Node configs read them through `leaf_dev/arms.mjs` via `python -m leaf_dev.arms`.
+Node configs read them, along with `PYTHON` (this environment's interpreter), through
+`leaf_dev/arms.mjs` via `python -m leaf_dev.arms`.
 """
 
 import json
@@ -466,5 +467,13 @@ def instruction_context(payload: Path, source: str) -> str:
 
 
 if __name__ == "__main__":
-    # The pins as JSON, for an experiment's Node code (`arms.mjs`).
-    print(json.dumps({"MODELS": MODELS, "JUDGE_MODELS": JUDGE_MODELS}))
+    # The pins and interpreter as JSON, for an experiment's Node code (`arms.mjs`).
+    print(
+        json.dumps(
+            {
+                "MODELS": MODELS,
+                "JUDGE_MODELS": JUDGE_MODELS,
+                "PYTHON": sys.executable,
+            }
+        )
+    )

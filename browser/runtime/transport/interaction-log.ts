@@ -1,8 +1,8 @@
 /* One diagnostic record of this tab's browser input. The page event log remains the
    authority for decisions; this stream explains the gestures that led to them.
    Every observation is bounded; oversized content records an omission. Rows carry
-   the document's monotonic clock and visibility. A session names
-   one document lifetime, so only rows in that session share a browser clock. */
+   the document's monotonic clock and visibility. A tab id names
+   one document lifetime, so only rows of one tab share a browser clock. */
 import {
   Context,
   Effect,
@@ -18,7 +18,7 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
-import { objectIds, randomId } from "../base/ids.js";
+import { objectIds, tabId } from "../base/ids.js";
 import { executeHttp } from "./http.js";
 
 type Interaction = { type: string; [field: string]: unknown };
@@ -218,7 +218,6 @@ export class InteractionLog extends Context.Service<
 
       const url = new URL("api/interaction", config.pageRoot).href;
       const root = new URL(config.pageRoot).pathname.replace(/\/$/, "");
-      const session = randomId();
       const queue: QueuedInteraction[] = [];
       let nextSequence = 0;
       let inFlightCount = 0;
@@ -246,7 +245,7 @@ export class InteractionLog extends Context.Service<
       }
 
       function batch(start: number, maxBytes: number) {
-        const prefix = `{"session":${JSON.stringify(session)},"entries":[`;
+        const prefix = `{"tab":${JSON.stringify(tabId)},"entries":[`;
         let bytes = encoder.encode(prefix).length + 2;
         let count = 0;
         for (const row of queue.slice(start, start + 100)) {
@@ -362,7 +361,7 @@ export class InteractionLog extends Context.Service<
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {
         // Keep the in-flight entries in the queue until their fetch is acknowledged.
-        // A closeout may duplicate a batch, identified by session and sequence. It is
+        // A closeout may duplicate a batch, identified by tab and sequence. It is
         // one batch of up to 32,000 bytes, or a single record of up to 40,000, so a
         // gesture the page sends after it, as a playground does on Firefox's pagehide,
         // still fits in the 64 KiB a page may keep in flight past leaving. Entries past
@@ -465,7 +464,7 @@ export class InteractionLog extends Context.Service<
       yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
 
       enqueue({
-        type: "session_start",
+        type: "tab_start",
         location: `${pagePathFor(root, location.pathname)}${location.hash}`,
         // What this document runs, which its resource paths name only as one identity:
         // a later revision or another runtime is why a tab reloaded.

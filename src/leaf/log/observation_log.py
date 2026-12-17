@@ -258,18 +258,18 @@ def admit_batch(batch: object) -> dict:
     return batch
 
 
-def client_records(session: str, page: str, entries: list[dict]) -> list[dict]:
+def client_records(tab: str, page: str, entries: list[dict]) -> list[dict]:
     """An admitted batch's observations with their host-owned identity.
 
     The browser's wall clock stays `observed_at`; stored `ts` is host receipt
     time for every source. Duration calculations use the browser's monotonic
-    clock within its session. Diagnostic payload fields remain open.
+    clock within its tab. Diagnostic payload fields remain open.
     """
     return [
         {
             **{key: value for key, value in entry.items() if key != "ts"},
             "source": "client",
-            "session": session,
+            "tab": tab,
             "page": page,
         }
         for entry in entries
@@ -361,7 +361,7 @@ def read_observations(
     filter unless ``gaps=False`` (which skips decoding non-matching lines when
     ``types`` is given, for callers that do not read ``interaction_gap``).
     Server/developer records belong to no browser tab; `tab` selects one tab's
-    records by the `session` id its batches carry.
+    records by the id its batches carry.
     """
     from leaf.log.event_log import read_stored_events
 
@@ -390,7 +390,7 @@ def read_observations(
                 continue
     records = []
     seen = set()
-    sessions = defaultdict(list)
+    tabs = defaultdict(list)
     for row in lines:
         if not gaps and want and row.get("type") not in want:
             continue
@@ -398,14 +398,14 @@ def read_observations(
         if until is not None and stamp >= until:
             continue
         if row["source"] == "client":
-            key = (row["session"], row["sequence"])
+            key = (row["tab"], row["sequence"])
             if key in seen:
                 continue
             seen.add(key)
             if gaps:
-                sessions[row["session"]].append(row)
+                tabs[row["tab"]].append(row)
         records.append((stamp, row))
-    for rows in sessions.values():
+    for rows in tabs.values():
         previous = 0
         for row in sorted(rows, key=lambda row: row["sequence"]):
             if row["sequence"] > previous + 1:
@@ -416,7 +416,7 @@ def read_observations(
                             "source": "reader",
                             "type": "interaction_gap",
                             "ts": row["ts"],
-                            "session": row["session"],
+                            "tab": row["tab"],
                             "page": row["page"],
                             "sequence": previous + 1,
                             "through": row["sequence"] - 1,
@@ -431,7 +431,7 @@ def read_observations(
     return [
         row
         for stamp, _, _, row in dated
-        if (tab is None or row.get("session") == tab)
+        if (tab is None or row.get("tab") == tab)
         and (since is None or stamp >= since)
         and (not want or row["type"] in want or row["source"] == "reader")
     ]

@@ -548,7 +548,7 @@ def record_interactions(endpoint: RouteEndpoint) -> Response:
         else "/"
     )
     append_observations(
-        owner.page_dir, client_records(batch["session"], page, batch["entries"])
+        owner.page_dir, client_records(batch["tab"], page, batch["entries"])
     )
     return endpoint.content(204, "text/plain", b"")
 

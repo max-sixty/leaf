@@ -3,8 +3,8 @@
   "description": "A batch of browser interaction observations as both doors admit it: the local server's `/api/interaction` (`observation_log.admit_batch`) and leaf.page's Worker, whose schema (`interactionBatch` in `worker/src/interactions.ts`) `worker/test/interactions.test.ts` holds to this one. A batch that fails is refused whole. An entry's other fields stay open: the local server keeps them as the browser sent them (`runtime/transport/interaction-log.js`), and the Worker keeps only the structural fields its projection declares.",
   "type": "object",
   "properties": {
-    "session": {
-      "description": "The tab's diagnostic session, the runtime's one random identifier (`runtime/base/ids.js`).",
+    "tab": {
+      "description": "The tab's id, the runtime's one random identifier (`runtime/base/ids.js`).",
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
@@ -27,7 +27,7 @@
             "minimum": 0
           },
           "sequence": {
-            "description": "The observation's place in its session, from 1.",
+            "description": "The observation's place among its tab's observations, from 1.",
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991
@@ -48,6 +48,6 @@
       }
     }
   },
-  "required": ["session", "entries"],
+  "required": ["tab", "entries"],
   "additionalProperties": false
 }

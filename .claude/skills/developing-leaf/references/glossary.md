@@ -183,7 +183,7 @@ text into an agent's context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Agent session** | One harness session of the agent, the identity behind its events and claims | `session`, `agent` | `claim_session`, `session_name`, `session_alive` | | **Agent session** | |
-| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page observations --tab` | **this tab** | *user session*, *browser session*, *session*, *--session* |
+| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.tabs`, each view's `tab` | `page observations --tab`, each row's `tab` | **this tab** | *user session*, *browser session*, *diagnostic session*, *view session*, *session*, *--session* |
 | **Claim** | A session's record that it holds a page | | `claim_session` | `page claim`, `page release`, `page close` | | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | | | `page list` | | *own* |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | | `activity.presence` | | **Away**, **Not on this page right now** | |

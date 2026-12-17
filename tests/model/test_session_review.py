@@ -174,11 +174,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
             },
             {
                 "source": "client",
-                "session": "tab-human",
+                "tab": "tab-human",
                 "page": "/",
                 "sequence": 1,
                 "ts": "2026-12-01T10:00:00+00:00",
-                "type": "session_start",
+                "type": "tab_start",
                 "userAgent": "Mozilla/5.0 Chrome/130",
             },
             refused_command,
@@ -230,16 +230,16 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         obs=[
             {
                 "source": "client",
-                "session": "tab-read",
+                "tab": "tab-read",
                 "page": "/",
                 "sequence": 1,
                 "ts": "2026-12-01T11:00:00+00:00",
-                "type": "session_start",
+                "type": "tab_start",
                 "userAgent": "Mozilla/5.0 Safari/605",
             },
             {
                 "source": "client",
-                "session": "tab-read",
+                "tab": "tab-read",
                 "page": "/",
                 "sequence": 2,
                 "ts": "2026-12-01T11:00:05+00:00",
@@ -256,11 +256,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
             refused_command,
             {
                 "source": "client",
-                "session": "tab-bot",
+                "tab": "tab-bot",
                 "page": "/",
                 "sequence": 1,
                 "ts": "2026-12-01T12:00:00+00:00",
-                "type": "session_start",
+                "type": "tab_start",
                 "userAgent": "HeadlessChrome/130",
             },
             {
@@ -378,7 +378,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     report = review_sessions(since=since, until=until)
 
     assert report["exclusions"]["preview_pages"] == 1
-    assert report["exclusions"]["headless_browser_sessions"] == 1
+    assert report["exclusions"]["headless_browser_tabs"] == 1
     assert report["exclusions"]["excluded_deliveries"] == 1
     assert report["pages"]["active"] == 3
     assert (
@@ -457,7 +457,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert filtered["automation"]["turn_end_check"]["counts"] == {}
     assert filtered["deliveries"]["count"] == 0
     assert filtered["deliveries"]["hook_offers"] == {}
-    assert filtered["exclusions"]["headless_browser_sessions"] == 0
+    assert filtered["exclusions"]["headless_browser_tabs"] == 0
     assert filtered["sessions"] == []
 
 

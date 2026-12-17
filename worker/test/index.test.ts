@@ -422,7 +422,7 @@ describe("product-site delivery", () => {
     try {
       for (const [index, path] of [sample, nested].entries()) {
         const body = JSON.stringify({
-          session: String(index).repeat(32),
+          tab: String(index).repeat(32),
           entries: [entries[index]],
         });
         const response = await worker.fetch(
@@ -449,7 +449,7 @@ describe("product-site delivery", () => {
           route: "/examples/triage-board",
           release: RELEASE,
           sampleReference: "645988520964",
-          session: "0".repeat(32),
+          tab: "0".repeat(32),
           entries: [
             {
               monotonic_ms: 123,
@@ -469,7 +469,7 @@ describe("product-site delivery", () => {
           route: "/examples/triage-board",
           release: RELEASE,
           sampleReference: "380479911687",
-          session: "1".repeat(32),
+          tab: "1".repeat(32),
           entries: [
             {
               monotonic_ms: 123,
@@ -516,7 +516,7 @@ describe("product-site delivery", () => {
       sequence: 1,
       type: "click",
     };
-    const batch = { session: "1".repeat(32), entries: [entry] };
+    const batch = { tab: "1".repeat(32), entries: [entry] };
     const cases = [
       { status: 404, body: JSON.stringify(batch), expected: 404 },
       { status: 503, body: JSON.stringify(batch), expected: 503 },
@@ -665,7 +665,7 @@ describe("product-site delivery", () => {
         new Request("https://leaf.page/examples/triage-board/api/interaction", {
           method: "POST",
           headers: { Cookie: `__Host-leaf-page=${"17".repeat(16)}` },
-          body: JSON.stringify({ session: "a".repeat(32), entries }),
+          body: JSON.stringify({ tab: "a".repeat(32), entries }),
         }),
         environment(),
         executionContext(),
@@ -769,7 +769,7 @@ describe("product-site delivery", () => {
     const url = "https://leaf.page/examples/triage-board/api/interaction";
     const headers = { Cookie: `__Host-leaf-page=${sessionId}` };
     const batch = {
-      session: "a".repeat(32),
+      tab: "a".repeat(32),
       entries: [
         {
           monotonic_ms: 123,
@@ -866,7 +866,7 @@ describe("product-site delivery", () => {
         reference: "964433995543",
         route: "/examples/triage-board",
         release: RELEASE,
-        session: "a".repeat(32),
+        tab: "a".repeat(32),
         entries: [
           {
             monotonic_ms: 123,
@@ -995,7 +995,7 @@ describe("product-site delivery", () => {
           method: "POST",
           headers: { Cookie: `__Host-leaf-page=${sessionId}` },
           body: JSON.stringify({
-            session: "a".repeat(32),
+            tab: "a".repeat(32),
             entries: [
               {
                 monotonic_ms: 1,

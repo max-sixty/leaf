@@ -1473,7 +1473,7 @@ def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):
     context = browser.new_context(color_scheme="light")
     open_page(browser, serve(source), context=context)
     observed = wait_for(
-        lambda: user_views_model.read_user_views(serve.page_dir, 1)["sessions"],
+        lambda: user_views_model.read_user_views(serve.page_dir, 1)["tabs"],
         lambda records: bool(records) and records[0]["checks"] is not None,
         failure="the forced document scheme never reached the agent view",
     )[0]

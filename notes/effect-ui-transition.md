@@ -66,6 +66,8 @@ that module's header:
   thread Leaf placed in the panel returns once the page can draw it, carrying reply and
   focus without moving the user, retiring `returnToPage` and `yieldPreview`.
 - Single-tree document rendering (`<template id="lf-source">`) stays.
+- 16 Dec: Effect places the margin's rows: the rail binds each row once and places it
+  in its home (bound children), not a seat per row the layout moves rows out of.
 - `dom/css-anchors.ts`'s `keepParts` retires with floating placement.
 
 ## Pre-settled contracts and sequencing
@@ -119,7 +121,12 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 ### Milestone 1 — Retire the four mutable `mountChrome` roots (serial proof, then surface PRs)
 
-Build in dependency order so no PR introduces temporary adapters or dual owners:
+Build in dependency order so no PR introduces temporary adapters or dual owners. The
+zoomed-out review of 16 Dec set the order from 1b's rail on, which the maintainer let
+stand: the rail (1b, F2); then contributions in messages and the Page Map as views
+(1b, F3); a panel PR, which its builder records, in which the panel's thread opening
+stops requesting the document pass and opening search focuses from the view; then 1d.
+Each document-pass stage goes in the PR that removes its last user.
 
 - **1a. Item 6 (Comment box component): done.** Every comment box draws one
   `CommentField` (`records/comment-field.ts`, the contract's home), keyed
@@ -172,25 +179,35 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   it (`endGoneReplies`, `records/thread/replies.ts`). It deleted `holdReplies`,
   `holdThreadPlace`, `carryingThreadPlace` and the pass's wait for the margin's commit.
   The thread stage keeps placement and the primary reader's paint.
-  The rail is drawn (F2): `MarginRail` and one `MarginRow` per entry
-  (`annotations/annotation-overlay/margin-rail.ts`, the contract's home) draw under the
-  margin's chrome feature from what the projection reads for each row (`rowReading`), each
-  row in a seat the margin's layout moves it out of into its home; one Mount per row
-  registers it with layout and roving, one per control writes the contribution owner's host
-  attributes, and one per contributed control adopts today's shared native node (F1 deletes
-  that adoption). Which options stand open is a reading (`openOptions`); the card follows its
-  thread from a host service in the chrome's layer (`followCard`), deciding from what the
-  rail is about to draw; a gesture whose own draw puts its target up posts a landing that
-  only its row reads and runs after its commit, and a row puts a user its draw dropped back
-  on what stands in its place. The layout publishes each pass's folds once, as the pass
-  ends. It deleted `renderNow`'s drawing, `presentCluster`, `paintMarker`, `presentReading`,
-  `materializeReadingItem`, `readingMarginEntries`, `hosts`, `drawnFrom`, `walkPlace`,
-  `margin-cluster-view.ts`, the `lfEntry`, `lfChoice`, `lfTakeFocus` and
-  `lfFirstSpilledOption` expandos and the rail's `lfTarget`, the property `onclick`
-  handlers, `overlay.paint` in the annotations stage, `renderAnnotations`, `refreshAfterFold`
-  and `Fold.changed`, `marginDrawn`, both rail `holdFocus` sites, `presentContributionReading`
-  and the entry identity and overflow attributes. Still open from F2:
-  F1 draws the margin's contribution controls as views, deleting the adoption.
+  The rail is drawn (F2): `MarginRail` binds one `MarginRow` per inventory entry
+  (`annotations/annotation-overlay/margin-rail.ts`, the contract's home) and places each
+  in its home, the root lane, a pane's lane, a header's cut frames or a carrier, which
+  it draws from the homes the margin's layout publishes after each pass
+  (`marginHomesAtom`, `margin-carriers.ts`'s `LaneHome`); measurements, offsets and
+  native scrolling stay in the layout, and a pass is laid out (`lf-margin-layout`) once
+  the rail has drawn the homes it published. A row draws every control it holds, a
+  contributed one included (`PresentControl`), and one Mount per row registers it with
+  layout and roving. Which options stand open is a reading (`openOptions`); the card
+  follows its thread from a host service in the chrome's layer (`followCard`); a gesture
+  whose own draw puts its target up posts a landing that only its row reads and runs
+  after its commit, and a row puts a user its draw dropped back on what stands in its
+  place. Contributed controls follow one contract (`features/contribution-controls.ts`,
+  header): each surface registers the control it draws; a focus asked for an entry lands
+  on the control a surface stands for it; a user on an entry's control follows the
+  entry as its target moves between the page and a thread. It deleted `renderNow`'s
+  drawing, `presentCluster`, `paintMarker`, `presentReading`, `materializeReadingItem`,
+  `readingMarginEntries`, `hosts`, `drawnFrom`, `walkPlace`, `margin-cluster-view.ts`,
+  the `lfEntry`, `lfChoice`, `lfTakeFocus` and `lfFirstSpilledOption` expandos and the
+  rail's `lfTarget`, the property `onclick` handlers, `overlay.paint` in the annotations
+  stage, `renderAnnotations`, `refreshAfterFold` and `Fold.changed`, `marginDrawn`, both
+  rail `holdFocus` sites, `presentContributionReading`, the entry identity and overflow
+  attributes, the rail's adoption of shared native controls and the contributions'
+  commit promise (`watchContributions`' returned draw).
+  - _Next (F3):_ the inline seats in thread messages and the Page Map draw their
+    contributed controls as views as the rail does, and the retained-node directory
+    (`contributionControls`, `materializeContributionControls`,
+    `createContributionControl`) goes with `paintFace`, leaving `entryFace` the one
+    face.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -271,7 +288,13 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     (`dom/focus.ts`, `blurred`, the maintainer's pick), so Chromium's blur of a node a
     draw removes tells no reader the user was nowhere when the draw lands them on
     another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
-- **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
+- **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Each of these has a
+  named owner in 1d: margin bars (`features/margin-bars.ts`), reactions
+  (`annotations/reactions.ts`), the code that mutes focus events (`dom/focus.ts`'s
+  `withoutFocusIn`, `withoutFocusEvents`), focus return across nested closes
+  (`dom/focus-layers.ts`'s `closing`, `landingLayer`, `deferredLanding`), and the
+  print-to-screen redraw (`application.ts`'s `onPaper` presenter, the rail's print hold
+  in `margin-projection.ts`). Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
   provider), and retire focus suppression counters (`dom/focus-layers.ts`, `dom/focus.ts`:
@@ -293,7 +316,8 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     panel's cover stops moving, which `box-motion-controller.ts` reports (`watchCovers`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
-zoomed-out review below; work continues unless it finds drift.
+zoomed-out review below; work continues unless it finds drift. It checks a map of the
+`whenDocumentPresented` consumers that remain.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 

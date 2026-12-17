@@ -177,8 +177,8 @@ export type ReadingPlace = Partial<Anchor> & {
   [DRAWN_PLACE]?: { node: WeakRef<Element>; through: number };
 } & ({ quote: string; quoteTop: number } | { quote?: never; quoteTop?: never }) &
   (
-    | { section: string; sectionTop: number | null }
-    | { section?: null; sectionTop?: null }
+    | { element: string; elementTop: number | null }
+    | { element?: null; elementTop?: null }
   );
 type DrawnRun = { segments: Segment[]; boxes: DOMRect[] };
 
@@ -1262,16 +1262,16 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     named = block;
     view = {
       ...view,
-      section: section.id,
-      sectionTop: shownBox(section).top - boxTop,
+      element: section.id,
+      elementTop: shownBox(section).top - boxTop,
     };
   }
   if (line) {
     const { block, landmark } = line;
     named = block;
     // The complete canonical anchor keeps a projected passage's identity as well as
-    // its words. Its section replaces the fallback even when null, so restoration
-    // cannot search in an earlier block's unrelated section.
+    // its words. Its element replaces the fallback section's even when null, so
+    // restoration cannot search in an earlier block's unrelated section.
     const section = elementOf(landmark.anchor);
     view = {
       ...view,
@@ -1281,10 +1281,10 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       quoteTop: segmentsBox(landmark.segments).top - boxTop,
       ...(landmark.anchor.element
         ? {
-            section: landmark.anchor.element,
-            sectionTop: section && shownBox(section).top - boxTop,
+            element: landmark.anchor.element,
+            elementTop: section && shownBox(section).top - boxTop,
           }
-        : { section: null, sectionTop: null }),
+        : { element: null, elementTop: null }),
     };
   }
   // What the edge cuts in the reader's column, or in the middle of what the box shows,
@@ -1334,7 +1334,7 @@ function landmarkOf(view: ReadingPlace) {
       top: () => segmentsBox(segments).top,
     };
   const section =
-    view.section && targetElement(resolveAnchor({ element: view.section }));
+    view.element && targetElement(resolveAnchor({ element: view.element }));
   return section && drawsText(section)
     ? { node: section, top: () => shownBox(section).top }
     : null;
@@ -1357,7 +1357,7 @@ export const hasLandmark = (reading: ReadingPlace | null | undefined) =>
     drawnPlace(reading) ||
     reading?.end ||
     reading?.quote ||
-    reading?.section,
+    reading?.element,
   );
 const sameScroller = (reading: ReadingPlace, scroller: Element) =>
   reading.scroller !== undefined && reading.scroller === scrollerIdentity(scroller);
@@ -1410,11 +1410,11 @@ export function restorePlace(
       } else if (!currentLocation) {
         // An unresolved or concealed passage leaves live focus as the precise
         // destination; section and raw-offset fallbacks belong to readings without one.
-        const found = view.section
-          ? targetElement(resolveAnchor({ element: view.section }))
+        const found = view.element
+          ? targetElement(resolveAnchor({ element: view.element }))
           : null;
         const section = found && drawsText(found) ? found : null;
-        if (section && view.section) {
+        if (section && view.element) {
           // A section containing the scroller cannot align its contents by its
           // outer rectangle. Keep the old offset only where it still fits.
           if (under(box, section))
@@ -1425,7 +1425,7 @@ export function restorePlace(
           else
             moveScrollerBy(
               box,
-              shownBox(section).top - boxTop - Number(view.sectionTop),
+              shownBox(section).top - boxTop - Number(view.elementTop),
             );
         } else if (rawOffsetFits(view, box))
           setScroll(box, { top: view.y, behavior: "instant" });

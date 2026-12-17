@@ -201,6 +201,27 @@
     padding: var(--lf-thread-pad);
     box-sizing: border-box;
     position: relative;
+    transition: opacity var(--lf-motion-disclosure);
+  }
+  /* While another window or a child frame holds focus (`dom/focus-targets.js`,
+     `documentHoldsKeys`), dim the resting panel's row and soften its shadow; the
+     card stays opaque so underlying page text never bleeds through, open views stay
+     at full strength, and hovering restores the row. Uses `opacity` rather than
+     `filter` so `position: fixed` descendants stay viewport-anchored (above). */
+  .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
+    .lf-fp-card {
+      box-shadow:
+        0 0 0 1px var(--lf-fp-ring),
+        var(--lf-raise-1);
+    }
+    .lf-fp-row {
+      opacity: 0.55;
+    }
+  }
+  @media (hover: hover) {
+    .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]):hover .lf-fp-row {
+      opacity: 1;
+    }
   }
   /* While a view stands open, one hairline, inset as far as the words, sets the row off
      from it, the view's controls included: its way back or its tabs belong to the view
@@ -939,7 +960,7 @@
   .lf-floating-panel[data-lf-asks][data-lf-tone="working"] {
     --lf-fp-asks: var(--lf-accent);
   }
-  .lf-floating-panel[data-lf-asks][data-lf-tone="listening"] {
+  .lf-floating-panel[data-lf-asks][data-lf-tone="ready"] {
     --lf-fp-asks: var(--lf-ok-ink);
   }
   .lf-floating-panel[data-lf-asks][data-lf-tone="away"] {
@@ -2094,7 +2115,7 @@
     color: var(--lf-muted);
     font-variant-numeric: tabular-nums;
   }
-  /* A plan step has no second view. Its working line and the result of a
+  /* A plan step has no second view. Its status line and the result of a
      finished task must be readable here, including long paths and URLs. */
   .lf-fp-running,
   .lf-fp-plan-detail,

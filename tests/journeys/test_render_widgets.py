@@ -1385,9 +1385,9 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         )
     record_claim(serve.page_dir, id="notification-agent", turn="create-artifact")
     with (
-        transaction_model.PageTransaction(serve.page_dir) as receipt_page,
+        transaction_model.PageTransaction(serve.page_dir) as ack_page,
         delivery_model.receive_batch(
-            receipt_page,
+            ack_page,
             {"events": [{"seq": logged_action["seq"], "id": logged_action["id"]}]},
             session_id="notification-agent",
         ),
@@ -1536,9 +1536,9 @@ body { font-family: system-ui, sans-serif; }
             turn="refine-artifact",
         )
     with (
-        transaction_model.PageTransaction(serve.page_dir) as receipt_page,
+        transaction_model.PageTransaction(serve.page_dir) as ack_page,
         delivery_model.receive_batch(
-            receipt_page,
+            ack_page,
             {"events": [{"seq": logged_comment["seq"], "id": logged_comment["id"]}]},
             session_id="notification-agent",
         ),

@@ -12,7 +12,7 @@ import { applicationState, readApplication } from "../../state/semantic-state.js
 
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
-import { Presence } from "../../state/presence.js";
+import { ServerClock } from "../../state/clock.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
@@ -66,7 +66,7 @@ export function createCommandDispatch() {
           attempt: event.attempt,
         });
       }
-      return applicationState.enqueue(event, getService(Presence).saidNow(), {
+      return applicationState.enqueue(event, getService(ServerClock).saidNow(), {
         plainText:
           isThreadEvent(event) || event.kind === "edit"
             ? messageText(event)

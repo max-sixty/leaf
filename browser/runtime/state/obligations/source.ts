@@ -30,7 +30,7 @@ export const updateObligation = (
   answer: null,
   end: null,
   ...on("agent"),
-  seen: false,
+  taken_in: false,
   workflow: null,
 });
 

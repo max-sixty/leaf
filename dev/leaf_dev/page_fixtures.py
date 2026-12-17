@@ -423,19 +423,19 @@ def read_event_lines(path: Path) -> list[dict]:
 
 
 # Run by the page's own runtime, so its admission admits each event and writes the
-# receipt: another Leaf refuses a page at a different protocol, and would
+# ack: another Leaf refuses a page at a different protocol, and would
 # write the events in its own shape rather than the page's. Each event goes through
 # the door every writer uses, so the log holds what a real page's would: admission
 # refuses an event no writer could send and writes the fields it derives, such as an
 # action's meaning. With `stamped`, an event waits for the stamp of the revision it
 # names, as its writer did; otherwise the door refuses one naming a revision the page
-# lacks. With `acknowledge`, a receipt acknowledges every event in the log. It prints
+# lacks. With `acknowledge`, an ack acknowledges every event in the log. It prints
 # how many events it admitted.
 ADMIT = """
 import json
 import sys
 from pathlib import Path
-from leaf.agents.delivery import record_receipt
+from leaf.agents.delivery import record_ack
 from leaf.records.event_contracts import append_admitted
 from leaf.log.event_log import EventRefused
 from leaf.base.files import list_revisions
@@ -455,7 +455,7 @@ with PageTransaction(page) as transaction:
             sys.exit(f"event {event.get('id')!r} refused: {error}")
         admitted += 1
     if acknowledge and transaction.events:
-        record_receipt(transaction, transaction.events[-1]["seq"])
+        record_ack(transaction, transaction.events[-1]["seq"])
 print(admitted)
 """
 
@@ -511,7 +511,7 @@ def prepare_page(
     version is the one that has to bind it. Versions are then stamped oldest first,
     and each seed event is admitted once the revision it names is stamped, so a
     revised example reads in the order it happened: a version, what the user said
-    about it, then the version that answered and the reply that says so. A receipt
+    about it, then the version that answered and the reply that says so. An ack
     acknowledges the seed, since a seed is history: an unacknowledged one would hand
     the next agent session questions the log already answers.
 

@@ -25,7 +25,7 @@ import {
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { timeOfDay } from "/runtime/state/presence.js";
+import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
@@ -37,6 +37,7 @@ const baseProps = (overrides = {}) => ({
   offers: false,
   asks: false,
   corner: false,
+  unfocused: false,
   resolved: false,
   head: null,
   joinedNotice: null,
@@ -133,7 +134,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, and corner", () =>
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, and unfocused", () =>
   scene(
     baseProps({
       rest: "mark",
@@ -141,6 +142,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       offers: true,
       asks: true,
       corner: true,
+      unfocused: true,
       expanded: true,
       searchMode: "threads",
       leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
@@ -155,6 +157,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-tone"], "working");
       assert.equal(panel.attrs["data-lf-asks"], "");
       assert.equal(panel.attrs["data-lf-corner"], "");
+      assert.equal(panel.attrs["data-lf-unfocused"], "");
     },
   ));
 
@@ -702,7 +705,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
                 self: true,
                 href: null,
                 title: "Current page",
-                tone: "listening",
+                tone: "ready",
                 parts: [{ text: "Ready", voice: "leaf" }],
                 account: "Current page",
                 rest: "",

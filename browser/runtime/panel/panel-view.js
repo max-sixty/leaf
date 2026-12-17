@@ -391,6 +391,7 @@ const FloatingPanelProps = Schema.Struct({
   offers: Schema.Boolean,
   asks: Schema.Boolean,
   corner: Schema.Boolean,
+  unfocused: Schema.Boolean,
   resolved: Schema.Boolean,
   head: Schema.NullOr(PanelHeadProps),
   joinedNotice: Schema.NullOr(JoinedNoticeProps),
@@ -2298,6 +2299,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-tone": leaf.tone || undefined,
         "data-lf-asks": props.asks ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
+        "data-lf-unfocused": props.unfocused ? "" : undefined,
         [KEY_SCOPE]: "panel",
         "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
       })

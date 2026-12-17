@@ -123,10 +123,10 @@ def work_state(
         todo_reading=log,
         updates=durable.updates,
         # With no live claimant, no progress message speaks for the page.
-        # TODO(2026-12-12): a line fork's working line marks its update On it before
+        # TODO(2026-12-12): a line fork's progress message marks its update On it before
         # any turn has taken the message in, and for about 5% of lined messages the
         # pickup comes past `PICKUP_GRACE`, so the label steps back to "Still queued"
-        # before reading On it again. Revisit with the working line and fork work
+        # before reading On it again. Revisit with the progress message and fork work
         # (Max, work-state-check page).
         on_it=lined(durable.threads)
         if source and present["session_alive"] is True

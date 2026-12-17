@@ -37,7 +37,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { Traffic,                     } from "../transport/traffic.js";
-import { Presence } from "../state/presence.js";
+import { ServerClock } from "../state/clock.js";
 import { DocumentConfig,                           runtime } from "../state/context.js";
 import { readAtom } from "../base/state-atom.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
@@ -306,7 +306,7 @@ export class StateFeed extends Context.Service                             ()(
         const config = yield* DocumentConfig;
         const httpClient = yield* HttpClient.HttpClient;
         const registry = yield* AtomRegistry.AtomRegistry;
-        const presence = yield* Presence;
+        const serverClock = yield* ServerClock;
         const traffic = yield* Traffic;
         const layerClient = yield* LayerClient;
         const livePages = yield* LivePages;
@@ -382,7 +382,7 @@ export class StateFeed extends Context.Service                             ()(
         async function tick() {
           if (readAtom(stateApplying.atom)) return;
           // A repaint through a reading paint has already reported its own failure.
-          presence.tickClock(layerClient.reportCarried);
+          serverClock.tickClock(layerClient.reportCarried);
           if (readAtom(stateApplying.atom)) return;
           registry.update(ticksAtom, (n) => n + 1);
         }
@@ -682,7 +682,7 @@ export class StateFeed extends Context.Service                             ()(
             const returned = readingReturn();
             // The clock stood still while the page was hidden, so it reads the time again
             // before the return presents anything that says an age.
-            presence.tickClock(layerClient.reportCarried);
+            serverClock.tickClock(layerClient.reportCarried);
             // Revealing cached news needs no network round trip. A live page keeps
             // continuity interrupted until its freshness/state answer is presented;
             // offline pages already have their complete reading.
@@ -723,7 +723,7 @@ export class StateFeed extends Context.Service                             ()(
               const action = nextTickAction({
                 readAnswered,
                 sessionActive: layerClient.sessionIsActive(),
-                activityDue: presence.activityTransitionDue(stateInHand()),
+                activityDue: serverClock.activityTransitionDue(stateInHand()),
                 crossed: ear.phase === "listening" ? ear.freshness.crossed : null,
                 readingInHand: readingInHand(),
                 slot,

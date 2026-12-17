@@ -227,6 +227,7 @@ import { partCommands } from "../records/thread/message-part.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
+import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import {
   CONNECTING,
   SEARCH_PROMPTS,
@@ -635,6 +636,7 @@ export function createFloatingPanel({
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
       corner: get(pointerState.atom) === "corner",
+      unfocused: !get(documentHoldsKeysAtom),
       // Whether the open thread stands resolved as its cards draw it (`headProps`).
       resolved: Boolean(head?.threadHead?.resolved),
       head,

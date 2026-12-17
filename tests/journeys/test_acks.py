@@ -28,13 +28,13 @@ from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 
 
-def test_concurrent_receipts_observe_one_session_without_nesting_page_locks(
+def test_concurrent_acks_observe_one_session_without_nesting_page_locks(
     claimed, tmp_path, spawn
 ):
     """Both consumers hold disjoint page locks before observing the session.
 
     Each takes only the shared session lock next; it never waits for a sibling
-    page. Both receipts complete and the silent sibling derives the same turn.
+    page. Both acks complete and the silent sibling derives the same turn.
     """
     second = tmp_path / "second"
     silent = tmp_path / "silent"
@@ -83,7 +83,7 @@ delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
     wait_for(
         lambda: all(arrival.exists() for arrival in arrivals),
         bool,
-        failure="both receipts did not reach their shared session observation",
+        failure="both acks did not reach their shared session observation",
     )
     for consumer in consumers:
         consumer.stdin.write("continue\n")
@@ -103,7 +103,7 @@ delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
             if event["kind"] == "pickup"
         ]
         assert pickup["phase"] == "opened"
-        assert (owed_answers(page)[0]["state"], owed_answers(page)[0]["seen"]) == (
+        assert (owed_answers(page)[0]["state"], owed_answers(page)[0]["taken_in"]) == (
             "waiting",
             True,
         )

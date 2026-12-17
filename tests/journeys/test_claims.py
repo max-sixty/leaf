@@ -39,7 +39,7 @@ def test_the_app_s_shared_codex_is_not_taken_for_one_session_s_lifetime(
 ):
     """The one word that separates the two Codex shapes, and the claim each writes.
 
-    `CodexHarness.lifetime` finds a session by walking for the nearest `codex`
+    `CodexHarness.owner` finds a session by walking for the nearest `codex`
     ancestor. Under the CLI that process is the session and its pid is exact.
     The ChatGPT app runs one `codex ... app-server` for the whole app and every
     thread hangs off it, so the same walk handed every session one pid
@@ -377,7 +377,7 @@ def test_private_startup_keeps_previous_owner_until_acceptance(
             if refusal == "new_generation":
                 harness_3 = harness.session_harness()
                 assert harness_3 is not None
-                ensure_session(prepared.claim["id"], harness_3.lifetime())
+                ensure_session(prepared.claim["id"], harness_3.owner())
         assert page_claim(page_dir) == previous
         assert not original.ended
         assert fetch(url)[0] == 200

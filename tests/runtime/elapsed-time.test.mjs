@@ -4,24 +4,24 @@ import test from "node:test";
 import "./boot.mjs";
 import {
   Clock,
-  Presence,
+  ServerClock,
   ago,
   agoAt,
   shortAgo,
   namesMoment,
   Said,
-} from "../../browser/runtime/state/presence.js";
+} from "../../browser/runtime/state/clock.js";
 import { clockTime } from "../../browser/runtime/lib/clock-time.js";
 import { getService } from "../../browser/runtime/base/document-context.js";
 import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
 
-const presence = () => getService(Presence);
+const serverClock = () => getService(ServerClock);
 const before = (ms) => new Date(Date.now() - ms).toISOString();
 const MINUTE = 60 * 1000;
 // The clock's tick, which an atom reading of the clock reads the time at.
 const tick = () =>
-  presence().tickClock((message) => {
+  serverClock().tickClock((message) => {
     throw new Error(message);
   });
 
@@ -159,7 +159,7 @@ test("Clock updates on server calibration as well as ticks, and isolates calibra
     immediate: true,
   });
   try {
-    presence().observeServerNow("2026-11-16T00:05:00Z", () => {});
+    serverClock().observeServerNow("2026-11-16T00:05:00Z", () => {});
     assert.equal(seen.at(-1), base + 5 * MINUTE);
     t.mock.timers.tick(MINUTE);
     await tick();
@@ -167,7 +167,7 @@ test("Clock updates on server calibration as well as ticks, and isolates calibra
 
     // Skew readings that jitter across a rounding boundary wake no atom reader.
     const skewed = (ms) =>
-      presence().observeServerNow(
+      serverClock().observeServerNow(
         new Date(Date.now() + 5 * MINUTE + ms).toISOString(),
         () => {},
       );
@@ -193,7 +193,7 @@ test("Clock updates on server calibration as well as ticks, and isolates calibra
       throw new Error("clock selector broke");
     });
     try {
-      presence().observeServerNow("2026-11-16T00:10:00Z", (error, context) =>
+      serverClock().observeServerNow("2026-11-16T00:10:00Z", (error, context) =>
         reported.push([
           error instanceof Error ? error.message : String(error),
           context,
@@ -207,7 +207,7 @@ test("Clock updates on server calibration as well as ticks, and isolates calibra
     }
   } finally {
     stop();
-    presence().observeServerNow(new Date(Date.now()).toISOString(), () => {});
+    serverClock().observeServerNow(new Date(Date.now()).toISOString(), () => {});
   }
 });
 
@@ -218,7 +218,7 @@ test("a message's words follow a calibration that puts it back within the hour",
   t.mock.timers.enable({ apis: ["Date"], now: base });
   // Said 50 minutes ago by the server, whose clock runs 15 minutes behind this one.
   const ts = new Date(base - 65 * MINUTE).toISOString();
-  presence().observeServerNow(new Date(base).toISOString(), () => {});
+  serverClock().observeServerNow(new Date(base).toISOString(), () => {});
   await tick();
   let latest;
   const stop = documentRuntime.registry.subscribe(
@@ -228,10 +228,13 @@ test("a message's words follow a calibration that puts it back within the hour",
   );
   try {
     assert.doesNotMatch(latest.time, /ago$/);
-    presence().observeServerNow(new Date(base - 15 * MINUTE).toISOString(), () => {});
+    serverClock().observeServerNow(
+      new Date(base - 15 * MINUTE).toISOString(),
+      () => {},
+    );
     assert.deepEqual(latest, { day: "", time: "50m ago" });
   } finally {
     stop();
-    presence().observeServerNow(new Date(Date.now()).toISOString(), () => {});
+    serverClock().observeServerNow(new Date(Date.now()).toISOString(), () => {});
   }
 });

@@ -168,8 +168,8 @@ where a package answers with the browser's own call instead.
 | The clock time behind an age                                                                          | `lib/clock-time.js` `clockTime`                                                        |
 | A time whose tooltip says its clock time                                                              | `state/clock-words.js` `clockWords`                                                    |
 | An age kept current in a page, a message or a widget's template: the `lf-age` element                 | `age.js`                                                                               |
-| When a message was said: how long ago within the hour, then its time and day                          | `state/presence.js` `Said`                                                             |
-| A time of day as the reader's platform writes it                                                      | `state/presence.js` `timeOfDay`                                                        |
+| When a message was said: how long ago within the hour, then its time and day                          | `state/clock.js` `Said`                                                                |
+| A time of day as the reader's platform writes it                                                      | `state/clock.js` `timeOfDay`                                                           |
 | The keys that press a control from where the user is                                                  | `dom/keyboard/shown-keys.js` `ScopeBindings`                                           |
 | Whether a margin entry changed since the inventory last collected: it is no longer the same object    | `features/annotation-inventory.js` `createAnnotationInventory`                         |
 | A thread's name, on every surface that names it                                                       | `records/thread/messages.js` `threadName`                                              |

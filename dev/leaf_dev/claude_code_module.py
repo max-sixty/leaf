@@ -1,6 +1,7 @@
-"""Stand-ins for Leaf's completion carriers (`hooks/claude-code.ts`,
-`hooks/pi.ts`), for sessions no module or extension serves: the suite's
-sessions, and the demo recording's own (`commands/site/_demo.py`)."""
+"""Stand-ins for the follower and the hooks module or extension that answer a
+session's completions (`hooks/claude-code.ts`, `hooks/pi.ts`), for sessions no module
+or extension serves: the suite's sessions, and the demo recording's own
+(`commands/site/_demo.py`)."""
 
 import threading
 from collections.abc import Callable
@@ -25,7 +26,7 @@ _PI_USAGE = {
 
 
 @contextmanager
-def _completion_carrier(
+def _follower(
     session: str,
     reply: str | dict | Callable[[], str | dict],
     *,
@@ -85,9 +86,7 @@ def claude_code_module(session: str, reply: str | dict):
     the failure it names (`{"failed": …}`), with the model's usage of 300 tokens in and
     12 out, and report it as the module does (`hooks.cmd_fork`), yielding the requests
     it took, each with its `id` and `request`."""
-    with _completion_carrier(
-        session, reply, usage=_CLAUDE_CODE_USAGE, elapsed_ms=900
-    ) as asked:
+    with _follower(session, reply, usage=_CLAUDE_CODE_USAGE, elapsed_ms=900) as asked:
         yield asked
 
 
@@ -103,7 +102,7 @@ def pi_extension(
     Leaf lists for `session` (`completions.listed`) with `reply` (a text string,
     a report dict, or a zero-arg callable returning either) and report it through
     `hooks.cmd_fork`, yielding the requests taken."""
-    with _completion_carrier(
+    with _follower(
         session, reply, usage=_PI_USAGE, elapsed_ms=400, model=model
     ) as asked:
         yield asked

@@ -182,7 +182,7 @@ def process_info(pid: int) -> tuple[int, str] | None:
     The name is the executable's own, not the words the command was written
     with: a process launched through a symlink or a `#!` script reports what the
     kernel loaded. That is the point — it answers which program a process *is*,
-    which is what `CodexHarness.lifetime` asks of an ancestor. The kernel truncates
+    which is what `CodexHarness.owner` asks of an ancestor. The kernel truncates
     it to 15 or 16 characters; psutil restores a truncated name from the program
     path the command line starts with."""
     import psutil
@@ -255,7 +255,7 @@ def process_argv(pid: int) -> list[str] | None:
 
     `process_info` answers which program a process *is*; this answers what it
     was told to do, which is the only thing that separates a `codex` hosting one
-    session from a `codex` hosting all of them (`CodexHarness.lifetime`)."""
+    session from a `codex` hosting all of them (`CodexHarness.owner`)."""
     import psutil
 
     try:

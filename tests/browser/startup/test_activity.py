@@ -140,7 +140,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
     declare(d)
     told(page)
     with live_watcher(d, page):
-        awaits = tone("listening", "awaits")
+        awaits = tone("ready", "awaits")
     # The distinctness is the half agreement alone can't prove: a tab painted once and
     # never again agrees with a dot that never moved either, and the two states a user
     # is choosing between — this page wants me, that one is busy — are exactly the pair

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import click
 
-from leaf.agents.delivery import pickup_receipts
+from leaf.agents.delivery import select_pickups
 from leaf.agents.thread import successful_replies
 from leaf.base.service import page_claim
 from leaf.base.sessions import turn_closed
@@ -180,9 +180,7 @@ def picked_up(page: Path, comment: str) -> list[str]:
     context."""
     return [
         event["turn"]
-        for event in pickup_receipts(
-            read_events(page), phase="opened", input_id=comment
-        )
+        for event in select_pickups(read_events(page), phase="opened", input_id=comment)
     ]
 
 

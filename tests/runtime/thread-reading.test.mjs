@@ -138,7 +138,7 @@ test("a published reading compares equal for every thread nothing it reads has c
   );
   // A new thread, and a workflow that moved on in another, change only theirs.
   const added = servedThread([agent("d", { kind: "comment" })]);
-  const moving = { ...workflows[1], seen: true };
+  const moving = { ...workflows[1], taken_in: true };
   const next = readThreadRecords([...threads, added], NO_DOCUMENT, new Map(), [
     workflows[0],
     moving,
@@ -426,7 +426,7 @@ test("attention names the outstanding question rather than the latest message", 
           thread: "question",
           state: "waiting",
           reason: "handed_back",
-          seen: true,
+          taken_in: true,
         }),
       ]),
       word,

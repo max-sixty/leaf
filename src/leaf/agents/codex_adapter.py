@@ -58,7 +58,7 @@ from leaf.base.leases import adapter_is_live, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran
 from leaf.base.state import flocked, session_file
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 
 if TYPE_CHECKING:
     from leaf.records.work_state import WorkState
@@ -268,12 +268,12 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         if adapter_is_live(session_id):
             yield
             return
-        # Existing active ownership already proves the canonical lifetime and
+        # Existing active ownership already proves the canonical owner and
         # generation. A new acquisition establishes that evidence in its own harness.
-        # owned_pages checks generation and liveness, so retained claims cannot
+        # held_pages checks generation and liveness, so retained claims cannot
         # lend an ended session their former authority.
-        if not owned_pages(session_id):
-            ensure_session(session_id, harness.lifetime())
+        if not held_pages(session_id):
+            ensure_session(session_id, harness.owner())
         start_adapter(harness, executable, None)
         yield
 

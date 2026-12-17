@@ -243,7 +243,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "w",
     state: "running",
     reason: null,
-    seen: true,
+    taken_in: true,
   });
   const thread = (attention, { workflows = [], unread = 0 } = {}) => ({
     resolved: null,
@@ -295,7 +295,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "s",
     state: "stalled",
     reason: "stopped",
-    seen: true,
+    taken_in: true,
   });
   assert.deepEqual(
     said(
@@ -324,7 +324,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     subject: { kind: "thread", id: "th" },
     state: "waiting",
     reason: "handed_back",
-    seen: true,
+    taken_in: true,
   });
   const handedBack = thread(
     record("update", "user", {

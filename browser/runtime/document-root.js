@@ -112,7 +112,7 @@ import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
 import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
-import { Presence } from "./state/presence.js";
+import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
   pageSourceAtom,
@@ -604,7 +604,7 @@ const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
   DocumentConfig.layer,
   leafHttpLayer,
-  Presence.layer,
+  ServerClock.layer,
   Traffic.layer,
   UserInputs.layer,
 );

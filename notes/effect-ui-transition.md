@@ -252,7 +252,7 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     draw removes tells no reader the user was nowhere when the draw lands them on
     another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
   - **Done: the panel asks the document pass for nothing, and Threads' search lands
-    from the view.** A view's arrival completes once the view stands, unless a newer
+    from the view (#9916).** A view's arrival completes once the view stands, unless a newer
     opening has replaced it (`panel/floating-panel.ts`, `arrival`), and a thread
     opening there shows what the panel's card holds back (`showOpened`); a list takes
     its room as the draw that shows it commits. A route asking the panel's reader for a
@@ -452,7 +452,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
-  (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
+  (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
+  the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).

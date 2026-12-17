@@ -185,7 +185,7 @@ aligned in both engines. Table cells' `vertical-align: baseline` aligns them in
 Chromium, but Firefox 155.0 then leaves the row short of the shifted contents and
 clips them, so it can't stand in. Recheck with the `browser` case of
 `test_cards_laid_across_align_their_titles_whatever_chips_open_them` in
-`tests/browser/widgets/test_obligations.py`, extended to its `all` row.
+`tests/browser/widgets/test_questions.py`, extended to its `all` row.
 
 Firefox 155.0 holds that shift only through a layout of the whole row. After a
 later reflow dirties one card, such as an absolutely positioned child inserted or
@@ -999,8 +999,8 @@ handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
 `holdBox` does. PageDown with no glide passed too. On Linux the bare page passed every copy, and
 Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
-In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to an
-obligation, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
+In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to a
+question, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
 the browser. On that runner
 Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The
 user's press is then ignored, and a second press steps as usual. Left as it is: the

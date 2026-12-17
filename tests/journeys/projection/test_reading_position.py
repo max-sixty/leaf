@@ -6,7 +6,7 @@ import pytest
 from interact_support import append_carried_log_record, declare_work, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SEATED_OBLIGATION_PAGE,
+    SEATED_QUESTION_PAGE,
     live_url,
 )
 from render_harness import (
@@ -36,7 +36,7 @@ def test_live_news_keeps_the_reading_draft_in_the_thread_being_written_in(
     An unrelated source revision then arrives while retaining the editor and the
     page's reading position.
     """
-    source = SEATED_OBLIGATION_PAGE.replace(
+    source = SEATED_QUESTION_PAGE.replace(
         "</main>",
         '<p id="reading">The next passage remains where I am reading.</p>'
         + "<p>Further context. "

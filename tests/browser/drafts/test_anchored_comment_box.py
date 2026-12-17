@@ -7,8 +7,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
-    SEATED_OBLIGATION_PAGE,
+    QUESTION_PAGE,
+    SEATED_QUESTION_PAGE,
     live_url,
     open_seat_box,
 )
@@ -729,7 +729,7 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
 def test_resume_writing_returns_to_an_option_being_added(browser, serve):
     """The field adding an option the author did not list is a writing place like any
     other: Resume writing comes back to it with its words, which stay its own."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     field = page.locator("#jobs .lf-another leaf-text")
     write(field, "An option of mine.")
     page.locator("body").focus()
@@ -837,7 +837,7 @@ def test_a_focused_box_that_holds_lines_says_which_key_makes_one(browser, serve)
     """Return sends, so a focused box that holds lines says the key for a new line
     beside its send key, and a writer meets it before a Return sends half a message.
     An option's one-line field, where Return only adds, says none."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     page_comment(page)
     hint = page.locator(".lf-fp-field .lf-compose-placeholder")
     shown = hint.evaluate(PLACEHOLDER_SHOWN)
@@ -857,7 +857,7 @@ def test_a_narrow_box_keeps_its_label_whole_and_drops_its_new_line_key(browser, 
     for both keys at a phone's width, and the comment box a widget seats, whose actions
     stand in its corner and leave room there for the label and the send key alone."""
     context = browser.new_context(viewport={"width": 430, "height": 700})
-    page = open_page(browser, serve(SEATED_OBLIGATION_PAGE), context=context)
+    page = open_page(browser, serve(SEATED_QUESTION_PAGE), context=context)
     page_comment(page)
     hint = page.locator(".lf-fp-field .lf-compose-placeholder")
     shown = hint.evaluate(PLACEHOLDER_SHOWN)

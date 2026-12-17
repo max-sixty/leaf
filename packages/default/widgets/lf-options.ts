@@ -1,10 +1,10 @@
-/* lf-options: an obligation the user answers. The theme draws both of its forms and
+/* lf-options: a question the user answers. The theme draws both of its forms and
  * this module makes them answerable — without it the markup still reads as a decision,
  * and nothing here is load-bearing on the look.
  *
  * Which form a group takes is a fact about its options, decided in CSS and never here:
  * an option with a `label` argues its own case and is a card on a row of its own, and a
- * group whose options are bare labels is an obligation *about* the page, drawn as
+ * group whose options are bare labels is a question *about* the page, drawn as
  * compact rows. A card's `label` is its name and nothing draws it: the card shows the
  * title its author writes in it, as a group shows the heading written in it.
  *
@@ -43,7 +43,7 @@ import {
   named,
   nameOf,
   phrasing,
-  readObligations,
+  readWork,
   scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
@@ -180,16 +180,16 @@ type GroupFacts = Readonly<{
 }>;
 
 // Narrow boolean projection of whether the page currently asks this group's question, so
-// answering an unrelated obligation stops propagating at `boolean === boolean`.
+// answering an unrelated question stops propagating at `boolean === boolean`.
 const askingAtom = Atom.family((id: string) =>
   Atom.make((get): boolean => {
-    const record = readObligations(get).byId.get(`widget:${id}`);
+    const record = readWork(get).byId.get(`widget:${id}`);
     return record !== undefined && record.state !== "ended";
   }),
 );
 
 /** What a group's page facts read: its id, whether it is `settled`, whether its
- *  single-choice obligation may be open (`checkAsking`), the distinct `for` targets its
+ *  single-choice question may be open (`checkAsking`), the distinct `for` targets its
  *  options point at, and its children when any option omits an explicit `label`. */
 type FactsKey = Readonly<{
   id: string;
@@ -915,7 +915,7 @@ const isSourceElement = (value: unknown): value is SourceElement =>
 
 export default defineWidget("lf-options", Options, {
   kept: ["settledOpen"],
-  // What the obligation was answered with: the picked options' names, the group's own
+  // What the question was answered with: the picked options' names, the group's own
   // in its order and then the user's in the order they added them.
   answerWords(value: unknown, source: unknown, state: WidgetState, get) {
     if (!isSourceElement(source)) return "";

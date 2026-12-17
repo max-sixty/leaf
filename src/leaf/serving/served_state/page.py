@@ -32,7 +32,7 @@ class ServedPage(NamedTuple):
     the semantic readings, and the page's stored external data.
 
     `reading` is None before the page has an active revision, when there is no
-    document to read threads, obligations, or widgets against.
+    document to read threads, questions, or widgets against.
     """
 
     state: dict
@@ -89,11 +89,11 @@ def read_served_page(
             **{
                 key: value
                 for key, value in work.activity.items()
-                if key not in {"workflows", "todos", "records", "obligations"}
+                if key not in {"workflows", "promises", "records", "answers"}
             },
-            # The records of the updates the agent owes an answer, by id; their
-            # workflows are `workflows`, and the records each view's `obligations`.
-            "obligations": [item["obligation"] for item in work.obligations],
+            # The tasks whose update the agent owes an answer, by id; their
+            # workflows are `workflows`, and the tasks each view's `tasks`.
+            "answers": [item["task"] for item in work.answers],
         },
         "workflows": work.workflows,
         "browser": browser,

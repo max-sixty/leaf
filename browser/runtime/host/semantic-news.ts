@@ -1,6 +1,6 @@
 /* Meaningful news from complete, accepted page readings.
 
-   The server owns thread content, user obligations and response conditions. This
+   The server owns thread content, user questions and response conditions. This
    module compares those readings after presentation. It remembers which source
    versions were observed, not a second account of what the page currently means.
 
@@ -22,7 +22,7 @@
 
    On Me emptying is news, in the words its empty view says, whoever emptied it: the
    user's last answer, one from another tab, or a revision that took the last
-   obligation away. The list is the one the panel's badge counts (state/on-list-api.js,
+   question away. The list is the one the panel's badge counts (state/on-list-api.js,
    `onUserCountAtom`). The user asked to be told when they finish
    what waits on them, taking words over a flash of the panel's colour for now. */
 import { announces, moved } from "../state/thread/model.js";
@@ -31,7 +31,7 @@ import { agentSays, leafSays } from "../base/voice.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NOTHING_ON_ME } from "../state/on-lists.js";
 
-import type { ObligationNews, SemanticNews } from "../../types/domain.js";
+import type { QuestionNews, SemanticNews } from "../../types/domain.js";
 import type { readApplication } from "../state/semantic-state.js";
 import type { Moment } from "../transport/notifications.js";
 import type { Said } from "../base/voice.js";
@@ -39,8 +39,8 @@ export type NewsReading = ReturnType<typeof semanticNewsReading>;
 export type ObservedNews = {
   content: Set<string>;
   failures: Set<string>;
-  obligations: Set<string>;
-  obligationEpisodes: Map<string, number>;
+  questions: Set<string>;
+  questionEpisodes: Map<string, number>;
   onMe: number;
 };
 
@@ -49,7 +49,7 @@ const identity = (record: { attempt?: string | null; id?: string | null }) =>
 
 // News reads the shown revision's view: the one the page just presented, whose On Me list
 // the floating panel counts. While an activation waits (a gesture defers it, or
-// the document is a pinned version), an obligation the active revision adds is not on this
+// the document is a pinned version), a question the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.
 export function semanticNewsReading(root: ReturnType<typeof readApplication>) {
   const view = root.effective.view;
@@ -57,7 +57,7 @@ export function semanticNewsReading(root: ReturnType<typeof readApplication>) {
   const state = root.authoritative;
   if (!state) throw new Error("The shown page has no accepted reading");
   return {
-    obligations: view.obligations,
+    questions: view.questions,
     thread: view.thread,
     workflows: state.workflows,
     onMe: root.effective.on_lists.on_user.length,
@@ -81,15 +81,15 @@ function unreadContent(threadView: NewsReading["thread"]) {
 }
 
 // What the page asks of the user, with the agent message that holds each, if any. An
-// update handed back to them is news through its failed response (`responseFailures`),
-// not a second time as an obligation.
-function userObligations(items: NewsReading["obligations"]) {
+// update handed back to them is a task, news through its failed response
+// (`responseFailures`).
+function userQuestions(items: NewsReading["questions"]) {
   const held: Map<
     string,
-    Pick<ObligationNews, "source" | "thread" | "message">
+    Pick<QuestionNews, "source" | "thread" | "message">
   > = new Map();
   for (const item of items) {
-    if (item.next_actor !== "user" || item.source.kind === "update") continue;
+    if (item.next_actor !== "user") continue;
     const key =
       item.thread === null ? ["page", item.id] : ["thread", item.thread, item.id];
     held.set(JSON.stringify(key), {
@@ -129,14 +129,14 @@ function responseFailures(workflows: NewsReading["workflows"]) {
 
 export function observeSemanticNews(prior: ObservedNews | null, reading: NewsReading) {
   const content = unreadContent(reading.thread);
-  const obligations = userObligations(reading.obligations);
+  const questions = userQuestions(reading.questions);
   const failures = responseFailures(reading.workflows);
   const first = prior === null;
   const observed = {
     content: new Set(prior?.content),
     failures: new Set(prior?.failures),
-    obligations: new Set(obligations.keys()),
-    obligationEpisodes: new Map(prior?.obligationEpisodes),
+    questions: new Set(questions.keys()),
+    questionEpisodes: new Map(prior?.questionEpisodes),
     onMe: reading.onMe,
   };
   const news: SemanticNews[] = [];
@@ -166,17 +166,17 @@ export function observeSemanticNews(prior: ObservedNews | null, reading: NewsRea
       });
     observed.failures.add(failure.key);
   }
-  for (const [key, obligation] of obligations) {
-    if (prior?.obligations.has(key)) continue;
-    const episode = (observed.obligationEpisodes.get(key) ?? 0) + 1;
-    observed.obligationEpisodes.set(key, episode);
+  for (const [key, question] of questions) {
+    if (prior?.questions.has(key)) continue;
+    const episode = (observed.questionEpisodes.get(key) ?? 0) + 1;
+    observed.questionEpisodes.set(key, episode);
     if (!first)
       news.push({
-        kind: "user_obligation",
-        key: `obligation:${key}:${episode}`,
+        kind: "user_question",
+        key: `question:${key}:${episode}`,
         sourceKey: key,
         episode,
-        ...obligation,
+        ...question,
       });
   }
   if (prior && prior.onMe > 0 && reading.onMe === 0)
@@ -193,15 +193,15 @@ export function currentSemanticNews(
   observed: ObservedNews,
 ): SemanticNews[] {
   const versions = new Set(unreadContent(reading.thread).map(({ version }) => version));
-  const obligations = userObligations(reading.obligations);
+  const questions = userQuestions(reading.questions);
   const failures = responseFailures(reading.workflows);
   return news.flatMap((item): SemanticNews[] => {
     if (item.kind === "agent_content") return versions.has(item.version) ? [item] : [];
     if (item.kind === "response_failure")
       return failures.has(item.key.slice("response:".length)) ? [item] : [];
     if (item.kind === "on_me_empty") return reading.onMe === 0 ? [item] : [];
-    return obligations.has(item.sourceKey) &&
-      item.episode === observed.obligationEpisodes.get(item.sourceKey)
+    return questions.has(item.sourceKey) &&
+      item.episode === observed.questionEpisodes.get(item.sourceKey)
       ? [item]
       : [];
   });
@@ -213,7 +213,7 @@ export function currentSemanticNews(
 // nothing.
 export function newsMoment(news: readonly SemanticNews[]): Moment | null {
   if (news.some((item) => item.kind === "on_me_empty")) return "on-me-empty";
-  if (news.some((item) => item.kind === "user_obligation")) return "new-on-me";
+  if (news.some((item) => item.kind === "user_question")) return "new-on-me";
   if (news.some((item) => item.kind === "agent_content")) return "reply";
   return null;
 }
@@ -236,13 +236,13 @@ export function combineSemanticNews(
 const MESSAGE_WORDS = 60;
 export function semanticNewsNotice(news: readonly SemanticNews[]) {
   const content = news.filter((item) => item.kind === "agent_content");
-  let obligations = news.filter((item) => item.kind === "user_obligation");
+  let questions = news.filter((item) => item.kind === "user_question");
   const clauses: Said[][] = [];
 
   const single = content.length === 1 ? content[0] : null;
   if (single) {
     const { message } = single;
-    obligations = obligations.filter((item) => item.message !== message.id);
+    questions = questions.filter((item) => item.message !== message.id);
     const words = excerptWords(message.text, MESSAGE_WORDS);
     clauses.push(
       words
@@ -265,11 +265,9 @@ export function semanticNewsNotice(news: readonly SemanticNews[]) {
   const failed = news.filter((item) => item.kind === "response_failure").length;
   if (failed)
     clauses.push([failed === 1 ? NOT_ANSWERED : leafSays(`${failed} not answered`)]);
-  if (obligations.length)
+  if (questions.length)
     clauses.push([
-      leafSays(
-        obligations.length === 1 ? "New On Me" : `${obligations.length} new On Me`,
-      ),
+      leafSays(questions.length === 1 ? "New On Me" : `${questions.length} new On Me`),
     ]);
   if (news.some((item) => item.kind === "on_me_empty"))
     clauses.push([leafSays(NOTHING_ON_ME)]);

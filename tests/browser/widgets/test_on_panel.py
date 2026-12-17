@@ -1,4 +1,4 @@
-"""On Me in the floating panel: the cards that name each open and answered obligation, their
+"""On Me in the floating panel: the cards that name each open and answered question, their
 identity, grouping and order, and what an answered one says."""
 
 import re
@@ -8,17 +8,17 @@ from click.testing import CliRunner
 from interact_support import append_carried_log_record, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    ALL_OBLIGATIONS_IN_ORDER,
+    ALL_QUESTIONS_IN_ORDER,
     CHANGE_SHAPES_PAGE,
-    OBLIGATION_WITH_CONTEXT_PAGE,
     ON_ITEM_SAYS,
-    serve_obligations,
+    QUESTION_WITH_CONTEXT_PAGE,
+    serve_questions,
 )
 from render_cases_navigation import patch_value
 from render_harness import (
     PANEL,
     band_over,
-    expect_obligations_answered,
+    expect_questions_answered,
     holding,
     leaf_page,
     open_page,
@@ -63,12 +63,12 @@ def open_on_me(page):
 
 
 def on_card(page, at):
-    """The On Me card for the obligation `at` names, such as `widget:sug-refill`."""
+    """The On Me card for the question `at` names, such as `widget:sug-refill`."""
     return page.locator(f"{ON_ME} .lf-fp-on-item[data-lf-key='{at}']")
 
 
-def test_on_me_lists_open_and_answered_obligations(browser, serve):
-    """The panel's On Me lists every open obligation, in document order, and
+def test_on_me_lists_open_and_answered_questions(browser, serve):
+    """The panel's On Me lists every open question, in document order, and
     every answered one folded under Done with its current answer, so the user can review
     and revise. A twelfth widget joins by declaring `awaits`.
 
@@ -76,7 +76,7 @@ def test_on_me_lists_open_and_answered_obligations(browser, serve):
     count is the closed view's, and a hidden list of buttons is a set of controls no
     user can press — which the press sweep sees as the page's control set changing
     under it."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     resized(page, 1920, 900)
     assert page.evaluate(ON_ITEM_SAYS) == [], "a closed view holds no cards"
 
@@ -103,7 +103,7 @@ def test_on_me_lists_open_and_answered_obligations(browser, serve):
                 f"{card['id']}'s card has no size"
             )
 
-    # The obligation leads with its authored heading rather than the first option's answer.
+    # The question leads with its authored heading rather than the first option's answer.
     said = {c["id"]: c for c in cards}
     assert said["widget:live-question"]["prompt"].startswith(
         "Where should sessions live?"
@@ -116,7 +116,7 @@ def test_on_me_lists_open_and_answered_obligations(browser, serve):
     # Answered on the page, and the card moves to Done as the route back, saying its
     # current answer. The press on the page puts the view away; it opens on the same.
     page.locator("#lq-token").click()
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
     open_on_me(page)
     show_done(page)
     expect(page.locator(f"{ON_ME} .lf-fp-on-item")).to_have_count(5)
@@ -145,7 +145,7 @@ def test_on_me_lists_open_and_answered_obligations(browser, serve):
     assert page.evaluate(ON_ITEM_SAYS) == [], "a closed view keeps its cards"
 
 
-def test_an_answered_obligations_words_are_its_widgets_semantic_state(browser, serve):
+def test_an_answered_questions_words_are_its_widgets_semantic_state(browser, serve):
     """Each family names its answer from the state it was answered with.
 
     A draft says its current words, a playground the instruction it sent rather than
@@ -219,7 +219,7 @@ Adds --dry-run to every mutating command.
             },
         )
         assert posted.ok, posted.text()
-    expect_obligations_answered(page, "4/4")
+    expect_questions_answered(page, "4/4")
     output = page.locator("#tone lf-playground-output")
     expect(output).to_contain_text("strip")
     page.locator("#tone").get_by_role("radio", name="Banner").click()
@@ -238,7 +238,7 @@ Adds --dry-run to every mutating command.
         ).to_contain_text(f"Answered: {words}")
 
 
-def test_obligation_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
+def test_question_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
     browser, serve
 ):
     """A keyed card keeps its node and focus however the page's DOM moves, and stands
@@ -246,11 +246,11 @@ def test_obligation_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
     after those still on it, as the walk takes it last. That item leaves its place's
     group for the whole page's, so its card is drawn afresh in that group's box and
     keeps focus; every other card keeps its node."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     open_on_me(page)
     show_done(page)
     cards = page.locator(f"{ON_ME} .lf-fp-on-item")
-    expect(cards).to_have_count(len(ALL_OBLIGATIONS_IN_ORDER))
+    expect(cards).to_have_count(len(ALL_QUESTIONS_IN_ORDER))
     order = [
         "widget:live-question",
         "widget:sug-refill",
@@ -263,21 +263,21 @@ def test_obligation_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
         """async () => {
           const {readApplicationPresentation, presentDocument} =
             await window.__lfCheckApi();
-          window.__lfReadObligationPresentation = readApplicationPresentation;
+          window.__lfReadQuestionPresentation = readApplicationPresentation;
           window.__lfPresentDocument = presentDocument;
           const cards = [...document.querySelectorAll(
             '.lf-fp-view[data-lf-route="queue"] .lf-fp-on-item')];
-          window.__lfObligationCards = new Map(cards.map(card => [card.dataset.lfKey, card]));
+          window.__lfQuestionCards = new Map(cards.map(card => [card.dataset.lfKey, card]));
           const honored = document.querySelector('#honored-decision');
           document.querySelector('#live-question-decision').before(honored);
-          window.__lfObligationCards.get('widget:sug-refill').focus();
+          window.__lfQuestionCards.get('widget:sug-refill').focus();
           await presentDocument();
         }"""
     )
-    page.wait_for_function("__lfReadObligationPresentation().pending.length === 0")
+    page.wait_for_function("__lfReadQuestionPresentation().pending.length === 0")
     assert cards.evaluate_all("items => items.map(item => item.dataset.lfKey)") == order
     assert cards.evaluate_all(
-        "items => items.every(item => window.__lfObligationCards.get(item.dataset.lfKey) === item)"
+        "items => items.every(item => window.__lfQuestionCards.get(item.dataset.lfKey) === item)"
     )
     sug_refill = on_card(page, "widget:sug-refill")
     expect(sug_refill).to_be_focused()
@@ -291,7 +291,7 @@ def test_obligation_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
           await window.__lfPresentDocument();
         }"""
     )
-    page.wait_for_function("__lfReadObligationPresentation().pending.length === 0")
+    page.wait_for_function("__lfReadQuestionPresentation().pending.length === 0")
     assert cards.evaluate_all("items => items.map(item => item.dataset.lfKey)") == [
         order[0],
         order[2],
@@ -303,31 +303,31 @@ def test_obligation_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
     expect(band_over(sug_refill).locator(".lf-row-main")).to_have_text("The whole page")
     assert cards.evaluate_all(
         """items => items.every(item => item.dataset.lfKey === 'widget:sug-refill'
-          || window.__lfObligationCards.get(item.dataset.lfKey) === item)"""
+          || window.__lfQuestionCards.get(item.dataset.lfKey) === item)"""
     )
 
 
-def test_a_completed_obligation_persists_and_on_me_says_its_current_answer(
+def test_a_completed_question_persists_and_on_me_says_its_current_answer(
     browser, serve
 ):
     """Completion survives a reload, and On Me, opened from the keyboard, keeps the
-    answered obligation folded under Done, a line saying its current answer, which
+    answered question folded under Done, a line saying its current answer, which
     follows a revision."""
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     resized(page, 1200, 900)
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
 
     page.locator("#storage-stop").click()
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     page.reload(wait_until="load")
     wait_until_ready(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     # With nothing on the user, the view opens on an empty list with Done folded under
     # it; ↓ enters Done's band, Enter unfolds it, and ↓ enters its first line, the
-    # obligation's.
+    # question's.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
     panel_settled(page, view="queue")
@@ -347,7 +347,7 @@ def test_a_completed_obligation_persists_and_on_me_says_its_current_answer(
     page.locator("#storage-evict").click()
     round_trip(page)
     expect(page.locator("#storage-evict")).to_have_attribute("selected", "")
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     open_on_me(page)
     show_done(page)
     expect(card.locator(".lf-fp-on-says > .lf-fp-value")).to_contain_text(
@@ -355,20 +355,20 @@ def test_a_completed_obligation_persists_and_on_me_says_its_current_answer(
     )
 
 
-def test_an_answered_boxless_obligation_is_taken_back_from_its_card(browser, serve):
+def test_an_answered_boxless_question_is_taken_back_from_its_card(browser, serve):
     """An accepted deletion leaves no box on the page to arrive at, so its line under On
     Me's Done is where the user takes the decision back: it says what was decided, and
     opened, its Undo restores the change to decide again."""
     page = open_page(browser, serve(CHANGE_SHAPES_PAGE))
     resized(page, 560, 620)
-    expect_obligations_answered(page, "0/4")
+    expect_questions_answered(page, "0/4")
 
     page.locator(
         "[data-lf-margin-for='sug-delete'] [data-lf-margin-entry-key=accept]"
     ).click()
     round_trip(page)
     expect(page.locator("#sug-delete")).to_be_hidden()
-    expect_obligations_answered(page, "1/4")
+    expect_questions_answered(page, "1/4")
 
     open_on_me(page)
     show_done(page)
@@ -381,7 +381,7 @@ def test_an_answered_boxless_obligation_is_taken_back_from_its_card(browser, ser
     card.get_by_role("button", name="Undo").click()
     round_trip(page)
     expect(page.locator("#sug-delete")).to_be_visible()
-    expect_obligations_answered(page, "0/4")
+    expect_questions_answered(page, "0/4")
 
 
 def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together(
@@ -409,7 +409,7 @@ def test_on_me_s_tabs_stand_where_a_view_names_itself(browser, serve):
     the presses at their end; no name bar stands over the view, the heading naming it to
     assistive tech alone. The strip holding the tabs reaches past them for their focus
     ring, so the tab is read."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     resized(page, 1440, 900)
     open_on_me(page)
     start, words, frame, field = page.locator(".lf-floating-panel").evaluate(
@@ -434,7 +434,7 @@ def test_an_on_list_the_page_cannot_read_counts_nothing(browser, serve):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     watched(page)
     page.route("**/api/state*", refuse)
-    page.goto(serve_obligations(serve), wait_until="load")
+    page.goto(serve_questions(serve), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     on_me = open_on_me(page)
     expect(on_me.locator(".lf-rows-empty")).to_have_text(
@@ -541,7 +541,7 @@ def test_on_agent_s_summary_waits_for_its_list(browser, serve):
     append_carried_log_record(
         serve.page_dir,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "agent": "Codex",
             "subject": {"kind": "page"},
@@ -622,7 +622,7 @@ ORDERED_PAGE = leaf_page(
 
 def ask_in_thread(page_dir, section, question):
     """A question the agent asks the user in a thread of its own on `section`, as
-    `leaf thread create --element --obligation` does."""
+    `leaf thread create --element --question` does."""
     append_carried_log_record(
         page_dir,
         {
@@ -632,7 +632,7 @@ def ask_in_thread(page_dir, section, question):
             "revision": 1,
             "anchor": {"element": section},
             "text": question,
-            "obligation": True,
+            "question": True,
         },
     )
 
@@ -1497,7 +1497,7 @@ def thread_about_the_timeline(d):
             "parent": root,
             "responds": root,
             "text": "Previews added; try each before deciding.",
-            "obligation": True,
+            "question": True,
         },
     )["id"]
     return root, reply
@@ -1600,7 +1600,7 @@ def test_an_answer_about_two_decisions_stays_on_the_card_that_carried_it(
             "parent": root,
             "responds": root,
             "text": "Previews added for both.",
-            "obligation": True,
+            "question": True,
         },
     )
     page = open_page(browser, url)

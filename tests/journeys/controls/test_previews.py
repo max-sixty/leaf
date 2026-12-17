@@ -54,7 +54,7 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
         "Should this wait for the vendor's release?",
         {"element": "stall"},
         author="agent",
-        obligation=True,
+        question=True,
     )
     panel_comment(
         serve.page_dir,

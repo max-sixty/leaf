@@ -557,7 +557,7 @@ def _ended_watch(
 def _hand_over(readings: Sequence[PageTick], harness: Harness) -> None:
     """Hand each held page over before blocking in `leaf wait`, which hands over its
     prior saves (`activity.source_handed_over`) and puts down its lingering starts
-    (`todos.item_starts`)."""
+    (`tasks.item_starts`)."""
     for reading in readings:
         if write_refusal(reading.page_dir) is not None:
             continue

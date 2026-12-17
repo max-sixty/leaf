@@ -261,7 +261,7 @@ def test_primary_package_reader_retains_native_widgets_drafts_and_creation(
                 "revision": 1,
                 "parent": "opening",
                 "text": text,
-                "obligation": True,
+                "question": True,
             },
         )
     page = open_page(browser, url, context=context)
@@ -273,7 +273,7 @@ def test_primary_package_reader_retains_native_widgets_drafts_and_creation(
         # shift watcher; move the short reader with a user scroll first.
         workspace.locator(".reader").hover()
         page.mouse.wheel(0, 100)
-    with sending(page, "answer the package's native obligation"):
+    with sending(page, "answer the package's native question"):
         email.get_by_role("checkbox").click()
     expect(workspace.locator(".counts")).to_contain_text("Email")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()

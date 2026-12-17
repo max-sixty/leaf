@@ -5,8 +5,8 @@
    `tests/served_gestures.py` folds each case's log, and the log with the gesture, through
    admission. The test adopts the first reading in the semantic application, enqueues
    the gesture as the page sends it, and reads what the application then publishes:
-   each thread's messages and whether it is resolved, each obligation record, which
-   holds a widget's answered state and the update a send owes, and the rows on On Me,
+   each thread's messages and whether it is resolved, each question and task, which
+   hold a widget's answered state and the answer a send is owed, and the rows on On Me,
    On <agent> and Done. It reads the same from the second reading as the server serves
    it. With the gesture's pending id replaced by the id the log gave it, the two agree
    except at the exact paths the case lists: under `differs` where the browser leaves a
@@ -89,13 +89,13 @@ const publishedMessage = without(
   new Set(["thread", "unread", "key", "body", "workflows", "reactions"]),
 );
 
-/** Threads, obligation records and rows by id: each thread's messages and `resolved`,
- * each obligation's record, and on each list the ids of its rows, with how many rows
- * carry each. */
+/** Threads, questions and tasks, and rows by id: each thread's messages and `resolved`,
+ * each question's and task's record (`work`), and on each list the ids of its rows,
+ * with how many rows carry each. */
 function subjects(
   /** @type {any[]} */ threads,
   /** @type {(message: object) => object} */ message,
-  /** @type {any[]} */ obligations,
+  /** @type {any[]} */ records,
   /** @type {Record<string, {id: string}[]>} */ lists,
 ) {
   /** @type {(rows: {id: string}[]) => Record<string, number>} */
@@ -108,19 +108,19 @@ function subjects(
         { resolved, messages: msgs.map(message) },
       ]),
     ),
-    obligations: Object.fromEntries(obligations.map((record) => [record.id, record])),
+    work: Object.fromEntries(records.map((record) => [record.id, record])),
     on_lists: Object.fromEntries(LISTS.map((list) => [list, counted(lists[list])])),
   };
 }
 const served = (/** @type {any} */ reading) => {
-  const { thread, obligations, on_lists } = view(reading);
-  return subjects(thread.threads, servedMessage, obligations, on_lists);
+  const { thread, questions, tasks, on_lists } = view(reading);
+  return subjects(thread.threads, servedMessage, [...questions, ...tasks], on_lists);
 };
 const published = (/** @type {any} */ { effective }) =>
   subjects(
     effective.thread.collection.threads,
     publishedMessage,
-    effective.obligations.all,
+    effective.work.all,
     effective.on_lists,
   );
 

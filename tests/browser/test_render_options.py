@@ -20,12 +20,12 @@ from render_cases_interaction import (
     CHIP_PAGE,
     HOLD_MOTION,
     INLINE_CASE_PAGE,
-    NESTED_OBLIGATION_PAGE,
-    OBLIGATION_PAGE,
-    OBLIGATION_SHAPES_PAGE,
-    OBLIGATION_WITH_CONTEXT_PAGE,
+    NESTED_QUESTION_PAGE,
+    QUESTION_PAGE,
+    QUESTION_SHAPES_PAGE,
+    QUESTION_WITH_CONTEXT_PAGE,
     RING,
-    SETTLED_OBLIGATION_PAGE,
+    SETTLED_QUESTION_PAGE,
     STACKED_OPTIONS_PAGE,
     TABLE_REPLY,
     live_url,
@@ -47,8 +47,8 @@ from render_harness import (
     _traffic,
     _until,
     compare_with,
-    expect_obligations_answered,
     expect_panel_offers,
+    expect_questions_answered,
     hold_selection,
     holding,
     leaf_page,
@@ -285,7 +285,7 @@ def test_a_row_too_narrow_to_dock_a_rail_stacks_it_instead(browser, serve):
 
 def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
     """A picked card wears the check alone, as a row does, and keeps it when a
-    completed obligation is reopened for review; "selected" stays its accessible name."""
+    completed question is reopened for review; "selected" stays its accessible name."""
     page = open_page(browser, live_url(serve(SETTLED_PAGE)))
     page.locator("#transport .lf-settled").click()
     # Leave the group's binding badges so its selection marks are drawn.
@@ -445,10 +445,10 @@ def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
 
 
 def test_an_option_state_change_offers_no_card(browser, serve):
-    page = open_page(browser, live_url(serve(OBLIGATION_PAGE)))
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
     stamp_page(
         serve.page_dir,
-        OBLIGATION_PAGE.replace('id="job-mounts"', 'id="job-mounts" selected'),
+        QUESTION_PAGE.replace('id="job-mounts"', 'id="job-mounts" selected'),
         "Choose the mounts option",
     )
     wait_for_revision(page, 2)
@@ -545,9 +545,9 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
     expect(strict).to_contain_text("Tighter, but a session")
 
 
-def test_obligation_addresses_are_screen_only_apparatus(browser, serve):
-    """An obligation's key hints stay out of selected page words and off paper."""
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+def test_question_addresses_are_screen_only_apparatus(browser, serve):
+    """A question's key hints stay out of selected page words and off paper."""
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     page.keyboard.press("m")
     badges = page.locator("#storage-options lf-option .lf-key-badge")
     expect(badges).to_have_text(["1", "2"])
@@ -632,7 +632,7 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert ring["atOpeningEdge"], f"the ring is not in the card's state slot: {ring}"
 
     # And a user arriving by keyboard can see the exact card they landed on. Each
-    # card's frame stays put, the obligation's external location band stands down, and
+    # card's frame stays put, the question's external location band stands down, and
     # one inset ring belongs to the active card. A real Tab verifies the
     # keyboard route as well as the shared focus treatment.
     # Read as a style rather than a width, because `outline: none` leaves
@@ -641,7 +641,7 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     mark.focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
-    expect(page.locator("#approach-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#approach-decision[data-lf-question]")).to_have_count(1)
     ring_on = """el => { const on = el.closest('lf-option');
                       const drawn = (e) => { const s = getComputedStyle(e);
                           return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); };
@@ -696,7 +696,7 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
 @pytest.mark.parametrize("color_scheme", ["light", "dark"])
 def test_an_open_option_ring_stays_visible_at_rest(browser, serve, color_scheme):
     """Every untaken option keeps a visible boundary before the user aims at it."""
-    page = open_page(browser, serve(OBLIGATION_PAGE), color_scheme=color_scheme)
+    page = open_page(browser, serve(QUESTION_PAGE), color_scheme=color_scheme)
     readings = page.locator(
         'lf-option:not([selected]) .lf-pick[role="checkbox"]'
     ).evaluate_all(
@@ -791,18 +791,18 @@ def test_a_picked_options_muted_words_stay_aa_under_the_pointer(
     page.mouse.move(0, 0)
 
 
-def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_alike(
+def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alike(
     browser, serve, subtests
 ):
-    """Each shape of obligation read on the one page that holds them all, with the
+    """Each shape of question read on the one page that holds them all, with the
     picks last because they write the log."""
-    page = open_page(browser, serve(OBLIGATION_SHAPES_PAGE))
+    page = open_page(browser, serve(QUESTION_SHAPES_PAGE))
 
-    with subtests.test("an obligation leads with one authored heading"):
+    with subtests.test("a question leads with one authored heading"):
         # The question is document content above the answers, never generated group
         # chrome.
         #
-        # Each shape of obligation is read on the one page that holds them all.
+        # Each shape of question is read on the one page that holds them all.
         for item, group, question in (
             ("cards-decision", "cards", "Where should a session live?"),
             ("rows-decision", "rows", "Which jobs are worth starting?"),
@@ -1037,10 +1037,10 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
         page.mouse.move(0, 0)
 
 
-def test_a_first_obligation_starts_at_the_pages_content_edge_even_in_a_live_sample(
+def test_a_first_question_starts_at_the_pages_content_edge_even_in_a_live_sample(
     browser, serve
 ):
-    """An obligation's heading begins at the edge of the frame that holds it."""
+    """A question's heading begins at the edge of the frame that holds it."""
     page = open_page(
         browser,
         serve(
@@ -1224,7 +1224,7 @@ WIDE_PROSE = (
     "Each alternative was measured against the same traffic and the same failover "
     "days, so the figures in the cards below compare directly with one another."
 )
-WIDE_OBLIGATION_PAGE = leaf_page(
+WIDE_QUESTION_PAGE = leaf_page(
     "Options on a wide page",
     f"""<div>
 <h1>Where sessions live</h1>
@@ -1269,7 +1269,7 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
     differs between a grid cell and the page, a row has the hairline without the
     trailing mark, and a card has its own frame."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
-    page = open_page(browser, serve(WIDE_OBLIGATION_PAGE), context=context)
+    page = open_page(browser, serve(WIDE_QUESTION_PAGE), context=context)
     readings = page.evaluate(
         """() => ['cell-cards', 'cell-rows', 'page-cards'].map((id) => {
           const hairlined = HAIRLINED_PLACEHOLDER;
@@ -1516,15 +1516,15 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
 def test_one_band_says_where_the_user_is_located(browser, serve):
     """The user's band is drawn once, on the exact option being worked.
 
-    The obligation retains its semantic `data-lf-obligation` stamp without drawing an
+    The question retains its semantic `data-lf-question` stamp without drawing an
     enclosing frame around the options. The active option carries keyboard focus instead;
     each card's permanent frame does not change."""
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     mark = page.locator("#storage-evict .lf-pick")
     mark.focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
-    expect(page.locator("#storage-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#storage-decision[data-lf-question]")).to_have_count(1)
     drawn = """el => { const s = getComputedStyle(el);
                        return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); }"""
     rendered(page)
@@ -1580,7 +1580,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     what the author wrote in it: the mark that lands inside the row once it is picked is
     the page speaking (`says`) and must stay out of the row's own name (`wrote`), or a
     question answered reads its answer back as part of what was asked."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
 
     # One row per option in both forms where nothing lays the group across, so the
     # group is a list whatever the options hold: every cell spans the group, the
@@ -1663,7 +1663,7 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
 ):
     """What a question's marks and rows state at rest, read on one page, and the
     mark under its own press, last because that press writes the log."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
 
     with subtests.test("a group says how many of it the user may take"):
         # How many a group takes is the one thing about it a user has to know before
@@ -1867,8 +1867,8 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         assert mark.evaluate(box) == before, "the press moved the mark it landed on"
 
 
-def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, serve):
-    """An obligation binding badge replaces only the state control on the card that owns it.
+def test_only_bound_cards_yield_their_header_state_to_the_question(browser, serve):
+    """A question binding badge replaces only the state control on the card that owns it.
 
     A package may contribute more actions than the nine contextual number bindings.
     The remaining cards still need their checkboxes: hiding every sibling as soon as
@@ -1905,12 +1905,12 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
     )
 
 
-def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, subtests):
+def test_a_nested_question_keeps_its_own_arity_and_commands(browser, serve, subtests):
     """A question inside another question's option answers for itself, in the shape
     of its marks and in its keys, the key's pick last because it writes the log."""
-    page = open_page(browser, serve(NESTED_OBLIGATION_PAGE))
+    page = open_page(browser, serve(NESTED_QUESTION_PAGE))
 
-    with subtests.test("an obligation inside an option keeps its own arity"):
+    with subtests.test("a question inside an option keeps its own arity"):
         # An option's content model is prose, so a question nests inside another
         # question's option — the theme's argument-row form lists `lf-options` among the
         # block content it lays out. The arity a mark wears has to be its own group's,
@@ -1935,15 +1935,15 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         assert page.locator("#out-drill > .lf-pick").evaluate(corner) < 0.5
         assert page.locator("#out-keys > .lf-pick").evaluate(corner) < 0.5
 
-    with subtests.test("a nested obligation's commands belong only to it"):
-        # An obligation projects commands from its answer source, but containment alone
-        # does not confer ownership: a second obligation may stand inside an option as
+    with subtests.test("a nested question's commands belong only to it"):
+        # A question projects commands from its answer source, but containment alone
+        # does not confer ownership: a second question may stand inside an option as
         # evidence.
         #
-        # The outer obligation must therefore expose only its two choices. Otherwise
+        # The outer question must therefore expose only its two choices. Otherwise
         # both numbered command sets collide when the user navigates there, and the
         # inner question either breaks the key routes or lends its answers to the wrong
-        # obligation.
+        # question.
         page.keyboard.press("m")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
@@ -1964,7 +1964,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
     page = open_page(
         browser,
         serve(
-            NESTED_OBLIGATION_PAGE.replace(
+            NESTED_QUESTION_PAGE.replace(
                 '<lf-options id="inner">', '<lf-options id="inner" multiple>'
             )
         ),
@@ -1985,11 +1985,11 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
     expect(inner_done).to_have_attribute("aria-pressed", "false")
 
 
-def test_a_nested_obligations_pick_is_not_part_of_its_outers_record(browser, serve):
+def test_a_nested_questions_pick_is_not_part_of_its_outers_record(browser, serve):
     """Attribute records are sets owned by one recorded widget. A chosen option in a
     nested question must not enter the outer question's authored state, or an outer log
     choice that exactly matches its markup is falsely painted as awaiting the author."""
-    nested_choices = NESTED_OBLIGATION_PAGE.replace(
+    nested_choices = NESTED_QUESTION_PAGE.replace(
         '<lf-option id="out-drill"', '<lf-option id="out-drill" selected'
     ).replace('<lf-option id="in-now"', '<lf-option id="in-now" selected')
     url = serve(nested_choices)
@@ -2494,9 +2494,9 @@ def test_long_chip_labels_stay_inside_a_narrow_column(browser, serve):
         )
 
 
-def test_a_multiple_page_obligation_waits_for_done(browser, serve):
-    page = open_page(browser, serve(OBLIGATION_PAGE))
-    expect_obligations_answered(page, "0/3")
+def test_a_multiple_page_question_waits_for_done(browser, serve):
+    page = open_page(browser, serve(QUESTION_PAGE))
+    expect_questions_answered(page, "0/3")
     assert (
         page.locator("#jobs").evaluate(
             "el => el.querySelector('.lf-another').nextElementSibling.tagName"
@@ -2510,35 +2510,35 @@ def test_a_multiple_page_obligation_waits_for_done(browser, serve):
     page.locator("#job-mounts").click()
     page.locator("#job-camera").click()
     round_trip(page)
-    expect_obligations_answered(page, "0/3")
+    expect_questions_answered(page, "0/3")
     expect(page.locator("#jobs .lf-done")).to_have_attribute("aria-pressed", "false")
 
     page.locator("#jobs .lf-done").click()
     round_trip(page)
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
     expect(page.locator("#jobs .lf-done")).to_have_attribute("aria-pressed", "true")
 
     page.locator("#br-steel").click()
     round_trip(page)
-    expect_obligations_answered(page, "2/3")
+    expect_questions_answered(page, "2/3")
     expect(page.locator("#bracket .lf-done")).to_have_count(0)
 
 
 def test_an_authored_multiple_pick_still_waits_for_done(browser, serve):
-    authored_pick = OBLIGATION_PAGE.replace(
+    authored_pick = QUESTION_PAGE.replace(
         '<lf-option id="job-mounts"', '<lf-option id="job-mounts" selected'
     )
     page = open_page(browser, serve(authored_pick))
     expect(page.locator("#job-mounts")).to_have_attribute("selected", "")
-    expect_obligations_answered(page, "0/3")
+    expect_questions_answered(page, "0/3")
 
     page.locator("#jobs .lf-done").click()
     round_trip(page)
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
 
 
 def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     done = page.locator("#jobs .lf-done")
 
     done.focus()
@@ -2546,13 +2546,13 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "true")
     expect(done).to_have_attribute("aria-label", "Take back Done: reopen these options")
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
 
     page.keyboard.press("Enter")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "false")
     expect(done).to_have_attribute("aria-label", "Done: these picks are complete")
-    expect_obligations_answered(page, "0/3")
+    expect_questions_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]
     assert len(answers) == 1 and answers[0]["detail"] == {}
@@ -2564,7 +2564,7 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     round_trip(page)
     done.click()
     round_trip(page)
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
     expect(page.locator("#job-mounts")).to_have_attribute("selected", "")
 
 
@@ -2574,7 +2574,7 @@ def test_a_pick_states_the_whole_set(browser, serve):
     idempotent and a second tab converges rather than drifting. Without `multiple` the
     set a click toggles from is empty, which is what makes a pick replace instead of
     join — one rule, not two code paths."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
 
     page.locator("#job-mounts").click()
     expect(page.locator("#jobs lf-option[selected]")).to_have_count(1)
@@ -2635,7 +2635,7 @@ def test_a_send_waits_for_the_send_before_it(browser, serve):
     does; the log's order after the release is the outcome the queue is for, and on its
     own it would be the same coin the runner tossed — a second send already appended
     beats the release, and one still in flight doesn't."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     held = []
 
     def hold(route):
@@ -2671,7 +2671,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
     """The first POST's state contains only the first pick, but it may arrive after a
     second local pick. Replay leaves the outbox's widget alone, so that older snapshot
     cannot erase the newer gesture or corrupt the absolute state it later sends."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     d = serve.page_dir
     held = []
     sent_behind = []
@@ -2745,7 +2745,7 @@ def test_local_work_chrome_does_not_take_its_holder_gesture(browser, serve, tmp_
             }
         )
     )
-    page_source = OBLIGATION_PAGE.replace(
+    page_source = QUESTION_PAGE.replace(
         "Replace the <code>M8</code> mounts</lf-option>",
         '<lf-work-point id="mount-work">Replace the <code>M8</code> mounts</lf-work-point></lf-option>',
     )
@@ -2850,7 +2850,7 @@ def test_the_box_is_offered_only_where_something_can_answer_it(browser, serve):
     That is containment, and containment passes over a table box without a word — a
     question row states its layout as a table, so a settled group of them would stay
     on screen under a shut disclosure, reading as one that had never collapsed."""
-    page = open_page(browser, serve(SETTLED_OBLIGATION_PAGE))
+    page = open_page(browser, serve(SETTLED_QUESTION_PAGE))
 
     box = page.locator("#jobs .lf-another")
     rows = page.locator("#jobs lf-option")
@@ -3069,9 +3069,7 @@ def test_a_table_in_a_reply_keeps_its_figures_whole(browser, serve):
     )
 
 
-def test_a_thread_obligations_done_press_keeps_its_keys_and_one_workflow(
-    browser, serve
-):
+def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, serve):
     """Done wears its digit in its button while ARIA exposes its keys.
 
     A tick followed by Done are two coordinates. The message carries their shared
@@ -3108,7 +3106,7 @@ def test_a_thread_obligations_done_press_keeps_its_keys_and_one_workflow(
 
 
 def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
-    """A titled card's pick mark and the digit the obligation walk puts in its place share one
+    """A titled card's pick mark and the digit the question walk puts in its place share one
     seat in the card's corner, and a margin pin standing in that corner steps below the
     controls it finds there. Finding the mark alone, once an answer brought the pin it
     would stand over the lower edge of the first card's digit. The mark takes the
@@ -3148,7 +3146,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     assert grounds[0] != grounds[1], grounds
 
 
-def test_an_obligation_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
+def test_a_question_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
     """The walk lights the digit a widget draws on its answer's control, touching that
     control and covering no neighbouring button."""
     page = open_page(browser, serve(named_source("notification-playground")))
@@ -3211,7 +3209,7 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
 def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serve):
     """The user's own option reads as the inline Markdown they typed, on arrival and
     after a reload, and the log keeps the words as typed."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     group = page.locator("#jobs")
     write(text_field(group, name="Another option"), "Keep **both** routes")
     group.get_by_role("button", name="Add and select option").click()

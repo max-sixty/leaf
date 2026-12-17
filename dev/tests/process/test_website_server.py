@@ -213,7 +213,7 @@ class _FailedTurn:
         ]
         return {
             "active": {"revision": 1, "url": "revisions/1.html"},
-            "activity": {"presence": "away", "state": "done", "obligations": []},
+            "activity": {"presence": "away", "state": "done", "answers": []},
             "events": events,
         }
 
@@ -859,7 +859,7 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
     """A hosted turn's pace is the model's, so the wait reads the page's own account.
 
     A fixed wait can run out on a turn that has edited the page and is still working.
-    The gate extends its wait only while the page still names an outstanding obligation
+    The gate extends its wait only while the page still names an answer the agent owes
     and a turn on it, so a slow turn is given the time and a settled one ends the wait
     whatever the clock says.
     """
@@ -887,14 +887,14 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
     )
 
     stopped = page_state(page_dir)
-    assert stopped["activity"]["obligations"] == [comment["id"]]
+    assert stopped["activity"]["answers"] == [comment["id"]]
     assert not journey.still_answering(stopped, comment["id"])
 
 
 def test_the_deploy_gate_stops_waiting_on_a_page_with_no_agent_on_the_comment():
     """The other half of the same reading: nothing is coming, so do not wait it out.
 
-    A container that dropped its session leaves the obligation open with no turn
+    A container that dropped its session leaves the comment's task open with no turn
     behind it. Extending the wait there would spend the step's whole budget to raise
     the failure it could already raise.
     """
@@ -902,12 +902,12 @@ def test_the_deploy_gate_stops_waiting_on_a_page_with_no_agent_on_the_comment():
     for standing in (("waiting", None), ("stalled", "stopped"), ("stalled", "quiet")):
         state = dict(zip(("state", "reason"), standing, strict=True))
         assert not journey.still_answering(
-            {"activity": {**state, "obligations": owed}}, "comment-id"
+            {"activity": {**state, "answers": owed}}, "comment-id"
         )
     for standing in (("running", None), ("running", "terminal")):
         state = dict(zip(("state", "reason"), standing, strict=True))
         assert journey.still_answering(
-            {"activity": {**state, "obligations": owed}}, "comment-id"
+            {"activity": {**state, "answers": owed}}, "comment-id"
         )
     assert not journey.still_answering({}, "comment-id")
 
@@ -1048,7 +1048,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
             "presence": "here",
             "state": "running",
             "reason": None,
-            "obligations": ["comment-id"],
+            "answers": ["comment-id"],
         },
         "events": [
             {
@@ -1349,7 +1349,7 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
                     "activity": {
                         "presence": "away",
                         "state": "done",
-                        "obligations": [],
+                        "answers": [],
                     },
                     "source_error": None,
                     "events": TURN_LOG,
@@ -1533,7 +1533,7 @@ def test_a_reload_that_never_heard_its_server_is_told_apart_from_a_stale_answer(
                     "activity": {
                         "presence": "away",
                         "state": "done",
-                        "obligations": [],
+                        "answers": [],
                     },
                     "source_error": None,
                     "events": TURN_LOG,

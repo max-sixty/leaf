@@ -12,8 +12,8 @@
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
  * - `TabFacts` derives reactive page structure (`root`, `flow`, strip `label`, `agent`),
- *   per-panel version comparison change counts, and per-panel obligation state
- *   (`readObligations(get, panelSource)`, with `answerWords` on vertical lists) purely
+ *   per-panel version comparison change counts, and per-panel question state
+ *   (`readWork(get, panelSource)`, with `answerWords` on vertical lists) purely
  *   over `Source` without mutating host attributes or classes.
  * - `OpenPanel`, `ShowTab`, `FocusDrawer`, `HideDrawer`, and `PageStrip` handle runtime
  *   focus, scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
@@ -50,7 +50,7 @@ import {
   comparisonChanges,
   focusDestination,
   nameOf,
-  readObligations,
+  readWork,
   readPageSource,
   scrollIntoView,
   sourceById,
@@ -88,7 +88,7 @@ import { PRESS } from "/runtime/lib/keys.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
-import { tally } from "/runtime/lib/obligation-tally.js";
+import { tally } from "/runtime/lib/tally.js";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import {
   createSearchCountsFamily,
@@ -102,7 +102,7 @@ import {
 const SETS = "lf-tabs";
 const EMPTY_CHILDREN                        = Object.freeze([]);
 
-// A panel's obligations, where the list runs down beside the panels and the panel's
+// A panel's questions, where the list runs down beside the panels and the panel's
 // markup asks the user something: counted as `tally` counts them, with the answer's
 // words where it holds one.
 const TabsAsked = Schema.Struct({
@@ -220,7 +220,7 @@ const panelFaceMarkup = (panel               )                => {
 };
 
 // ---------------------------------------------------------------------------
-// Reactive Source / Obligation / Diff facts (`TabFacts`)
+// Reactive Source / Question / Diff facts (`TabFacts`)
 // ---------------------------------------------------------------------------
 
 
@@ -265,7 +265,7 @@ export const TabFacts = UiAtom.family(
       const pageViews = root && main?.marks?.["data-lf-layout-shell"] === "views";
       const members = memberNodesOf(key.children);
       const panels              = members.map((node) => {
-        const held = readObligations(get, node);
+        const held = readWork(get, node);
         const items = key.side && held?.asks ? held.all : null;
         return {
           id: node.attrs.id ?? "",
@@ -507,7 +507,7 @@ const unasked
 
 /** What a tab says of its panel beyond its name: the words its answer line shows, and
  *  its description, which says what the tab shows only as a mark, its summary where
- *  the tab doesn't show it, the version diff's marked passages, and its obligations'
+ *  the tab doesn't show it, the version diff's marked passages, and its questions'
  *  state where the answer line leaves it out. */
 export function rowFacts(
   panel           ,

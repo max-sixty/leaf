@@ -1,6 +1,6 @@
 {
   "lf-conversation-workspace": {
-    "description": "A worked package reader sharing Leaf conversations and obligations.",
+    "description": "A worked package reader sharing Leaf conversations, questions and tasks.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "example": "<lf-conversation-workspace id=\"reader-example\"></lf-conversation-workspace>"

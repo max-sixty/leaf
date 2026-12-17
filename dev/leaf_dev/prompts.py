@@ -196,7 +196,7 @@ def turn_end() -> str:
                 "started": [
                     {
                         "item": "7d1e9a40",
-                        "about": "the agent's to-do \"Measure the importer's load\"",
+                        "about": "the agent's task \"Measure the importer's load\"",
                         "line": "Running the load test at a 5 s poll",
                     }
                 ],

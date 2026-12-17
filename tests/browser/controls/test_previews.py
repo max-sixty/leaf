@@ -135,7 +135,7 @@ def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
         "Which day suits the launch?",
         {"element": "lede"},
         author="agent",
-        obligation=True,
+        question=True,
     )
     page = open_page(clocked(browser), url)
     tip = page.locator(PREVIEW)
@@ -300,7 +300,7 @@ def _thread_on_a_passage(serve, more=12):
             "parent": root,
             "responds": root,
             "text": "No edits were lost in 8,412 sessions.\nWhich stall do I chase?",
-            "obligation": True,
+            "question": True,
         },
     )
     return url
@@ -860,7 +860,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
         "Should this wait for the vendor's release?",
         {"element": "stall"},
         author="agent",
-        obligation=True,
+        question=True,
     )
     page = open_page(browser, url)
     page.locator("#to-stall").hover()

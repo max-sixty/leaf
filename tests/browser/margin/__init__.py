@@ -20,7 +20,7 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
-COMMENT_ON_OBLIGATION = {
+COMMENT_ON_QUESTION = {
     "kind": "comment",
     "author": "user",
     "revision": 1,
@@ -31,15 +31,15 @@ COMMENT_ON_OBLIGATION = {
 
 # A comment whose lines take the card's whole measure, for a case about the room a
 # placement gives the card rather than the width a short thread takes inside it.
-PARAGRAPH_ON_OBLIGATION = {
-    **COMMENT_ON_OBLIGATION,
+PARAGRAPH_ON_QUESTION = {
+    **COMMENT_ON_QUESTION,
     "text": "Check whether these jobs can share one visit: the mounts, the bracket and "
     "the cable run all need the same ladder and the same afternoon, and one visit would "
     "halve the call-out charge.",
 }
 
 
-ACTION_ON_OBLIGATION = {
+ACTION_ON_QUESTION = {
     "kind": "action",
     "author": "user",
     "revision": 1,

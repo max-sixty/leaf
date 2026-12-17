@@ -4,13 +4,13 @@ A plan is the newest `plan` event's `steps`, an outline in order. Each step has 
 `depth`, 0 for a goal and one more for each level under it, so a step belongs to the
 nearest step above it at one less depth. The schema caps depth at 8, which keeps the
 served tree well within the nesting its readers and JSON encoders take. A step is a
-heading, a `title` that groups the steps under it, or it names an `item`, an
-obligation's id, a to-do's among them, and shows that item's title and standing, in
+heading, a `title` that groups the steps under it, or it names an `item`, a
+question's or a task's id, and shows that item's title and standing, in
 the fields every record uses (`standing`). `leaf task plan` writes the whole outline
 each time, so reshaping the breakdown is a rewrite, and an empty outline clears it.
 
 No step's standing is written into the plan. A step naming an item reads the item's
-standing as the page serves it, a to-do's start as activity has aged it
+standing as the page serves it, a task's start as activity has aged it
 (`WorkReading.plan`), and a heading reads the records its steps name as any place
 holding several records does (`standing.leading`), and once none is open, done, or
 failed where one of them failed, however deep. So the plan stays true after the agent
@@ -18,19 +18,19 @@ stops: a start that outlived its turn reads stalled (`activity`), and the steps 
 what was finished and what is still owed. A standing the plan's writer sets, the
 alternative, holds until the next rewrite, so a step the agent left reads under way long
 after its turn ended, and the step has no end that could say where its result is. Each
-step of work is therefore a record with an end of its own: the agent's a to-do, which
-`leaf task status ... done|failed|dropped` ends with where its result is (`detail`), the user's an obligation.
-`leaf task plan` opens a to-do in `later` for each step written as `todo` and names it in the plan
+step of work is therefore a record with an end of its own: the agent's a task, which
+`leaf task status ... done|failed|dropped` ends with where its result is (`detail`), the user's a question.
+`leaf task plan` opens a task in `later` for each step written as `task` and names it in the plan
 by its id (`tasks.cmd_plan`), so an outline of new work is one command, and a later rewrite
 names that step by the id the plan printed.
 
-The plan keeps the breakdown apart from what is owed. A to-do or an obligation keeps its
-own owner, rules and end (`todos`, `obligations`); a plan only arranges them under
-headings. So a rewrite that leaves out an open to-do ends nothing: the to-do stays on its
+The plan keeps the breakdown apart from what is owed. A task or a question keeps its
+own owner, rules and end (`tasks`, `questions`); a plan only arranges them under
+headings. So a rewrite that leaves out an open task ends nothing: the task stays on its
 list, outside the plan, until the agent ends it. This is the shape the user chose over
-giving to-dos a parent, which would have needed rules wherever a to-do ends (`leaf task
-status ... done`) and left obligations out of the tree, over grouping
-to-dos by the element they stand on, which shows no steps ahead, and over writing the
+giving tasks a parent, which would have needed rules wherever a task ends (`leaf task
+status ... done`) and left questions out of the tree, over grouping
+tasks by the element they stand on, which shows no steps ahead, and over writing the
 plan into the page's markup, which makes every reshape a revision.
 
 Admission (`plan_error`) refuses a step naming an item the page doesn't hold. An empty
@@ -41,16 +41,16 @@ plan it wrote (`skipped_levels`) rather than refusing an outline that draws whol
 Every reader takes the plan from `plan_reading`: each step with its standing
 (`next_actor`, `state`, `reason`, `outcome`), the `item` it names (none for a
 heading) by its id and its side (`_item_kind`), the `start` in force on a named
-to-do, `detail`, the words a finished to-do's end gave, `waiting_on`, its `steps`, and
-`done` of `total`, its steps that ended done of those not dropped. A step naming an
-obligation a later revision removed reads as dropped.
+task, `detail`, the words a finished task's end gave, `waiting_on`, its `steps`, and
+`done` of `total`, its steps that ended done of those not dropped. A step naming a
+question a later revision removed reads as dropped.
 
 The floating panel's On <agent> shows the plan above its list while one stands, and On
 Me can group its items under the goals whose steps name them (`panel/floating-panel.js`,
 `panel/on-list-walk.js`). `conversation-loop.md`, "When to write", asks an agent for a plan
 when its work runs to several steps and past the turn it is in.
 
-Experimental, like to-dos and the lists; nothing outside this repository depends on it.
+Experimental, like tasks and the lists; nothing outside this repository depends on it.
 """
 
 from leaf.base.findings import Finding
@@ -62,7 +62,7 @@ _STANDING = ("next_actor", "state", "reason", "outcome")
 def _item_standing(item: dict) -> dict:
     """Where a step naming `item` stands: the item's own standing, and done for an
     open one nobody owes a move on, a question whose thread was resolved
-    (`obligations`)."""
+    (`questions`)."""
     if item["state"] == "waiting" and item["next_actor"] is None:
         return ended("done")
     return {key: item[key] for key in _STANDING}
@@ -98,13 +98,13 @@ def _depths(steps: list[dict]) -> list[int]:
     return read
 
 
-def plan_error(event: dict, todos: list[dict], known: set[str]) -> Finding | None:
-    """Why the append door refuses a `plan` event, or None. `todos` are every to-do
-    on the page and `known` the ids of every obligation a step may name, open or not
-    (`WorkReading.plan_ids`)."""
+def plan_error(event: dict, promises: list[dict], known: set[str]) -> Finding | None:
+    """Why the append door refuses a `plan` event, or None. `promises` are every task
+    the agent opened on the page and `known` the ids of every question and update's
+    task a step may name, open or not (`WorkReading.plan_ids`)."""
     if event["kind"] != "plan":
         return None
-    known = known | {todo["id"] for todo in todos}
+    known = known | {promise["id"] for promise in promises}
     for step in event["steps"]:
         if "item" in step and step["item"] not in known:
             return Finding("unknown-plan-item", values={"item": step["item"]})
@@ -127,7 +127,7 @@ def _label(step: dict) -> str:
 
 def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | None:
     """The plan in force as a tree, its items read from `records`, the page's
-    obligation records, or None when the agent has written none or cleared it."""
+    questions and tasks, or None when the agent has written none or cleared it."""
     event = latest_plan(events, withdrawn)
     if event is None or not event["steps"]:
         return None
@@ -138,17 +138,16 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
             # A heading's standing is the records' under it, read once they are
             # (`_settle`).
             return {"title": step["title"], "item": None}
-        # An obligation whose source a later revision removed is gone from the
-        # inventory, so it reads as dropped.
-        item = by_id.get(step["item"])
-        todo = item is not None and item["source"]["kind"] == "todo"
+        # A question whose source a later revision removed is gone from the
+        # inventory, so it reads as dropped. Only a promise carries a start and a wait.
+        item = by_id.get(step["item"]) or {}
         return {
             "title": item["prompt"]["text"] if item else None,
             **(_item_standing(item) if item else ended("dropped")),
             "item": {"kind": _item_kind(step["item"]), "id": step["item"]},
-            "start": item["start"] if todo else None,
+            "start": item.get("start"),
             "detail": item["end"]["detail"] if item and item["end"] else None,
-            "waiting_on": item["waiting_on"] if todo else None,
+            "waiting_on": item.get("waiting_on"),
         }
 
     root: dict = {"steps": []}

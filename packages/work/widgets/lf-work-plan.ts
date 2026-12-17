@@ -17,15 +17,11 @@ import {
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readObligations,
-} from "/runtime/widget-api.js";
-import { gatingTasks, outline, type Step, type Work } from "./plan.js";
+import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
+import { gatingTasks, outline, type Step } from "./plan.js";
 
-type Obligation = Work["on_agent"][number]["obligation"];
+// A question or a task the plan or the lists name.
+type Item = ReturnType<typeof readWork>["all"][number];
 const marks: { [state: string]: string } = {
   done: "check",
   failed: "cross",
@@ -42,17 +38,17 @@ const progressText = (step: Step) => `${step.done} of ${step.total} done`;
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
-    const { phase, work, unanswered, byId } = readObligations(get);
+    const { phase, work, unanswered, byId } = readWork(get);
     const gates = get(gatingTasks);
     const tasks = new Map(
-      [...work.on_agent, ...work.finished].map((row) => [row.obligation.id, row]),
+      [...work.on_agent, ...work.finished].map((row) => [row.record.id, row]),
     );
     const updates = new Map(
       work.on_agent.flatMap((row) =>
         row.question ? [[row.question.id, row] as const] : [],
       ),
     );
-    const describe = (item: Obligation, step?: Step) => {
+    const describe = (item: Item, step?: Step) => {
       const { id, source, state, outcome } = item;
       const task = tasks.get(id);
       const next = updates.get(id);
@@ -151,7 +147,7 @@ const WorkPlanReading = UiAtom.share(
       ...work.answered,
       ...Array.from(tasks.values())
         .filter((row) => !row.question)
-        .map((row) => row.obligation),
+        .map((row) => row.record),
     ].filter((item) => !goals.has(item.id));
     if (other.length)
       groups.push({
@@ -173,7 +169,7 @@ const WorkPlan = Html.component({
 }).make({
   init: () => null,
   update: {
-    Open: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
     drawRoot(h, (root) => {

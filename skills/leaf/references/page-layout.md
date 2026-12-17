@@ -205,7 +205,7 @@ with content.
 For a queue of items decided one at a time, make the body a side-list view holder (such as
 `lf-tabs list="side"` with an `lf-tab` per item; see their registry entries for summaries
 and grouping) and place a tally widget (such as `lf-tally`) in the header so Leaf tracks
-open obligations and remaining counts automatically. Where the user prefers taking one
+open questions and remaining counts automatically. Where the user prefers taking one
 item at a time without a list, use a column page holding a card deck.
 
 ## Bounds and widths
@@ -261,7 +261,7 @@ content instead.
 
 By default Leaf draws comment markers and threads over the page. `data-annotations="page"`
 on `body` turns these off for a page that shows comments in its own layout; comments, On
-Me obligations, Undo, and live revisions still work, and pointing at commented words still
+Me questions, Undo, and live revisions still work, and pointing at commented words still
 previews and opens their thread. To show conversations in the page's own layout, mount
 `PrimaryReader` and draw `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and
 margin contributions") rather than rebuilding the event log.

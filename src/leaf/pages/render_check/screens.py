@@ -15,7 +15,7 @@ saying how many of the page's screens they are. The widest-window capture takes 
 top-of-page screen, at least `WIDEST_MIN_HEIGHT` tall, when the desktop is narrower,
 and arrangement captures keep at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread
 widest to narrowest, showing the first box that changed. An independent desktop
-arrival walks the first eight open obligations with `m` from the top, opening the view
+arrival walks the first eight open questions with `m` from the top, opening the view
 that holds each one; this keeps the walk's opened disclosures out of the expansion
 views. `m` walks everything waiting on the user, so a thread or a handed-back widget
 action it stops at on the way gets no screen.
@@ -79,7 +79,7 @@ PHONE = {"width": 390, "height": 844}
 WIDEST_MIN_HEIGHT = round(
     max(SWEEP_WIDTHS) * RENDER_VIEWPORT["height"] / RENDER_VIEWPORT["width"]
 )
-# How far down a long page the desktop, phone and obligation screens go.
+# How far down a long page the desktop, phone and question screens go.
 MOST_SCREENS = 8
 # Maximum arrangement breakpoint screens captured per check.
 MOST_ARRANGEMENT_SCREENS = 3
@@ -165,30 +165,30 @@ def _down_the_page(page, into: Path, stem: str) -> tuple[list[Path], int]:
     return shots, total
 
 
-# Where a press of `m` left the user: the obligation they stand in, as the runtime marks it
+# Where a press of `m` left the user: the question they stand in, as the runtime marks it
 # (the outermost element wearing its ring, outside the panel's On view, which mirrors the
 # same reading); else the thread holding focus; else the page widget holding it, where
 # the walk puts the user on an update handed back to them. Those are the walk's other
 # kinds of stop (panel/on-list-walk.js), which the screens pass, so each is read only to step
 # past it.
-CURRENT_OBLIGATION = """() => {
-  const item = [...document.querySelectorAll('[data-lf-obligation]')]
-    .find((el) => !el.parentElement?.closest('[data-lf-obligation]'))?.id;
-  if (item) return {obligation: true, id: item};
+CURRENT_QUESTION = """() => {
+  const item = [...document.querySelectorAll('[data-lf-question]')]
+    .find((el) => !el.parentElement?.closest('[data-lf-question]'))?.id;
+  if (item) return {question: true, id: item};
   let held = document.activeElement;
   while (held?.shadowRoot?.activeElement) held = held.shadowRoot.activeElement;
   const thread = held?.closest?.('.lf-thread, .lf-page-thread');
   const id = thread?.dataset.id ?? thread?.dataset.lfThread;
-  if (id) return {obligation: false, id};
+  if (id) return {question: false, id};
   const page = document.activeElement;
   const widget = page?.closest?.('.lf-chrome') ? null : page?.closest?.('[id]');
-  return widget ? {obligation: false, id: widget.id} : null;
+  return widget ? {question: false, id: widget.id} : null;
 }"""
 
 
-def _obligations_in_turn(page, into: Path) -> tuple[list[Path], bool]:
-    """The window at each open obligation `m` reaches from the top, as far as MOST_SCREENS,
-    and whether the walk goes on past them. Which obligation a press reached is the runtime's
+def _questions_in_turn(page, into: Path) -> tuple[list[Path], bool]:
+    """The window at each open question `m` reaches from the top, as far as MOST_SCREENS,
+    and whether the walk goes on past them. Which question a press reached is the runtime's
     own mark, so the walk covers whatever `m` does, a suggestion as much as a
     question. The walk stops at its last item rather than wrapping, so a press that
     reaches an item it has already stood on has reached the end."""
@@ -196,15 +196,15 @@ def _obligations_in_turn(page, into: Path) -> tuple[list[Path], bool]:
     while True:
         page.keyboard.press("m")
         rendered(page)
-        here = page.evaluate(CURRENT_OBLIGATION)
-        if here is None or (here["obligation"], here["id"]) in seen:
+        here = page.evaluate(CURRENT_QUESTION)
+        if here is None or (here["question"], here["id"]) in seen:
             return shots, False
-        seen.add((here["obligation"], here["id"]))
-        if not here["obligation"]:
+        seen.add((here["question"], here["id"]))
+        if not here["question"]:
             continue
         if len(shots) == MOST_SCREENS:
             return shots, True
-        shot = into / f"{page.viewport_size['width']}px-obligation-{len(shots) + 1}.png"
+        shot = into / f"{page.viewport_size['width']}px-question-{len(shots) + 1}.png"
         page.screenshot(path=shot)
         shots.append(shot)
 
@@ -288,21 +288,21 @@ def save_screens(
 
         context, page = _open(browser, url, desktop, scheme, "desktop screens")
         try:
-            obligation_shots, more = _obligations_in_turn(page, into)
-            obligation_label = (
-                "desktop, each press of `m` from the top, at the next open obligation"
+            question_shots, more = _questions_in_turn(page, into)
+            question_label = (
+                "desktop, each press of `m` from the top, at the next open question"
             )
             if more:
-                obligation_label = (
-                    f"{obligation_label}, the first {len(obligation_shots)}"
-                    " of the page's open obligations"
+                question_label = (
+                    f"{question_label}, the first {len(question_shots)}"
+                    " of the page's open questions"
                 )
         finally:
             context.close()
         context, page = _open(browser, url, desktop, scheme, "desktop screens")
         try:
             whole(page, "desktop", "desktop")
-            saved.extend((shot, obligation_label) for shot in obligation_shots)
+            saved.extend((shot, question_label) for shot in question_shots)
             # A desktop already at or past the widest swept width needs no widest pass.
             if desktop["width"] < max(SWEEP_WIDTHS):
                 width = max(SWEEP_WIDTHS)

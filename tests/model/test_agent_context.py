@@ -61,7 +61,7 @@ def _plan(
     *,
     activity: dict | None = None,
     owed: list[dict] | None = None,
-    due_todos: list[dict] | None = None,
+    due_promises: list[dict] | None = None,
     running: list[dict] | None = None,
     unchecked: list[dict] | None = None,
     pending: list[dict] | None = None,
@@ -83,7 +83,7 @@ def _plan(
         pending=pending or [],
         batch=None,
         owed=owed or [],
-        due_todos=due_todos or [],
+        due_promises=due_promises or [],
         running=running or [],
         unchecked=unchecked or [],
         watched=watched,
@@ -160,10 +160,10 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
             "thread": {"title": "Rollout"},
             "answer": {"kind": "reply"},
         },
-        "action_page_obligation": {
+        "action_page_question": {
             "kind": "action",
             "meaning": {"scope": "page"},
-            "answer": {"kind": "task"},
+            "answer": {"kind": "status"},
         },
         "action_in_thread": {
             "kind": "action",
@@ -359,7 +359,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
         "comment_single": comment_budget,
         "reply_with_dead_progress_and_summary": reply_budget,
         "resolve_only": resolve_budget,
-        "action_page_obligation": action_budget,
+        "action_page_question": action_budget,
     }
 
 
@@ -624,7 +624,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": "Running integration tests",
             "detail_source": {"item": "u1"},
-            "obligations": [],
+            "answers": [],
         },
     )
     plan_without_line = _plan(
@@ -636,7 +636,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": None,
             "detail_source": None,
-            "obligations": [{"id": "u1"}],
+            "answers": [{"id": "u1"}],
         },
     )
 
@@ -684,7 +684,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 "kind": "comment",
                 "id": "m1",
                 "anchor": {"quote": "Ship dark."},
-                "obligation": True,
+                "question": True,
             },
             again="",
             found=[],
@@ -754,7 +754,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     due_plan = _plan(
         page,
         claude,
-        due_todos=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
+        due_promises=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
         watched=True,
     )
     forty_minutes_ago = (_FixedDatetime.now(UTC) - timedelta(minutes=40)).isoformat()
@@ -776,7 +776,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "attention_opening": hook_transport.ATTENTION_OPENING,
         "answer_instruction": schema_model.ANSWER_INSTRUCTION,
         "owed_update": hook_transport.remedies([owed_plan])[0][0],
-        "due_todo": hook_transport.remedies([due_plan])[0][0],
+        "due_promise": hook_transport.remedies([due_plan])[0][0],
         "running_list": hook_transport.remedies(
             [_plan(page, claude, running=running, watched=True)]
         )[0][0],
@@ -821,7 +821,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "wake_owed_update": wake_model.left_line(
                 txn, wake_model.Left([owed_update], [], [])
             ),
-            "wake_due_todo": wake_model.left_line(
+            "wake_due_promise": wake_model.left_line(
                 txn, wake_model.Left([], [active_todo], [])
             ),
             "wake_running_check": wake_model.left_line(

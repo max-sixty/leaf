@@ -13,7 +13,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { motion, readObligations, rowWalk } from "/runtime/widget-api.js";
+import { motion, readWork, rowWalk } from "/runtime/widget-api.js";
 import {
   drawSource,
   withKeys,
@@ -68,14 +68,14 @@ export const markWalk = (group         ) =>
     rows: () => optionsOf(group).flatMap((option) => markOf(option) ?? []),
   });
 
-// The thread the group's obligation names, where the user replies to the group. A page
-// obligation owns the ordinary add form below its options instead; an obligation
+// The thread the group's question names, where the user replies to the group. A page
+// question owns the ordinary add form below its options instead; a question
 // already inside a thread has no second form, so its surrounding thread owns the reply.
 const GroupThread = UiAtom.family(
   Atom.family((groupId        ) =>
     Atom.make(
       (get)                =>
-        (groupId && readObligations(get).byId.get(`widget:${groupId}`)?.thread) || null,
+        (groupId && readWork(get).byId.get(`widget:${groupId}`)?.thread) || null,
     ),
   ),
   { name: "OptionMark.groupThread" },

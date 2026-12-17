@@ -2,13 +2,13 @@
  * while a queue that lists a prompt once gives it the first goal's name. */
 import { Atom } from "/vendor/effect-ui.js";
 import { joinInline, type Inline } from "/runtime/lib/inline.js";
-import { nameOf, readObligations } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 
-export type Work = ReturnType<typeof readObligations>["work"];
+export type Work = ReturnType<typeof readWork>["work"];
 export type Step = NonNullable<Work["plan"]>["steps"][number];
 
 export const outline = Atom.make((get) => {
-  const { plan } = readObligations(get).work;
+  const { plan } = readWork(get).work;
   const goals = new Map<string, string>();
   const sections: { goal?: Step; steps: Step[] }[] = [];
   function recordGoal(step: Step, title: string) {
@@ -34,15 +34,15 @@ export const outline = Atom.make((get) => {
 // An open gate explains why a question waits. Its outcome explains what
 // changed when the question came back, even if the task failed.
 export const gatingTasks = Atom.make((get) => {
-  const { on_agent, finished } = readObligations(get).work;
+  const { on_agent, finished } = readWork(get).work;
   const open = new Map<string, Inline[]>();
   const ended = new Map<string, Inline[]>();
-  for (const { obligation, status } of [...on_agent, ...finished]) {
-    const done = obligation.state === "ended";
+  for (const { record, status } of [...on_agent, ...finished]) {
+    const done = record.state === "ended";
     const gates = done ? ended : open;
-    for (const id of obligation.gates ?? []) {
+    for (const id of record.gates ?? []) {
       const titles = gates.get(id) ?? [];
-      const title = nameOf(get, obligation);
+      const title = nameOf(get, record);
       titles.push(done ? joinInline([status?.text, title], " · ") : title);
       gates.set(id, titles);
     }

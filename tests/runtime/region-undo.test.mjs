@@ -151,7 +151,7 @@ const buildDocument = ({ docRegistry = REGISTRY } = {}) => ({
   ]),
 });
 
-const widgetObligation = (id, tag = "lf-options") => ({
+const widgetQuestion = (id, tag = "lf-options") => ({
   id: `widget:${id}`,
   source: { kind: "widget", id, tag },
   thread: null,
@@ -168,17 +168,17 @@ const widgetObligation = (id, tag = "lf-options") => ({
 
 let lastUndo = [];
 let lastProjection = [];
-let lastObligations = [];
+let lastQuestions = [];
 let taken = 0;
 
 const adoptUndo = (
   undo,
   projectionEntries = [],
-  { obligations = [], docRegistry = REGISTRY } = {},
+  { questions = [], docRegistry = REGISTRY } = {},
 ) => {
   lastUndo = undo;
   lastProjection = projectionEntries;
-  lastObligations = obligations;
+  lastQuestions = questions;
   return applicationState.adopt(
     servedState({
       taken: ++taken,
@@ -195,7 +195,7 @@ const adoptUndo = (
                 desired: projectionEntries.map(({ event }) => event.id),
               },
             },
-            obligations,
+            questions,
             undo,
           },
         },
@@ -209,7 +209,7 @@ const installDocument = ({
   settled = false,
   inExhibit = false,
   shipLabel = "",
-  obligations = lastObligations,
+  questions = lastQuestions,
   docRegistry = REGISTRY,
 } = {}) => {
   documentRuntime.registry.set(
@@ -221,7 +221,7 @@ const installDocument = ({
     applicationState.setPhase("ready");
     applicationState.setHostAvailable(true);
   } else {
-    adoptUndo(lastUndo, lastProjection, { obligations, docRegistry });
+    adoptUndo(lastUndo, lastProjection, { questions, docRegistry });
   }
 };
 
@@ -407,7 +407,7 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
 
   // 6. Optional `<lf-draft>` (`awaits.when: { required: [true] }`) and
   //    `<lf-playground explore>` (`awaits.when: { explore: [false] }`) register no
-  //    obligation and KEEP region undo active.
+  //    question and KEEP region undo active.
   const draftEvent = actionEvent(
     "e-draft",
     "notes",
@@ -437,19 +437,19 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
   assert.equal(readUndo(readAtom, "draft-g"), "Undo: Edited Notes");
   assert.equal(readUndo(readAtom, "play-g"), "Undo: Picked Preset 1");
 
-  // 7. Retired asking widget (`widget:<id>` in `obligations` AND `awaits.when` false,
+  // 7. Retired asking widget (`widget:<id>` in `questions` AND `awaits.when` false,
   //    such as `<lf-options settled>`) clears region undo.
   adoptUndo([{ event: eventA, newest: true }], [projectionEntry(eventA)], {
-    obligations: [widgetObligation("ship-opts")],
+    questions: [widgetQuestion("ship-opts")],
   });
   undo.retainGesture("att-a", { says: "Chose “Option A”" });
   assert.equal(readUndo(readAtom, "ship-q"), "Undo: Chose “Option A”");
-  installDocument({ settled: true, obligations: [widgetObligation("ship-opts")] });
+  installDocument({ settled: true, questions: [widgetQuestion("ship-opts")] });
   assert.equal(readUndo(readAtom, "ship-q"), null);
 
   // 8. Unprojected unresolved entries (unknown verb with `projection: null`, or a
   //    redefined verb no longer drawn in `projection.actions`) are skipped.
-  installDocument({ obligations: [] });
+  installDocument({ questions: [] });
   adoptUndo([]);
   const unprojected = applicationState.enqueue(
     {

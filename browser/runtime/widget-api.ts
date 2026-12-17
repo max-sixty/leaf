@@ -64,8 +64,8 @@ export { langForPath } from "./state/registry.js";
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
 export { readPageSource } from "./state/page-source.js";
-// `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
-// obligation, preserving safe inline markup (`lib/inline.js`).
+// `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or a
+// question, preserving safe inline markup (`lib/inline.js`).
 export { nameOf } from "./panel/names.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
 // comment's anchor, preserving safe inline markup (`lib/inline.js`).
@@ -94,16 +94,16 @@ export { onCurrentLocation } from "./dom/focus.js";
 // once its document holds focus.
 export { shownFocus } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
-// `readObligations(get, region?)`: the page's obligations, or those a region of it
+// `readWork(get, region?)`: the page's questions and tasks, or those a region of it
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
-export { readObligations } from "./records/obligations/place.js";
+export { readWork } from "./records/questions/place.js";
 // `readUndo(get, region)`: the undo label for the latest undoable user widget action
 // standing inside `region` (excluding nested named groups, thread gestures, retired
 // asking widgets, exhibits and offline pages), or null when none stands.
 export { readUndo } from "./records/undo.js";
 export { comparisonChanges } from "./features/version.js";
-export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
+export { answerWordsWith as answerWords } from "./records/questions/answer.js";
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
 // tells the widget the words as they change and asks it to send them, and Leaf keeps
 // the editing, the errors over the box and the keys that send it.

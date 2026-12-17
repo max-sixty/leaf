@@ -161,7 +161,7 @@ export const userViewLayer = Layer.effectDiscard(
     let lastSent                = null;
 
     function send(view             , keepalive = false) {
-      // Optional context has no delivery obligation. A failed report expires at the
+      // Optional context owes no delivery. A failed report expires at the
       // server; the next observation replaces it rather than queuing old geometry.
       const post = executeHttp(
         config.pageUrl("api/user-view"),

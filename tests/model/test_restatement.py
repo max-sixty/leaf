@@ -9,12 +9,11 @@
 - that version asks the question again, until the user's next gesture on it.
 
 Every reader of what stands agrees: the served projection the browser folds, the
-obligation and the undo list."""
+question and the undo list."""
 
 import model_folds as model
 
 from leaf.base import standing as standing_model
-from leaf.log import obligations as obligations_model
 
 CHOOSE = ("choice", "choice", "choose")
 DONE = ("choice", "choice", "answer")
@@ -93,10 +92,10 @@ def done(state: dict, revision: int = 2) -> bool:
 
 
 def question(state: dict, revision: int = 2) -> dict:
-    [item] = obligations_model.collection(
+    [item] = standing_model.collection(
         [
             item
-            for item in state["views"][str(revision)]["obligations"]
+            for item in state["views"][str(revision)]["questions"]
             if item["source"]["kind"] == "widget"
         ]
     )["all"]

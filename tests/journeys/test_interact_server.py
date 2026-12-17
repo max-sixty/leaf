@@ -820,7 +820,7 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
     assert rows["The other page"]["url"] == live_url
     assert rows["The other page"]["session_cwd"] == "/work/api"
     assert rows["The other page"]["activity"]["presence"] == "away"
-    assert all("obligations" not in row["activity"] for row in rows.values())
+    assert all("answers" not in row["activity"] for row in rows.values())
 
 
 def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_path):

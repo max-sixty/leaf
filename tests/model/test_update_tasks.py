@@ -1,4 +1,4 @@
-"""The obligation a user's update publishes: one record per update an operation
+"""The task a user's update opens: one record per update an operation
 answers, named by every workflow that delivers toward it, and listed once on the lists
 by its next actor."""
 
@@ -28,7 +28,7 @@ from leaf.records import transaction as transaction_model
 
 
 def _owed_answers(page_dir, reading):
-    """The answers `reading` (`blocking_obligations` or `turn_obligations`) holds the
+    """The answers `reading` (`blocking_answers` or `turn_answers`) holds the
     agent to, by input and operation, with the delivery's reference left off."""
     work = read_work(page_dir, events_model.read_events(page_dir))
     state = work.activity_state()
@@ -57,19 +57,17 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         {"kind": "reply", "author": "user", "parent": first["id"], "text": "B"},
     )
     state = state_json(page_dir)
-    [record] = [
-        item for item in state["obligations"] if item["source"]["kind"] == "update"
-    ]
+    [record] = [item for item in state["tasks"] if item["source"]["kind"] == "update"]
     assert (record["id"], record["state"], record["next_actor"]) == (
         second["id"],
         "waiting",
         "agent",
     )
     assert sorted(
-        (item["input"], item["obligation"]) for item in state["workflows"]
+        (item["input"], item["task"]) for item in state["workflows"]
     ) == sorted([(first["id"], record["id"]), (second["id"], record["id"])])
     assert [row["id"] for row in state["on_lists"]["on_agent"]] == [record["id"]]
-    assert [item["id"] for item in state["activity"]["obligations"]] == [record["id"]]
+    assert [item["id"] for item in state["activity"]["answers"]] == [record["id"]]
 
     thread_model.post_reply(
         page_dir,
@@ -79,9 +77,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     answered = state_json(page_dir, "--all")
     assert answered["workflows"] == []
     assert answered["on_lists"]["on_agent"] == []
-    [done] = [
-        item for item in answered["obligations"] if item["source"]["kind"] == "update"
-    ]
+    [done] = [item for item in answered["tasks"] if item["source"]["kind"] == "update"]
     assert (done["id"], done["next_actor"]) == (record["id"], None)
     assert standing_model.answered(done)
 
@@ -95,14 +91,14 @@ OPTIONS = (
 def _listed_once(state) -> dict:
     """The lists of view 1, checked against the rule that keeps a widget the user
     discussed from being listed twice: a record stands on at most one list, On <agent>
-    lists update records and to-dos alone, and every widget record the agent holds
+    lists update records and tasks alone, and every widget record the agent holds
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
     queues = view["on_lists"]
-    records = {record["id"]: record for record in view["obligations"]}
+    records = {record["id"]: record for record in [*view["questions"], *view["tasks"]]}
     listed = [row["id"] for row in queues["on_user"] + queues["on_agent"]]
     assert len(listed) == len(set(listed))
-    assert {row["kind"] for row in queues["on_agent"]} <= {"update", "todo"}
+    assert {row["kind"] for row in queues["on_agent"]} <= {"task"}
     owing = [
         record
         for record in records.values()
@@ -122,13 +118,13 @@ def _listed_once(state) -> dict:
             for record in records.values()
             if standing_model.is_open(record)
             and record["next_actor"] == "agent"
-            and record["source"]["kind"] != "todo"
+            and record["source"]["kind"] != "promise"
         ),
     }
 
 
 def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
-    """A comment on a widget's obligation, or a reply after a widget an agent sent
+    """A comment on a widget's question, or a reply after a widget an agent sent
     into a thread, hands the widget to the agent until the agent answers. The widget's
     record turns the agent's and the user's message publishes its own; On <agent> lists
     the message's alone, and On Me no longer lists the widget."""
@@ -167,7 +163,7 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
 def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
     """The answers that hold the turn and refuse idling are the ones the page owed
     before updates published records: the newest of two messages in a row, the newest
-    card of a finished queue sent in a thread, a pick on a page obligation, and nothing
+    card of a finished queue sent in a thread, a pick on a page question, and nothing
     for a draft edit or a message a harness handed back."""
     declare_on_page(
         claimed, lambda registry: registry.update(queue_board_registry(registry))
@@ -262,10 +258,10 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             moves[-1]["id"],
             {"kind": "reply", "parent": board["id"], "responds": moves[-1]["id"]},
         ),
-        (picked["id"], {"kind": "task", "action": picked["id"]}),
+        (picked["id"], {"kind": "status", "action": picked["id"]}),
     ]
-    assert _owed_answers(claimed, activity_model.blocking_obligations) == expected
-    assert _owed_answers(claimed, activity_model.turn_obligations) == expected
+    assert _owed_answers(claimed, activity_model.blocking_answers) == expected
+    assert _owed_answers(claimed, activity_model.turn_answers) == expected
 
 
 def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
@@ -281,10 +277,10 @@ def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
     with transaction_model.PageTransaction(claimed) as transaction:
         delivery_model.record_pickup(transaction, [started, waiting], phase="queued")
     acknowledge_through(claimed, waiting["seq"])
-    assert _owed_answers(claimed, activity_model.blocking_obligations) == []
+    assert _owed_answers(claimed, activity_model.blocking_answers) == []
 
     assert _start(claimed, started["id"], "Cutting the lede").exit_code == 0
-    assert _owed_answers(claimed, activity_model.blocking_obligations) == [
+    assert _owed_answers(claimed, activity_model.blocking_answers) == [
         (
             started["id"],
             {"kind": "reply", "parent": started["id"], "responds": started["id"]},

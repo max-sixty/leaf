@@ -17,7 +17,7 @@
    (`seatTripsLayer`), hosts one `WidgetReveal` that reads the member and shares the trip
    under way with the widget once the widget stands drawn. How a widget reads it and
    answers, by what it reports, is the package contract's (extending-leaf.md, "Verbs,
-   `state`, obligations, and bound data"). Each member's own write takes every move, so
+   `state`, questions, and bound data"). Each member's own write takes every move, so
    one rule decides which trip a move ends and settles its promise (`moved`).
 
    A trip ends at the widget's answer, or for the whole widget as it stands drawn, at a

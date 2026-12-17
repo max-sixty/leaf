@@ -2428,7 +2428,7 @@ function draw(
     imageReady &&
     displayed?.pageId === action?.pageId;
 
-  // Only drawn evidence is marked as data (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data").
+  // Only drawn evidence is marked as data (`extending-leaf.md`, "Verbs, `state`, questions, and bound data").
   // Hidden parts keep their archive coordinate in the parts reader's label and reveal
   // routes, not in a second semantic fold.
   const pointAction = point?.action;

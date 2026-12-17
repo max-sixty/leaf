@@ -56,10 +56,10 @@ COMMENT_ON_SECOND_SUGGESTION = {
 
 
 @pytest.mark.parametrize("width", [1200, 390])
-def test_obligation_binding_badges_follow_the_visible_margin_entries(
+def test_question_binding_badges_follow_the_visible_margin_entries(
     browser, serve, width
 ):
-    """Obligation travel shows hoisted answers above fixed chrome, each wearing its digit."""
+    """Question travel shows hoisted answers above fixed chrome, each wearing its digit."""
     context = browser.new_context(
         viewport={"width": width, "height": 900}, reduced_motion="reduce"
     )
@@ -103,7 +103,7 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
         }"""
     )
     assert len(geometry["controls"]) == 2, geometry
-    # Inside the window across too: where the pin stands folded, navigating to that obligation
+    # Inside the window across too: where the pin stands folded, navigating to that question
     # opens it leftward from its toggle.
     for control in geometry["controls"]:
         assert 0 <= control["x"] < control["right"] <= width, geometry

@@ -1409,10 +1409,10 @@ def test_a_rendered_continuation_click_edits_the_exact_source_position(browser, 
         press_draft_control(page, "cancel", f"continuation-{i}")
 
 
-def test_a_draft_in_an_obligation_takes_no_digits_and_answers_from_its_controls(
+def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     browser, serve
 ):
-    """A draft lends its obligation no digits, so a digit typed while focused on the obligation
+    """A draft lends its question no digits, so a digit typed while focused on the question
     or in the editor is not a command; the user Tabs to Edit and saves with
     Mod+Enter. Edit shows before the pointer or a key reaches the box, since it is the
     way to answer."""

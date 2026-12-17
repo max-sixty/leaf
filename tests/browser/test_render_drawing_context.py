@@ -40,7 +40,7 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
             "session": "drawing-review",
             "revision": 1,
             "text": "Does the drawing cover the right card?",
-            "obligation": True,
+            "question": True,
         },
     )
     # The optional user-view audit walks what the page draws. Hold its module until
@@ -54,7 +54,7 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
         page.evaluate("""async () => {
       const {readApplication} = await window.__lfCheckApi();
       return readApplication().effective.on_lists.on_user
-        .filter(item => item.kind === "message").length;
+        .filter(item => item.subject.kind === "thread").length;
     }""")
         == 1
     )

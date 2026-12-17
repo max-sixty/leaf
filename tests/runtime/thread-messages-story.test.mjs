@@ -24,7 +24,7 @@ const commands = {
     opening: () => {},
     reveal: () => {},
   },
-  showTodo: () => {},
+  showTask: () => {},
 };
 
 test("ThreadMessage runs OpenRewrite, CloseAndLandRewrite, and emits fold openings for covered edits", () =>

@@ -214,7 +214,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> the input's reading on `h.props` (under the input's `property`)                                           |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                   |
 
-### Verbs, `state`, obligations, and bound data
+### Verbs, `state`, questions, and bound data
 
 Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`).
 Declare child-member id sets on `"markup"` or `"members"` containers with
@@ -289,8 +289,8 @@ verbs.
 
 ## Reading the page and content helpers
 
-Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
-`readObligations(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
+Read page structure, questions and tasks from `Source` via `readPageSource`, `sourceById`,
+`readWork(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
 (undo label or null; `TakeBack.make({})` undoes it), `sourceText`, and `sourceInline` in
 atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
 exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an element's `Source`.
@@ -300,20 +300,21 @@ On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-me
 search reads its active view; quotes without `datum` resolve only in its first view,
 while `datum` anchors resolve in any.
 
-For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
+For a page-wide work list, read `const { phase, work } = readWork(get)`, waiting
 for `phase === "ready"` before showing counts. In `work`:
 
-- `on_user`: On Me's rows in order, each the obligations one answer reaches (the
+- `on_user`: On Me's rows in order, each the questions one answer reaches (the
   first leads; count rows to match the panel). `answered`: past decisions, dropped ones
   included.
-- `on_agent`: open work (running first); `finished`: earlier results. Each carries
-  `obligation`, `status` (Leaf's words), and optional `detail` (current step or result).
-  An open update's `question` is the obligation it answers (first, if several), or null.
+- `on_agent`: open tasks (running first); `finished`: earlier results. Each carries
+  `record` (the task), `status` (Leaf's words), and optional `detail` (current step or
+  result).
+  An open update's `question` is the question it answers (first, if several), or null.
 - `plan`: nullable; nested `steps` give order and goals across both lists (match
-  `step.item?.id` to an obligation; `step.item.kind` is `question` or `task`; not
-  every task belongs to a plan).
+  `step.item?.id` to a question's or task's `id`; `step.item.kind` is `question` or
+  `task`; not every task belongs to a plan).
 
-Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).
+Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
 For other live pages served on this machine, read `readLivePages(get)` from
 `/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,

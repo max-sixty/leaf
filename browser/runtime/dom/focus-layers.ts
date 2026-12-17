@@ -110,7 +110,7 @@ export function closeLayer(
 // item out on the page and being on a panel button are the same state — the user
 // holding something — reached from either side of the chrome. What those rungs do not
 // share is the word, and neither word is the other's: leaving the chrome names where the
-// user lands, since that is the whole of what the rung is for, and letting go of an obligation
+// user lands, since that is the whole of what the rung is for, and letting go of a question
 // names the act, since they were on the page all along.
 //
 // Where they land is beside what they let go of, while they see it, since that is what

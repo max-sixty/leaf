@@ -10,8 +10,8 @@ from interact_support import add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
-    SEATED_OBLIGATION_PAGE,
+    QUESTION_PAGE,
+    SEATED_QUESTION_PAGE,
     open_seat_box,
     panel_comment,
 )
@@ -785,7 +785,7 @@ def test_an_option_refused_while_another_is_written_comes_back_to_the_field(
     question is, are composed apart from the next: an option the log refuses while the
     user writes another comes back to the add field ahead of the words written since."""
     browser, held = held_events
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     add = form.get_by_role("button", name="Add and select option", exact=True)
@@ -816,7 +816,7 @@ def test_a_refused_option_keeps_the_place_the_user_has_in_the_next_one(
     (skills/leaf/SOUL.md, "Leaf drops words the user typed only when it knows they no
     longer want them")."""
     browser, held = held_events
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     add = form.get_by_role("button", name="Add and select option", exact=True)
@@ -1043,7 +1043,7 @@ def test_every_message_send_says_so_to_a_user_listening(held_events, serve):
     to be a message, which is what covers every box that sends one.
     """
     browser, held = held_events
-    page = open_page(browser, serve(SEATED_OBLIGATION_PAGE))
+    page = open_page(browser, serve(SEATED_QUESTION_PAGE))
     live = page.locator(".lf-live")
     seat, field = open_seat_box(page, "#jobs")
     press = seat.locator(".lf-compose-submit")
@@ -1071,7 +1071,7 @@ def test_a_first_answer_leaves_a_later_sends_words_masked(held_events, serve):
     unanswered. That makes the window ordinary rather than rare.
     """
     browser, held = held_events
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -1404,7 +1404,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
 
 def test_a_held_thread_send_cannot_clear_a_newer_raw_draft(browser, serve, one_user):
     """Settlement compares raw words, so an older POST cannot erase a later edit."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {

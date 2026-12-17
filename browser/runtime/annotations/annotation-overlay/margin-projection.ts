@@ -21,18 +21,18 @@
    margin-card.js owns the contextual card and its selected conversation's
    lifetime. The margin supplies its anchor control and manages cluster disclosure.
    A card accompanies the page target the user arrives at (records/current-target.js,
-   `arrivalOf`), an obligation included: `m` lands
-   on an obligation and its discussion opens beside it, clear of its options. Keeping the card
-   shut while the user works an obligation was tried and rejected, since the user walks to an
-   obligation to read its discussion with it. followCurrentLocation and the
+   `arrivalOf`), a question included: `m` lands
+   on a question and its discussion opens beside it, clear of its options. Keeping the card
+   shut while the user works a question was tried and rejected, since the user walks to a
+   question to read its discussion with it. followCurrentLocation and the
    shared keyboard ladder decide when that relationship ends. It is margin chrome:
    target, cluster and card are one place. Being elsewhere on the page, releasing the target,
    or pressing outside that place dismisses it, but for a card the user is writing a reply
    in, which focus moving leaves standing (`followCurrentLocation`). Escape inside closes
    it beside the target; Send keeps focus on its thread. The card shows
    the threads of the innermost target holding the user's place that has any (its own,
-   else an enclosing one's), never those of a target inside it: a thread on an obligation's
-   options shows from the options, not from the obligation (`threadEntryAt`).
+   else an enclosing one's), never those of a target inside it: a thread on a question's
+   options shows from the options, not from the question (`threadEntryAt`).
 
    The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
@@ -804,7 +804,7 @@ export function createMarginProjection({
     if (open !== null && open !== entry.key) setOptionsOpen(null, false);
   }
 
-  // Obligation decisions name a semantic entry through whichever control a surface
+  // Question decisions name a semantic entry through whichever control a surface
   // stood for it. Return the one the margin shows for that entry.
   const presentedControl = (control: Element) =>
     control.checkVisibility() ? control : contributionControlShown(control, "margin");
@@ -1480,9 +1480,9 @@ export function createMarginProjection({
   const seatedOnPage = (id: string) => readAtom(seatedThreadsAtom).has(id);
   // The innermost target holding the node whose threads the card would show. A thread is
   // about exactly its anchor's target (header), reached from anywhere
-  // inside it and never from outside: after `m` the user is on the obligation element, so
-  // the card shows a thread on the obligation but not one on its options or a phrase in its
-  // heading. Treating an obligation as one target for its threads is a possible refinement. It
+  // inside it and never from outside: after `m` the user is on the question element, so
+  // the card shows a thread on the question but not one on its options or a phrase in its
+  // heading. Treating a question as one target for its threads is a possible refinement. It
   // belongs where a thread's target is decided (anchor-placement), so every
   // reader keeps one definition, not in this or any other single reader.
   // Read the page target represented by the node (records/current-target.js), so chrome that shows a page
@@ -1502,7 +1502,7 @@ export function createMarginProjection({
     );
   // A folded cluster opens while the keyboard arrives at its target, as it does when
   // the keyboard arrives on its toggle: what the user is at offers its actions, and
-  // an obligation's digits name them. It folds again when they move anywhere else but in the
+  // a question's digits name them. It folds again when they move anywhere else but in the
   // cluster itself, where focus keeps it open (the fold beside margin-roving.js, `arriveAtCluster`).
   let currentLocationUnfolded: string | null = null;
   // The arrivals below are the keyboard's: the user's latest input was a key, not a

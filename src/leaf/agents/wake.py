@@ -1,7 +1,8 @@
 """What wakes a session for a page, and what the wake says.
 
 A session is woken for new input, or for what its closed turn left owed (`left_owed`):
-owed updates no start holds, due to-dos, and the running check of the items it left
+the updates it owes an answer that no start holds, due promises, and the running
+check of the items it left
 marked running. The second is a reminder, which nothing but the agent settles, so the
 watch that gives one records it on the page as it does (`record_reminder`): left to
 the turn the wake opened, it would come again after each turn that recorded none. The
@@ -45,16 +46,14 @@ from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.sessions import turn_closed
 from leaf.log.observation_log import note as record_observation
 from leaf.records.activity import (
-    due_todos,
+    answers_left,
+    due_promises,
     item_ids,
     marked_running,
     nudge_due,
+    promise_choices,
     running_check,
-    todo_choices,
     unanswered,
-)
-from leaf.records.activity import (
-    left_owed as owed_updates,
 )
 from leaf.records.event_contracts import write_refusal
 from leaf.records.transaction import PageTransaction, held_pages
@@ -147,12 +146,12 @@ def wake_retry_at(claim: dict | None) -> float | None:
 
 class Left(NamedTuple):
     """What a closed turn left owed on a page and the agent has not been reminded of
-    since it last moved: the updates no start holds (`activity.left_owed`), the
-    waiting to-dos nothing has in hand (`activity.due_todos`), and the items it marked
+    since it last moved: the updates no start holds (`activity.answers_left`), the
+    waiting promises nothing has in hand (`activity.due_promises`), and the items it marked
     running that the running check hasn't asked about (`activity.marked_running`)."""
 
     updates: list[dict]
-    todos: list[dict]
+    promises: list[dict]
     running: list[dict]
 
 
@@ -176,8 +175,8 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
         return not reminded(page.events, ids, claim["id"])
 
     left = Left(
-        [item for item in owed_updates(state) if fresh(item_ids(item))],
-        [item for item in due_todos(state) if fresh(item_ids(item))],
+        [item for item in answers_left(state) if fresh(item_ids(item))],
+        [item for item in due_promises(state) if fresh(item_ids(item))],
         [item for item in marked_running(state) if fresh(item["ids"])],
     )
     return left if any(left) else None
@@ -188,7 +187,7 @@ def record_reminder(page: PageTransaction, left: Left) -> None:
     names it is given (`delivery.reminded`)."""
     named = (
         {item["input"] for item in left.updates}
-        | {item["id"] for item in left.todos}
+        | {item["id"] for item in left.promises}
         | {item["id"] for item in left.running}
     )
     record_pickup(
@@ -198,7 +197,7 @@ def record_reminder(page: PageTransaction, left: Left) -> None:
 
 def left_line(page: PageTransaction, left: Left) -> str:
     """What a wake says of what the session's turn left owed: each update with what
-    answers it and the user's words, and each to-do with what the agent can do with
+    answers it and the user's words, and each promise with what the agent can do with
     it."""
     said = []
     if left.updates:
@@ -214,8 +213,8 @@ def left_line(page: PageTransaction, left: Left) -> str:
                 [event for event in page.events if event["id"] in inputs],
             )
         )
-    if left.todos:
-        said.append(f"{todo_choices(left.todos, page.page_dir)}.")
+    if left.promises:
+        said.append(f"{promise_choices(left.promises, page.page_dir)}.")
     if left.running:
         now = datetime.now().astimezone()
         said.append(f"{running_check(left.running, page.page_dir, now)}.")
@@ -336,8 +335,8 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
     When `only_interrupted` is True, a turn already closed by Stop is left alone
     for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
-    for what it left. An unwatched harness (Antigravity) is nudged for owed updates
-    and due to-dos here too, as after its Stop (`hooks.py`), but not for the running
+    for what it left. An unwatched harness (Antigravity) is nudged for the updates it
+    owes an answer and due promises here too, as after its Stop (`hooks.py`), but not for the running
     check, which its Stop gives: a turn closed with none, as a cancel closes one,
     leaves the next prompt to list the item rather than starting a turn for it.
     A due backoff whose pending work has since settled clears itself so server
@@ -362,8 +361,8 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
         left = left_owed(page, work)
-        if left and (left.updates or left.todos):
-            return wake_page(page, Left(left.updates, left.todos, []))
+        if left and (left.updates or left.promises):
+            return wake_page(page, Left(left.updates, left.promises, []))
         return settle_backoff()
 
 

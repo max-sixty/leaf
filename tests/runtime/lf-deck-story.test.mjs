@@ -108,7 +108,7 @@ test("A card moves only when an answer settles its wait", () =>
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
     assert.equal(command.name, "leaf/Navigate");
-    assert.deepEqual(command.args, { to: { obligation: "three" } });
+    assert.deepEqual(command.args, { to: { work: "three" } });
     s.resolve(command, undefined);
   }));
 

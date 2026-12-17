@@ -8,8 +8,8 @@ referenced element still changes containment without changing an old event.
 from functools import cached_property
 
 from leaf.log.events import event_document, thread_structure
-from leaf.log.obligations import action_answers
 from leaf.log.projection import page_reading
+from leaf.log.questions import action_answers
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import (
     deciding_verb,
@@ -25,7 +25,7 @@ class AdmissionReadings:
     The contract gates and the meaning stamped after them read the same log, so
     they share one fold of it rather than each paying for their own: the work
     reading beside the newest revision (`work_reading.page_work`), which holds the
-    thread markup, the to-dos and the newest revision's page reading."""
+    thread markup, the tasks and the newest revision's page reading."""
 
     def __init__(self, view, events: list, registry: dict):
         self.view = view
@@ -108,18 +108,18 @@ def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict
 def answer_meaning(
     record: dict, event: dict, readings: AdmissionReadings
 ) -> tuple[bool, str | None]:
-    """Whether this admitted action answers its widget's obligation, and the thread it closes.
+    """Whether this admitted action answers its widget's question, and the thread it closes.
 
-    The widget says whether its obligation is answered on each action
-    (`obligations.action_answers`). The answering action is one that says it is while
+    The widget says whether its question is answered on each action
+    (`questions.action_answers`). The answering action is one that says it is while
     the widget asks or keeps an earlier registration, and either records the answer
-    itself (its verb is `awaits.value`) or turns the obligation from open to answered,
+    itself (its verb is `awaits.value`) or turns the question from open to answered,
     as Done on a multiple choice does. So adding an option to a question already
     answered answers nothing. The widget asks while its authored attributes match its
     `when` (`$keys.awaits`). The thread it closes is the widget's authored
     `resolves`, read from the immutable document that sent it rather than carried in the
     command. A decision whose outcome is the one its verb `withdraws` leaves the page as
-    if nothing had been proposed, so it answers the obligation and closes no thread:
+    if nothing had been proposed, so it answers the question and closes no thread:
     turning a fix down leaves the question it was written for open. A registered source
     may retain answer provenance after its request is withdrawn; only a source currently
     asking can close the thread it declares."""

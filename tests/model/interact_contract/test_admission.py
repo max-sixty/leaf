@@ -359,7 +359,7 @@ def test_instance_contracts_follow_the_widget_in_thread_markup(
     assert refused_on(refused.value).code == "invalid-detail"
 
 
-# A queue with two cards: only the final move answers its obligation.
+# A queue with two cards: only the final move answers its question.
 STATED_QUEUE = """<!doctype html>
 <html lang="en">
 <head>
@@ -396,7 +396,7 @@ def test_a_pick_names_only_options_its_group_holds():
     """A `choose` names authored options or ones an `add` in force created.
 
     The user's own option travels as two sends, the `add` and then the pick of it.
-    Were the `add` refused, the pick behind it would otherwise answer the obligation with an
+    Were the `add` refused, the pick behind it would otherwise answer the question with an
     option nobody can see.
     """
     page = ModelPage(STATED_KIT)
@@ -645,8 +645,8 @@ def test_a_widget_that_asks_nothing_says_nothing_of_an_answer():
     assert refusal(log, undo).code == "answered-unasked"
 
 
-def test_the_move_that_empties_the_queue_answers_its_obligation():
-    """The move the queue says empties it answers the whole queue's obligation, and
+def test_the_move_that_empties_the_queue_answers_its_question():
+    """The move the queue says empties it answers the whole queue's question, and
     a move it says leaves cards queued answers nothing.
 
     A crafted unknown unit must never count as completing the queue.

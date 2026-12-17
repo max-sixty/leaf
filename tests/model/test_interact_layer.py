@@ -284,12 +284,12 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
         )
     assert events_model.read_events(page) == answered_events
     record(
-        ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--obligation"],
+        ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--question"],
         0,
     )
     followup = events_model.read_events(page)[-1]
     assert followup["parent"] == ids[0]
-    assert followup["obligation"] is True
+    assert followup["question"] is True
     # A page reaction can close without an answer: it never owed a reply.
     code, response = fetch(
         f"{server}/api/event",
@@ -670,10 +670,10 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert both.exit_code == 2
     assert "No such option '--for'" in both.output
 
-    todo = written(
-        ["thread", "reply", str(page_dir), later, "--text", "On it.", "--todo", "Trace"]
+    promise = written(
+        ["thread", "reply", str(page_dir), later, "--text", "On it.", "--task", "Trace"]
     )
-    assert (todo["parent"], todo["todo"]) == (later, {"title": "Trace"})
+    assert (promise["parent"], promise["task"]) == (later, {"title": "Trace"})
 
     closed = written(["thread", "resolve", str(page_dir), later])
     assert (closed["kind"], closed["thread"]) == ("resolve", root)
@@ -1959,7 +1959,7 @@ def test_layer_style_sources_consume_the_runtime_layout_names():
 
     spelling = (
         "["
-        + read[str(page_paint)]["constants"]["RUNTIME_PAINT_ATTRIBUTE.obligation"]
+        + read[str(page_paint)]["constants"]["RUNTIME_PAINT_ATTRIBUTE.question"]
         + "]"
     )
     assert spelling in sheet, f"the layer sheets no longer spell {spelling}"

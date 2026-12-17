@@ -8,7 +8,7 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SEAT,
-    SEATED_OBLIGATION_PAGE,
+    SEATED_QUESTION_PAGE,
     panel_comment,
 )
 from render_harness import (
@@ -252,7 +252,7 @@ def test_undo_returns_a_seated_thread_where_the_user_chose(browser, serve):
     reads threads, though its seat shows it too, rather than leaving the panel on the
     thread the Resolve moved on to."""
     filler = "".join(f"<p>Filler {n}. " + "Words. " * 30 + "</p>" for n in range(12))
-    url = serve(SEATED_OBLIGATION_PAGE.replace("</main>", filler + "</main>"))
+    url = serve(SEATED_QUESTION_PAGE.replace("</main>", filler + "</main>"))
     seated = append_carried_log_record(
         serve.page_dir,
         {
@@ -608,7 +608,7 @@ def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, 
                 "responds": roots[name],
                 "revision": 1,
                 "text": f"Follow-up question on {name}?",
-                "obligation": True,
+                "question": True,
             },
         )
     page = open_page(browser, url)

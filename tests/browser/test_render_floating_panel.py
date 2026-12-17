@@ -1,7 +1,7 @@
 """The floating panel: Leaf's one chrome, a box over the page's foot.
 
 Each test is one journey a user takes through the panel: writing a page comment and replying in the same field, settling the thread, finding
-threads and taking in news, answering obligations, travelling between versions, and
+threads and taking in news, answering questions, travelling between versions, and
 folding the panel to the leaf in the window's corner and back."""
 
 import base64
@@ -80,8 +80,8 @@ from leaf_dev.browser import choose_threads_in_panel, open_on_me, panel_tab
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
 
-OBLIGATION_PAGE = leaf_page(
-    "obligation",
+QUESTION_PAGE = leaf_page(
+    "question",
     """<h1 id="t">Ask</h1>
 <lf-group id="schema-decision" label="How should the schema migrate?"><h3 id="schema-decision-h">How should the schema migrate?</h3>
 <lf-options id="schema">
@@ -914,7 +914,7 @@ def test_the_on_view_is_titled_by_its_tab_with_that_list_s_done_under_it(
     expect(title).to_have_count(0)
 
 
-def test_on_shows_an_obligation_as_its_message_and_reply_comes_back(browser, serve):
+def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve):
     """A question the agent asked in a thread reads in the On view as its message, drawn
     whole as the thread draws it, so what it introduces after a colon is there with it.
     Reply opens its thread with On behind it, where the back link returns to the card
@@ -926,10 +926,10 @@ def test_on_shows_an_obligation_as_its_message_and_reply_comes_back(browser, ser
         "Which build should ship? These are the candidates:\n\n- #4813 schedule\n"
         "- #4812 manual",
         author="agent",
-        obligation=True,
+        question=True,
     )
     day = panel_comment(
-        serve.page_dir, "Which day suits the launch?", author="agent", obligation=True
+        serve.page_dir, "Which day suits the launch?", author="agent", question=True
     )
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
@@ -974,7 +974,7 @@ def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serv
     thread's parts do; a press on the notice shows the thread as it stands."""
     url = serve(LONG_PAGE)
     asked = panel_comment(
-        serve.page_dir, "Which build should ship?", author="agent", obligation=True
+        serve.page_dir, "Which build should ship?", author="agent", question=True
     )
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
@@ -1017,7 +1017,7 @@ def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
             "responds": root,
             "revision": 1,
             "text": "Which build should ship?",
-            "obligation": True,
+            "question": True,
         },
     )["id"]
     page = floating(browser, url)
@@ -1045,7 +1045,7 @@ def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
             "responds": answer,
             "revision": 1,
             "text": "Which build ships, then?",
-            "obligation": [f"message:{asked}"],
+            "question": [f"message:{asked}"],
         },
     )
     told(page)
@@ -3867,7 +3867,7 @@ def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     """While the agent works, the status sheen stays on the status words and never
     bleeds onto the field-end control (`Next On Me` in `slot="end"`) or walk pips
     (`slot="start"`)."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
     page = open_page(browser, url, init_script=EDITOR_ROOTS)
@@ -4164,7 +4164,7 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     on the thread's last words."""
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
-    page = floating(browser, serve(OBLIGATION_PAGE.replace(heading, heading + tall)))
+    page = floating(browser, serve(QUESTION_PAGE.replace(heading, heading + tall)))
     room = """async () => {
       const shown = (await window.__lfWidgetApi()).shownWindow();
       return {top: shown.top, bottom: shown.bottom};
@@ -4180,7 +4180,7 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     expect(pips.locator(".lf-stop")).to_have_count(2)
     assert page.evaluate(room) == before
 
-    # Once the landing's scroll has stopped, the obligation is the block being read.
+    # Once the landing's scroll has stopped, the question is the block being read.
     page.wait_for_function(
         """() => new Promise((done) => {
           const y = scrollY;
@@ -4203,7 +4203,7 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     updates show while the user reads there. Each step moves the stop the user is at
     along the pips, and an item that comes to wait on the user while the walk stands
     joins them, the words after them reflowing along the field's line."""
-    page = floating(clocked(browser), serve(OBLIGATION_PAGE))
+    page = floating(clocked(browser), serve(QUESTION_PAGE))
     pips = page.locator(".lf-fp-field .lf-stops")
     at = pips.locator(".lf-stop[data-lf-current]")
     page.locator("body").focus()
@@ -4238,7 +4238,7 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     expect(field(page)).not_to_be_focused()
     panel_comment(
-        serve.page_dir, "Which day suits the launch?", author="agent", obligation=True
+        serve.page_dir, "Which day suits the launch?", author="agent", question=True
     )
     told(page)
     expect(pips.locator(".lf-stop")).to_have_count(3)
@@ -4341,7 +4341,7 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
     key enters it, as the page's field ends in Comment and its key: once a walk goes on
     to a stop the thread's view leaves in sight, `c` writes there, and Reply goes with
     its key, leaving the walk's place alone beside the leaf."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     page.locator("body").focus()
@@ -4446,25 +4446,23 @@ def test_thread_walk_pips_stay_through_resolving_and_switching(browser, serve):
     expect(pips).to_have_count(0)
 
 
-def test_on_me_walk_pips_stay_between_answered_obligations_until_leaving(
-    browser, serve
-):
-    """Answering the obligation an `m` walk stands on keeps the remaining On Me pips at
-    rest while staying in or parked beside that obligation so `m` or a pip click carries
+def test_on_me_walk_pips_stay_between_answered_questions_until_leaving(browser, serve):
+    """Answering the question an `m` walk stands on keeps the remaining On Me pips at
+    rest while staying in or parked beside that question so `m` or a pip click carries
     on; clicking elsewhere on the page retires the strip."""
-    page = floating(browser, serve(OBLIGATION_PAGE))
+    page = floating(browser, serve(QUESTION_PAGE))
     pips = page.locator(".lf-fp-field .lf-stops")
     current_pip = pips.locator(".lf-stop[data-lf-current]")
 
     page.locator("body").focus()
     page.keyboard.press("m")
     expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
-    with sending(page, "answer first obligation"):
+    with sending(page, "answer first question"):
         page.keyboard.press("1")
     expect(pips).to_have_attribute("aria-label", "1 waiting on me")
     expect(current_pip).to_have_count(0)
 
-    # Moving within the answered obligation or parking with Escape keeps pips at rest;
+    # Moving within the answered question or parking with Escape keeps pips at rest;
     # clicking elsewhere on the page retires the parked walk.
     page.keyboard.press("ArrowDown")
     expect(pips).to_have_attribute("aria-label", "1 waiting on me")
@@ -4476,7 +4474,7 @@ def test_on_me_walk_pips_stay_between_answered_obligations_until_leaving(
     # Stepping with `m` resumes onto the remaining stop, and answering it retires the strip.
     page.keyboard.press("m")
     expect(pips).to_have_attribute("aria-label", "1 of 1 waiting on me")
-    with sending(page, "answer second obligation"):
+    with sending(page, "answer second question"):
         page.keyboard.press("1")
     expect(pips).to_have_count(0)
 
@@ -4496,7 +4494,7 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
     open thread as on the page, and as far once the user has written in the thread's
     reply and stepped out of it: the field keeps the room of its corner only while
     Dictate or Send stands there, which is never beside the end press."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     page.locator("body").focus()
@@ -4679,7 +4677,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
 
     # When On Me waits on the user, clicking the badged folded leaf unfolds and opens On Me in one click.
     page.keyboard.press("Escape")
-    panel_comment(serve.page_dir, "Ready to ship?", author="agent", obligation=True)
+    panel_comment(serve.page_dir, "Ready to ship?", author="agent", question=True)
     told(page)
     page.locator("body").focus()
     page.keyboard.press(".")
@@ -4832,7 +4830,7 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
 
     from PIL import Image, ImageChops
 
-    page = floating(browser, serve(OBLIGATION_PAGE))
+    page = floating(browser, serve(QUESTION_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     leaf = page.locator(".lf-fp-leaf")
     write(
@@ -5075,12 +5073,12 @@ def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serv
     expect(page.locator("html")).not_to_have_attribute("data-lf-capture-area", "")
 
 
-def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):
-    """On Me lists what waits on the user, and each obligation takes its answer there, by the
+def test_questions_are_answered_where_they_are_read_on_me(browser, serve):
+    """On Me lists what waits on the user, and each question takes its answer there, by the
     widget's own choice: the event is the widget's action. The answered card keeps its
-    place and height, so the next obligation does not move under the pointer, and
+    place and height, so the next question does not move under the pointer, and
     Undo takes the answer back."""
-    page = floating(browser, serve(OBLIGATION_PAGE))
+    page = floating(browser, serve(QUESTION_PAGE))
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf.locator(".lf-fp-badge")).to_have_text("2")
     leaf.click()
@@ -5124,7 +5122,7 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
     order, and those no goal names last, each card saying its item's place. On Claude
     lists work by state. The outline shows where a task fits in the plan and takes
     the user to On Me for a step that needs them."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
 
     def leaf(*args) -> dict:
         written = CliRunner().invoke(cli_model.cli, [*args], input=None)
@@ -5133,11 +5131,11 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
 
     steps = [
         {"depth": 0, "title": "Ship the migration"},
-        {"depth": 1, "todo": "Read the old schema"},
-        {"depth": 1, "todo": "Ask the DBA"},
+        {"depth": 1, "task": "Read the old schema"},
+        {"depth": 1, "task": "Ask the DBA"},
         {"depth": 1, "item": "widget:schema"},
-        {"depth": 1, "todo": "Write the note"},
-        {"depth": 0, "todo": "Tidy the changelog"},
+        {"depth": 1, "task": "Write the note"},
+        {"depth": 0, "task": "Tidy the changelog"},
     ]
     written = CliRunner().invoke(
         cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
@@ -5190,7 +5188,7 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
     expect(plan_steps.nth(0).locator(".lf-fp-plan-detail")).to_have_text(
         "Notes in #old"
     )
-    # A to-do at the top is drawn as a step, and the words its end gave read whole.
+    # A task at the top is drawn as a step, and the words its end gave read whole.
     tidy = page.locator(".lf-fp-plan").nth(1).locator(".lf-fp-plan-step")
     expect(tidy.get_by_role("img")).to_have_accessible_name("Done")
     detail = tidy.locator(".lf-fp-plan-detail")
@@ -5266,7 +5264,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "--title",
         "Merge the release",
         "--status",
-        "on-hold",
+        "on_hold",
         "--text",
         "its review",
     )
@@ -5342,7 +5340,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     expect(chooser).to_have_value("list")
     chooser.select_option("summary")
     summary = view.locator(".lf-fp-work-summary")
-    # Leaf says the summary, and the agent's own words, its line and a to-do's title,
+    # Leaf says the summary, and the agent's own words, its line and a task's title,
     # stand in its own face within it.
     expect(summary).to_contain_text(
         "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line."
@@ -5736,7 +5734,7 @@ def test_back_returns_a_list_as_the_user_left_it(browser, serve):
             serve.page_dir,
             f"Which build ships on day {n}?",
             author="agent",
-            obligation=True,
+            question=True,
         )
     page = floating(browser, url)
     page.set_viewport_size({"width": 1200, "height": 560})
@@ -5939,7 +5937,7 @@ def test_the_leaf_s_menu_says_the_agent_s_state_once(browser, serve):
     on the tabs at the menu's foot, so the head leaves it out. The line names the state
     itself, so no word for it stands above, and a line that only reports, as work under
     way does, reads in ink, as the row's status does."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
     page = floating(browser, url)
@@ -6008,7 +6006,7 @@ def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     enters its first row. Threads' rows leave out the open state every row there
     shares, its tab counts the open threads, and the leaf that opens On names what it
     opens and what it counts."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     for text in ("Is the window long enough?", "Who watches the weekend?"):
         panel_comment(serve.page_dir, text)
     page = floating(browser, url)
@@ -6157,7 +6155,7 @@ def test_words_another_tab_writes_bring_no_send_under_a_resting_pointer(browser,
 def test_closing_a_view_leaves_dictate_beside_the_caret(browser, serve):
     """A pointer on an open view's Close leaves the caret in the page's field, which
     the user is still writing in, so Dictate keeps its corner."""
-    page = open_page(browser, serve(OBLIGATION_PAGE), init_script=FAKE_RECOGNITION)
+    page = open_page(browser, serve(QUESTION_PAGE), init_script=FAKE_RECOGNITION)
     dictate = page.locator(".lf-fp-field .lf-compose-dictate")
     page.locator("body").focus()
     page.keyboard.press("o")
@@ -6426,7 +6424,7 @@ def test_a_thread_the_page_draws_nowhere_opens_in_the_panel(browser, serve):
         "Should the rollout pause on Fridays?",
         anchor={"element": "p3", "quote": "Paragraph 3."},
         author="agent",
-        obligation=True,
+        question=True,
     )
     page = floating(browser, url)
     reader = page.locator(panel_view("thread"))

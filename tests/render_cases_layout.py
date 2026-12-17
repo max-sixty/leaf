@@ -507,8 +507,8 @@ SCROLLED_CONTAINER = LONG_PAGE.replace(
     "<div id='riding' style='width: 900px'>Where the content of a scrolled box "
     "starts.</div></div>\n</main>",
 )
-# One obligation, so a page has something On Me.
-ONE_OBLIGATION = (
+# One question, so a page has something On Me.
+ONE_QUESTION = (
     '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>'
     '<lf-options id="go">'
     '<lf-option id="go-yes" label="Yes"><strong>Yes</strong></lf-option>'
@@ -517,12 +517,12 @@ ONE_OBLIGATION = (
 )
 
 
-def with_one_obligation(html):
-    """The page with `ONE_OBLIGATION` at the foot of its main, where it moves nothing above it."""
+def with_one_question(html):
+    """The page with `ONE_QUESTION` at the foot of its main, where it moves nothing above it."""
     assert html.count("</main>") == 1, (
-        "the fixture has no single main to add the obligation to"
+        "the fixture has no single main to add the question to"
     )
-    return html.replace("</main>", ONE_OBLIGATION + "</main>")
+    return html.replace("</main>", ONE_QUESTION + "</main>")
 
 
 def toggle_queue(page, open=True):

@@ -101,7 +101,7 @@ def left_owed_ids(page_dir: Path) -> list[str]:
         return []
     return (
         [item["input"] for item in left.updates]
-        + [todo["id"] for todo in left.todos]
+        + [promise["id"] for promise in left.promises]
         + [item["id"] for item in left.running]
     )
 
@@ -154,7 +154,7 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
             "revision": 1,
             "title": "Runner image",
             "text": "Should the runner image pin its Node version?",
-            "obligation": True,
+            "question": True,
         },
     )
     if preview:
@@ -1498,7 +1498,7 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
     """Claude Code says busy of a session for the whole of its turn, and every page
     the session holds reads working by it. A page the agent owes no answer is not
     asking for a line, so its tool boundaries stay quiet however long the turn
-    runs, even with an open to-do the agent may have left for later while it works
+    runs, even with an open task the agent may have left for later while it works
     elsewhere. Once the page holds an update the agent owes, a boundary asks the
     agent to say what it is doing."""
 
@@ -1928,7 +1928,7 @@ def test_a_start_stands_through_a_turn_that_ends_with_no_stop(
     assert left_owed_ids(claimed) == [asked["id"]]
 
 
-@pytest.mark.parametrize("kind", ["update", "to-do"])
+@pytest.mark.parametrize("kind", ["update", "promise"])
 def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     claimed, interactive, monkeypatch, capsys, kind
 ):
@@ -1948,7 +1948,7 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
         else append_carried_log_record(
             claimed,
             {
-                "kind": "todo",
+                "kind": "task",
                 "author": "agent",
                 "subject": {"kind": "page"},
                 "title": "Land the fix",
@@ -1976,7 +1976,7 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     monkeypatch.setattr(
         hook_transport_model, "pick_up_acknowledged", lambda *_args, **_kw: None
     )
-    if kind == "to-do":
+    if kind == "promise":
         turn()
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None and owed in woke
@@ -2004,10 +2004,10 @@ def test_a_reminder_a_superseded_watch_recorded_is_still_said(
     in that moment still says it: its successor, reading the reminder given, would
     say nothing."""
     serving(claimed, 1)
-    todo = append_carried_log_record(
+    promise = append_carried_log_record(
         claimed,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "subject": {"kind": "page"},
             "title": "Land the fix",
@@ -2022,7 +2022,7 @@ def test_a_reminder_a_superseded_watch_recorded_is_still_said(
 
     monkeypatch.setattr(session_model, "record_reminder", superseded)
     woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None and todo in woke
+    assert woke is not None and promise in woke
     assert left_owed_ids(claimed) == []
 
 
@@ -2030,13 +2030,13 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     claimed, interactive, monkeypatch, capsys
 ):
     """A reminder is the session's that was given it. A session that takes the page
-    over is told at its first prompt of a waiting to-do nothing has in hand, though
+    over is told at its first prompt of a waiting task nothing has in hand, though
     the page's last owner was reminded of it and left it."""
     serving(claimed, 1)
-    todo = append_carried_log_record(
+    promise = append_carried_log_record(
         claimed,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "subject": {"kind": "page"},
             "title": "Land the fix",
@@ -2046,7 +2046,7 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     woke = hooks_model.cmd_watch(
         "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
     )
-    assert woke is not None and todo in woke
+    assert woke is not None and promise in woke
 
     drop_claim(claimed)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
@@ -2054,14 +2054,14 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s2"}
     )
-    assert todo in capsys.readouterr().out
+    assert promise in capsys.readouterr().out
 
 
 def test_a_start_written_before_the_page_was_held_is_asked_about_once(
     page_dir, monkeypatch, interactive, capsys
 ):
     """A start the session wrote before it held the page is its word as any start of
-    the session's is: the first close after it asks once what carries its to-do,
+    the session's is: the first close after it asks once what carries its task,
     and later turns, whose prompts list it, ask nothing more."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
@@ -2078,33 +2078,33 @@ def test_a_start_written_before_the_page_was_held_is_asked_about_once(
         ],
     )
     assert created.exit_code == 0, created.output
-    todo = json.loads(created.output.strip().splitlines()[-1])["id"]
+    promise = json.loads(created.output.strip().splitlines()[-1])["id"]
     claim_page(page_dir)
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
 
-    assert left_owed_ids(page_dir) == [todo]
-    # A prompt that lists the to-do spends no check.
+    assert left_owed_ids(page_dir) == [promise]
+    # A prompt that lists the task spends no check.
     hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(todo) in capsys.readouterr().out
+    assert _running_listed(promise) in capsys.readouterr().out
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
-    assert left_owed_ids(page_dir) == [todo]
+    assert left_owed_ids(page_dir) == [promise]
     woke = hooks_model.cmd_watch("claude-code", stop)
-    assert woke is not None and f"marked running: {todo}" in woke
+    assert woke is not None and f"marked running: {promise}" in woke
     hooks_model.cmd_hook("claude-code", prompt)
-    assert _running_listed(todo) in capsys.readouterr().out
+    assert _running_listed(promise) in capsys.readouterr().out
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     assert left_owed_ids(page_dir) == []
 
 
-def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
+def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
     claimed, interactive, monkeypatch, capsys
 ):
-    """An owed update reminded once and then started is asked about once more, at the
-    first close on it, however often it was named before; a started to-do likewise.
-    A waiting to-do that isn't running wakes once via `left_owed` until resumed,
+    """An update's task reminded once and then started is asked about once more, at the
+    first close on it, however often it was named before; a started task likewise.
+    A waiting task that isn't running wakes once via `left_owed` until resumed,
     deferred (`later`), held (`on_hold`), or ended."""
     serving(claimed, 1)
     live = {
@@ -2117,7 +2117,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
-    # 1. An owed update reminded once, then started, is asked about once at the first
+    # 1. An update's task reminded once, then started, is asked about once at the first
     # close on it, and its start stands past the turn.
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Run the audit."}
@@ -2153,13 +2153,13 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == []
 
-    # 2. A started to-do is asked about once at the first close on it; moving it to
+    # 2. A started task is asked about once at the first close on it; moving it to
     # `on_hold` or `later` stops all future wakes.
     reply = thread_model.post_reply(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
         "Starting a follow-up.",
-        todo="Run full replay suite",
+        task="Run full replay suite",
     )
     tid = reply["id"]
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
@@ -2228,7 +2228,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == []
 
-    # 3. Unstarted waiting to-dos wake once; `later` to-dos never wake; promoting
+    # 3. Unstarted waiting tasks wake once; `later` tasks never wake; promoting
     # `later` -> `active` wakes once.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
@@ -2265,7 +2265,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == [active_todo["id"]]
 
-    # Deferring the waiting to-do silences it; promoting the later to-do wakes it.
+    # Deferring the waiting task silences it; promoting the later task wakes it.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
@@ -2322,7 +2322,7 @@ def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(
     claim = service_model.page_claim(claimed)
     activity = activity_reading(claimed)
     assert activity["state"] == "running"
-    [owed_move] = activity["obligations"]
+    [owed_move] = activity["answers"]
     assert claim is not None
     assert owed_move["delivery_turn"] == claim["turn"]
     assert (owed_move["state"], owed_move["reason"], owed_move["taken_in"]) == (
@@ -2616,7 +2616,7 @@ def test_hook_snapshot_serializes_ack_and_reply(claimed, monkeypatch):
     assert not plans[0].owed
     assert [event["id"] for event in plans[0].pending] == [asked["id"]]
     with transaction_model.PageTransaction(claimed) as page:
-        assert not projected(claimed, page.events).obligations
+        assert not projected(claimed, page.events).answers
         assert page.cursor >= asked["seq"]
 
 
@@ -2817,7 +2817,7 @@ def test_a_prompt_re_vendors_a_page_an_older_leaf_vendored_and_hands_over_its_in
 
 def logged_under_an_older_protocol(page_dir: Path) -> None:
     """Leave `page_dir` as a protocol bump that changed how a kind is logged leaves
-    an older page: at the older protocol, its log holding a reply whose to-do is a
+    an older page: at the older protocol, its log holding a reply whose task is a
     bare title, where this Leaf logs an object. Renewal keeps the log, and every
     fold of it then fails on that reply."""
     asked = append_carried_log_record(
@@ -2831,7 +2831,7 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
             "parent": asked["id"],
             "responds": asked["id"],
             "text": "On it.",
-            "todo": "Answer the question",
+            "task": "Answer the question",
             "attention": False,
         },
     )
@@ -2892,14 +2892,14 @@ def replaced_logged_without_its_ranks(page_dir: Path) -> None:
 def logged_under_a_renamed_type(page_dir: Path) -> None:
     """Leave `page_dir` as protocol 76's bump left a page an earlier Leaf wrote, at
     the older protocol: its log holding a `todo_status`, the type 76 renamed
-    `task_status`. Every reading skips a type it doesn't know, so the to-do that
+    `task_status`. Every reading skips a type it doesn't know, so the task that
     status finished would read as open again."""
     events_model.append_event(
         page_dir,
         {
             "kind": "todo_status",
             "author": "agent",
-            "todo": "462fa574",
+            "task": "462fa574",
             "state": "done",
             "attention": False,
         },

@@ -762,7 +762,7 @@ def page_list() -> dict:
     "--all",
     "include_finished",
     is_flag=True,
-    help="include finished obligations, resolved threads, and stale browser tabs",
+    help="include ended questions and tasks, resolved threads, and stale browser tabs",
 )
 def state(
     page_dir: Path,
@@ -774,7 +774,7 @@ def state(
     """Print the page as it is now, as one JSON object: the active revision's
     file, the current widget actions and workers' reports, the user's On Me list and
     yours, open thread summaries, versions, presence, and bound data. By default,
-    whole-page state omits finished obligations, resolved threads, and stale browser
+    whole-page state omits ended questions and tasks, resolved threads, and stale browser
     tabs (listing omitted counts under `omitted`); pass --all for the complete
     history. Read the active revision's HTML beside it for the document.
 
@@ -783,7 +783,7 @@ def state(
     messages and the state of their widgets, paged by --after
     and --limit. Each action in force and each message carries what its delivery
     added to it, such as a choice's words and a message's `unsent`. A widget on the page names itself: its element, its current
-    actions and reports, its obligations and to-dos, and its workflows."""
+    actions and reports, its questions and tasks, and its workflows."""
     from leaf.commands.agent_state import cmd_page_state
 
     return cmd_page_state(
@@ -871,7 +871,7 @@ def export(
     against the captured state with no Leaf server or host behind it, so its reader
     can operate the widgets; it needs no browser, and makes the file megabytes larger.
     Either way it holds the page and the decisions recorded on its widgets, and
-    nothing of the conversation: no threads, to-dos, plan or version notes.
+    nothing of the conversation: no threads, tasks, plan or version notes.
     """
     from leaf.pages.exporting import cmd_export
 
@@ -1030,7 +1030,7 @@ def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, leaving the page's files in place.
 
     Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-    readable page, notes any unacknowledged events, owed answers, or open to-dos left
+    readable page, notes any unacknowledged events, answers owed, or open tasks left
     behind. A session server stops once no session holds its page; a persistent
     one keeps running. Refuses while another session holds PAGE.
     """
@@ -1517,7 +1517,7 @@ def page_close(page_dir: Path) -> dict:
     """Finish PAGE by dropping this session's claim once no work remains.
 
     Refuses while updates, workers' reports or page errors remain unread,
-    updates need an answer, agent to-dos remain open, or another session holds
+    updates need an answer, the agent's tasks remain open, or another session holds
     PAGE. A session server stops once no session holds its page; a persistent
     one keeps serving the page with no session connected.
     """
@@ -1545,13 +1545,13 @@ def wait(page_dir: Path | None) -> int:
 
 
 def _asked_questions(_ctx, _param, given: tuple[str, ...]) -> bool | list[str]:
-    """What `thread reply --obligation` declares (`obligations.question_ids`): `True`
+    """What `thread reply --question` declares (`questions.question_ids`): `True`
     for a new question, from the flag alone, or the ids of questions to ask again."""
     if "" not in given:
         return list(given) or False
     if len(given) > 1:
         raise click.UsageError(
-            "--obligation takes the ids of questions to ask again, or no id for one "
+            "--question takes the ids of questions to ask again, or no id for one "
             "new question, not both"
         )
     return True
@@ -1602,7 +1602,7 @@ def _with_drawn_visuals(call):
     help="a few words naming the thread's subject",
 )
 @click.option(
-    "--obligation",
+    "--question",
     is_flag=True,
     help="put this message on On Me until the user answers",
 )
@@ -1614,13 +1614,13 @@ def thread_create(
     text: str | None,
     body_file,
     title: str,
-    obligation: bool,
+    question: bool,
 ) -> dict:
     """Create a thread as the agent: anchored where --quote or
     --element points at a passage, a page comment where neither does — a question
     about the work as a whole. The text is Markdown, and HTML in it draws, checked here.
 
-    Use --obligation when the next move is the user's: an asking widget in the
+    Use --question when the next move is the user's: an asking widget in the
     text (such as an `lf-options` choice) waits until they answer it, and plain
     text waits until their next message in the thread. The browser
     marks a --quote's words where it can tell which copy is meant. Otherwise the
@@ -1642,7 +1642,7 @@ def thread_create(
             part,
             body,
             title=title,
-            obligation=obligation,
+            question=question,
             drawn=drawn,
             check=message_check,
         )
@@ -1674,37 +1674,37 @@ def thread_create(
     help="the reply as one emoji, a reaction, in place of --text or --file",
 )
 @click.option(
-    "--todo",
+    "--task",
     metavar="TITLE",
-    help="the reply promises work it doesn't deliver; opens that to-do on the "
+    help="the reply promises work it doesn't deliver; opens that task on the "
     "thread, updated by `leaf task status` with the reply's id",
 )
 @click.option(
     "--running",
     metavar="LINE",
-    help="with --todo: also start the to-do immediately with LINE as its status line",
+    help="with --task: also start the task immediately with LINE as its status line",
 )
 @click.option(
     "--later",
     is_flag=True,
-    help="with --todo: defer the to-do to Later (no reminder until started or promoted)",
+    help="with --task: defer the task to Later (no reminder until started or promoted)",
 )
 @click.option(
     "--on-hold",
     metavar="WHAT",
-    help="with --todo: park the to-do on hold waiting on WHAT (something you don't "
+    help="with --task: park the task on hold waiting on WHAT (something you don't "
     "control, in a few words); stays on hold until you change its status or end it",
 )
 @click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="with --todo: keep this widget question (widget:<id>) off On Me "
-    "until the to-do ends; repeatable",
+    help="with --task: keep this widget question (widget:<id>) off On Me "
+    "until the task ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
 @click.option(
-    "--obligation",
+    "--question",
     metavar="[ID]",
     multiple=True,
     is_flag=False,
@@ -1739,8 +1739,8 @@ def thread_reply(
     one emoji in its place, and --no-reply settles the update with no visible
     message.
 
-    An answer declares what it leaves with --done, --no-reply, --todo, or
-    --obligation; --ephemeral progress declares nothing, and --done and
+    An answer declares what it leaves with --done, --no-reply, --task, or
+    --question; --ephemeral progress declares nothing, and --done and
     --no-reply need a reference. Add --resolve with --done, --no-reply, or
     PAGE MESSAGE to resolve the thread atomically. The reply activates your saved
     source, checked as `page check` checks it without a browser. The Leaf
@@ -1768,7 +1768,7 @@ def thread_reply(
             raise click.UsageError(
                 "--no-reply cannot move a thread or carry --running, --later or --on-hold"
             )
-    todo_modes = [
+    task_modes = [
         flag
         for flag, given in (
             ("--running", running is not None),
@@ -1777,26 +1777,26 @@ def thread_reply(
         )
         if given
     ]
-    if len(todo_modes) > 1:
-        raise click.UsageError(f"{' and '.join(todo_modes)} cannot be used together")
-    if (todo_modes or gates) and options["todo"] is None:
+    if len(task_modes) > 1:
+        raise click.UsageError(f"{' and '.join(task_modes)} cannot be used together")
+    if (task_modes or gates) and options["task"] is None:
         raise click.UsageError(
-            "--running, --later, --on-hold and --gates require --todo"
+            "--running, --later, --on-hold and --gates require --task"
         )
     if running is not None:
         options["running"] = running
     if later:
-        options["todo_state"] = "later"
+        options["task_state"] = "later"
     elif on_hold is not None:
-        options["todo_state"] = "on_hold"
+        options["task_state"] = "on_hold"
         options["waiting_on"] = on_hold
     if gates:
         options["gates"] = gates
     if resolve and (
-        options["obligation"] or options["todo"] is not None or options["ephemeral"]
+        options["question"] or options["task"] is not None or options["ephemeral"]
     ):
         raise click.UsageError(
-            "--resolve cannot be combined with --obligation, --todo, or --ephemeral"
+            "--resolve cannot be combined with --question, --task, or --ephemeral"
         )
     if resolve:
         options["resolve"] = True
@@ -1829,17 +1829,13 @@ def thread_reply(
             )
         )
 
-    # TODO: do a full review of Leaf's `obligation` / `todo` / `task` terminology and
-    # ontology across the CLI, event log, and served state (`Obligation` supertype vs
-    # bare `--obligation` and `obligation: true`, and `--todo` / `todo` vs `leaf task` /
-    # `task_status`).
     declared = [
         flag
         for flag, given in (
             ("--done", done),
             ("--no-reply", no_reply),
-            ("--todo", options["todo"] is not None),
-            ("--obligation", bool(options["obligation"])),
+            ("--task", options["task"] is not None),
+            ("--question", bool(options["question"])),
         )
         if given
     ]
@@ -1856,7 +1852,7 @@ def thread_reply(
         )
     if answers and not declared:
         raise click.UsageError(
-            "declare what the answer leaves with --done, --no-reply, --todo TITLE, or --obligation"
+            "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question"
         )
     options["no_reply"] = no_reply
     return _with_drawn_visuals(
@@ -1922,13 +1918,13 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
-@cli.group(short_help="Create to-dos, update work status, and plan.")
+@cli.group(short_help="Create tasks, update work status, and plan.")
 def task() -> None:
-    """Create to-dos, update the status of items on your list, and lay out your plan.
+    """Create tasks, update the status of tasks on your list, and lay out your plan.
 
-    Your list, On <your name>, holds each update you owe an answer and each to-do
-    you opened. What waits on the user is asked by a widget or a message with
-    --obligation, never a to-do. Every write prints the record it appended, one JSON
+    Your list, On <your name>, holds your tasks: each update you owe an answer and
+    each task you opened yourself. What waits on the user is a question, asked by a
+    widget or a message with --question, never a task. Every write prints the record it appended, one JSON
     line, as `page events` prints it. The Leaf skill's references/conversation-loop.md,
     "Long-running work" and "The On lists", says when to use each.
     """
@@ -1941,10 +1937,10 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
         raise click.UsageError(f"{prefix}{status} does not take --text")
 
 
-@task.command("create", short_help="Create a to-do of yours.")
+@task.command("create", short_help="Create a task of yours.")
 @page_argument(renew=True)
 @click.argument("subject", metavar="SUBJECT")
-@click.option("--title", required=True, help="the to-do, in a few words")
+@click.option("--title", required=True, help="the task, in a few words")
 @click.option(
     "--status",
     type=click.Choice(["waiting", "running", "later", "on_hold"]),
@@ -1964,7 +1960,7 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="keep this widget question (widget:<id>) off On Me until this to-do "
+    help="keep this widget question (widget:<id>) off On Me until this task "
     "ends; repeatable",
 )
 def task_create(
@@ -1975,21 +1971,21 @@ def task_create(
     detail: str | None,
     gates: tuple[str, ...],
 ) -> dict:
-    """Create a to-do titled --title on SUBJECT and print it; its `id` names it later.
+    """Create a task titled --title on SUBJECT and print it; its `id` names it later.
 
     SUBJECT is a thread id, an element's id, or `page` for the whole page.
     A thread attachment provides discussion context; replying does not complete
-    the task. New to-dos start in `waiting` unless `--status` sets `running`
+    the task. New tasks start in `waiting` unless `--status` sets `running`
     (with `--text "<line>"`), `later`, or `on_hold` (with `--text "<what>"`),
     mirroring `leaf task status`. To leave the user something to do or answer,
-    send a message with --obligation instead."""
+    send a message with --question instead."""
     from leaf.commands.tasks import cmd_create
 
     _task_text(status, detail, "--status ")
     return cmd_create(page_dir, subject, title, status=status, text=detail, gates=gates)
 
 
-@task.command("show", short_help="Read one to-do, including its outcome.")
+@task.command("show", short_help="Read one task, including its outcome.")
 @page_argument(renew=False)
 @click.argument("item", metavar="ID")
 def task_show(page_dir: Path, item: str) -> dict:
@@ -2001,7 +1997,7 @@ def task_show(page_dir: Path, item: str) -> dict:
     return cmd_show(page_dir, item)
 
 
-@task.command("status", short_help="Update an update's or to-do's status.")
+@task.command("status", short_help="Update a task's status.")
 @page_argument(renew=True)
 @click.argument("item", metavar="ID")
 @click.argument(
@@ -2023,14 +2019,14 @@ def task_show(page_dir: Path, item: str) -> dict:
     "--follow",
     type=(str, str),
     metavar="PAGE ID",
-    help="with on_hold, also save the other to-do's page directory and id",
+    help="with on_hold, also save the other task's page directory and id",
 )
 @click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
     help="with waiting, later, or on_hold: set the widget questions (widget:<id>) "
-    "gated off On Me while this to-do is open; repeatable",
+    "gated off On Me while this task is open; repeatable",
 )
 def task_status(
     page_dir: Path,
@@ -2040,27 +2036,28 @@ def task_status(
     follow: tuple[str, str] | None,
     gates: tuple[str, ...],
 ) -> dict:
-    """Set the status of ID (an owed update's event id or an open to-do's id).
+    """Set the status of ID, an open task's id: the event id of an update you owe an
+    answer, or the id of a task you opened.
 
     \b
-    running --text "<line>"   mark an owed update or open to-do On it (promotes
-                              later/on_hold to-dos to waiting)
-    waiting                   move an open to-do to waiting; clears any start and
-                              any on-hold wait
-    later                     defer an open to-do to later (no reminder); clears
-                              any start and any on-hold wait
-    on_hold --text "<what>"   park an open to-do waiting on WHAT (no reminder);
+    running --text "<line>"   mark the task On it (promotes a later or on_hold
+                              task you opened to waiting)
+    waiting                   move a task you opened to waiting; clears any start
+                              and any on-hold wait
+    later                     defer a task you opened to later (no reminder);
+                              clears any start and any on-hold wait
+    on_hold --text "<what>"   park a task you opened waiting on WHAT (no reminder);
                               clears any start and keeps it in `on_hold` on deliveries;
                               add --follow PAGE ID to save a task reference
-    done                      end an open to-do or settle an owed page update
-                              (optional --text "<detail>")
-    failed|dropped            end an open to-do (optional --text "<detail>")
+    done                      end a task you opened, or settle the task a press on
+                              a page widget opened (optional --text "<detail>")
+    failed|dropped            end a task you opened (optional --text "<detail>")
 
     --follow saves the directory and task id without checking either. The directory
     may be unavailable until handoff. When accessible, `leaf task show PAGE ID`
     checks the address.
 
-    A question you asked in a thread is the user's to answer, not a to-do: once they
+    A question you asked in a thread is the user's to answer, not a task: once they
     answer it elsewhere, or you see the step it asked for take effect, or it no longer
     applies, resolve its thread with `leaf thread resolve`.
     """
@@ -2094,21 +2091,21 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
 
     Each step has a `depth`, 0 for a goal and one more for each level under it. A
     heading has a `title` and groups the steps under it. Every other step is work:
-    `todo` opens a to-do with that title in `later`, and `item` names an open
-    to-do's or another obligation's id. A step shows its item's title and state, and
+    `task` opens a task with that title in `later`, and `item` names an open
+    task's or a question's id. A step shows its item's title and state, and
     a heading is done once its steps are:
 
     \b
     [{"depth": 0, "title": "Review the pull request"},
-     {"depth": 1, "todo": "Check the snapshot diffs"},
-     {"depth": 1, "item": "<to-do id>"},
+     {"depth": 1, "task": "Check the snapshot diffs"},
+     {"depth": 1, "item": "<task id>"},
      {"depth": 1, "item": "widget:<widget-id>"}]
 
-    The printed plan names each new to-do by its id. Update a step's to-do with
+    The printed plan names each new task by its id. Update a step's task with
     `leaf task status` (`running`, `waiting`, `later`, `on_hold`, `done`, `failed`,
     `dropped`). Rewrite the plan only when the breakdown changes, naming the steps it
-    already holds by `item`; a `todo` opens a new to-do each time. Leaving out an
-    open to-do ends nothing; it stays on your list. `[]` clears the plan."""
+    already holds by `item`; a `task` opens a new task each time. Leaving out an
+    open task ends nothing; it stays on your list. `[]` clears the plan."""
     from leaf.commands.tasks import cmd_plan
 
     steps = json_body(text, body_file)

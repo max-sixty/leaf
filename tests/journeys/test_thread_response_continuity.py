@@ -95,7 +95,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
     These surfaces do not repaint on every keystroke as the panel does. News captures
     the same continuity extent, so a panel-only draft fix would leave them broken.
     """
-    from render_cases_interaction import SEATED_OBLIGATION_PAGE
+    from render_cases_interaction import SEATED_QUESTION_PAGE
     from render_harness import told
 
     if place == "seat":
@@ -103,7 +103,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         # the box being written in, which holds the box still (browser/AGENTS.md,
         # "Incoming thread updates move visible content only in the thread the user is
         # in").
-        source = SEATED_OBLIGATION_PAGE.replace(
+        source = SEATED_QUESTION_PAGE.replace(
             "</main>", "<p>" + "Further context. " * 600 + "</p></main>"
         )
         anchor = {"element": "jobs"}
@@ -348,10 +348,10 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
 def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
     """Words typed in another tab grow this tab's reply field as typing here would,
     from its top, rather than standing clipped in the box of the last edit here."""
-    from render_cases_interaction import SEATED_OBLIGATION_PAGE
+    from render_cases_interaction import SEATED_QUESTION_PAGE
     from render_harness import stored_draft_text, told
 
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     parent = events_model.append_event(
         serve.page_dir,
         {

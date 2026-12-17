@@ -18,8 +18,8 @@ from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SEAT,
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_WIDGETS,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_WIDGETS,
     live_url,
     open_seat_box,
 )
@@ -552,8 +552,8 @@ def test_a_failed_agent_root_restores_the_focused_first_message_box(
             '<h1>Review</h1><lf-group id="proposal-q" label="Ship it?">'
             '<lf-verdict id="proposal" asks>Ship it?</lf-verdict></lf-group>',
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
     page = open_page(browser, live_url(url))
     seat, anchored_comment_box = open_seat_box(page, "#proposal")
@@ -629,8 +629,8 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
             '<h1>Review</h1><lf-group id="proposal-q" label="Ship it?">'
             '<lf-verdict id="proposal" asks>Ship it?</lf-verdict></lf-group>',
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
     root = append_carried_log_record(
         serve.page_dir,
@@ -2452,9 +2452,9 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_table_of_prose_wraps_inside_its_box_in_every_engine(request, serve, engine):
     """A table whose cells hold sentences wraps them inside the box it stands in, and
-    scrolls nothing: in an obligation, in a panel, and in a figure granted the page's room.
+    scrolls nothing: in a question, in a panel, and in a figure granted the page's room.
     A long caption takes its width from the table's box: where it read the window's
-    instead, in Firefox and WebKit, an obligation's two-column table laid its rows out
+    instead, in Firefox and WebKit, a question's two-column table laid its rows out
     1728px wide in a 720px column and cut its second column off."""
     sentence = (
         "When a new copy is installed, the update copies each commit and records it. "

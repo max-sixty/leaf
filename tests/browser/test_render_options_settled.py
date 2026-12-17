@@ -6,8 +6,8 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_SHAPES_PAGE,
-    SETTLED_OBLIGATION_PAGE,
+    QUESTION_SHAPES_PAGE,
+    SETTLED_QUESTION_PAGE,
     live_url,
 )
 from render_cases_layout import token_colour
@@ -35,9 +35,7 @@ from leaf_dev.browser import text_field
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
-    browser, serve
-):
+def test_a_reconnected_settled_question_restores_its_comparison_reading(browser, serve):
     """Tabs and settled answers count the comparison, including after reconnection."""
     first = SETTLED_PAGE.replace(
         '<section id="transport-decision">',
@@ -216,7 +214,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     expect(page.locator("#opt-strict")).to_be_visible()
 
 
-def test_a_settled_obligation_reconciles_added_options_into_its_disclosure(
+def test_a_settled_question_reconciles_added_options_into_its_disclosure(
     browser, serve
 ):
     """A replayed option stays inside the settled disclosure it belongs to.
@@ -225,7 +223,7 @@ def test_a_settled_obligation_reconciles_added_options_into_its_disclosure(
     including options reconstructed from their `add` in force, and follow the undo
     that takes that `add` back.
     """
-    page = open_page(browser, serve(SETTLED_OBLIGATION_PAGE))
+    page = open_page(browser, serve(SETTLED_QUESTION_PAGE))
     group = page.locator("#jobs")
     row = group.locator(".lf-settled")
 
@@ -295,9 +293,9 @@ def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):
     assert page.locator("#opt-strict").evaluate(after) == "none"
 
 
-def test_a_settled_obligation_keeps_its_heading_above_the_answer(browser, serve):
+def test_a_settled_question_keeps_its_heading_above_the_answer(browser, serve):
     """A settled answer still follows the authored question, on-page and in a reply."""
-    url = serve(OBLIGATION_SHAPES_PAGE)
+    url = serve(QUESTION_SHAPES_PAGE)
     append_carried_log_record(
         serve.page_dir,
         {

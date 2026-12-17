@@ -15,7 +15,7 @@
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
    - Declared tag with no module: ordinary element with declared marks.
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
-     key scope of the question it stands for, read from the obligations' state
+     key scope of the question it stands for, read from the questions' state
      (`AskingGroup`).
    - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
      (`node.markup !== undefined`): populate `.prop("innerHTML", node.markup)`; all
@@ -57,7 +57,7 @@ import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { offlineInteractive } from "../state/context.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
-import { questionScope } from "../state/obligations/source.js";
+import { questionScope } from "../state/questions/source.js";
 import { blockAttributes, codeOf } from "./block-anchors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
@@ -699,10 +699,10 @@ const drawElement = (
 };
 
 // The question a group the author declares round a widget stands for, by the group's
-// id: the one widget obligation whose context it is (`prompt.target`), which stands
-// there (records/obligations/place.ts, `obligationPlace`); none where the group holds
+// id: the one widget question whose context it is (`prompt.target`), which stands
+// there (records/questions/place.ts, `questionPlace`); none where the group holds
 // several, each of which stands at its own widget.
-const contextsPart = selectPart((root) => root.effective.obligations.contexts);
+const contextsPart = selectPart((root) => root.effective.work.contexts);
 const groupQuestion = Atom.family((id        ) =>
   Atom.make((get) => {
     const held = get(contextsPart.atom).get(id);
@@ -714,7 +714,7 @@ const GroupQuestion = UiAtom.family(groupQuestion, { name: "GroupQuestion" });
 
 /** A group the author declares round a widget that asks the user carries the question's
  *  name among its key scopes, so its digits answer it wherever the user is in the group
- *  (state/obligations/source.ts, `questionScope`). */
+ *  (state/questions/source.ts, `questionScope`). */
 const AskingGroup = Html.component({
   name: "AskingGroup",
   props: Schema.Struct({ id: Schema.String }),

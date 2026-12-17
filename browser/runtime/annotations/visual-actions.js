@@ -216,7 +216,7 @@ export const visualActionAnchor = (anchor                           ) =>
   ) ?? null;
 
 /** The seat names its group as its details, for as long as the group stands. */
-const NameGroup = relatedNote("VisualActions.name", seatElements, standsFor);
+const NameGroup = relatedNote("VisualActions.name", seatElements, { standsFor });
 
 /** Comment on what a proxy stands for, which the application provides
  *  (`visualActionsLayer`). */

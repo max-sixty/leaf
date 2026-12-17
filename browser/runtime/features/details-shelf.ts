@@ -7,23 +7,25 @@
  * finds next, so the page's own rules would restyle and move its content for as long as
  * the apparatus stood (browser/AGENTS.md, "The page holds still under the user's aim").
  *
- * So each such note stands on one shelf in the chrome, and its element names it as its
- * details, ARIA's relation for an annotation, which the browser exposes on the element's
- * accessibility node; screen readers differ in how they announce it and whether they
- * offer a move to its target. That relation is the only trace on the element. It is
- * written through element reflection, which reaches the shelf in the document from an
- * element inside a widget's shadow tree, where an id reference cannot. `aria-owns` would
- * seat a note in the element's reading order, but Chrome has no reflection for it, so it
- * could name notes only for elements in the document's own tree.
+ * So each such note stands on a shelf in the chrome, which the view drawing it draws
+ * (`.lf-details-shelf`), and its element names it as its details, ARIA's relation for an
+ * annotation, which the browser exposes on the element's accessibility node; screen
+ * readers differ in how they announce it and whether they offer a move to its target.
+ * That relation is the only trace on the element. It is written through element
+ * reflection, which reaches the shelf in the document from an element inside a widget's
+ * shadow tree, where an id reference cannot. `aria-owns` would seat a note in the
+ * element's reading order, but Chrome has no reflection for it, so it could name notes
+ * only for elements in the document's own tree.
  *
- * Every writer of the relation goes through here, so an element holding notes of more
- * than one kind names all of them, and whatever its own `aria-details` names stays ahead
- * of them. Writing the relation leaves the content attribute empty, so an attribute that
- * is anything else was written by the page: first as authored, or by a revision that
- * keeps the element and patches its attributes to the new source, which takes the
- * relation off with it. So each element names its notes again once a revision of the
- * page's source has drawn (`ShelfRelations`), and the value it finds is the authored one
- * to keep ahead of the notes and to restore when the last of them goes.
+ * Every view has its notes' elements name them through here (`relatedNote`), so an
+ * element holding notes of more than one kind names all of them, and whatever its own
+ * `aria-details` names stays ahead of them. Writing the relation leaves the content
+ * attribute empty, so an attribute that is anything else was written by the page: first
+ * as authored, or by a revision that keeps the element and patches its attributes to the
+ * new source, which takes the relation off with it. So each element names its notes again
+ * once a revision of the page's source has drawn (`ShelfRelations`), and the value it
+ * finds is the authored one to keep ahead of the notes and to restore when the last of
+ * them goes.
  *
  * Nothing on the shelf is a Tab stop: from the chrome it would come after the whole
  * page, away from the element it is about, so each owner takes its controls out of the
@@ -34,11 +36,11 @@
  * stands round it, in a drawn part's own contour (readings/target-paint.js, the proxy ring), on
  * any focus, visible or not: nothing but the keys or assistive technology reaches the
  * shelf. The ring follows what the note stands for while focus stays, so a target the
- * page draws anew, which shelves the note under the new element, takes it with it.
+ * page draws anew, which then names the note, takes it with it.
  * A note standing for a place the element only stands beside, as a removed paragraph's
  * gap stands beside the block after it, has its owner open, bring into view and ring
- * that place instead (margin-bars.js), and says so as it is shelved (`presents:
- * false`). The shelf stands fixed, so the focus moves the page no other way
+ * that place instead (margin-bars.js), and says so as its element names it (`presents:
+ * false`). A shelf stands fixed, so the focus moves the page no other way
  * (chrome.css).
  */
 import {
@@ -49,9 +51,7 @@ import {
   Mount,
   Schema,
 } from "/vendor/effect-ui.js";
-import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
-import { move } from "../dom/dom-move.js";
 import { declareSide } from "../records/current-target.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -62,7 +62,6 @@ import { upFrom } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { standsAt } from "../readings/user-place.js";
 import { reveal } from "../dom/widget-elements.js";
-import { offer } from "../lib/controls.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { followLayout } from "../readings/passages.js";
@@ -75,12 +74,11 @@ type ShelfOwner = { element: Element; standsFor: StandsFor; presents: boolean };
 // node in it stands for.
 const records = new Map<Element, ShelfRecord>();
 const owners = new WeakMap<Node, ShelfOwner>();
-let shelf: HTMLDivElement | null = null;
 
-// How the note a node on the shelf is in was shelved, or null for a node off the shelf.
+// How the note a node on a shelf is in was related, or null for a node off the shelves.
 function noteOf(node: Element) {
   let at: Element | null = node;
-  for (; at && at !== shelf; at = upFrom(at)) {
+  for (; at; at = upFrom(at)) {
     const owner = owners.get(at);
     if (owner) return owner;
   }
@@ -148,26 +146,8 @@ function name(element: Element, record: ShelfRecord) {
   element.ariaDetailsElements = wanted;
 }
 
-// Stand `note` on the shelf and have `element` name it. Idempotent, and meant to be asked
-// on every pass that finds the note still owed. `standsFor` reads what a node in the
-// note stands for where that is not `element` itself, and `presents: false` leaves
-// showing that place on focus to the note's owner. A note shelved under another element
-// moves to it, keeping its node, so a user on it stays there.
-export function shelve(
-  element: Element,
-  note: Element,
-  standsFor: StandsFor = () => null,
-  { presents = true } = {},
-) {
-  shelf ??= offer("div", "lf-details-shelf");
-  if (!shelf.isConnected) chromeRoot.append(shelf);
-  if (note.parentNode !== shelf) move(shelf, note, null);
-  relateNote(element, note, standsFor, { presents });
-}
-
-// Have `element` name `note`: one `shelve` stands on this module's shelf, or one a view
-// draws on a shelf of its own (`relatedNote`). Asked again under another element, it
-// names the note there instead.
+// Have `element` name `note`, a node a view draws on a shelf of its own
+// (`relatedNote`). Asked again under another element, it names the note there instead.
 function relateNote(
   element: Element,
   note: Element,
@@ -187,12 +167,6 @@ function relateNote(
   ring();
 }
 
-// Take `note` off the shelf and out of its element's relation.
-export function unshelve(note: Element) {
-  unrelateNote(note);
-  note.remove();
-}
-
 // Take `note` out of its element's relation, leaving the node to whoever drew it.
 function unrelateNote(note: Element) {
   const owner = owners.get(note);
@@ -200,36 +174,48 @@ function unrelateNote(note: Element) {
   owners.delete(note);
 }
 
-/** Has the element a view's note stands for name it, for as long as the note stands
+type NoteOptions = { standsFor?: StandsFor; presents?: boolean };
+
+/** Has the element a view's note stands for name it, for the life of the scope
  *  (`relateNote`): the element `elements` holds under the note's key, anew as that
  *  changes. `standsFor` reads what a node in the note stands for where that is not the
- *  element itself. */
+ *  element itself, and `presents: false` leaves showing that place on focus to the
+ *  note's owner (header). */
+export const relateNoteWhile = (
+  note: Element,
+  elements: Atom.Atom<ReadonlyMap<string, Element>>,
+  key: string,
+  { standsFor, presents }: NoteOptions = {},
+) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const stop = registry.subscribe(
+      elements,
+      (held) => {
+        const element = held.get(key);
+        if (element === owners.get(note)?.element) return;
+        if (element) relateNote(element, note, standsFor, { presents });
+        else unrelateNote(note);
+      },
+      { immediate: true },
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stop();
+        unrelateNote(note);
+      }),
+    );
+  });
+
+/** A Mount on a view's note that has its element name it for as long as the note
+ *  stands (`relateNoteWhile`). */
 export const relatedNote = (
   name: string,
   elements: Atom.Atom<ReadonlyMap<string, Element>>,
-  standsFor?: StandsFor,
+  options: NoteOptions = {},
 ) =>
   Mount.make(name, { args: { key: Schema.String } }, (note: Element, { key }) =>
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const stop = registry.subscribe(
-        elements,
-        (held) => {
-          const element = held.get(key);
-          if (element === owners.get(note)?.element) return;
-          if (element) relateNote(element, note, standsFor);
-          else unrelateNote(note);
-        },
-        { immediate: true },
-      );
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          stop();
-          unrelateNote(note);
-        }),
-      );
-      return Component.noop;
-    }),
+    relateNoteWhile(note, elements, key, options).pipe(Effect.as(Component.noop)),
   );
 
 // What the focused note on the shelf stands for, read again while one holds focus as a

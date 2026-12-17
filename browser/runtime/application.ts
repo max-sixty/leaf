@@ -75,7 +75,6 @@ import {
 } from "./features/annotation-inventory.js";
 import { contributionEntries } from "./features/contributions.js";
 import { onPaper } from "./lib/paper.js";
-import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
@@ -530,7 +529,6 @@ function createApplication({
     goToObligation: (record) => queueWalk.goToObligation(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  const marginBars = createMarginBars();
   // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
   // inventory (features/annotation-inventory.js), where what the thread pass decides
   // about each thread reaches it; and the settlements, which take words, and the room
@@ -545,12 +543,10 @@ function createApplication({
           inventory: get(annotations.atom),
           settled: settlementsWith(get),
         };
-  type AnnotationReading = NonNullable<ReturnType<typeof annotationReading>>;
   // What follows the annotations beside the margin's rail, which the margin's chrome
-  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars and the
-  // reaction offer, which follow it on a page that draws its own annotations too.
-  const paintAnnotations = ({ inventory }: AnnotationReading) => {
-    marginBars.work(inventory);
+  // draws itself (annotations/annotation-overlay/margin-rail.js): the reaction offer,
+  // which follows it on a page that draws its own annotations too.
+  const paintAnnotations = () => {
     reactions.marginPainted();
   };
   const mountAnnotations = () => {

@@ -81,6 +81,7 @@ import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
+import { MarginBars } from "./features/margin-bars.js";
 
 import {                 VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -328,6 +329,9 @@ export const ChromeRoot = Html.component({
               fallback: () => contents(h, []),
             })
           : null,
+        // The margin's bars, the comparison's card and the gaps' stand-ins
+        // (features/margin-bars.js), which every page draws, under the foreground.
+        MarginBars(h, { key: "bars" }),
         h.div
           .key("imperative")
           .style({ display: "contents" })

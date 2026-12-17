@@ -22,6 +22,7 @@ from render_harness import (
     expect_panel_says,
     open_page,
     panel_field,
+    resized,
     show_changes,
     stamp_page,
     told,
@@ -30,7 +31,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 
 PAGE = leaf_page(
     "Since",
@@ -715,6 +716,60 @@ def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
         },
     )
     expect(bars).to_have_count(0)
+
+
+# How far the at-work bar's ends stand from its block's, in CSS pixels.
+BAR_OFF = """() => {
+  const bar = document.querySelector('.lf-at-work-bar').getBoundingClientRect();
+  const block = document.getElementById('b').getBoundingClientRect();
+  return Math.max(Math.abs(bar.top - block.top), Math.abs(bar.bottom - block.bottom));
+}"""
+
+
+def test_a_bar_follows_its_block_through_a_scroll_a_resize_and_paper(browser, serve):
+    """The bar stands in the planes that carry its block, so a scroll moves it with the
+    block with no pass of the bars' own; a resize that rewraps the block stands it again at the
+    block's new height; and the page going to paper, where no chrome prints, and back
+    leaves it beside its block."""
+    words = " ".join(["Beta runs on as the agent rewrites it."] * 12)
+    url = live_url(
+        serve(
+            leaf_page(
+                "Since",
+                f"""
+<h1 id="t">Plan</h1>
+<p id="a">Alpha stays as it was.</p>
+<p id="b">Beta opens the paragraph. {words}</p>
+<div style="height: 150vh"></div>
+<p id="d">Delta closes the page.</p>
+""",
+            )
+        )
+    )
+    d = serve.page_dir
+    record_claim(d)
+    page = open_page(browser, url)
+    _start(d, _comment_on(d, "b", "Beta opens the paragraph.")["id"], "Rewriting Beta")
+    expect(page.locator(".lf-at-work-bar")).to_have_count(1)
+    rendered(page)
+    assert page.evaluate(BAR_OFF) <= 1
+    # A scroll brings no pass, so the frame after it shows where its anchor carried it.
+    page.evaluate("() => scrollBy(0, 120)")
+    one_frame(page)
+    assert page.evaluate("() => scrollY") == 120
+    assert page.evaluate(BAR_OFF) <= 1, "the bar didn't follow its block's scroll"
+    tall = page.locator("#b").bounding_box()["height"]
+    resized(page, 520, 800)
+    assert page.locator("#b").bounding_box()["height"] > tall, (
+        "the resize kept the wrap"
+    )
+    assert page.evaluate(BAR_OFF) <= 1, "the bar kept the block's old height"
+    page.emulate_media(media="print")
+    one_frame(page)
+    page.emulate_media(media="screen")
+    rendered(page)
+    expect(page.locator(".lf-at-work-bar")).to_have_count(1)
+    assert page.evaluate(BAR_OFF) <= 1
 
 
 def test_a_to_do_running_on_an_element_marks_it(browser, serve):

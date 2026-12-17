@@ -22,9 +22,8 @@ A change in those facts is also how the server learns that the claimant's turn w
 interrupted, which runs no hook, so the producer then messages a claimant whose
 interrupted turn left input nothing will carry (`wake.wake_interrupted`). Each refresh
 also dispatches model title inference (`thread_titles.title_untitled_threads`) for open
-untitled threads once the claimant's inference carrier is ready, so a session's first
-page whose follower starts after `leaf server start` or `leaf page claim` still gets
-model titles.
+untitled threads once the claimant can answer, so a session's first page whose
+follower starts after `leaf server start` or `leaf page claim` still gets model titles.
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failure in row publication is recorded in
 `observations.jsonl` (`row_publication_failed`), once while its traceback repeats

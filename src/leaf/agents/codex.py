@@ -14,13 +14,13 @@ record, writing it under the session's delivery lock: Codex's tool and Stop hook
 the `codex queue` command the adapter runs (`codex_adapter.py`), the desktop app's
 router (`codex_desktop.py`), and the website's App Server turns
 (`worker/leaf_website`). A record is offered once, accepted once
-(`accept_codex_delivery`), and receipted on each page (`finish_codex_batch`).
+(`accept_codex_delivery`), and acked on each page (`finish_codex_batch`).
 
 `append_batch` adds only events no live record holds, offered or not, and events
-that arrive after a record freezes go into the next delivery. Page receipts are
-idempotent, and `recover_codex_receipt` repeats a batch's page writes before marking
+that arrive after a record freezes go into the next delivery. Page acks are
+idempotent, and `recover_codex_acks` repeats a batch's page writes before marking
 it done, because the page cursor alone can't show the pickup was written. A record
-with no pending receipts moves under `history/`, where `leaf delivery read` still
+with no pending acks moves under `history/`, where `leaf delivery read` still
 finds its envelope. A batch whose page is gone, or whose events no longer match the
 page, is retired without writing (`delivery.receive_batch`).
 
@@ -38,9 +38,9 @@ session owns a page. Every delivery asks the agent to reply with `leaf thread re
 
 When a session loses its last page, its `Collecting` or `Offering` record waits until
 the same session claims a page again. The adapter finishes an accepted record's
-remaining receipts before it checks ownership and exits. Each website start retires
+remaining acks before it checks ownership and exits. Each website start retires
 every unaccepted record, keeping its envelope, and captures the page's input afresh
-(`prepare_codex_delivery`), and a website receipt that settles a move retires the
+(`prepare_codex_delivery`), and a website failure answer that settles a move retires the
 unaccepted record holding it (`abandon_codex_delivery`).
 
 A website or desktop delivery enters its turn as a `leaf_delivery` tool output
@@ -71,7 +71,7 @@ from leaf.agents.codex_state import (
 from leaf.agents.delivery import (
     DELIVERY,
     DeliveryIdConflict,
-    ReceiptRefused,
+    DeliveryRefused,
     batch_data,
     batch_refs,
     confirmed_envelope,
@@ -102,7 +102,7 @@ from leaf.base.state import (
 from leaf.records.transaction import (
     ClaimTransition,
     PageTransaction,
-    owned_pages,
+    held_pages,
     restore_page_claim,
 )
 
@@ -236,8 +236,8 @@ class DeliveryRecord:
     """Task-owned capture. A transition replaces the record under its task lock.
 
     Offering states carry immutable input references. Only accepted outcomes carry
-    pending page receipts; archiving is the empty-receipts outcome. The turn's own
-    lifetime is the session record's, independent of delivery receipt.
+    pending page acks; archiving is the empty-acks outcome. The turn's own
+    lifetime is the session record's, independent of the delivery's ack.
     """
 
     created_at: float
@@ -267,12 +267,12 @@ class StartingOffer(Offering):
 
 
 @dataclass(frozen=True)
-class ReceiptOutcome(DeliveryRecord):
+class AckOutcome(DeliveryRecord):
     pending: tuple[int, ...]
 
 
 @dataclass(frozen=True)
-class Accepted(ReceiptOutcome):
+class Accepted(AckOutcome):
     state: ClassVar[str] = "queued"
 
 
@@ -283,7 +283,7 @@ class Opened(Accepted):
 
 
 @dataclass(frozen=True)
-class Abandoned(ReceiptOutcome):
+class Abandoned(AckOutcome):
     state: ClassVar[str] = "abandoned"
 
 
@@ -398,12 +398,12 @@ RECORD_SCHEMA = {
             {"properties": {"batches": {"items": _COLLECTED_BATCH}}},
         ),
         _when_variant(
-            lambda variant: issubclass(variant, ReceiptOutcome),
+            lambda variant: issubclass(variant, AckOutcome),
             {
                 "properties": {
                     "pending": {
                         "description": "The indexes into `batches` whose page "
-                        "receipts are still to be written.",
+                        "acks are still to be written.",
                         "type": "array",
                         "items": {"type": "integer", "minimum": 0},
                     }
@@ -446,7 +446,7 @@ def read_record(path: Path) -> DeliveryRecord | None:
         return None
     values = {item.name: record[item.name] for item in fields(variant)}
     values["batches"] = tuple(values["batches"])
-    if issubclass(variant, ReceiptOutcome):
+    if issubclass(variant, AckOutcome):
         values["pending"] = tuple(values["pending"])
     return variant(**values)
 
@@ -456,7 +456,7 @@ def archive_record(path: Path, record: DeliveryRecord) -> bool:
 
     `history/` is read one delivery at a time, so this, its one writer, is also
     where a readable archived record whose pages are all gone is removed."""
-    if not isinstance(record, ReceiptOutcome) or record.pending:
+    if not isinstance(record, AckOutcome) or record.pending:
         return False
     history = path.parent / "history"
     history.mkdir(parents=True, exist_ok=True)
@@ -675,7 +675,7 @@ def append_batch(
 def offer_hook_delivery(
     session_id: str, expected: dict | None, *, received: bool = True
 ) -> tuple[PreparedDelivery | None, dict | None]:
-    """Reserve a frozen delivery for the open hook turn without receipt and return
+    """Reserve a frozen delivery for the open hook turn without an ack and return
     it for `hook_transport` to format alongside any reminders or renewals.
     `received` is `delivery.deliverable`'s: the tool hook leaves it false.
 
@@ -691,7 +691,7 @@ def offer_hook_delivery(
     lock = delivery_lock_path(session_id)
     if not turn_open(expected):
         return None, expected
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(), PageTransaction(page_dir) as page:
                 if page.active_claim is None or page.active_claim["id"] != session_id:
@@ -728,10 +728,10 @@ def offer_hook_delivery(
 def finish_codex_batch(
     path: Path, batch_index: int, batch: dict, outcome: Accepted
 ) -> dict | None:
-    """Receipt and retire one accepted batch without opening a session turn.
+    """Ack and retire one accepted batch without opening a session turn.
 
     Page validation, pickup and cursor writes share delivery.receive_batch.
-    The durable accepted record survives interruption before its receipt mark;
+    The durable accepted record survives interruption before its ack mark;
     recovery retries this same operation. A gone or transferred page retires its
     batch without advancing a successor's cursor or proving provider binding.
     No page transaction is taken while holding the delivery lock.
@@ -756,24 +756,24 @@ def finish_codex_batch(
                 "page": Path(batch["page"]),
                 "events": tuple(event["id"] for event in batch["events"]),
             }
-    except (FileNotFoundError, ReceiptRefused):
+    except (FileNotFoundError, DeliveryRefused):
         pass
     with flocked(delivery_lock_path(batch["session"])):
-        _receipt_completed(path, batch_index)
+        _ack_completed(path, batch_index)
     return received
 
 
-def _receipt_completed(path: Path, index: int) -> None:
+def _ack_completed(path: Path, index: int) -> None:
     """Commit progress after idempotent page effects, with the task lock held."""
     record = read_record(path)
-    if isinstance(record, ReceiptOutcome) and index in record.pending:
+    if isinstance(record, AckOutcome) and index in record.pending:
         write_record(
             path,
             replace(record, pending=tuple(i for i in record.pending if i != index)),
         )
 
 
-def recover_codex_receipt(session_id: str) -> bool:
+def recover_codex_acks(session_id: str) -> bool:
     """Retry the oldest outstanding page batch from its durable outcome.
 
     Page effects are idempotent, so a crash after pickup, cursor commit, progress
@@ -784,7 +784,7 @@ def recover_codex_receipt(session_id: str) -> bool:
             (
                 (path, index, record)
                 for path, record in delivery_records(session_id)
-                if isinstance(record, ReceiptOutcome)
+                if isinstance(record, AckOutcome)
                 for index in record.pending
             ),
             key=lambda item: (
@@ -815,9 +815,9 @@ UNCONFIRMED_TEXT = (
 def abandon_uncertain_delivery(session_id: str, payload: dict) -> None:
     """Retire an offer whose start nothing confirmed, telling each page so.
 
-    The abandoned record is durable before page failure receipts, so recovery
+    The abandoned record is durable before page failure answers, so recovery
     finishes an interrupted abandonment. Archiving retains correlation for late
-    provider evidence, and complete page receipts prevent recapturing the attempt.
+    provider evidence, and complete page acks prevent recapturing the attempt.
     """
     path = record_path(session_id, payload["id"])
     with flocked(delivery_lock_path(session_id)):
@@ -834,7 +834,7 @@ def abandon_uncertain_delivery(session_id: str, payload: dict) -> None:
 
 
 def finish_abandoned_batch(path: Path, batch_index: int, batch: dict) -> None:
-    """Write honest failure receipts and retire this batch under current ownership."""
+    """Write honest failure answers and retire this batch under current ownership."""
     from leaf.agents.thread import fail_answer
 
     page_dir = Path(batch["page"])
@@ -857,7 +857,7 @@ def finish_abandoned_batch(path: Path, batch_index: int, batch: dict) -> None:
                 identity={"session": session_id},
                 claimed_session=session_id,
             )
-        # The failed pickup names every input the receipt passes, as every receipt's
+        # The failed pickup names every input the ack passes, as every ack's
         # pickup does, so input the cursor passed that no pickup names is input a
         # holder kept from the main thread (`delivery.deliverable`). On an input the
         # failure answer settled it changes nothing: only an action still owed reads
@@ -873,10 +873,10 @@ def finish_abandoned_batch(path: Path, batch_index: int, batch: dict) -> None:
                 session=session_id,
                 failure=UNCONFIRMED_DELIVERY,
             )
-    except (FileNotFoundError, ReceiptRefused):
+    except (FileNotFoundError, DeliveryRefused):
         pass
     with flocked(delivery_lock_path(session_id)):
-        _receipt_completed(path, batch_index)
+        _ack_completed(path, batch_index)
 
 
 def delivery_owed_updates(payload: dict) -> list[dict]:
@@ -907,7 +907,7 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
     retires every record that no turn accepted, such as an offer a hook made into an
     earlier turn. What such a record asked may no longer hold: the agent can answer
     an update a hook offered without acknowledging the offer, and the host starts
-    App Server again when it dies, which leaves the claim's lifetime gone.
+    App Server again when it dies, which leaves the claim's owner gone.
     Retiring a record moves no cursor, so the fresh capture finds its events again,
     unread or read and still owed, each asked for an answer only while the page
     still owes one. The website starts a turn
@@ -933,7 +933,9 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
                     RECORD.remove(path)
                 if held and page.claim_of(session_id) is None:
                     # Its page never received it.
-                    raise ReceiptRefused("the pending delivery no longer owns its page")
+                    raise DeliveryRefused(
+                        "the pending delivery no longer owns its page"
+                    )
             transition = page.take_claim(harness)
             batch = deliverable(page)
             with flocked(lock):
@@ -964,14 +966,14 @@ def accept_codex_delivery(
     *,
     hook_observation: dict | None = None,
 ) -> list[dict]:
-    """Accept one exact delivery before completing its recoverable page receipts.
+    """Accept one exact delivery before completing its recoverable page acks.
 
     A turn id proves entry into that provider turn; None proves durable queue
     acceptance. A hook pointer's confirmation also supplies the observation that must
     still stand under the delivery lock. All transports commit accepted state first,
-    then receipt each batch through finish_codex_batch, which recovery also uses.
+    then ack each batch through finish_codex_batch, which recovery also uses.
 
-    A retry finishes only outstanding receipts, preserving its original acceptance
+    A retry finishes only outstanding acks, preserving its original acceptance
     evidence. Acceptance opens no turn: an App Server client observes that
     separately.
     Return successfully completed page/event addresses for binding verification.
@@ -1006,7 +1008,7 @@ def accept_codex_delivery(
 
 
 def confirm_codex_pointer(session_id: str, payload: dict) -> list[Path]:
-    """Confirm the owning task's complete delivery receipt in its exact turn.
+    """Ack the owning task's complete delivery in its exact turn.
 
     A hook reservation remains bound to its offered turn. Already queued input
     and recovery reminders have no such reservation; their explicit reader
@@ -1018,7 +1020,7 @@ def confirm_codex_pointer(session_id: str, payload: dict) -> list[Path]:
     """
     observation = hook_turn(session_id)
     if not observation or not observation["running"]:
-        raise ReceiptRefused("the receiving provider turn has ended")
+        raise DeliveryRefused("the receiving provider turn has ended")
     record = read_task_delivery(session_id, payload["id"])
     if type(record) is Offering:
         accept_codex_delivery(session_id, payload["id"], None)
@@ -1029,7 +1031,7 @@ def confirm_codex_pointer(session_id: str, payload: dict) -> list[Path]:
         session_id, payload["id"], observation["turn"], hook_observation=observation
     )
     if len(received) != len(payload["batches"]):
-        raise ReceiptRefused("delivery no longer owns its page or receiving turn")
+        raise DeliveryRefused("delivery no longer owns its page or receiving turn")
     return [batch["page"] for batch in received]
 
 

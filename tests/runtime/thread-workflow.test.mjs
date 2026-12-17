@@ -37,12 +37,12 @@ for (const { id, events, turns } of TURN_CASES)
 // Where a workflow stands (`standing.py`) at each step of its update's way: no turn has
 // taken it in, one has, the agent is at work on it, it is answered, or the harness gave
 // up on it and handed it back.
-const SENT = { state: "waiting", reason: null, seen: false };
-const DELIVERED = { state: "waiting", reason: null, seen: true };
-const WORKING = { state: "running", reason: null, seen: true };
-const TERMINAL = { state: "running", reason: "terminal", seen: true };
-const HANDED_BACK = { state: "waiting", reason: "handed_back", seen: true };
-const stalled = (reason) => ({ state: "stalled", reason, seen: true });
+const SENT = { state: "waiting", reason: null, taken_in: false };
+const DELIVERED = { state: "waiting", reason: null, taken_in: true };
+const WORKING = { state: "running", reason: null, taken_in: true };
+const TERMINAL = { state: "running", reason: "terminal", taken_in: true };
+const HANDED_BACK = { state: "waiting", reason: "handed_back", taken_in: true };
+const stalled = (reason) => ({ state: "stalled", reason, taken_in: true });
 
 // A workflow for an input in the thread `root` opened, which serves the record of the
 // reply the agent owes it.
@@ -145,7 +145,7 @@ test("workflow words say each step of an input and why it is stalled", () => {
 // it observes of the update's way, in its own voice; the agent's voice relays what it
 // reliably did: starting the update.
 test("Leaf says what it observes of an update, and the agent only what it did", () => {
-  const late = workflow("late", { ...stalled("undelivered"), seen: false });
+  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
   const words = Object.fromEntries(
     Object.entries({
       sending: local("pending:send"),
@@ -181,21 +181,21 @@ test("a send that launches the agent says so until the server has it", () => {
 // (`activity.py`): it reads On it, with the working face, and a blocked one says why
 // with no face.
 test("an update the agent is at work on reads On it whether or not a turn took it in", () => {
-  for (const seen of [false, true]) {
-    const forked = workflow("forked", { ...WORKING, seen });
-    assert.deepEqual(said(forked), ["On it", "agent"], `seen ${seen}`);
-    assert.equal(progressFace(forked), "working", `seen ${seen}`);
+  for (const taken_in of [false, true]) {
+    const forked = workflow("forked", { ...WORKING, taken_in });
+    assert.deepEqual(said(forked), ["On it", "agent"], `taken_in ${taken_in}`);
+    assert.equal(progressFace(forked), "working", `taken_in ${taken_in}`);
   }
   assert.equal(progressFace(workflow("delivered", DELIVERED)), "delivered");
   assert.equal(progressFace(workflow("sent", SENT)), null);
-  const late = workflow("late", { ...stalled("undelivered"), seen: false });
+  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
   assert.deepEqual(said(late), ["Still queued for Claude", "leaf"]);
   assert.equal(progressFace(late), null);
 });
 
 // The agent's On it stands until it says otherwise, so every seat that says it gives
-// its age: since the start or working line that dates the running workflow (its served
-// `ts`), or a running to-do's start. No other word carries one.
+// its age: since the start or progress message that dates the running workflow (its
+// served `ts`), or a running to-do's start. No other word carries one.
 test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
   const at = "2026-12-12T10:00:00+00:00";
   assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
@@ -218,8 +218,8 @@ test("On it carries the age of the agent's last word on the item, and nothing el
 });
 
 // The fork's line is the agent's step under that word, live as the session's own
-// working line is.
-test("a fork's working line is the thread's live step while its update reads On it", () => {
+// status line is.
+test("a fork's progress message is the thread's live step while its update reads On it", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -236,7 +236,7 @@ test("a fork's working line is the thread's live step while its update reads On 
     ts: "2026-11-05T10:00:03Z",
     ephemeral: true,
   };
-  const forked = workflow("root", { ...WORKING, seen: false });
+  const forked = workflow("root", { ...WORKING, taken_in: false });
   const [record] = readThreadRecords(
     [servedThread([root, line], { attention: forked.obligation })],
     THREAD_BOARD,
@@ -251,7 +251,7 @@ test("a fork's working line is the thread's live step while its update reads On 
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
-test("a started update's working line says the agent's last word with its time", () => {
+test("a started update's status line says the agent's last word with its time", () => {
   const root = {
     id: "root",
     kind: "comment",

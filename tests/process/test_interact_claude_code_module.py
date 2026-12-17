@@ -1,6 +1,6 @@
 """Leaf's Claude Code hooks module (`hooks/claude-code.ts`) drawing the session's
 pages above the prompt, forking the conversation for Leaf's turn-end check as a turn
-ends, and running the line fork that writes a thread's working line.
+ends, and running the line fork that writes a thread's progress message.
 
 `claude_code_driver.mjs` stands in for Claude Code around the module, which calls
 the real launcher, so these hold the module and the follower it runs together."""
@@ -837,7 +837,7 @@ def test_an_instruction_the_module_does_not_run_comes_back_failed_at_once(
 ):
     """An instruction whose `do` the module doesn't know, as a Leaf newer than the
     session's module can list one, is reported failed at once, without a word in the
-    conversation, so whatever waits on it moves on (`carrier.py`)."""
+    conversation, so whatever waits on it moves on (`instructions.py`)."""
     launcher = tmp_path / "bin" / "leaf"
     launcher.parent.mkdir()
     unknown = {"id": "x1", "do": "frobnicate", "basis": {"kind": "line"}}
@@ -1106,12 +1106,12 @@ def test_a_failed_fork_stays_out_of_the_conversation_and_the_next_turn_forks(
     driven.quit()
 
 
-def test_a_thread_message_gets_the_agents_working_line_from_a_fork(
+def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """The pages follower lists the user's message in a new thread as it arrives,
     and the module forks the conversation with Leaf's prompt for it and hands the
-    line back: it goes in as the agent's working line."""
+    line back: it goes in as the agent's progress message."""
     said = "Checking why the poll is 2 s"
     driven = ClaudeCode(
         spawn,

@@ -133,7 +133,7 @@ checkpoints and end the page as `references/page-checkpoints.md` says.
 ## Stay responsive
 
 The parent session owns the Leaf conversation: answer the user, keep the page
-current, and direct background subagents doing substantive research, editing and
+current, and direct workers doing substantive research, editing and
 testing. Keep direct answers, small edits, and review and integration of worker
 results with you. Having more work to do is a reason to
 delegate it while you remain available for the user's next move.

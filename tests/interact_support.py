@@ -1038,9 +1038,9 @@ def acknowledged_through(page_dir):
 
 
 def acknowledge_through(page_dir, seq):
-    """Confirm receipt of the page's input through `seq`, as a receipt does."""
+    """Acknowledge the page's input through `seq`, as an ack does."""
     with transaction_model.PageTransaction(page_dir) as page:
-        delivery_model.record_receipt(page, seq)
+        delivery_model.record_ack(page, seq)
 
 
 def read_record(path):
@@ -1134,7 +1134,7 @@ def bind_task_lifetime_to_worker(page):
         assert record is not None
         assert record["generation"] == claim["generation"]
         assert record["ended"] is None
-        sessions_model.write_session({**record, "lifetime": {"pid": os.getpid()}})
+        sessions_model.write_session({**record, "owner": {"pid": os.getpid()}})
 
 
 def release_codex_command(page, host, finished):
@@ -2111,13 +2111,13 @@ class ContextRecord:
         self.dropped: set[str] = set()
 
     def entered(self, harness) -> set[str]:
-        from leaf.agents.delivery import pickup_receipts
+        from leaf.agents.delivery import select_pickups
         from leaf.log.event_log import read_events
 
         return {
             event_id
-            for page in transaction_model.owned_pages(harness.session)
-            for pickup in pickup_receipts(read_events(page), phase="opened")
+            for page in transaction_model.held_pages(harness.session)
+            for pickup in select_pickups(read_events(page), phase="opened")
             if pickup["session"] == harness.session
             for event_id in pickup["events"]
             if pickup["turn"] not in self.dropped
@@ -2179,7 +2179,7 @@ def printing(monkeypatch):
 @pytest.fixture(scope="session")
 def codex_program(tmp_path_factory):
     """A program named `codex` to run a session under, which is the whole of what
-    `CodexHarness.lifetime` looks for above a leaf: a copy of this interpreter wearing that
+    `CodexHarness.owner` looks for above a leaf: a copy of this interpreter wearing that
     name. The name has to be the executable's own, because what a process reports
     is what the kernel loaded — a `#!` script and a symlink both wear the
     interpreter's. A framework Python's sys.executable is a launcher that re-execs

@@ -11,7 +11,7 @@
      menu so rows that leave while the menu stands stay disabled in place.
    - `searchQuery`: non-null when showing menu search results, which shows the empty
      match line when `rows` is empty, followed by the rule and "Search commands for …".
-   - `observeFeedback`: exposure observer for agent status sentences (`ObserveFeedback`). */
+   - `observeFeedback`: exposure observer for the agent's status lines (`ObserveFeedback`). */
 import { Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   KeySequence,

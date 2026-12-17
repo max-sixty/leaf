@@ -13,7 +13,7 @@ import type { ServedState } from "../../types/contract.js";
 const clock = createStateAtom(Date.now());
 const clockAtom = clock.atom;
 
-export type PresenceService = Readonly<{
+export type ServerClockService = Readonly<{
   clockNow: () => number;
   saidNow: () => string;
   tickClock: (reportError: (reason: unknown, context: string) => unknown) => void;
@@ -24,7 +24,7 @@ export type PresenceService = Readonly<{
   activityTransitionDue: (state: ServedState | null) => boolean;
 }>;
 
-function createPresenceState(): PresenceService {
+function createServerClock(): ServerClockService {
   let skew = 0;
   let hasSkew = false;
   // The skew the clock was last set against.
@@ -69,10 +69,10 @@ function createPresenceState(): PresenceService {
   };
 }
 
-export class Presence extends Context.Service<Presence, PresenceService>()(
-  "leaf/Presence",
+export class ServerClock extends Context.Service<ServerClock, ServerClockService>()(
+  "leaf/ServerClock",
 ) {
-  static readonly layer = Layer.sync(Presence, createPresenceState);
+  static readonly layer = Layer.sync(ServerClock, createServerClock);
 }
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch

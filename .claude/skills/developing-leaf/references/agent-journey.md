@@ -11,7 +11,7 @@ touches:
 
 - `claude-code` (`commands/journey/_claude_code.py`): after a change to `hooks/hooks.json`,
   `hooks/claude-code.ts`, `ClaudeCodeHarness`, `hooks.py`, the watch between turns in
-  `session.py`, what wakes it (`delivery.wake_inputs`), `forks.py` or `carrier.py`. Add `--sandbox` after a
+  `session.py`, what wakes it (`delivery.wake_inputs`), `forks.py` or `instructions.py`. Add `--sandbox` after a
   change to `bridge.py`, the "Sandboxes" settings in
   `skills/leaf/references/harnesses.md`, or what a `leaf`
   command needs from outside its page directory.

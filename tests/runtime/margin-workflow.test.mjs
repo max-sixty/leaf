@@ -9,10 +9,10 @@ import { servedState, servedWorkflow } from "../served.mjs";
 
 // Where a workflow stands (`standing.py`), with the line the agent last wrote on it.
 const RUNNING = { state: "running" };
-const DELIVERED = { state: "waiting", seen: true };
+const DELIVERED = { state: "waiting", taken_in: true };
 const workflow = (standing) =>
   servedWorkflow({
-    id: `${standing.state}-${standing.reason}-${standing.seen}-workflow`,
+    id: `${standing.state}-${standing.reason}-${standing.taken_in}-workflow`,
     ...standing,
     detail: "Preparing an update",
   });
@@ -25,14 +25,14 @@ test("margin workflow paint distinguishes live work from stalled work", () => {
 
   presentContributionReceipts(
     control,
-    workflow({ state: "stalled", reason: "quiet", seen: true }),
+    workflow({ state: "stalled", reason: "quiet", taken_in: true }),
     false,
   );
   assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);
 
   presentContributionReceipts(
     control,
-    workflow({ state: "stalled", reason: "stopped", seen: true }),
+    workflow({ state: "stalled", reason: "stopped", taken_in: true }),
     false,
   );
   assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);
@@ -158,7 +158,7 @@ test("a claim's carriers share one arrival while a published workflow holds it",
   const claimed = servedWorkflow({
     id: "claimed-workflow",
     state: "running",
-    seen: true,
+    taken_in: true,
   });
   let taken = 0;
   const publish = (workflows) =>

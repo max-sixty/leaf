@@ -7,7 +7,7 @@ Leaf makes it (`fix`); any other stale passage goes to a repair fork (`prompt`,
 (`published`), read from the page's revisions (`reading`, `lines`, `changes`).
 
 The repair fork is a spawn fork of the conversation, which works as the agent would,
-with the session's tools and permissions (`carrier.py`), rather than a wake of the
+with the session's tools and permissions (`instructions.py`), rather than a wake of the
 session: the user chose that because each wake spends a turn of the agent they are
 working with on Leaf's bookkeeping. The user chose a plain spawn fork over the agent
 Leaf first started, an agent type of Leaf's own that a tool guard kept to the page
@@ -61,13 +61,13 @@ from html import escape
 from itertools import chain, islice
 from pathlib import Path
 
-from leaf.agents import carrier
+from leaf.agents import instructions
 
 # The repair fork's answer (`turn_end_check.repaired`), which the last paragraph of
 # its prompt asks for (`prompt`).
 REPAIRED = {
     "type": "object",
-    "properties": {"undone": {"anyOf": [{"type": "null"}, carrier.WORDS]}},
+    "properties": {"undone": {"anyOf": [{"type": "null"}, instructions.WORDS]}},
     "required": ["undone"],
     "additionalProperties": False,
 }

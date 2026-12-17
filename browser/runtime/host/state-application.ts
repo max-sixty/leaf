@@ -35,7 +35,7 @@ import {
 import { afterOwedFrame } from "../base/rendering.js";
 import { Traffic, type TrafficService } from "../transport/traffic.js";
 import { holdUserPlace } from "../readings/user-place.js";
-import { Presence, type PresenceService } from "../state/presence.js";
+import { ServerClock, type ServerClockService } from "../state/clock.js";
 import {
   Notifications,
   type NotificationsService,
@@ -89,13 +89,13 @@ export type StateApplicationService = Readonly<{
 function buildStateApplication({
   prepareActivation,
   accountPending,
-  presence,
+  serverClock,
   notifications,
   traffic,
   layerClient,
   runPromise,
 }: StateApplicationOptions & {
-  presence: PresenceService;
+  serverClock: ServerClockService;
   notifications: NotificationsService;
   traffic: TrafficService;
   layerClient: LayerClientService;
@@ -244,7 +244,7 @@ function buildStateApplication({
         return;
       }
       authoredChanges.commit();
-      presence.observeServerNow(state.now, layerClient.reportCarried);
+      serverClock.observeServerNow(state.now, layerClient.reportCarried);
       stateApplying.set(true);
       holdsPasses = true;
       try {
@@ -331,7 +331,7 @@ export class StateApplication extends Context.Service<
     Layer.effect(
       StateApplication,
       Effect.gen(function* () {
-        const presence = yield* Presence;
+        const serverClock = yield* ServerClock;
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
         const layerClient = yield* LayerClient;
@@ -339,7 +339,7 @@ export class StateApplication extends Context.Service<
           yield* FiberSet.makeRuntimePromise<AtomRegistry.AtomRegistry>();
         return buildStateApplication({
           ...options,
-          presence,
+          serverClock,
           notifications,
           traffic,
           layerClient,

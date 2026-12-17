@@ -18,14 +18,14 @@ from leaf.base.sessions import hooks_ran
 # How a harness confirms hook-delivered input into a turn:
 # - `none`: hooks do not carry page input (the base default and embedded hosts).
 # - `on_return`: the hook's return commits context to the session, so the hook
-#   records pickup and receipt immediately.
+#   records pickup and ack immediately.
 # - `transcript`: the harness may still drop hook context (for example, Escape
 #   before hooks finish), so the hook records an opened pickup and later hooks
-#   confirm receipt from the harness's transcript (`entered_context`).
+#   record the ack from the harness's transcript (`entered_context`).
 # - `record`: hooks offer from the detached adapter's shared delivery record and
 #   the agent confirms deliveries via `leaf delivery read` (for pointers) or
 #   `leaf delivery ack`.
-DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
+DeliveryAck = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
 # `timeout` (`hooks/codex.json`, `hooks.json`) and the bound Pi's extension and
@@ -53,8 +53,8 @@ class Harness:
 
     What differs between harnesses is how a page's input reaches the session:
 
-    - `delivery_receipt` (fixed per class): how hooks hand input into a turn and
-      confirm receipt (`none`, `on_return`, `transcript`, or `record`). Also
+    - `delivery_ack` (fixed per class): how hooks hand input into a turn and
+      record its ack (`none`, `on_return`, `transcript`, or `record`). Also
       selects whether the detached Codex delivery adapter and record apply
       (`"record"`).
     - `watches_between_turns()` (live per session): whether a hook or extension
@@ -71,8 +71,8 @@ class Harness:
     agent: str
 
     name: ClassVar[str]
-    # How a hook confirms input it hands into a turn (`DeliveryReceipt`).
-    delivery_receipt: ClassVar[DeliveryReceipt] = "none"
+    # How a hook confirms input it hands into a turn (`DeliveryAck`).
+    delivery_ack: ClassVar[DeliveryAck] = "none"
     # The most UTF-8 bytes of hook context the harness shows the model whole, or
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
@@ -113,9 +113,9 @@ class Harness:
         """Rebuild the claimant's harness from the record it wrote."""
         return cls(session=claim["id"], agent=claim["agent"])
 
-    def lifetime(self) -> dict:
-        """The claim fields naming what this session's lifetime is, which is what
-        the claim records and its readers act on: a lifetime that has ended makes
+    def owner(self) -> dict:
+        """The claim fields naming what keeps this session alive, which is what
+        the claim records and its readers act on: an owner that has ended makes
         ownership inactive, and a session-managed server retires
         ORPHAN_GRACE_SECS after it (`stop_when_service_ends`). `harness.owner_lives`
         consumes these fields without knowing which harness wrote them."""
@@ -134,13 +134,13 @@ class Harness:
 
     def hooks_carry(self) -> bool:
         """Whether this harness's hooks directly carry and confirm page input
-        (`delivery_receipt` is `"on_return"` or `"transcript"`) and a hook has
+        (`delivery_ack` is `"on_return"` or `"transcript"`) and a hook has
         run in this instance.
 
         This is capability evidence for hook transport and turn activity, not
         proof that a future hook will succeed. Explicit waits deliver directly.
         """
-        return self.delivery_receipt in {"on_return", "transcript"} and hooks_ran(
+        return self.delivery_ack in {"on_return", "transcript"} and hooks_ran(
             self.session
         )
 
@@ -150,7 +150,7 @@ class Harness:
         Every harness's tool hook and Stop hook do, Codex's through its delivery
         record (`codex.offer_hook_delivery`), so any Leaf hook run in this session's
         instance, such as the turn's prompt hook, shows its turns take input from
-        their start. The page's status reads such a turn as listening between two
+        their start. The page's status reads such a turn as ready between two
         waits (`activity.takes_input`)."""
         return hooks_ran(self.session)
 
@@ -219,7 +219,7 @@ class Harness:
     def entered_context(self, payload: dict, marker: str) -> list[str]:
         """The contexts this session's hooks handed over, of those holding
         `marker`, that the harness's own record, named in hook `payload`, shows
-        in the model's context. Only a harness with `delivery_receipt == "transcript"`
+        in the model's context. Only a harness with `delivery_ack == "transcript"`
         is asked, and the asker reads its inputs out of each
         (`delivery.confirm_entered`)."""
         return []
@@ -258,9 +258,9 @@ class Harness:
         """What the harness itself says about this session right now, or None where it
         says nothing a reader can take.
 
-        `{"state": "busy" | "waiting" | "idle", "since": <iso>}`: `idle` once no turn
-        runs, and `waiting` while a turn holds a dialog open in the session's own
-        window. `since` is the
+        `{"state": "busy" | "terminal" | "idle", "since": <iso>}`: `idle` once no turn
+        runs, and `terminal` while a turn holds a dialog open in the session's own
+        terminal. `since` is the
         harness's own last change of the state, or later, which
         `activity.claimant_turn` weighs against the claim's turn stamps: the hooks
         write those, and so cannot see a turn end that runs no hook."""
@@ -286,7 +286,7 @@ class EnvironmentHarness(Harness):
 
     `identity_variables` is every variable the harness reads to know which
     session this is and how long it lives: its session variables, then the ones
-    `lifetime` reads."""
+    `owner` reads."""
 
     default_agent: ClassVar[str]
     session_variables: ClassVar[tuple[str, ...]]
@@ -319,7 +319,7 @@ class EmbeddedHarness(Harness):
     agent to start another watcher."""
 
     # None in a harness rebuilt from a claim of a passed generation, which reads
-    # without its lifetime (`service.claim_reading`). Such a harness answers its
+    # without its owner (`service.claim_reading`). Such a harness answers its
     # readers' questions; only the host's own declaration claims a page.
     pid: int | None
 
@@ -331,7 +331,7 @@ class EmbeddedHarness(Harness):
             session=claim["id"], agent=claim["agent"], pid=claim.get("app_server")
         )
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         assert self.pid is not None, "only the host's own declaration claims a page"
         return {"app_server": self.pid}
 

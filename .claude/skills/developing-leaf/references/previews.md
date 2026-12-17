@@ -65,12 +65,12 @@ diagnostic stream for a browser tab and ISO time window with timezone offset
 (`leaf page interactions --help`):
 
 ```bash
-leaf page interactions <page> --session TAB \
+leaf page interactions <page> --tab TAB \
   --since 2026-10-08T23:08:42-07:00 --until 2026-10-08T23:08:54-07:00 \
   --type keydown --type command --type focusin
 ```
 
-Omit `--session` to include server requests and raw event records. The raw
+Omit `--tab` to include server requests and raw event records. The raw
 `<page>/observations.jsonl` (`tail -F` while reproducing a problem) is in arrival order
 and still holds retries; browser wall time stays in `observed_at` and order alone does
 not prove cause. User decisions live in `leaf page events <page>`;

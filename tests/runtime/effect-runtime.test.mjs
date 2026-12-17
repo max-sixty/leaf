@@ -49,7 +49,7 @@ import {
 } from "/runtime/base/document-context.js";
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { Presence } from "/runtime/state/presence.js";
+import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState } from "../served.mjs";
 import "./boot.mjs";
@@ -385,8 +385,8 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
 
   const initial = documentRuntime.registry.get(statusEntryAtom);
   assert.ok(initial !== null);
-  await getService(Presence).tickClock(() => {});
-  await getService(Presence).tickClock(() => {});
+  await getService(ServerClock).tickClock(() => {});
+  await getService(ServerClock).tickClock(() => {});
   assert.equal(notifications, 0);
 });
 

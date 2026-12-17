@@ -514,7 +514,7 @@ def append_elided_history(run: Run, page: Path) -> None:
 
     Written under one transaction lease so the wait cannot capture half the history
     before its acknowledgement. Nothing rewrites the log: this fixture uses the same
-    admission and receipt boundaries as the CLI and hooks.
+    admission and ack boundaries as the CLI and hooks.
     """
     state, document = active_document(run, page)
     arm_fixture(
@@ -639,7 +639,7 @@ def execute_live(run: Run, case: Case, work: Path, page: Path) -> None:
         ):
 
             def received(record: dict) -> None:
-                """Record a posted round's receipt ahead of the record that shows it:
+                """Record a posted round's pickup ahead of the record that shows it:
                 an opened pickup names each of its inputs that owes the agent
                 attention. Inline context or a pointer read only presents them."""
                 nonlocal delivered

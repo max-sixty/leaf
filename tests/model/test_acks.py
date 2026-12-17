@@ -1,4 +1,4 @@
-"""Receiving a delivery: the immutable delivery a receipt confirms, the cursor it
+"""Receiving a delivery: the immutable delivery an ack confirms, the cursor it
 advances, the wait that follows an acknowledgement, and the pointer a reader
 confirms only once it has read it."""
 
@@ -45,7 +45,7 @@ from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 
 
-def test_receipt_uses_an_immutable_delivery_and_advances_monotonically(page_dir):
+def test_an_ack_uses_an_immutable_delivery_and_advances_monotonically(page_dir):
     claim_page(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "first"}
@@ -69,11 +69,11 @@ def test_receipt_uses_an_immutable_delivery_and_advances_monotonically(page_dir)
     ]
     assert len(pickups) == 1
     assert pickups[0]["events"] == [first["id"], second["id"]]
-    # A retried or older receipt writes nothing the log already confirms.
+    # A retried or older ack writes nothing the log already confirms.
     assert [
         event["through"]
         for event in events_model.read_events(page_dir)
-        if event["kind"] == "receipt"
+        if event["kind"] == "ack"
     ] == [2]
 
 
@@ -92,7 +92,7 @@ def test_interrupted_pickup_leaves_the_delivery_unreceived(page_dir, monkeypatch
         with pytest.raises(OSError, match="pickup write interrupted"):
             delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 0
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 1
     [pickup] = [
@@ -103,10 +103,10 @@ def test_interrupted_pickup_leaves_the_delivery_unreceived(page_dir, monkeypatch
     assert pickup["events"] == [comment["id"]]
     assert pickup["phase"] == "opened"
     [owed_move] = owed_answers(page_dir)
-    assert (owed_move["state"], owed_move["seen"]) == ("waiting", True)
+    assert (owed_move["state"], owed_move["taken_in"]) == ("waiting", True)
 
 
-def test_receipt_refuses_a_delivery_from_a_replaced_log(page_dir):
+def test_an_ack_refuses_a_delivery_from_a_replaced_log(page_dir):
     claim_page(page_dir)
     original = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Original"}
@@ -118,7 +118,7 @@ def test_receipt_refuses_a_delivery_from_a_replaced_log(page_dir):
     )
     [replacement] = events_model.read_events(page_dir)
     assert replacement["seq"] == payload["batches"][0]["through_seq"]
-    with pytest.raises(delivery_model.ReceiptRefused):
+    with pytest.raises(delivery_model.DeliveryRefused):
         delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 0
     assert events_model.read_events(page_dir) == [replacement]
@@ -145,15 +145,18 @@ def test_receiving_a_delivery_keeps_each_pages_response_obligation(page_dir, tmp
     for page in (page_dir, other):
         assert acknowledged_through(page) == 1
         obligations = owed_answers(page)
-        assert (obligations[0]["state"], obligations[0]["seen"]) == ("waiting", True)
-    assert page_state(other)["pending"] == 1
+        assert (obligations[0]["state"], obligations[0]["taken_in"]) == (
+            "waiting",
+            True,
+        )
+    assert page_state(other)["user_unacknowledged"] == 1
     assert (
         transaction_model.unacknowledged(events_model.read_events(other), 1)[0]["id"]
         == later["id"]
     )
 
 
-def test_receipt_checks_the_owner_after_acquiring_the_page_lock(
+def test_an_ack_checks_the_owner_after_acquiring_the_page_lock(
     page_dir, spawn, monkeypatch
 ):
     claim_page(page_dir)
@@ -293,7 +296,7 @@ def test_ack_does_not_reclaim_a_page_from_its_successor(page_dir, snapshot):
 
     snapshot.check(
         yaml_document(
-            "Full CLI output when receipt is refused after page ownership transfers.",
+            "Full CLI output when an ack is refused after page ownership transfers.",
             _interaction_prompt_evidence(
                 page_dir,
                 {
@@ -378,15 +381,15 @@ def test_an_explicit_acknowledgement_cannot_reopen_a_known_provider_turn(
     serving(claimed, 1)
     assert session_model.cmd_wait(claimed) == 0
     payload, _, _ = printed(capsys.readouterr().out)
-    with pytest.raises(delivery_model.ReceiptRefused, match="turn has ended"):
+    with pytest.raises(delivery_model.DeliveryRefused, match="turn has ended"):
         delivery_ack_model.cmd_delivery_ack(payload["id"])
     assert sessions_model.session_record("s1") == ended
-    assert page_state(claimed)["pending"] == 1
+    assert page_state(claimed)["user_unacknowledged"] == 1
 
 
 def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
-    """`leaf delivery read` confirms receipt on the single/final part and emits a
-    `delivery-acknowledged` note; `--no-ack` leaves receipt required and unconfirmed
+    """`leaf delivery read` acknowledges the single/final part and emits a
+    `delivery-acknowledged` note; `--no-ack` leaves the ack required and unconfirmed
     until `leaf delivery ack` confirms it."""
     event = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
@@ -398,19 +401,19 @@ def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
     inspected = leaf("delivery", "read", payload["id"], "--no-ack")
     assert inspected.exit_code == 0, inspected.output
     inspect_body = json.loads(inspected.stdout)
-    assert inspect_body["receipt"] == "required"
+    assert inspect_body["ack"] == "required"
     assert f"leaf delivery ack {payload['id']}" in inspect_body["acknowledge"]
     assert "findings" not in inspect_body
     assert heard_next() == []
     assert acknowledged_through(claimed) < event["seq"]
-    assert not delivery_model.pickup_receipts(
+    assert not delivery_model.select_pickups(
         events_model.read_events(claimed), phase="opened"
     )
 
     confirmed = leaf("delivery", "read", payload["id"])
     assert confirmed.exit_code == 0, confirmed.output
     read_body = json.loads(confirmed.stdout)
-    assert read_body["receipt"] == "confirmed"
+    assert read_body["ack"] == "confirmed"
     assert read_body["acknowledge"] is None
     assert "findings" not in read_body
     assert heard_next() == [
@@ -420,7 +423,7 @@ def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
     assert acknowledged_through(claimed) == event["seq"]
     assert (
         len(
-            delivery_model.pickup_receipts(
+            delivery_model.select_pickups(
                 events_model.read_events(claimed), phase="opened"
             )
         )
@@ -430,11 +433,11 @@ def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
     # Explicit `delivery ack` is idempotent; its result is the confirmation.
     acked = leaf("delivery", "ack", payload["id"])
     assert acked.exit_code == 0, acked.output
-    assert json.loads(acked.stdout) == {"id": payload["id"], "receipt": "confirmed"}
+    assert json.loads(acked.stdout) == {"id": payload["id"], "ack": "confirmed"}
     assert heard_next() == []
     assert (
         len(
-            delivery_model.pickup_receipts(
+            delivery_model.select_pickups(
                 events_model.read_events(claimed), phase="opened"
             )
         )
@@ -455,7 +458,7 @@ def read_part(delivery_id: str, part: int = 1, *, no_ack: bool = False) -> str:
 @pytest.mark.parametrize("transport", ["pointer", "pointer-no-ack", "wait"])
 def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport):
     """One huge message and escaped Unicode still fit the reader's output budget.
-    Pointer paging confirms receipt on the final part; `--no-ack` preserves
+    Pointer paging acknowledges the final part; `--no-ack` preserves
     `--no-ack` across `next`; `leaf wait` paging keeps its re-wait `acknowledge`
     instruction without needing `--no-ack`."""
     event = append_carried_log_record(
@@ -479,10 +482,10 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
     first = json.loads(output)
     parts = [first["text"]]
     assert first["part"] == 1 and first["parts"] > 1
-    assert first["receipt"] == "pending_parts"
+    assert first["ack"] == "pending_parts"
     assert first["acknowledge"] is None
     assert "findings" not in first
-    assert '"receipt"' not in first["text"]
+    assert '"ack"' not in first["text"]
     assert acknowledged_through(claimed) == 0
     reading = first
     while reading["next"] is not None:
@@ -496,24 +499,24 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
         reading = json.loads(output)
         parts.append(reading["text"])
         if reading["next"] is not None:
-            assert reading["receipt"] == "pending_parts"
+            assert reading["ack"] == "pending_parts"
             assert reading["acknowledge"] is None
             assert "findings" not in reading
             assert heard_next() == []
             assert acknowledged_through(claimed) == 0
     reconstructed = json.loads("".join(parts))
     assert reconstructed["batches"] == payload["batches"]
-    assert "receipt" not in reconstructed
+    assert "ack" not in reconstructed
     assert reading["next"] is None
     if transport == "pointer":
-        assert reading["receipt"] == "confirmed"
+        assert reading["ack"] == "confirmed"
         assert reading["acknowledge"] is None
         assert "findings" not in reading
         [acknowledged] = heard_next()
         assert f"delivery {payload['id']} acknowledged;" in acknowledged
         assert acknowledged_through(claimed) == event["seq"]
     else:
-        assert reading["receipt"] == "required"
+        assert reading["ack"] == "required"
         assert "findings" not in reading
         assert heard_next() == []
         # A reader with no harness session names the page its wait watched again.
@@ -525,7 +528,7 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
         assert acked.exit_code == 0, acked.output
         assert json.loads(acked.stdout) == {
             "id": payload["id"],
-            "receipt": "confirmed",
+            "ack": "confirmed",
         }
         assert heard_next() == []
         assert acknowledged_through(claimed) == event["seq"]
@@ -580,10 +583,10 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
     assert acknowledged_through(page_dir) == cursor
     assert events_model.read_events(page_dir) == before
 
-    # `--no-ack` remains read-only and reports `receipt: "required"`.
+    # `--no-ack` remains read-only and reports `ack: "required"`.
     inspect = leaf("delivery", "read", prepared.payload["id"], "--no-ack")
     assert inspect.exit_code == 0, inspect.output
-    assert json.loads(inspect.stdout)["receipt"] == "required"
+    assert json.loads(inspect.stdout)["ack"] == "required"
     assert acknowledged_through(page_dir) == cursor
     assert events_model.read_events(page_dir) == before
 

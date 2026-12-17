@@ -13,7 +13,7 @@ answer, and drop once they reply. They also chose that summarizing comes second 
 answering. So the summary is a fork of its own, started
 beside the line fork (`forks.ask`), rather than a part of the line fork's
 answer: a fork's answer arrives whole, and a summary's few hundred words would hold
-back the working line by seconds.
+back the progress message by seconds.
 
 The hint is the fork's for a thread whose newest delivered message came to a round
 that awaited a line (`events.unlined`) while a follower listed the session's line forks
@@ -64,7 +64,7 @@ line fork's.
 from pathlib import Path
 
 from leaf.agents.agent_queue import queue
-from leaf.agents.carrier import WORDS, guidance, read_answer, run_facts
+from leaf.agents.instructions import WORDS, guidance, read_answer, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_turns
@@ -164,7 +164,7 @@ def take_answer(session_id: str, payload: dict) -> dict:
     or nothing, where the fork folds nothing or `_fence` stops it; or tell the agent
     the range the basis suggested, where the fork failed, its answer doesn't fit
     `ANSWER`, or Leaf can't take its range (`_fence`, admission). What came of it is
-    noted in the page's diagnostics, with what `carrier.run_facts` read of the
+    noted in the page's diagnostics, with what `instructions.run_facts` read of the
     fork's run, and returned with a line for the module's debug log."""
     basis = payload["basis"]
     answer, failed = payload.get("answer"), payload.get("failed")

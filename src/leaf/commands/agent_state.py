@@ -55,7 +55,7 @@ from leaf.records.page_data import page_data_binding_inventory
 from leaf.records.publishing import authored_digest, authored_files, authored_roots
 from leaf.records.render_reading import drawn_visuals
 from leaf.records.revisioning import activate_source
-from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
+from leaf.records.transaction import PageTransaction, held_pages, unacknowledged
 from leaf.records.work import page_subject
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
@@ -104,7 +104,7 @@ def cmd_page_state(
     """The agent-side state from one transaction-consistent snapshot: the page's,
     or the part `target` names — a thread with a page of its history, or a
     widget. Whole-page state omits finished obligations, resolved threads, and
-    stale browser sessions unless `include_settled` is set (`--all`), reporting
+    stale browser tabs unless `include_settled` is set (`--all`), reporting
     their counts under `omitted`. Whole-page state also lists the page's data
     bindings (`page_data_binding_inventory`), which read the data consumers of every
     revision; `page_state` leaves them out, since its other callers don't read them.
@@ -169,7 +169,7 @@ def turn_end_facts(session_id: str) -> list[dict]:
     nothing the fork finds, and one whose reading fails
     (`refusals.PageUnreadable`)."""
     facts = []
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(), PageTransaction(page_dir) as page:
                 state = page_state(page_dir, page.events)
@@ -202,9 +202,9 @@ def _base_state(
             "error": source_error,
         },
         **presence_reading,
-        # The watcher's number where `pending` is the user's: everything a
-        # wait would still print, workers' reports included.
-        "unacked": len(unacknowledged(events, presence_reading["cursor"])),
+        # The watcher's number where `user_unacknowledged` is the user's: everything
+        # a wait would still print, workers' reports included.
+        "unacknowledged": len(unacknowledged(events, presence_reading["cursor"])),
         # The last physical log record folded into this transaction-consistent
         # snapshot. This is the continuation boundary for `page events --after`, not
         # the watcher's acknowledgement cursor above.
@@ -514,7 +514,7 @@ def page_state(
                 "status",
                 "listening",
                 "cursor",
-                "pending",
+                "user_unacknowledged",
                 "agent",
                 "session_alive",
                 "claim_session",

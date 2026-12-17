@@ -61,7 +61,7 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
         tmp_path,
         [{"source": "server", "type": "request", "ts": "2026-10-09T06:08:44Z"}],
     )
-    records = read_interactions(tmp_path, session="tab")
+    records = read_interactions(tmp_path, tab="tab")
     assert [(row["type"], row["sequence"]) for row in records] == [
         ("keydown", 1),
         ("interaction_gap", 4),
@@ -72,7 +72,7 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     assert records[0] == original[0]
     filtered = read_interactions(
         tmp_path,
-        session="tab",
+        tab="tab",
         since=interaction_time("2026-10-08T23:08:43-07:00"),
         until=interaction_time("2026-10-08T23:08:47-07:00"),
         types=("command",),
@@ -86,7 +86,7 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     assert filtered[1]["observed_at"].startswith("2099")
     fast = read_interactions(
         tmp_path,
-        session="tab",
+        tab="tab",
         since=interaction_time("2026-10-08T23:08:43-07:00"),
         until=interaction_time("2026-10-08T23:08:47-07:00"),
         types=("command",),
@@ -95,7 +95,7 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     assert [(row["type"], row["sequence"]) for row in fast] == [("command", 5)]
     fast_dedup = read_interactions(
         tmp_path,
-        session="tab",
+        tab="tab",
         types=("keydown",),
         gaps=False,
     )
@@ -137,7 +137,7 @@ def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkey
             "page",
             "interactions",
             str(tmp_path),
-            "--session",
+            "--tab",
             "tab",
             "--type",
             "command",
@@ -208,7 +208,7 @@ def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_pat
     with (tmp_path / INTERACTIONS_FILE).open("ab") as stream:
         stream.write(b'{"source": "client", "text": "\xc3\n')
     append_interactions(tmp_path, [admitted])
-    assert read_interactions(tmp_path, session="good") == [admitted]
+    assert read_interactions(tmp_path, tab="good") == [admitted]
 
 
 def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):

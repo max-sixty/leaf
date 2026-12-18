@@ -460,9 +460,9 @@ Each document-pass stage goes in the PR that removes its last user.
     `DOCUMENT_STAGES` entry, `marginPainted` and `mountAnnotations`, `reactions.ts`'s
     two `closeLayer` calls with their opener record and `mount()`, the list's
     `declareKeys`, `setReact`'s repair branch and `pressControl`'s owner fold.
-  - **F, the rest: done (#10113, #10121, #10132).** Every layer Leaf closes lands the user
-    in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is the
-    contract). A view whose own update closes a layer issues the landing there: the
+  - **F, the rest: done (#10113, #10121, #10132).** Every layer Leaf closes lands the
+    user in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is
+    the contract). A view whose own update closes a layer issues the landing there: the
     dialogs the root draws, About this page (`panel/page-inspection.ts`), Capture area
     and the reactions. A close that code beside the view makes writes where it hands the
     user on into the state that view draws from (`Leaving`: back to the first of a list

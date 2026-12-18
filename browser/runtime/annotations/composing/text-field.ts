@@ -504,7 +504,9 @@ class LeafText extends HTMLElement {
   // Whether the last Return typed in the empty line's place held Shift: a textarea's
   // Return and Shift+Return are both a line break to `beforeinput` (`#typeAtRest`).
   #shiftedReturn = false;
-  #nativeInput = false;
+  // Whether the transactions being dispatched carry an edit whose bracket a DOM
+  // `beforeinput` already opened (`#hooks`' `typed`).
+  #bracketed = false;
   #root;
   // The field's custom states, held: WebKit lets the set go, and `states` then reads as
   // a new, empty set while the host still matches the old one's states
@@ -727,9 +729,17 @@ class LeafText extends HTMLElement {
     this.addEventListener("scroll", () => this.#measureOverflow(), {
       passive: true,
     });
-    this.#root.addEventListener("beforeinput", () => this.#beforeEdit(), {
-      capture: true,
-    });
+    // DOM input changes the words before CodeMirror reads them, so its bracket opens
+    // at `beforeinput`. Under EditContext the editor changes the words itself, and a
+    // `beforeinput` may or may not come first (Chromium 160 sends one), so the
+    // editor's transactions open the bracket, as they do for commands.
+    this.#root.addEventListener(
+      "beforeinput",
+      () => {
+        if (!this.#view?.contentDOM.editContext) this.#beforeEdit();
+      },
+      { capture: true },
+    );
     // The content node's own input events would reach the host too, retargeted, and
     // announce every edit twice. The host's is the one the page hears.
     for (const type of ["input", "beforeinput"])
@@ -813,12 +823,12 @@ class LeafText extends HTMLElement {
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),
-      typed: (native, insert) => {
-        this.#nativeInput = native;
+      typed: (insert) => {
+        this.#bracketed = !this.#view?.contentDOM.editContext;
         try {
           insert();
         } finally {
-          this.#nativeInput = false;
+          this.#bracketed = false;
         }
       },
     };
@@ -951,7 +961,7 @@ class LeafText extends HTMLElement {
       // directly and silently; an owner's `record` changes no words.
       dispatchTransactions: (transactions, view) => {
         const edited = transactions.some((tr) => tr.docChanged);
-        if (edited && !this.#nativeInput) this.#beforeEdit();
+        if (edited && !this.#bracketed) this.#beforeEdit();
         const before = view.state.selection;
         view.update(transactions);
         if (!edited && !view.state.selection.eq(before)) fieldMoved(this);

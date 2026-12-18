@@ -37,7 +37,7 @@ type FieldWords = {
   steps: readonly (readonly [OwnerStep, OwnerStep])[];
 };
 export type FieldConfiguration = {
-  typed: (native: boolean, insert: () => void) => void;
+  typed: (insert: () => void) => void;
   returned: () => boolean;
   oneLine: () => boolean;
   message: () => boolean;
@@ -106,11 +106,8 @@ function fieldEditor(
   const attributes = new Compartment();
 
   const fieldExtensions = (field: FieldConfiguration) => [
-    // DOM input has already changed the words when CodeMirror reads it, so its
-    // bracket started at beforeinput. EditContext leaves rendering to the editor;
-    // its transactions, like commands, still start before the DOM changes.
     EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
-      field.typed(!view.contentDOM.editContext, () => view.dispatch(insert()));
+      field.typed(() => view.dispatch(insert()));
       return true;
     }),
     // Words typed over a selection replace it here, not in the DOM: in a shadow
@@ -131,7 +128,7 @@ function fieldEditor(
           !view.state.readOnly &&
           !view.contentDOM.editContext
         ) {
-          field.typed(true, () =>
+          field.typed(() =>
             view.dispatch(
               view.state.update(view.state.replaceSelection(""), {
                 userEvent: "input.type.compose.start",
@@ -149,7 +146,7 @@ function fieldEditor(
         )
           return false;
         event.preventDefault();
-        field.typed(true, () =>
+        field.typed(() =>
           view.dispatch(
             view.state.update(view.state.replaceSelection(inputText), {
               scrollIntoView: true,
@@ -260,8 +257,8 @@ function fieldEditor(
    * field's configuration. The draft's history starts from its `base`; its `text`,
    * where the user changed it before the editor built, is one step after that, so
    * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
-   * `head` are its selection. `field.typed(native, insert)` runs text input the editor
-   * takes, saying whether the DOM has already changed, `field.returned()` says
+   * `head` are its selection. `field.typed(insert)` runs text input the editor takes
+   * from a DOM input event, `field.returned()` says
    * whether Return may insert a line, `field.oneLine()` whether the field holds one
    * line, `field.message()` whether its words read as a message or, where it edits a
    * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),

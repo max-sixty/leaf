@@ -863,10 +863,53 @@ test("a local send's workflow takes the served workflow's shape", () => {
     ],
   );
   // Every field the server sends, and what only the tab knows: that the send is its
-  // own and whether it had to launch the agent.
+  // own, whether it had to launch the agent, and whether no session holds the page.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching"].sort(),
+    [...Object.keys(servedWorkflow()), "local", "launching", "unheld"].sort(),
+  );
+  assert.equal(send.unheld, true);
+  // Claiming the page (or serving a hosted publication) clears `unheld` on served and
+  // local workflows alike.
+  const served = servedWorkflow({ id: "w-served", input: "c1" });
+  const unheldState = state(2, [], {
+    workflows: [served],
+    activity: { presence: "gone" },
+  });
+  app.adopt(unheldState);
+  assert.deepEqual(
+    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    [
+      ["w-served", true],
+      ["pending:send", true],
+    ],
+  );
+  app.adopt(
+    state(3, [], {
+      workflows: [served],
+      activity: { presence: "here" },
+    }),
+  );
+  assert.deepEqual(
+    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    [
+      ["w-served", false],
+      ["pending:send", false],
+    ],
+  );
+  app.adopt({
+    ...state(4, [], {
+      workflows: [served],
+      activity: { presence: "gone" },
+    }),
+    publication: { agent: "Agent" },
+  });
+  assert.deepEqual(
+    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    [
+      ["w-served", false],
+      ["pending:send", false],
+    ],
   );
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();

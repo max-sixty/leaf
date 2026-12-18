@@ -333,6 +333,7 @@ def test_a_margin_entry_carries_a_suggestion_through_its_whole_lifecycle(
     expect(accept).to_have_attribute("data-lf-state", "idle")
     page.unroute("**/api/event")
 
+    record_claim(serve.page_dir)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     sends = _traffic(page).sends
@@ -366,7 +367,6 @@ def test_a_margin_entry_carries_a_suggestion_through_its_whole_lifecycle(
     expect(sent).to_have_attribute("data-lf-state", "idle")
     expect(sent).to_have_css("opacity", "1")
 
-    record_claim(serve.page_dir)
     claimed = CliRunner().invoke(
         cli_model.cli,
         [
@@ -497,7 +497,9 @@ def test_keyboard_arrival_at_a_cluster_shows_all_its_entries_for_the_keys_to_wal
 
 def test_settling_a_secondary_action_keeps_its_undo_in_the_cluster(browser, serve):
     """The settled content and its Undo stay in one engaged cluster."""
-    page = open_page(browser, serve(SUGGESTION_PAGE))
+    url = serve(SUGGESTION_PAGE)
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     resized(page, 1440, 900)
     item = page.locator('[data-lf-margin-for="sug-refill"]')
     options = item.locator(":scope > .lf-margin-options")

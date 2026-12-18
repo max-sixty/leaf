@@ -16,11 +16,11 @@ enabled. A renewal for a session no longer live stops the service
 (`hosting.restarting_server`), and only the start re-enables it, so a page whose
 start then fails waits for the agent's own `leaf server start`.
 
-A page qualifies while its last claim names this session under this harness, it is
-initialized and carries no `preview.json`, its service is enabled with a session
-lifetime, and its ownership or its server is down. That leaves out a page the agent
-stopped or released, a persistent service, a preview, which its own command serves,
-a page another session took, and a page never served.
+A page qualifies, whatever its service's lifetime, while its last claim names this
+session under this harness, it is initialized and carries no `preview.json`, its
+service is enabled, and its ownership or its server is down. That leaves out a page
+the agent closed, stopped or released, a preview, which its own command serves, a
+page another session took, and a page never served.
 
 Only the prompt hook serves pages here. A session's start opens no turn, and a claim
 in a session with no live generation would open one; a resumed session's first
@@ -163,7 +163,6 @@ def to_serve(harness: Harness) -> list[Path]:
         if (
             service is not None
             and service["enabled"]
-            and service["lifetime"] == "session"
             and not (claim_is_active(claim) and running_server(page_dir) is not None)
         ):
             pages.append(page_dir)

@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -196,6 +196,7 @@ def test_a_thread_nobody_picked_up_reads_its_opening_words(browser, serve):
     """A comment no agent has picked up past the pickup grace has nothing naming
     it, so its row reads the comment and says it waits for pickup."""
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     opening = "Is the workshop room accessible?"
     root = append_carried_log_record(
         serve.page_dir,

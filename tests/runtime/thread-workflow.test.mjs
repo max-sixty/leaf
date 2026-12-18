@@ -178,6 +178,45 @@ test("a send that launches the agent says so until the server has it", () => {
   ]);
 });
 
+// On an unheld local page, unpicked updates say no session holds the page instead of
+// promising pickup by an agent; updates already taken in, started, or stalled by a
+// prior turn keep their own words.
+test("an unpicked update on an unheld local page says no session holds the page", () => {
+  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
+  assert.deepEqual(said({ ...local("pending:unheld"), unheld: true }), [
+    "No session holding page",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
+    "No session holding page",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...late, unheld: true }), [
+    "No session holding page",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unheld: true }), [
+    "Delivered",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("working", WORKING), unheld: true }), [
+    "On it",
+    "agent",
+  ]);
+  assert.deepEqual(said({ ...workflow("ended", stalled("stopped")), unheld: true }), [
+    "Stopped",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("stale", stalled("quiet")), unheld: true }), [
+    "Gone quiet",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("failed", HANDED_BACK), unheld: true }), [
+    "Not answered",
+    "leaf",
+  ]);
+});
+
 // A fork of the agent's conversation taking an update on is the agent's act, so the
 // server reads the update running before any turn of the session's has taken it in
 // (`activity.py`): it reads On it, with the working face, and a blocked one says why

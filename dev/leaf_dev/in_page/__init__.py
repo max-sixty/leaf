@@ -58,7 +58,7 @@ follows them, though the checks don't all hold them:
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`, `navigation_threads.returnSubject`). Where a module must
   write a window global that another script reads, such as an init script's record, it
-  writes with `Object.assign` (`package_reader.exposeReader`); where it must read one,
+  writes with `Object.assign` (`rest.arm`); where it must read one,
   it narrows `Reflect.get(window, …)` with a runtime check. Never augment `Window`'s
   type: the runtime type-checks in the same program.
 - A call that watches for a frame, an event or a request runs on its own, before the

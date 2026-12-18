@@ -46,7 +46,7 @@ test("each error says what failed and when, with its presses named by it", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ErrorsList, {
       rows: [row(3, { press: "Retry", stands: true }), row(2, { live: false })],
-      details: "Leaf layer",
+      details: "Page version",
     });
     for (const id of [3, 2]) {
       const expected = [
@@ -55,7 +55,7 @@ test("each error says what failed and when, with its presses named by it", () =>
         "revision: 3",
         `at raised${id}`,
         "",
-        "Leaf layer",
+        "Page version",
       ].join("\n");
       // The copy copies the error, when, on which revision and from where it was
       // raised, then the page's details.

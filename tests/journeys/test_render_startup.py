@@ -41,13 +41,14 @@ from render_harness import (
     write,
 )
 
+from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.serving import reader as reader_model
-from leaf.source.layer import served_layer
+from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.vocabulary import load_registry
+from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -109,30 +110,36 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
         context=context,
     )
-    # About this page, a row of the leaf's menu, shows the preview's diagnostics and
-    # copies them.
+    # About this page, a row of the leaf's menu, shows which preview serves the page,
+    # which page it is and which Leaf serves it, and copies each.
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
     details = about.get_by_role("region", name="Page details")
     expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
         "fb77"
     )
-    about.get_by_role("button", name="Copy Preview diagnostics", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('Leaf preview'))"
-    )
-    diagnostics = page.evaluate("() => navigator.clipboard.readText()")
-    assert "example: triage-board" in diagnostics
-    assert "checkout: fb77" in diagnostics
-    assert "interaction: user" in diagnostics
-    assert "commit: 26499ea1abcd" in diagnostics
-    assert "dirty: true" in diagnostics
-    assert f"committed: {producer['committed']}" in diagnostics
-    assert "layer generation:" in diagnostics
-    assert "layer fingerprint: sha256:" in diagnostics
-    assert "revision: 1" in diagnostics
-    assert "event sequence: 1" in diagnostics
-    assert "?t=" not in diagnostics
+
+    def copied(about, block):
+        about.get_by_role("button", name=f"Copy {block}", exact=True).click()
+        about.page.wait_for_function(
+            "block => navigator.clipboard.readText().then(text => text.startsWith(block))",
+            arg=f"{block}\n",
+        )
+        return about.page.evaluate("() => navigator.clipboard.readText()")
+
+    shown = copied(about, "Preview")
+    assert "example: triage-board" in shown
+    assert "checkout: fb77" in shown
+    assert "interaction: user" in shown
+    shown = copied(about, "Leaf version")
+    assert "commit: 26499ea1abcd" in shown
+    assert "dirty: true" in shown
+    assert f"committed: {producer['committed']}" in shown
+    shown = copied(about, "Page version")
+    assert "revision: 1" in shown
+    assert f"protocol: {kernel_protocol()}" in shown
+    assert "event sequence: 1" in shown
+    assert "?t=" not in shown
     page.close()
 
     context.unroute("**/api/state*", provenance)
@@ -143,21 +150,13 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
     )
     panel_control(ordinary, "inspection").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    version = about.get_by_label("Leaf version", exact=True)
-    expect(version).to_be_visible()
-    expect(about.get_by_label("Preview diagnostics", exact=True)).to_have_count(0)
-    layer = served_layer(load_registry(serve.page_dir)["$layer"], serve.page_dir)
-    producer = layer.get("producer", {})
-    about.get_by_role("button", name="Copy Leaf version", exact=True).click()
-    ordinary.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('Leaf layer'))"
-    )
-    diagnostics = ordinary.evaluate("() => navigator.clipboard.readText()")
-    assert f"fingerprint: {layer['fingerprint']}" in diagnostics
-    if producer.get("commit"):
-        assert f"commit: {producer['commit']}" in diagnostics
-    if producer.get("committed"):
-        assert f"committed: {producer['committed']}" in diagnostics
+    expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
+    expect(about.get_by_label("Preview", exact=True)).to_have_count(0)
+    shown = copied(about, "Leaf version")
+    assert f"runtime: {serving_runtime().identity}" in shown
+    for fact in ("commit", "committed"):
+        if fact in running_leaf():
+            assert f"{fact}: {running_leaf()[fact]}" in shown
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):

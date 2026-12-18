@@ -307,15 +307,14 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
         layer=composition.vocabulary,
     )
     layer["/registry.json"] = Resource(json_bytes(registry), "application/json")
-    # Agent instructions belong to the composition's fingerprint, but only the
-    # browser's bytes belong to its immutable resource address: the layer's files,
-    # digested once for every revision that selects the layer, and this revision's
-    # vocabulary. The revision's captured files are served at the same address, so
-    # the identity covers each by the digest its manifest records. The registry
-    # already names the module behind each widget alias. Media
-    # answers at the page root under a name that is its own digest, never at this
-    # address, so the identity leaves it out and a revision that adds an image keeps
-    # the address.
+    # Only the browser's bytes belong to its immutable resource address, so the
+    # packages' agent instructions are left out: the layer's files, digested once for
+    # every revision that selects the layer, and this revision's vocabulary. The
+    # revision's captured files are served at the same address, so the identity covers
+    # each by the digest its manifest records. The registry already names the module
+    # behind each widget alias. Media answers at the page root under a name that is its
+    # own digest, never at this address, so the identity leaves it out and a revision
+    # that adds an image keeps the address.
     identity = files_identity(
         {
             "runtime": runtime.identity.encode(),

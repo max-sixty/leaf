@@ -25,7 +25,6 @@ from leaf.base.files import (
 from leaf.base.state import now_iso
 from leaf.source.data import read_data
 from leaf.source.file_bindings import bound_files
-from leaf.source.layer import served_layer
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.storage import layer_metadata
@@ -41,8 +40,6 @@ class PageRead:
     revision: Callable[[int], SourceReading]
     registry: dict | None
     stored_layer: Callable[[], dict]
-    # The layer a revision's `$layer` selects, as served (`layer.served_layer`).
-    serve_layer: Callable[[dict], dict]
     stored_data: Callable[[], dict]
     # Each file binding's label (`file_bindings.bound_files`); a capture binds none.
     bound_files: Callable[[], dict[str, dict[str, str]]]
@@ -158,14 +155,12 @@ def read_page(
         revisions=revisions,
         revision=lambda revision: read_revision(page_dir, revision),
         registry=registry,
-        serve_layer=lambda metadata: served_layer(metadata, page_dir),
-        stored_layer=lambda: served_layer(
+        stored_layer=lambda: (
             registry["$layer"]
             if active is not None and registry is not None
             else layer_metadata(page_dir)
             if layer_identity is None
-            else layer_identity,
-            page_dir,
+            else layer_identity
         ),
         stored_data=lambda: read_data(page_dir, registry),
         bound_files=lambda: bound_files(page_dir),

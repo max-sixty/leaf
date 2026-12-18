@@ -240,6 +240,29 @@ own context.
 Versions names the version the user last saw **v3 (last seen)** while the page has
 changed since.
 
+## Versions and identities
+
+Besides a page's version and revision ("Page source and versions"), Leaf holds these
+values to tell which state of something it has. On their own, *version* and *revision*
+mean the page's. Any other thing's is named with the thing, as in *Leaf version* and
+*page protocol*, and stands beside other facts about that thing, as About this page
+gives the page and Leaf a block each. Before adding a value, check that none here already
+changes whenever the new one would.
+
+| Concept | Identity | Log | Served | CLI | Page | Retired |
+|---|---|---|---|---|---|---|
+| **Leaf version** | The commit a Leaf was installed from or runs at, with its date and whether it has uncommitted changes (`layer.payload_provenance`) | | `layer.producer` | `leaf --version` | **Leaf version**: **Commit**, **Dirty**, **Committed**, **Installed** | |
+| **Runtime** | A digest of the browser files a Leaf serves, which a tab compares with each answer's to reload after an update (`runtime_selection.py`) | | `Leaf-Runtime`, `data-lf-runtime-identity` | | **Runtime**, under **Leaf version** | |
+| **Page protocol** | The number of the event log's schema, raised by hand; a Leaf serves only pages at its own (`src/leaf/layer-registry.md`, "Page protocol") | | `$events.protocol` | | **Protocol**, under **Page version** | *protocol version* |
+| **Record format** | The number of one kind of record's schema, for each record Leaf keeps beside a page's log (`state.Record`) | | `format`, `since` | | | |
+| **Event sequence** | An event's place in the page's log, counting from 1 | `seq` | `browser.basis.through_seq` | | **Event sequence**, under **Page version** | |
+| **Data version** | A digest of the page's data sources (`data.data_version`) | | `data.version`, `Leaf-Data-Version` | | | |
+| **Layer generation** | A random token that changes with the page's package selection, its copy of a package or its protocol; a tab reloads when its own is out of date | | `layer.generation`, `Leaf-Layer` | | | *layer fingerprint* |
+| **Execution identity** | A digest of every file a revision's document can load, which addresses those files (`runtime_selection.executing`) | | `/assets/` addresses | | | |
+| **Executable digest** | A digest of a revision's scripts and declarations, which says whether an open tab can take the revision without reloading (`revision_artifact.py`) | | `active.executable`, `lf-executable` | | | |
+| **Server incarnation** | One run of a page's server | | `server_id`, `Leaf-Server` | | | |
+| **Release** | One deployment of leaf.page | | `release`, `Leaf-Release` | `--release` | | |
+
 ## The user's input
 
 `src/leaf/events.md` owns events, admission and undo.
@@ -264,7 +287,7 @@ composition and the layer record.
 | **Page directory** | The directory holding a page's source, revisions, selected layer, data, media and event history | | `page` | `PAGE` | | |
 | **Page listing** | The disposable record a serving page publishes in `<state-home>/page-listings/<page-key>.json` for neighbouring pages, `leaf page list`, and the Claude Code band (`base/page_listings.py`) | | `LivePage` (plus `url` in `/api/pages`) | `page list` | | *row*, for a serving page's published listing; *neighbor row* |
 | **Package** | One composable source directory of declarations and their payload. Its code runs in the page document beside every other script, so a package bounds reuse, not reach | | `layer.packages` | `leaf package`, `page init --package` | | |
-| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | **Layer generation** | |
+| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | | |
 | **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | a key of `page reference` not starting with `$` | | |
 
 For an authored occurrence say *Leaf element*, never *instance* alone.

@@ -786,7 +786,7 @@ def test_package_instructions_do_not_change_a_revisions_browser_address(
     second_layer = layer_model.selected_layer(record, page)
     second = executing(artifact)
 
-    assert second_layer.fingerprint != first_layer.fingerprint
+    assert second_layer.vocabulary.instructions != first_layer.vocabulary.instructions
     assert second.package_copies != first.package_copies
     assert second.resources == first.resources
     assert second.identity == first.identity

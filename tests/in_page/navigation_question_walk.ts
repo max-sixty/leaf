@@ -1,8 +1,9 @@
 /* What tests/browser/navigation/test_question_walk.py does inside the page. */
 import { type Entry, stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { heldQuestion, placeOf, readAtom } from "/runtime/check-api.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollGesture } from "./scrolling.js";
-import { fail, prepare } from "./widget_preparation.js";
+import { fail, underWay } from "./widget_preparation.js";
 
 /** Scroll `box` as `scrollGesture` does, reading on each frame whether `#right` stands
  *  in the window's top half and whether it wears its digit, 2. */
@@ -35,22 +36,23 @@ const REVEAL = "question reveal";
 // The promise a reveal waits on for each element it opens (dom/widget-elements.ts,
 // `reveal`).
 const UPDATE = "updateComplete" satisfies keyof Element;
-let revealing: ((error: Error) => void) | null = null;
+let begun = false;
 
 /** Hide `suggestion` until the browser's find reaches it, and hold the reveal that
- *  then shows it: the reveal waits for the suggestion's update, and its `lf-new` says
- *  that work is the suggestion's preparation (`prepare`), until `failReveal`. */
+ *  then shows it: the reveal waits for the suggestion's update, which its `lf-new`
+ *  says is the suggestion's preparation, one piece of work (`underWay`) until
+ *  `failReveal`. */
 export function holdRevealOf(suggestion: HTMLElement): void {
   suggestion.hidden = "until-found";
   suggestion.addEventListener(
     "beforematch",
     () => {
-      const { promise, reject } = Promise.withResolvers<void>();
-      revealing = reject;
+      begun = true;
       const said = suggestion.querySelector("lf-new");
       if (!said) throw new Error("the suggestion holds no lf-new");
-      prepare(said, REVEAL);
-      Object.defineProperty(suggestion, UPDATE, { value: promise, configurable: true });
+      const update = underWay(REVEAL);
+      said.dispatchEvent(new PendingTaskEvent(update));
+      Object.defineProperty(suggestion, UPDATE, { value: update, configurable: true });
       queueMicrotask(() => Reflect.deleteProperty(suggestion, UPDATE));
     },
     { once: true },
@@ -59,13 +61,11 @@ export function holdRevealOf(suggestion: HTMLElement): void {
 
 /** Whether the reveal `holdRevealOf` holds has begun. */
 export function revealBegun(): boolean {
-  return revealing !== null;
+  return begun;
 }
 
 /** Fail the reveal `holdRevealOf` holds with `message`. */
 export function failReveal(message: string): void {
-  if (!revealing) throw new Error("no reveal is held");
-  revealing(new Error(message));
   fail(REVEAL, message);
 }
 

@@ -51,11 +51,13 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     target.evaluate("el => { el.style.position = 'relative'; el.style.zIndex = '1'; }")
     scroll_width = page.evaluate("document.documentElement.scrollWidth")
 
+    # The stroke ends past the target but inside the window, where every engine's
+    # driver can move the pointer.
     draw_over(
         page,
         target,
         steps=300,
-        points=((0.22, 0.62), (0.75, -1), (1.7, 1.8)),
+        points=((0.22, 0.62), (0.75, -1), (1.3, 1.8)),
     )
 
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
@@ -87,7 +89,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     assert all(
         -100000 <= coordinate <= 100000 for point in stroke for coordinate in point
     )
-    assert stroke[-1][0] / target_box["width"] == pytest.approx(1.7, abs=0.02)
+    assert stroke[-1][0] / target_box["width"] == pytest.approx(1.3, abs=0.02)
     assert stroke[-1][1] / target_box["height"] == pytest.approx(1.8, abs=0.02)
 
     posted = f'.lf-drawing-posted[data-lf-thread="{event["id"]}"]'

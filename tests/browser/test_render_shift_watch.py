@@ -707,7 +707,9 @@ def test_the_document_moves_what_it_painted_half_parsed_without_a_finding(browse
     class Halves(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
-            self.send_header("Content-Type", "text/html")
+            # A declared charset lets Firefox parse the first half as it arrives
+            # rather than hold it to sniff the encoding.
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(head) + len(tail)))
             self.end_headers()
             self.wfile.write(head)
@@ -723,7 +725,9 @@ def test_the_document_moves_what_it_painted_half_parsed_without_a_finding(browse
         page = browser.new_page()
         page.goto(f"http://127.0.0.1:{httpd.server_port}/", wait_until="commit")
         expect(page.locator("#pick")).to_be_attached()
-        paint(page)
+        # Its frames alone paint the half-parsed page: a screenshot waits for
+        # `document.fonts.ready`, which Firefox resolves only once the page has loaded.
+        page.evaluate(PAINTED)
         narrow = page.locator("#pick").bounding_box()
         released.set()
         page.wait_for_function("document.readyState === 'complete'")

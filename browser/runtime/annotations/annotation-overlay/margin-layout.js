@@ -103,7 +103,7 @@ import {
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
-import { LEAF_SURFACE, layoutBox } from "../../readings/passages.js";
+import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
 import {
   Footprints,
   arrivals,
@@ -709,18 +709,17 @@ function takeFaceRecords() {
 // only what draws no box there, such as the tab's title as On Me fills and empties
 // (document-root.js), a text change no element's geometry follows, so a change in the
 // head that moves only Leaf's own nodes (`LEAF_SURFACE`) or a title's words is not
-// heard. As with a change on Leaf's surfaces, a page's CSS that matches such a node
-// could move a target unheard.
+// heard. Nor is one in `body` that moves only Leaf's own nodes, the chrome and the
+// probes that measure there (dom/element-frame.js, dom/css-anchors.js), which take no
+// room in the page. As with a change on Leaf's surfaces, a page's CSS that matches such a
+// node could move a target unheard.
 function heardPage(records                  ) {
   if (!records.length) return false;
-  const onlyLeafInHead = ({ type, target, addedNodes, removedNodes }                ) =>
-    type === "childList" &&
-    target === document.head &&
-    [...addedNodes, ...removedNodes].every(
-      (node) => node instanceof Element && node.matches(LEAF_SURFACE),
-    );
+  const onlyLeafBesidePage = (record                ) =>
+    (record.target === document.head || record.target === document.body) &&
+    movesOnlyLeaf(record);
   const page = records.filter(
-    (record) => !onSurface(record.target) && !onlyLeafInHead(record),
+    (record) => !onSurface(record.target) && !onlyLeafBesidePage(record),
   );
   // An attribute written inside a closed box, which draws nothing it holds (a closed
   // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a closed

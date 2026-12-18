@@ -59,7 +59,6 @@ import {
 } from "../lib/shadow-tree.js";
 import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
 import { move } from "./dom-move.js";
-import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { Box } from "../base/box.js";
 
@@ -194,7 +193,7 @@ function outsideScopes(target: Element) {
   for (; isElement(at); at = renderedParent(at))
     if (
       at.getRootNode() === document &&
-      !at.contains(chromeRoot) &&
+      !at.contains(document.body) &&
       getComputedStyle(at).anchorScope === "all"
     )
       el = renderedParent(at) ?? at;
@@ -408,13 +407,16 @@ function anchorDropsTransforms() {
   const probe = document.createElement("div");
   const moved = document.createElement("div");
   const anchored = document.createElement("div");
-  probe.style.cssText = "position: fixed; left: 0; top: 0; contain: layout";
+  // Leaf's own, so no reading of the page hears it, and clear of the page's rules.
+  probe.dataset.lfRuntime = "";
+  probe.style.cssText =
+    "all: initial; position: fixed; left: 0; top: 0; contain: layout";
   moved.style.cssText =
-    "position: fixed; left: 0; top: 0; translate: 8px 0; anchor-name: --lf-moved";
+    "all: initial; position: fixed; left: 0; top: 0; translate: 8px 0; anchor-name: --lf-moved";
   anchored.style.cssText =
-    "position: fixed; top: 0; position-anchor: --lf-moved; left: anchor(left, 8px)";
+    "all: initial; position: fixed; top: 0; position-anchor: --lf-moved; left: anchor(left, 8px)";
   probe.append(moved, anchored);
-  chromeRoot.append(probe);
+  document.body.append(probe);
   dropsTransforms = anchored.getBoundingClientRect().left < 4;
   probe.remove();
   return dropsTransforms;

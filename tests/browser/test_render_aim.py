@@ -377,7 +377,10 @@ def test_a_growing_text_comment_keeps_its_side_and_the_page_still(
     expect(field).to_have_js_property("value", content)
     write(field, "Brief")
     expect(field).to_have_js_property("value", "Brief")
-    assert field.bounding_box()["height"] == compact["height"]
+    # Within less than either engine's layout unit (1/64 or 1/60 px): Firefox hands
+    # Playwright a box's edges in float32, so a 44 px box standing at y 484.167 reads
+    # 43.99997 high.
+    assert field.bounding_box()["height"] == pytest.approx(compact["height"], abs=0.01)
 
 
 def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser, serve):

@@ -12,6 +12,7 @@ from render_harness import (
     clocked,
     leaf_page,
     open_page,
+    panel_settled,
     panel_view,
     sending,
     told,
@@ -717,7 +718,9 @@ def test_the_seated_leaf_says_only_what_the_page_and_leaf_do_not_show(browser, s
     expect(live).to_have_text("All threads resolved")
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    expect(peek).to_be_hidden()
+    # Read once the fold has drawn, when the pill would stand, as the undo's does below.
+    panel_settled(page, open=False)
+    assert not peek.is_visible()
 
     page.keyboard.press("t")
     expect(peek).to_have_text("No open threads")

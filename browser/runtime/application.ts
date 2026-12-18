@@ -300,7 +300,7 @@ function createApplication({
     activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
-    syncReactLayout: () => reactions.syncReactLayout(),
+    reactArmed: () => reactions.isReactArmed(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
@@ -897,7 +897,6 @@ function createApplication({
       responseSurface,
       reactions,
       targets,
-      drawing,
       items,
       commandHints,
       writingResume,

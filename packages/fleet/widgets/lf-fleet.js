@@ -1201,7 +1201,7 @@ const Fleet = Html.component({
                             focusSeq: model.focusSeq,
                           }),
                         ),
-                    selected === null || exhibit
+                    selected === null
                       ? h.div
                           .class("lf-fleet-stage-empty")
                           .children(

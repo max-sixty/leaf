@@ -338,6 +338,8 @@ describe("product-site delivery", () => {
       executionContext(),
     );
     expect(response.status).toBe(404);
+    // The opaque frame reads the 404 rather than meeting a CORS failure.
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(pages.get).not.toHaveBeenCalled();
   });

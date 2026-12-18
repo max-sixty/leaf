@@ -23,8 +23,10 @@
  *   that line still continues the paragraph (`takeLastAfterBreak`).
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole.
- * - A line holding nothing past its markers, as a new item or a fence's first code
- *   line does, goes whole.
+ * - A line holding nothing past its markers, as a fence's first code line or the next
+ *   item Shift+Enter begins does, goes whole. Where the marker opens its list or quote,
+ *   or a blank line stands above it, the user typed it, so Backspace takes the marker
+ *   and leaves the line.
  * These rules propose each key's edits; the edit made is the first the draft reads as
  * before under (`keeps`). Where none does, and at an edge the rules never take, as the
  * start of code below its fence, the key moves the caret over the edge, as an arrow
@@ -38,6 +40,7 @@
  */
 import { LEAF, isBlockPlacement } from "../../lib/markdown.js";
 import {
+  LIST,
   carried,
   columns,
   differing,
@@ -300,12 +303,26 @@ export function createFieldDeletion(
   function deletionBefore(state             , at        )                     {
     const line = state.doc.lineAt(at);
     const parts = lineParts(state, line);
-    if (parts.bare)
-      return lineGone(line, {
+    const { block, own, words } = parts;
+    if (parts.bare) {
+      const gone = lineGone(line, {
         from: line.number > 1 ? brokenFrom(state, line) : line.from,
         to: line.to,
       });
-    const { block, own, words } = parts;
+      const opens =
+        state
+          .field(reading)
+          .placed.some(
+            ({ token, from }) =>
+              from === line.from &&
+              (LIST.test(token.type) || token.type === "blockquote_open"),
+          ) || !state.doc.line(line.number - 1).text.trim();
+      if (!own || !opens) return gone;
+      // The edit runs from the line above, so the check lets that line's block take in
+      // the spaces left on this one, as Backspace's other edits that span blocks do.
+      const from = Math.max(0, line.from - 1);
+      return [[{ from, to: line.to, insert: state.sliceDoc(from, own[0]) }], ...gone];
+    }
     // A blank line of a file goes whole where the blocks around it read as they did
     // without it, and otherwise stays, as between a paragraph and the `---` that would
     // make it a heading.

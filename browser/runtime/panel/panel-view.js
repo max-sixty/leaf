@@ -788,7 +788,6 @@ const fieldBoxes = (h   , field                 , callbacks                     
                     closed: reply.closed,
                     cornerAtRest: false,
                     marks: reply.marks,
-                    lands: true,
                     ring: "surface",
                   },
                   onEmit: {

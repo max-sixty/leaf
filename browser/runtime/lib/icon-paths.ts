@@ -120,9 +120,16 @@ const ICONS: Record<string, readonly SvgShape[]> = {
     circle({ cx: "8", cy: "7.25", r: ".55", ...SOLID }),
     path("M4.75 9.25c.5.75 1.08 1.1 1.75 1.1s1.25-.35 1.75-1.1M11 4h4M13 2v4"),
   ],
-  // A left-pointing arrow whose tail curves down, matching Lucide's and VS Code's reply
-  // mark and staying distinct from undo's full U-turn.
-  reply: [path("M6.25 3.25 3 6.5l3.25 3.25M3 6.5h6.25a3.75 3.75 0 0 1 3.75 3.75V13")],
+  // A sweeping curved left-arrow drawn in Leaf's 1.6px outline style (the user's pick,
+  // matching Apple Mail / SF Symbols `arrowshape.turn.up.left`), keeping Leaf's stroke
+  // weight beside Show and staying distinct from undo's wire U-turn. Rejected: Lucide's
+  // 90° wire arrow (reads like return), a filled arrow (heavier beside stroked icons),
+  // and reusing comment's speech bubble.
+  reply: [
+    path(
+      "M7 5.5V2.75L2.25 7.25L7 11.75V9c3.25 0 5.25 1 6.75 3.75-.45-4.75-2.75-7.25-6.75-7.25Z",
+    ),
+  ],
   retry: [path("M12.5 5.25V2.75M12.5 2.75H10M12.35 3.1A5 5 0 1 0 13 9")],
   save: [
     path(

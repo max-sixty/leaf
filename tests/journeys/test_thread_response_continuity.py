@@ -557,10 +557,20 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             # The panel's view gives the refused turn's room back, and its field grows to
             # show the words handed back whole, as typing grows it: the view's head and the
             # row over the field move, and nothing outside the panel does (browser/AGENTS.md,
-            # "The page holds still under the user's aim").
+            # "The page holds still under the user's aim"). Each move is read by where the
+            # watch found the box after it, since only Chromium names the boxes beside one.
+            panel = page.locator(".lf-floating-panel").bounding_box()
+            assert panel
+
             def carried_in_panel(problem):
-                return problem.code == "moved-without-input" and any(
-                    path and "lf-fp-" in path[-1] for path in problem.values["beside"]
+                if problem.code != "moved-without-input":
+                    return False
+                box = problem.values["evidence"]["comparisons"][-1]["after"]["rect"]
+                return (
+                    panel["x"] - 0.5 <= box["left"]
+                    and box["right"] <= panel["x"] + panel["width"] + 0.5
+                    and panel["y"] - 0.5 <= box["top"]
+                    and box["bottom"] <= panel["y"] + panel["height"] + 0.5
                 )
 
             consume_browser_errors(page, http_error_console(400), carried_in_panel)
@@ -586,7 +596,8 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             # the words whole: the reply box, and the page after it, move. A margin card
             # holds its top through a send (`keptLine`, margin-card.js), so its reply
             # box rises into that room while its head row stands still; the watch names
-            # the reply's field, beside its compose field, as what rose.
+            # the reply's field, beside its compose field, as what rose. A box scrolled to
+            # its end gives the room back with nothing moving in it.
             def carried_by_card(problem):
                 return problem.code == "moved-without-input" and any(
                     path
@@ -601,7 +612,8 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
                     for path in [problem.values["node"], *problem.values["beside"]]
                 )
 
-            consume_browser_errors(page, http_error_console(400), carried_by_card)
+            moves = () if place == "nested-end" else (carried_by_card,)
+            consume_browser_errors(page, http_error_console(400), *moves)
             assert shows_whole(draft)
             restored = pose()
             if "close" in pending:

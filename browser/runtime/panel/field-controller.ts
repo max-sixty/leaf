@@ -196,12 +196,18 @@ function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   };
 }
 
-// What passes in the panel's one seat for words that pass, as a surface of the panel
-// hears it (`passingFacts`), on the page, as field-readings.js orders it
-// (`passingWords`), or null. The user asked that whatever is not anchored to the page
-// stand at the panel rather than against the window.
+// What the folded leaf's peek says, over the page, or null: what passes in the panel's
+// one seat (`passingFacts`), as field-readings.js orders it (`passingWords`), without a
+// notice whose result the user can see (transport/notifications.js, `evident`). The user
+// asked that whatever is not anchored to the page stand at the panel rather than against
+// the window.
 export function passing(get: AtomRead = readAtom) {
-  return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
+  const { notice, ...facts } = passingFacts(NO_STANDING, get);
+  return passingWords({
+    thread: false,
+    ...facts,
+    notice: notice?.evident ? null : notice,
+  });
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's

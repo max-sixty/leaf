@@ -1083,7 +1083,10 @@ export function createUndo({
         widget,
       },
     ]);
-    getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
+    getService(Notifications).notice("Edit discarded", {
+      evident: true,
+      press: offerUndo(attempt),
+    });
   }
   keepDiscardsWith(keepDiscard);
   // Its row among the page's controls says how long ago the gesture it takes was made,

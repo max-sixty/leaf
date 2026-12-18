@@ -56,8 +56,6 @@ lf-fleet {
     min-inline-size: 0;
     min-block-size: 18rem;
     isolation: isolate;
-    /* Disable Web Awesome :active scale displacement inside Fleet. */
-    --wa-button-transform-active: none;
   }
 
   .lf-fleet-backdrop {

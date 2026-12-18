@@ -1299,13 +1299,13 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
     )
 
 
-@pytest.mark.parametrize("width", [300, 402])
+@pytest.mark.parametrize("width", [260, 402])
 def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     browser, serve, width
 ):
     """On a phone, a thread's head stays on one line whenever its presses fit beside ‹
     (402 px), expanding the title into Next unread's collapsed space without moving the
-    presses once read; where the presses alone exceed the line beside ‹ (300 px), they
+    presses once read; where the presses alone exceed the line beside ‹ (260 px), they
     wrap together under the name, unobstructed above the transcript."""
     url = serve(LONG_PAGE)
     root = panel_comment(
@@ -1375,7 +1375,9 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
           return hit !== null && close.contains(hit);
         }"""
     )
-    if width == 300:
+    for icon in (back, *presses[1:]):
+        assert icon["width"] == pytest.approx(34, abs=0.5), icon
+    if width == 260:
         assert presses[0]["y"] >= back["y"] + back["height"] - 1, (back, presses)
         return
     back_mid = back["y"] + back["height"] / 2
@@ -1395,7 +1397,13 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     settled(page)
     assert unread.evaluate("el => getComputedStyle(el).display") == "none"
     after_w = title.evaluate("el => el.clientWidth")
-    assert after_w >= 180 and after_w - before_w >= 100, (before_w, after_w)
+    after_clipped = title.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert after_w >= 180 and after_w > before_w, (before_w, after_w)
+    assert after_w - before_w >= 100 or not after_clipped, (
+        before_w,
+        after_w,
+        after_clipped,
+    )
     for sel, before_box in zip(selectors, (back, *presses), strict=True):
         if sel == ".lf-next-unread":
             continue
@@ -1461,6 +1469,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 assert stood in (None, now), (tab, stood, now)
                 stood = now
                 box = close.bounding_box()
+                assert box["width"] == pytest.approx(34, abs=0.5), box
                 assert closed in (None, box), (tab, closed, box)
                 closed = box
                 line = strip.bounding_box()
@@ -1516,6 +1525,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 # preceding tabs on both macOS and Linux fonts).
                 threads_before = panel_tab(page, "Threads").bounding_box()
                 aux_before = page.locator(".lf-fp-controls .lf-fp-aux").bounding_box()
+                assert aux_before["width"] == pytest.approx(70, abs=0.5), aux_before
                 assert (
                     threads_before["x"] + threads_before["width"]
                     > line["x"] + line["width"]
@@ -5678,6 +5688,22 @@ def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     expect(listed.filter(has_text="Restore selection")).to_have_count(1)
 
 
+def test_menu_comment_on_the_page_taps_into_field_without_key_badge(browser, serve):
+    """On a touch viewport, Menu offers `Comment on the page` without a key badge, and
+    tapping it closes Menu and focuses the page comment editor."""
+    touch_ctx = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    touch_page = open_page(browser, serve(LONG_PAGE), context=touch_ctx)
+    touch_menu = panel_menu(touch_page, touch=True)
+    touch_row = touch_menu.locator('.lf-fp-item[data-lf-row="command:comment.page"]')
+    expect(touch_row.locator(".lf-fp-label")).to_have_text("Comment on the page")
+    expect(touch_row.locator("kbd.lf-key-badge")).to_have_count(0)
+    touch_row.tap()
+    panel_settled(touch_page, open=False)
+    expect(field(touch_page)).to_be_focused()
+
+
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     """A menu row that opens a list opens it as a view over the menu, with its way back
     to Menu, a ‹ before its name, where every view's way back stands; it
@@ -5721,7 +5747,9 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf).to_be_focused()
 
-    panel_menu(page, "annotate").locator(".lf-fp-item").first.click()
+    panel_menu(page, "annotate").locator(
+        ".lf-fp-item[data-lf-row='command:design.mode.enter']"
+    ).click()
     panel_settled(page, open=False)
     expect(leaf).to_be_focused()
 

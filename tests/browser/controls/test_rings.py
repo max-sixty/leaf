@@ -86,7 +86,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         serve(
             leaf_page(
                 "Read a diff",
-                '<h1>Read a diff</h1><lf-diff id="patch" overflow="scroll"><pre>'
+                '<h1>Read a diff</h1><lf-diff id="patch"><pre>'
                 + escape(patch)
                 + "</pre></lf-diff>",
             ),
@@ -1508,3 +1508,84 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(deck).not_to_have_attribute("data-lf-mark", re.compile(".*"))
     expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
+
+
+def test_projected_focus_mark_suppresses_browser_ring_without_blocking_its_own(
+    browser, serve
+):
+    """A focused element whose mark projects onto another node drops the browser's
+    default focus ring, while an element carrying its own focus mark still paints it
+    and a page's own `:focus-visible` rule keeps precedence."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Projected focus",
+                """
+      <style>
+        #authored:focus-visible { outline: 3px dashed rgb(120, 40, 160); }
+      </style>
+      <h1>Projected focus</h1>
+      <svg class="lf-drawing" width="320" viewBox="0 0 320 90">
+        <g id="box">
+          <rect x="10" y="10" width="300" height="70" rx="7"
+            fill="var(--lf-card)" stroke="var(--lf-border)" />
+          <text x="24" y="50" fill="var(--lf-ink)">Widget corner bars</text>
+        </g>
+      </svg>
+      <p id="note">Plain paragraph whose focus mark stands on itself.</p>
+      <p id="authored">Author-styled paragraph whose focus ring stays its own.</p>
+    """,
+            )
+        ),
+    )
+    ok_ink = token_colour(page, "--lf-ok")
+    draft_field = page.locator(".lf-anchored-comment-box-draft leaf-text")
+
+    # 1. SVG group projected onto its frame rect: no leaking UA outline on `<g>`,
+    #    crisp 2px `--lf-ok` contour on `<rect>`.
+    box = page.locator("#box")
+    frame = box.locator("rect")
+    box.click(modifiers=["Alt"])
+    expect(draft_field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(box).to_be_focused()
+    expect(box).to_have_attribute("data-lf-projected-mark", "")
+    expect(frame).to_have_attribute("data-lf-mark", "focus")
+    rendered(page)
+    assert box.evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    assert not rings_drawn(page)
+    assert frame.evaluate(
+        "el => [getComputedStyle(el).stroke, getComputedStyle(el).strokeWidth]"
+    ) == [ok_ink, "2px"]
+
+    # 2. HTML element wearing both `data-lf-projected-mark` and `data-lf-mark="focus"`:
+    #    `:where([data-lf-mark])` still paints the 2px solid `--lf-ok` ring.
+    note = page.locator("#note")
+    note.click(modifiers=["Alt"])
+    expect(draft_field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(note).to_be_focused()
+    expect(note).to_have_attribute("data-lf-projected-mark", "")
+    expect(note).to_have_attribute("data-lf-mark", "focus")
+    rendered(page)
+    assert note.evaluate(
+        "el => [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineColor]"
+    ) == ["solid", ok_ink]
+    drawn = rings_drawn(page)
+    assert len(drawn) == 1 and drawn[0]["focused"], drawn
+    assert not ring_faults(drawn, "on #note")
+
+    # 3. Page's own `:focus-visible` rule keeps precedence over `element-marks.css`.
+    authored = page.locator("#authored")
+    authored.click(modifiers=["Alt"])
+    expect(draft_field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(authored).to_be_focused()
+    expect(authored).to_have_attribute("data-lf-projected-mark", "")
+    expect(authored).to_have_attribute("data-lf-mark", "focus")
+    rendered(page)
+    assert authored.evaluate(
+        "el => [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineWidth,"
+        " getComputedStyle(el).outlineColor]"
+    ) == ["dashed", "3px", "rgb(120, 40, 160)"]

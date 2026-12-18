@@ -12,6 +12,7 @@ from leaf.pages.render_check.readings import (
     _page_findings,
     _PageContext,
     arrangement_changes,
+    finish_at_top,
     open_widgets,
     preview_shift_advice,
     settle_at,
@@ -62,12 +63,16 @@ class RenderReading:
     start or under a browser that fails. One of the findings then says what stopped
     it. `visuals` is what each visual in the page draws at the desktop window, by the
     visual's id (`drawnVisuals` in `render-probes/widgets.js`), and empty where the
-    gate stopped before it read them."""
+    gate stopped before it read them. `has_on_user` is whether the rendered revision's
+    served view listed any item waiting on the user
+    (`browser.views[here].on_lists.on_user`), or True when that view was absent or
+    unread."""
 
     findings: list[Finding]
     arrangement: list[tuple[int, str, str]]
     complete: bool = True
     visuals: dict[str, dict] = field(default_factory=dict)
+    has_on_user: bool = True
 
     @property
     def failures(self) -> list[Finding]:
@@ -93,6 +98,7 @@ def _render_page(
     page_declarations=None,
     page_code=None,
     scheme="light",
+    on_user=None,
 ):
     """Read and report the browser gate on one page at `viewport` in `scheme`:
     the findings that refuse the revision, the ResizeObserver loop notices its retry
@@ -216,6 +222,9 @@ def _render_page(
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.
         here = rendered_revision(url, state)
+        if on_user is not None:
+            view = state["browser"]["views"].get(str(here))
+            on_user.append(view is None or bool(view["on_lists"]["on_user"]))
     except PlaywrightTimeout as e:
         # The first line only: the rest is playwright's call log, which says
         # nothing about the page that a reader of this failure needs.
@@ -334,9 +343,9 @@ def _render_revision_attempt(
     (refusal), and as advice naming the widths each spans, a box cutting off its own
     content where no scroll reaches it, words drawn on top of other words, a wide box
     crossing margin furniture, the page
-    scrolling sideways, content set past the column and out into the margin, whether a
-    drawing's fit to its box shrinks its labels past reading, and whether a table
-    scrolls sideways with a cell in it wrapped. That pass reports each native flex/grid
+    scrolling sideways, content set past the column and out into the margin, and
+    whether a drawing's fit to its box shrinks its labels past reading. That pass
+    reports each native flex/grid
     arrangement change. Console warnings and the issues Chrome's DevTools raises
     are advice wherever they are read. No failures is a pass.
 
@@ -362,15 +371,21 @@ def _render_revision_attempt(
     advice = []
     arrangement = []
     visuals = []
+    on_user = []
     steps = sorted({*SWEEP_WIDTHS, desktop["width"]}, reverse=True)
 
     def desktop_sweep(page, registry):
         open_tags = open_widgets(registry)
-        # Read the desktop viewport before the sweep changes it.
+        # Read the desktop viewport before the sweep changes it. The page is already
+        # loaded and settled at `desktop`; only finish any motion or scroll a prior
+        # reading left before sampling.
         visuals.append(
             evaluate_probe(page, "drawnVisuals", element_declarations(registry))
         )
-        samples.extend(sweep(page, [desktop["width"]], open_tags))
+        finish_at_top(page)
+        samples.append(
+            (desktop["width"], evaluate_probe(page, "geometryReading", open_tags))
+        )
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)
         advice.extend(shrunk_label_advice(widths))
@@ -393,6 +408,7 @@ def _render_revision_attempt(
             page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,
+            on_user=on_user,
         )
     except PlaywrightError:
         for page in opened_pages:
@@ -406,6 +422,7 @@ def _render_revision_attempt(
         arrangement,
         complete,
         visuals[0] if visuals else {},
+        not on_user or any(on_user),
     )
     return reading, list(dict.fromkeys(notices))
 

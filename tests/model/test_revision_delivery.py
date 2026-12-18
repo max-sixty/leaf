@@ -265,6 +265,35 @@ def test_an_unavailable_url_drops_its_declaration_beside_one_the_browser_drops()
     assert "x.png" not in rewritten
 
 
+def test_css_syntax_check_reuses_cached_parse_and_rewrite_keeps_comments(monkeypatch):
+    """Reading a stylesheet's syntax errors reuses `css_stylesheet`'s cached parse
+    without a second `tinycss2.parse_stylesheet` call, and rewriting a URL preserves
+    comments without mutating the cached syntax tree."""
+    import tinycss2
+
+    from leaf.source.styles import css_stylesheet, css_syntax_errors
+
+    sheet = "/* keep-comment-unique-9317 */ main { background: url(./a-9317.png); }"
+    parses = 0
+    real_parse = tinycss2.parse_stylesheet
+
+    def counting_parse(*args, **kwargs):
+        nonlocal parses
+        parses += 1
+        return real_parse(*args, **kwargs)
+
+    monkeypatch.setattr(tinycss2, "parse_stylesheet", counting_parse)
+    rules = css_stylesheet(sheet)
+    before = tinycss2.serialize(rules)
+    assert css_syntax_errors(sheet, "sheet.css") == []
+    assert parses == 1
+
+    rewritten = rewrite_css(sheet, lambda url: "/v1/a-9317.png")
+    assert "/* keep-comment-unique-9317 */" in rewritten
+    assert 'url("/v1/a-9317.png")' in rewritten
+    assert tinycss2.serialize(rules) == before
+
+
 def test_capture_delivery_and_export_read_one_set_of_stylesheet_urls(tmp_path):
     """Capture decides which files a stylesheet needs, delivery re-addresses them, and
     export embeds them, so all three have to find the same URLs in one sheet: a URL

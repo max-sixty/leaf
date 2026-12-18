@@ -589,7 +589,7 @@ def cmd_package_list() -> dict:
     reaches an author as a bundled one does: its `description` is the first paragraph
     of its author instructions, which says when to select it, `entries` lists its
     declared registry keys, and `contracts` lists its `$data.contracts` ids (full
-    descriptions and schemas live in `leaf page vocabulary`). `installed` says whether
+    descriptions and schemas live in `leaf page reference`). `installed` says whether
     the name resolves to the user's package store rather than to one Leaf ships."""
     # Reading Markdown pulls in the page parser, which no other package command needs.
     from leaf.source.passages import markdown_dialect

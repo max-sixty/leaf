@@ -101,15 +101,15 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert init_result.returncode == 0, init_result.stderr
-    vocabulary = subprocess.run(
-        [launcher, "page", "vocabulary", page],
+    reference = subprocess.run(
+        [launcher, "page", "reference", page],
         cwd=elsewhere,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert vocabulary.returncode == 0, vocabulary.stderr
-    installed_registry = json.loads(vocabulary.stdout)
+    assert reference.returncode == 0, reference.stderr
+    installed_registry = json.loads(reference.stdout)
     assert "lf-test-plan" in installed_registry
     # The page holds its copy of the project package, so it reads the same anywhere.
     assert installed_registry["$layer"]["packages"] == [
@@ -605,7 +605,7 @@ def test_read_commands_leave_an_older_page_and_its_server_alone(claimed, server)
     for command in (
         ["page", "state", str(claimed)],
         ["page", "events", str(claimed)],
-        ["page", "instructions", str(claimed)],
+        ["page", "reference", str(claimed)],
         ["page", "check", str(claimed)],
     ):
         subprocess.run(

@@ -2,7 +2,8 @@
 revision's, the page declarations its capture kept, composed by this Leaf over the layer
 of the package selection it kept (`revision_artifact.revision_vocabulary`), or the
 candidate's, the page's own declarations over the layer its record selects
-(`read_page_registry`)."""
+(`read_page_registry`). `cmd_reference` adds the layer's shared package instructions
+under `$instructions` for `leaf page reference`."""
 
 from pathlib import Path
 
@@ -125,3 +126,16 @@ def require_candidate(page_dir: Path):
     if candidate is None:
         raise Refused(f"no {LAYER_FILE} in {page_dir}; run `leaf page init` first")
     return candidate
+
+
+def cmd_reference(page_dir: Path) -> dict:
+    """The candidate vocabulary with the layer's shared package instructions
+    under `$instructions` (audience -> package -> Markdown, in layer precedence
+    order), as printed by `leaf page reference`."""
+    registry = require_candidate(page_dir).registry
+    record = layer_record(page_dir)
+    assert record is not None
+    return {
+        **registry,
+        "$instructions": selected_vocabulary(record, page_dir).instructions,
+    }

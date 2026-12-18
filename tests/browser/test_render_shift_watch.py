@@ -6240,7 +6240,14 @@ def test_native_anchor_does_not_credit_stale_pre_from_scroll(browser):
 
 @pytest.mark.parametrize(
     "case",
-    ["drift", "early_limiter", "late_limiter", "limiter_return", "zero_travel"],
+    [
+        "drift",
+        "early_limiter",
+        "late_limiter",
+        "growing_limiter",
+        "limiter_return",
+        "zero_travel",
+    ],
 )
 def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     """A floating page-plane surface cannot spend scroll travel it has already
@@ -6248,12 +6255,17 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     a second scroll reverses while a limiter holds the surface still. A limiter that
     answers the scroll before the surface follows it, in the scrolling task or only
     after the frame that drew the scroll as a loaded machine's solver does, moves the
-    surface within that travel, and the travel pays for it."""
+    surface within that travel, and the travel pays for it. So does a limiter answering
+    after the surface grows in the frame that draws the scroll, which gives the surface a
+    reading before the browser carries it through the scroll. The subject stands at a
+    fractional position, and layout rounds the camera anchored to it a fraction of a
+    pixel away."""
     source = leaf_page(
         "Native camera run",
         '<div style="height:2400px">'
         '<p id="subject" style="position:absolute;left:100px;top:400px;'
-        'width:80px;height:30px;margin:0">Exact subject</p></div>'
+        'width:80px;height:1.9rem;transform:translateY(-50%);margin:0">'
+        "Exact subject</p></div>"
         '<div id="holder" style="visibility:hidden;position:fixed;width:220px;height:90px;'
         'padding:12px;border:1px solid;box-sizing:border-box;background:white">'
         '<textarea id="field" style="display:block;width:160px;height:36px;'
@@ -6321,15 +6333,17 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
                 requestAnimationFrame(() => requestAnimationFrame(done)));
             })"""
         )
-    elif case == "late_limiter":
+    elif case in ("late_limiter", "growing_limiter"):
         page.evaluate(
-            """() => new Promise((done) => {
+            """(grows) => new Promise((done) => {
               scrollBy(0, 20);
+              if (grows) document.querySelector('#holder').style.height = '96px';
               requestAnimationFrame(() => {
                 window.cameraOffset = 8;
                 cameraPlace().then(() => requestAnimationFrame(done));
               });
-            })"""
+            })""",
+            case == "growing_limiter",
         )
     elif case == "limiter_return":
         page.evaluate(
@@ -6361,7 +6375,7 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     if case == "limiter_return":
         assert after["y"] - before["y"] == pytest.approx(-20, abs=1)
         assert errors == [], (before, after, errors)
-    elif case in ("early_limiter", "late_limiter"):
+    elif case in ("early_limiter", "late_limiter", "growing_limiter"):
         assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
         assert errors == [], (before, after, errors)
     else:

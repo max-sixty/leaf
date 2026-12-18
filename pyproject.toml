@@ -138,6 +138,8 @@ force-exclude = true
 extend-exclude = [
   "browser/vendor",
   "packages/**/vendor",
+  # The callers build/typescript.mjs writes beside each in-page module.
+  "tests/in_page/*.py",
 ]
 
 [tool.ruff.lint]

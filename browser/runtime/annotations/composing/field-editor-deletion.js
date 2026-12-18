@@ -22,10 +22,13 @@
  *   too, since it would show as `\`; a space hard break keeps its empty line when
  *   that line still continues the paragraph (`takeLastAfterBreak`).
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
- *   fence's lines stay whole, so Backspace at the start of code keeps its fence.
- * - A line holding nothing past its markers, as a new item does, goes whole.
+ *   fence's lines stay whole.
+ * - A line holding nothing past its markers, as a new item or a fence's first code
+ *   line does, goes whole.
  * These rules propose each key's edits; the edit made is the first the draft reads as
- * before under (`keeps`), and where none does the key changes nothing.
+ * before under (`keeps`). Where none does, and at an edge the rules never take, as the
+ * start of code below its fence, the key moves the caret over the edge, as an arrow
+ * does, so it never changes nothing, which reads as a broken field.
  *
  * Rejected: making hidden markup one of CodeMirror's atomic ranges, as a file's joints
  * are. The preview shows a heading's `# ` and a hard break's `\` dimmed while the caret
@@ -51,8 +54,8 @@ import {
 
 
 
-
 } from "./field-editor-reading.js";
+
 
 
 
@@ -291,9 +294,9 @@ export function createFieldDeletion(
       : [gone];
   }
 
-  // What Backspace at `at` takes: the edits it would make, in the order tried, of which
-  // the first the draft reads as before under is made (`keeps`), and none where none is;
-  // true where it takes nothing, and false where CodeMirror's own deletion acts.
+  // What Backspace at `at` takes: the edits it would make, in the order tried (see the
+  // header for which is made); true at an edge it never takes, and false where
+  // CodeMirror's own deletion acts.
   function deletionBefore(state             , at        )                     {
     const line = state.doc.lineAt(at);
     const parts = lineParts(state, line);
@@ -324,6 +327,8 @@ export function createFieldDeletion(
     }
     if (at > words) return false;
     if (own) return unwrap(state, { ...parts, own });
+    if (parts.code && !state.sliceDoc(words, line.to).trim())
+      return [[{ from: line.from - 1, to: line.to }]];
     if (whole(block)) return true;
     const { held, between } = nextHolding(state, line, false);
     if (!held) return false;
@@ -417,27 +422,32 @@ export function createFieldDeletion(
   }
 
   const deleteAtEdge =
-    (forward         )                                   =>
+    (forward         )                                  =>
     (view) => {
       const { state } = view;
       const { main } = state.selection;
       if (state.readOnly || !main.empty || state.selection.ranges.length > 1)
         return false;
       const taken = (forward ? deletionAfter : deletionBefore)(state, main.head);
-      if (typeof taken === "boolean") return taken;
-      const changes = taken
+      if (taken === false) return false;
+      const changes = (taken === true ? [] : taken)
         .map((edits) => state.changes(edits))
-        .find((made) => keeps(state, made));
-      if (changes)
-        view.dispatch(
-          state.update({
-            changes: narrowed(state, changes),
-            // The caret stays before the words it stood before, past a line put above them.
-            selection: { anchor: changes.mapPos(main.head, 1) },
-            scrollIntoView: true,
-            userEvent: forward ? "delete.forward" : "delete.backward",
-          }),
-        );
+        .find((edit) => !edit.empty && keeps(state, edit));
+      view.dispatch(
+        changes
+          ? state.update({
+              changes: narrowed(state, changes),
+              // The caret stays before the words it stood before, past a line put above them.
+              selection: { anchor: changes.mapPos(main.head, 1) },
+              scrollIntoView: true,
+              userEvent: forward ? "delete.forward" : "delete.backward",
+            })
+          : state.update({
+              selection: view.moveByChar(main, forward),
+              scrollIntoView: true,
+              userEvent: "select",
+            }),
+      );
       return true;
     };
 

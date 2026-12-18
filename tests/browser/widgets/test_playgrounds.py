@@ -20,6 +20,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    panel_settled,
     post_event,
     put_preview_away,
     reported_browser_errors,
@@ -1001,6 +1002,9 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
         page.keyboard.press(key)
         expect(target).to_be_focused()
         expect(panel).to_have_attribute("data-lf-rest", "mark")
+        # The row narrows toward the leaf as it folds, covering part of the control
+        # until the motion ends.
+        panel_settled(page, open=False)
         scroll_settled(page, "#tune")
         assert target.evaluate(UNCOVERED), (
             f"{key} left {target.get_attribute('aria-label')} covered"
@@ -2392,6 +2396,31 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     assert case_on != case_off
     assert cutoff_on != cutoff_off
     assert cutoff_on != case_on
+
+    # Hovering an unselected radio capsule or standalone toggle lifts to full ink on a
+    # faint slot wash without underlining text.
+    for sel, rest_color, thumb_bg in (
+        ("#tb-cutoff-42", cutoff_off[0], cutoff_on[2]),
+        ("#tb-width-wide", btn_off[0], btn_on[2]),
+    ):
+        page.locator(sel).hover()
+        hov_color, hov_td, hov_pill = page.evaluate(
+            """sel => {
+              const el = document.querySelector(sel);
+              const s = getComputedStyle(el);
+              return [
+                s.color,
+                s.textDecorationLine,
+                getComputedStyle(el, '::before').backgroundColor,
+              ];
+            }""",
+            sel,
+        )
+        assert hov_color != rest_color, (sel, hov_color, rest_color)
+        assert hov_td == "none", (sel, hov_td)
+        assert hov_pill != "rgba(0, 0, 0, 0)", (sel, hov_pill)
+        assert hov_pill != thumb_bg, (sel, hov_pill, thumb_bg)
+    page.mouse.move(0, 0)
 
     for sel, back in (
         ("#tb-cutoff-42", "#tb-cutoff-45"),

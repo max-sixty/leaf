@@ -943,14 +943,15 @@ flowchart TD
                       >
                     </td>
                     <td>
-                      <code>leaf page instructions</code>
+                      <code>leaf page reference</code>
                       <lf-gloss class="note-cue"
-                        >--use<span popover
-                          >Each <code>--use</code> returns that entry’s instructions
-                          plus those of its example’s elements and data contracts;
-                          shared package <code>instructions/</code> files live under
-                          <code>$instructions</code> in
-                          <code>leaf page vocabulary</code>.</span
+                        >Contents<span popover
+                          >Shared package <code>instructions/</code> files live under
+                          <code>$instructions</code>, keyed by audience and package.
+                          Each entry, element or idiom, holds its own
+                          <code>instructions</code>, and each data contract’s
+                          instructions by audience sit under
+                          <code>$data.contracts</code>.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1007,7 +1008,7 @@ flowchart TD
               </table>
               <pre
                 id="instructions-command"
-              ><code class="language-bash">leaf page instructions ./review --use lf-diagram | jq -er '.author'</code></pre>
+              ><code class="language-bash">leaf page reference ./review | jq -er '.["lf-diagram"].instructions'</code></pre>
               <p id="instructions-evals">
                 This prints how to author a diagram. The repository scores changes to
                 the skill and package instructions with
@@ -1034,12 +1035,11 @@ flowchart TD
                   <tbody>
                     <tr>
                       <td>
-                        <strong>Prepare a page</strong><br />Select packages, read their
-                        authoring instructions, and copy media into the page.
+                        <strong>Prepare a page</strong><br />Select packages, read the
+                        page reference, and copy media into the page.
                       </td>
                       <td>
-                        <code>leaf page init</code><br /><code
-                          >leaf page instructions</code
+                        <code>leaf page init</code><br /><code>leaf page reference</code
                         ><br /><code>leaf page media</code>
                       </td>
                     </tr>
@@ -2403,10 +2403,10 @@ flowchart TD
                 </thead>
                 <tbody>
                   <tr id="data-row-viewed">
-                    <td><code>user-views.json</code></td>
+                    <td><code>reader.json</code></td>
                     <td>
-                      Each open tab's view of the page, and the last time a tab showed
-                      it
+                      The last human browser's window, color scheme, engine, and when it
+                      last opened, focused, resized, or changed scheme
                     </td>
                   </tr>
                   <tr id="data-row-observations">
@@ -3374,7 +3374,7 @@ flowchart TD
                     <th scope="row">Answered (clears)</th>
                     <td>
                       Required answer recorded: a thread reply, or a stamped revision
-                      for a widget decision.
+                      for a widget question.
                     </td>
                   </tr>
                   <tr class="site-group-row">
@@ -3383,6 +3383,13 @@ flowchart TD
                   <tr id="stages-pickup-late">
                     <th scope="row"><em>Still queued for Claude</em></th>
                     <td>Still queued two minutes after the user sent it.</td>
+                  </tr>
+                  <tr id="stages-unheld">
+                    <th scope="row"><em>No session holding page</em></th>
+                    <td>
+                      No session holds the page, so no agent picks the update up until a
+                      session claims it. The update stays saved.
+                    </td>
                   </tr>
                   <tr id="stages-ended">
                     <th scope="row"><em>Stopped</em></th>
@@ -3566,7 +3573,8 @@ flowchart TD
                     <th scope="row">Not on this page right now</th>
                     <td>
                       No session holds the page (its session ended, closed the page, or
-                      never connected); another session can claim it.
+                      never connected); another session can claim it. Its status turns
+                      amber once an update waits for an answer.
                     </td>
                   </tr>
                 </tbody>
@@ -3625,7 +3633,7 @@ flowchart TD
                 answered by the user’s reply there, in words or a reaction such as 👍.
                 The agent ends its promises with
                 <code>leaf task status ... done|failed|dropped</code>, settles a page
-                widget decision with
+                widget question with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread. Done history records the outcome, including
@@ -3738,9 +3746,8 @@ flowchart TD
                         >leaf task status … &lt;id&gt; running|done --text "…"</code
                       ></strong
                     >
-                    Names the current operation beside the thread or widget and in All
-                    pages, and settles a page widget decision (or finishes a promise)
-                    with
+                    Names the current operation beside the thread or widget, and settles
+                    a page widget question (or finishes a promise) with
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">
@@ -5957,8 +5964,10 @@ sequenceDiagram
                 user: open questions and updates to send again. The walk reveals closed
                 tabs or disclosures and can leave a filtered panel list. A single-choice
                 question ends when answered; a multi-select choice waits for Done. Later
-                presses walk the remaining work. The answer that leaves none makes the
-                panel say “Nothing waiting on me”, and so does each press after it.
+                presses walk the remaining work. The answer that leaves none confirms
+                with a brief green check on the leaf button (and announces “Nothing
+                waiting on me” to screen readers); each press after it makes the panel
+                say “Nothing waiting on me”.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>), On

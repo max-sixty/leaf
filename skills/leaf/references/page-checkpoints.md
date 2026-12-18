@@ -20,8 +20,8 @@ merits, and scope width-scoped `advice` (`widths` / `at …px wide`) and
   weigh only width-scoped `advice` overlapping those sizes and inspect only
   matching captures, skipping out-of-range `advice` and captures (such as `phone`,
   `widest`, and `*-arrangement`).
-- **Colour scheme:** Inspect the alternate-scheme capture unless the task
-  excludes it or the page declares one `color-scheme`.
+- **Colour scheme:** Inspect the alternate-scheme capture when present, unless the
+  task excludes it.
 
 Try the reader’s task from the first screen. What takes hunting, scrolling
 back, or remembering? Can they tell what an action did and still see what

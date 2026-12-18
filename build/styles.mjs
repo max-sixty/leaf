@@ -1,31 +1,18 @@
-/** Bundle the third-party stylesheets Leaf's own sheets import into ready files, and
- * draw Leaf's control faces onto the controls a page writes itself.
+/** Draw Leaf's control faces onto the controls a page writes itself, and compose the
+ * bundled themes' face sheets from the kernel's.
  *
  * Leaf's sheets need no build: layer composition and the serving runtime place each
- * `@import` of a file beside them inline (`leaf.source.layer.stylesheet`). A dependency's
- * sheet lives in `node_modules`, which an install doesn't have, so esbuild resolves its
- * imports here at contributor build time and the result is committed beside the sheet
- * that imports it. The faces of a page's own controls are a projection of Leaf's,
- * generated here from the rules that draw Leaf's own (`regions`, below), so an edit to
- * one of those regions of controls.css takes `pnpm run build:browser` to reach a page's
- * controls, and `pnpm run check:browser` fails until it has. `build/browser/build.mjs`
- * writes and checks these outputs with its own.
+ * `@import` of a file beside them inline (`leaf.source.layer.stylesheet`). The faces of
+ * a page's own controls are a projection of Leaf's, generated here from the rules that
+ * draw Leaf's own (`regions`, below), so an edit to one of those regions of
+ * controls.css takes `pnpm run build:browser` to reach a page's controls, and
+ * `pnpm run check:browser` fails until it has. `build/browser/build.mjs` writes and
+ * checks these outputs with its own.
  */
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-const NATIVE = "node_modules/@awesome.me/webawesome/dist/styles/native.css";
-
-/** Leaf owns the type and the focus band of every control (control-face.css,
- * surfaces.css), and its motion (`--lf-motion-*`), so the rules taken from a dependency
- * leave these properties out. A transition would also report a control's old colour to whatever
- * reads it during the fade, as a test reading a state just set does. A control keeps
- * the browser's `vertical-align`, which stands a button's or field's words on the
- * line's baseline with a label's and the prose's beside them; the library's `middle`
- * centres the box on the x-height and sets the control's words a pixel or so lower. */
-const LEAF_OWNS = /^(font|line-height|outline|transition|vertical-align)(-|$)/;
 
 /** A control a page writes itself: one Leaf didn't build (`data-lf-offer`,
  * lib/controls.js) and that doesn't stand in Leaf's chrome. */
@@ -46,81 +33,21 @@ const LEAF_ONTO_PAGE = {
   option: "option",
 };
 
-/** Source and output pairs, readable without build dependencies by the trusted
- * dependency publisher as well as the compiler. A third member takes regions of a
- * source onto faces instead of the whole sheet, in one projection after another
- * (`regions`, below).
- *
- * Web Awesome's native buttons, fields and choices draw two sets of controls: Leaf's
- * own, by their roles' classes, and a page's own (controls.css, "The faces of Leaf's
- * control roles"), which also take Leaf's departures from the library, the regions of
- * controls.css that draw them. A page's stand under markup's reading face, the theme's
- * input (code-face.css, prose-face.css), at no weight, so any rule of the page's own outranks them. They
+/** The faces of a page's own controls: the regions of controls.css that draw the faces
+ * of Leaf's control roles (controls.css, "The faces of Leaf's control roles"), as
+ * source, output and the regions' names, readable without build dependencies by the
+ * trusted dependency publisher as well as the compiler. A
+ * page's controls stand under markup's reading face, the theme's input (code-face.css,
+ * prose-face.css), at no weight, so any rule of the page's own outranks them. They
  * stand in the tier Leaf's own faces do rather than a layer below it, where the
  * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
  * its mark to its label.
- * @type {[source: string, output: string, projections?: Projection[]][]} */
+ * @type {[source: string, output: string, regions: string[]][]} */
 export const styleEntries = [
   [
-    "node_modules/@awesome.me/webawesome/dist/styles/themes/default.css",
-    "browser/styles/vendor/webawesome-theme.css",
-  ],
-  [
-    NATIVE,
-    "browser/styles/vendor/webawesome-native.css",
-    [
-      {
-        drops: LEAF_OWNS,
-        faces: {
-          "Checkboxes + Radios": { input: ".lf-choice > input" },
-          Buttons: {
-            button: ":is(.lf-btn, .lf-icon-action)",
-            ".wa-plain": ":not(.lf-commit)",
-            ".wa-outlined": ".lf-commit",
-            ":disabled": ':is(:disabled, [aria-disabled="true"])',
-            "::file-selector-button": null,
-          },
-          "Text Fields + Textareas + Selects": {
-            input: "input.lf-ui",
-            // A single-choice listbox (`size` over 1) keeps the browser's face: the
-            // library draws every select but a multiple one as closed, a line tall.
-            select: 'select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])',
-          },
-        },
-      },
-    ],
-  ],
-  [
-    NATIVE,
+    "browser/styles/components/controls.css",
     "browser/styles/vendor/page-controls.css",
-    [
-      {
-        drops: LEAF_OWNS,
-        faces: {
-          "Checkboxes + Radios": { input: `label input${PAGE_CONTROL}` },
-          Buttons: {
-            button: `button${PAGE_CONTROL}`,
-            ".wa-plain": ':not([type="submit"])',
-            ".wa-outlined": '[type="submit"]',
-            ":disabled": ':is(:disabled, [aria-disabled="true"])',
-            "::file-selector-button": null,
-          },
-          "Text Fields + Textareas + Selects": {
-            input: `input${PAGE_CONTROL}`,
-            select: `select${PAGE_CONTROL}:is([multiple], :not([size]), [size="0"], [size="1"])`,
-          },
-        },
-      },
-      {
-        source: "browser/styles/components/controls.css",
-        faces: Object.fromEntries(
-          ["Word", "Choice", "Toggle", "Field"].map((name) => [
-            `Face: ${name}`,
-            LEAF_ONTO_PAGE,
-          ]),
-        ),
-      },
-    ],
+    ["Face: Word", "Face: Choice", "Face: Toggle", "Face: Field"],
   ],
 ];
 
@@ -210,13 +137,8 @@ const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 export async function styleOutputs() {
   const { readFile } = await import("node:fs/promises");
   const outputs = new Map();
-  for (const [source, output, projections] of styleEntries)
-    outputs.set(
-      output,
-      Buffer.from(
-        projections ? await regions(source, projections) : await sheet(source),
-      ),
-    );
+  for (const [source, output, names] of styleEntries)
+    outputs.set(output, Buffer.from(await regions(source, names)));
   const pageControlFace = await readFile(
     resolve(root, "browser/styles/page-control-face.css"),
     "utf8",
@@ -267,29 +189,19 @@ export async function styleOutputs() {
   return outputs;
 }
 
-/** Regions of a sheet, each with its rules rewritten onto the faces that take them,
- * once for each projection. Web Awesome ships its styles for native controls only in
- * `native.css`, which restyles every element of a kind in the document, so Leaf takes
- * the regions for the controls it draws and names, for each region, the faces each of
- * the region's element types, classes and states stand for (controls.css says which
- * role takes which). A projection may read another source's regions, as a page's
- * controls read the regions of controls.css that draw Leaf's faces, and may drop the
- * properties Leaf owns from a dependency's rules.
+/** Regions of a sheet, each with its rules rewritten onto the page's elements that
+ * take the faces its types and classes stand for (`LEAF_ONTO_PAGE`; controls.css says
+ * which role takes which).
  *
- * A type or class a region's map doesn't name, and anything it maps to null, matches
+ * A type or class the map doesn't name, and anything it maps to null, matches
  * no face: a selector that requires one goes, `:not()` of one goes from the selector
  * it stands in, and a selector that names nothing in the map goes too. Every rule then
- * weighs nothing (`:where()`), as the library's own sheet stands in its lowest layer,
- * and the rules keep their source's order, which alone ranks them among themselves.
- * shadow.css imports the results after the layer's defaults for every control, such as
- * `.lf-ui-face`'s ink, which they replace, and before controls.css, whose rules state
- * where Leaf departs from the library. A region that moves or goes fails the build
- * rather than shipping an empty sheet.
- * @typedef {Record<string, Record<string, string | null>>} Faces
- * @typedef {{ faces: Faces, source?: string, drops?: RegExp }} Projection
+ * weighs nothing (`:where()`), and the rules keep their source's order, which alone
+ * ranks them among themselves. A region that moves or goes fails the build rather than
+ * shipping an empty sheet.
  * @param {string} source
- * @param {Projection[]} projections */
-async function regions(source, projections) {
+ * @param {string[]} names */
+async function regions(source, names) {
   const { readFile } = await import("node:fs/promises");
   const { transform, Features } = await import("lightningcss");
   const parse = (/** @type {string} */ code, /** @type {any} */ visitor = undefined) =>
@@ -310,25 +222,20 @@ async function regions(source, projections) {
     });
     return found;
   };
-  const sources = [...new Set(projections.map((p) => p.source ?? source))];
-  let out = `/* Generated from ${sources.join(" and ")} by build/styles.mjs. */\n`;
-  for (const { faces, source: from = source, drops } of projections) {
-    const text = await readFile(resolve(root, from), "utf8");
-    for (const [name, select] of Object.entries(faces))
-      out += `\n/* Region "${name}" */\n${region(text, from, name, select, drops)}\n`;
-  }
+  const map = new Map(
+    Object.entries(LEAF_ONTO_PAGE).map(([key, to]) => [
+      key,
+      to === null ? null : components(to),
+    ]),
+  );
+  const text = await readFile(resolve(root, source), "utf8");
+  let out = `/* Generated from ${source} by build/styles.mjs. */\n`;
+  for (const name of names) out += `\n/* Region "${name}" */\n${region(name)}\n`;
   return out;
 
-  /** @param {string} text @param {string} from @param {string} name
-   * @param {Record<string, string | null>} select @param {RegExp | undefined} drops */
-  function region(text, from, name, select, drops) {
-    const map = new Map(
-      Object.entries(select).map(([key, to]) => [
-        key,
-        to === null ? null : components(to),
-      ]),
-    );
-    const flat = parse(partitionRegions(text, name, from).extracted);
+  /** @param {string} name */
+  function region(name) {
+    const flat = parse(partitionRegions(text, name, source).extracted);
     const rules = parse(flat, {
       Rule: {
         style(/** @type {any} */ rule) {
@@ -337,26 +244,9 @@ async function regions(source, projections) {
             .filter(Boolean)
             .flatMap(spread)
             .map(weightless);
-          const kept = (/** @type {any[]} */ list) =>
-            drops ? list.filter((d) => !drops.test(declared(d))) : list;
-          const declarations = {
-            declarations: kept(rule.value.declarations.declarations ?? []),
-            importantDeclarations: kept(
-              rule.value.declarations.importantDeclarations ?? [],
-            ),
-          };
-          const count =
-            declarations.declarations.length +
-            declarations.importantDeclarations.length;
-          if (!selectors.length || !count) return [];
-          return revived({
-            ...rule,
-            value: { ...rule.value, selectors, declarations },
-          });
+          if (!selectors.length) return [];
+          return revived({ ...rule, value: { ...rule.value, selectors } });
         },
-      },
-      RuleExit: {
-        media: (/** @type {any} */ rule) => (rule.value.rules.length ? undefined : []),
       },
     });
     return rules.trim();
@@ -381,15 +271,7 @@ function rewrite(selector, map) {
   let named = false;
   for (const part of selector) {
     const key =
-      part.type === "type"
-        ? part.name
-        : part.type === "class"
-          ? `.${part.name}`
-          : part.type === "pseudo-class"
-            ? `:${part.kind}`
-            : part.type === "pseudo-element"
-              ? `::${part.kind}`
-              : null;
+      part.type === "type" ? part.name : part.type === "class" ? `.${part.name}` : null;
     const face = key === null ? undefined : map.get(key);
     if (face === null) return null;
     if (face) {
@@ -540,72 +422,4 @@ function revived(rule) {
   return JSON.parse(
     JSON.stringify(rule, (key, value) => (value === null ? undefined : value)),
   );
-}
-
-/** @param {any} declaration */
-function declared(declaration) {
-  return declaration.property === "unparsed" || declaration.property === "custom"
-    ? (declaration.value.propertyId?.property ?? declaration.value.name ?? "")
-    : declaration.property;
-}
-
-/** A dependency's whole sheet, bundled, with only its custom properties: the tokens its
- * components read. Its rules for the document, such as Web Awesome's root colour,
- * colour scheme and sans and its page frame, stay out: a page takes those from its
- * theme.
- * @param {string} source */
-async function sheet(source) {
-  const { build } = await import("./esbuild.mjs");
-  const result = await build({
-    absWorkingDir: root,
-    entryPoints: [source],
-    bundle: true,
-    write: false,
-    metafile: true,
-    logLevel: "silent",
-    charset: "utf8",
-    legalComments: "inline",
-    plugins: [
-      {
-        name: "runtime-assets",
-        setup(builder) {
-          builder.onResolve({ filter: /.*/ }, (args) =>
-            args.kind === "url-token" ? { path: args.path, external: true } : undefined,
-          );
-        },
-      },
-    ],
-  });
-  if (result.warnings.length)
-    throw new Error(
-      `Stylesheet build warnings in ${source}:\n${result.warnings.map((w) => w.text).join("\n")}`,
-    );
-  const deferredImports = Object.values(result.metafile.outputs)
-    .flatMap((output) => output.imports)
-    .filter((item) => item.kind === "import-rule");
-  if (deferredImports.length)
-    throw new Error(`Stylesheets must be complete at distribution: ${source}`);
-  const { transform } = await import("lightningcss");
-  const empty = (/** @type {any} */ rule) => (rule.value.rules.length ? undefined : []);
-  const tokens = transform({
-    filename: source,
-    code: Buffer.from(result.outputFiles[0].text),
-    visitor: {
-      // A declaration kept is left untouched, since lightningcss 1.33 can't take back
-      // every value it hands over, such as a colour in a custom property.
-      Declaration: (/** @type {any} */ d) =>
-        declared(d).startsWith("--") ? undefined : [],
-      RuleExit: {
-        style: (/** @type {any} */ rule) =>
-          rule.value.declarations.declarations?.length ||
-          rule.value.declarations.importantDeclarations?.length
-            ? undefined
-            : [],
-        "layer-block": empty,
-        media: empty,
-        supports: empty,
-      },
-    },
-  }).code.toString();
-  return `/* Generated from ${source} by build/styles.mjs. */\n${tokens}`;
 }

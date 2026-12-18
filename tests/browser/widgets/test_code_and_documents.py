@@ -1664,7 +1664,7 @@ def test_a_text_document_refresh_keeps_selection_in_unchanged_text(browser, serv
         'label="LIST.md" preview="markdown"></lf-text-document>'
     )
     source = LONG_LINE_DIFF_PAGE.replace(
-        '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>', tags
+        '<lf-diff id="patch" source="review-patch"></lf-diff>', tags
     )
     url = serve(source)
     for name in SELECTED_TEXTS:
@@ -2230,7 +2230,7 @@ def test_a_code_note_can_start_end_or_stand_inside_a_comment_quote(
     assert page.evaluate(
         """async quote => {
           const {resolveAnchor} = await window.__lfCheckApi();
-          const resolved = resolveAnchor({section: 'code', quote});
+          const resolved = resolveAnchor({element: 'code', quote});
           return resolved?.exact && resolved.kind === 'passage'
             && resolved.segments.every(({node}) =>
               node.parentElement.closest('.lf-code-line[data-lf-line="1"]'));

@@ -80,9 +80,10 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
   const replies = [
     {
       output: 'DO: Remove it.\nPASSAGE: "Keep Leaf\'s code plain."',
+      cost: 0.000591,
       tokenUsage: { prompt: 120, completion: 15, cached: 40, total: 135 },
     },
-    { output: "PASS - removes the mechanism." },
+    { output: "PASS - removes the mechanism.", cost: 0.00021 },
     {
       output: '[{"task": 1, "where": "Check button", "confident": true}]',
       tokenUsage: { prompt: 80, completion: 20, cached: 0, total: 100 },
@@ -123,6 +124,7 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
     subjectResult.output,
     'DO: Remove it.\nPASSAGE: "Keep Leaf\'s code plain."',
   );
+  assert.equal(subjectResult.cost, 0.000591);
   assert.deepEqual(subjectResult.tokenUsage, {
     prompt: 120,
     completion: 15,
@@ -142,6 +144,7 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
     test: { metadata: { rubric: "PASS only if removed." } },
   });
   assert.equal(rootGrade.pass, true);
+  assert.equal(rootGrade.metadata.cost, 0.00021);
   assert.equal(calls[1].config.model, JUDGE_MODELS.antigravity);
   assert.equal(calls[1].config.screenshots, null);
 

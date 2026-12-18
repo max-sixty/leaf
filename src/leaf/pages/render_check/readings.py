@@ -312,12 +312,15 @@ def _keyed(records: list) -> dict[tuple[str, str], Finding]:
     }
 
 
-def _overflow(overflow: int, misplaced: list) -> dict[tuple[str, str], Finding]:
+def _overflow(
+    overflow: int, misplaced: list, widest: list[dict] | None = None
+) -> dict[tuple[str, str], Finding]:
     """The sideways readings at one width, each keyed by its element's place and kind."""
     found = {}
     if overflow > 0:
+        values = {"past": overflow, **({"widest": widest} if widest else {})}
         found["<root scrollport>", "page-scrolls"] = Finding(
-            "page-scrolls", values={"past": overflow}
+            "page-scrolls", values=values
         )
     return found | _keyed(misplaced)
 
@@ -327,6 +330,14 @@ def _overflow(overflow: int, misplaced: list) -> dict[tuple[str, str], Finding]:
 # at. A grid that stacks at one width can leave its narrow track narrower than what it
 # holds just above it, and the margin content arrives above the desktop viewport.
 SWEEP_WIDTHS = range(360, 1921, 40)
+
+
+def finish_at_top(page) -> None:
+    """Finish any running finite motion and jump back to the top without smooth
+    scrolling (`finishAtTop`, runtime.js), waiting for `rendered` only if either
+    acted."""
+    if evaluate_probe(page, "finishAtTop"):
+        rendered(page)
 
 
 def settle_at(page, width: int, height: int) -> None:
@@ -339,21 +350,13 @@ def settle_at(page, width: int, height: int) -> None:
     without the smooth scrolling a page can ask for, which would still be on its way
     when the reading is taken.
 
-    The motion the resize started is finished first (`finishMoving`, runtime.js), so
+    The motion the resize started is finished first (`finishAtTop`, runtime.js), so
     the reading is the page it ends on."""
     page.set_viewport_size({"width": width, "height": height})
     # What the resize set moving in script (an observer, the layout that observer's
     # write causes, and whatever that chains into) has run and been laid out.
     rendered(page)
-    finished = evaluate_probe(page, "finishMoving")
-    if (
-        page.evaluate(
-            "() => { const down = scrollY;"
-            " scrollTo({ top: 0, left: 0, behavior: 'instant' }); return down; }"
-        )
-        or finished
-    ):
-        rendered(page)
+    finish_at_top(page)
 
 
 def open_widgets(registry: dict) -> list[str]:
@@ -470,7 +473,7 @@ def swept_faults(samples) -> list[Finding]:
 
     def faults(reading):
         return (
-            _overflow(reading["overflow"], reading["misplaced"])
+            _overflow(reading["overflow"], reading["misplaced"], reading.get("widest"))
             | _keyed(reading["contained"])
             | _keyed(reading["clipped"])
             | _keyed(reading["covered"])

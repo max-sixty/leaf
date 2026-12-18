@@ -6,6 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import posts
 from interact_support import add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -90,25 +91,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     A refused save is then an editable state, with Retry and Discard at the same
     target."""
     page = open_page(browser, serve(JOURNEY_V1))
-    page.evaluate(
-        """() => {
-          const actualFetch = window.fetch.bind(window);
-          let held = true;
-          window.fetch = (input, init) => {
-            const event = String(input).endsWith('/api/event') && init?.body
-              ? JSON.parse(init.body) : null;
-            if (held && event?.kind === 'action' && event.verb === 'edit') {
-              return new Promise((resolve, reject) => {
-                window.releaseDraftSend = () => {
-                  held = false;
-                  actualFetch(input, init).then(resolve, reject);
-                };
-              });
-            }
-            return actualFetch(input, init);
-          };
-        }"""
-    )
+    posts.hold_action(page, "edit")
     draft = page.locator("#draft-ops")
     sent = "The first save still owns this body."
     draft_control(page, "edit", "draft-ops").click()
@@ -127,7 +110,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     draft_control(page, "edit", "draft-ops").evaluate("button => button.click()")
     expect(draft.locator("leaf-text")).to_have_count(0)
 
-    page.evaluate("window.releaseDraftSend()")
+    posts.release_held_action(page)
     expect(draft).not_to_have_attribute("aria-busy", "true")
     until_draft_settled(page, "widget:edit:draft-ops")
     events = [

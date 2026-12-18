@@ -4,8 +4,8 @@ saturation. Its `lf-metric` draws a reading from a source a poller keeps current
 number coloured past the page's thresholds, a bar or a sparkline.
 
 For readings that change while the page is open, such as latencies and rates, start a
-poller that keeps a `metrics` source current and draw the readings with `lf-metric`;
-`leaf page instructions <page> --use lf-metric` prints how to write both.
+poller that keeps a `metrics` source current and draw the readings with `lf-metric`; its
+entry and the `metrics` contract it reads say how to write both.
 
 Lead with the release's current state: what is live, what stopped it or what comes next,
 and any hold or escalation policy and deadline. Keep the supporting measurements, checks

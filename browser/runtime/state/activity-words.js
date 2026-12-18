@@ -44,16 +44,21 @@ import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
 // The leaf's tone for where the agent's side stands (`activity.py`): at work (including
-// while held by a dialog in its own window); there with nothing stalled; stalled or
-// between turns; and no tone where no session holds the page.
-const toneOf = ({ presence, state }                                      ) =>
+// while held by a dialog in its own window); there with nothing stalled; stalled,
+// between turns, or unheld with an update unanswered; and no tone where no session
+// holds the page otherwise.
+const toneOf = ({
+  presence,
+  state,
+  answers,
+}                                                  ) =>
   state === "running"
     ? "working"
     : presence === "here"
       ? state === "stalled"
         ? "away"
         : "ready"
-      : presence === "away"
+      : presence === "away" || answers.length
         ? "away"
         : "";
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
@@ -170,7 +175,7 @@ function statusWords({
 
  )                                  {
   if (presence === "gone") {
-    const meanwhile = `${saved} They're picked up next time.`;
+    const meanwhile = `${saved} Ask an agent session to claim this page.`;
     return [
       "Not on this page right now",
       `Not on this page right now. ${meanwhile}`,
@@ -322,6 +327,7 @@ export function pageStatus(
   const onCall = Boolean(publication) && !facts.working;
   const presence = onCall ? "here" : activity.presence;
   const stalled = !onCall && activity.state === "stalled";
+  const unheldWaiting = presence === "gone" && activity.answers.length > 0;
   const kind = statusKind(presence, facts.working, stalled);
   // The line of work a quiet copy's last session left no longer stands.
   const detail = onCall ? "" : activity.detail;
@@ -378,7 +384,7 @@ export function pageStatus(
     explanationParts,
     adds: wordsText(addsParts),
     addsParts,
-    asks: asked || waitsThere,
+    asks: asked || waitsThere || unheldWaiting,
     actionableWork,
   };
 }

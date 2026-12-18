@@ -25,7 +25,7 @@ from interact_support import (
     install_payload,
     state_json,
 )
-from model.test_user_views import report as user_view_report
+from model.test_reader import snapshot as reader_snapshot
 from model_folds import CELLS
 from PIL import Image, ImageStat
 from playwright.sync_api import expect
@@ -50,9 +50,9 @@ from render_harness import (
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.render_check.command import PIN_VARIABLE
 from leaf.pages.render_check.page_code import run_page_code
-from leaf.pages.render_check.screens import screens_dir
+from leaf.pages.render_check.screens import save_screens, screens_dir
 from leaf.pages.validation.command import check_page
-from leaf.serving import user_views
+from leaf.serving import reader
 from leaf.source import render_probes as render_probes_model
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -232,10 +232,9 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     in either scheme."""
     serve(LONG_PAGE)
     d = serve.page_dir
-    window = user_view_report()
-    window["viewport"] = {"width": 1000, "height": 640}
-    window["color_scheme"] = "dark"
-    user_views.observe_user_view(d, window)
+    reader.observe_reader(
+        d, reader_snapshot(width=1000, height=640, color_scheme="dark")
+    )
 
     def desktop(**pin):
         ran = subprocess.run(
@@ -271,6 +270,16 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     read, shows, drawn = desktop(**{PIN_VARIABLE: "fixed"})
     assert (read["width"], read["height"]) == (1280, 720), read
     assert drawn == {**dict.fromkeys(shows, "light"), "dark-1280px.png": "dark"}
+    assert not [name for name in shows if "-question-" in name], shows
+    # A page whose root declares only one color-scheme omits the alternate-scheme shot.
+    (d / "index.html").write_text(
+        LONG_PAGE.replace(
+            "</head>", "<style>:root { color-scheme: light; }</style></head>"
+        )
+    )
+    _, single_shows, single_drawn = desktop(**{PIN_VARIABLE: "fixed"})
+    assert "dark-1280px.png" not in single_shows, single_shows
+    assert single_drawn["desktop-1280px-1.png"] == "light"
 
 
 def lightness(screen: Path) -> float:
@@ -301,9 +310,7 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     workspace flows and the screens go down the page instead."""
     serve(BOARD_WORKSPACE)
     d = serve.page_dir
-    window = user_view_report()
-    window["viewport"] = {"width": 1920, "height": 900}
-    user_views.observe_user_view(d, window)
+    reader.observe_reader(d, reader_snapshot(width=1920, height=900))
     monkeypatch.delenv(PIN_VARIABLE)
     ran = subprocess.run(
         [*LEAF_COMMAND, "page", "check", str(d), "--render"],
@@ -400,15 +407,15 @@ def test_an_installed_payload_passes_its_real_browser_gate(tmp_path, headless_sh
         check=False,
     )
     assert init.returncode == 0, init.stderr
-    vocabulary = subprocess.run(
-        [launcher, "page", "vocabulary", page_dir],
+    reference = subprocess.run(
+        [launcher, "page", "reference", page_dir],
         cwd=elsewhere,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert vocabulary.returncode == 0, vocabulary.stderr
-    installed_registry = json.loads(vocabulary.stdout)
+    assert reference.returncode == 0, reference.stderr
+    installed_registry = json.loads(reference.stdout)
     assert "lf-diagram" in installed_registry
     assert installed_registry["$layer"]["packages"] == ["reading", "diagram"]
     (page_dir / "index.html").write_text(named_source("release-notes").read_text())
@@ -1230,6 +1237,34 @@ def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, se
         bidi_firefox.unwatched, clean, page_code=folded
     )
     assert (folded, reading.failures) == ([], []), reading.findings
+
+
+def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
+    bidi_firefox, serve
+):
+    """Firefox WebDriver BiDi rejects `emulate_media` on pages holding an iframe, so
+    `save_screens` captures the alternate scheme in a fresh desktop context there and
+    produces both light and dark screens."""
+    url = serve(
+        leaf_page(
+            "Dual iframe",
+            '<p id="words">Words.</p><iframe srcdoc="<p>Inner</p>"></iframe>',
+        )
+    )
+    reading = render_check_model.render_revision(bidi_firefox.unwatched, url)
+    assert reading.failures == [], reading.findings
+    into, saved = save_screens(
+        bidi_firefox.unwatched,
+        url,
+        reading,
+        serve.page_dir,
+        render_probes_model.RENDER_VIEWPORT,
+        "light",
+    )
+    names = {shot.name for shot, _ in saved}
+    assert {"desktop-1280px-1.png", "dark-1280px.png"} <= names, names
+    assert lightness(into / "desktop-1280px-1.png") > 128
+    assert lightness(into / "dark-1280px.png") < 128
 
 
 def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(

@@ -703,7 +703,7 @@ class LayerVocabulary:
     instructions by audience and package (`composed_instructions`).
 
     Reading a page's documents, state or instructions needs only this
-    (`vocabulary.page_vocabulary`, `page.page_instructions`), so it is composed
+    (`vocabulary.page_vocabulary`, `vocabulary.cmd_reference`), so it is composed
     apart from the layer's files (`LayerComposition`), which Leaf parses only to
     serve, export, check or inspect a page, or to capture a revision whose markup
     names one of them."""

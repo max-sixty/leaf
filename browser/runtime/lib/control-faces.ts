@@ -5,9 +5,8 @@
    so two controls of one kind cannot be drawn two ways; this table is the only place
    the classes are spelled (`js-controls-by-role` holds that), and
    every press a bundled module builds wears one (`architecture/press-role`). Only the
-   role's rules, the
-   library's generated into styles/vendor/webawesome-native.css and Leaf's in
-   controls.css, draw its ink, ground, frame and lift, keyed by its face class and the
+   role's rules in controls.css draw its ink, ground, frame and lift, keyed by its face
+   class and the
    attributes a press declares, which are its states and the variants named below
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.
@@ -59,8 +58,11 @@
      still ahead of it (`data-lf-ahead`) stands in the muted ink, and the row of the
      thread whose passage the pointer is on (`.lf-mark-hover`) in that passage's
      wash. A row that is its group's band (`data-lf-band`), as Done and Resolved are,
-     takes the band's ink. A thread's row on the user's turn says so in its closing
-     words.
+     takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
+     sidebar beside coloured status marks, drops the left stripe for rounded corners and
+     a neutral current fill (softened via `data-lf-soft` while another surface holds
+     focus) with instant tonal press. A thread's row on the user's turn says so in its
+     closing words.
    - `answer`: one of the answers a question offers, such as a decision's choices on
      an On Me card, framed so the set reads as one to pick from, the chosen one
      (`aria-pressed`) marked in the ok tone as the page marks its chosen option.

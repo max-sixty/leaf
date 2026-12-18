@@ -40,13 +40,13 @@ export function createPageGeometry({
   activeActionAnchor,
   refreshBox,
   scheduleMarginCardPosition,
-  syncReactLayout,
+  reactArmed,
 }: {
   refreshAim?: (() => unknown) | undefined;
   activeActionAnchor: () => Anchor | null;
   refreshBox: () => unknown;
   scheduleMarginCardPosition?: (() => unknown) | undefined;
-  syncReactLayout: () => boolean;
+  reactArmed: () => boolean;
 }) {
   let actionFrame = 0;
   let widthFrame = 0;
@@ -61,7 +61,7 @@ export function createPageGeometry({
       actionFrame = 0;
     }
     scheduleMarginCardPosition?.();
-    if (syncReactLayout()) return;
+    if (reactArmed()) return;
     refreshBox();
   }
 
@@ -69,7 +69,7 @@ export function createPageGeometry({
     if (actionFrame) return;
     actionFrame = nextRender(() => {
       actionFrame = 0;
-      if (!syncReactLayout()) refreshBox();
+      if (!reactArmed()) refreshBox();
     });
   }
 

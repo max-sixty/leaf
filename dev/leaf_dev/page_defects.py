@@ -27,7 +27,7 @@ from leaf_dev.eval_cases import definition
 from leaf_dev.eval_pages import judge_pages
 from leaf_dev.sandbox import scratch
 from leaf_dev.sessions import run_agent
-from leaf_dev.traces import observed_sum, trace_result, trace_summary
+from leaf_dev.traces import token_usage, trace_result, trace_summary
 
 DEFINITION = definition("page_defects")
 SKILL_PREFIX = definition("eval")["skill_prefix"]
@@ -132,21 +132,13 @@ def get_assert(output: str, context: dict) -> dict:
         defect | {"checks": by_index[index]}
         for index, defect in enumerate(verdict["defects"])
     ]
-    turns = [judged["metadata"]["trace"], matching]
-    tokens = {
-        key: observed_sum(turn[f"{key}_tokens"] for turn in turns)
-        for key in ("input", "output")
-    }
+    tokens = token_usage([judged["metadata"]["trace"], matching], include_total=True)
     passed = not defects
     return {
         "pass": passed,
         "score": float(passed),
         "reason": f"{verdict['status']}: {verdict['reason']}",
-        "tokensUsed": {
-            "prompt": tokens["input"],
-            "completion": tokens["output"],
-            "total": observed_sum(tokens.values()),
-        },
+        **({"tokensUsed": tokens} if tokens else {}),
         "metadata": {
             "page_defects": {
                 "status": verdict["status"],

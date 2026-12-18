@@ -41,38 +41,52 @@ pair` losses with Codex).
 
 ## Cases and viewports
 
-Start with single-turn prompt templates in
-[`evals/prompts/case.yaml`](../../../evals/prompts/case.yaml) (`prompts/*`) rather than
-multi-turn workflows: most layout, hierarchy, theme, widget, and ergonomic gaps appear in
-one authored turn in minutes. Add new variants there when a real task shape is missing.
-Reserve multi-turn workflows for changes touching comments, revisions, or decision
-delivery.
+Split work across two evaluation tiers (`evals/README.md`, "Compare saved samples"):
 
-- **Active basket:** span distinct task shapes from `evals/prompts/case.yaml` (such as
-  data boards, rework briefs, code or design reviews, interactive tools, and phone-first
-  briefs).
-- **Held-out set:** freeze 2–3 untouched cases before Wave 1 (including a plain-page
-  proportion guard such as `prompts/night-bus`, where extra widgets hurt) and evaluate
-  them only at milestones so instructions do not overfit the active basket.
+- **Cheap visual-vs-HTML checks (`prompts/*`).** Start with single-turn prompt templates
+  in [`evals/prompts/case.yaml`](../../../evals/prompts/case.yaml) (`--condition both`,
+  graded with `--judge pair` -> `pair_single`). Each page is authored in one turn with no
+  live agent session behind it, and `pair_single` hides Leaf's session and commenting
+  chrome so judges compare layout, typography, hierarchy, themes, and in-page widgets
+  against plain HTML in minutes. Add new variants there when a real task shape is missing.
+- **Agent-backed multi-turn tasks.** Use `arrangement_eval` (default `--condition leaf`;
+  `--condition both` and `--judge pair` remain available) when changes touch Leaf's
+  floating panel, `<lf-panel-trigger>`, margin pins, or full-chrome workflows, and
+  `usability_eval` / `delivery_eval` (Leaf-only) for comment, revision, and delivery
+  handoffs.
+
+Within `evals/prompts/case.yaml`:
+
+- **Active basket:** span distinct task shapes (such as data boards, rework briefs, code
+  or design reviews, interactive tools, and phone-first briefs).
+- **Held-out set:** cases tagged `held-out` in `evals/prompts/case.yaml` (including the
+  plain-page proportion guard `prompts/night-bus`, where extra widgets hurt) stay out of
+  routine waves and run only at milestones so instructions do not overfit the active
+  basket.
 - **Native viewports:** run each brief at the window its reader uses (`--viewport phone`,
   `short`, or `desktop`; `WINDOWS` in `dev/leaf_dev/browser.py`).
 
 ## The wave loop
 
 1. **Author and inspect live pages, then read traces.** Run a single-turn `prompts/*` wave
-   against HTML, then operate both live pages at their task viewports (via live
-   `pair`/`discovery` judges and direct headless Chromium inspection). Judge the whole
-   rendered experience, including Leaf's fixed chrome:
+   against HTML for visual and widget comparisons (or an agent-backed `--condition leaf`
+   task for live chrome and multi-turn flows), then operate the live pages at their task
+   viewports (via live judges and direct headless Chromium inspection). Check the rendered
+   experience for:
    - Click-induced scroll jumps or lost reading position
    - Competing sticky/fixed headers, rails, or nested scrollers
-   - Floating panels, thread cards, or comment pins covering content
    - Visual hierarchy, typography, density, scannability, and task-fit proportion
    - Workflow friction (extra clicks, missing confirmations, buried decisions)
+   - On agent-backed runs (where full Leaf chrome stays visible): floating panels, thread
+     cards, or margin pins covering content
 
    Read `split` orders (where both presentation orders disagree) separately from unanimous
-   wins and true ties as a judge-noise signal. Inspect Leaf's authored HTML/CSS and saved
-   tool traces beside HTML's (turn counts, `page check` retries, vocabulary lookups) to
-   see why Leaf took extra steps or picked a worse structure.
+   wins and true ties as a judge-noise signal. Compare Leaf's cost with HTML's in the
+   report's API-equivalent dollars: a raw token total counts a cache read like uncached
+   input, though at list rates it costs a tenth to a twentieth as much. Then inspect
+   Leaf's authored HTML/CSS and saved tool traces beside HTML's (turn counts,
+   `page check` retries, `leaf page reference` lookups) to see why Leaf spent more or
+   picked a worse structure.
 
 2. **Fix the owning layer — subtractive first.** Classify each gap by owner:
    - **Core runtime, CSS, and checks** (`browser/`, `src/`)
@@ -103,9 +117,9 @@ delivery.
      side tabs or a deck once there are several). Pair each motivating defect (screenshot
      and link to the saved output) with same-scale visual previews or wireframes, code
      cost, and an `<lf-options>` decision.
-   - **Landed changes & scorecard:** baseline-vs-current pair verdicts, PR links,
-     Leaf-vs-HTML trace turn/retry counts, and before/after visual comparisons beside the
-     live Outputs tab.
+   - **Landed changes & scorecard:** baseline-vs-current pair verdicts, PR links, Leaf's
+     cost, turns and `page check` retries beside HTML's, and before/after visual
+     comparisons beside the live Outputs tab.
 
 ## Periodic meta-review
 

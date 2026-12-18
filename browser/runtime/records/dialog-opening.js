@@ -21,9 +21,13 @@
 
    Every view that closes a layer lands the user this way: the update that handles the
    gesture issues the close's one landing, and a close drawn inside an outer close's
-   draw issues none, so the outer landing wins. The layer-returns lint holds a hand-back
-   to `handOn`'s `land`, since lint can't tell a Command issued for the user's gesture
-   from one issued for a reading or a mount (eslint.config.mjs).
+   draw issues none, so the outer landing wins. About this page lands so too
+   (panel/page-inspection.ts). A close that code beside the view makes, as the margin's
+   card, the comment box and Select mode are closed, writes where it hands the user on
+   into the state the view draws from (`Leaving`), and the view that draws that state
+   issues `Leave` as it hears it. The layer-returns lint holds a hand-back to `handOn`'s
+   `land`, since lint can't tell a Command issued for the user's gesture from one issued
+   for a reading or a mount (eslint.config.mjs).
 
    Each belongs to the place it opened on, and its opening records the history entry and
    address the user stood on (`placeHere`). A navigation that commits a move to another
@@ -39,6 +43,7 @@
 import {
 
   AtomRegistry,
+  Command,
   Component,
   Effect,
   Mount,
@@ -47,9 +52,11 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { closeNativeLayer } from "../dom/layer-stack.js";
-import { blurFocused, readCaret } from "../dom/focus-targets.js";
+import { handBack, letGo } from "../dom/focus-layers.js";
+import { blurFocused, readCaret,                       } from "../dom/focus-targets.js";
 import { currentLocationIn } from "../dom/focus.js";
 
+import { readAtom,               } from "../base/state-atom.js";
 import { strictRef } from "../lib/effect-helpers.js";
 
 
@@ -72,18 +79,54 @@ const standsOn = (place            ) => {
 
 /** Hand the user on from `layer`, which the update that issued this drew closed or away,
  *  read through `get`: once that draw has committed, let go of a field in it that still
- *  holds focus, since the browser's focus fixup comes later, and `land` them. */
+ *  holds focus, since the browser's focus fixup comes later, and `land` them. A `null`
+ *  layer is one whose drawing owner, another view, removed its nodes in that draw, so
+ *  nothing is left to blur, as the margin's row does the reactions it stood in place of
+ *  a cluster's choices (annotations/reactions.js). */
 export const handOn =                    (
   get          ,
-  layer                 ,
+  layer                        ,
   land               ,
 ) =>
   Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const shown = Option.getOrNull(yield* refs.lookup(layer));
-    if (currentLocationIn(get, shown)) blurFocused();
+    if (layer) {
+      const refs = yield* Renderer.Refs;
+      const shown = Option.getOrNull(yield* refs.lookup(layer));
+      if (currentLocationIn(get, shown)) blurFocused();
+    }
     land();
   });
+
+/** Where a close made beside the view that draws a layer hands on the user the layer
+ *  held, once the draw that took it away has committed: back to the first of `places`
+ *  that takes focus, else onto the page (dom/focus-layers.js, `handBack`), or, where it
+ *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
+ *  it is still their latest (`intent`). */
+
+
+
+
+
+export const LeavingSchema = Schema.declare(
+  (value)                   => typeof value === "object" && value !== null,
+);
+
+/** Hands on the user as `leaving` says, from `layer` where the view still draws one
+ *  (`handOn`). A user a newer gesture, or the close's own act, has placed stays where
+ *  they were placed. */
+export const Leave = Command.make(
+  "Layer.leave",
+  { args: { leaving: LeavingSchema, layer: Schema.optional(Renderer.Ref) } },
+  ({ leaving, layer }) =>
+    Effect.gen(function* () {
+      if (leaving.intent())
+        yield* handOn(readAtom, layer ?? null, () => {
+          if (leaving.places.length) handBack(...leaving.places);
+          else letGo(leaving.from);
+        });
+      return Component.noop;
+    }),
+);
 
 /** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
 export const CaretSchema = strictRef       ((value)                 =>

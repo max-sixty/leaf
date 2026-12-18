@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
@@ -204,7 +204,9 @@ def test_a_pick_under_an_open_card_leaves_the_card_where_it_stands(browser, serv
     option's, and it was seated above the option's thread row, pushing that row and the
     card standing on it down under the reader."""
     root = {**LONG_THREAD_ROOT, "anchor": {"element": "row"}}
-    page = open_page(browser, serve(PICK_UNDER_A_CARD, events=[root]))
+    url = serve(PICK_UNDER_A_CARD, events=[root])
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1400, 900)
     thread = page.locator('[data-lf-margin-for="row"]')
@@ -232,7 +234,9 @@ def test_a_row_arriving_takes_the_room_below_the_markers_already_seated(browser,
     room below that marker rather than seating itself first, from the top, and pushing
     the marker out from beside the option the user may press next."""
     root = {**LONG_THREAD_ROOT, "anchor": {"element": "row"}}
-    page = open_page(browser, serve(PICK_UNDER_A_CARD, events=[root]))
+    url = serve(PICK_UNDER_A_CARD, events=[root])
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     resized(page, 1400, 900)
     rendered(page)
     thread = page.locator('[data-lf-margin-for="row"]')

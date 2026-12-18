@@ -170,7 +170,13 @@ def release_on_termination() -> None:
     Python discards a raise that lands in a weakref callback, `__del__` or a GC
     callback, such as a page memory's finalizer joining its watcher threads, so
     the handler also records the signal, and each loop that blocks under it calls
-    `end_if_terminated` before it waits."""
+    `end_if_terminated` before it waits.
+
+    The raise can also land where unwinding then fails, as between
+    `Condition.wait` releasing its lock and its `try` that takes it back, so
+    leaving `with condition:` raises `RuntimeError` over the exit. The CLI's
+    entry calls `end_if_terminated` on any exception, so a stopped command
+    always exits with 128 plus the signal."""
     for terminating in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(terminating, _terminate)
 

@@ -20,7 +20,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, innermostAt } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { createDesignMode } from "../design.js";
@@ -111,10 +111,14 @@ export function createAim({
   function aimTarget() {
     if (aimIsOn()) return aimedTarget();
     // Design mode's box and name follow a hovering pointer. A finger does not hover: its
-    // last tap is not where it stands, and a box left there follows every scroll.
+    // last tap is not where it stands, and a box left there follows every scroll. The
+    // hover reads the node a press there would (claimPress, `eventSource`), inside every
+    // open shadow root, so a widget's row the press comments on is the one it names.
     const at = pointerAt();
     if (designMode.active() && at.x >= 0 && !coarsePointer.matches)
-      return designMode.target(document.elementFromPoint(at.x, at.y));
+      return designMode.target(
+        innermostAt(document.elementFromPoint(at.x, at.y), at.x, at.y),
+      );
     return null;
   }
   // Aim paint is synchronous: the keydown that arms the page and the press that follows

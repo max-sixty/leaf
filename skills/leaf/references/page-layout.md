@@ -95,15 +95,18 @@ flow: see its registry entry for whether it offers an unframed `flow` mode.
 
 ## A workspace
 
-`<main class="layout-workspace">` fills the window so the reader works in its regions
-rather than scrolling the page; Leaf's floating panel starts folded in the bottom-right
-corner and may sit over the regions' feet, unless the page places an
-`<lf-panel-trigger>` seat (`browser/registry.json`). `header` and `footer` take their content's
-height and the single body takes the rest. Keep shared context concise enough to leave
+`<main class="layout-workspace">` fills `calc(100dvh - var(--lf-top))` whenever its
+container is at least `44rem` wide and the viewport is at least `30rem` tall, so the
+reader works in its regions rather than scrolling the page. Below either threshold the
+workspace flows with the document and its `header` sticks at `--lf-top`. Leaf's floating
+panel starts folded in the bottom-right corner and may sit over the regions' feet unless
+the page places an `<lf-panel-trigger>` seat. `header` and `footer` keep their content
+height and the single body fills the rest. Keep shared context concise enough to leave
 the working regions usable, placing region-specific explanation with its subject.
 
 The body is one pane (such as `lf-pane`), a widget that lays out its own regions, or the
-page's own grid of panes:
+page's own grid of panes. A container holding only authored panes draws one `1px` outer
+frame with `1px` hairline seams instead of separate pane borders:
 
 ```html
 <main class="layout-workspace">
@@ -137,10 +140,11 @@ is an asking widget such as a playground, make its question's `reading-role: gro
 element (such as `lf-group`; `authoring-on-me.md`, "On the page") the body.
 
 Keep each region's primary evidence and active decision visible on a ~720px-tall laptop
-window (`authoring-on-me.md`, "On the page"). While the workspace fills the window, a
-workspace or pane `<footer>` stays pinned as long bodies scroll, stacked panes share the
-remaining height, and each pane's body scrolls independently; when it flows, panes grow
-with content.
+window (`authoring-on-me.md`, "On the page"). While the workspace is full-height, a
+workspace or pane `<footer>` stays pinned as long bodies scroll, a non-pane body scrolls
+as a whole (`overflow: auto`), stacked pane rows share the remaining height
+(`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. When the
+workspace flows, panes grow with content.
 
 For a queue of items decided one at a time, make the body a side-list view holder (such as
 `lf-tabs list="side"` with an `lf-tab` per item; see their registry entries for summaries

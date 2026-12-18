@@ -1,9 +1,9 @@
-Use `lf-playground` when the reader judges a design by operating it:
-tuning settings against a live preview, comparing candidates through
-controls they share, or stepping through states without submitting a
-choice (`explore`). A choice the reader can
-judge from each option's own pictures and words can use `lf-options`
-instead.
+Use `lf-playground` for an interactive comparison or live preview, where
+the reader judges candidates by operating them (tuning settings, stepping
+candidates through the same states, dragging a width) and picks with the
+same controls. With `explore` it steps through states without asking for
+a choice. A choice the reader judges from each option's still pictures
+and words can use `lf-options` instead.
 
 ## What the reader is deciding
 
@@ -73,7 +73,7 @@ starting with a letter or digit. Range and number inputs send numbers,
 checkboxes send booleans, multiple selects send arrays, and other fields
 send strings. A radio group with no selection sends `null`. Place
 `<output for="NAME">` beside the label. For a working CSS preview see
-the `lf-playground` example in `leaf page vocabulary <page>`.
+the `lf-playground` example in `leaf page reference <page>`.
 
 Write the task to carry out in `lf-playground-output` as ordinary HTML (its
 registry entry covers line breaks), unless a child widget sets the instruction.

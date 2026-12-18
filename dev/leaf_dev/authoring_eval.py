@@ -36,7 +36,13 @@ from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
 from leaf_dev.eval_pages import Run, capture_phase, is_leaf, preference
 from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
-from leaf_dev.traces import author_failure, blocks, completed, trace_summary
+from leaf_dev.traces import (
+    author_failure,
+    blocks,
+    completed,
+    token_usage,
+    trace_summary,
+)
 
 
 def capture_evidence(
@@ -281,8 +287,15 @@ def execute(
                 for source, reading in sources.items()
             }
             summary = trace_summary(trace)
+            usage = token_usage([summary])
             response = {
                 "output": output,
+                **(
+                    {"cost": summary["cost_usd"]}
+                    if summary["cost_usd"] is not None
+                    else {}
+                ),
+                **({"tokenUsage": usage} if usage else {}),
                 "metadata": {
                     "checks": {
                         "completed": completed(trace),
@@ -349,10 +362,6 @@ def execute(
                         if shots is not None
                         else {}
                     ),
-                },
-                "tokenUsage": {
-                    "prompt": summary["input_tokens"],
-                    "completion": summary["output_tokens"],
                 },
             }
             if error := author_failure(trace):

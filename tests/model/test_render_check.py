@@ -3,7 +3,6 @@
 import itertools
 import json
 import re
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -15,6 +14,7 @@ from leaf.base.state import EVENTS_FILE
 from leaf.pages import page_snapshot
 from leaf.pages.render_check import command as render_check_command
 from leaf.pages.render_check import readings as render_check_readings
+from leaf.pages.render_check import screens as render_check_screens
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.command import (
     PIN_VARIABLE,
@@ -30,11 +30,11 @@ from leaf.pages.render_check.screens import (
     save_example_screens,
 )
 from leaf.pages.validation.command import check_page
-from leaf.serving import user_views
+from leaf.serving import reader
 from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
 from leaf.source.structure import SourceDocument
-from model.test_user_views import report
+from model.test_reader import CHROME, snapshot
 
 
 def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
@@ -441,12 +441,10 @@ def test_message_check_skips_browser_for_static_body_errors(
 def test_the_render_check_reads_the_desktop_in_the_last_reported_window(
     tmp_path, monkeypatch
 ):
-    """`page check --render` reads its desktop at the window of the browser that
-    reported last, while the page keeps that report, and at the fixed laptop window
-    before any report or when the caller pins it."""
+    """`page check --render` reads its desktop at the window of the human browser
+    that reported last, and at the fixed laptop window before any report or when the
+    caller pins it."""
     monkeypatch.delenv(PIN_VARIABLE)
-    now = datetime(2026, 10, 22, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
 
     def read():
         return desktop_viewport(tmp_path).json()
@@ -455,17 +453,9 @@ def test_the_render_check_reads_the_desktop_in_the_last_reported_window(
     assert (unviewed["width"], unviewed["height"]) == (1280, 720)
     assert unviewed["from"].startswith("fixed, since no browser")
 
-    laptop, wide = report(tab="a" * 32), report(tab="b" * 32)
-    wide["viewport"] = {"width": 1728, "height": 999}
-    user_views.observe_user_view(tmp_path, laptop)
-    now += timedelta(minutes=5)
-    user_views.observe_user_view(tmp_path, wide)
+    reader.observe_reader(tmp_path, snapshot(width=900, height=700))
+    reader.observe_reader(tmp_path, snapshot(width=1728, height=999))
     assert read() == {"width": 1728, "height": 999, "from": "the user's window"}
-
-    # A day on, the page no longer keeps either report.
-    now += timedelta(days=1, seconds=1)
-    assert read()["from"].startswith("fixed, since no browser")
-    now -= timedelta(days=1, seconds=1)
 
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert read() == {
@@ -486,8 +476,6 @@ def test_the_render_check_draws_in_the_engine_of_the_last_reported_browser(
     reader, before any report, and when the caller pins the check. Firefox on iOS is a
     WebKit and names itself otherwise."""
     monkeypatch.delenv(PIN_VARIABLE)
-    now = datetime(2026, 11, 16, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
     assert user_engine(tmp_path) == "chromium"
 
     agents = {
@@ -496,25 +484,13 @@ def test_the_render_check_draws_in_the_engine_of_the_last_reported_browser(
         "Mozilla/5.0 (Android 14; Mobile; rv:160.0) Gecko/160.0 Firefox/160.0": "firefox",
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15"
         " (KHTML, like Gecko) FxiOS/146.0 Mobile/15E148 Safari/605.1.15": "chromium",
-        report()["identity"]["browser"]["user_agent"]: "chromium",
+        CHROME: "chromium",
     }
-    for sequence, (agent, engine) in enumerate(agents.items(), start=1):
-        view = report(sequence=sequence)
-        view["identity"]["browser"]["user_agent"] = agent
-        user_views.observe_user_view(tmp_path, view)
+    for agent, engine in agents.items():
+        reader.observe_reader(tmp_path, snapshot(user_agent=agent))
         assert user_engine(tmp_path) == engine, agent
-    view = report(sequence=len(agents) + 1)
-    view["identity"]["browser"]["user_agent"] = next(iter(agents))
-    user_views.observe_user_view(tmp_path, view)
-    # An agent's own browser opening the page later, such as a headless Chromium a
-    # script drives, is not the reader's, and leaves the check where the reader is.
-    now += timedelta(minutes=1)
-    driven = report(tab="b" * 32)
-    driven["identity"]["browser"]["webdriver"] = True
-    driven["viewport"] = {"width": 1280, "height": 720}
-    user_views.observe_user_view(tmp_path, driven)
+    reader.observe_reader(tmp_path, snapshot(user_agent=next(iter(agents))))
     assert user_engine(tmp_path) == "firefox"
-    assert desktop_viewport(tmp_path).json()["width"] == 900
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert user_engine(tmp_path) == "chromium"
 
@@ -523,20 +499,11 @@ def test_the_render_check_draws_in_the_scheme_of_the_last_reported_browser(
     tmp_path, monkeypatch
 ):
     """`page check` prefers the scheme the reader's browser drew the page in, so an
-    author whose reader reads dark sees the page dark, and light before any report,
-    past an agent's own browser, and when the caller pins the check."""
+    author whose reader reads dark sees the page dark, and light before any report
+    and when the caller pins the check."""
     monkeypatch.delenv(PIN_VARIABLE)
-    now = datetime(2026, 12, 8, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
     assert user_scheme(tmp_path) == "light"
-    dark = report()
-    dark["color_scheme"] = "dark"
-    user_views.observe_user_view(tmp_path, dark)
-    assert user_scheme(tmp_path) == "dark"
-    now += timedelta(minutes=1)
-    driven = report(tab="b" * 32)
-    driven["identity"]["browser"]["webdriver"] = True
-    user_views.observe_user_view(tmp_path, driven)
+    reader.observe_reader(tmp_path, snapshot(color_scheme="dark"))
     assert user_scheme(tmp_path) == "dark"
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert user_scheme(tmp_path) == "light"
@@ -773,3 +740,254 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'class="lf-scroll"' in page and "asReadingRegion" not in page
     assert 'class="lf-scroll"' not in built
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
+
+
+def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatch):
+    """`save_screens` captures no alternate-scheme screen unless the root declares both
+    `light` and `dark`, skips the question walk when `has_on_user` is false, emulates
+    the alternate scheme at desktop arrival on Chromium, and falls back to a fresh
+    desktop context on Firefox (whose BiDi rejects `emulate_media` with iframes)."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    page_dir = tmp_path / "page"
+    page_dir.mkdir()
+    desktop = {"width": 1280, "height": 720}
+    chromium = SimpleNamespace(browser_type=SimpleNamespace(name="chromium"))
+    firefox = SimpleNamespace(browser_type=SimpleNamespace(name="firefox"))
+    opened: list[tuple[str, str, bool]] = []
+    emulated: list[str] = []
+    walked = 0
+    schemes_to_return = ["light"]
+
+    class FakeContext:
+        def close(self):
+            pass
+
+    class FakePage:
+        def __init__(self, viewport):
+            self.viewport_size = dict(viewport)
+
+        def evaluate(self, script, *args):
+            if "colorScheme" in script:
+                return list(schemes_to_return)
+            if "scrollHeight" in script:
+                return self.viewport_size["height"]
+            return None
+
+        def emulate_media(self, *, color_scheme):
+            emulated.append(color_scheme)
+
+        def screenshot(self, *, path):
+            path.write_bytes(b"png")
+
+    def fake_open(browser, url, viewport, scheme, which, phone=False):
+        opened.append((scheme, which, phone))
+        return FakeContext(), FakePage(viewport)
+
+    def fake_questions(page, into):
+        nonlocal walked
+        walked += 1
+        assert page.viewport_size == desktop
+        shot = into / "1280px-question-1.png"
+        shot.write_bytes(b"png")
+        return [shot], False
+
+    monkeypatch.setattr(render_check_screens, "_open", fake_open)
+    monkeypatch.setattr(render_check_screens, "_questions_in_turn", fake_questions)
+    monkeypatch.setattr(render_check_screens, "rendered", lambda page: None)
+    monkeypatch.setattr(render_check_screens, "finish_at_top", lambda page: None)
+    monkeypatch.setattr(
+        render_check_screens,
+        "settle_at",
+        lambda page, w, h: page.viewport_size.update(width=w, height=h),
+    )
+    monkeypatch.setattr(render_check_screens, "evaluate_probe", lambda *a, **k: [])
+
+    _, saved = render_check_screens.save_screens(
+        chromium,
+        "http://page/",
+        render_check_model.RenderReading([], [], has_on_user=False),
+        page_dir,
+        desktop,
+        "light",
+    )
+    assert opened == [
+        ("light", "desktop screens", False),
+        ("light", "phone screens", True),
+    ]
+    assert emulated == []
+    assert walked == 0
+    assert [p.name for p, _ in saved] == [
+        "desktop-1280px-1.png",
+        "widest-1920px.png",
+        "phone-390px-1.png",
+    ]
+
+    opened.clear()
+    schemes_to_return = ["light", "dark"]
+    _, saved = render_check_screens.save_screens(
+        chromium,
+        "http://page/",
+        render_check_model.RenderReading([], [], has_on_user=True),
+        page_dir,
+        desktop,
+        "light",
+    )
+    assert opened == [
+        ("light", "desktop screens", False),
+        ("light", "phone screens", True),
+    ]
+    assert emulated == ["dark", "light"]
+    assert walked == 1
+    assert [p.name for p, _ in saved] == [
+        "desktop-1280px-1.png",
+        "1280px-question-1.png",
+        "widest-1920px.png",
+        "dark-1280px.png",
+        "phone-390px-1.png",
+    ]
+
+    opened.clear()
+    emulated.clear()
+    _, saved = render_check_screens.save_screens(
+        firefox,
+        "http://page/",
+        render_check_model.RenderReading([], [], has_on_user=False),
+        page_dir,
+        desktop,
+        "light",
+    )
+    assert opened == [
+        ("light", "desktop screens", False),
+        ("dark", "dark desktop screen", False),
+        ("light", "phone screens", True),
+    ]
+    assert emulated == []
+    assert [p.name for p, _ in saved] == [
+        "desktop-1280px-1.png",
+        "widest-1920px.png",
+        "dark-1280px.png",
+        "phone-390px-1.png",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("presented", "expected"),
+    [
+        ([False], "no rendering update arrived within 50ms"),
+        (None, "no rendering update arrived within 50ms"),
+        ([True], "the page's rendering never settled within 50ms"),
+    ],
+)
+def test_rendered_timeout_names_whether_a_frame_arrived(presented, expected):
+    """Combining frame presentation and settlement into one poll still reports the
+    missing rendering update when no frame arrived, and unsettled rendering once one
+    did."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    waits = 0
+
+    class StubPage:
+        _leaf_probe_timeout_ms = 50
+
+        def evaluate(self, script):
+            assert script == render_probes._REQUEST_FRAME
+            return 7
+
+        def wait_for_function(self, expression, *, arg=None, timeout, polling="raf"):
+            nonlocal waits
+            waits += 1
+            if waits == 1:
+                raise PlaywrightTimeout("timed out")
+            if presented is None:
+                raise PlaywrightTimeout("wedged")
+            return SimpleNamespace(json_value=lambda: presented)
+
+    with pytest.raises(PlaywrightTimeout, match=re.escape(expected)) as raised:
+        render_probes.rendered(StubPage())
+    assert str(raised.value.__cause__) == "timed out"
+
+
+def test_page_scrolls_names_its_widest_elements_when_present():
+    """`page-scrolls` keeps its `past` count and names the widest overflowing elements
+    at the run's narrowest width when reported, leaving empty or omitted widest lists
+    plain."""
+    empty = {"misplaced": [], "contained": [], "clipped": [], "covered": []}
+    plain = render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
+    assert plain == [Finding("page-scrolls", values={"past": 206}, widths=(400, 400))]
+    assert str(plain[0]) == "at 400px wide, the page scrolls sideways by 206px"
+    assert (
+        render_check_readings.swept_faults(
+            [(400, empty | {"overflow": 206, "widest": []})]
+        )
+        == plain
+    )
+
+    widest_440 = [{"at": "<pre id=capture-lines>", "past": 643}]
+    widest_360 = [
+        {"at": "<pre id=capture-lines>", "past": 723},
+        {"at": "<table id=runs>", "past": 180},
+    ]
+    [named] = render_check_readings.swept_faults(
+        [
+            (440, empty | {"overflow": 643, "widest": widest_440}),
+            (360, empty | {"overflow": 723, "widest": widest_360}),
+        ]
+    )
+    assert (named.at, named.widths, named.values["past"]) == ("", (360, 440), 723)
+    assert str(named) == (
+        "at 360–440px wide, the page scrolls sideways by 723px"
+        " (widest: <pre id=capture-lines> 723px past, <table id=runs> 180px past)"
+    )
+
+
+def test_past_column_tailors_remedy_to_element_kind():
+    """Inline elements and non-root SVG descendants cannot take `data-width="wide"` or
+    their own scroll box, so `past-column` gives the remedy that works for each kind."""
+    inline = str(
+        Finding(
+            "past-column", "<a> in <section id=alerts>", {"past": 8, "kind": "inline"}
+        )
+    )
+    assert inline == (
+        "<a> in <section id=alerts> is set 8px past the column, out in the margin; "
+        "data-width does not widen an inline element — remove white-space: nowrap"
+        " (on it or its children) if set and set overflow-wrap: anywhere so long"
+        " tokens wrap"
+    )
+
+    inline_child = str(
+        Finding(
+            "past-column",
+            "<a id=img-link>",
+            {"past": 556, "kind": "inline-child", "child": "<img> in <a id=img-link>"},
+        )
+    )
+    assert inline_child == (
+        "<a id=img-link> is set 556px past the column, out in the margin; "
+        "data-width does not widen an inline element, and it overflows because of"
+        " <img> in <a id=img-link> — constrain that child to fit the column, or"
+        " move it into a block of its own"
+    )
+
+    svg_child = str(
+        Finding(
+            "past-column",
+            "<text> in <svg id=diagram>",
+            {"past": 3, "kind": "svg-child"},
+        )
+    )
+    assert svg_child == (
+        "<text> in <svg id=diagram> is set 3px past the column, out in the margin; "
+        "data-width does not apply inside an <svg> — widen the enclosing <svg>'s"
+        " viewBox (or its width, if it has no viewBox) so the content fits; if the"
+        ' <svg> then needs more room, give it data-width="wide" or "available", or'
+        ' wrap it in a box that scrolls sideways with class="lf-scroll"'
+    )
+    built_svg = str(
+        Finding(
+            "past-column",
+            "<text> in <lf-chart id=c>",
+            {"past": 3, "kind": "svg-child", "built": True},
+        )
+    )
+    assert 'asReadingRegion({ name: "" })' in built_svg

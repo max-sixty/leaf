@@ -598,7 +598,6 @@ export function coinedClasses(preludeText) {
 
 // 1. leaf-css/property-prefix
 const DEPENDENCY_PREFIXES = [
-  "--wa-",
   "--pele-",
   "--trees-",
   "--pswp-",

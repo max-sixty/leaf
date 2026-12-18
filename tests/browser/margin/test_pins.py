@@ -571,7 +571,8 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
 ):
     """A style change can leave a distant pin over a new control. Its seat is read
     before the first paint at a jump, while the wheel brings it near from above,
-    and by the time offscreen focus returns. A pointer at the jump's landing point
+    and once the script that returns offscreen focus ends, when the margin hears the
+    arrival (dom/focus.js, `onCurrentLocation`). A pointer at the jump's landing point
     holds no stale seat."""
     arrivals = ("focus", "jump", "wheel")
     body = (
@@ -675,8 +676,10 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
                 read = marker.evaluate(
                     f"""async (marker, {{id, top}}) => {{
                       let sameFrame;
-                      if (id === 'focus') marker.focus({{preventScroll: true}});
-                      else {{
+                      if (id === 'focus') {{
+                        marker.focus({{preventScroll: true}});
+                        await Promise.resolve();
+                      }} else {{
                         let frame;
                         requestAnimationFrame((time) => {{ frame = time; }});
                         scrollTo({{top, behavior: 'instant'}});

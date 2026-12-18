@@ -20,6 +20,7 @@ from browser.test_render_shift_watch import (
     paint,
     restyle_page,
 )
+from interact_support import record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_harness import (
@@ -154,21 +155,20 @@ def test_message_age_may_shift_metadata_but_leaves_the_thread_in_place(
         if surface == "inline"
         else QUESTION_PAGE
     )
-    page = open_page(
-        browser,
-        serve(
-            source,
-            events=[
-                {
-                    "kind": "comment",
-                    "author": "user",
-                    "revision": 1,
-                    "text": "Check whether these jobs can share one visit.",
-                    "anchor": {"element": "bracket"},
-                }
-            ],
-        ),
+    url = serve(
+        source,
+        events=[
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": "Check whether these jobs can share one visit.",
+                "anchor": {"element": "bracket"},
+            }
+        ],
     )
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     resized(page, 1440, 900)
     if surface == "card":
         page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()

@@ -6,6 +6,7 @@ from io import BytesIO
 from itertools import pairwise
 
 import pytest
+from in_page import margin_card
 from interact_support import append_carried_log_record
 from PIL import Image
 from playwright.sync_api import expect
@@ -324,11 +325,7 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    reply.evaluate(
-        "async (box) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable',"
-        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
-    )
+    margin_card.fail_draft(reply, "That writing place is unavailable")
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -1732,22 +1729,8 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     )
     page = open_page(browser, url)
     resized(page, 1440, 700)
-    scroller = """async () => {
-      const regions = await window.__lfCheckApi();
-      const list = document.querySelector('.lf-margin-preview .lf-thread-transcript');
-      const box = regions.effectiveScroller(document.getElementById('lf-margin-preview'));
-      return list && box === list ? 'transcript'
-        : box === document.scrollingElement ? 'page' : box?.className;
-    }"""
-    assert page.evaluate(scroller) == "page"
-    page.evaluate("""async () => {
-      const regions = await window.__lfCheckApi();
-      window.__previewShifts = [];
-      regions.watchReadingRegionTransitions(({phase, shifted}) => {
-        if (phase === 'shift')
-          window.__previewShifts.push(...shifted.map(({region}) => region.id));
-      });
-    }""")
+    assert margin_card.card_scroller(page) == "page"
+    margin_card.record_region_shifts(page)
 
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
@@ -1758,8 +1741,8 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
         "() => new Promise(done => requestAnimationFrame(() => "
         "requestAnimationFrame(done)))"
     )
-    assert page.evaluate("() => window.__previewShifts") == []
-    assert page.evaluate(scroller) == "transcript"
+    assert margin_card.region_shifts(page) == []
+    assert margin_card.card_scroller(page) == "transcript"
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
     box = transcript.bounding_box()
@@ -2554,14 +2537,7 @@ def test_an_answer_arriving_lifts_a_card_beside_its_words(browser, serve, repeat
     expect(transcript.locator(f'[data-lf-event="{answer["id"]}"]')).to_be_attached()
     rendered(page)
     risen = preview.bounding_box()
-    room = preview.evaluate(
-        """async card => {
-          const {left, right} = card.getBoundingClientRect();
-          const {top, bottom} = (await window.__lfWidgetApi())
-            .shownWindow({gap: 8, across: {left, right}});
-          return {top, bottom};
-        }"""
-    )
+    room = margin_card.room_beside(preview)
     assert risen["y"] < top - 20, (top, risen)
     assert risen["y"] + risen["height"] == pytest.approx(room["bottom"], abs=1)
     if repeats == 2:

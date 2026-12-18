@@ -14,11 +14,7 @@
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
-import {
-  applicationState,
-  presentDocument,
-  documentStage,
-} from "./state/semantic-state.js";
+import { applicationState, presentDocument } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { isTask, questionScope } from "./state/questions/source.js";
 import { answeredInWords } from "./records/questions/model.js";
@@ -70,7 +66,6 @@ import {
   createItemActs,
 } from "./features/annotation-inventory.js";
 import { contributionEntries } from "./features/contributions.js";
-import { onPaper } from "./lib/paper.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
@@ -93,7 +88,10 @@ import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
 import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
 import { createCommentTarget } from "./annotations/composing/comment-target.js";
-import { createReactionController } from "./annotations/reactions.js";
+import {
+  createReactionController,
+  marginReactionsLayer,
+} from "./annotations/reactions.js";
 import {
   visualActionAnchor,
   visualActionsLayer,
@@ -104,7 +102,6 @@ import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
 import {
-  leavePageMap,
   openPageMap,
   pageMapDialogContains,
   pressMapItemLayer,
@@ -118,7 +115,7 @@ import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
-import { elementById, settlementsWith } from "./readings/passages.js";
+import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { focusDestination } from "./dom/focus.js";
 import { PageModeSurfaces } from "./dom/page-modes.js";
@@ -303,7 +300,7 @@ function createApplication({
     activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
-    syncReactLayout: () => reactions.syncReactLayout(),
+    reactArmed: () => reactions.isReactArmed(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
@@ -463,14 +460,10 @@ function createApplication({
   const onListActions = createOnListActions({
     arrive: (item) => onListWalk.arriveAtItem(item),
   });
-  // The box's target, which the comment box's surface sets as its box stands
-  // (annotations/composing/surface.js, `boxAnchor`) and the thread presenter, made
-  // before that surface, reads.
-  const boxTarget = (get          ) => get(boxAnchor.atom);
   // The anchor of an open box, not a box that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
-    get(anchoredCommentBoxOpen.atom) ? boxTarget(get) : null;
+    get(anchoredCommentBoxOpen.atom) ? boxAnchor(get) : null;
   const compositionSurface = {
     active: (get          ) => {
       const anchor = composingAnchor(get);
@@ -515,34 +508,6 @@ function createApplication({
     goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
-  // inventory (features/annotation-inventory.js), where what the thread pass decides
-  // about each thread reaches it; and the settlements, which take words, and the room
-  // round them, off the page. A draw reads each as it stands, as the reading does.
-  // Print hides contributed controls and cannot supply their visibility reading, so the
-  // pass reads nothing while the page is on paper (lib/paper.js), and its return to the
-  // screen draws it again.
-  const annotationReading = (get          ) =>
-    get(onPaper)
-      ? null
-      : {
-          inventory: get(annotations.atom),
-          settled: settlementsWith(get),
-        };
-  // What follows the annotations beside the margin's rail, which the margin's chrome
-  // draws itself (annotations/annotation-overlay/margin-rail.js): the reaction offer,
-  // which follows it on a page that draws its own annotations too.
-  const paintAnnotations = () => {
-    reactions.marginPainted();
-  };
-  const mountAnnotations = () => {
-    const presentation = documentStage({
-      region: "annotations",
-      reading: annotationReading,
-      paint: paintAnnotations,
-    });
-    void presentation.present();
-  };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
@@ -550,7 +515,6 @@ function createApplication({
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || captureStands(),
-    leavePageMap,
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
@@ -562,6 +526,8 @@ function createApplication({
       advance: (from, to) => threadDestinations.advance(from, to),
       release: (key) => threadDestinations.release(key),
     },
+    // The reactions are made with the chrome, after the margin they stand in.
+    yieldReactions: () => reactions.putAway(false),
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
@@ -869,7 +835,9 @@ function createApplication({
     reactions = createReactionController({
       marginEntryChoices: overlay?.marginEntryChoices,
       marginEntryContextContains: overlay?.marginEntryContextContains,
-      openMarginEntryOptions: overlay?.openMarginEntryOptions,
+      closeCard: overlay?.closeCard,
+      reactionsShown: overlay?.reactionsShown,
+      returnToCovered: overlay?.returnToCovered,
       designModeActive: designMode.active,
       response: responseSurface,
       commentTarget,
@@ -929,7 +897,6 @@ function createApplication({
       responseSurface,
       reactions,
       targets,
-      drawing,
       items,
       commandHints,
       writingResume,
@@ -1001,6 +968,13 @@ function createApplication({
       stroke: (event) => drawing?.pointer(event),
       crosshair: () => aim.refreshCrosshair(),
     }),
+    // The reactions standing in the margin and what their view asks of them, once the
+    // chrome has made them.
+    marginReactionsLayer({
+      react: (emoji, anchor) => reactions.reactInMargin(emoji, anchor),
+      putAway: (back) => reactions.putAway(back),
+      choices: () => reactions.choices(),
+    }),
     Layer.succeed(CapturePage, {
       targets: () => targets.visibleTargets(),
       attach: (anchor, images) =>
@@ -1027,7 +1001,6 @@ function createApplication({
     withdraw: undo.withdraw,
     overlay,
     threadDestinations,
-    mountAnnotations,
     mountRead: read.mount,
     presentThread,
     version,

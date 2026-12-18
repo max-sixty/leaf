@@ -11,6 +11,7 @@ from interact_support import (
     add_test_widget,
     append_carried_log_record,
     append_command,
+    record_claim,
     running_http_server,
     trial_family,
     working,
@@ -458,6 +459,7 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
     neighbours. The honoring version says the state itself, so on it the
     disagreement and both renderings are gone."""
     url = serve(REPLAYED_PAGE)
+    record_claim(serve.page_dir)
     page = open_page(browser, url)
 
     # The keyboard gesture takes the same #send path as a drag. The sender's own

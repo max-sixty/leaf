@@ -81,6 +81,7 @@ const {
   saveDraft,
   savedWritingSelection,
 } = await import("/runtime/records/drafts.js");
+const { PAGE_SCOPE } = await import("/runtime/state/storage.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
   captureDraftEditing,
@@ -983,12 +984,12 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   clearDraft(ctxB);
   assert.equal(currentWritingPlace()?.context, ctxDraw);
 
-  // Remote settlement does not rewrite this tab's writing-place stack, while clearing its selection read.
+  // Remote settlement removes the matching writing place from the live stack.
   await writesSettled();
   server.delete(ctxDraw);
   getService(Drafts).readDrafts();
   await new Promise((resolve) => setTimeout(resolve));
-  assert.equal(currentWritingPlace()?.context, ctxDraw);
+  assert.notEqual(currentWritingPlace()?.context, ctxDraw);
   assert.equal(savedWritingSelection(ctxDraw), null);
 
   // moveToPage with selection: null places the caret at the end of the moved words.
@@ -1004,4 +1005,92 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   );
   await resume.resumeDraft(ctxOrphan);
   assert.deepEqual(arrivedCaret, [12, 12]);
+});
+
+test("dropping the current writing place falls back past a whitespace-only draft", async (t) => {
+  await writesSettled();
+  const ctxWords = "reply:fallback-words";
+  const ctxSpace = "reply:fallback-space";
+  const ctxTop = "reply:fallback-top";
+  t.after(async () => {
+    for (const ctx of [ctxWords, ctxSpace, ctxTop]) clearDraft(ctx);
+    await writesSettled();
+  });
+
+  // Behind the current place stand a draft of words and, nearer, one of only spaces,
+  // which the drafts list doesn't show; Resume writing returns to the words.
+  saveDraft(ctxWords, "kept words");
+  rememberWriting(null, ctxWords);
+  saveDraft(ctxSpace, "   ");
+  rememberWriting(null, ctxSpace);
+  saveDraft(ctxTop, "temporary");
+  rememberWriting(null, ctxTop);
+  assert.equal(currentWritingPlace()?.context, ctxTop);
+  clearDraft(ctxTop);
+  assert.equal(currentWritingPlace()?.context, ctxWords);
+});
+
+test("writing places follow cross-tab storage events without clobbering newer tabs", async (t) => {
+  await writesSettled();
+  const key = `${PAGE_SCOPE}lf-writing-place`;
+  const ctxA = "reply:xtab-a";
+  const ctxB = "reply:xtab-b";
+  const fieldB = document.body.appendChild(document.createElement("textarea"));
+  fieldB.value = "tab b words";
+  fieldB.setSelectionRange(5, 5);
+  const offB = watchDraft(ctxB, () => {}, { input: fieldB });
+  t.after(async () => {
+    offB();
+    fieldB.remove();
+    for (const ctx of [ctxA, ctxB]) clearDraft(ctx);
+    localStorage.removeItem(key);
+    window.dispatchEvent(new window.StorageEvent("storage", { key }));
+    await writesSettled();
+  });
+
+  // Start from an empty cross-tab stack and observe reactive presence changes.
+  localStorage.removeItem(key);
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  assert.equal(currentWritingPlace(), null);
+  assert.equal(readAtom(hasWritingPlaceAtom), false);
+
+  // This tab writes ctxB, then another tab writes ctxA ahead of it in localStorage.
+  saveDraft(ctxB, "tab b words");
+  fieldB.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  const attemptB = loadDraft(ctxB)?.attempt ?? null;
+  saveDraft(ctxA, "tab a words");
+  const attemptA = loadDraft(ctxA)?.attempt ?? null;
+  const fromOtherTab = [
+    {
+      context: ctxA,
+      selection: [3, 3, "none"],
+      attempt: attemptA,
+      generation: "gen-a",
+    },
+    {
+      context: ctxB,
+      selection: [5, 5, "none"],
+      attempt: attemptB,
+      generation: "gen-b",
+    },
+  ];
+  localStorage.setItem(key, JSON.stringify(fromOtherTab));
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  assert.equal(currentWritingPlace()?.context, ctxA);
+  assert.equal(readAtom(hasWritingPlaceAtom), true);
+  assert.deepEqual(savedWritingSelection(ctxA), [3, 3, "none"]);
+
+  // Moving the caret in ctxB updates ctxB in place without dropping or reordering ctxA.
+  fieldB.focus();
+  fieldB.setSelectionRange(2, 2);
+  fieldB.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowLeft", bubbles: true }));
+  assert.equal(currentWritingPlace()?.context, ctxA);
+  assert.deepEqual(savedWritingSelection(ctxA), [3, 3, "none"]);
+  assert.deepEqual(savedWritingSelection(ctxB), [2, 2, "none"]);
+
+  // Another tab clearing lf-writing-place updates currentWritingPlace and hasWritingPlaceAtom.
+  localStorage.removeItem(key);
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  assert.equal(currentWritingPlace(), null);
+  assert.equal(readAtom(hasWritingPlaceAtom), false);
 });

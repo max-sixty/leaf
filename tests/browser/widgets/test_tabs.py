@@ -76,8 +76,10 @@ def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, ser
     )
 
 
-def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
-    """Only adjacent pointer selections travel; a new input retargets or ends the cue."""
+def test_pointer_tab_underline_moves_without_delaying_the_view(chromium_browser, serve):
+    """Only adjacent pointer selections travel; a new input retargets or ends the cue.
+    Firefox draws no travel, since it transitions no `anchor()` position
+    (`browser/browser-support.md`, "Tab underline travel between anchors")."""
     source = leaf_page(
         "Selection motion",
         '<h1>Selection motion</h1><section><lf-tabs id="moving-tabs">'
@@ -92,7 +94,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
         head="<style>#moving-tabs { max-width:480px }</style>",
     )
     page = open_page(
-        browser,
+        chromium_browser,
         serve(source),
         init_script="""document.addEventListener('transitionrun', event => {
           if (!event.target.matches('.lf-tab-selection')) return;

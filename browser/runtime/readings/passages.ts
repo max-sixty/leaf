@@ -410,6 +410,12 @@ const isPart = (element: Element) => element.matches(PART) && !phrasing(element)
 export const LEAF_SURFACE = ".lf-chrome, [data-lf-runtime]";
 export const leafSurface = (node: EventTarget | null | undefined) =>
   isNode(node) ? closestAcross(node, LEAF_SURFACE) : null;
+/** Whether `record` only puts in or takes out Leaf's own surfaces. */
+export const movesOnlyLeaf = (record: MutationRecord) =>
+  record.type === "childList" &&
+  [...record.addedNodes, ...record.removedNodes].every(
+    (node) => isElement(node) && node.matches(LEAF_SURFACE),
+  );
 // The two together, which is what an affordance acting on where the pointer or the caret
 // is actually needs: the page's own words, as against the layer over them and as against
 // the apparatus inside them. Either half alone leaves a hole, and `.lf-ui` alone leaves
@@ -1772,8 +1778,8 @@ const readsIn = (scope: Element): ((element: Element) => boolean) => {
 // settlements the reading was made under (`held`).
 const movesWalk = (record: MutationRecord, held: Settlements | null) =>
   record.type !== "attributes" || namesSettlement(record, held) || markerMoves(record);
-// Whether a record changes only text that no reading reads, as a key badge's digit
-// written into a widget's chrome is (key-badges/command-hints.js): its words change and
+// Whether a record changes only text that no reading reads, as the key a text box's
+// frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
 // reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`
@@ -1798,11 +1804,8 @@ function textNoneRead(record: MutationRecord) {
 // moves no reading: outside a declared host, where a child coming takes the place of a
 // slot's fallback.
 const surfacesOnly = (record: MutationRecord) =>
-  record.type === "childList" &&
-  !declaresHost(isElement(record.target) ? record.target : null) &&
-  [...record.addedNodes, ...record.removedNodes].every(
-    (node) => isElement(node) && node.matches(LEAF_SURFACE),
-  );
+  movesOnlyLeaf(record) &&
+  !declaresHost(isElement(record.target) ? record.target : null);
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
 // going, moves what the holder's slots say: one in force now, or one the reading was made
 // under (`held`).

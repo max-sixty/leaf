@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
+from in_page import widgets_charts
 from interact_support import append_carried_log_record
 from model_folds import CELLS
 from playwright.sync_api import expect
@@ -32,7 +33,6 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
-    wait_for_check_api,
     wait_for_revision,
 )
 
@@ -2018,17 +2018,6 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
-def _c_title_names_the_thread(page, on_thread):
-    """Wait until the title `?` lists for `c` names a thread, or names none."""
-    wait_for_check_api(
-        page,
-        """(api, onThread) => api.keyReading(api.readAtom)?.reading.commands.some(
-          (command) => command.at.command === 'comment.create' &&
-            (command.title === 'comment on the thread') === onThread)""",
-        on_thread,
-    )
-
-
 def _on_week_one_beside_a_commented_week_three(browser, serve):
     """A focused points chart whose third point holds a thread, its keys on the first."""
     page = open_page(
@@ -2050,7 +2039,7 @@ def test_c_s_title_names_the_thread_while_the_keys_stand_on_its_point(browser, s
     for week, on_thread in (("week 2", False), ("week 3", True), ("week 4", False)):
         page.keyboard.press("ArrowRight")
         assert said(page)[0] == week
-        _c_title_names_the_thread(page, on_thread)
+        widgets_charts.comment_title_names_thread.wait(page, on_thread)
 
 
 def test_c_as_focus_arrives_takes_the_point_the_chart_settles_on(browser, serve):
@@ -2077,7 +2066,7 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     chart = page.locator("#p-dots")
     page.keyboard.press("ArrowRight")
     assert said(page)[0] == "week 2"
-    _c_title_names_the_thread(page, False)
+    widgets_charts.comment_title_names_thread.wait(page, False)
     page.keyboard.press("c")
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "\u00a7 chart \u00b7 week 2, sessions 5,200"
@@ -2086,7 +2075,7 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     expect(chart).to_be_focused()
     page.keyboard.press("ArrowRight")
     assert said(page)[0] == "week 3"
-    _c_title_names_the_thread(page, True)
+    widgets_charts.comment_title_names_thread.wait(page, True)
     page.keyboard.press("c")
     expect(page.locator(".lf-page-thread .lf-thread-reply leaf-text")).to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()

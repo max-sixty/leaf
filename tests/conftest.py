@@ -153,8 +153,8 @@ def pytest_runtest_teardown(item):
 
 # `wait_for_function` takes an async predicate's promise as a truthy answer and returns
 # at once, so a wait written that way passes without waiting. Refuse one where it is
-# written, and wait on a synchronous predicate instead
-# (render_harness.wait_for_check_api).
+# written, and wait on a synchronous predicate instead (`InPage.wait`,
+# leaf_dev/in_page).
 def _refusing_async_predicates(wait_for_function):
     def wait(self, expression, *args, **kwargs):
         __tracebackhide__ = True  # also files the wait under its caller (suite_profile)

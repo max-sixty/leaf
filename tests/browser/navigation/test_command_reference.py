@@ -4,13 +4,13 @@ keyboard layer."""
 import re
 
 import pytest
+from in_page import keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
-    TEST_KEYS,
     command_reference_rows,
     consume_browser_errors,
     leaf_page,
@@ -146,7 +146,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     leaves Tab to the browser, which walks the reference and its own interface, while
     Escape closes and restores the opener."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const control = document.createElement('button');
@@ -452,7 +452,7 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     owner no longer offers it.
     """
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const control = document.createElement('button');
@@ -918,7 +918,7 @@ def test_the_reference_lists_each_key_where_its_press_lands(browser, serve):
     the same command that is dead leaves the outer one's `F8`. A section's heading
     stands where its first listed row does."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(NESTED_SCOPES)
     for key in ("x", "y", "z", "F8"):
         page.keyboard.press(key)
@@ -952,7 +952,7 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
     on whatever shares its id where focus lands instead: the reference opens again and
     says so."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
       const outer = document.createElement('div');
@@ -1016,7 +1016,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
     reference from where the user stood before stepping into the panel, so both find
     the command of the control the user was on."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(NESTED_SCOPES)
     reference = page.locator(".lf-command-reference")
     panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
@@ -1110,7 +1110,7 @@ def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
     the body's still stands, and a control that declares its command afresh while the
     reference stands runs it, as its key would."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const inner = document.createElement('button');
@@ -1226,7 +1226,7 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
 <label>Note <input id="note" type="text" /></label>""",
     )
     page = open_page(browser, serve(html))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const outer = document.createElement('div');
@@ -1281,7 +1281,7 @@ def test_a_label_shows_only_where_every_key_it_names_works(browser, serve):
     """A row whose label names keys the quick shortcuts preference turns off shows the
     keys left to it, there and on opening again."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const button = document.createElement('button');
@@ -1331,7 +1331,7 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     """In a dialog the page opened, Escape is the browser's, which closes it; a row
     that names that press is listed beside the commands that work there."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const dialog = document.createElement('dialog');
@@ -1443,7 +1443,7 @@ def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve)
     same control, lists the command the reference runs, the control's, with no F8: F8
     runs the box's."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const box = document.createElement('div');
@@ -1512,7 +1512,7 @@ def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, ser
     meant for the command it showed runs nothing. The words typed into its search,
     which the user didn't put away, are where the next `?` starts."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const button = document.createElement('button');
@@ -1589,7 +1589,7 @@ def test_a_move_as_the_reference_opens_ends_it(browser, serve):
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate("() => { location.hash = 'from-focusin'; }")
     page.wait_for_url(re.compile(r"#from-focusin$"))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(RECORDING_CONTROL)
     page.evaluate(
         """() => document.addEventListener('focusin', (event) => {
@@ -1612,7 +1612,7 @@ def test_words_a_move_interrupts_come_back_whole_with_their_selection(browser, s
     """The words in the reference's search as a move ends it, the last one typed
     included, come back on the next opening with the selection they had."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(RECORDING_CONTROL)
     search = page.get_by_role("combobox", name="Search commands")
     reference = page.locator(".lf-command-reference")

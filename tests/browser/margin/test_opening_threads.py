@@ -6,6 +6,7 @@ from time import monotonic
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -17,7 +18,6 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     comment_note,
     expect_design_mode,
     leaf_page,
@@ -472,8 +472,8 @@ def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
 def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     """On a phone the thread shows in the floating panel, and its Show on page takes the
     user to the passage: the panel folds away and the user lands on the passage's
-    marker, whose focus traces the passage after a pointer's press too, so they can see
-    where they arrived; Enter there opens the thread again."""
+    marker, whose focus marks the passage's thread after a pointer's press too, so they
+    can see where they arrived; Enter there opens the thread again."""
     page = open_page(
         browser, serve(LONG_STRIP_PAGE, events=[_comment_on("open-words")])
     )
@@ -485,7 +485,9 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     page.locator(".lf-fp-on-page").click()
     expect(view).to_have_count(0)
     expect(marker).to_be_focused()
-    expect(page.locator("#open-words")).to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#open-words")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhover\b")
+    )
     page.keyboard.press("Enter")
     expect(view.locator(".lf-page-thread")).to_be_visible()
 
@@ -773,10 +775,10 @@ def test_design_mode_retires_and_suppresses_the_top_layer_margin_preview(
     expect_design_mode(page)
     expect(preview).to_be_hidden()
     page.mouse.move(4, 200)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     marker.hover()
     expect(preview).to_be_hidden()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     marker.focus()
     expect(preview).to_be_hidden()
     page.keyboard.press("Enter")

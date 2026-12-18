@@ -643,3 +643,106 @@ test("a block's above seat slides left past a corner control while keeping its i
   );
   assert.deepEqual(passage.after[0], box(362, 52, 406, 96));
 });
+
+test("asideOf stays within the target span, while outsideLeft preserves a left gutter", () => {
+  // A target standing in the right half of the window with its right corner covered:
+  // `asideOf` must not slide left past `span.left` into an unrelated column at x=6.
+  const span = box(400, 100, 760, 220);
+  const home = box(716, 100, 760, 144);
+  const fullTop = box(408, 104, 756, 132);
+  const bounded = pin({
+    seats: {
+      before: [],
+      home,
+      after: [],
+      along: [],
+      span,
+    },
+    floor: 220,
+    cover: [fullTop],
+    controls: [fullTop],
+    bounds: box(4, -Infinity, 796, Infinity),
+  });
+  const placed = seatOf(bounded).get("card").rect;
+  assert.ok(placed.left >= span.left, `left ${placed.left} must stay >= ${span.left}`);
+
+  // When a short row (e.g. a 40px chart row) has no room inside its span but has clear
+  // room outside its left edge (`outsideLeft`), `clearAside` picks that gutter cleanly.
+  const leftGutter = box(352, 100, 396, 144);
+  const withGutter = pin({
+    seats: {
+      before: [],
+      home,
+      after: [],
+      along: [],
+      span: box(400, 100, 760, 140),
+      outsideLeft: leftGutter,
+    },
+    floor: 140,
+    cover: [fullTop],
+    controls: [fullTop],
+    bounds: box(4, -Infinity, 796, Infinity),
+  });
+  assert.deepEqual(seatOf(withGutter).get("card").rect, leftGutter);
+});
+
+test("a pin sliding left past a corner control vertically aligns with that control", () => {
+  // A tall home at y=100..144 beside a 22px corner control at y=106..128: the slid pin
+  // centers on the control's midline (y=117 => 95..139, clamped inside span.top=100).
+  const span = box(24, 100, 362, 260);
+  const mark = box(334, 114, 356, 136); // mid = 125 => aligned top = 125 - 22 = 103
+  const aligned = pin({
+    seats: {
+      before: [],
+      home: box(318, 100, 362, 144),
+      after: [],
+      along: [],
+      span,
+    },
+    floor: 260,
+    cover: [box(24, 110, 200, 136), mark],
+    controls: [mark],
+  });
+  assert.deepEqual(seatOf(aligned).get("card").rect, box(286, 103, 330, 147));
+
+  // On coarse-pointer touch (`inset: 9`), a 44px touch box around a 26px face may extend
+  // its transparent reach above an unbordered group's top so its visible face centers
+  // cleanly on a top-flush corner control (mid=115 => top=93, visible face=102..128).
+  const topMark = box(334, 102, 356, 128);
+  const touchAligned = pin({
+    seats: {
+      before: [],
+      home: box(318, 100, 362, 144),
+      after: [],
+      along: [],
+      span,
+    },
+    floor: 260,
+    cover: [box(24, 104, 200, 128), topMark],
+    controls: [topMark],
+    inset: 9,
+  });
+  assert.deepEqual(seatOf(touchAligned).get("card").rect, box(286, 93, 330, 137));
+});
+
+test("a block's above seat slides left past any cover, not only controls", () => {
+  const target = [box(24, 100, 362, 260)];
+  const home = box(318, 100, 362, 144);
+  const badgeAbove = box(320, 56, 360, 84);
+  const headingAbove = box(24, 56, 200, 84);
+  const space = {
+    size: 44,
+    gap: 4,
+    inset: 0,
+    bounds: box(4, -Infinity, 386, Infinity),
+  };
+  const seats = seatsBy(
+    target,
+    home,
+    false,
+    false,
+    { cover: [headingAbove, badgeAbove], beside: () => false },
+    space,
+  );
+  assert.deepEqual(seats.after[0], box(272, 52, 316, 96));
+});

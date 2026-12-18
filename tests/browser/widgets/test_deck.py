@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import gestures
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -17,7 +18,6 @@ from render_harness import (
     sending,
     stamp_page,
     undo,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -921,16 +921,16 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
         touch("touchStart", (0, x, y))
         touch("touchMove", (0, x + 15, y))
         touch("touchMove", (0, x + 30, y))
-        wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+        gestures.drag_is_held.wait(page)
 
     swipe()
     touch("touchEnd")
-    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    gestures.drag_is_released.wait(page)
 
     swipe()
     touch("touchStart", (0, x + 30, y), (1, x + 80, y + 2))
     touch("touchEnd")
-    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    gestures.drag_is_released.wait(page)
     assert page.evaluate(OPEN) == "store-ask"
     assert (
         page.evaluate("() => document.querySelector('#store-ask').style.translate")
@@ -968,7 +968,7 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
                     "timestamp": start + at,
                 },
             )
-        wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+        gestures.drag_is_held.wait(page)
         cdp.send(
             "Input.dispatchTouchEvent",
             {
@@ -977,7 +977,7 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
                 "timestamp": start + rest + seconds,
             },
         )
-        wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+        gestures.drag_is_released.wait(page)
 
     drag(0, 1)
     assert page.evaluate(OPEN) == "store-ask"
@@ -1026,12 +1026,12 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
                 "timestamp": start + at,
             },
         )
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     cdp.send(
         "Input.dispatchTouchEvent",
         {"type": "touchEnd", "touchPoints": [], "timestamp": start + 1.05},
     )
-    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    gestures.drag_is_released.wait(page)
     page.wait_for_function(f"() => ({shown})('inner') !== 'in-store-ask'")
     page.wait_for_function(LANDED)
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
@@ -1057,7 +1057,7 @@ def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
             "Input.dispatchTouchEvent",
             {"type": kind, "touchPoints": [{"x": x + dx, "y": y, "id": 0}]},
         )
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
 

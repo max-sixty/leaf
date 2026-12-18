@@ -270,7 +270,7 @@ function createApplication({
   const commentMarks = commentMarksLayer({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
-    marginThread: () => overlay?.pointedThread() ?? null,
+    marginThread: (under) => overlay?.marginThread(under) ?? null,
     // A click before the chrome mounts, as a script's during startup, means nothing.
     pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
@@ -723,6 +723,7 @@ function createApplication({
   }
   const composeThread = (caller                , datum         ) =>
     composeThreadAt(caller, datum, threadSurfaceCommands);
+  const pressMark = (widget        ) => overlay?.marginCard.pressMark(widget) ?? false;
 
   // Goes to a question or task by its id, which is also its row's on an On list: a
   // task at its row's arrival, a question asked in words at its message, and any other
@@ -898,7 +899,6 @@ function createApplication({
       reactions,
       targets,
       items,
-      commandHints,
       writingResume,
       goToSequence,
       liveRepaintPainters,
@@ -909,6 +909,7 @@ function createApplication({
   const threadActionsLayer = Layer.succeed(ThreadActions, {
     readThreads: readThreadsWithComposing,
     composeThread,
+    pressMark,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     startThread,
     threadActions,

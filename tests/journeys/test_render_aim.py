@@ -40,7 +40,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.rings import NAMED
+from leaf_dev.in_page import control_name
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -193,7 +193,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             )
         )
         reached_paths.update(target_paths - {"suggestion control"})
-        label = target.evaluate(NAMED)
+        label = control_name.named(target)
         before = page.evaluate(PAGE_MARKUP)
         page.mouse.move(*point)
         resting = page.evaluate(AIM_CURSOR, point)["cursor"]
@@ -467,7 +467,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
 
     # v2 rebuilds the SVG around an inserted state. The thread follows the authored
     # token to the replacement box rather than retaining a detached renderer node: its
-    # margin entry, pointed at, traces the new box.
+    # margin entry, pointed at, marks the new box.
     state.evaluate("el => { window.lfOldQueued = el; }")
     stamp_page(serve.page_dir, TYPED_PARTS_V2, "one state earlier")
     told(page)
@@ -477,7 +477,8 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     queued.locator(".lf-margin-marker").hover()
     expect(
         page.locator(
-            '#life g[data-id="Queued"][data-lf-traced], #life g[data-id="Queued"] [data-lf-traced]'
+            '#life g[data-id="Queued"][data-lf-mark~="hover"], '
+            '#life g[data-id="Queued"] [data-lf-mark~="hover"]'
         )
     ).to_have_count(1)
     page.mouse.move(0, 0)

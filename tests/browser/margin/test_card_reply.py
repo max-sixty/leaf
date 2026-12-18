@@ -58,7 +58,8 @@ from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, devtools, text_field
-from leaf_dev.rings import NAMED, ring_faults, rings_drawn
+from leaf_dev.in_page import control_name
+from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -392,7 +393,7 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     expect(options).to_be_focused()
     expect(options).to_have_attribute("data-lf-question", "1")
     drawn = rings_drawn(page)
-    assert any(seen["who"] == options.evaluate(NAMED) for seen in drawn), drawn
+    assert any(seen["who"] == control_name.named(options) for seen in drawn), drawn
     assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (
         "\n".join(faults)
     )

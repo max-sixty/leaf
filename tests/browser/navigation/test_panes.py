@@ -4,13 +4,13 @@ scroll behaviors, drags and revisions."""
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import NESTED_PROPOSAL_PAGE, executable_revision, live_url
 from render_cases_layout import page_at_rest
 from render_cases_navigation import pending_text, wait_for_pending_mark
 from render_harness import (
-    RELEASE_FOCUS,
     comment_note,
     holding,
     leaf_page,
@@ -1736,7 +1736,7 @@ def test_the_question_walk_lands_a_question_in_a_bounded_log_at_the_log_top(
     )
     scroll_settled(page)
     before = page.evaluate("() => document.scrollingElement.scrollTop")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("m")
     expect(page.locator("#q")).to_be_focused()
     scroll_settled(page, "#log")

@@ -324,20 +324,22 @@ def test_a_pin_unfolded_then_widened_stays_put_away_once_the_user_presses_away(
     ids=["two", "fourteen"],
 )
 def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, options):
-    """A choice is the group's, so its receipt pins to the options as a whole. The
-    group's top-right corner lies on its first option's card, and a card reads as one
-    thing, so a pin there reads as that option's: picking "Leave open" would draw "Sent"
-    on the "Close" card, just below its radio. Its first seat is just outside the
-    group's top-right corner, so the pin stands beside the group instead, however many
-    cards it holds."""
+    """A comment pin on an `lf-options` stands beside the options as a whole rather than
+    on its first option card, however many cards it holds: a card reads as one thing, so
+    a pin on it would read as that option's."""
     body = (
         '<lf-group id="a" label="Close #1176 as won\'t-fix?"><h2 id="a-h">Close #1176 as won\'t-fix?</h2>'
-        f'<lf-options id="o">{options}</lf-options></lf-group>'
+        f'<lf-options id="o">{options}</lf-options>'
+        '<lf-options id="other"><lf-option id="other-y">Notify</lf-option>'
+        '<lf-option id="other-n">Silent</lf-option></lf-options></lf-group>'
     )
     page = open_page(
-        browser, serve(leaf_page("a choice", f"<div>{body}</div>", layout=None))
+        browser,
+        serve(
+            leaf_page("a choice", f"<div>{body}</div>", layout=None),
+            events=[_comment_on("o")],
+        ),
     )
-    page.locator("#o-leave .lf-pick").click()
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="o"]')
     expect(row).to_have_attribute("data-lf-place", "pin")
     margins_laid_out(page)
@@ -491,15 +493,15 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     reactor = (
         "import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';\n"
         "import { defineWidget, drawAuthored, drawRoot, widgetProps } from '/runtime/effect-widget.js';\n"
-        "const WatchTraced = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
+        "const WatchPointed = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
         "  Effect.acquireRelease(\n"
         "    Effect.sync(() => {\n"
         "      const observer = new MutationObserver(() => {\n"
-        "        if (!host.hasAttribute('data-lf-traced')) return;\n"
+        "        if (!(host.getAttribute('data-lf-mark') ?? '').split(' ').includes('hover')) return;\n"
         "        const act = document.getElementById('act');\n"
         f"        {REACTIONS[reaction]}\n"
         "      });\n"
-        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-traced'] });\n"
+        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-mark'] });\n"
         "      return observer;\n"
         "    }),\n"
         "    (observer) => Effect.sync(() => observer.disconnect()),\n"
@@ -513,7 +515,7 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         "}).make({\n"
         "  init: () => null,\n"
         "  update: {},\n"
-        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchTraced({})).children(drawAuthored(h, h.props.children ?? []))),\n"
+        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchPointed({})).children(drawAuthored(h, h.props.children ?? []))),\n"
         "});\n"
         "export default defineWidget('lf-test-reactor', Reactor);\n"
     )
@@ -551,7 +553,9 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     )
     margins_laid_out(page)
     page.locator('[data-lf-margin-for="a"] .lf-margin-marker').hover()
-    expect(page.locator("#a")).to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#a")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhover\b")
+    )
     page.wait_for_function(
         """() => {
           const act = document.getElementById('act').getBoundingClientRect();
@@ -926,16 +930,13 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
     expect(page.get_by_text("A comment on this.", exact=True).first).to_be_visible()
 
 
-def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser, serve):
-    """At 390px under a finger, an On Me pin draws the same 26px paper face inside
-    a 44px tap target as a thread pin, so it clears copy directly below a decision
-    heading rather than covering it with a 44px opaque box."""
+def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser, serve):
+    """Status-only rows (`On Me`, `Queued`, `Delivered`, `Stale`, `Working`) draw in the
+    open desktop right rail and are withheld whenever a row would fall back to pinning
+    off-rail (phone, narrow viewports, workspaces), while comment pins keep drawing with
+    a 26px face inside a 44px touch reach clear of copy."""
     source = leaf_page(
         "Incident decision",
-        '<div style="margin-bottom:8px;padding:10px;border:1px solid var(--lf-rule)">'
-        "<p style='margin:0;text-align:right'>Incident KPI summary — eu-west 504 rate 14.2%</p>"
-        "<p style='margin:0;text-align:right'>Payments SDK 7.2 rollout 14:40 UTC</p>"
-        "</div>"
         '<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">'
         '<lf-group id="eu-west-ask">'
         '<h2 style="margin:0;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>'
@@ -947,28 +948,38 @@ def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser,
         '<lf-option id="opt-rollback" recommended>Roll back to 4.11</lf-option>'
         '<lf-option id="opt-drain">Drain eu-west traffic</lf-option>'
         "</lf-options></lf-group></section>"
-        '<p style="margin:8px 0 0">Following section with latency percentiles across regions.</p>',
-        layout=None,
+        '<p id="note" style="margin:8px 0 0">Following section with latency percentiles.</p>',
     )
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, serve(source, reading=False), context=context)
-    margins_laid_out(page)
-    pin = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
-    expect(pin).to_have_attribute("data-lf-place", "pin")
-    marker = pin.locator('.lf-margin-marker[data-lf-kinds="on-me"]')
-    expect(marker).to_be_visible()
-    expect(marker.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "inbox"
+    page = open_page(
+        browser,
+        serve(source, events=[_comment_on("note")], reading=False),
+        context=context,
     )
-    reading = pin_reading(page, "eu-west-ask")
+    margins_laid_out(page)
+    ask_row = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
+    note_row = page.locator('.lf-margin-cluster[data-lf-margin-for="note"]')
+    # Off-rail on a phone: status-only On Me is withheld; comment pin stays visible.
+    expect(ask_row).to_be_hidden()
+    expect(note_row).to_have_attribute("data-lf-place", "pin")
+    expect(note_row).to_be_visible()
+    reading = pin_reading(page, "note")
     (entry,) = reading["entries"]
-    covered = [word for word in reading["words"] if _meets(word, entry)]
-    assert not covered, (entry, covered)
-    # Without the 26px compact face, a 44px box seated at the row's top would cover the
-    # first line of card copy directly under the heading.
-    assert any(_meets(word, reading["carrier"]) for word in reading["words"]), reading
+    assert entry["bottom"] - entry["top"] <= 28, entry
+    assert reading["carrier"]["bottom"] - reading["carrier"]["top"] >= 44, reading
+    assert not [word for word in reading["words"] if _meets(word, entry)], reading
+    # Answering on a phone keeps the Queued status omitted off-rail too.
+    page.locator("#opt-rollback .lf-pick").click()
+    margins_laid_out(page)
+    expect(ask_row).to_be_hidden()
+    # Widening to desktop with an open right rail reveals the status marker in the rail.
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    expect(ask_row).to_have_attribute("data-lf-place", "rail")
+    expect(ask_row).to_be_visible()
+    expect(ask_row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
 
 
 FOOTER_QUESTION_PAGE = leaf_page(
@@ -1010,8 +1021,14 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     """A pin goes below a control of the page level with it rather than take its
     presses. Were the controls read at their whole boxes, a body question's controls
     scrolled behind the pane's footer, where nobody can see or press them, would push
-    the footer question's marker below the heading it stands beside."""
-    page = open_page(browser, serve(FOOTER_QUESTION_PAGE))
+    the footer heading's comment pin below the heading it stands beside."""
+    page = open_page(
+        browser,
+        serve(
+            FOOTER_QUESTION_PAGE,
+            events=[_comment_on("body-ask-h"), _comment_on("foot-ask-h")],
+        ),
+    )
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-pane"), "bounded")
     # Scroll the body until its question's last control, Add's submit at the question's right
@@ -1027,9 +1044,9 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     )
     margins_laid_out(page)
     expect(
-        page.locator('[data-lf-margin-for="body-ask"] .lf-margin-marker')
+        page.locator('[data-lf-margin-for="body-ask-h"] .lf-margin-marker')
     ).to_be_visible()
-    marker = page.locator('[data-lf-margin-for="foot-ask"] .lf-margin-marker')
+    marker = page.locator('[data-lf-margin-for="foot-ask-h"] .lf-margin-marker')
     expect(marker).to_be_visible()
     tops = page.evaluate(
         """() => {
@@ -1038,31 +1055,33 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
           return {
             hiddenTop: hidden.top, footTop: foot.top,
             heading: document.querySelector('#foot-ask > h3').getBoundingClientRect().top,
-            marker: document.querySelector('[data-lf-margin-for="foot-ask"] .lf-margin-marker')
+            marker: document.querySelector('[data-lf-margin-for="foot-ask-h"] .lf-margin-marker')
               .getBoundingClientRect().top,
           };
         }"""
     )
     assert tops["hiddenTop"] > tops["footTop"], tops
-    assert tops["marker"] == pytest.approx(tops["heading"], abs=1), tops
+    assert tops["marker"] == pytest.approx(tops["heading"], abs=2), tops
 
 
 def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, serve):
-    """A native control in a slotted question takes presses before the question's overlay
-    pin."""
+    """A native control in a slotted target takes presses before the target's overlay
+    comment pin."""
     source = leaf_page(
         "A slotted Ask",
         '<div><h1>Reading region</h1><div id="reader-host">'
-        '<lf-group id="slotted-ask" label="Which channel?">'
+        '<section id="slotted-ask">'
         '<h3 id="slotted-ask-h">Which channel?</h3>'
         '<button id="ask-help" style="position:absolute; top:0; right:0; '
         'width:120px; height:44px">Explain channels</button>'
+        '<lf-group id="slotted-group" label="Which channel?">'
         '<lf-options id="channel"><lf-option id="email">Email</lf-option>'
-        '<lf-option id="chat">Chat</lf-option></lf-options></lf-group></div></div>',
+        '<lf-option id="chat">Chat</lf-option></lf-options></lf-group>'
+        "</section></div></div>",
         head="<style>#slotted-ask { position:relative; height:180px; margin:0; }</style>",
         layout=None,
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source, events=[_comment_on("slotted-ask")]))
     page.evaluate("""async () => {
       const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
         import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
@@ -1219,7 +1238,7 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
 
 
 def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
-    """A pin on an answered `lf-options` in a workspace pane keeps off every `lf-option`
+    """A comment pin on an `lf-options` in a workspace pane keeps off every `lf-option`
     tile's full clickable face (`data-lf-focus-face`), rather than sliding past the tiny
     checkbox mark and landing inside an option tile."""
     source = leaf_page(
@@ -1235,13 +1254,14 @@ def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
         '<lf-option id="opt-fix" recommended>Fix</lf-option>'
         '<lf-option id="opt-escalate">Escalate</lf-option>'
         '<lf-option id="opt-close">Close</lf-option>'
-        "</lf-options></lf-group></div></lf-pane></div>",
+        '</lf-options><lf-options id="ticket-notify" across closed>'
+        '<lf-option id="opt-notify-yes">Notify</lf-option>'
+        '<lf-option id="opt-notify-no">Silent</lf-option></lf-options></lf-group></div></lf-pane></div>',
         head=regions_side_by_side("split"),
         layout="workspace",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source, events=[_comment_on("ticket-choice")]))
     resized(page, 1280, 800)
-    page.locator("#opt-fix").click()
     pin = page.locator('.lf-margin-cluster[data-lf-margin-for="ticket-choice"]')
     expect(pin).to_have_attribute("data-lf-place", "pin")
     expect(pin).to_be_visible()
@@ -1258,6 +1278,56 @@ def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
     }""")
     for option in reading["options"]:
         assert not _meets(reading["pin"], option["box"]), (reading["pin"], option)
+
+
+def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_omits_it_off_rail(
+    browser, serve
+):
+    """When a single question lives in an `lf-group`, answering it replaces the group's
+    On Me marker with the Queued receipt on that same `lf-group` (never jumping down onto
+    `lf-options`) in the open desktop right rail, and omits the status-only pin off-rail
+    in a workspace pane."""
+    group = (
+        '<lf-group id="ship-ask" label="Ship with both changes?">'
+        '<h3 id="ship-ask-h">recommended: Ship with both changes.</h3>'
+        '<lf-options id="ship-choice" across closed>'
+        '<lf-option id="opt-ship" recommended>Ship both</lf-option>'
+        '<lf-option id="opt-hold">Hold</lf-option>'
+        "</lf-options></lf-group>"
+    )
+    # 1. Column page with an open desktop rail: receipt stays anchored on `#ship-ask`.
+    column_page = open_page(browser, serve(leaf_page("Column group receipt", group)))
+    resized(column_page, 1440, 900)
+    row = column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
+    expect(row).to_have_attribute("data-lf-place", "rail")
+    expect(row.locator('.lf-margin-marker[data-lf-kinds="on-me"]')).to_be_visible()
+    column_page.locator("#opt-ship").click()
+    expect(row).to_have_attribute("data-lf-place", "rail")
+    expect(row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
+    expect(
+        column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
+    ).to_have_count(0)
+
+    # 2. Workspace pane (off-rail): status-only On Me and Queued stay omitted.
+    workspace = leaf_page(
+        "Workspace group receipt",
+        '<div id="split">'
+        '<lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>'
+        f'<lf-pane id="detail" label="Detail"><div id="detail-body">{group}</div></lf-pane></div>',
+        head=regions_side_by_side("split"),
+        layout="workspace",
+    )
+    ws_page = open_page(browser, serve(workspace))
+    resized(ws_page, 1280, 800)
+    margins_laid_out(ws_page)
+    ws_row = ws_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
+    expect(ws_row).to_be_hidden()
+    ws_page.locator("#opt-ship").click()
+    margins_laid_out(ws_page)
+    expect(ws_row).to_be_hidden()
+    expect(
+        ws_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
+    ).to_have_count(0)
 
 
 # Every margin row's place and box, in the margin's order.

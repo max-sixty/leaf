@@ -98,9 +98,11 @@ import {
   Atom,
   AtomRegistry,
   Command,
+  Component,
   Effect,
   Equal,
   Html,
+  Mount,
   Schema,
   UiAtom,
   UiSchema,
@@ -112,7 +114,7 @@ import {
 
 
 } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeRows, sayRan } from "../../dom/keyboard/key-scopes.js";
+import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
@@ -139,9 +141,8 @@ import {
 import { beginReplyAt } from "../../records/thread/replies.js";
 import { takesNoWords } from "../../records/comment-field.js";
 import { labelText } from "../../dom/control-labels.js";
-import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
-import { offerAction } from "../../lib/controls.js";
+import { actionPress } from "../../lib/controls.js";
 import { actionName } from "../../lib/icon-paths.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { generatedOver, inChrome } from "../../base/ui-marks.js";
@@ -171,11 +172,6 @@ import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { placeThreadEdge, readingStepAt, stepReading } from "../navigation.js";
-
-// The page's jumps to its top and bottom, which stand only while the sequence does
-// (`standPageJumps`). Boot places them before the hint layer, so the chips naming them
-// can anchor to them.
-export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 // The key that arms the sequence, which every chip prints first.
 const GO_TO_KEY = "g";
@@ -610,6 +606,72 @@ export const GoToKeys = Html.component({
     ),
 });
 
+// The page's jumps the view drew (`GoToJumps`), by the command of the edge each takes
+// the page to, which the sequence stands while it does (`standPageJumps`). A jump drawn
+// stands out of sight until the sequence stands it.
+const drawnJumps = new Map                     ();
+const StandJump = Mount.make(
+  "GoToJumps.stand",
+  { args: { command: Schema.String }, beforeCommit: true },
+  // Stands for as long as the view draws the jump, and leaves the map as it goes. It
+  // asks for no Scope, which a Mount running before the commit can't take.
+  (jump             , { command }) =>
+    Effect.suspend(() => {
+      jump.style.display = "none";
+      drawnJumps.set(command, jump);
+      return Effect.never.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (drawnJumps.get(command) === jump) drawnJumps.delete(command);
+          }),
+        ),
+      );
+    }).pipe(Effect.as(Component.noop)),
+);
+const JumpsMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
+/** The page's jumps to its top and bottom, which the chrome draws before the chips
+ *  that name them, so those anchor to them (document-root.js). A press does what the
+ *  edge's key does and keeps focus where it was. It runs the edge's command as a press
+ *  on any command's button does: under no key, and without the confirmation that
+ *  answers the key (`confirmKey`). */
+export const GoToJumps = Html.component({
+  name: "GoToJumps",
+  model: Schema.Null,
+  message: JumpsMessage,
+}).make({
+  init: () => null,
+  update: {
+    Pressed: ($, { command }) => {
+      const edge = PAGE_EDGES.find(({ id }) => id === command);
+      return edge
+        ? $.run(SayRan.make({ row: edgeRow(edge), binding: null })).run(
+            PressGoTo.make({ scope: "go-to", command, binding: null }),
+          )
+        : $.model;
+    },
+  },
+  view: (h) =>
+    h.div.class("lf-ui lf-go-to-jumps").children(
+      PAGE_EDGES.map((edge) =>
+        actionPress(
+          h,
+          "mark",
+          "lf-page-jump",
+          undefined,
+          { action: edge.action, key: edge.id },
+          (press) =>
+            press
+              .attr("data-lf-bar", "")
+              .attr("data-lf-command", edge.id)
+              .attr("data-lf-jump", edge.amount < 0 ? "start" : "end")
+              .on("mousedown", () => undefined, { preventDefault: "always" })
+              .on("click", JumpsMessage.Pressed({ command: edge.id }))
+              .onMount(StandJump({ command: edge.id })),
+        ),
+      ),
+    ),
+});
+
 export function createGoToSequence({
   heldByMode,
   openPageMap,
@@ -750,33 +812,15 @@ export function createGoToSequence({
 
 
     = new Map();
-  const pageJumps = PAGE_EDGES.map((edge) => {
-    const jump = offerAction("mark", "lf-page-jump", undefined, {
-      action: edge.action,
-    });
-    jump.dataset.lfBar = "";
-    jump.dataset.lfCommand = edge.id;
-    jump.dataset.lfJump = edge.amount < 0 ? "start" : "end";
-    jump.hidden = true;
-    jump.addEventListener("mousedown", (event) => event.preventDefault());
-    // A press runs the edge's command as a press on any command's button does: under
-    // no key, and without the confirmation that answers the key (`confirmKey`).
-    jump.addEventListener("click", () => {
-      sayRan(edgeRow(edge), null);
-      goToEdge(edge);
-    });
-    goToJumps.append(jump);
-    return { edge, jump };
-  });
-  // Stands each jump at its corner of what the window shows of the box its step would
-  // move, in the room the chrome leaves in the jump's column, as the writing beacon
-  // stands (annotations/annotation-overlay/writing-beacon.js): one margin in from each
-  // edge, the top's below the head room and any sticky header the page declares
-  // (`--lf-top-covered`) and the bottom's above the device's safe area, so the bottom's
-  // sits over the floating panel only where the panel covers that column. A jump stands
-  // only where that room holds it, margin included. Hides the rest. Read with the scene
-  // the sequence maps (`visibleCandidates`), so a scroll or a resize under the sequence
-  // moves them as it moves the chips.
+  // Stands each jump the view drew (`GoToJumps`) at its corner of what the window shows
+  // of the box its step would move, in the room the chrome leaves in the jump's column,
+  // as the writing beacon stands (annotations/annotation-overlay/writing-beacon.js): one
+  // margin in from each edge, the top's below the head room and any sticky header the
+  // page declares (`--lf-top-covered`) and the bottom's above the device's safe area, so
+  // the bottom's sits over the floating panel only where the panel covers that column. A
+  // jump stands only where that room holds it, margin included. Hides the rest. Read
+  // with the scene the sequence maps (`visibleCandidates`), so a scroll or a resize
+  // under the sequence moves them as it moves the chips. It writes only their styles.
   function standPageJumps() {
     const view = layoutWindow();
     edgeSteps = new Map(
@@ -785,10 +829,12 @@ export function createGoToSequence({
         armed.peek() ? readingStepAt(edge.amount) : null,
       ]),
     );
-    for (const { edge, jump } of pageJumps) {
+    for (const edge of PAGE_EDGES) {
+      const jump = drawnJumps.get(edge.id);
+      if (!jump) continue;
       const step = edgeSteps.get(edge);
       const room = step && !inChrome(step.box) && jumpRoom(jump, step.shown);
-      jump.toggleAttribute("hidden", !room);
+      jump.style.display = room ? "" : "none";
       if (!room) continue;
       jump.style.right = layoutPx(view.right - room.right);
       if (edge.amount < 0)
@@ -839,10 +885,11 @@ export function createGoToSequence({
   const TARGET_KINDS = [
     targetKind(
       EDGE_TARGET_KIND,
-      () => pageJumps.flatMap(({ jump }) => (jump.hidden ? [] : [jump])),
+      // Every jump drawn; the scene keeps those standing, as it keeps any shown target.
+      () => [...drawnJumps.values()],
       // Taking a target has put the sequence away already (`take`).
       (jump) => {
-        const edge = pageJumps.find((one) => one.jump === jump)?.edge;
+        const edge = PAGE_EDGES.find(({ id }) => drawnJumps.get(id) === jump);
         if (edge) stepReading(edge.amount, "page");
       },
     ),

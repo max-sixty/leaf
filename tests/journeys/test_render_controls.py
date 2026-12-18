@@ -6,11 +6,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from browser.controls import (
     LIVE_SAMPLES_PAGE,
-    RING_NEW_STOP,
     SAMPLE_STARTUP_FAILURE,
 )
 from browser.threads import open_panel_thread
-from browser_sources import browser_function
+from in_page import aims, displacement, focus, render_controls
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -18,9 +17,7 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
-    DEFINE_BOXES,
     NEIGHBOUR,
-    NEIGHBOURHOOD,
     SHOT_SRC,
     SHOTS,
     displaced,
@@ -38,7 +35,6 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     Traffic,
     allow_clipboard,
     any_draft_control,
@@ -73,9 +69,10 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
-from leaf_dev.rings import ring_faults, ring_rules, ring_script, rings_drawn
+from leaf_dev.in_page import focus_rings, threads_in_panel
+from leaf_dev.rings import ring_faults, ring_rules, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -571,7 +568,7 @@ def open_panel_thread_holding(page, selector):
     """Open the panel's view of the first thread, open or resolved, whose view holds
     `selector`, walking Threads' rows in turn, the folded resolved ones unfolded, with
     the panel chosen for threads about a passage."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     show_resolved(page)
     keys = page.locator(".lf-fp-thread").evaluate_all(
         "rows => rows.map(row => row.dataset.lfKey)"
@@ -585,29 +582,14 @@ def open_panel_thread_holding(page, selector):
     raise AssertionError(f"no thread's view holds {selector}")
 
 
-# Focus put back at the document's start. A blur retains the previous sequential
-# navigation position, which would make the opening key sequences depend on the last case.
-RING_FOCUS_START = RELEASE_FOCUS
-
-
-SEEN_STOP = ring_script("seenStop")
-
-
-# Both readings of a Tab's landing in one round trip: whether the stop is new, and for a
-# new one, what it shows of where the keyboard is.
-WALKED_STOP = f"""() => {{
-  const stop = ({RING_NEW_STOP})();
-  return [stop, stop === "new" ? ({SEEN_STOP})() : null];
-}}"""
-
-
 def seen_stop(page, seen=...):
     """The focused stop as the user would fail to find it, or None where they can.
 
-    `seen` is a `SEEN_STOP` reading already taken. The rings off the stop itself that
-    it leaves undecided answer only where a ring rule drew them (`ring_rules`)."""
+    `seen` is a `focus_rings.seen_stop` reading already taken. The rings off the stop
+    itself that it leaves undecided answer only where a ring rule drew them
+    (`ring_rules`)."""
     if seen is ...:
-        seen = page.evaluate(SEEN_STOP)
+        seen = focus_rings.seen_stop(page)
     if seen is None:
         return None
     if any(ring_rules(page, [(pseudo, "outline") for pseudo in seen["carriers"]])):
@@ -619,8 +601,8 @@ def _tab_walk(page, stem):
     """Walk the page's whole ordinary Tab order and name every stop that shows nothing
     of where the keyboard is, and every ring a stop leaves cut or covered
     (`ring_faults`). A ring that stays lit across stops is named once."""
-    page.evaluate("() => { window.__lfSeen = new WeakSet(); }")
-    page.evaluate(RELEASE_FOCUS)
+    focus_rings.start_sweep(page)
+    focus.release_focus(page)
     unindicated, faults, faulted = [], [], set()
     empty = 0
     for _ in range(400):
@@ -628,7 +610,7 @@ def _tab_walk(page, stem):
         # The stop's reading and the styles `seen_stop` asks for are two reads of
         # carriers the runtime may still be replacing, so both wait for its render.
         rendered(page)
-        stop, seen = page.evaluate(WALKED_STOP)
+        stop, seen = render_controls.walked_stop(page)
         lost = seen_stop(page, seen)
         if stop == "seen":
             break
@@ -649,11 +631,8 @@ def _tab_walk(page, stem):
         faults += ring_faults(drawn, f"tabbing through {stem}")
     else:
         raise AssertionError(f"Tab order never came round in {stem}")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     return unindicated, faults
-
-
-AIM_BOXES = browser_function("aims.js", "offeredAims")
 
 
 # What the sweep has to have stood in front of before its answer means anything. Each is
@@ -1244,7 +1223,7 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
     """
     url = serve(LONG_PAGE, comments=2)
     page = open_page(browser, url)
-    page.evaluate(RING_FOCUS_START)
+    focus.release_focus(page)
     for _ in range(60):
         page.keyboard.press("Shift+Tab")
         if page.evaluate(
@@ -1414,7 +1393,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
             panel_settled(page, open=False)
             # A scope that held a thread's view chose the panel for threads; the next
             # opens them beside their passages again.
-            choose_threads_in_panel(page, on=False)
+            threads_in_panel.choose(page, False)
             # A draft editor and captured source are conditional chrome: Tab can stand
             # on them only after their explicit doors have opened. Do that after the
             # scope reset, whose Escape presses would otherwise put the draft away.
@@ -1436,7 +1415,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                 for source in page.locator("details:has(lf-text-document)").all():
                     if source.is_visible() and not source.get_attribute("open"):
                         source.locator(":scope > summary").click()
-            page.evaluate(RING_FOCUS_START)
+            focus.release_focus(page)
             if posture:
                 resized(page, posture, RING_VIEWPORT[1])
                 page_at_rest(page)
@@ -1658,8 +1637,8 @@ def test_every_control_the_layer_offers_is_a_box_the_user_can_hit(
     small, stood = [], set()
     for _ in _each_aim_surface(page, serve.page_dir):
         page_at_rest(page)
-        small += page.evaluate(
-            AIM_BOXES, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
+        small += aims.offered_aims(
+            page, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
         )
         stood |= {s for s in AIM_SURFACES if page.locator(s).count()}
     assert not (missed := set(AIM_SURFACES) - stood), (
@@ -1773,7 +1752,6 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
     page_at_rest(page)
     if disclosure := archetype.get("open"):
         page.locator(disclosure).click()
-    page.evaluate(DEFINE_BOXES)
     control = page.locator(archetype["target"])
     expect(control).to_be_visible()
     # Playwright's click scrolls a target it can't reach into view, as it does one the
@@ -1782,7 +1760,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
     # and hold the positions the press itself must preserve from there.
     control.evaluate("node => node.scrollIntoView({block: 'center'})")
     page_at_rest(page)
-    before = control.evaluate(NEIGHBOURHOOD, NEIGHBOUR)
+    before = displacement.watch_neighbours(control, NEIGHBOUR)
     assert before["names"], f"{archetype['name']} has no neighbouring control to hold"
 
     if option := archetype.get("option"):
@@ -1792,7 +1770,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
         control.click()
     round_trip(page)
     page_at_rest(page)
-    after = page.evaluate("() => window.__lfBoxes()")
+    after = displacement.boxes(page)
     assert any(box is not None for box in after), (
         f"{archetype['name']} leaves no neighbouring control to measure after its press"
     )

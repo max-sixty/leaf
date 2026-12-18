@@ -6,6 +6,7 @@ import re
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -29,7 +30,6 @@ from render_cases_navigation import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     compare_with,
     consume_browser_errors,
     draft_control,
@@ -877,7 +877,7 @@ def test_g_hints_reach_a_late_visible_action_only_location(browser, serve):
     }""")
     page.locator("#action-29").scroll_into_view_if_needed()
     margins_laid_out(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     review = page.locator('[data-lf-margin-for="action-29"]').get_by_role(
         "button", name="Review capture", exact=True
     )
@@ -1349,7 +1349,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     # A finger's keys, from a keyboard it has to hand, open it on the first row too:
     # focusing the search would raise the soft keyboard over the list.
     if opener == "finger":
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
         expect(dialog.locator("button.lf-page-map-action").first).to_be_focused()
@@ -1637,7 +1637,7 @@ def test_going_back_under_the_page_map_lands_where_going_back_does(
     def back(mapping):
         page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
         page.wait_for_url(re.compile(r"#second$"))
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         if mapping:
             _open_page_map(page)
         page.go_back()

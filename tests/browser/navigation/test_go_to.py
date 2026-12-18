@@ -4,6 +4,7 @@ the links and new tabs they open."""
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -22,7 +23,6 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     allow_clipboard,
     held_frames,
     leaf_page,
@@ -1008,7 +1008,8 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     middle, and only the top's at its foot. The key takes its step, and so does a press
     on the jump, each putting Go-to and its jumps away. The press is said as a press on
     any command's button is, as its command under no key, and leaves none of the
-    afterimage that confirms the key."""
+    afterimage that confirms the key. The walk heard aloud reaches a jump too, and
+    Enter takes its step."""
     page = open_page(browser, serve(LONG_PAGE))
     jumps = page.locator(".lf-page-jump")
     keys = page.locator(f'{CHIPS}[data-lf-go-to-kind="Page edge"]')
@@ -1052,6 +1053,25 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
         [["navigation.page.top", None]],
         0,
     ]
+
+    scroll_settled(page)
+    page.keyboard.press("g")
+    expect(keys).to_have_text(["G"])
+    live = page.locator(".lf-live")
+    heard = []
+    for _ in range(page.locator(CHIPS).count()):
+        page.keyboard.press("Tab")
+        expect(live).to_have_text(re.compile(r"^Hint \S+: "))
+        if heard:
+            expect(live).not_to_have_text(heard[-1])
+        heard.append(live.text_content())
+        if "Page edge" in heard[-1]:
+            break
+    else:
+        raise AssertionError(f"the walk never reached the page's jump: {heard}")
+    page.keyboard.press("Enter")
+    page.wait_for_function(foot)
+    expect(jumps.locator("visible=true")).to_have_count(0)
 
 
 def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stands(
@@ -1366,7 +1386,7 @@ def test_a_message_s_controls_wear_chips_only_while_they_show(browser, serve):
     )
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     react = view.locator(".lf-react-trigger")
     expect(react).to_have_css("opacity", "0")

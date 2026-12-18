@@ -78,7 +78,12 @@ from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
-from leaf_dev.browser import choose_threads_in_panel, devtools, open_on_me, panel_tab
+from leaf_dev.browser import (
+    devtools,
+    open_on_me,
+    panel_tab,
+)
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -199,11 +204,10 @@ def test_one_field_starts_a_thread_takes_its_reply_and_settles_it(browser, serve
 
 
 def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
-    """The caret in the field is the innermost thing open, so the first Escape takes it
-    out of the field and leaves the view and the draft standing: a reply returns to its
-    thread, the page's field to the leaf. The next Escape puts the view away. The field
-    never swaps its editor under a caret, so words typed after an Escape never go
-    somewhere the user did not choose."""
+    """In an open thread, the caret in the reply field is the innermost thing open, so
+    the first Escape returns focus to the thread and leaves the view and draft standing.
+    The next Escape puts the view away. The field never swaps its editor under a caret,
+    so words typed after an Escape never go somewhere the user did not choose."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
@@ -223,28 +227,6 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
     # Putting the view away returns the user to the page.
     assert page.evaluate(
         "() => !document.querySelector('.lf-floating-panel').contains(document.activeElement)"
-    )
-
-    # A view a pointer opens names its keys as one a key opens does: the panel Threads'
-    # `/`, and the field its Escape once the caret is in it, where Escape leaves it.
-    open_threads(page)
-    inventory = page.locator(panel_view("threads"))
-    expect(inventory).to_be_visible()
-    expect(page.locator(".lf-floating-panel")).to_have_attribute(
-        "aria-keyshortcuts", re.compile(r"(^| )/( |$)")
-    )
-    field(page).click()
-    expect(page.locator(".lf-fp-editors")).to_have_attribute(
-        "aria-keyshortcuts", "Escape"
-    )
-    page.keyboard.press("Escape")
-    expect(inventory).to_be_visible()
-    expect(page.locator(".lf-fp-leaf")).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    expect(page.locator(".lf-fp-leaf")).not_to_be_focused()
-    expect(page.locator(".lf-fp-editors")).not_to_have_attribute(
-        "aria-keyshortcuts", "Escape"
     )
 
 
@@ -940,7 +922,7 @@ def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve)
     expect(card.locator("li")).to_have_count(2)
     expect(card).to_contain_text("#4812 manual")
 
-    card.locator(".lf-fp-answers button", has_text="Reply").click()
+    card.locator(".lf-fp-on-head .lf-fp-reply").click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
     write(field(page), "Ship #4812.")
     with sending(page, "the answer"):
@@ -1054,19 +1036,21 @@ def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
     expect(item.locator(".lf-msg", has_text="Which build ships, then?")).to_be_visible()
 
 
-def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, serve):
+def test_clicking_into_the_field_moves_none_of_an_open_thread_s_controls(
+    browser, serve
+):
     """An open view stands on its controls, and they stand right on the row, with no
-    empty band between them. Clicking into the field shows nothing over it, since the
-    keys that send are Send's hover name, and neither do words arriving, since the
-    placeholder said where they go before they hid it, so its tabs and Close stay where
-    the pointer may be about to press them."""
+    empty band between them. In an open thread, clicking into the reply field shows
+    nothing over it, since the keys that send are Send's hover name, and neither do
+    words arriving, since the placeholder said where they go before they hid it, so its
+    head and Close stay where the pointer may be about to press them."""
     page = floating(browser, serve(LONG_PAGE, comments=3))
     open_threads(page)
-    view = page.locator(panel_view("threads"))
-    expect(view).to_be_visible()
+    threads = page.locator(panel_view("threads"))
+    expect(threads).to_be_visible()
     settled(page)
     row = page.locator(".lf-fp-row")
-    stands = view.bounding_box()
+    stands = threads.bounding_box()
     controls = page.locator(".lf-fp-controls").bounding_box()
     for name, over, under in (
         ("the view and its controls", stands, controls),
@@ -1074,16 +1058,20 @@ def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, 
     ):
         band = under["y"] - (over["y"] + over["height"])
         assert abs(band) < 0.5, f"{band:.0f}px stand between {name}"
+    threads.locator(".lf-fp-thread").first.click()
+    view = page.locator(panel_view("thread"))
+    expect(view).to_be_visible()
+    settled(page)
+    view_box = view.bounding_box()
     close = page.locator(".lf-fp-close").bounding_box()
-    tab = panel_tab(page, "Threads").bounding_box()
     field(page).click()
     settled(page)
     assert page.locator(".lf-fp-close").bounding_box() == close
-    assert panel_tab(page, "Threads").bounding_box() == tab
     page.keyboard.type("Could")
-    expect(page.locator(".lf-fp-send")).to_be_visible()
+    send_btn = page.locator(".lf-fp-field .lf-compose-submit")
+    expect(send_btn).to_be_visible()
     # Send's tooltip names the key that sends from the box.
-    page.locator(".lf-fp-send").hover()
+    send_btn.hover()
     expect(page.locator(".lf-preview")).to_be_visible()
     expect(page.locator(".lf-preview .lf-preview-word")).to_have_text("Send")
     # The key that sends, and where Return sends, the one that makes a new line, each
@@ -1101,7 +1089,7 @@ def test_clicking_into_the_field_moves_none_of_an_open_view_s_controls(browser, 
     )
     settled(page)
     assert page.locator(".lf-fp-close").bounding_box() == close
-    assert view.bounding_box() == stands
+    assert view.bounding_box() == view_box
 
 
 # Where an open thread's name starts, over its view, and where each of its presses
@@ -1131,7 +1119,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
     root = events_model.read_events(serve.page_dir)[-1]["id"]
     page = floating(browser, url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
     title = page.locator(".lf-fp-head .lf-fp-title")
@@ -1850,7 +1838,7 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-page-search")).to_be_hidden()
 
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     rows = threads_rows(page)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
@@ -2124,8 +2112,8 @@ def test_a_pointer_press_on_the_joined_notice_lands_the_walk_on_its_row(browser,
     """A pointer's or a finger's press on the notice lands the list's walk on the first
     row it names, as Enter on it does. Where the user stood on a row of the list, or on
     the view itself, as Escape from Threads' search leaves them, focus goes with the
-    walk, since the arrows walk from focus there. Where the caret is in the panel's
-    field, the walk moves and the caret stays."""
+    walk, since the arrows walk from focus there. Where focus stands outside the list
+    (such as on the tab strip), the walk moves and focus stays."""
     url = serve(LONG_PAGE, comments=3)
     page = floating(browser, url)
     dev_browser.go_to_threads(page)
@@ -2157,14 +2145,15 @@ def test_a_pointer_press_on_the_joined_notice_lands_the_walk_on_its_row(browser,
     expect(searched).to_be_focused()
     expect(searched).to_have_attribute("tabindex", "0")
 
-    field(page).click()
+    threads_tab = panel_tab(page, "Threads")
+    threads_tab.focus()
     panel_comment(serve.page_dir, "Does the summary need a date?", author="agent")
     told(page)
     expect_preview_words(notice, "1 new thread")
     notice.click()
     later = rows.filter(has_text="Does the summary need a date?")
     expect(later).to_have_attribute("tabindex", "0")
-    expect(field(page)).to_be_focused()
+    expect(threads_tab).to_be_focused()
 
 
 def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
@@ -2235,7 +2224,9 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     the thread started last, on the earlier passage, leads, and the one started first,
     on the later passage, ends the list. The pointer on a thread's row lights the words
     it is about, as the pointer on those words does, and the pointer on those words, or
-    on their margin entry, marks the row. Neither moves anything or takes focus."""
+    on their margin entry, marks the row. The margin entry lights the words as the row
+    does, rather than tracing their block, and the keys on either handle light them as
+    the pointer does. The pointer moves nothing and takes no focus."""
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
@@ -2280,12 +2271,37 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
     page.wait_for_function(f"() => !({HOVER_LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
+
+    # The keys light a thread from either handle as the pointer does: its margin entry
+    # and its row in Threads.
+    marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
+    marker.focus()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(kickoff).to_have_class(MARKED_ROW)
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
+    rows.nth(1).focus()
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+
+    # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
+    # resting on the margin entry gives way to the keys moving on through Threads.
+    marker.hover()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.keyboard.press("ArrowUp")
+    expect(rows.nth(1)).to_be_focused()
+    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
@@ -2295,10 +2311,10 @@ def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
-    rows = threads_rows(page)
-    expect(rows).to_have_count(3)
     write(field(page), "Keep my page comment")
     editor = field(page).element_handle()
+    rows = threads_rows(page)
+    expect(rows).to_have_count(3)
     find = page.get_by_role("button", name="Find a thread or message")
     settled(page)
     stood = find.bounding_box()
@@ -5811,7 +5827,7 @@ def test_back_returns_a_list_as_the_user_left_it(browser, serve):
     panel_tab(page, "On Me").click()
     on_me = page.locator(panel_view("on-list"))
     card = on_me.locator(".lf-fp-on-item").nth(4)
-    reply = card.locator(".lf-fp-answers button", has_text="Reply")
+    reply = card.locator(".lf-fp-on-head .lf-fp-reply")
     read = reply.evaluate(CENTRE)
     assert read > 0
     settled(page)
@@ -6201,8 +6217,8 @@ def test_words_another_tab_writes_bring_no_send_under_a_resting_pointer(browser,
 
 
 def test_closing_a_view_leaves_dictate_beside_the_caret(browser, serve):
-    """A pointer on an open view's Close leaves the caret in the page's field, which
-    the user is still writing in, so Dictate keeps its corner."""
+    """Clicking the page comment field closes an open On Me view while leaving the
+    caret in the field, so Dictate stands beside it in its corner."""
     page = open_page(browser, serve(QUESTION_PAGE), init_script=FAKE_RECOGNITION)
     dictate = page.locator(".lf-fp-field .lf-compose-dictate")
     page.locator("body").focus()
@@ -6210,9 +6226,6 @@ def test_closing_a_view_leaves_dictate_beside_the_caret(browser, serve):
     close = page.locator(".lf-fp-close").first
     expect(close).to_be_visible()
     field(page).click()
-    expect(field(page)).to_be_focused()
-    expect(dictate).to_be_visible()
-    close.click()
     expect(close).to_be_hidden()
     expect(field(page)).to_be_focused()
     expect(dictate).to_be_visible()
@@ -6248,13 +6261,14 @@ def test_a_long_draft_leaves_an_open_view_its_head(browser, serve):
         panel_comment(serve.page_dir, f"Page comment {n}")
     page = floating(browser, url)
     page.set_viewport_size({"width": 1440, "height": 900})
+    field(page).click()
+    page.keyboard.insert_text("".join(f"Line {n} of a long draft\n" for n in range(40)))
+    page.get_by_role("button", name="More room to write", exact=True).click()
+    page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     view = page.locator(panel_view("threads"))
     expect(view).to_be_visible()
-    field(page).click()
-    page.keyboard.insert_text("".join(f"Line {n} of a long draft\n" for n in range(40)))
-    page.get_by_role("button", name="More room to write", exact=True).click()
     settled(page)
     head = page.locator(".lf-fp-head").bounding_box()
     shown = view.bounding_box()
@@ -7835,7 +7849,7 @@ def test_a_tall_thread_view_expands_from_its_head_and_collapses_from_its_height(
         context=browser.new_context(viewport={"width": 1280, "height": 800}),
     )
     page.emulate_media(reduced_motion="no-preference")
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
@@ -8164,6 +8178,76 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
     }""")
     assert section == "ship-q"
     editor.press("Escape")
+
+
+def test_focusing_page_field_closes_open_on_view_and_reply_symbol_sits_in_head(
+    browser, serve
+):
+    """Entering the page comment field (by click or Tab) closes an open On view or
+    Threads view so the bare Comment field stands alone over the page, while pressing
+    Next On Me keeps On Me open; on a message question card, Reply stands beside Show
+    in the card head on the same line."""
+    url = serve(LONG_PAGE)
+    panel_comment(
+        serve.page_dir,
+        "Does paragraph zero need revision?",
+        anchor={"element": "p0"},
+        author="agent",
+        question=True,
+    )
+    panel_comment(
+        serve.page_dir,
+        "Which build should ship?\n\n"
+        + "\n".join(f"- Candidate {i}" for i in range(12)),
+        author="agent",
+        question=True,
+    )
+    page = floating(browser, url)
+    page.locator(".lf-fp-leaf").click()
+    on_view = page.locator(panel_view("on-list"))
+    expect(on_view).to_be_visible()
+
+    # Reply stands beside Show on the same line in `.lf-fp-on-head`, above the fold.
+    card = on_view.locator(".lf-fp-on-item", has_text="Which build should ship?")
+    reply_btn = card.locator(".lf-fp-on-head .lf-fp-reply")
+    show_btn = card.locator(".lf-fp-on-head .lf-fp-show")
+    expect(reply_btn).to_be_visible()
+    reply_box = reply_btn.bounding_box()
+    show_box = show_btn.bounding_box()
+    assert reply_box and show_box
+    assert reply_box["x"] + reply_box["width"] <= show_box["x"] + 1
+    assert abs(reply_box["y"] - show_box["y"]) <= 2
+
+    # Pressing Next On Me (on an anchored stop) walks on the page and leaves On Me open.
+    field_press(page).click()
+    expect(on_view).to_be_visible()
+
+    # Clicking the page comment field closes the On view and keeps focus in the field.
+    field(page).click()
+    expect(on_view).to_have_count(0)
+    expect(field(page)).to_be_focused()
+    expect(field(page)).to_have_attribute("name", "comment")
+
+    # Reopening On Me and Tabbing from the controls strip onto the field closes On Me.
+    page.locator(".lf-fp-leaf").click()
+    expect(on_view).to_be_visible()
+    page.locator(".lf-fp-close").focus()
+    page.keyboard.press("Tab")
+    expect(on_view).to_have_count(0)
+    expect(field(page)).to_be_focused()
+
+    # Opening Threads and clicking the page comment field closes Threads too; pointer-
+    # opened Threads advertises `/` on the panel while it stands.
+    page.locator(".lf-fp-leaf").click()
+    panel_tab(page, "Threads").click()
+    threads = page.locator(panel_view("threads"))
+    expect(threads).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute(
+        "aria-keyshortcuts", re.compile(r"(^| )/( |$)")
+    )
+    field(page).click()
+    expect(threads).to_have_count(0)
+    expect(field(page)).to_be_focused()
 
 
 import pytest

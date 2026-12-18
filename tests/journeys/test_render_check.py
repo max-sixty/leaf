@@ -529,11 +529,11 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
             afterPresentation(() => new Promise(resolve => setTimeout(() => {
                 const nested = document.createElement('iframe');
                 nested.srcdoc = `<body><script>
-                    Object.defineProperty(window, 'lfRest', {
+                    Object.defineProperty(window, 'lfWrites', {
                         configurable: true,
-                        set(rest) {
-                            Object.defineProperty(window, 'lfRest', {
-                                value: rest, writable: true, configurable: true
+                        set(writes) {
+                            Object.defineProperty(window, 'lfWrites', {
+                                value: writes, writable: true, configurable: true
                             });
                             queueMicrotask(() => document.body.setAttribute('data-late', 'yes'));
                         }
@@ -1093,7 +1093,8 @@ def test_the_render_check_reads_widgets_in_the_page_and_in_replies_alike(
 def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
     """The theme's three cases leave the whole gate with nothing to report, on one page:
     a table too wide to wrap that scrolls inside the column, tables a panel or an
-    allocation frames, and identifiers in <code> that break inside their cells.
+    allocation frames, and long identifiers in <code> whose table scrolls inside the
+    column without pushing the document past the viewport.
 
     A comment on one of its cells leaves it clean too, as one on a widget's option
     beside it does: the mark paints the words and the runtime's count stands in the

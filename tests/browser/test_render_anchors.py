@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from in_page import comment_capture, focus
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -55,9 +56,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     SAID_PAGE,
-    SELECTED_ANCHOR,
     WORD_AT,
     _traffic,
     allow_clipboard,
@@ -98,8 +97,9 @@ from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -129,7 +129,7 @@ def thread_head(page, thread_id):
         "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     page.evaluate(
         """async (id) => {
           const { getService, ThreadActions } = await window.__lfCheckApi();
@@ -5276,7 +5276,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             '<lf-option id="pick-one-a" label="Option A">Option A</lf-option>'
             "</lf-options></lf-group>"
             '<lf-group id="card-two" label="Second decision">'
-            "<p>Second card prose.</p>"
+            "<p>Second card prose with enough words to reach across the card.</p>"
             '<lf-options id="pick-two">'
             '<lf-option id="pick-two-a" label="Option B">Option B</lf-option>'
             "</lf-options></lf-group>"
@@ -5328,19 +5328,17 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     page = open_page(browser, url)
     resized(page, 800, 800)
 
-    # Forward steps in authored order, so two steps reach card three.
+    # Forward steps in authored order: one step reaches card two (comment pin).
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-two")).to_be_visible()
-    page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
 
     def row(key):
         return page.locator(f'.lf-margin-cluster[data-lf-margin-for="{key}"]')
 
-    # Both hidden cards' markers stay withheld; only the active card's On Me shows.
+    # Hidden cards' markers stay withheld; the active card's comment pin shows.
     expect(row("card-one")).to_be_hidden()
-    expect(row("card-two")).to_be_hidden()
-    active_marker = row("card-three").locator(".lf-margin-marker")
+    expect(row("card-three")).to_be_hidden()
+    active_marker = row("card-two").locator(".lf-margin-marker")
     expect(active_marker).to_be_visible()
     # The arriving card slides in tilted unless the steps came faster than its motion, as
     # they do on a fast machine, and the margin places the marker by the card it measures.
@@ -5350,7 +5348,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
         ".some((el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'paused'))"
     )
     margins_laid_out(page)
-    active_card = page.locator("#card-three").bounding_box()
+    active_card = page.locator("#card-two").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
     # The marker stands where it can be pressed, not under the deck's sticky bar.
     assert active_marker.evaluate(
@@ -5361,6 +5359,13 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
           return marker.contains(hit);
         }"""
     )
+
+    # Stepping to card three (uncommented, status-only On Me off-rail) withholds all three.
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-three")).to_be_visible()
+    expect(row("card-one")).to_be_hidden()
+    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
     # Opening card one's thread from the Threads panel reveals card one with both its
     # thread and On Me entries, and withholds card three.
@@ -5420,7 +5425,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     entries = page.evaluate("history.length")
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
@@ -7698,7 +7703,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
         (listed["x"] + 1, listed["y"]),
     )
-    anchor = page.evaluate(SELECTED_ANCHOR)
+    anchor = comment_capture.selected_anchor(page)
     assert anchor and anchor["quote"] == "listed here.", anchor
 
     passage = page.evaluate(WORD_AT, ["both", "passage"])
@@ -7708,7 +7713,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
-        anchor = page.evaluate(SELECTED_ANCHOR)
+        anchor = comment_capture.selected_anchor(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor.get("detached"), anchor
 

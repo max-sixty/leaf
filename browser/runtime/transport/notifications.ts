@@ -54,10 +54,12 @@ import {
   Effect,
   FiberHandle,
   FiberSet,
+  Html,
   Layer,
+  Schema,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import { el } from "../lib/elements.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
@@ -121,9 +123,6 @@ export type NotificationsService = Readonly<{
   gesture: (moment: Moment) => void;
 }>;
 
-export const liveEl = el("div", "lf-ui lf-live");
-liveEl.setAttribute("aria-live", "polite");
-
 // How long a notice holds its seat before the seat's own words come back: long
 // enough to read a recorded acknowledgement, short enough that the state behind it is
 // never far away.
@@ -159,6 +158,7 @@ const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
 const steppingState = Atom.make(false);
 const noticeState = Atom.make<NoticeReading>(IDLE_NOTICE);
 const gestureState = Atom.make<GestureBeat>(INITIAL_GESTURE);
+const announcementState = Atom.make<Announcement | null>(null);
 
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
@@ -175,6 +175,12 @@ export const noticeReadingAtom: Atom.Atom<NoticeReading> = Atom.make((get) =>
 // document's shared `AtomRegistry`.
 export const gestureAtom: Atom.Atom<GestureBeat> = Atom.make((get) =>
   get(gestureState),
+);
+/** The latest words said for a listener, numbered among the announcements (`said`),
+ *  which the live region draws (`LiveRegion`). */
+export type Announcement = Readonly<{ said: number; words: string }>;
+export const announcementAtom: Atom.Atom<Announcement | null> = Atom.make((get) =>
+  get(announcementState),
 );
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
@@ -206,11 +212,6 @@ function premisesHold(
 // away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
 export const NOTICE_PRESS = "data-lf-notice-press";
 
-function announceNow(msg: Words | ((get: AtomRead) => Words), get: AtomRead) {
-  if (liveEl.firstChild) liveEl.replaceChildren();
-  liveEl.append(wordsText(typeof msg === "function" ? msg(get) : msg).trim());
-}
-
 export class Notifications extends Context.Service<
   Notifications,
   NotificationsService
@@ -224,6 +225,7 @@ export class Notifications extends Context.Service<
         registry.mount(gestureAtom),
         registry.mount(noticeReadingAtom),
         registry.mount(answeringStepAtom),
+        registry.mount(announcementAtom),
       ];
       const setAtom = <T>(writable: Atom.Writable<T>, next: T) =>
         Atom.batch(() => registry.set(writable, next));
@@ -300,18 +302,21 @@ export class Notifications extends Context.Service<
       }
 
       function announceInLayer(msg: Words | ((get: AtomRead) => Words)) {
-        // Removing and restoring the text node makes repeated identical announcements a
-        // fresh live-region change, including when two arrivals' delays overlap. Words
-        // read off the page, as the keys an announcement names (`sayKeys`), come as a
-        // function of the registry's reads, read as they are said: after the gesture's
-        // frame has laid the page out, so the reading lays out nothing in the gesture's
-        // own task.
-        if (liveEl.firstChild) liveEl.replaceChildren();
+        // Each announcement is said as one of its own (`said`), so the same words said
+        // again arrive afresh, even when two arrivals' delays overlap. Words read off
+        // the page, as the keys an announcement names (`sayKeys`), come as a function of
+        // the registry's reads, read as they are said: after the gesture's frame has
+        // laid the page out, so the reading lays out nothing in the gesture's own task.
         runAnnounce(
           Effect.sleep(30).pipe(
             Effect.andThen(
               Effect.sync(() => {
-                announceNow(msg, readInRegistry);
+                const said = (registry.get(announcementState)?.said ?? 0) + 1;
+                const words = typeof msg === "function" ? msg(readInRegistry) : msg;
+                setAtom(
+                  announcementState,
+                  Object.freeze({ said, words: wordsText(words).trim() }),
+                );
               }),
             ),
           ),
@@ -472,6 +477,7 @@ export class Notifications extends Context.Service<
           waitingBackground.length = 0;
           presentNotice("", false);
           setAtom(gestureState, INITIAL_GESTURE);
+          setAtom(announcementState, null);
           for (const unlisten of mounted) unlisten();
         }),
       );
@@ -479,3 +485,26 @@ export class Notifications extends Context.Service<
     }),
   );
 }
+
+const Said = UiAtom.share(announcementAtom, { name: "Notifications.said" });
+/** The page's live region, which the chrome draws (document-root.js): the latest
+ *  announcement, in a node of its own for each, so a screen reader hears words said
+ *  again as a fresh arrival. */
+export const LiveRegion = Html.component({
+  name: "LiveRegion",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { said: Said },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .class("lf-ui lf-live")
+      .attr("aria-live", "polite")
+      .children(
+        h.reads.said
+          ? [h.span.key(String(h.reads.said.said)).children(h.reads.said.words)]
+          : [],
+      ),
+});

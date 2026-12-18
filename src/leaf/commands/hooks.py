@@ -335,7 +335,7 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     return watch_between_turns(watching, payload)
 
 
-# What `cmd_pages` copies verbatim from each page's row before `_listing` adds
+# What `cmd_pages` copies verbatim from each page's listing before `_listing` adds
 # `on_user`, `on_user_names` (derived from `on_user_items`), and `preview`, so a
 # change to anything else stays quiet.
 SHOWN_FIELDS = (
@@ -363,7 +363,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     live-page listing and forks lane, waking on `completions.watch` and exiting
     once the session holds no page.
 
-    Read the pages every presence interval: a dead server leaves its row behind, so
+    Read the pages every presence interval: a dead server leaves its listing behind, so
     native notifications cannot replace this timer. It waits on the session's
     requests (`completions.watch`), so it lists one as it is written.
 
@@ -402,7 +402,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     from leaf.agents.presence import (
         PRESENCE_CACHE_S,
         live_pages,
-        unrowed_page_status,
+        unlisted_page_status,
     )
     from leaf.log.file_changes import FileChanges, page_changes, wait
 
@@ -434,10 +434,10 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                 record_follower(sorted(held - noted), sid)
                 noted |= held
             live = live_pages(held) if claude and held else []
-            # Whether this pass read a row for every held page that a server runs
-            # or is restarting, which `unrowed_page_status` gives a URL (`_listing`).
-            unrowed = held - {page for page, _ in live}
-            counted = not (claude and any(unrowed_page_status(p)[2] for p in unrowed))
+            # Whether this pass read a listing for every held page whose server runs
+            # or restarts, which `unlisted_page_status` gives a URL (`_listing`).
+            unlisted = held - {page for page, _ in live}
+            counted = not (claude and any(unlisted_page_status(p)[2] for p in unlisted))
             # Each page's subscription lives in its memory, which the process
             # keeps only for its most recent pages unless held.
             _memories = [memory_of(page) for page in held] if forks else []
@@ -496,28 +496,28 @@ def _listing(
     and under Claude Code the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
-    (`hooks/claude-code.ts`). Where `counted` is false, a served page had no row
+    (`hooks/claude-code.ts`). Where `counted` is false, a served page had no listing
     this pass, so the count is unknown and the listing has no title."""
     from leaf.base.service import is_preview
 
     listed: dict = {
         "pages": [
             {
-                **{field: row[field] for field in SHOWN_FIELDS},
-                "on_user": len(row["on_user_items"]),
+                **{field: listing[field] for field in SHOWN_FIELDS},
+                "on_user": len(listing["on_user_items"]),
                 "on_user_names": [
-                    item["title"] for item in row["on_user_items"] if item["title"]
+                    item["title"] for item in listing["on_user_items"] if item["title"]
                 ],
                 "preview": is_preview(page),
             }
-            for page, row in live
+            for page, listing in live
         ],
         "do": do,
     }
     if claude:
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
-        on_me = sum(len(row["on_user_items"]) for _, row in live)
+        on_me = sum(len(listing["on_user_items"]) for _, listing in live)
         if counted and (title := claude_code_retitle(sid, on_me)):
             listed["title"] = title
     return listed

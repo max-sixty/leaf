@@ -149,6 +149,9 @@ PICK_UNDER_A_CARD = leaf_page(
     <lf-option id="two" label="Keep two rows"><strong>Keep two rows</strong> The status keeps its
     sentence.</lf-option>
   </lf-options>
+  <lf-options id="other-choice">
+    <lf-option id="other-a" label="Keep as is">Keep as is.</lf-option>
+  </lf-options>
 </lf-group>
 """,
 )
@@ -702,7 +705,7 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     each change to the options' or the card's height moves."""
     page = open_page(browser, serve(named_source("thread-choice-hints")))
     resized(page, 1100, 900)
-    page.locator(".lf-margin-marker").first.focus()
+    page.locator("#heating-decision > .lf-group-controls > .lf-group-comment").focus()
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
@@ -1142,7 +1145,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
     target = page.locator("#pane-sec")
     for mark, stand in (
         (("data-lf-mark", re.compile(r"\bhere\b")), lambda: None),
-        (("data-lf-traced", ""), marker.focus),
+        (("data-lf-mark", re.compile(r"\bhover\b")), marker.focus),
     ):
         stand()
         expect(target).to_have_attribute(*mark)
@@ -1608,7 +1611,7 @@ def test_a_comment_or_card_in_a_panes_header_or_footer_stays_in_its_pane(
     page.keyboard.press("Escape")
     rendered(page)
 
-    page.locator('[data-lf-margin-for="rev-foot"] .lf-margin-marker').click()
+    page.locator("#rev-foot > .lf-group-controls > .lf-group-comment").click()
     expect(card).to_have_attribute("data-lf-thread-placement", "above")
     foot_card = card.bounding_box()
     assert_in_pane(foot_card)

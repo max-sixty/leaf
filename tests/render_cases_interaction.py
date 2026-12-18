@@ -3,8 +3,12 @@
 import json
 from typing import Any
 
-from browser_sources import browser_source
-from interact_support import add_test_widget, append_carried_log_record, append_command
+from interact_support import (
+    WIDGET_FIXTURES,
+    add_test_widget,
+    append_carried_log_record,
+    append_command,
+)
 from model_folds import CELLS
 from playwright.sync_api import expect
 from render_harness import (
@@ -1086,7 +1090,7 @@ RELATIVE_WIDGET_PAGE = leaf_page(
 """,
 )
 
-RELATIVE_WIDGET_MODULE = browser_source("widgets/relative.js")
+RELATIVE_WIDGET_MODULE = (WIDGET_FIXTURES / "relative.js").read_text()
 # A widget that stands out of place and settles into it, for the two tests below. The
 # distance is more than the blocks under it are tall, so while it is out of place its
 # words are over a neighbour's — which is a page the gate reports, and the whole of
@@ -1105,7 +1109,7 @@ DRIFT_PAGE = leaf_page(
 """,
 )
 
-DRIFT_MODULE = browser_source("widgets/drift.js")
+DRIFT_MODULE = (WIDGET_FIXTURES / "drift.js").read_text()
 
 
 def drifting_widget(tmp_path, monkeypatch, deep=False, bare=False):
@@ -1302,9 +1306,8 @@ SEATED_QUESTION_ENTRY: dict[str, Any] = {
 # the answer is already on the page, so a refusal is not a refusal the user can see —
 # the control flips, nothing is logged, and the next poll puts it back saying nothing.
 SEATED_QUESTION_MODULE = (
-    browser_source("widgets/seated-ask.js")
-    + "\nexport default defineSeatedQuestion();\n"
-)
+    WIDGET_FIXTURES / "seated-ask.js"
+).read_text() + "\nexport default defineSeatedQuestion();\n"
 SEATED_QUESTION_LAYER = {SEATED_QUESTION_TAG: SEATED_QUESTION_ENTRY}
 
 # The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from browser_sources import browser_function
+from in_page import aims, thread_counts
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -31,7 +31,6 @@ from render_cases_layout import (
     CODE_FAULT_PAGE,
     CUSTOM_WIDGET_PAGE,
     HIDDEN_SCROLLERS,
-    IDENTIFIERS_IN_CODE_PAGE,
     RESIZE_LOOP_EVENT,
     WIDE_TABLE_PAGE,
     arrival_findings,
@@ -48,7 +47,6 @@ from render_cases_widgets import (
 from render_harness import (
     EXAMPLE_PACKAGES,
     LONG_PAGE,
-    OPEN_THREAD_COUNT,
     TOKEN,
     _traffic,
     _until,
@@ -130,16 +128,23 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
-    """Advice names each `<form method="dialog">` or authored `button[aria-pressed]` bar
-    whose controls shift its bar, resize the pressed control in either direction, or move
-    sibling candidate controls when toggled (including a toggle that scrolls its own pane
-    under the control), permits downward growth below controls, stage buttons inside a
-    custom preview, and scroll-anchored growth that keeps the control still on screen,
-    skips `<form method="dialog">` inside `<dialog>` and buttons drawn by a registered
-    widget's own view, and stays quiet for CSS Grid-stacked states."""
+    """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
+    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or stage toggles inside a tuning host) whose controls shift its bar, resize the
+    pressed control in either direction, move sibling candidate radios, or move sibling
+    controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
+    inside the bar's own wrapper, blocks that both resize and translate, and controls
+    rebuilt with `replaceChildren()`), reports the moved axis in its guidance, permits
+    downward growth below previews in ordinary sections (`browser/AGENTS.md`, "Controls
+    stay where the user aims") and scroll-anchored growth, skips controls inside
+    `<dialog>`, `visibility: hidden` panels, ordinary submission `<form>`s, and unrelated
+    registered widget views, and stays quiet for CSS Grid-stacked states and fixed-height
+    playground stages."""
     findings = []
     widget_clicked = []
     posted_events = []
+    subscribe_clicked = []
+    hidden_clicked = []
     widget_source = """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
@@ -171,19 +176,23 @@ const ToggleWidget = Html.component({
 export default defineWidget('lf-widget-toggle', ToggleWidget);
 """
 
-    def check_page(page, _):
-        page.on(
-            "request",
-            lambda r: (
-                posted_events.append(r.url)
-                if r.method == "POST" and r.url.endswith("/api/event")
-                else None
-            ),
+    def check_page(page, registry):
+        def record_post(request):
+            if request.method == "POST" and request.url.endswith("/api/event"):
+                payload = request.post_data_json or {}
+                posted_events.append((payload.get("widget"), payload.get("verb")))
+
+        page.on("request", record_post)
+        findings.extend(
+            render_check_readings.preview_shift_advice(page, registry=registry)
         )
-        findings.extend(render_check_readings.preview_shift_advice(page))
         widget_clicked.append(
             page.evaluate("() => Boolean(window.__widgetToggleClicked)")
         )
+        subscribe_clicked.append(
+            page.evaluate("() => Boolean(window.__subscribeClicked)")
+        )
+        hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
     _, _, completed = render_check_model._render_page(
         browser,
@@ -286,12 +295,17 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     <label><input type="checkbox" id="show-more"> Show more rows</label>
   </form>
   <div id="filter-rows" style="block-size: 40px"></div>
+  <p id="filter-prose">Explanatory note below the preview in the same section.</p>
 </section>
 <section id="after-filter"><p>Content below filter.</p></section>
 <section id="stacked-section">
   <form method="dialog" id="stacked-form">
     <label id="stack-compact"><input type="radio" name="stack-state" value="compact" checked> Compact</label>
     <label id="stack-tall"><input type="radio" name="stack-state" value="tall"> Tall</label>
+    <fieldset id="hidden-stack-fs" class="hidden-panel">
+      <label><input type="radio" name="hidden-opt" value="a" checked> Hidden A</label>
+      <label><input type="radio" name="hidden-opt" value="b"> Hidden B</label>
+    </fieldset>
   </form>
   <article id="stack-cand-1">
     <label id="stack-cand-1-label"><input type="radio" name="stack-design" value="1" checked> Stacked 1</label>
@@ -303,6 +317,127 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
   <article id="stack-cand-2">
     <label id="stack-cand-2-label"><input type="radio" name="stack-design" value="2"> Stacked 2</label>
   </article>
+</section>
+<section id="playground-shift-section">
+  <lf-group id="shifting-pg-group" label="Pick a policy">
+    <lf-playground id="shifting-pg" submit-label="Use policy">
+      <aside id="shifting-aside">
+        <fieldset>
+          <legend>Policy</legend>
+          <label id="pg-short"><input type="radio" name="policy" value="short" checked> Short</label>
+          <label id="pg-long"><input type="radio" name="policy" value="long"> Long</label>
+        </fieldset>
+      </aside>
+      <div id="pg-rows">
+        <div id="pg-summary" style="block-size: 30px">Summary</div>
+        <div id="pg-row-1" style="block-size: 32px">Row 1</div>
+      </div>
+      <lf-playground-output>Apply <output for="policy"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+  <lf-group id="preset-pg-group" label="Pick a preset">
+    <lf-playground id="preset-pg" submit-label="Use preset">
+      <aside id="preset-aside">
+        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
+      </aside>
+      <lf-playground-preset id="preset-base" label="Base">
+        <lf-playground-setting for="scale" value="1"></lf-playground-setting>
+      </lf-playground-preset>
+      <lf-playground-preset id="preset-tall" label="Tall">
+        <lf-playground-setting for="scale" value="3"></lf-playground-setting>
+      </lf-playground-preset>
+      <div id="preset-stage">
+        <div id="preset-summary" style="block-size: 20px">Base summary</div>
+        <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
+      </div>
+      <lf-playground-output>Use scale <output for="scale"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+  <lf-group id="steady-pg-group" label="Pick a steady mode">
+    <lf-playground id="steady-pg" submit-label="Use steady">
+      <aside id="steady-aside">
+        <fieldset>
+          <legend>Mode</legend>
+          <label id="steady-a"><input type="radio" name="mode" value="a" checked> A</label>
+          <label id="steady-b"><input type="radio" name="mode" value="b"> B</label>
+        </fieldset>
+      </aside>
+      <div id="steady-stage">
+        <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
+        <div id="steady-row" style="block-size: 32px">Steady row</div>
+      </div>
+      <lf-playground-output>Apply <output for="mode"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+</section>
+<section id="ordinary-prose-section">
+  <button id="ordinary-prose-toggle" aria-pressed="false">Show notes</button>
+  <div id="ordinary-prose-spacer" style="block-size: 20px"></div>
+  <p id="ordinary-prose">Downstream prose in the same section may move.</p>
+</section>
+<section id="ordinary-next-section">
+  <label><input type="radio" name="other-sec-radio" value="1" checked> Unrelated radio</label>
+</section>
+<section id="untyped-btn-section">
+  <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
+</section>
+<section id="tuning-edge-section">
+  <lf-playground id="wrapped-pg" explore>
+    <div id="wrapped-shell">
+      <fieldset id="wrapped-fs">
+        <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
+        <label><input type="radio" name="wrapped-mode" value="b"> B</label>
+      </fieldset>
+      <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
+    </div>
+  </lf-playground>
+  <lf-playground id="rebuild-pg" explore>
+    <div id="rebuild-bar">
+      <label><input type="checkbox" id="rebuild-first"> First</label>
+      <label><input type="checkbox" id="rebuild-second"> Second</label>
+    </div>
+    <div id="rebuild-spacer" style="block-size: 20px"></div>
+    <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
+  </lf-playground>
+  <lf-playground id="split-cards-pg" explore>
+    <div id="split-cards">
+      <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
+      <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
+    </div>
+    <div id="split-spacer" style="block-size: 20px"></div>
+    <div id="split-card-stage" style="block-size: 30px">Split stage</div>
+  </lf-playground>
+  <lf-playground id="subscribe-pg" explore>
+    <form id="subscribe-form" action="/subscribe">
+      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
+    </form>
+    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
+  </lf-playground>
+  <lf-playground id="collision-pg" explore>
+    <div id="idless-btn-group" role="group">
+      <button type="button" aria-pressed="true">One</button>
+      <button type="button" aria-pressed="false">Two</button>
+      <button type="button" aria-pressed="false">Three</button>
+    </div>
+    <div id="idless-btn-spacer" style="block-size: 20px"></div>
+    <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
+  </lf-playground>
+  <section id="same-name-cb-section">
+    <form method="dialog" id="same-name-cbs">
+      <label><input type="checkbox" name="flag"> Flag 1</label>
+      <label><input type="checkbox" name="flag"> Flag 2</label>
+    </form>
+    <div id="same-name-cb-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="same-name-cand" value="1" checked> Candidate</label>
+  </section>
+  <section id="valueless-radio-section">
+    <form method="dialog" id="valueless-radios">
+      <label><input type="radio" name="noval" checked> Choice 1</label>
+      <label><input type="radio" name="noval"> Choice 2</label>
+    </form>
+    <div id="valueless-radio-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="valueless-cand" value="1" checked> Candidate</label>
+  </section>
 </section>
 <dialog open id="modal-box">
   <form method="dialog" id="modal-form">
@@ -380,6 +515,87 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     document.getElementById("stack-p-compact").classList.toggle("hidden-panel", tall);
     document.getElementById("stack-p-tall").classList.toggle("hidden-panel", !tall);
   });
+  document.getElementById("shifting-aside").addEventListener("change", (event) => {
+    const long = event.target.value === "long";
+    const summary = document.createElement("div");
+    summary.id = "pg-summary";
+    summary.style.blockSize = long ? "90px" : "30px";
+    summary.textContent = "Summary";
+    const row = document.createElement("div");
+    row.id = "pg-row-1";
+    row.style.blockSize = "32px";
+    row.textContent = long ? "Row 1 (long)" : "Row 1";
+    document.getElementById("pg-rows").replaceChildren(summary, row);
+  });
+  const presetPg = document.getElementById("preset-pg");
+  const syncPresetStage = () => {
+    const tall = presetPg.getAttribute("data-lf-playground-field-scale") === "3";
+    document.getElementById("preset-summary").style.blockSize = tall ? "75px" : "20px";
+  };
+  new MutationObserver(syncPresetStage).observe(presetPg, {
+    attributes: true,
+    attributeFilter: ["data-lf-playground-field-scale"],
+  });
+  document.getElementById("wrapped-fs").addEventListener("change", (event) => {
+    const out = document.getElementById("wrapped-out");
+    const moved = event.target.value === "b";
+    out.style.blockSize = moved ? "60px" : "30px";
+    out.style.marginTop = moved ? "60px" : "0px";
+    out.style.marginLeft = moved ? "80px" : "0px";
+  });
+  const bindRebuild = () => {
+    const first = document.getElementById("rebuild-first");
+    const second = document.getElementById("rebuild-second");
+    first.addEventListener("change", () => {
+      const checked = first.checked;
+      const bar = document.getElementById("rebuild-bar");
+      bar.innerHTML =
+        `<label><input type="checkbox" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
+        `<label><input type="checkbox" id="rebuild-second"> Second</label>`;
+      bindRebuild();
+    });
+    second.addEventListener("change", () => {
+      document.getElementById("rebuild-spacer").style.blockSize = second.checked
+        ? "110px"
+        : "20px";
+    });
+  };
+  bindRebuild();
+  document.getElementById("split-cards").addEventListener("change", (event) => {
+    document.getElementById("split-spacer").style.blockSize =
+      event.target.value === "b" ? "65px" : "20px";
+  });
+  document.getElementById("ordinary-prose-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("ordinary-prose-spacer").style.blockSize = next ? "80px" : "20px";
+  });
+  document.getElementById("untyped-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.textContent = next ? "Stop" : "Compare states";
+  });
+  document.getElementById("subscribe-cb").addEventListener("change", () => {
+    window.__subscribeClicked = true;
+  });
+  document.getElementById("hidden-stack-fs").addEventListener("change", () => {
+    window.__hiddenClicked = true;
+  });
+  document.querySelectorAll("#idless-btn-group button").forEach((btn, idx, all) => {
+    btn.addEventListener("click", () => {
+      all.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      document.getElementById("idless-btn-spacer").style.blockSize =
+        idx === 2 ? "110px" : "20px";
+    });
+  });
+  document.querySelectorAll("#same-name-cbs input")[1].addEventListener("change", (e) => {
+    document.getElementById("same-name-cb-spacer").style.blockSize = e.target.checked
+      ? "110px"
+      : "20px";
+  });
+  document.querySelectorAll("#valueless-radios input")[1].addEventListener("change", () => {
+    document.getElementById("valueless-radio-spacer").style.blockSize = "110px";
+  });
 </script>
 """,
                 head="<style>"
@@ -402,7 +618,15 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     )
     assert completed, findings
     assert widget_clicked == [False]
-    assert posted_events == [], posted_events
+    assert subscribe_clicked == [False]
+    assert hidden_clicked == [False]
+    # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
+    # registered widget views never post or get clicked.
+    assert set(posted_events) <= {
+        ("shifting-pg", "tune"),
+        ("preset-pg", "tune"),
+        ("steady-pg", "tune"),
+    }, posted_events
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
@@ -414,7 +638,56 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
         "<form id=grow-btn-form>",
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
+        "<aside id=shifting-aside>",
+        "<header> in <lf-playground id=preset-pg>",
+        "<fieldset id=wrapped-fs>",
+        "<lf-playground id=rebuild-pg>",
+        "<lf-playground id=split-cards-pg>",
+        "<div id=untyped-bar>",
+        "<div id=idless-btn-group>",
+        "<form id=same-name-cbs>",
+        "<form id=valueless-radios>",
     }, findings
+
+    pg_shift = by_form["<aside id=shifting-aside>"]
+    assert pg_shift.severity == "advice"
+    assert pg_shift.values["moved"] == "<div id=pg-row-1>"
+    assert pg_shift.values["px"] == 60
+    assert pg_shift.values["direction"] == "down"
+    assert pg_shift.values["in_bar"] is False
+    assert "culprit" not in pg_shift.values
+
+    preset_shift = by_form["<header> in <lf-playground id=preset-pg>"]
+    assert preset_shift.severity == "advice"
+    assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
+    assert preset_shift.values["px"] == 55
+    assert preset_shift.values["direction"] == "down"
+    assert preset_shift.values["in_bar"] is False
+
+    wrapped_shift = by_form["<fieldset id=wrapped-fs>"]
+    assert wrapped_shift.severity == "advice"
+    assert wrapped_shift.values["moved"] == "<div id=wrapped-out>"
+    assert wrapped_shift.values["px"] == 80
+    assert wrapped_shift.values["direction"] == "right"
+    assert "hold the preview's width across states" in str(wrapped_shift)
+
+    rebuild_shift = by_form["<lf-playground id=rebuild-pg>"]
+    assert rebuild_shift.values["moved"] == "<div id=rebuild-stage>"
+    assert rebuild_shift.values["px"] == 90
+    assert rebuild_shift.values["direction"] == "down"
+
+    split_shift = by_form["<lf-playground id=split-cards-pg>"]
+    assert split_shift.values["moved"] == "<div id=split-card-stage>"
+    assert split_shift.values["px"] == 45
+
+    untyped_shift = by_form["<div id=untyped-bar>"]
+    assert untyped_shift.values["direction"] == "narrower"
+    assert untyped_shift.values["in_bar"] is True
+    assert untyped_shift.values["px"] >= 20
+
+    assert by_form["<div id=idless-btn-group>"].values["px"] == 90
+    assert by_form["<form id=same-name-cbs>"].values["px"] == 90
+    assert by_form["<form id=valueless-radios>"].values["px"] == 90
 
     jump = by_form["<form id=jumping-form>"]
     assert jump.severity == "advice"
@@ -480,6 +753,33 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert nested.values["direction"] == "up"
     assert nested.values["px"] == 30
     assert nested.values["in_bar"] is True
+
+
+def test_preview_switch_exception_is_reported_through_render_revision(browser, serve):
+    """Running preview-shift last via `after` still collects page exceptions thrown
+    by a preview switch's handler in `render_revision`."""
+    source = leaf_page(
+        "Throwing preview switch",
+        """
+<section id="throw-sec">
+  <form method="dialog" id="throw-form">
+    <label><input type="checkbox" id="throw-cb"> Crash preview</label>
+  </form>
+  <div id="throw-stage">Stage</div>
+</section>
+<script type="module">
+  document.getElementById("throw-cb").addEventListener("change", () => {
+    throw new Error("preview switch boom");
+  });
+</script>
+""",
+    )
+    reading = render_check_model.render_revision(browser.unwatched, serve(source))
+    assert any(
+        f.code in ("page-exception", "console-error")
+        and "preview switch boom" in str(f)
+        for f in reading.failures
+    ), reading.failures
 
 
 # A module that draws an attribute of its own on its element.
@@ -1931,11 +2231,11 @@ def test_rest_runs_its_timer_callbacks_before_reading(browser, serve):
     page = still_page(browser, serve(leaf_page("Rest clock", "<p>Reading</p>")))
     page.evaluate(
         """work => {
-            Object.defineProperty(window, 'lfRest', {
+            Object.defineProperty(window, 'lfWrites', {
                 configurable: true,
-                set(rest) {
-                    Object.defineProperty(window, 'lfRest', {
-                        value: rest, writable: true, configurable: true
+                set(writes) {
+                    Object.defineProperty(window, 'lfWrites', {
+                        value: writes, writable: true, configurable: true
                     });
                     setTimeout(() => {
                         let total = 0;
@@ -2245,7 +2545,7 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(page.evaluate(OPEN_THREAD_COUNT))
+    return bool(thread_counts.open_thread_count(page))
 
 
 # Where the focus stands in a thread, by the runtime's own selectors
@@ -3129,9 +3429,6 @@ def aim_selectors():
     return " ".join(tinycss2.serialize(rules[0].prelude).split())
 
 
-AIM_BOXES = browser_function("aims.js", "flooredAims")
-
-
 # Everything an injected control still draws once the medium has taken the press away.
 # `cursor` first, the hand being the plainest promise a page makes; the rest is the dress
 # a control wears — a chip ground, a pill's corner, a border, a link's underline, a
@@ -3300,8 +3597,8 @@ def _short_aims(page, *, every_tab):
 
     def read(roots, where):
         nonlocal seen
-        measured = roots.evaluate_all(
-            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        measured = aims.floored_aims.all(
+            roots, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
         )
         assert measured["floor"] == 44, f"a finger asked for {measured['floor']}px"
         seen += measured["seen"]
@@ -3679,7 +3976,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
             "Wide calls",
             '<h1 id="t">Call change</h1>'
             '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
-            '<lf-diff id="patch" source="patch-data" overflow="scroll"></lf-diff>',
+            '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),
     )
@@ -5147,119 +5444,212 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     assert after["left"] >= 0 and after["right"] <= after["window"] + 0.5, after
 
 
-def test_an_identifier_in_a_cell_breaks_rather_than_holding_its_column(browser, serve):
-    """The theme's second case, reached by a table that would otherwise fall through
-    to the third: a column of test names beside a column of prose. A name is one word
-    to the line breaker, and unbreakable it holds its column at most of the measure,
-    squeezes the prose to a few words a line, and scrolls the table sideways for the
-    rest. In <code> it breaks inside its cell where it
-    must, and the table fits. The names are longer than any share of the measure a
-    column gets, so a name that did not break is a name that fitted by luck rather
-    than by the rule, and the test says so."""
-    page = open_page(browser, serve(IDENTIFIERS_IN_CODE_PAGE))
-    measured = page.locator("#held").evaluate(
-        """(t) => {
-        const range = document.createRange(), lines = (code) => {
-            range.selectNodeContents(code.firstChild);
-            return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
-        };
-        return { scrolls: t.scrollWidth - t.clientWidth,
-                 broke: [...t.querySelectorAll('td code')].some(c => lines(c) > 1) };
-    }"""
-    )
-    assert measured["scrolls"] == 0, measured
-    assert measured["broke"], "every name fitted whole, so the rule was never asked"
-    assert root_overflow(page) == 0
-    for width in range(520, 601, 4):
-        resized(page, width, 720)
-        scrolls = page.locator("#held").evaluate("(t) => t.scrollWidth - t.clientWidth")
-        assert scrolls == 0, (width, scrolls)
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_row_headings_name_stays_on_one_line(engine, request, serve):
-    """The other side of the rule above: an option table, a column of short names beside
-    a column of sentences. With every name breakable anywhere, the table's automatic
-    layout would give the name column almost nothing past one character, so
-    `--output-dir` would stand as `--output-` over `dir` on the full measure and every
-    name take two or three lines in a 420px window. A row heading keeps its name whole,
-    and the table still fits. A name wider than a third of the column breaks inside a
-    box that third wide, and the sentence beside it keeps the rest. A name in another
-    column is the table's to break until the page keeps its cells on one line. It
-    holds in every engine: a rule using a feature Firefox lacks would leave the names
-    broken there."""
-    rows = (
-        ("--plugin", "lf-options", "Loads the named plugin before the run starts, so"),
-        ("--dry-run", "lf-ask", "Reports what the run would change without writing,"),
-        ("--output-dir", "lf-options", "Writes every generated file under this folder"),
+def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
+    engine, request, serve
+):
+    """Inline `<code>` keeps `overflow-wrap: anywhere` in prose, tooltips, and flex/grid
+    items, while table cells are excluded (`inline-face.css`) so automatic table layout
+    measures code headers, multi-child row headings, and code data cells by their words
+    instead of collapsing them to one letter per line beside a prose column. Holds across
+    both themes and all three engines."""
+    prose = (
+        "Full-width bottom dock squeezes diff to 551 px (cuts lines 15-19, checks below "
+        "fold); 16 px outer overflow when the footer pin pushes past 800 px; floating "
+        "arrow covers decision header across every run in the comparison."
     )
-    body = "".join(
-        f'<tr><th scope="row"><code>{name}</code></th><td><code>{by}</code></td>'
-        f"<td>{does} {does.lower()} {does.lower()}</td></tr>"
-        for name, by, does in rows
+    body = (
+        '<p>Outside tables <code id="outside">very_long_identifier_name</code> keeps anywhere.</p>'
+        '<table id="campaign"><thead><tr>'
+        '<th>Leaf seed</th><th><code id="h-decisive">decisive</code></th>'
+        '<th><code id="h-careful">careful</code></th><th>Recurring defects</th>'
+        "</tr></thead><tbody>"
+        '<tr><th scope="row"><code id="r-seed">t-b0</code> '
+        '(<code id="r-sample">sample-onxb6ql_</code>)</th>'
+        '<td><code id="c-score">Hc</code></td><td><code>Hc</code></td>'
+        f"<td>{prose}</td></tr></tbody></table>"
+        '<table id="options"><thead><tr>'
+        "<th>Option</th><th>By</th><th>What it does</th></tr></thead><tbody>"
+        '<tr><th scope="row"><code>plugin</code></th><td><code id="c-widget">lf-options</code></td>'
+        f"<td>{prose}</td></tr>"
+        '<tr><th scope="row"><code>output</code></th><td><code>lf-ask</code></td>'
+        f"<td>{prose}</td></tr></tbody></table>"
+        '<table id="long-sticky"><thead><tr>'
+        "<th>Test</th><th>Status</th><th>Notes</th></tr></thead><tbody>"
+        '<tr><th scope="row" id="sticky-long-th">'
+        "<code>test_every_table_the_theme_sets_honestly_passes_the_gate_and_more_0</code></th>"
+        f'<td id="sticky-long-val">ok</td><td>{prose}</td></tr></tbody></table>'
     )
-    head = (
-        "<thead><tr><th>Option</th><th>Read by</th><th>What it does</th></tr></thead>"
-    )
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "Options",
-                f'<h1>Options</h1><table id="options">{head}<tbody>{body}</tbody></table>'
-                f'<table id="kept">{head}<tbody>{body}</tbody></table>'
-                '<table id="tests"><tbody><tr><th scope="row">'
-                "<code>test_a_long_name_beside_a_sentence_keeps_a_third</code></th>"
-                f"<td>{rows[0][2]} {rows[1][2].lower()} {rows[2][2].lower()}</td>"
-                "</tr></tbody></table>",
-                head="<style>#kept td:nth-child(2) { white-space: nowrap; }</style>",
-            )
-        ),
-    )
-    lines = """(c) => { const range = document.createRange();
+    lines = """(c) => {
+        const range = document.createRange();
         range.selectNodeContents(c.firstChild);
         return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
     }"""
-    long_name = page.locator("#tests code")
-    third = (
-        page.evaluate(
-            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-col'))"
+    min_fragment = """(c, floor) => {
+        const range = document.createRange();
+        range.selectNodeContents(c.firstChild);
+        return [...range.getClientRects()].every((r) => r.width >= floor);
+    }"""
+    for packages, reading in ((("ui",), False), ((), True)):
+        page = open_page(
+            request.getfixturevalue(engine),
+            serve(
+                leaf_page("Table code", f"<h1>Table code</h1>{body}"),
+                packages=packages,
+                reading=reading,
+            ),
         )
-        / 3
-    )
-    assert long_name.evaluate(lines) > 1
-    assert long_name.evaluate("(c) => c.getBoundingClientRect().width") <= third + 1
-    assert (
-        page.locator("#options td code").first.evaluate(
-            "(c) => getComputedStyle(c).display"
+        assert (
+            page.locator("#outside").evaluate("(c) => getComputedStyle(c).overflowWrap")
+            == "anywhere"
         )
-        == "inline"
-    )
-    for width in (1600, 800, 420):
-        resized(page, width, 900)
-        for table, cells in (
-            ("#options", "th[scope=row]"),
-            ("#kept", "th[scope=row], td"),
-        ):
-            measured = page.locator(table).evaluate(
-                """(t, cells) => {
-                const range = document.createRange();
-                return { scrolls: t.scrollWidth - t.clientWidth,
-                         lines: [...t.querySelectorAll(cells)].flatMap((cell) =>
-                             [...cell.querySelectorAll(':scope > code')].map((c) => {
-                                 range.selectNodeContents(c.firstChild);
-                                 return new Set([...range.getClientRects()]
-                                     .map((r) => Math.round(r.top))).size;
-                             })) };
-            }""",
-                cells,
-            )
-            names = 3 if table == "#options" else 6
-            assert measured == {"scrolls": 0, "lines": [1] * names}, (
+        for width in (1280, 780):
+            resized(page, width, 900)
+            for cid in ("#h-decisive", "#h-careful", "#r-seed", "#c-score"):
+                assert page.locator(cid).evaluate(lines) == 1, (packages, width, cid)
+            assert page.locator("#r-sample").evaluate(min_fragment, 30), (
+                packages,
                 width,
-                table,
-                measured,
+                "sample-onxb6ql_ shredded mid-token",
             )
+            assert page.locator("#c-widget").evaluate(min_fragment, 15), (
+                packages,
+                width,
+                "lf-options shredded mid-word",
+            )
+            opt_lines = page.locator("#options th[scope=row] > code").evaluate_all(
+                """(els) => els.map((c) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(c.firstChild);
+                    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+                })"""
+            )
+            assert opt_lines == [1, 1], (packages, width, opt_lines)
+        resized(page, 390, 844)
+        sticky_read = page.evaluate(
+            """() => {
+                const t = document.querySelector('#long-sticky');
+                t.scrollLeft = t.scrollWidth;
+                const tr = t.getBoundingClientRect();
+                const th = document.querySelector('#sticky-long-th').getBoundingClientRect();
+                const td = document.querySelector('#sticky-long-val').getBoundingClientRect();
+                return {
+                    clientW: t.clientWidth,
+                    thW: Math.round(th.width),
+                    thRight: Math.round(th.right - tr.left),
+                    tdLeft: Math.round(td.left - tr.left),
+                };
+            }"""
+        )
+        assert sticky_read["thW"] < sticky_read["clientW"] / 2, (packages, sticky_read)
+        assert sticky_read["tdLeft"] >= sticky_read["thRight"] - 1, (
+            packages,
+            sticky_read,
+        )
+
+
+def test_ui_tables_scroll_inside_themselves_in_column_flow_cards_and_workspaces(
+    browser, serve
+):
+    """In the `ui` theme, every table scrolls sideways inside its own box (`display: block`)
+    with a sticky caption and sticky leading row-name column — across column flow,
+    contained cards (`<div>`), and `layout-workspace` — so wide tables and long unbroken
+    `<code>` identifiers never widen the page. A page stretching a table to `width: 100%`
+    can opt into native `display: table` in its own CSS."""
+    cols = "".join(f"<th>Col {i}</th>" for i in range(1, 8))
+    cells = "".join(f"<td>value_{i}_data</td>" for i in range(1, 8))
+    col_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI tables",
+                "<h1>UI tables</h1>"
+                '<section id="flow-sec"><table id="flow-tbl">'
+                '<caption id="flow-cap">Service latency across regions</caption>'
+                f"<thead><tr><th>Service</th>{cols}</tr></thead>"
+                f'<tbody><tr><th scope="row" id="flow-row">checkout-api</th>{cells}</tr></tbody>'
+                "</table></section>"
+                '<div id="card-box" style="max-width:360px"><table id="card-tbl">'
+                "<tbody><tr>"
+                "<td><code>test_every_table_the_theme_sets_honestly_passes_the_gate_and_more</code></td>"
+                "<td>Short note explaining what the card checks across viewports.</td>"
+                "</tr></tbody></table></div>"
+                '<div id="full-box"><table id="full-tbl" style="display:table;width:100%">'
+                "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
+                "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    for width in (390, 1280):
+        resized(col_page, width, 844)
+        card_read = col_page.evaluate(
+            """() => {
+                const card = document.querySelector('#card-tbl');
+                const box = document.querySelector('#card-box');
+                return {
+                    display: getComputedStyle(card).display,
+                    scrolls: card.scrollWidth > card.clientWidth,
+                    fitsBox: card.getBoundingClientRect().width <= box.getBoundingClientRect().width + 1,
+                };
+            }"""
+        )
+        assert root_overflow(col_page) == 0, width
+        assert card_read == {"display": "block", "scrolls": True, "fitsBox": True}, (
+            width,
+            card_read,
+        )
+    resized(col_page, 390, 844)
+    col_read = col_page.evaluate(
+        """() => {
+            const flow = document.querySelector('#flow-tbl');
+            const cap = document.querySelector('#flow-cap');
+            const row = document.querySelector('#flow-row');
+            const full = document.querySelector('#full-tbl');
+            const fullBody = full.querySelector('tbody');
+            const fullBox = document.querySelector('#full-box');
+            flow.scrollLeft = flow.scrollWidth - flow.clientWidth;
+            return {
+                flowDisplay: getComputedStyle(flow).display,
+                flowScrolls: flow.scrollWidth > flow.clientWidth,
+                capVisibleAfterScroll:
+                    cap.getBoundingClientRect().left >= flow.getBoundingClientRect().left - 1,
+                rowPosition: getComputedStyle(row).position,
+                fullDisplay: getComputedStyle(full).display,
+                fullFillsBox:
+                    Math.abs(fullBody.getBoundingClientRect().width - fullBox.getBoundingClientRect().width) <= 2,
+            };
+        }"""
+    )
+    assert col_read == {
+        "flowDisplay": "block",
+        "flowScrolls": True,
+        "capVisibleAfterScroll": True,
+        "rowPosition": "sticky",
+        "fullDisplay": "table",
+        "fullFillsBox": True,
+    }, col_read
+
+    ws_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI workspace",
+                "<header><h1>Workspace</h1></header>"
+                '<div><table id="ws-tbl">'
+                "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
+                "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
+                layout="workspace",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    assert (
+        ws_page.locator("#ws-tbl").evaluate("(t) => getComputedStyle(t).display")
+        == "block"
+    )
 
 
 def test_the_render_check_measures_sideways_room_at_the_root_scrollport(browser, serve):

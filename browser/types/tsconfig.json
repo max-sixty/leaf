@@ -54,6 +54,7 @@
     "../../src/leaf/source/render-probes/*.js",
     "../../src/leaf/pages/static-export.js",
     "../../build/entries/**/*.mjs",
-    "../../tests/in_page/*.ts"
+    "../../tests/in_page/*.ts",
+    "../../dev/leaf_dev/in_page/*.ts"
   ]
 }

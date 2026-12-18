@@ -7,9 +7,9 @@ from browser.drafts import (
     choose_comment_target,
 )
 from browser.drafts.test_comment_targets import _draft_attachment_boxes
+from in_page import keyboard
 from playwright.sync_api import expect
 from render_harness import (
-    ASK_COMMAND,
     LONG_PAGE,
     before_landing_frame,
     open_page,
@@ -68,7 +68,7 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
         # Resume runs before the trip's first frame, while both destinations still
         # look readable. The real landing runs, so a Resume that does not cancel it
         # loses them.
-        page.evaluate(ASK_COMMAND)
+        keyboard.lend_to_window(page)
         before_landing_frame(
             page,
             """() => {

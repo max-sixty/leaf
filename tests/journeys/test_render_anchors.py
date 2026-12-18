@@ -14,6 +14,7 @@ from browser.test_render_anchors import (
     DRAWN_PARTS_PAGE,
 )
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record, record_claim, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -27,7 +28,6 @@ from render_cases_navigation import (
 from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
-    RELEASE_FOCUS,
     WORDS_RANGE,
     allow_clipboard,
     command_reference_rows,
@@ -60,8 +60,9 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -385,7 +386,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         drawn_by_widget = pre_selector.startswith("#numbered")
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         face = control.locator("..") if drawn_by_widget else control
         if drawn_by_widget:
             expect(face).to_have_css("opacity", "0")
@@ -1111,7 +1112,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     # passages again: opening the panel's view chose the panel for them.
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     page.keyboard.press("t")
     expect(thread).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
@@ -1883,12 +1884,10 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
     ]
 
 
-def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
-    browser, serve
-):
+def test_ui_and_unthemed_pages_scope_tables_and_code_highlighting(browser, serve):
     """Unthemed pages keep native tables, author-coloured code and comments without
     Leaf's code or prose faces. The `ui` theme applies the shared flow face (compact
-    headings, proportional `.lf-lede`, ruled native `display: table` tables, and
+    headings, proportional `.lf-lede`, ruled scrolling `display: block` tables, and
     `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
     plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
     Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
@@ -1965,9 +1964,12 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             '<h1 id="ui-h1">UI theme</h1>'
             '<p id="ui-lede" class="lf-lede">Summary</p>'
             '<h2 id="ui-h2">Section</h2>'
-            '<table id="ui-table" style="width:100%">'
+            '<table id="ui-table">'
             "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
             "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table>"
+            '<div><table id="ui-contained-table">'
+            "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+            "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table></div>"
             '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
             '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
             '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
@@ -1998,6 +2000,7 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             proseH2Size: parseFloat(cs('#prose-h2').fontSize),
             ledeSize: parseFloat(cs('#ui-lede').fontSize),
             tableDisplay: tbl.display,
+            containedTableDisplay: cs('#ui-contained-table').display,
             tableCollapse: tbl.borderCollapse,
             thAlign: cs('#ui-table th').textAlign,
             tdBorderStyle: cs('#ui-table td').borderBottomStyle,
@@ -2014,7 +2017,8 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     )
     assert ui_styles["proseH2Size"] == ui_styles["h2Size"], ui_styles
     assert ui_styles["ledeSize"] < ui_styles["h1Size"], ui_styles
-    assert ui_styles["tableDisplay"] == "table", ui_styles
+    assert ui_styles["tableDisplay"] == "block", ui_styles
+    assert ui_styles["containedTableDisplay"] == "block", ui_styles
     assert ui_styles["tableCollapse"] == "collapse", ui_styles
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles

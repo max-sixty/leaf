@@ -4,6 +4,7 @@ hand-back as layers close, focus kept through moves, and the frame audit."""
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -12,7 +13,6 @@ from render_cases_layout import PANEL_DIFF_MARKUP, serious_axe_violations
 from render_cases_widgets import SCROLLED
 from render_harness import (
     LONG_PAGE,
-    RELEASE_FOCUS,
     REPLY_HOST_PAGE,
     held_frames,
     holding,
@@ -108,7 +108,7 @@ def test_tab_from_the_pages_last_control_reaches_the_panel_s_row(
         request.getfixturevalue(engine),
         serve(leaf_page("Tab order", '<p>Words <button id="last">Last</button></p>')),
     )
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")
     expect(page.locator("#last")).to_be_focused()
     page.keyboard.press("Tab")
@@ -152,7 +152,7 @@ def test_a_tab_before_the_frame_goes_on_from_a_control_under_the_panel_s_row(
         }"""
     )
     scroll_settled(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")
     expect(page.locator("#call-0")).to_be_focused()
     rendered(page)
@@ -175,7 +175,7 @@ def test_the_keys_into_and_out_of_a_panel_thread_land_where_keys_act(browser, se
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "Where should this explanation go?")
     page = open_page(browser, url)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     row = page.locator(f"{panel_view('threads')} .lf-fp-thread").first
@@ -199,7 +199,7 @@ def test_an_empty_threads_opened_by_key_wears_its_ring_on_the_stage(browser, ser
     wears its ring on the stage it fills, as every view but a thread's does
     (floating-panel.css, `.lf-fp-stage`)."""
     page = open_page(browser, serve(PANEL_PAGE))
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     expect(page.locator(panel_view("threads"))).to_be_focused()
@@ -1096,7 +1096,7 @@ def test_an_empty_field_reads_the_same_before_and_after_its_editor_builds(
     )
     assert field.evaluate("node => node.value") == "x"
     page.keyboard.press("Backspace")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     values, after = field_nodes()
     # The editor's empty document is one line, which the tree reads as a line break.
     assert values == ["\n"]

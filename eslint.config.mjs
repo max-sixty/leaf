@@ -35,7 +35,6 @@ const publicRuntimeModules = publicRuntimeEntries
 // but import no owner, which the rule naming them below holds.
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
-  "base/chrome.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
   "dom/dom-children.js",
@@ -1283,7 +1282,12 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: ["browser/**/*.ts", "packages/*/**/*.ts", "tests/in_page/*.ts"],
+    files: [
+      "browser/**/*.ts",
+      "packages/*/**/*.ts",
+      "tests/in_page/*.ts",
+      "dev/leaf_dev/in_page/*.ts",
+    ],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1341,6 +1345,7 @@ export default [
       "tests/fixtures/**/*.js",
       "tests/*_watch.js",
       "tests/watch_platform.js",
+      "tests/motion_frames.js",
       "dev/leaf_dev/main_thread.js",
       "dev/leaf_dev/frames.js",
       "dev/leaf_dev/animations.js",
@@ -1425,17 +1430,6 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    // Python executes these test expressions and modules inside the browser. Their
-    // source is linted here rather than hidden inside Python string literals.
-    files: [
-      "tests/page_scripts/**/*.js",
-      "dev/leaf_dev/geometry.js",
-      "dev/leaf_dev/focus_rings.js",
-      "dev/leaf_dev/control_name.js",
-    ],
-    languageOptions: { globals: browserGlobals },
-  },
-  {
     files: ["dev/leaf_dev/startup.js", "dev/leaf_dev/painted.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
@@ -1515,10 +1509,24 @@ export default [
     },
   },
   {
-    files: ["tests/in_page/*.ts"],
+    files: ["tests/in_page/*.ts", "dev/leaf_dev/in_page/*.ts"],
+    plugins: { architecture: architecturePlugin },
     rules: {
+      // What the type check holds a test's page code to stays held: no suppression,
+      // no `any`, and no cast through `unknown` (dev/leaf_dev/in_page/__init__.py).
+      "architecture/no-ts-suppression": "error",
+      "architecture/no-unsafe-cast": "error",
+      "no-restricted-syntax": [
+        "error",
+        { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
+        {
+          selector: "ImportExpression",
+          message: "Import statically, so the type check reads what the import names.",
+        },
+      ],
       // A test's page code reads the page through Leaf's public entries, as a probe
-      // does, and the overlay's diagnostic adapter; every other owner stays private.
+      // does, the overlay's diagnostic adapter and the client that speaks to the
+      // page's server; every other owner stays private.
       "no-restricted-imports": [
         "error",
         {
@@ -1534,6 +1542,7 @@ export default [
                 ...diagnosticEntries,
                 "effect-widget.js",
                 "annotations/annotation-overlay/check-api.js",
+                "transport/server-client.js",
               ]),
               message:
                 "A test's page code uses the public API, the library or a diagnostic adapter.",

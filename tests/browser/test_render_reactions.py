@@ -4,6 +4,7 @@ import json
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -31,7 +32,6 @@ from render_cases_widgets import (
 from render_harness import (
     PANEL,
     PREVIEW,
-    RELEASE_FOCUS,
     ROOT,
     accessible_details,
     available_commands,
@@ -292,7 +292,7 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     # its emoji again takes it back.
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
     surface = bar
     expect(item).to_have_count(1)
@@ -325,7 +325,7 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     thumb = bar.locator('.lf-react[data-lf-emoji="👍"]')
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
     with sending(page, "the reaction"):
         thumb.click()
@@ -337,7 +337,7 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     painted(page, ["how-store"])
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
     expect(thumb).to_have_attribute("aria-pressed", "true")
     with sending(page, "the take-back"):
@@ -357,7 +357,7 @@ def test_an_open_picker_shows_a_reaction_another_tab_puts_on(browser, serve):
         select_paragraph(page, "#how-store")
         bar = page.locator(".lf-anchored-comment-box")
         expect(bar).to_be_visible()
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("e")
         thumb = bar.locator('.lf-react[data-lf-emoji="👍"]')
         expect(thumb).to_have_attribute("aria-pressed", "false")
@@ -376,7 +376,7 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
     """The shortcut unfolds the comment's reactions before digits become live."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
 
     surface = page.locator(".lf-anchored-comment-box")
@@ -596,7 +596,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     page.keyboard.press("Escape")
     page.evaluate("() => getSelection().removeAllRanges()")
     page.mouse.move(0, 0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     assert "reaction.open" not in available_commands(page)
     page.keyboard.press("e")
     rendered(page)
@@ -2358,7 +2358,7 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
     # Open each thread before measuring its message nodes, and leave the message the
     # view stands on, whose focus would offer its control.
     open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     assert strip(latest).evaluate("s => s.getBoundingClientRect().height") == 0
     assert (
@@ -2373,7 +2373,7 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
         "data-lf-emoji", "🤔"
     )
     open_panel_thread(page, quiet_root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     for mid in (quiet_latest, quiet_first):
         assert strip(mid).evaluate("s => s.getBoundingClientRect().height") == 0

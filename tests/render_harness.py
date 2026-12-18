@@ -50,8 +50,21 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
-from browser_sources import browser_function, served_route, unserved
 from click.testing import CliRunner
+from in_page import (
+    draft_drawing,
+    focus,
+    keyboard,
+    landing,
+    leaf_commands,
+    question_counts,
+    reader,
+    rest,
+    scrolling,
+    tab_drafts,
+    thread_counts,
+    version_picker,
+)
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
@@ -95,7 +108,6 @@ from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
-    PANEL_SAYS,
     chromium_metrics,
     devtools,
     on_tab,
@@ -107,6 +119,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
+from leaf_dev.in_page import InPage, clock, panel_seat, served_route, unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -1346,17 +1359,8 @@ def ticked(page):
 
     This is independent of network reads and does not imply a state repaint.
     """
-    page.evaluate(
-        """async () => {
-          window.__lfTicked = false;
-          const { onClockTick } = await window.__lfCheckApi();
-          const stop = onClockTick(() => {
-            stop();
-            window.__lfTicked = true;
-          });
-        }"""
-    )
-    page.wait_for_function("() => window.__lfTicked")
+    clock.await_tick(page)
+    clock.has_ticked.wait(page)
 
 
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
@@ -1383,30 +1387,7 @@ def undo(page):
 
 def undo_offered(page, offered=True):
     """Wait until ⌘Z would, or would not, run Undo where the user is."""
-    wait_for_check_api(
-        page,
-        """(api, offered) => (api.keyReading(api.readAtom)?.reading.bindings ?? [])
-          .some(({binding, to}) => binding === 'Mod+z' && to.command === 'history.undo')
-          === offered""",
-        offered,
-    )
-
-
-# Each command a key runs where the user is, by its id, with those keys, and each command
-# `?` would run there that no key reaches, with none: the keyboard's reading
-# (dom/keyboard/key-reading.ts, `KeyReading`), which the listener, `?` and the leaf's
-# menu all read. A command several scopes offer, such as each thread's own, lists the
-# keys of all of them.
-AVAILABLE_COMMANDS = """async () => {
-  const {keyReading, readAtom} = await window.__lfCheckApi();
-  const reading = keyReading(readAtom)?.reading;
-  const reached = {};
-  for (const {at, keys, runs} of reading?.commands ?? [])
-    if (runs && !keys.length) reached[at.command] ??= [];
-  for (const {binding, to} of reading?.bindings ?? [])
-    reached[to.command] = [...new Set([...(reached[to.command] ?? []), binding])].sort();
-  return reached;
-}"""
+    keyboard.undo_offered.wait(page, offered)
 
 
 def available_commands(page):
@@ -1418,80 +1399,7 @@ def available_commands(page):
     and asserting what it did. Read this where the subject is that a command is
     withheld, such as Undo while a gesture is unaccounted for."""
     rendered(page)
-    return page.evaluate(AVAILABLE_COMMANDS)
-
-
-# Leaves `window.__lfKeys(element, scope)` on the page: an owner outside Effect UI giving
-# `element` the commands of `scope`, `{title, rows, claims?}`, as the runtime's own
-# imperative owners do (dom/keyboard/outside-keys.ts, `declareKeys`), and with `null`
-# taking them back. `element` carries the scope's name (`data-lf-key-scope`), so its
-# keys work while the user is in it. Each row is a `KeyRow` (dom/keyboard/key-reading.ts)
-# whose `does` is "runs" unless it says otherwise, with `run(binding)` for what a press
-# does (null for a pick from `?`), which runs only while the row as reported runs.
-TEST_KEYS = """async () => {
-  if (window.__lfKeys) return;
-  const { Atom } = await import('/vendor/effect-ui.js');
-  const { declareKeys } = await window.__lfCheckApi();
-  const owners = new Map();
-  let made = 0;
-  const named = (element, name, on) => {
-    const names = (element.getAttribute('data-lf-key-scope') ?? '')
-      .split(' ').filter((one) => one && one !== name);
-    if (on) names.unshift(name);
-    const value = names.join(' ');
-    if (value === (element.getAttribute('data-lf-key-scope') ?? '')) return;
-    if (value) element.setAttribute('data-lf-key-scope', value);
-    else element.removeAttribute('data-lf-key-scope');
-  };
-  window.__lfKeys = (element, scope) => {
-    const held = owners.get(element);
-    held?.withdraw();
-    const name = held?.name ?? `test:${(made += 1)}`;
-    if (!scope) {
-      owners.delete(element);
-      return named(element, name, false);
-    }
-    const rows = scope.rows.map(({ run, ...row }) => ({ does: 'runs', ...row }));
-    const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
-    const withdraw = declareKeys(
-      Atom.make(() => [{ ...scope, scope: name, stands: 'around', rows }]),
-      ({ command, does }, _scope, binding) => {
-        if (does === 'runs') runs.get(command)?.(binding);
-      },
-    );
-    owners.set(element, { name, withdraw });
-    named(element, name, true);
-  };
-}"""
-
-
-# Leaves `window.__lfAsk(id)` on the page: a press of the command `id` where the user is,
-# as a pick from `?` asks for it (check-api.ts, `askKey`), for a test that runs a command
-# at an instant no key reaches, such as inside a trip's first frame. It throws where
-# nothing runs the command there.
-ASK_COMMAND = """async () => {
-  const api = await window.__lfCheckApi();
-  window.__lfAsk = (id) => {
-    const reading = api.keyReading(api.readAtom)?.reading;
-    const at =
-      reading?.bindings.find(({to}) => to.command === id)?.to ??
-      reading?.commands.find(({at, runs}) => runs && at.command === id)?.at;
-    if (!at) throw new Error(`leaf: nothing runs ${id} where the user is`);
-    api.askKey(at);
-  };
-}"""
-
-
-def wait_for_check_api(page, predicate: str, arg=None, **kwargs):
-    """Wait until `predicate(api, arg)`, a synchronous function of the runtime's check
-    API (runtime/check-api.js), returns a truthy value, and return its handle.
-
-    The API arrives by a dynamic import, so it is resolved first and left on the page:
-    `wait_for_function` takes an async predicate's promise as a truthy answer."""
-    page.evaluate("async () => { window.__lfCheck = await window.__lfCheckApi(); }")
-    return page.wait_for_function(
-        f"(arg) => ({predicate})(window.__lfCheck, arg)", arg=arg, **kwargs
-    )
+    return keyboard.available_commands(page)
 
 
 # A request a test stops is cancelled rather than failed. The page cannot tell the two
@@ -1603,10 +1511,7 @@ def stored_drafts(page) -> dict:
     word it holds (`draftsWaiting`, runtime/records/drafts.js): what another tab, another
     device or a reload finds, whatever this tab shows. Asked through the context's
     request API, as `told` asks, so page routes and the traffic watcher don't see it."""
-    waiting = page.evaluate_handle(
-        "async () => (await window.__lfCheckApi()).draftsWaiting"
-    )
-    page.wait_for_function("waiting => waiting() === 0", arg=waiting)
+    tab_drafts.all_sent.wait(page)
     return drafts_on_server(page)
 
 
@@ -1635,21 +1540,14 @@ def stored_draft_text(page, ctx: str) -> str | None:
 def heard_draft(page, ctx: str, text: str | None) -> None:
     """Wait until this tab holds `text` as the words of the draft at `ctx`, None for
     none: until it has heard another tab's write or send there (`loadDraft`)."""
-    load = page.evaluate_handle("async () => (await window.__lfCheckApi()).loadDraft")
-    page.wait_for_function(
-        "([load, ctx, text]) => (load(ctx)?.text ?? null) === text",
-        arg=[load, ctx, text],
-    )
+    tab_drafts.holds_words.wait(page, ctx, text)
 
 
 def heard_draft_settled(page, ctx: str) -> None:
     """Wait until this tab holds no unsettled words for the draft at `ctx`, including
     words it is sending, which `heard_draft` can't see: until it has heard another
     tab's send there settle the generation (`draftHasContent`)."""
-    has = page.evaluate_handle(
-        "async () => (await window.__lfCheckApi()).draftHasContent"
-    )
-    page.wait_for_function("([has, ctx]) => !has(ctx)", arg=[has, ctx])
+    tab_drafts.settled.wait(page, ctx)
 
 
 def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -> str:
@@ -2424,7 +2322,7 @@ def open_latest(page):
     test whose caret stands in a box. There the press's keys type letters, so the end
     shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
     word it shows alone is the route that keeps the caret where it is."""
-    page.evaluate("async () => (await window.__lfCheckApi()).versionPicker.latest()")
+    version_picker.open_latest(page)
 
 
 def open_latest_by_keys(page):
@@ -2573,60 +2471,27 @@ def issue(page, service, args=None, *, pressing=None):
     With `pressing`, a control in view, the Command runs from that control's click,
     which this presses, as a widget issues one from the press that asks for it; what
     the Command draws then follows that input, as the health watches judge it."""
-    prepare = """async ([target, service, args]) => {
-      const services = await window.__lfWidgetServices();
-      const command = services[service] ?? (await window.__lfThreadsApi())[service];
-      const {leafServices} = await window.__lfCheckApi();
-      const {Effect} = await window.__lfVendorImport('effect-ui.js');
-      const run = () => Effect.runPromise(command.make(args).effect.pipe(
-        leafServices(document.body))).then(word =>
-          typeof word === 'string' ? word : null);
-      if (!target) return run();
-      window.__lfIssued = new Promise((resolve, reject) =>
-        target.addEventListener('click', () => run().then(resolve, reject),
-          {once: true}));
-      return null;
-    }"""
+    request = {"service": service, "args": args or {}}
     if pressing is None:
-        return page.evaluate(prepare, [None, service, args or {}])
-    pressing.evaluate(
-        f"(target, [service, args]) => ({prepare})([target, service, args])",
-        [service, args or {}],
-    )
+        return leaf_commands.issue(page, request)
+    leaf_commands.issue_on_press(pressing, request)
     press_visible(page, pressing)
-    return page.evaluate("() => window.__lfIssued")
-
-
-# How many open threads the page's reading holds, the number the Threads tab says
-# (state/thread/model.js, `threadCounts`): those not resolved; null until the saved
-# inventory has arrived. It leaves the reading as
-# `window.__lfOpenThreads` for a wait to poll.
-OPEN_THREAD_COUNT = """async () => {
-  const { readThreads } = await window.__lfThreadsApi();
-  const { readAtom, threadCounts } = await window.__lfCheckApi();
-  window.__lfOpenThreads = () => {
-    const reading = readThreads(readAtom);
-    return reading.phase === "ready" ? threadCounts(reading.threads).open : null;
-  };
-  return window.__lfOpenThreads();
-}"""
+    return leaf_commands.issued_on_press(page)
 
 
 def expect_open_threads(page, count):
-    """Wait until the page's reading holds `count` open threads (`OPEN_THREAD_COUNT`).
+    """Wait until the page's reading holds `count` open threads
+    (`thread_counts.open_thread_count`).
 
     The count stands on the Threads tab, behind a press on the leaf, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
-    page.evaluate(OPEN_THREAD_COUNT)
     try:
-        page.wait_for_function(
-            "(want) => window.__lfOpenThreads() === want",
-            arg=count,
-            polling=render_probes_model.PROBE_POLL_MS,
+        thread_counts.holds_open_threads.wait(
+            page, count, polling=render_probes_model.PROBE_POLL_MS
         )
     except PlaywrightTimeout as error:
-        held = page.evaluate("() => window.__lfOpenThreads()")
+        held = thread_counts.open_thread_count(page)
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 
@@ -2736,18 +2601,15 @@ def page_comment(page):
 
 
 def panel_says(page) -> str:
-    """What the panel's seat for passing words says now (`PANEL_SAYS`)."""
-    return page.evaluate(PANEL_SAYS)
+    """What the panel's seat for passing words says now (`panel_seat.ts`)."""
+    return panel_seat.panel_says(page)
 
 
 def expect_panel_says(page, words, *, says=True):
     """Wait until the panel's seat for passing words says `words`, among others, or,
     with `says` false, until it no longer does."""
     try:
-        page.wait_for_function(
-            f"([words, says]) => ({PANEL_SAYS})().includes(words) === says",
-            arg=[words, says],
-        )
+        panel_seat.says.wait(page, words, says)
     except PlaywrightTimeout:
         said = page.locator(".lf-live").text_content()
         raise AssertionError(
@@ -2781,36 +2643,17 @@ def expect_error_waits_in_menu(page, message, *, press=None, run=False):
         close_panel_menu(page)
 
 
-# How many of the page's widget questions are answered, as "answered/total": the publisher's
-# own question reading, which the On panel's Done list and the `m` walk select from. Before
-# the page has admitted a state answer the reading is empty, which is no count at all.
-_QUESTIONS_ANSWERED = """async () => {
-  const { readApplication } = await window.__lfCheckApi();
-  window.__lfQuestionsAnswered = () => {
-    const application = readApplication();
-    if (application.phase !== 'ready') return null;
-    const items = application.effective.work;
-    const all = items.all.filter(item => item.source.kind === "widget");
-    const unanswered = items.unanswered.filter(item => item.source.kind === "widget");
-    return `${all.length - unanswered.length}/${all.length}`;
-  };
-}"""
-
-
 def expect_questions_answered(page, answered: str) -> None:
     """Wait until the page's question reading holds `answered` ("answered/total").
 
     The deadline bounds a hang; on expiry the failure names the reading the page held.
     """
-    page.evaluate(_QUESTIONS_ANSWERED)
     try:
-        page.wait_for_function(
-            "(want) => window.__lfQuestionsAnswered() === want",
-            arg=answered,
-            timeout=render_probes_model.SERVED_TIMEOUT_MS,
+        question_counts.holds_answered.wait(
+            page, answered, timeout=render_probes_model.SERVED_TIMEOUT_MS
         )
     except PlaywrightTimeout as error:
-        held = page.evaluate("() => window.__lfQuestionsAnswered()")
+        held = question_counts.questions_answered(page)
         raise AssertionError(
             f"answered questions read {held}, not {answered}"
         ) from error
@@ -3402,12 +3245,12 @@ def live_page(tmp_path, monkeypatch):
             d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
         ).url
         served.append(d)
-        # The address is announced before the row producer starts. Callers can
-        # discover this neighbour only after that producer publishes its first row.
+        # The address is announced before the listing publisher starts. Callers can
+        # discover this neighbour only after it publishes its first page listing.
         wait_for(
             lambda: presence_model.live_pages({d.resolve()}),
-            lambda rows: len(rows) == 1,
-            failure=f"{name} never published its live neighbour row",
+            lambda pages: len(pages) == 1,
+            failure=f"{name} never published its page listing",
         )
         return url.split("?")[0].rstrip("/"), d
 
@@ -3488,100 +3331,6 @@ def press_draft_control(scope, key: str, draft_id: str):
     control.click()
 
 
-_CARET_PROBE = """async (draft, { phase, lineFrom = null, col = 0 } = {}) => {
-  const editor = draft.querySelector('leaf-text');
-  if (!editor) return null;
-  const root = window.marginEditorRoots.get(editor);
-  const { EditorView, isolateHistory } = await import('/vendor/codemirror.esm.js');
-  const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
-  const sel = view.state.selection.main;
-  const box = draft.getBoundingClientRect();
-  const line = view.state.doc.lineAt(sel.head);
-  const afterCol = sel.head - line.from;
-  const delta = phase === 'after' && line.from === lineFrom && afterCol > col
-    ? afterCol - col : 0;
-  const shiftAt = col + delta;
-  const norm = (pos) => (delta && pos >= shiftAt ? pos - delta : pos);
-  const out = [];
-  for (const d of view.state.facet(EditorView.decorations)) {
-    const set = typeof d === 'function' ? d(view) : d;
-    set.between(line.from, line.to, (from, to, val) => {
-      if (
-        val.isReplace ||
-        /\\blf-md-(unseen|mark)\\b/.test(val.spec.class ?? '') ||
-        val.spec.attributes?.part === 'lf-external-mark'
-      ) {
-        out.push(
-          `${norm(from - line.from)}:${norm(to - line.from)}:${val.spec.class ?? 'r'}:${val.spec.attributes?.part ?? ''}`,
-        );
-      }
-    });
-  }
-  const decos = out.sort().join(',');
-  const charRect = (pos) => {
-    const dom = view.domAtPos(pos);
-    let node = dom.node;
-    let offset = dom.offset;
-    if (node.nodeType === 1 && offset < node.childNodes.length && node.childNodes[offset].nodeType === 3) {
-      node = node.childNodes[offset];
-      offset = 0;
-    }
-    if (
-      node.nodeType === 3 &&
-      offset < node.data.length &&
-      view.posAtDOM(node, offset) === pos
-    ) {
-      const range = document.createRange();
-      range.setStart(node, offset);
-      range.setEnd(node, offset + 1);
-      const r = range.getBoundingClientRect();
-      if (r.width || r.height) {
-        return { left: r.left - box.left, top: r.top - box.top, bottom: r.bottom - box.top, width: r.width };
-      }
-    }
-    return null;
-  };
-  if (phase === 'before') {
-    if (!sel.empty) return { skipped: 'selection' };
-    // Prefer the native collapsed selection rect when laid out: at the end of an
-    // inclusive mark wearing `::after` (such as an external link), CodeMirror's
-    // `coordsAtPos` in Chromium reports past the icon while the native caret stands
-    // before it, where typed letters land.
-    const nativeSel = root.getSelection?.() ?? document.getSelection();
-    const nativeRect = nativeSel?.rangeCount
-      ? nativeSel.getRangeAt(0).getBoundingClientRect()
-      : null;
-    const coords =
-      nativeRect && nativeRect.height > 0 ? nativeRect : view.coordsAtPos(sel.head);
-    if (!coords) return { skipped: 'unmeasured' };
-    const content = view.contentDOM.getBoundingClientRect();
-    const prev = sel.head > line.from ? charRect(sel.head - 1) : null;
-    // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
-    view.dispatch({ annotations: isolateHistory.of('full') });
-    return {
-      value: editor.value,
-      head: sel.head,
-      lineFrom: line.from,
-      col: afterCol,
-      left: coords.left - box.left,
-      top: coords.top - box.top,
-      bottom: coords.bottom - box.top,
-      prevWidth: prev?.width ?? null,
-      roomRight: content.right - coords.left,
-      blankLine: !line.text.trim(),
-      decos,
-    };
-  }
-  let rect = sel.head > 0 ? charRect(sel.head - 1) : null;
-  if (!rect && sel.head > 0) {
-    const c = view.coordsAtPos(sel.head - 1);
-    if (c) rect = { left: c.left - box.left, top: c.top - box.top, bottom: c.bottom - box.top };
-  }
-  const prevAfter = sel.head > line.from + 1 ? charRect(sel.head - 2) : null;
-  return { value: editor.value, head: sel.head, rect, prevWidth: prevAfter?.width ?? null, decos };
-}"""
-
-
 def caret_truthful_probe(page, draft):
     """Verify the painted caret matches where a typed letter lands, then undo cleanly.
 
@@ -3590,13 +3339,13 @@ def caret_truthful_probe(page, draft):
     decoration offsets by the inserted length), or a diagnostic string explaining the
     discrepancy.
     """
-    before = draft.evaluate(_CARET_PROBE, {"phase": "before"})
+    before = draft_drawing.caret_probe(draft, {"phase": "before"})
     if not before or "skipped" in before:
         return None
     page.keyboard.type("Z")
     render_probes_model.rendered(page)
-    after = draft.evaluate(
-        _CARET_PROBE,
+    after = draft_drawing.caret_probe(
+        draft,
         {"phase": "after", "lineFrom": before["lineFrom"], "col": before["col"]},
     )
     page.keyboard.press("ControlOrMeta+z")
@@ -3670,91 +3419,14 @@ DRAFT_BOXES = """(draft) => {
   return { height: box.height, boxes };
 }"""
 
-# Every visible non-whitespace grapheme the draft's box draws — letters and punctuation
-# alike — as [glyph, sourceEnd, left, top, width, aside] relative to the draft's box.
-# `aside` marks characters on the caret's line (which reveals its own markup) or below a
-# picture whose revealed source adds a row (`field-editor-preview.ts`). Each grapheme is
-# keyed by its source end offset (`markdownSourceOffset` in view mode; CodeMirror's
-# `posAtDOM` in edit mode, using the parent slot past a `[contenteditable="false"]`
-# widget so `Spelled` entities map to their source end rather than start).
-DRAWN_GLYPHS = """async (draft) => {
-  const { markdownSourceOffset } = await import('/runtime/lib/markdown.js');
-  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  const box = draft.getBoundingClientRect();
-  const editor = draft.querySelector('leaf-text');
-  let root, source, view;
-  if (editor) {
-    root = window.marginEditorRoots.get(editor);
-    const { EditorView } = await import('/vendor/codemirror.esm.js');
-    view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
-    source = (node, at) => {
-      const widget = node.parentElement?.closest('[contenteditable="false"]');
-      if (widget && widget.parentNode) {
-        const idx = Array.prototype.indexOf.call(widget.parentNode.childNodes, widget);
-        return view.posAtDOM(widget.parentNode, idx + 1);
-      }
-      return view.posAtDOM(node, at);
-    };
-  } else {
-    root = draft.querySelector('.lf-draft-body');
-    source = (node, at) =>
-      markdownSourceOffset(root, root.dataset.lfSourceWords, node, at, false);
-  }
-  const selection = editor && (root.getSelection?.() ?? document.getSelection());
-  const focus = selection?.isCollapsed ? selection.focusNode : null;
-  const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
-  // A picture drawn in place of its source stands where the source starts; one drawn
-  // after its revealed source stands where it ends.
-  const reveals = [...(caretLine?.querySelectorAll('.lf-md-picture') ?? [])].some(
-    picture => {
-      const at = view.posAtDOM(picture);
-      return view.state.doc.sliceString(at, at + 2) !== '![';
-    });
-  const below = reveals ? caretLine.getBoundingClientRect().bottom : Infinity;
-  const glyphs = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node; (node = walker.nextNode()); ) {
-    if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark, code[data-lf-formula], style')) continue;
-    const onCaret = Boolean(caretLine?.contains(node));
-    for (const { segment, index } of graphemes.segment(node.data)) {
-      if (!segment.trim()) continue;
-      const range = document.createRange();
-      range.setStart(node, index);
-      range.setEnd(node, index + segment.length);
-      const r = range.getBoundingClientRect();
-      if (!r.width) continue;
-      glyphs.push([
-        segment,
-        source(node, index + segment.length),
-        r.left - box.left,
-        r.top - box.top,
-        r.width,
-        onCaret || r.top >= below,
-      ]);
-    }
-  }
-  const lines = editor ? [...root.querySelectorAll('.cm-line')] : [];
-  const firstHeight = lines[0]?.getBoundingClientRect().height ?? 0;
-  const lastHeight = lines.at(-1)?.getBoundingClientRect().height ?? 0;
-  const caretHeight = caretLine?.getBoundingClientRect().height ?? 0;
-  return {
-    glyphs,
-    scroll: editor?.scrollTop ?? 0,
-    reveals,
-    firstHeight,
-    lastHeight,
-    caretHeight,
-  };
-}"""
-
 
 def moved_glyphs(drawn, reopened_end, reopened_start):
     """Each visible grapheme the saved draft drew that the open field moves or resizes
     past sub-pixel tolerance, or draws nowhere: matched by where it ends in the source.
     Combines two reads so each line can be measured without the caret on it.
-    Only a glyph both reads leave aside (`DRAWN_GLYPHS`) skips position comparison. Checking
-    per-glyph `width` alongside `left`/`top` catches kerning shifts on a glyph before
-    line-end punctuation even when no word follows it."""
+    Only a glyph both reads leave aside (`draft_drawing.drawn_glyphs`) skips position
+    comparison. Checking per-glyph `width` alongside `left`/`top` catches kerning shifts
+    on a glyph before line-end punctuation even when no word follows it."""
     pos_tolerance = 0.35
     width_tolerance = 0.15
     # Revealing inline markup on line 0 during `reopened_start` can wrap (or unwrap)
@@ -3937,9 +3609,6 @@ WORDS_RECTS = (
 }"""
 )
 
-# Put the user nowhere, with the next Tab starting at the top of the document: the
-# runtime's own let-go (dom/focus-layers.js, `releaseFocus`). Body holds no stop of its own, so
-# `document.body.focus()` moves nothing on a page whose root does not scroll.
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """
   window.editorRoots = new Map();
@@ -3950,10 +3619,6 @@ EDITOR_ROOTS = """
     return root;
   };
 """
-
-
-RELEASE_FOCUS = """async () =>
-  (await window.__lfCheckApi()).releaseFocus()"""
 
 
 def regions_side_by_side(regions: str, columns: str = "1fr 1fr") -> str:
@@ -4001,7 +3666,9 @@ def fills_the_window(page, block, fills):
 
 
 # An async page expression for the top of the page scroller's landing band, below the
-# chrome covering its top edge: where a reading place is measured from.
+# chrome covering its top edge: where a reading place is measured from. Only callers'
+# own scripts embed it, and it goes with the last of them; their modules read
+# `landingBand` from check-api.js.
 LANDING_TOP = "(await window.__lfCheckApi()).landingBand(document.scrollingElement).top"
 
 
@@ -4016,9 +3683,10 @@ def tab_onto(target):
     it, by Shift+Tab or, where that leaves the page, by Tab, and back until it is there
     again. Where Tab comes back into the page from outside it is the browser's own
     choice, which differs between engines in a modal, and the stop beside the target
-    can change as focus leaves it, as the panel row's corner control does. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js) and
-    draws its ring in every engine, and a script's focus, which a command's landing is,
-    opens none and draws Firefox no ring.
+    can change as focus leaves it, as the panel row's corner control does. Focus moved
+    by Tab opens the target's tooltip (runtime/lib/tooltip.js) and draws its ring in
+    every engine, and a script's focus, which a command's landing is, opens none and
+    draws Firefox no ring.
 
     The keys step off the target only where the user can see it: a key pressed while
     focus stands where the user can't see it lets go of that focus first
@@ -4030,10 +3698,7 @@ def tab_onto(target):
     page = target.page
     on_target = "node => node.getRootNode().activeElement === node"
     target.focus()
-    target.evaluate(
-        "async node => (await window.__lfWidgetApi())"
-        ".scrollIntoView(node, {block: 'nearest', behavior: 'instant'})"
-    )
+    landing.land_on(target)
     back = "Tab"
     page.keyboard.press("Shift+Tab")
     if page.evaluate("() => document.activeElement === document.body"):
@@ -4313,14 +3978,6 @@ def select(page, start, end, steps=8):
     page.mouse.up()
 
 
-# What the page's comment capture reads of the selection (dom/native-selection.js,
-# `pageRange`): the anchor it would quote, or null where the selection is a caret.
-SELECTED_ANCHOR = """async () => {
-  const { anchorForRange, pageRange } = await window.__lfCheckApi();
-  const range = pageRange(getSelection());
-  return range.collapsed ? null : anchorForRange(range);
-}"""
-
 # Where a word first stands among the words of the element with an id, or of the shadow
 # root that element hosts, for a drag to start or end on: its left and right edges and
 # the middle of its line. A stylesheet's text is no word.
@@ -4481,67 +4138,35 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
 # How many frames a gesture takes, whatever the host's frame rate.
 GESTURE_FRAMES = 24
 
-_GESTURE = """async ([scroller, by, sample, frames]) => {
-  const box = eval(scroller);
-  const read = sample ? eval(sample) : () => null;
-  const start = box.scrollTop;
-  const samples = [];
-  let frame = 0;
-  const {holdScroll, watchScrollEnds} = await window.__lfCheckApi();
-  const release = holdScroll(box);
-  // A task posted from a frame callback runs once that frame has rendered.
-  const rendered = () => new Promise((then) => {
-    const {port1, port2} = new MessageChannel();
-    port1.onmessage = then;
-    port2.postMessage(null);
-  });
-  window.lfWrites = [];
-  window.lfWriteStep = frame;
-  while (frame < frames) {
-    await new Promise(requestAnimationFrame);
-    window.lfWriteStep = ++frame;
-    box.scrollTo({top: start + Math.round(by * frame / frames), behavior: 'instant'});
-    await rendered();
-    samples.push({scrolled: box.scrollTop, read: read()});
-  }
-  const settled = new Promise((then) => {
-    const stop = watchScrollEnds((ended) => { if (ended === box) { stop(); then(); } });
-  });
-  release();
-  await settled;
-  await new Promise(requestAnimationFrame);
-  await rendered();
-  return samples;
-}"""
 
+def gesture_writes(
+    page, by, scroller: Locator | None = None, gesture: InPage | None = None
+):
+    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
+    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
+    and return each DOM write it caused, numbered by the frame it came in, with what its
+    settle wrote under its last, and how many frames it took. The pointer is moved off
+    the page's controls first, so the scroll brings nothing new under it.
 
-def gesture_writes(page, by, scroller="document.scrollingElement", sample=None):
-    """Scroll `scroller` (a page expression) by `by` in one gesture of
-    `GESTURE_FRAMES` frames, each moving it an equal share, and return each DOM write it
-    caused, numbered by the frame it came in, with what its settle wrote under its last,
-    and how many frames it took. The pointer is moved off the page's controls first, so
-    the scroll brings nothing new under it. With `sample`, a page function, it also
-    returns that function's reading beside how far the scroller had gone, on each frame.
-    Both are read once the frame has rendered: a box anchored to scrolled content takes
-    the frame's scroll at the frame's anchor recalculation, after its frame callbacks,
-    so read in one it stands where the frame before drew it.
-
-    The test drives the frames, rather than a smooth `scrollBy`, so a slow host draws
-    as many as a fast one. The runtime ends a scroll at each write's own `scrollend`,
-    so the gesture holds the box as the runtime's own glide does (dom/arrivals.js,
-    `holdScroll`) and lets its scroll end once, after the last frame."""
+    With `gesture`, a test module's export that calls `scrollGesture` with a sample of
+    its own and takes the same arguments, it also returns that sample's reading beside
+    how far the scroller had gone, on each frame. Both are read once the frame has
+    rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
+    anchor recalculation, after its frame callbacks, so read in one it stands where the
+    frame before drew it."""
+    box = scroller or page.locator(":root")
     page.mouse.move(2, 300)
     rendered(page)
-    start = page.evaluate(f"() => {scroller}.scrollTop")
-    samples = page.evaluate(_GESTURE, [scroller, by, sample, GESTURE_FRAMES])
+    start = box.evaluate("box => box.scrollTop")
+    samples = (gesture or scrolling.scroll_gesture)(box, by, GESTURE_FRAMES)
     rendered(page)
-    assert page.evaluate(f"() => {scroller}.scrollTop") == pytest.approx(
-        start + by, abs=1
-    ), "the scroll did not go where the gesture leads"
+    assert box.evaluate("box => box.scrollTop") == pytest.approx(start + by, abs=1), (
+        "the scroll did not go where the gesture leads"
+    )
     writes = page.evaluate(
         "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
     )
-    if sample:
+    if gesture:
         return writes, GESTURE_FRAMES, samples
     return writes, GESTURE_FRAMES
 
@@ -4573,9 +4198,6 @@ def scroll_followers(writes, frames=None):
     return found
 
 
-_BROWSER_STATE = browser_function("harness.js", "browserState")
-
-
 def reader_state(page):
     """Accessible content, controls, and their rendered boxes, plus focus and caret.
 
@@ -4588,7 +4210,7 @@ def reader_state(page):
     Node/listener retention belongs to `live_counts`, not this reading.
     """
     focused = page.locator(":focus")
-    native = page.evaluate(_BROWSER_STATE)
+    native = reader.browser_state(page)
     return [
         *page.locator(":root").aria_snapshot(boxes=True).splitlines(),
         "focus: "
@@ -4657,7 +4279,7 @@ def left_alone(page):
 
     rendered(page)
     prepare_children(page.main_frame)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(2, 300)
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     # A passing notice stands in the panel's empty field or in the leaf's peek
@@ -4673,12 +4295,6 @@ def left_alone(page):
     rendered(page)
 
 
-# Armed in each of the page's documents: its writes (`write_watch.js`), the frames it asks
-# for, counted where they are asked for, and each time the focus lands in it.
-_REST_ARM = browser_function("harness.js", "armRest")
-_REST_READ = browser_function("harness.js", "readRest")
-
-
 def at_rest(page):
     """What the page does while nobody touches it, as findings: each place it writes,
     each frame it asks for, each time it moves the focus, and each animation it runs
@@ -4690,27 +4306,30 @@ def at_rest(page):
     left_alone(page)
     frames = page.frames
     for frame in frames:
-        frame.evaluate(_REST_ARM)
+        rest.arm(frame)
     page.clock.run_for(REST_SECONDS * 1000)
     findings = []
     for frame in frames:
-        rest = frame.evaluate(_REST_READ)
+        reading = rest.read(frame)
         where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
         places = {
             f"{w['type']} {w['attribute'] or ''} on {placed(w['target'])}"
-            for w in rest["writes"]
+            for w in reading["writes"]
         }
         findings += [
             *(f"{place} written at rest{where}" for place in sorted(places)),
             *(
                 f"a frame asked for {site} ran {n} times at rest{where}"
-                for site, n in rest["frames"].items()
+                for site, n in reading["frames"].items()
             ),
             *(
-                [f"the focus moved {rest['focus']} times at rest{where}"]
-                if rest["focus"]
+                [f"the focus moved {reading['focus']} times at rest{where}"]
+                if reading["focus"]
                 else []
             ),
-            *(f"{animation} runs without end{where}" for animation in rest["endless"]),
+            *(
+                f"{animation} runs without end{where}"
+                for animation in reading["endless"]
+            ),
         ]
     return findings

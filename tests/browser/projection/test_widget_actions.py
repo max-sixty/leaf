@@ -45,7 +45,7 @@ from leaf.base.schema import PLUGIN_ROOT
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import choose_threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -752,7 +752,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     # Beside its passage again, where the comment's box becomes its card on Send.
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
 
     page.evaluate("""() => {
         const range = document.createRange();

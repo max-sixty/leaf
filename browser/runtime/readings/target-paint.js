@@ -29,23 +29,25 @@ import { inChrome } from "../base/ui-marks.js";
 // One mark: an attribute on what it marks at a time (base/page-paint.js), which is each box
 // the element's marks stand on (`markedParts`), or the boxes `boxesOf` names, so an
 // element with no box of its own, such as a section styled `display: contents`, is
-// marked on the boxes it shows. A layout change can replace those boxes, so `refresh`
-// reads them again.
+// marked on the boxes it shows. Its value says whose the mark is where that colours it.
+// A layout change can replace those boxes, so `refresh` reads them again.
 function markOne(
   attribute        ,
   boxesOf                                  = markedParts,
 ) {
   let target                 = null;
+  let whose = "";
   const paint = keepsOnEach(attribute);
   function draw() {
     const boxes = target?.isConnected ? boxesOf(target) : [];
     const room = readMarkRoom(boxes);
-    paint(new Map(boxes.map((box) => [box, ""])));
+    paint(new Map(boxes.map((box) => [box, whose])));
     room();
   }
   return {
-    mark(element                ) {
+    mark(element                , value = "") {
       target = element;
+      whose = value;
       draw();
     },
     refresh: () => target && draw(),
@@ -135,8 +137,17 @@ export function labelAim(labelStand            , node             ) {
   standBox(node, at, stood, stood.anchor, stood.at);
 }
 
-export function paintTrace(element                , surface                 = element) {
-  traceMark.mark(element && surface?.isConnected ? surface : null);
+// The margin's trace, a comment's where its entry stands for a thread or a draft, which
+// wears the comment's violet (element-marks.css).
+export function paintTrace(
+  element                ,
+  surface                 = element,
+  comment = false,
+) {
+  traceMark.mark(
+    element && surface?.isConnected ? surface : null,
+    comment ? "comment" : "",
+  );
 }
 
 const proxyOwners = new Map                 ();

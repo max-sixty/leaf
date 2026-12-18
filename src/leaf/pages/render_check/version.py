@@ -95,6 +95,7 @@ def _render_page(
     served_timeout_ms,
     opened_pages,
     then=None,
+    after=None,
     page_declarations=None,
     page_code=None,
     scheme="light",
@@ -304,10 +305,13 @@ def _render_page(
     heard = len(errors)
     if then is not None:
         then(page, registry)
-    # Last, because opening a thread changes what the page shows `then`.
+    # Last, because opening a thread changes what the page shows `then`, and `after`
+    # mutates preview controls last while still collecting any errors those switches throw.
     found += thread_findings(context, found)
-    found += errors[heard:]
     found += output_findings(output_values(page), registry, page_declarations)
+    if after is not None:
+        after(page, registry)
+    found += errors[heard:]
     return ended(found, resize_notices, complete=True)
 
 
@@ -343,9 +347,9 @@ def _render_revision_attempt(
     (refusal), and as advice naming the widths each spans, a box cutting off its own
     content where no scroll reaches it, words drawn on top of other words, a wide box
     crossing margin furniture, the page
-    scrolling sideways, content set past the column and out into the margin, whether a
-    drawing's fit to its box shrinks its labels past reading, and whether a table
-    scrolls sideways with a cell in it wrapped. That pass reports each native flex/grid
+    scrolling sideways, content set past the column and out into the margin, and
+    whether a drawing's fit to its box shrinks its labels past reading. That pass
+    reports each native flex/grid
     arrangement change. Console warnings and the issues Chrome's DevTools raises
     are advice wherever they are read. No failures is a pass.
 
@@ -390,10 +394,12 @@ def _render_revision_attempt(
         samples.extend(widths)
         advice.extend(shrunk_label_advice(widths))
         arrangement.extend(arrangement_changes(widths))
-        # Back to the desktop viewport for the readings `_render_page` takes last,
-        # and run preview-shift toggles last here since they mutate page-local state.
+        # Back to the desktop viewport for the readings `_render_page` takes after `then`.
         settle_at(page, desktop["width"], desktop["height"])
-        advice.extend(preview_shift_advice(page))
+
+    def after_readings(page, registry):
+        # Run mutating preview-shift toggles last, after thread and output readings.
+        advice.extend(preview_shift_advice(page, registry=registry))
 
     try:
         # The page is also the page-code reading's, where one is asked for, and a page
@@ -405,6 +411,7 @@ def _render_revision_attempt(
             served_timeout_ms,
             opened_pages,
             then=desktop_sweep,
+            after=after_readings,
             page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,

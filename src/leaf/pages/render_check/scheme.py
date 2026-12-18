@@ -124,6 +124,25 @@ def answer_presses(page) -> None:
             _refuse(route, event)
 
     page.route("**/api/event", press)
+    _keep_on_page(page)
+
+
+def hold_presses(page) -> None:
+    """Hold non-error event posts pending for a final read-only probe that toggles
+    controls (`preview_shift_advice`), so widgets show their optimistic state without
+    depending on refusal-retention semantics while the page closes right afterwards."""
+
+    def hold(route):
+        event = route.request.post_data_json
+        if event is not None and event["kind"] == "error":
+            route.fallback()
+
+    page.route("**/api/event", hold)
+    _keep_on_page(page)
+
+
+def _keep_on_page(page) -> None:
+    """Decline dialogs and beforeunload prompts so pressed controls stay on the page."""
     page.on("dialog", lambda dialog: dialog.dismiss())
     page.evaluate(_STAY)
 

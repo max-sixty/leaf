@@ -1,4 +1,6 @@
-/* What tests/journeys/drafts/test_comment_targets.py does inside the page. */
+/* What tests/browser/drafts/test_comment_targets.py and its journeys namesake do inside
+   the page. */
+import { observeQueuedWork } from "/runtime/lib/queued-work.js";
 import { askCommand } from "./keyboard.js";
 import { beforeLandingFrame } from "./landing.js";
 
@@ -23,4 +25,32 @@ export function resumeBeforeLanding(): void {
 /** Where `#p3` and the field stood as Resume ran, or null before it has. */
 export function earlyResumeBoxes(): { top: number; bottom: number }[] | null {
   return boxes;
+}
+
+const queued = new Set<object>();
+let capturing = false;
+
+/** From now until `endCapture`, note each job the page queues (lib/queued-work.ts), and
+ *  keep it until it runs or is cancelled; `workWaiting` counts those still waiting. */
+export function captureQueuedWork(): void {
+  capturing = true;
+  observeQueuedWork((phase, job) => {
+    if (phase === "enqueue" && capturing) queued.add(job);
+    if (phase === "finish" || phase === "cancel") queued.delete(job);
+  });
+}
+
+/** Note no more of the jobs the page queues. */
+export function endCapture(): void {
+  capturing = false;
+}
+
+/** How many of the jobs `captureQueuedWork` noted have yet to run or be cancelled. */
+export function workWaiting(): number {
+  return queued.size;
+}
+
+/** Whether every job `captureQueuedWork` noted has run or been cancelled. */
+export function workDone(): boolean {
+  return queued.size === 0;
 }

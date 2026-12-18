@@ -197,7 +197,7 @@ const SeatsShare = UiAtom.share(
 
 // A proxy carries the target it stands for (`lfAnchor`), as the view draws it.
 
-const anchorOf = (control         ) => (control         ).lfAnchor ?? null;
+export const anchorOf = (control         ) => (control         ).lfAnchor ?? null;
 
 // What a node in a group stands for: the part its proxy responds to, or the picture.
 function standsFor(node         ) {

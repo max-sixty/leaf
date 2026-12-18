@@ -15,6 +15,7 @@ from browser.threads import (
     pressed_send_surface,
     seed_reply,
 )
+from in_page import render_threads
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -721,16 +722,12 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
         if wid.startswith("tv-msg"):
             open_panel_thread(page, "tv-decisioned")
             rendered(page)
-        settled = page.evaluate(
-            """async (wid) => {
-                 const { readAtom, settledAway } = await window.__lfCheckApi();
-                 const el = document.getElementById(wid);
-                 return { state: el?.dataset.lfState,
-                          retired: [...(el?.querySelectorAll('[data-lf-retired]') ?? [])].length,
-                          away: settledAway(readAtom, el) };
-               }""",
-            wid,
+        change = page.locator(f"#{wid}")
+        settled = change.evaluate(
+            """el => ({state: el.dataset.lfState,
+                       retired: el.querySelectorAll('[data-lf-retired]').length})"""
         )
+        settled["away"] = render_threads.emptied_by_decision(change)
         # The panel shows one thread at a time, so opening the anchored thread there
         # to read its quote would take down the reply holding the change it is about.
         # In a reply, at rest, nothing the user sees says the anchor still resolves, so

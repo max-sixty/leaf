@@ -6,7 +6,7 @@ import re
 import shutil
 
 import pytest
-from in_page import draft_drawing
+from in_page import draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -1899,9 +1899,7 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     write(draft.locator("leaf-text"), "Changed words.")
     # The open editor defers the draft's own drawing, which is no hold of the user's
     # on the page.
-    assert not page.evaluate(
-        "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
-    )
+    assert gestures.drag_is_released(page)
     before = page.locator("#following").bounding_box()
     held = []
     page.route("**/api/event", lambda route: held.append(route))

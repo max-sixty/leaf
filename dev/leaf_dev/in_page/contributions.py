@@ -3,7 +3,10 @@
 
 from leaf_dev.in_page import InPage
 
+by_id = InPage("dev/leaf_dev/in_page/contributions.js", "byId")
+details = InPage("dev/leaf_dev/in_page/contributions.js", "details")
 stand = InPage("dev/leaf_dev/in_page/contributions.js", "stand")
+stand_at = InPage("dev/leaf_dev/in_page/contributions.js", "standAt")
 update = InPage("dev/leaf_dev/in_page/contributions.js", "update")
 withdraw = InPage("dev/leaf_dev/in_page/contributions.js", "withdraw")
 presses = InPage("dev/leaf_dev/in_page/contributions.js", "presses")

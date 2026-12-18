@@ -4,6 +4,7 @@ import re
 
 import pytest
 from browser.margin import ACTION_ON_QUESTION, COMMENT_ON_QUESTION
+from in_page import margin_page_map
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_cases_navigation import NOTED_PAGE
@@ -79,32 +80,6 @@ def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, 
     expect(page.locator(".lf-page-map-group h3", has_text=subject)).to_have_count(1)
 
 
-# Every reader of where the user is, from here on, as `[node, cause]`
-# (dom/focus.js, `onCurrentLocation`).
-HEAR = """async () => {
-  const { onCurrentLocation } = await window.__lfCheckApi();
-  window.__heard = [];
-  onCurrentLocation((node, cause) => window.__heard.push([node, cause]));
-}"""
-# What the readers heard since the last call, each node named by the first of
-# `names` it matches.
-HEARD = """(names) => window.__heard.splice(0).map(([node, cause]) => [
-  node && (Object.keys(names).find((name) => node.matches(names[name])) ?? node.localName),
-  cause,
-])"""
-# A contribution offering more options on the first passage than its cluster has room
-# for, so the cluster's options end in the route to the rest in the Page Map. It offers
-# `window.__offered` options, 24 to start with, read again on its `update`.
-OVERFLOWING = """async () => {
-  const { registerContribution } = await window.__lfCheckApi();
-  window.__offered = 24;
-  window.__details = registerContribution({
-    key: 'details', target: document.getElementById('p1'),
-    read: () => ({ entries: Array.from({ length: window.__offered }, (_, index) => ({
-      key: `detail-${index}`, icon: 'dot', label: `Detail ${index}`,
-      rank: 'secondary' })) }),
-    activate: () => {} });
-}"""
 # A thread on the second passage, which the map lists in a group of its own.
 THREAD_ON_P2 = {
     "kind": "comment",
@@ -127,8 +102,8 @@ def _map_over_options(page):
     """Unfold the first passage's cluster and open the Page Map from its overflow, the
     user on the map's first row, and return the dialog and a reading of what the
     readers heard since the last reading."""
-    page.evaluate(HEAR)
-    page.evaluate(OVERFLOWING)
+    margin_page_map.hear(page)
+    margin_page_map.offer_details(page, 24, False)
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
     overflow = page.locator(".lf-margin-spill:visible").first
     more = page.locator('[data-lf-margin-for="p1"] > .lf-margin-more')
@@ -138,7 +113,7 @@ def _map_over_options(page):
 
     def heard():
         rendered(page)
-        return page.evaluate(HEARD, NAMES)
+        return margin_page_map.heard_since(page, NAMES)
 
     heard()
     page.keyboard.press("Enter")
@@ -229,7 +204,7 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     resized(page, 1440, 900)
     dialog, overflow, heard = _map_over_options(page)
-    page.evaluate("() => { window.__offered = 2; window.__details.update(); }")
+    margin_page_map.offer_details(page, 2, False)
     expect(overflow).to_have_count(0)
     heard()
     page.keyboard.press("Escape")
@@ -262,14 +237,14 @@ def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
         serve(NOTED_PAGE, events=[THREAD_ON_P2, THREAD_ON_TITLE]),
     )
     resized(page, 1440, 900)
-    page.evaluate(HEAR)
+    margin_page_map.hear(page)
     card = page.locator(".lf-margin-preview")
     close = card.locator(".lf-margin-preview-close")
     marker = page.locator('[data-lf-margin-for="p2"] > .lf-margin-marker')
 
     def heard():
         rendered(page)
-        return page.evaluate(HEARD, NAMES)
+        return margin_page_map.heard_since(page, NAMES)
 
     def opened(by_key=True):
         if by_key:
@@ -323,20 +298,8 @@ def test_a_walked_card_on_a_cluster_s_option_closes_onto_its_more(
         request.getfixturevalue(engine), serve(NOTED_PAGE, events=[THREAD_ON_P2])
     )
     resized(page, 1440, 900)
-    page.evaluate(HEAR)
-    page.evaluate(
-        """async (details) => {
-      const { registerContribution } = await window.__lfCheckApi();
-      registerContribution({
-        key: 'acts', target: document.getElementById('p2'),
-        read: () => ({ entries: [
-          { key: 'first', icon: 'check', label: 'First act', rank: 'primary' },
-          ...Array.from({ length: details }, (_, index) => ({ key: `detail-${index}`,
-            icon: 'dot', label: `Detail ${index}`, rank: 'secondary' })) ] }),
-        activate: () => {} });
-    }""",
-        details,
-    )
+    margin_page_map.hear(page)
+    margin_page_map.offer_acts(page, details)
     card = page.locator(".lf-margin-preview")
     more = page.locator('[data-lf-margin-for="p2"] > .lf-margin-more')
     page.locator("main h1").click()
@@ -344,9 +307,9 @@ def test_a_walked_card_on_a_cluster_s_option_closes_onto_its_more(
     expect(card).to_contain_text("Does the second passage say enough?")
     expect(page.locator('[data-lf-margin-for="p2"] .lf-margin-options')).to_be_visible()
     rendered(page)
-    page.evaluate(HEARD, NAMES)
+    margin_page_map.heard_since(page, NAMES)
     card.locator(".lf-margin-preview-close").click()
     expect(more).to_be_focused()
     rendered(page)
-    moves = page.evaluate(HEARD, NAMES)
+    moves = margin_page_map.heard_since(page, NAMES)
     assert [move for move in moves if move[1] != "press"] == [["toggle", "return"]]

@@ -12,3 +12,4 @@ carry_running_receipt_on_cancel = InPage("tests/in_page/margin_status.js", "carr
 withdraw_carrier = InPage("tests/in_page/margin_status.js", "withdrawCarrier")
 contribute_receipt_probe = InPage("tests/in_page/margin_status.js", "contributeReceiptProbe")
 offer_approval = InPage("tests/in_page/margin_status.js", "offerApproval")
+offer_edit_disclosure = InPage("tests/in_page/margin_status.js", "offerEditDisclosure")

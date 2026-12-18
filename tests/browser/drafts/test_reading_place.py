@@ -3,7 +3,7 @@ find-in-page scrolls to words or opens a fold, content settles or grows, and the
 pages through a landed section."""
 
 import pytest
-from in_page import landing
+from in_page import drafts_reading_place, landing
 from playwright.sync_api import expect
 from render_harness import (
     leaf_page,
@@ -73,16 +73,8 @@ def test_a_visible_focused_element_is_the_reading_place_until_the_reader_scrolls
         rendered(page)
 
     def in_view():
-        return field.evaluate(
-            """async (node, tall) => {
-          const {seenRect, shownBox} = await window.__lfCheckApi();
-          const seen = seenRect(node, new Map()), rect = shownBox(node);
-          return Boolean(seen && (tall
-            ? seen.bottom - seen.top > 10
-            : seen.top <= rect.top + 1 && seen.bottom >= rect.bottom - 1));
-        }""",
-            tall,
-        )
+        seen = drafts_reading_place.seen(field)
+        return bool(seen and (seen["height"] > 10 if tall else seen["whole"]))
 
     assert in_view()
     resized(page, 390, 760)
@@ -147,26 +139,31 @@ def test_a_page_keeps_its_place_as_the_window_changes_width(browser, serve, regi
     page = open_page(browser, serve(source))
     resized(page, 1280, 800)
     rendered(page)
-    reading = """async (id) => {
-      const {landingBand} = await window.__lfCheckApi();
-      let node = document.getElementById(id) ?? document.activeElement;
-      while (!id && node.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
-      return {band: landingBand(document.scrollingElement).top,
-              top: node.getBoundingClientRect().top,
-              bottom: node.getBoundingClientRect().bottom};
-    }"""
+
+    def reading(target):
+        """Where the element with id `target`, or the one focus is in, stands, beside
+        the top of the band the page lands targets in."""
+        return page.evaluate(
+            """([id, band]) => {
+          let node = document.getElementById(id) ?? document.activeElement;
+          while (!id && node.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+          const {top, bottom} = node.getBoundingClientRect();
+          return {band, top, bottom};
+        }""",
+            [target, landing.band(page)["top"]],
+        )
 
     page.evaluate("location.hash = 'line-30'")
     rendered(page)
-    landed = page.evaluate(reading, "line-30")
+    landed = reading("line-30")
     below = landed["top"] - landed["band"]
     resized(page, 700, 800)
     rendered(page)
-    narrowed = page.evaluate(reading, "line-30")
+    narrowed = reading("line-30")
     assert narrowed["top"] - narrowed["band"] == pytest.approx(below, abs=2), narrowed
     resized(page, 1280, 800)
     rendered(page)
-    assert page.evaluate(reading, "line-30") == pytest.approx(landed, abs=2)
+    assert reading("line-30") == pytest.approx(landed, abs=2)
 
     page = open_page(browser, serve(source))
     resized(page, 1280, 1100)
@@ -176,14 +173,12 @@ def test_a_page_keeps_its_place_as_the_window_changes_width(browser, serve, regi
                      .find(node => node.tabIndex >= 0).focus()"""
     )
     rendered(page)
-    focused = page.evaluate(reading, None)
+    focused = reading(None)
     assert page.evaluate("document.scrollingElement.scrollTop") == 0
     assert focused["bottom"] < 1100, focused
     resized(page, 420, 1100)
     rendered(page)
-    assert page.evaluate(reading, None)["bottom"] < 1100, (
-        "the focused option left the window"
-    )
+    assert reading(None)["bottom"] < 1100, "the focused option left the window"
 
 
 def test_a_page_read_from_its_top_stays_at_its_top_as_the_window_narrows(
@@ -254,13 +249,20 @@ def test_a_heading_above_a_flowing_pane_keeps_its_place_as_the_window_changes_wi
     page = open_page(browser, serve(source))
     resized(page, 1280, 800)
     rendered(page)
-    below = """async () => {
-      const {landingBand} = await window.__lfCheckApi();
-      const pane = document.querySelector('#reading').getBoundingClientRect();
-      return {heading: document.getElementById('section').getBoundingClientRect().top
-                - landingBand(document.scrollingElement).top,
-              paneShown: pane.top < innerHeight && pane.bottom > 0};
-    }"""
+
+    def below():
+        """How far the heading stands below the top of the band the page lands targets
+        in, and whether the pane shows in the window."""
+        return page.evaluate(
+            """band => {
+          const pane = document.querySelector('#reading').getBoundingClientRect();
+          return {heading: document.getElementById('section').getBoundingClientRect().top
+                    - band,
+                  paneShown: pane.top < innerHeight && pane.bottom > 0};
+        }""",
+            landing.band(page)["top"],
+        )
+
     page.evaluate("location.hash = 'section'")
     rendered(page)
     if wheel:
@@ -271,14 +273,12 @@ def test_a_heading_above_a_flowing_pane_keeps_its_place_as_the_window_changes_wi
         page.wait_for_function(f"document.scrollingElement.scrollTop < {before}")
         scroll_settled(page)
         rendered(page)
-    landed = page.evaluate(below)
+    landed = below()
     assert landed["paneShown"], landed
     for width in (390, 1280, 390, 1280):
         resized(page, width, 800)
         rendered(page)
-        assert page.evaluate(below)["heading"] == pytest.approx(
-            landed["heading"], abs=2
-        ), width
+        assert below()["heading"] == pytest.approx(landed["heading"], abs=2), width
 
 
 # A page script's scroll while the page holds the place a width change restored. Each

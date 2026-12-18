@@ -57,7 +57,7 @@ from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
-from leaf_dev.in_page import control_name
+from leaf_dev.in_page import control_name, layout_passes
 from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -3121,15 +3121,7 @@ def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
     transcript.evaluate("list => list.scrollBy(0, -40)")
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     stood = transcript.evaluate("list => [list.scrollTop, list.clientHeight]")
-    passes = page.evaluate(
-        """() => new Promise((done) => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          document.dispatchEvent(new CustomEvent('lf-margin-layout'));
-          requestAnimationFrame(() => requestAnimationFrame(() => done(passes)));
-        })"""
-    )
-    assert passes >= 1
+    layout_passes.say_pass(page)
     rendered(page)
     assert transcript.evaluate("list => [list.scrollTop, list.clientHeight]") == stood
     expect(press).to_have_text("New reply")

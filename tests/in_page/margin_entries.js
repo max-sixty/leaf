@@ -1,5 +1,7 @@
 /* Compiled from margin_entries.ts by build/typescript.mjs; edit that file. */ /* The contributed controls tests/browser/margin/test_entries.py stands on its page's
-   elements (contributions.ts, `stand`), and the changes it makes to them. */
+   elements (contributions.ts, `stand`), the changes it makes to them, and what it hears
+   the page say as they change: a picture's word that its parts moved (`LAYOUT`) and the
+   margin's that it laid out its rows (`lf-margin-layout`). */
 import {
   byId,
 
@@ -11,6 +13,10 @@ import {
   withdraw,
 } from "../../dev/leaf_dev/in_page/contributions.js";
 import { whenApplicationRegionsPresented } from "/runtime/check-api.js";
+import { LAYOUT } from "/runtime/lib/widget-events.js";
+
+// The margin's word that it laid out its rows (annotation-overlay/margin-layout.ts).
+const PASS = "lf-margin-layout"                                 ;
 
 
 
@@ -566,4 +572,38 @@ export async function readShadowTargets()
 /** On the element `id`, an action "Go", standing under its id. */
 export function offerGo(id        )       {
   stand(id, id, { entries: [{ key: "go", label: "Go", icon: "check" }] });
+}
+
+let partMoved = false;
+
+/** Hear the picture `picture` say its parts moved (`LAYOUT`) from here on, noting
+ *  whether it said so once the part `drawn` matches stood elsewhere than at the top
+ *  `was`, for `partSaidMoved`. */
+export function hearPartMoved(picture        , drawn        , was        )       {
+  partMoved = false;
+  document.addEventListener(LAYOUT, ({ target }) => {
+    const part = document.querySelector(drawn);
+    if (document.getElementById(picture)?.contains(target) && part)
+      partMoved ||= part.getBoundingClientRect().top !== was;
+  });
+}
+
+/** Whether the picture has said its parts moved, with the part moved, since
+ *  `hearPartMoved`. */
+export function partSaidMoved()          {
+  return partMoved;
+}
+
+/** As the margin's next pass ends, narrow `#box`'s content through the page's own
+ *  stylesheet `#narrowing`, growing its padding while the box keeps its size. */
+export function narrowAsNextPassEnds()       {
+  document.addEventListener(
+    PASS,
+    () => {
+      const sheet = document.getElementById("narrowing");
+      if (!sheet) throw new Error("the page has no #narrowing stylesheet");
+      sheet.textContent = "#box { padding-inline-start: 200px; }";
+    },
+    { once: true },
+  );
 }

@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, render_margin
 from interact_support import (
     append_carried_log_record,
 )
@@ -65,25 +65,7 @@ def test_an_unchanged_compact_margin_keeps_the_user_at_the_document_end(browser,
     margins_laid_out(page)
     assert page.locator('.lf-margin-cluster[data-lf-place="pin"]').count() >= 10
 
-    position = page.evaluate(
-        """async () => {
-          const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-          window.scrollTo(0, document.documentElement.scrollHeight);
-          await frame();
-          const reading = () => ({
-            y: window.scrollY,
-            end: document.documentElement.scrollHeight - window.innerHeight,
-          });
-          const before = reading();
-          const laidOut = new Promise(resolve =>
-            document.addEventListener('lf-margin-layout', resolve, {once: true})
-          );
-          window.dispatchEvent(new Event('resize'));
-          await laidOut;
-          await frame();
-          return {before, after: reading()};
-        }"""
-    )
+    position = render_margin.place_across_resize_pass(page)
 
     assert position["before"]["y"] == position["before"]["end"]
     assert position["after"] == position["before"]

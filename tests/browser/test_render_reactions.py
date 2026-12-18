@@ -56,6 +56,7 @@ from render_harness import (
     selection_field,
     sending,
     suggestion_control,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -2770,8 +2771,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
     }"""
     # The trigger stands ringed from the keyboard as it is pressed, a ring the platform
     # would otherwise carry onto the reaction the press puts the user on.
-    page.keyboard.press("Shift")
-    trigger.focus()
+    tab_onto(trigger)
     assert trigger.evaluate("node => node.matches(':focus-visible')")
     trigger.click()
     selected = strip.locator('.lf-react[data-lf-emoji="👍"]')

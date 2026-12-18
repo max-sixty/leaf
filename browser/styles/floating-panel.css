@@ -271,9 +271,9 @@
   .lf-fp-leaf > svg[data-lf-icon="leaf"] {
     inline-size: 19px;
     block-size: 19px;
-    transition-property: rotate, scale;
-    transition-duration: var(--lf-motion-leaf-pose);
-    transition-timing-function: ease-in-out;
+    transition:
+      rotate var(--lf-motion-leaf-pose) ease-in-out,
+      scale var(--lf-motion-leaf-pose) ease-in-out;
   }
   /* While the agent is away the leaf droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
@@ -1083,6 +1083,9 @@
        when the moving surface hands back to the resting card. */
     .lf-fp-card {
       overflow: visible;
+      transition:
+        background-color var(--lf-motion-disclosure),
+        box-shadow var(--lf-motion-disclosure);
     }
     /* The card is the leaf's tile, and its badges stand on the tile's corners, as on an
        icon's (`.lf-badges`, controls.css). */
@@ -1095,6 +1098,12 @@
        tile's top edge. */
     .lf-fp-leaf > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
       margin-block-start: calc(-1 * var(--lf-badge-arc));
+    }
+    /* When folded, the card itself is the leaf's tile, so the brief cleared confirmation
+       washes the tile rather than drawing a second frame inside it. */
+    &[data-lf-cleared] .lf-fp-card {
+      background: var(--lf-ok-wash);
+      --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
       min-height: 0;
@@ -1133,10 +1142,18 @@
     display: none;
   }
   /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's
-     own marks"): the green's ink as its ground, with the paper's words on it. */
+     own marks"): the green's ink as its ground, with the paper's words on it. The
+     brief check shown when On Me empties reuses the same pill in the same corner. */
   .lf-fp-leaf > .lf-badges > .lf-fp-badge {
     background: var(--lf-ok-ink);
     color: var(--lf-paper);
+  }
+  .lf-fp-leaf[data-lf-cleared] > .lf-badges > .lf-fp-badge {
+    padding: 0;
+  }
+  .lf-fp-leaf[data-lf-cleared] > .lf-badges > .lf-fp-badge > svg {
+    inline-size: 11px;
+    block-size: 11px;
   }
   .lf-fp-leaf > .lf-badges > .lf-fp-news-dot[data-lf-shown],
   .lf-fp-leaf > .lf-badges > .lf-fp-badge[data-lf-shown] {
@@ -2252,7 +2269,15 @@
     margin: 0;
     color-scheme: inherit;
     --lf-ring-at: var(--lf-focus-ring-inset);
-    transition: opacity var(--lf-motion-disclosure);
+    transition:
+      opacity var(--lf-motion-disclosure),
+      background-color var(--lf-motion-disclosure);
+  }
+  .lf-fp-leaf[data-lf-seated][data-lf-cleared] {
+    background: var(--lf-ok-wash);
+  }
+  .lf-fp-leaf[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
+    box-shadow: 0 0 0 2px var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;

@@ -20,11 +20,11 @@
    Every other kind of news is a change between readings, so the first reading
    establishes it without announcing it.
 
-   On Me emptying is news, in the words its empty view says, whoever emptied it: the
-   user's last answer, one from another tab, or a revision that took the last
-   question away. The list is the one the panel's badge counts (state/on-list-api.js,
-   `onUserCountAtom`). The user asked to be told when they finish
-   what waits on them, taking words over a flash of the panel's colour for now. */
+   On Me emptying is news, whoever emptied it: the user's last answer, one from another
+   tab, or a revision that took the last question away. The list is the one the panel's
+   badge counts (state/on-list-api.js, `onUserCountAtom`). It announces its empty-view
+   words to the live region and triggers the leaf button's brief green check-pulse
+   (`on-me-empty`) without floating a passing peek pill over page content. */
 import { announces, moved } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
 import { agentSays, leafSays } from "../base/voice.js";
@@ -199,7 +199,7 @@ export function currentSemanticNews(
     if (item.kind === "agent_content") return versions.has(item.version) ? [item] : [];
     if (item.kind === "response_failure")
       return failures.has(item.key.slice("response:".length)) ? [item] : [];
-    if (item.kind === "on_me_empty") return reading.onMe === 0 ? [item] : [];
+    if (item.kind === "on_me_empty") return [];
     return questions.has(item.sourceKey) &&
       item.episode === observed.questionEpisodes.get(item.sourceKey)
       ? [item]

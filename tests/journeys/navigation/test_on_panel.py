@@ -1,9 +1,12 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from browser.navigation.test_on_panel import expect_on_me
 from playwright.sync_api import expect
 from render_harness import (
+    clocked,
     expect_panel_says,
     holding,
     issue,
@@ -15,6 +18,8 @@ from render_harness import (
     show_done,
 )
 
+from leaf.source.render_probes import rendered
+
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -22,9 +27,9 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_completed_question_stays_reachable_through_on_me(browser, serve, width):
     """An answered question stays in On Me under Done, which closes and reopens through
     its routes, and finishing the page preserves the route back through the answer. The
-    answer that leaves nothing on the user has the panel say so, unasked."""
+    answer that leaves nothing on the user confirms with the leaf's brief green check."""
     page = open_page(
-        browser,
+        clocked(browser, native_frames=True),
         serve(
             leaf_page(
                 "One decision",
@@ -62,12 +67,21 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     )
     # The press answers the question in its own task, before the server's reading.
     assert pending == {"value": ["first"], "state": "ended", "unanswered": False}
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
     expect_on_me(page, 0)
-    expect_panel_says(page, "Nothing waiting on me")
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect_panel_says(page, "Nothing waiting on me", says=False)
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
+    expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
+    page.clock.run_for(1200)
+    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
+    page.clock.resume()
 
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")

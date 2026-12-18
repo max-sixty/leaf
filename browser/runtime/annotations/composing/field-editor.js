@@ -113,7 +113,7 @@ function fieldEditor(
     // Words typed over a selection replace it here, not in the DOM: in a shadow
     // root, Firefox inserts them beside a selection that crosses a decoration's
     // element and leaves the selected words in place (Firefox 157, CodeMirror
-    // 6.43). The beforeinput already opened the edit's bracket. An input method's
+    // 6.43). The field brackets the edit (`typed`). An input method's
     // composition, whose beforeinput can't be cancelled, starts once the editor
     // has taken the selected words away, since Firefox drops one begun over them
     // and keeps the words (Firefox 159); its first update is the one before the
@@ -257,8 +257,8 @@ function fieldEditor(
    * field's configuration. The draft's history starts from its `base`; its `text`,
    * where the user changed it before the editor built, is one step after that, so
    * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
-   * `head` are its selection. `field.typed(insert)` runs text input the editor takes
-   * from a DOM input event, `field.returned()` says
+   * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
+   * from the DOM or an EditContext, `field.returned()` says
    * whether Return may insert a line, `field.oneLine()` whether the field holds one
    * line, `field.message()` whether its words read as a message or, where it edits a
    * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),

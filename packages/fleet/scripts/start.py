@@ -36,7 +36,9 @@ STUB_HTML = """\
   </head>
   <body>
     <main class="layout-workspace">
-      <lf-fleet id="fleet"></lf-fleet>
+      <lf-fleet id="fleet">
+        <lf-panel-trigger id="fleet-panel-trigger"></lf-panel-trigger>
+      </lf-fleet>
     </main>
   </body>
 </html>

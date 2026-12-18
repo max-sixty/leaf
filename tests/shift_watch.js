@@ -5122,9 +5122,12 @@
       read(nativePerformance.now());
       drained(through);
     };
-    // Firefox stops both requestAnimationFrame and IntersectionObserver in a hidden
-    // child frame (`display: none`), leaving it zero-sized.
-    if (document.hidden || (window !== top && (!innerWidth || !innerHeight))) {
+    // Firefox stops requestAnimationFrame, IntersectionObserver and resize in a child
+    // frame its embedding page hides (`display: none`) and tells the frame nothing, so
+    // only the frame's size, zero, says it is hidden: read here, and on a task while
+    // the judgement waits.
+    const unsized = () => window !== top && (!innerWidth || !innerHeight);
+    if (document.hidden || unsized()) {
       unseen();
       return Promise.resolve();
     }
@@ -5163,6 +5166,13 @@
           if (!entries.at(-1).isIntersecting) leftScreen();
         });
         onScreen.observe(screen);
+        // The interval bounds only how soon a frame hidden meanwhile ends its wait.
+        const sized = () => {
+          if (complete) return;
+          if (unsized()) leftScreen();
+          else nativeTask(sized, 100);
+        };
+        nativeTask(sized, 100);
       }
       const finish = () => {
         if (complete) return;

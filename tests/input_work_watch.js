@@ -40,6 +40,10 @@
     parentConnections.push(connect);
     stopParents.push(connect());
   };
+  // A document hidden in this window stops hearing its parents. One shown again in the
+  // same window hears them again: a document back from the back-forward cache, and
+  // the one Firefox shows in a frame's window in place of its initial about:blank,
+  // whose pagehide came first. A frame's removal shows nothing after its pagehide.
   listen(window, "pagehide", () => {
     for (const stop of stopParents) stop();
     stopParents.length = 0;

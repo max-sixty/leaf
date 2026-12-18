@@ -623,25 +623,6 @@ def text_field(
     )
 
 
-def page_function(source: str, function: str, *, helpers: str | None = None) -> str:
-    """A function for `page.evaluate` that calls `function` of the callbacks `source`
-    returns, in the same call, so nothing is installed as a page global. `source` is a
-    JavaScript expression returning named callbacks or, with `helpers`, a factory that
-    takes the callbacks `helpers` returns. Playwright passes the arguments as usual."""
-    if helpers is None:
-        declaration = f"const callbacks = {source}\n"
-    else:
-        declaration = (
-            f"const factory = {source}\n"
-            f"const helpers = {helpers}\n"
-            "const callbacks = factory(helpers);\n"
-        )
-    return (
-        f"(...args) => {{ {declaration}"
-        f"return callbacks[{json.dumps(function)}](...args); }}"
-    )
-
-
 # A JavaScript expression for the page's own check API (runtime/check-api.js), imported
 # from the page's entry, so it reads the runtime that page runs, each arm's its own, and
 # works on a page the harness doesn't watch, which has no `window.__lfCheckApi`

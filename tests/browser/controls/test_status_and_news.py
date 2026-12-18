@@ -89,22 +89,14 @@ def test_the_neighbour_reading_detects_a_whole_row_moving_on_press(browser):
     """Moving the containing row must not cancel a control's screen displacement."""
     page = browser.unwatched.new_page()
     page.set_viewport_size({"width": 800, "height": 600})
-    # Served from an origin, which the reading's module is imported against.
-    page.route(
-        "http://row.test/",
-        lambda route: route.fulfill(
-            body="""
+    page.set_content("""
       <div class="lf-playground-actions">
         <button id="move" onclick="this.parentElement.style.transform =
           this.parentElement.style.transform ? 'translate(2000px, 24px)' :
             'translate(32px, 24px)'">Move row</button>
         <button>Neighbour</button>
       </div>
-    """,
-            content_type="text/html",
-        ),
-    )
-    page.goto("http://row.test/")
+    """)
     before = displacement.watch_neighbours(page.locator("#move"), NEIGHBOUR)
     assert before["names"] == ['button "Neighbour"']
     assert displaced(before, displacement.boxes(page)) == []

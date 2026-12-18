@@ -31,7 +31,9 @@ export function availableCommands()                           {
   for (const { at, keys, runs } of shown?.commands ?? [])
     if (runs && !keys.length) reached[at.command] ??= [];
   for (const { binding, to } of shown?.bindings ?? [])
-    reached[to.command] = [...new Set([...(reached[to.command] ?? []), binding])].sort();
+    reached[to.command] = [
+      ...new Set([...(reached[to.command] ?? []), binding]),
+    ].sort();
   return reached;
 }
 
@@ -86,7 +88,10 @@ export function giveKeys(element         , scope                  )       {
     named(element, name, false);
     return;
   }
-  const rows = scope.rows.map(({ run: _run, ...row })         => ({ does: "runs", ...row }));
+  const rows = scope.rows.map(({ run: _run, ...row })         => ({
+    does: "runs",
+    ...row,
+  }));
   const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
   const withdraw = declareKeys(
     Atom.make(()                      => [

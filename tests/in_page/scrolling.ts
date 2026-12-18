@@ -34,7 +34,10 @@ export async function scrollGesture<Read>(
   while (frame < frames) {
     await new Promise(requestAnimationFrame);
     Object.assign(window, { lfWriteStep: ++frame });
-    box.scrollTo({ top: start + Math.round((by * frame) / frames), behavior: "instant" });
+    box.scrollTo({
+      top: start + Math.round((by * frame) / frames),
+      behavior: "instant",
+    });
     await rendered();
     samples.push({ scrolled: box.scrollTop, read: sample ? sample() : null });
   }

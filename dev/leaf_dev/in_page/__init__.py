@@ -10,7 +10,9 @@ a Python module binding each export (`build/in-page-callers.mjs`), so a test cal
 exports. The page imports each module once a document, so its module-level state lasts
 until the next navigation, and the module's `/runtime/…` imports reach the page's own
 runtime (`layer_import_map`). A page that runs such code has a route for the modules,
-and Playwright keeps no HTTP cache for a page with routes.
+and Playwright keeps no HTTP cache for a page with routes. A document with no http
+origin, such as one `set_content` writes, can't import them: serve its markup from a
+route and open that instead.
 
 A module follows these conventions, which the checks don't all hold:
 
@@ -19,7 +21,10 @@ A module follows these conventions, which the checks don't all hold:
   `tests/browser/margin/test_status.py`, `render_aim` for
   `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
-  `keyboard`, `posts`), which a file's own module imports by relative path.
+  `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
+  `drafts`), which a file's own module imports by relative path. What a test's own
+  script still reaches through the window (`keyboard.lendToWindow`, render_harness's
+  `LANDING_TOP`) goes with the last such script, once its module imports the export.
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`). Where a module must write a window global that another
   script reads, such as an init script's record, it writes with `Object.assign`; where

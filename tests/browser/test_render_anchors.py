@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -55,7 +56,6 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     SAID_PAGE,
     SELECTED_ANCHOR,
     WORD_AT,
@@ -5419,7 +5419,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     entries = page.evaluate("history.length")
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")

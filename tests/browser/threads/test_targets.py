@@ -5,13 +5,13 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
 from render_harness import (
     EXAMPLE_PACKAGES,
-    RELEASE_FOCUS,
     any_owner_entry,
     clocked,
     cursor_at,
@@ -373,7 +373,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
         page.keyboard.down("Alt")
         found[name].append(seen(point))
         page.keyboard.up("Alt")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("l")
     expect_design_mode(page)
     for name, point in places.items():
@@ -410,7 +410,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     page.keyboard.down("Alt")
     chrome.append(seen(heading))
     page.keyboard.up("Alt")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("l")
     expect_design_mode(page)
     chrome.append(seen(heading))

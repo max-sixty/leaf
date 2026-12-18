@@ -14,6 +14,7 @@ from browser.test_render_anchors import (
     DRAWN_PARTS_PAGE,
 )
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record, record_claim, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -27,7 +28,6 @@ from render_cases_navigation import (
 from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
-    RELEASE_FOCUS,
     WORDS_RANGE,
     command_reference_rows,
     compare_with,
@@ -384,7 +384,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         drawn_by_widget = pre_selector.startswith("#numbered")
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         face = control.locator("..") if drawn_by_widget else control
         if drawn_by_widget:
             expect(face).to_have_css("opacity", "0")

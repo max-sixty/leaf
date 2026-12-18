@@ -6,6 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import focus
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -35,7 +36,6 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     REPLAYED_PAGE,
     SETTLED_PAGE,
     CutOff,
@@ -213,7 +213,7 @@ def test_bare_z_takes_nothing_back_and_undo_still_does(browser, serve):
     with sending(page, "the pick"):
         page.locator("#opt-a").click()
     picked = actions(serve.page_dir)[-1]
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo_offered(page)
 
     page.keyboard.press("z")
@@ -2449,7 +2449,7 @@ def test_undo_leaves_a_user_located_elsewhere_where_they_are(browser, serve):
     page = open_page(browser, serve(SUGGESTION_PAGE))
     suggestion_control(page, "sug-refill", "accept").click()
     round_trip(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     undo(page)
     expect(page.locator("#sug-refill lf-old")).to_be_visible()
@@ -3038,7 +3038,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     with page.expect_request("**/preparation-content"):
         held_states.pop(0).fulfill(json=candidate)
     holding(page, preparations, 1, "thread preparation")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("ControlOrMeta+z")
     page.title()
     assert not [event for event in posts if event.get("kind") == "undo"]

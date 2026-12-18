@@ -570,9 +570,9 @@ Each document-pass stage goes in the PR that removes its last user.
     It deleted the Page Map's `walk` counter with its `Walk` Mount, and the panel's
     `walk` counter (`WalkStep`) with `PanelWalk`'s `walk` arg, its landing, its lookup
     of the list's ends, which no position read, and its copy of the list's stops, of
-    which it reads only whether there are any. Of the two counters left, the
-    Threads notice moves to the proof below. Gate 2 still weighs:
-    - The command reference's `walked`, which `PlaceWalk` remembers
+    which it reads only whether there are any. Two counters remain.
+    - The Threads notice's `landingGen` goes in the 1c correction below.
+    - Gate 2 weighs the command reference's `walked`, which `PlaceWalk` remembers
       (`panel/page-keys/command-reference.ts`). Its walk stands on the command ↑↓
       chooses, which only the Model holds while focus stays in the search, and follows
       the Model as the search narrows, so a step's Command can't read it later.
@@ -600,16 +600,17 @@ thread stage. Finish them before replacing the boot runners in 2a.
   `node_modules/effect/src/ui/Command.ts`). Withhold the host and confirm that
   `browser/leaf.ts` fails to type-check at `mountDocument`. Then cover Capture area
   and the same lookup in `threads.ts`'s `PressMark`. This replaces the direct
-  `getService` calls inside `Command.make`. Check the other direction separately
-  during boot work. Omitting an entire Command Layer can still compile because
-  `contents` erases child requirements and `mountRoot` assumes the document supplies
-  them.
-- **Change notice (2a, #10227).** Keep comparison work off the path to first
-  display. On refocus `host/since-seen.ts` waits for the whole app even if the page
-  has already presented. Wait only for first presentation (`readings/presentation.ts`)
-  and run the comparison outside arrival tracking.
-  Return to a newer revision with an unrelated task still pending. The notice
-  must be able to appear before the task finishes.
+  `getService` calls inside `Command.make`. During boot work, separately
+  try omitting the view's entire Command Layer. That can still compile because
+  `contents` erases child requirements and `mountRoot` assumes the document
+  supplies them.
+- **Change notice (2a, #10227).** In `host/since-seen.ts`, wait for first display
+  as `traverse` in `records/history.ts` does. If the page hasn't presented yet,
+  await `afterPresentation(() => undefined)`. Start the comparison after that
+  wait. The count is background news, so `arrived` and the final scroll to a
+  fragment must be free to finish while it runs. Refocus a page showing a newer
+  revision with an unrelated task still pending. The notice must be able to
+  appear before the task finishes.
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the

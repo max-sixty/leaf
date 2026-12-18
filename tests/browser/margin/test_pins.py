@@ -5,6 +5,7 @@ import re
 from math import hypot
 
 import pytest
+from in_page import margin_pins
 from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
@@ -119,23 +120,9 @@ def test_a_pin_stands_by_its_run_of_text_rather_than_over_it(browser, serve):
     assert pin_distance(pair, reading["parts"]) <= 12, (pair, reading["parts"])
 
 
-PIN_READING = """async (id) => {
-  const {shownParts} = await window.__lfCheckApi();
-  const edges = ({left, top, right, bottom}) => ({left, top, right, bottom});
-  const parts = shownParts(document.getElementById(id))
-    .flatMap((el) => [...el.getClientRects()])
-    .filter((box) => box.width && box.height).map(edges);
-  const row = document.querySelector(`[data-lf-margin-for="${id}"]`);
-  const entries = [...row.querySelectorAll('.lf-margin-entry')]
-    .filter((entry) => entry.checkVisibility())
-    .map((entry) => edges(entry.getBoundingClientRect()));
-  return {parts, entries, carrier: edges(row.getBoundingClientRect())};
-}"""
-
-
 def pin_reading(page, target):
     """Read target parts, allocated carrier and buttons, and the words `main` paints."""
-    return {**page.evaluate(PIN_READING, target), "words": painted_words(page, "main")}
+    return {**margin_pins.pin_parts(page, target), "words": painted_words(page, "main")}
 
 
 def pin_distance(carrier, parts):
@@ -1082,25 +1069,7 @@ def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, 
         layout=None,
     )
     page = open_page(browser, serve(source, events=[_comment_on("slotted-ask")]))
-    page.evaluate("""async () => {
-      const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
-        import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
-      const host = document.getElementById('reader-host');
-      const root = host.attachShadow({mode:'open'});
-      root.innerHTML = '<section data-lf-scroll="reader" style="height:240px; overflow:auto">'
-        + '<slot></slot><div style="height:400px"></div></section>';
-      host.setAttribute('data-lf-scroll-host', 'reader');
-      // Leaf hears a shadow root whose host has said `lf-connect`.
-      host.dispatchEvent(
-        new CustomEvent('lf-connect', {bubbles: true, composed: true, cancelable: true}));
-      // The reader's region, as `asReadingRegion` marks the box it scrolls and mounts it.
-      Effect.runFork(Mount.run(ReadingRegion, {
-        node: root.firstElementChild, args: {name: 'reader'}, send: () => Effect.void,
-      }).pipe(Effect.scoped));
-      document.getElementById('ask-help').addEventListener('click', event => {
-        event.currentTarget.textContent = 'Channel explanation';
-      });
-    }""")
+    margin_pins.mount_reader(page)
     margins_laid_out(page)
     row = page.locator('[data-lf-margin-for="slotted-ask"]')
     expect(row).to_have_attribute("data-lf-place", "pin")
@@ -1342,26 +1311,3 @@ SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row
     width: Math.round(box.width),
   };
 })"""
-# Rows by contribution on the elements `keys` name, each with `entries` actions; a key
-# already holding a row redraws it with that many.
-ROWS = """async ({keys, entries}) => {
-  const {registerContribution} = await window.__lfCheckApi();
-  window.seatRows ??= new Map();
-  for (const key of keys) {
-    const held = window.seatRows.get(key);
-    if (held) {
-      held.entries = entries;
-      held.registration.update();
-      continue;
-    }
-    const row = {entries};
-    row.registration = registerContribution({
-      key: `seat-${key}`,
-      target: document.getElementById(key),
-      read: () => ({entries: Array.from({length: row.entries}, (_, i) =>
-        ({key: `go${i}`, glyph: String.fromCharCode(65 + i), label: `Go ${key} ${i}`}))}),
-      activate: () => {},
-    });
-    window.seatRows.set(key, row);
-  }
-}"""

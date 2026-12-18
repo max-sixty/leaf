@@ -401,7 +401,13 @@ function resolveDomFromSource(
 // When a Mount reads the outline's DOM nodes again: on each draw that changes rows, and
 // after each in-place revision (`lf-page-interface`).
 const readings =    (changes                  ) =>
-  Stream.merge(changes, Stream.fromEventListener(document, "lf-page-interface"));
+  Stream.merge(
+    changes,
+    Stream.fromEventListener(
+      document,
+      "lf-page-interface"                                 ,
+    ),
+  );
 
 // ---------------------------------------------------------------------------
 // Reactive Source outline + marks (`TocOutlineAtom`) and page search (`TocSearch`)

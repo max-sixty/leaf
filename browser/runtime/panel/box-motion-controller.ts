@@ -217,6 +217,7 @@ export function createBoxMotionController({
     onTarget: (h) => {
       announceReach();
       if (h === null) {
+        holdWriting();
         syncExpandMotion();
         if (waitRoom) {
           waitRoom = false;
@@ -326,23 +327,24 @@ export function createBoxMotionController({
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
     const toRow = readRowHeight();
-    const widthChanged =
-      !anchored &&
-      Boolean(
-        fromBox &&
-        toBox &&
-        (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
-          Math.abs(toBox.left - fromBox.left) >= 0.5),
-      );
+    const widthChanged = Boolean(
+      fromBox &&
+      toBox &&
+      (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
+        (!anchored && Math.abs(toBox.left - fromBox.left) >= 0.5)),
+    );
+    // A panel seated in a trigger takes its edges from the trigger at each width
+    // (floating-panel.css, `justify-self`), so its width alone moves.
+    const box = ({ width, left }: { width: number; left: number }) => ({
+      width: `${width}px`,
+      ...(anchored ? {} : { left: `${left}px` }),
+    });
     const duration = motionTime(durationToken, host);
     const easing = motionEasing(easingToken, host);
     if (widthChanged && fromBox && toBox) {
       const anim = tweenMotion(
         host,
-        [
-          { width: `${fromBox.width}px`, left: `${fromBox.left}px` },
-          { width: `${toBox.width}px`, left: `${toBox.left}px` },
-        ],
+        [box(fromBox), box(toBox)],
         { duration, easing },
         (finished) => {
           if (boxMotion === finished) {
@@ -412,6 +414,7 @@ export function createBoxMotionController({
       }
     }
     announceReach();
+    holdWriting();
     return animateInner;
   }
 
@@ -587,6 +590,14 @@ export function createBoxMotionController({
     return true;
   };
 
+  // The hold a reply the user is in takes (`onCurrentLocation` below), at the height the
+  // view stands at once no container motion is moving it: the caret can land in the
+  // reply as the view opens.
+  const holdWriting = () => {
+    if (getOpening().writing && !pendingHeight && !heightMotion.active())
+      holdThread(heightOf(openView()), { immediate: true });
+  };
+
   // The view's head line stands on the edge its growth carries, so a press on any of
   // its controls holds the view's height as it comes, and what the press opens goes on
   // inside the view, brought into sight as the press takes the user there: Next unread
@@ -678,13 +689,25 @@ export function createBoxMotionController({
     const top = getTop();
     if (!top?.thread || cause === "drop" || overPanel(node)) return;
     const view = openView();
-    const writing = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    // A panel opening down from its trigger has its top edge fixed, so the view's growth
+    // carries the reply under it. With the user in the reply the view holds its height,
+    // and the answer they wait for goes on below its fold, behind New reply. New reply
+    // stands at that fold, so it keeps the hold too, and stays under the press that
+    // takes the user on to the answer.
+    const replying =
+      isFlipped() &&
+      Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
+    const writing = rewriting || replying;
     const opening = getOpening();
-    if (writing === opening.rewriting) return;
-    if (writing) {
-      opening.rewriting = holdThread(stood, { immediate: true });
+    if (writing === opening.writing) return;
+    if (rewriting) {
+      opening.writing = holdThread(stood, { immediate: true });
+    } else if (writing) {
+      opening.writing = opening.room === null;
+      holdWriting();
     } else {
-      opening.rewriting = false;
+      opening.writing = false;
       opening.room = null;
       syncRoom(view);
     }

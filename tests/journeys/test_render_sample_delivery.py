@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
+from in_page import render_sample_delivery
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -77,21 +78,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     inner_box = page_comment(child)
     write(inner_box, "Child draft")
     page.keyboard.press("Escape")
-    child.evaluate("""() => {
-      // The child's end of the private port, which its bootstrap connected.
-      const port = [...document.scripts].find((script) => script.lfDocumentPort)
-        .lfDocumentPort;
-      let request;
-      port.addEventListener('message', ({data}) => {
-        if (data.method === 'thread') request = data.id;
-      });
-      const post = port.postMessage;
-      port.postMessage = function (message, ...rest) {
-        post.call(this, message, ...rest);
-        if (request && message.id === request) window.sampleRequestSettled = true;
-      };
-      window.sampleRequestReceived = () => Boolean(request);
-    }""")
+    render_sample_delivery.watch_thread_request(child)
     sample.evaluate(
         """(sample, surface) => sample.dispatchEvent(new CommandEvent('command', {
           command: '--show-thread',
@@ -100,8 +87,8 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         surface,
     )
     # The child has received this command before newer input supersedes it.
-    child.wait_for_function("window.sampleRequestReceived()")
-    assert child.evaluate("window.sampleRequestSettled") is None
+    render_sample_delivery.thread_request_is.wait(child, "received")
+    assert not render_sample_delivery.thread_request_is(child, "answered")
     child_words = "Child draft"
     if newer_input:
         inner_box = page_comment(child)
@@ -112,7 +99,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     page.unroute(route_pattern)
     for route in held:
         route.continue_()
-    child.wait_for_function("window.sampleRequestSettled")
+    render_sample_delivery.thread_request_is.wait(child, "answered")
     # The panel's view of a thread would stand its reply in the field the child's words
     # stand in, so it yields to them as it does to newer input; the page's card doesn't.
     shown = not newer_input and surface == "page"
@@ -146,13 +133,7 @@ def interaction_records(page, page_dir, *, document=None):
             )
         )
     ):
-        (document or page).evaluate(
-            """async checkpoint => {
-              const {recordInteraction} = await window.__lfCheckApi();
-              recordInteraction('test-checkpoint', {checkpoint});
-            }""",
-            checkpoint,
-        )
+        render_sample_delivery.checkpoint(document or page, checkpoint)
     return [
         json.loads(line)
         for line in (page_dir / observation_model.OBSERVATIONS_FILE)
@@ -306,15 +287,9 @@ document.querySelector('#popup').addEventListener('click', () => {
     ][-1]["page"]
     assert nested_identity == grandchild_page
     assert grandchild_page.startswith(child_page + "/api/samples/")
-    child.evaluate("""async () => {
-      const state = await (await fetch('api/state')).json();
-      const response = await fetch('api/event', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'Leaf-Layer': state.layer.generation},
-        body: JSON.stringify({kind: 'comment', revision: 1, text: 'Keep through reload', attempt: 'native-reload-comment'}),
-      });
-      if (!response.ok) throw new Error(await response.text());
-    }""")
+    render_sample_delivery.post_comment(
+        child, "Keep through reload", "native-reload-comment"
+    )
     # Reload again as soon as parsing finishes, before waiting for presentation.
     for _ in range(2):
         with child.expect_navigation(wait_until="domcontentloaded"):
@@ -324,10 +299,7 @@ document.querySelector('#popup').addEventListener('click', () => {
     child.wait_for_function("!!window.nativeXhr")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     assert child.evaluate("nativeXhr()")["status"] == 200
-    assert child.evaluate("""async () => {
-      const state = await (await fetch('api/state')).json();
-      return state.events.some(event => event.text === 'Keep through reload');
-    }""")
+    assert render_sample_delivery.served_holds(child, "Keep through reload")
     reloaded = sample_records(page, serve)
     documents = [row for row in reloaded if row["phase"] == "connected"]
     assert documents[0]["reloading"] is False
@@ -337,12 +309,7 @@ document.querySelector('#popup').addEventListener('click', () => {
     assert [row for row in reloaded if row["phase"] == "upgraded"][-1][
         "document"
     ] == documents[-1]["document"]
-    child.evaluate("""async () => {
-      const {registerSampleCommand} = await window.__lfCheckApi();
-      registerSampleCommand('thread', function rejectSampleCommand() {
-        throw new RangeError('Sample command failed');
-      });
-    }""")
+    render_sample_delivery.fail_thread_command(child)
     command_error = sample.evaluate("""sample => new Promise(resolve => {
       sample.addEventListener('error', ({error}) => resolve({
         name: error.name, message: error.message, stack: error.stack,
@@ -485,11 +452,7 @@ def test_sample_document_without_bootstrap_retires_and_can_reset(
     assert completed["allocation"] == 1
     assert completed["document"]
     if status == 404:
-        consume_browser_errors(
-            page,
-            http_error_console(404),
-            "The sample document did not start Leaf",
-        )
+        consume_browser_errors(page, http_error_console(404))
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -526,20 +489,14 @@ def test_sample_native_departure_keeps_destination_and_reset(
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     previous = child.url
-    child.evaluate("""async () => {
-      const {registerSampleCommand} = await window.__lfCheckApi();
-      registerSampleCommand('thread', () => {
-        window.waitingCommand = true;
-        return new Promise(() => {});
-      });
-    }""")
+    render_sample_delivery.hold_thread_command(child)
     sample.evaluate(
         """sample => sample.dispatchEvent(new CommandEvent('command', {
           command: '--show-thread',
           source: Object.assign(document.createElement('button'), { value: 'pending' }),
         }))"""
     )
-    child.wait_for_function("window.waitingCommand")
+    render_sample_delivery.thread_command_waits.wait(child)
     assert take_browser_errors(page) == []
     # Exercise departure while the real feed has a native read outstanding.
     # WebKit stops the old document's loads when navigation starts, before
@@ -620,6 +577,4 @@ def test_sample_native_departure_keeps_destination_and_reset(
         )
         == 404
     )
-    consume_browser_errors(
-        page, {"code": "console-error", "url": previous + "api/state"}
-    )
+    consume_browser_errors(page, http_error_console(404))

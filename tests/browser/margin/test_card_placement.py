@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
+from in_page import margin_card, margin_card_placement
 from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
@@ -104,23 +105,20 @@ def test_a_margin_card_clears_its_row_without_sacrificing_message_width(
     expect(preview).to_have_attribute("data-lf-thread-placement", re.compile(r".+"))
     rendered(page)
     geometry = page.evaluate(
-        """async () => {
-          const {COMMENT_GAP, markRoom, subjectGap} = await window.__lfOverlayApi();
+        """() => {
           const controls = document.querySelector('[data-lf-kinds="comment"]')
             .closest('[data-lf-margin-for]').getBoundingClientRect();
-          const subject = document.getElementById('bracket');
-          const room = markRoom(subject, subject.getBoundingClientRect(), COMMENT_GAP);
           const card = document.querySelector('.lf-margin-preview');
           const box = card.getBoundingClientRect();
           return {controlsRight: controls.right, cardLeft: box.left,
                   cardRight: box.right, viewport: innerWidth,
-                  gap: subjectGap(room, 'right'),
                   preferred: parseFloat(getComputedStyle(card)
                     .getPropertyValue('--lf-thread-card')),
                   minimum: parseFloat(getComputedStyle(card)
                     .getPropertyValue('--lf-thread-card-min'))};
         }"""
     )
+    geometry["gap"] = margin_card_placement.gap_right_of(page, "bracket")
     past = (
         geometry["viewport"] - 8 - (geometry["controlsRight"] + geometry["gap"])
         >= geometry["preferred"]
@@ -932,30 +930,35 @@ def test_a_card_beside_an_element_scrolled_past_its_top_waits_at_the_windows_top
     marker.click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_have_attribute("data-lf-thread-placement", "right")
-    reading = """async id => {
-      const geometry = await window.__lfWidgetApi();
+    reading = """id => {
       const target = document.getElementById(id).getBoundingClientRect();
       return {
         card: document.querySelector('.lf-margin-preview').getBoundingClientRect().top,
         top: target.top, bottom: target.bottom,
-        window: geometry.shownWindow({gap: 8}).top,
       };
     }"""
+
+    def read():
+        """Where the card and its target stand, and the top of the window's room."""
+        return {
+            **page.evaluate(reading, target),
+            "window": margin_card.room_beside(card)["top"],
+        }
 
     def scroll_by(by):
         page.mouse.wheel(0, by)
         scroll_settled(page)
         rendered(page)
-        return page.evaluate(reading, target)
+        return read()
 
-    at = page.evaluate(reading, target)
+    at = read()
     assert at["bottom"] - at["top"] > 60, at
     at = scroll_by(at["top"] - at["window"] + 20)
     expect(card).to_have_attribute("data-lf-plane", "window")
     assert at["card"] == pytest.approx(at["window"], abs=0.5), at
     writes = scroll_writes(page, (5, 5, -5, 5))
     assert writes == [], writes
-    at = page.evaluate(reading, target)
+    at = read()
     assert at["card"] == pytest.approx(at["window"], abs=0.5), at
     at = scroll_by(at["bottom"] - at["window"] + 20)
     assert at["bottom"] < at["window"], at
@@ -982,7 +985,9 @@ PANE_PAGE = leaf_page(
     layout=None,
 )
 # The same pane inside a box that contains its paint and stops short of the pane's foot,
-# so the box's foot cuts the pane off there without the box scrolling anything.
+# so the box's foot cuts the pane off there without the box scrolling anything. Twice
+# the filler follows the box, so the page still scrolls on once it shows the box at the
+# viewport's top.
 PAINT_CLIPPED_PANE_PAGE = leaf_page(
     "Release pane",
     f"""<div><h1>Release</h1>
@@ -994,7 +999,7 @@ PAINT_CLIPPED_PANE_PAGE = leaf_page(
 {PANE_FILLER}
 </div></lf-pane>
 </div>
-{PANE_FILLER}</div>""",
+{PANE_FILLER}{PANE_FILLER}</div>""",
     head="""<style>#pane-body { height: 420px; overflow: auto; }
 #paint-clip { contain: paint; height: 400px; }</style>""",
     layout=None,

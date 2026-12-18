@@ -520,7 +520,6 @@ def export_document(
                 "<style>[data-lf-export-pending] body {visibility:hidden}</style>"
                 "<noscript><style>[data-lf-export-pending] body {visibility:visible}</style></noscript>"
                 f'<script type="application/json" data-lf-export>{bundle}</script>'
-                f"<script>{bootstrap}</script>"
             ),
         ),
     )
@@ -531,7 +530,10 @@ def export_document(
         '<noscript><p role="note">This file needs JavaScript to display embedded '
         "images, fonts, and recordings. The captured text is shown below.</p></noscript>"
     )
-    return fallback[:body] + note + fallback[body:]
+    # The bootstrap opens the body, after the head's stylesheets, so the parser runs it
+    # once they have loaded: Firefox lays out a document whose stylesheets are still
+    # loading when `document.open()` retires it, and warns that it did.
+    return fallback[:body] + note + f"<script>{bootstrap}</script>" + fallback[body:]
 
 
 def static_document(bundle: str) -> str:

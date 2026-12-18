@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import posts
+from in_page import posts, tab_drafts, thread_reading
 from interact_support import add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -66,20 +66,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 # The panel's field's Send.
 FIELD_SEND = ".lf-fp-field .lf-compose-submit"
-
-
-def thread_listed(page, attempt):
-    """Whether the page's own reading of its threads holds the thread the send
-    `attempt` opened, pending or admitted."""
-    return page.evaluate(
-        """async (attempt) => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads.some((thread) =>
-            [attempt, `pending:${attempt}`].includes(thread.key));
-        }""",
-        attempt,
-    )
 
 
 def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
@@ -163,30 +149,46 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
 
 
 def test_a_draft_save_shows_a_brief_corner_save_icon_on_exit(browser, serve):
-    """Exiting a changed draft shows the lone corner Save icon while the toolbar is
-    hidden, swaps it into the toolbar when hovered, and clears it after 1.2 s."""
+    """Exiting a changed draft by keyboard keeps the toolbar hidden while focus rests on
+    the draft, shows the lone corner Save icon, swaps it into the toolbar on Tab focus or
+    hover, and clears it after 1.2 s."""
     page = open_page(browser, serve(JOURNEY_V1))
     draft = page.locator("#draft-ops")
+    tools = draft.locator(".lf-draft-tools")
     heading = page.locator("h1")
     chip = draft.locator(":scope > .lf-draft-saved")
     inline = draft.locator(".lf-draft-tools > .lf-draft-saved")
 
     draft_control(page, "edit", "draft-ops").click()
     write(draft.locator("leaf-text"), "Updated ops note.")
+    heading.hover()
     # Freeze the timer so a slow host cannot expire the 1.2 s window before the assertions run.
     page.clock.install()
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
-    heading.click()
+    page.keyboard.press("ControlOrMeta+Enter")
     expect(draft.locator("leaf-text")).to_have_count(0)
+    expect(draft).to_be_focused()
+    expect(tools).to_have_css("opacity", "0")
     expect(chip).to_have_attribute("data-lf-shown", "")
     expect(chip).to_be_visible()
     expect(chip.locator('svg[data-lf-icon="save"]')).to_have_count(1)
     expect(inline).to_be_hidden()
 
-    draft.hover()
+    page.keyboard.press("Tab")
+    expect(draft_control(page, "edit", "draft-ops")).to_be_focused()
+    expect(tools).to_have_css("opacity", "1")
     expect(chip).to_be_hidden()
     expect(inline).to_be_visible()
     expect(inline.locator('svg[data-lf-icon="save"]')).to_have_count(1)
+
+    heading.click()
+    expect(tools).to_have_css("opacity", "0")
+    expect(chip).to_be_visible()
+    expect(inline).to_be_hidden()
+
+    draft.hover()
+    expect(chip).to_be_hidden()
+    expect(inline).to_be_visible()
 
     heading.hover()
     page.clock.run_for(1250)
@@ -541,6 +543,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
     attempt = held[0].request.post_data_json["attempt"]
     card = page.locator(f'{PANEL_THREAD}[data-lf-thread="pending:{attempt}"]')
     expect(card).to_be_visible()
+    assert thread_reading.thread_row(page, attempt), "the sent thread is not listed"
     reply = "A reply written while the parent was in flight."
     write(page.locator(PANEL_REPLY), reply)
     if reply_sent:
@@ -566,7 +569,9 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
         "Reply kept — it comes back once its comment is saved",
     )
     expect(card).to_have_count(0)
-    assert not thread_listed(page, attempt), "the refused thread is still listed"
+    assert thread_reading.thread_row(page, attempt) is None, (
+        "the refused thread is still listed"
+    )
     assert not [
         route for route in held if "pending:" in (route.request.post_data or "")
     ], "a gesture reached the wire naming a thread the log never took"
@@ -613,13 +618,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
         page.locator(f'{PANEL_THREAD}[data-lf-thread="{sent["id"]}"]')
     ).to_be_visible()
     expect(page.locator(PANEL_REPLY)).to_have_js_property("value", reply)
-    # An unsent reply's box goes down with the thread; the notice says where its words
-    # went, which is what the guard's report is about.
-    consume_browser_errors(
-        page,
-        http_error_console(400),
-        *([] if reply_sent else [{"code": "words-left-screen", "words": reply}]),
-    )
+    consume_browser_errors(page, http_error_console(400))
 
 
 @pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
@@ -879,11 +878,7 @@ def test_a_reply_erased_under_a_second_refused_comment_leaves_the_first(
     holding(page, held, 1, "the second comment")
     refuse(page, held)
     assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
-    consume_browser_errors(
-        page,
-        http_error_console(400),
-        {"code": "words-left-screen", "words": "Child 1"},
-    )
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):
@@ -984,6 +979,7 @@ def test_a_refused_comment_takes_its_message_back_and_returns_the_words(
     attempt = held[0].request.post_data_json["attempt"]
     pending = page.locator(f'{PANEL_THREAD}[data-lf-thread="pending:{attempt}"]')
     expect(pending).to_be_visible()
+    assert thread_reading.thread_row(page, attempt), "the sent thread is not listed"
     # The thread's view is the stop the user is located on.
     pending.focus()
     expect(pending).to_be_focused()
@@ -999,7 +995,9 @@ def test_a_refused_comment_takes_its_message_back_and_returns_the_words(
             },
         )
     expect(pending).to_have_count(0)
-    assert not thread_listed(page, attempt), "the refused thread is still listed"
+    assert thread_reading.thread_row(page, attempt) is None, (
+        "the refused thread is still listed"
+    )
     # The view the user was located on went with the thread, so the field stands for the page
     # again with the words in it and the caret in them, and the refusal needs no
     # address for them.
@@ -1091,14 +1089,9 @@ def test_a_first_answer_leaves_a_later_sends_words_masked(held_events, serve):
     # What the draft offers a box that reads it (`loadDraft`). The boxes alone would not
     # say this: nothing repaints one when a mask is lifted, so the offer stands unseen
     # until some view of this thread is next built and reads it.
-    offered = page.evaluate(
-        """async (ctx) => {
-          const api = await window.__lfCheckApi();
-          return api.loadDraft(ctx)?.text ?? null;
-        }""",
-        f"reply:{root['id']}",
+    assert tab_drafts.holds_words(page, f"reply:{root['id']}", None), (
+        "the second send's words were offered back while in flight"
     )
-    assert offered is None, "the second send's words were offered back while in flight"
     expect(reply).to_have_js_property("value", "")
 
     held.pop(0).continue_()

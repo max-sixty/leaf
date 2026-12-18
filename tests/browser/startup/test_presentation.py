@@ -5,6 +5,7 @@ scheme."""
 import re
 
 import pytest
+from in_page import startup_presentation
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -90,14 +91,7 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
         release()
         held.clear()
     wait_until_ready(page)
-    assert page.evaluate("""async () => {
-      const {stackLevel} = await window.__lfCheckApi();
-      const surface = document.querySelector('#early');
-      const panel = document.querySelector('.lf-floating-panel');
-      const rect = panel.getBoundingClientRect();
-      return stackLevel(surface) > stackLevel(panel) && surface.contains(
-        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    }""")
+    assert startup_presentation.stands_over_panel(page.locator("#early"))
     # Its authored control stays reachable after runtime activation.
     page.get_by_role("button", name="Close surface").click()
     expect(page.locator("#early")).not_to_be_visible()
@@ -652,129 +646,7 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
             )
         ),
     )
-    readings = page.evaluate(
-        """async () => {
-          const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
-          const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
-            import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
-          // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
-          const hold = (box, name, bound) => {
-            box.setAttribute('data-lf-scroll', name);
-            Effect.runFork(Mount.run(ReadingRegion, {
-              node: box, args: {name, ...(bound === undefined ? {} : {bound})},
-              send: () => Effect.void,
-            }).pipe(Effect.scoped));
-          };
-          const frames = () => new Promise(resolve =>
-            requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const main = document.querySelector('main');
-          const outer = document.querySelector('#outer-host');
-          const outerBody = outer.querySelector('#outer-body');
-          const previewHost = outer.querySelector('#preview-host');
-          const previewBody = outer.querySelector('#preview-body');
-
-          const scrollerName = (scroller) =>
-            scroller === document.scrollingElement ? 'document' : scroller.id;
-          const shifts = [];
-          let shifted = () => {};
-          const unwatch = leaf.watchReadingRegionTransitions((event) => {
-            if (event.phase !== 'shift') return;
-            shifts.push(event.shifted.map(({region, from, to}) =>
-              [region.id, scrollerName(from), scrollerName(to)]).sort());
-            shifted();
-          });
-          const nextShift = () => new Promise(resolve => { shifted = resolve; });
-          const outerId = leaf.readingRegionFor(outerBody).id;
-          const previewId = leaf.readingRegionFor(previewBody).id;
-          const flow = {
-            outer: scrollerName(leaf.effectiveScroller(outerId)),
-            preview: scrollerName(leaf.effectiveScroller(previewId)),
-            scroll_behavior: leaf.regionScrollBehavior(previewId),
-          };
-
-          // Each change waits out the frame its shift was announced in, so the next
-          // resize is not one the observer's own delivery is still settling.
-          let shift = nextShift();
-          outer.classList.add('held');
-          await shift;
-          await frames();
-          const held = {
-            outer: scrollerName(leaf.effectiveScroller(outerId)),
-            preview: scrollerName(leaf.effectiveScroller(previewId)),
-            scroll_behavior: leaf.regionScrollBehavior(previewId),
-            focusRegion: leaf.readingRegionFor(outer.querySelector('#pane-heading')).id,
-          };
-
-          shift = nextShift();
-          outer.classList.add('preview-flows');
-          await shift;
-          await frames();
-          const previewFlows = {
-            preview: scrollerName(leaf.effectiveScroller(previewId)),
-            scroll_behavior: leaf.regionScrollBehavior(previewId),
-          };
-
-          previewHost.hidden = true;
-          const { shownRegionBounds } = await window.__lfCheckApi();
-          const hiddenBounds = shownRegionBounds(previewId);
-          previewHost.hidden = false;
-
-          const idOf = (box) => leaf.readingRegions().find(({body}) => body === box)?.id;
-          // A second box its host names alike is a region too, under an id of this
-          // document alone: the first keeps the name.
-          const twin = document.createElement('div');
-          outer.querySelector('header').append(twin);
-          hold(twin, 'body');
-          const twinId = idOf(twin);
-          const kept = leaf.readingRegion(outerId).body === outerBody;
-          twin.remove();
-
-          // A region is named after the nearest element with an id, one in a shadow
-          // tree included, and a region in a message by this document alone, where a
-          // box that is bounded too holds two regions.
-          const staged = document.createElement('section');
-          staged.id = 'stage-host';
-          const message = document.createElement('div');
-          message.className = 'lf-msg-body';
-          message.innerHTML = '<section id="in-message" data-lf-bound></section>';
-          main.append(staged, message);
-          hold(message.firstElementChild, 'list', '');
-          // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
-          leaf.shadowStage(staged, ['first', 'second'].map((id) => {
-            const holder = document.createElement('div');
-            holder.id = id;
-            holder.innerHTML = '<div></div>';
-            return holder;
-          }));
-          const stagedIds = [...staged.shadowRoot.querySelectorAll('[id] > div')].map(
-            (box) => (hold(box, 'list'), idOf(box)));
-          const messageId = idOf(message.firstElementChild);
-          await frames();
-          const messageRegions = leaf.readingRegions()
-            .filter(({body}) => body === message.firstElementChild).length;
-          staged.remove();
-          message.remove();
-
-          // A second composition change supersedes an unfinished first: both announce
-          // their start, and only the newer one reports where it ended.
-          const phases = [];
-          const unwatchPhases = leaf.watchReadingRegionTransitions((event) => {
-            if (event.phase !== 'shift') phases.push([event.phase, !!event.retained]);
-          });
-          let release;
-          const first = leaf.preserveReadingRegions(
-            outer, () => new Promise(resolve => { release = resolve; }));
-          const second = leaf.preserveReadingRegions(outer, async () => {});
-          await second;
-          release();
-          await first;
-
-          unwatchPhases();
-          unwatch();
-          return {outerId, previewId, flow, held, previewFlows, shifts, hiddenBounds,
-                  kept, twinId, stagedIds, messageId, messageRegions, phases};
-        }"""
-    )
+    readings = startup_presentation.region_transitions(page.locator("#outer-host"))
     outer, preview = "lf-region:outer-host:body", "lf-region:preview-host:body"
     assert (readings["outerId"], readings["previewId"]) == (outer, preview)
     assert readings["flow"] == {
@@ -828,33 +700,11 @@ def test_a_pane_registers_the_body_it_holds_across_moves_and_revisions(browser, 
         )
 
     page = open_page(browser, live_url(serve(source("first-body"))))
-    region = """async () => (await window.__lfCheckApi())
-      .readingRegion('lf-region:moving-pane:body')?.body.id"""
-    first = page.evaluate(region)
+    first = startup_presentation.region_body(page, "lf-region:moving-pane:body")
     stamp_page(serve.page_dir, source("second-body"), "replace the pane's body")
     wait_for_revision(page, 2)
-    replaced = page.evaluate(region)
-    result = page.evaluate(
-        """async () => {
-          const leaf = await Promise.all([window.__lfWidgetApi(),window.__lfCheckApi()]).then(parts=>Object.assign({},...parts));
-          const main = document.querySelector('main');
-          const pane = document.querySelector('#moving-pane');
-          const authored = [...pane.childNodes];
-          pane.querySelector('input').value = 'User draft';
-          // The move puts the pane back where it stood, which the write watch would
-          // read as a write that changes nothing.
-          return window.lfUnwatched(() => {
-            pane.remove();
-            const retired =
-              leaf.readingRegion('lf-region:moving-pane:body') === undefined;
-            main.append(pane);
-            const restored = leaf.readingRegion('lf-region:moving-pane:body')?.body.id;
-            return {retired, restored, value: pane.querySelector('input').value,
-                    label: pane.getAttribute('aria-label'),
-                    unwrapped: authored[0] === pane.firstChild};
-          });
-        }"""
-    )
+    replaced = startup_presentation.region_body(page, "lf-region:moving-pane:body")
+    result = startup_presentation.pane_moved(page.locator("#moving-pane"))
     assert (first, replaced) == ("first-body", "second-body")
     assert result == {
         "retired": True,
@@ -881,13 +731,12 @@ def test_a_revision_that_ends_a_sections_region_keeps_its_typed_words(browser, s
         )
 
     page = open_page(browser, live_url(serve(source("workspace"))))
-    region = """async () => (await window.__lfCheckApi())
-      .readingRegion('lf-region:notes:layout')?.body.id ?? null"""
-    assert page.evaluate(region) == "notes"
+    region = "lf-region:notes:layout"
+    assert startup_presentation.region_body(page, region) == "notes"
     page.get_by_role("textbox", name="Notes").fill("Typed words")
     stamp_page(serve.page_dir, source("column"), "make the page a column")
     wait_for_revision(page, 2)
-    assert page.evaluate(region) is None
+    assert startup_presentation.region_body(page, region) is None
     expect(page.get_by_role("textbox", name="Notes")).to_have_value("Typed words")
 
 
@@ -905,18 +754,23 @@ def test_a_widget_follows_the_region_a_revision_gives_or_takes_from_it(browser, 
         )
 
     page = open_page(browser, live_url(serve(source("column"))))
-    reading = """async () => ({
-      region: (await window.__lfCheckApi())
-        .readingRegion('lf-region:snippet:layout')?.body.id ?? null,
-      layout: document.getElementById('snippet').getAttribute('data-lf-scroll') === 'layout',
-    })"""
-    assert page.evaluate(reading) == {"region": None, "layout": False}
+
+    def reading():
+        return {
+            "region": startup_presentation.region_body(
+                page, "lf-region:snippet:layout"
+            ),
+            "layout": page.locator("#snippet").get_attribute("data-lf-scroll")
+            == "layout",
+        }
+
+    assert reading() == {"region": None, "layout": False}
     stamp_page(serve.page_dir, source("workspace"), "make the page a workspace")
     wait_for_revision(page, 2)
-    assert page.evaluate(reading) == {"region": "snippet", "layout": True}
+    assert reading() == {"region": "snippet", "layout": True}
     stamp_page(serve.page_dir, source("column"), "make the page a column again")
     wait_for_revision(page, 3)
-    assert page.evaluate(reading) == {"region": None, "layout": False}
+    assert reading() == {"region": None, "layout": False}
 
 
 def test_a_scroller_a_revision_adds_renames_or_removes_marks_its_edges(browser, serve):
@@ -969,8 +823,17 @@ export default defineWidget('lf-reach-probe', Html.component({{
         ),
     )
     box, authored = page.locator("#box"), page.locator("#authored")
-    region = """async () => (await window.__lfCheckApi()).readingRegions()
-      .find(({body}) => body.id === 'box')?.id ?? null"""
+
+    def region():
+        return next(
+            (
+                one["id"]
+                for one in startup_presentation.regions(page)
+                if one["body"] == "box"
+            ),
+            None,
+        )
+
     expect(box).to_have_count(0)
     expect(authored).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
 
@@ -985,14 +848,14 @@ export default defineWidget('lf-reach-probe', Html.component({{
 
     stamp_page(serve.page_dir, source("named", False), "name one, unmark the other")
     wait_for_revision(page, 3)
-    assert page.evaluate(region) == "lf-region:box:reader"
+    assert region() == "lf-region:box:reader"
     expect(box).to_have_attribute("data-lf-more-before", "")
     expect(authored).not_to_have_attribute("data-lf-scrolls", re.compile(".*"))
     expect(authored).not_to_have_attribute("data-lf-more-after", "")
 
     stamp_page(serve.page_dir, source("unnamed", False), "unname the widget's box")
     wait_for_revision(page, 4)
-    assert page.evaluate(region) is None
+    assert region() is None
     box.evaluate("el => { el.scrollLeft = 0; }")
     expect(box).to_have_attribute("data-lf-more-after", "")
     expect(box).not_to_have_attribute("data-lf-more-before", "")
@@ -1300,13 +1163,19 @@ def test_a_box_a_view_rebounds_and_names_keeps_both_its_regions(browser, serve):
             update="{Next: ($) => $.set($.model + 1)}",
         ),
     )
-    regions = """async () => (await window.__lfCheckApi()).readingRegions()
-      .filter(({body}) => body.id === 'box').map(({id}) => id).sort()"""
-    held = [page.evaluate(regions)]
+
+    def regions():
+        return sorted(
+            one["id"]
+            for one in startup_presentation.regions(page)
+            if one["body"] == "box"
+        )
+
+    held = [regions()]
     for _ in range(2):
         page.get_by_role("button", name="Next").click()
         rendered(page)
-        held.append(page.evaluate(regions))
+        held.append(regions())
     expect(page.locator("#probe")).not_to_have_attribute(
         "data-lf-failed", re.compile(".*")
     )
@@ -1345,9 +1214,7 @@ export default defineWidget('lf-bounds-child', Html.component({
             layer_registry={"lf-bounds-child": entry},
         ),
     )
-    region = """async () => (await window.__lfCheckApi())
-      .readingRegion('lf-region:child:bound')?.body.id ?? null"""
-    assert page.evaluate(region) == "child"
+    assert startup_presentation.region_body(page, "lf-region:child:bound") == "child"
     page.wait_for_function(
         """() => { const log = document.getElementById('child');
           return log.scrollHeight > log.clientHeight
@@ -1371,11 +1238,11 @@ def test_a_region_inside_another_of_its_name_keeps_its_own_identity(browser, ser
           h.p.style({{height: '1000px'}}).children('Outer reading')));
   }}"""
     page = open_page(browser, widget_page(serve, "lf-nested", view))
-    regions = page.evaluate(
-        """async () => (await window.__lfCheckApi()).readingRegions()
-          .filter(({body}) => ['outer', 'inner'].includes(body.id))
-          .map(({id, host, body}) => [body.id, host.id, id])"""
-    )
+    regions = [
+        [one["body"], one["host"], one["id"]]
+        for one in startup_presentation.regions(page)
+        if one["body"] in ("outer", "inner")
+    ]
     assert sorted(regions) == [
         ["inner", "inner", "lf-region:inner:reader"],
         ["outer", "host", "lf-region:host:reader"],
@@ -1405,13 +1272,19 @@ def test_a_region_whose_view_stops_naming_a_subject_shows_none(browser, serve):
             update="{Next: ($) => $.set($.model + 1)}",
         ),
     )
-    subject = """async () => (await window.__lfCheckApi()).readingRegions()
-      .find(({body}) => body.id === 'reader').subject"""
+
+    def subject():
+        return next(
+            one["subject"]
+            for one in startup_presentation.regions(page)
+            if one["body"] == "reader"
+        )
+
     shown = []
     for text in ["Subject A", "No subject", "Subject A"]:
         expect(page.locator("#reader")).to_have_text(text)
         rendered(page)
-        shown.append(page.evaluate(subject))
+        shown.append(subject())
         page.get_by_role("button", name="Switch").click()
     assert shown == ["a", None, "a"]
 
@@ -1438,11 +1311,7 @@ def test_a_subject_regains_its_place_on_a_box_another_region_also_holds(browser,
             update="{Next: ($) => $.set($.model + 1)}",
         ),
     )
-    page.evaluate("async () => { window.regionsApi = await window.__lfCheckApi(); }")
-    page.wait_for_function(
-        """() => window.regionsApi.readingRegions()
-          .some(({id}) => id === 'lf-region:reader:bound')"""
-    )
+    startup_presentation.holds_region.wait(page, "lf-region:reader:bound")
     reader = page.locator("#reader")
     switch = page.get_by_role("button", name="Switch")
     switch.click()

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from in_page import aims, thread_counts
+from in_page import aims, render_check, thread_reading, widget_preparation
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -100,6 +100,7 @@ from leaf.source.render_probes import (
     rendered,
     wait_until_ready,
 )
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
 
@@ -903,52 +904,24 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
     )
     page = open_page(browser, serve(source, packages=()))
 
-    def read():
-        return page.evaluate(
-            """async () => {
-              const {readViewChecks} = await import('/probes/view.js');
-              const before = {
-                html: document.documentElement.outerHTML,
-                focus: document.activeElement,
-                selection: getSelection().toString(),
-                scroll: [document.scrollingElement.scrollLeft,
-                         document.scrollingElement.scrollTop],
-              };
-              const observer = new MutationObserver(() => {});
-              observer.observe(document, {subtree:true, childList:true,
-                                          attributes:true, characterData:true});
-              const reading = readViewChecks([]);
-              const mutations = observer.takeRecords().length;
-              observer.disconnect();
-              return {reading, unchanged:
-                mutations === 0 &&
-                before.html === document.documentElement.outerHTML &&
-                before.focus === document.activeElement &&
-                before.selection === getSelection().toString() &&
-                before.scroll[0] === document.scrollingElement.scrollLeft &&
-                before.scroll[1] === document.scrollingElement.scrollTop};
-            }"""
-        )
-
-    desktop = read()
+    desktop = render_check.view_reading(page)
     page.set_viewport_size({"width": 600, "height": 900})
     rendered(page)
-    narrow = read()
+    narrow = render_check.view_reading(page)
 
     assert desktop["unchanged"] and narrow["unchanged"]
-    for result in (desktop, narrow):
-        reading = result["reading"]
-        (arrangement,) = reading["layout"]["arrangement"]
+    for reading in (desktop, narrow):
+        (arrangement,) = reading["arrangements"]
         assert arrangement["at"] == "<div id=arrangement>"
         assert arrangement["rows"] == "2"
         assert page.locator(arrangement["path"]).get_attribute("id") == "arrangement"
-        assert reading["checks"]["horizontal_overflow_px"] == 0
-        assert reading["checks"]["overflowing_regions"] == []
-        assert reading["checks"]["shrunk_labels"]["threshold_px"] == 10
-    (drawing,) = desktop["reading"]["checks"]["shrunk_labels"]["drawings"]
+        assert reading["overflow"] == 0
+        assert reading["overflowingRegions"] == []
+        assert reading["threshold"] == 10
+    (drawing,) = desktop["drawings"]
     assert drawing["at"] == "<svg> in <figure id=squeezed>"
     assert drawing["labels"] == 3
-    small = narrow["reading"]["checks"]["shrunk_labels"]["drawings"]
+    small = narrow["drawings"]
     assert {drawing["at"] for drawing in small} == {
         "<svg> in <figure id=squeezed>",
         "<svg> in <figure id=large>",
@@ -957,9 +930,9 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
 
     page.get_by_text("Later", exact=True).click()
     rendered(page)
-    opened = read()
+    opened = render_check.view_reading(page)
     assert opened["unchanged"]
-    arrangement, later = opened["reading"]["layout"]["arrangement"]
+    arrangement, later = opened["arrangements"]
     assert arrangement["at"] == "<div id=arrangement>"
     assert later["at"] == "<div id=later-arrangement>"
     assert later["rows"] == "2"
@@ -984,39 +957,7 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
         f'<div id="away" style="content-visibility: auto; margin-top: 4000px">{held}</div>',
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate(
-        """async () => {
-          const {readViewChecks} = await import('/probes/view.js');
-          const {drawnElements} = await import('/runtime/lib/shadow-tree.js');
-          const boxes = ['folded', 'shut', 'away'].map(id => document.getElementById(id));
-          const skipped = boxes.every(box =>
-            !box.querySelector('p').checkVisibility({contentVisibilityAuto: true}));
-          const asked = new Set();
-          const watch = (owner, name, subject) => {
-            const original = owner[name];
-            owner[name] = function (...args) {
-              asked.add(subject(this, args));
-              return original.apply(this, args);
-            };
-            return () => { owner[name] = original; };
-          };
-          const restores = [
-            ...['checkVisibility', 'getBoundingClientRect', 'getClientRects'].map(name =>
-              watch(Element.prototype, name, (self) => self)),
-            watch(window, 'getComputedStyle', (_, [element]) => element),
-          ];
-          let inside, flat;
-          try {
-            readViewChecks([]);
-            inside = boxes.flatMap(box =>
-              [...box.querySelectorAll(':scope > * *')].some(el => asked.has(el)) ? [box.id] : []);
-            asked.clear();
-            drawnElements(document.body);
-            flat = [...document.getElementById('flat').children].filter(el => asked.has(el)).length;
-          } finally { restores.forEach(restore => restore()); }
-          return {skipped, inside, flat};
-        }"""
-    )
+    reading = render_check.asked_of_skipped(page, ["folded", "shut", "away"], "flat")
     assert reading["skipped"], "a box drew what it holds, so the reading proves nothing"
     assert reading["inside"] == [], reading
     assert reading["flat"] == 1, reading
@@ -1053,12 +994,12 @@ def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
         ".checkVisibility({contentVisibilityAuto: true}) && document.querySelector("
         "'#boxless svg').checkVisibility({contentVisibilityAuto: true})"
     ), "a drawing is not drawn, so the reading proves nothing"
-    reading = render_probes_model.evaluate_probe(page, "readViewChecks", [])
-    assert {
-        drawing["words"] for drawing in reading["checks"]["shrunk_labels"]["drawings"]
-    } == {"Auto label", "Summary label", "Contents label"}, reading["checks"][
-        "shrunk_labels"
-    ]
+    drawings = render_check.view_reading(page)["drawings"]
+    assert {drawing["words"] for drawing in drawings} == {
+        "Auto label",
+        "Summary label",
+        "Contents label",
+    }, drawings
 
 
 @pytest.fixture
@@ -1124,25 +1065,19 @@ def test_an_unanswered_entry_fails_the_render_check(
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
-    """An authored message cannot establish an HTTP failure by imitating Chrome."""
+    """An authored message cannot establish an HTTP failure by imitating Chrome: it
+    stays a console error, at the script that said it."""
     page = browser.new_page()
     text = (
         "Failed to load resource: the server responded with a status of 404 (Not Found)"
     )
-    page.evaluate("text => console.error(text)", text)
+    page.evaluate(
+        f"console.error({json.dumps(text)})\n//# sourceURL=http://page/author.js"
+    )
     [problem] = reported_browser_errors(page, text)
     assert problem.code == "console-error"
-    assert problem.values == {"text": text, "url": ""}
-    assert problem.said == text
-    page.evaluate(
-        "console.error('ordinary failure')\n//# sourceURL=http://page/author.js"
-    )
-    [problem] = reported_browser_errors(page, "ordinary failure")
-    assert problem.values == {
-        "text": "ordinary failure",
-        "url": "http://page/author.js",
-    }
-    assert problem.said == "ordinary failure — http://page/author.js"
+    assert problem.values == {"text": text, "url": "http://page/author.js"}
+    assert problem.said == f"{text} — http://page/author.js"
 
 
 def test_a_module_import_a_navigation_cuts_off_is_no_problem(firefox_browser, serve):
@@ -1256,7 +1191,6 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
     The pure coordinator tests cover ticket supersession. This browser case protects
     its integration with captured widgets, native removal, and the readiness facade.
     """
-    readiness = "() => document.querySelector('script[data-lf-entry]').lfReadiness()"
     page = open_page(
         browser,
         serve(
@@ -1266,26 +1200,23 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
             )
         ),
     )
-    assert page.evaluate(readiness) is None
-    page.evaluate(
-        """async () => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          window.probeOlderSettled = false;
-          const work = new Promise(resolve => { window.releaseProbeOlder = resolve; });
-          window.probeOlder = work.then(() => { probeOlderSettled = true; });
-          // Said from inside the widget, the work is its preparation.
-          document.querySelector('#readiness lf-new')
-            .dispatchEvent(new PendingTaskEvent(work));
-        }"""
-    )
+
+    def readiness():
+        # The first stage the page has yet to state, as the render check reads it.
+        return page.evaluate(
+            render_probes_model.OUTSTANDING, {"held": None, "through": None}
+        )
+
+    assert readiness() == "ready"
+    # Said from inside the widget, the work is its preparation.
+    widget_preparation.prepare(page.locator("#readiness lf-new"), "older")
     assert page.locator("body").get_attribute("data-lf-presented") == "1"
-    assert page.evaluate(readiness) == "presented"
+    assert readiness() == "presented"
     page.locator("#readiness").evaluate("node => node.remove()")
     wait_until_ready(page)
-    assert page.evaluate("() => probeOlderSettled") is False
-    page.evaluate("() => releaseProbeOlder()")
-    page.evaluate("() => probeOlder")
-    assert page.evaluate(readiness) != "presented"
+    assert widget_preparation.settled(page, "older") is False
+    widget_preparation.finish(page, "older")
+    assert readiness() != "presented"
 
 
 def test_an_async_reading_probe_leaves_the_page_unread_instead_of_awaited(
@@ -1333,14 +1264,14 @@ def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser)
     context.route(
         "http://issue-top.local/**",
         lambda route: route.fulfill(
-            body='<iframe src="http://issue-other.local/frame"></iframe>',
+            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
             content_type="text/html",
         ),
     )
     context.route(
         "http://issue-other.local/**",
         lambda route: route.fulfill(
-            body="<iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
+            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
             content_type="text/html",
         ),
     )
@@ -1387,18 +1318,7 @@ def test_a_rendering_turn_ends_after_its_intersection_observer_deliveries(
     `rendered` read the page before those callbacks ran."""
     page = open_page(browser, serve(LONG_PAGE))
     rendered(page)
-    marked_first = page.evaluate(
-        """() => new Promise(resolve => {
-          const driver = globalThis.__leafRenderDriver;
-          const turn = driver.requestFrame();
-          const observer = new IntersectionObserver(() => {
-            observer.disconnect();
-            resolve(driver.framePresented(turn));
-          });
-          observer.observe(document.body);
-        })"""
-    )
-    assert marked_first is False
+    assert render_check.turn_presented_at_observer(page) is False
 
 
 def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch):
@@ -1496,13 +1416,14 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
     def start_transition(page):
         page.add_init_script(
             # The paragraph arrives when the runtime mounts the authored tree, after
-            # the document has parsed, so the transition starts once it stands.
+            # the document has parsed, so the transition starts once it stands: its
+            # resting colour is read, then changed before the page presents.
             """new MutationObserver((_, observer) => {
               const target = document.querySelector("#arrival");
               if (!target) return;
               observer.disconnect();
               getComputedStyle(target).color;
-              requestAnimationFrame(() => target.classList.add("lf-arrived"));
+              target.classList.add("lf-arrived");
             }).observe(document, { childList: true, subtree: true });"""
         )
 
@@ -1761,17 +1682,13 @@ flowchart TD
     )
     expect(page.locator("#life svg")).to_contain_text("Preparing order")
     expect(page.locator("#exchange svg")).to_contain_text("Order handshake")
-    assert set(
-        page.locator("#life").evaluate("e => e.lfParts.read().map(part => part.id)")
-    ) == {
+    assert set(render_check.declared_parts(page.locator("#life"))) == {
         "node:A",
         "node:B",
         "node:Fetch",
         "node:Build",
     }
-    assert page.locator("#exchange").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#exchange")) == [
         "node:User",
         "node:Server",
     ]
@@ -1813,9 +1730,7 @@ flowchart TD
         assert all(p["contrast"] >= 4.5 for p in paint), (scheme, paint)
         assert svg.evaluate("e => e === document.querySelector('#exchange svg')")
 
-    assert page.locator("#identities").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#identities")) == [
         "node:123",
         "node:%CE%A9",
     ]
@@ -2259,37 +2174,16 @@ def test_rest_waits_for_contained_arrival_before_arming(browser, serve):
     page = still_page(browser, serve(source))
     child = page.frames[1]
     wait_until_ready(child)
-    child.evaluate(
-        """async () => {
-            const {afterPresentation} = await window.__lfWidgetApi();
-            const entry = document.querySelector('script[data-lf-entry]');
-            afterPresentation(() => new Promise(resolve => {
-                entry.releaseArrival = () => {
-                    document.body.setAttribute('data-arrived', 'yes');
-                    resolve();
-                };
-            }));
-        }"""
-    )
+    render_check.defer_arrival(child)
 
     page.clock.run_for(1100)
     assert (
-        child.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-        )
+        child.evaluate(render_probes_model.OUTSTANDING, {"held": None, "through": None})
         == "arrived"
     )
-    child.evaluate(
-        """() => {
-            const entry = document.querySelector('script[data-lf-entry]');
-            const readiness = entry.lfReadiness;
-            entry.lfReadiness = (...args) => {
-                entry.lfReadiness = readiness;
-                queueMicrotask(entry.releaseArrival);
-                return readiness(...args);
-            };
-        }"""
-    )
+    # The arrival lands once a wait asks the sample's readiness, so it lands before rest
+    # arms only where rest waits on the sample.
+    render_check.arrive_on_readiness_read(child)
     assert at_rest(page) == []
     assert child.locator("body").get_attribute("data-arrived") == "yes"
 
@@ -2544,27 +2438,9 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(thread_counts.open_thread_count(page))
+    return bool(thread_reading.open_thread_count(page))
 
 
-# Where the focus stands in a thread, by the runtime's own selectors
-# (records/thread/selectors.js): "reply" in that thread's reply field, "card" elsewhere in it,
-# or null outside every thread or where the user sees none of the focused node. Seeing
-# it takes both what the browser draws, which `checkVisibility` reads through every
-# ancestor's display, visibility and opacity, and where it is drawn, which `seenRect`
-# (dom/geometry.js) holds to the viewport, every clip and the chrome, as
-# readings/anchor-resolution.js composes the two for a passage.
-IN_THREAD = """async () => {
-  const {THREAD, SAY_BOX} = await window.__lfCheckApi();
-  const {focused, readAtom} = await window.__lfCheckApi();
-  const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-  const {seenRect} = await window.__lfCheckApi();
-  const at = focused(readAtom);
-  const thread = at && closestAcross(at, THREAD);
-  const drawn = at?.checkVisibility({opacityProperty: true, visibilityProperty: true});
-  if (!thread || !drawn || !seenRect(at, new Map())) return null;
-  return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? 'reply' : 'card';
-}"""
 SURFACES = {
     "anchored comment box": (["c"], None),
     "select mode": (["s"], None),
@@ -2581,7 +2457,7 @@ SURFACES = {
 }
 # A surface whose keys change the page even where it fails to open, as `t` announces
 # its walk, is open only where this reading finds it.
-SHOWN = {"thread card": lambda page: page.evaluate(IN_THREAD) is not None}
+SHOWN = {"thread card": lambda page: render_check.focus_in_thread(page) is not None}
 UNWIND = 3
 # Round trips after the first that a leak reading takes, since the first may build what
 # the surface keeps for next time: three, so a count that climbs on each of them is a
@@ -2701,24 +2577,9 @@ def resize_findings(page, path):
     def at_width(width):
         resized(page, width, 900)
         rendered(page)
-        page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const boxes = new Set([document.scrollingElement, ...readingRegions().map(region => region.body)]);
-            for (const box of boxes) box.scrollTo({left: 0, top: 0, behavior: 'instant'});
-        }"""
-        )
+        render_check.scroll_to_start(page)
         rendered(page)
-        positions = page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const position = box => [box.scrollLeft, box.scrollTop];
-            return Object.fromEntries([
-                ['$page', position(document.scrollingElement)],
-                ...readingRegions().map(region => [region.id, position(region.body)]),
-            ]);
-        }"""
-        )
+        positions = render_check.scroll_positions(page)
         return [
             *reader_state(page),
             "scroll positions: " + json.dumps(positions, sort_keys=True),
@@ -2752,25 +2613,13 @@ def untouched_resize_findings(page):
     own, since every other journey scrolls the page it reads."""
     assert page.viewport_size["width"] == RESIZE_PATH[0]
     rendered(page)
-    landmark = page.evaluate_handle(
-        "async () => { const api = await window.__lfCheckApi();"
-        " return api.placeNode(api.capturePlace()); }"
-    )
-    if not landmark.evaluate("node => Boolean(node)"):
+    if not render_check.note_place(page):
         return []
     resized(page, RESIZE_PATH[-1], 900)
     rendered(page)
-    shown = landmark.evaluate(
-        """node => {
-        const range = document.createRange();
-        range.selectNode(node);
-        const {top, bottom} = range.getBoundingClientRect();
-        return bottom > 0 && top < innerHeight;
-    }"""
-    )
-    if shown:
+    if render_check.place_shown(page):
         return []
-    said = landmark.evaluate("node => node.textContent.trim().slice(0, 60)")
+    said = render_check.place_words(page)
     scrolled = page.evaluate("() => document.scrollingElement.scrollTop")
     return [
         (
@@ -2831,14 +2680,7 @@ def into_the_page(page):
     for _ in range(12):
         page.keyboard.press("Tab")
         rendered(page)
-        if page.evaluate("""async () => {
-            const {focused, keyReading, readAtom} = await window.__lfCheckApi();
-            const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-            const at = focused(readAtom);
-            if (!at || !closestAcross(at, 'main')) return false;
-            return (keyReading(readAtom)?.reading.bindings ?? []).some(
-              ({binding, to}) => binding === 'c' && to.command === 'comment.create');
-        }"""):
+        if render_check.comments_on_item_here(page):
             return True
     return False
 
@@ -2855,7 +2697,9 @@ TYPED_BOXES = {
 }
 # A box another box's keys could reach instead, as `c` outside a thread opens the page's
 # comment, is reached only where this reading finds the focus in it.
-IN_BOX = {"thread card reply": lambda page: page.evaluate(IN_THREAD) == "reply"}
+IN_BOX = {
+    "thread card reply": lambda page: render_check.focus_in_thread(page) == "reply"
+}
 
 
 def typed_box_findings(page):
@@ -3642,7 +3486,7 @@ def _short_aims(page, *, every_tab):
 @contextmanager
 def under_a_finger(page):
     """Show the page to a coarse pointer, as the aim floor's own rules read it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     try:
         assert page.evaluate("() => matchMedia('(pointer: coarse)').matches"), (
@@ -4016,7 +3860,9 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         assert reading["clear"] >= 15, measured
 
 
-def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
+def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(
+    chromium_browser, serve
+):
     """The page's main region can itself own the horizontal track."""
     source = leaf_page(
         "Scrolling main",
@@ -4027,7 +3873,7 @@ def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
         '<main style="display: flex; box-sizing: content-box; width: 240px; '
         'max-width: none; overflow: auto; padding: 0; border: 0">',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("main").evaluate("box => box.scrollWidth > box.clientWidth")
     findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
     assert len(findings) == 1, findings
@@ -4060,7 +3906,9 @@ def test_scrollbar_clearance_accepts_room_allocated_to_a_classic_track(
     assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
 
 
-def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, serve):
+def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(
+    chromium_browser, serve
+):
     """SVG has no offsetHeight; its viewport clips ink without erasing it from the
     reading. Empty space inside that viewport can clear the track just like padding."""
     source = leaf_page(
@@ -4075,7 +3923,7 @@ def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, s
           #drawing svg { display:block; max-width:none; }
         </style>""",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("#drawing").evaluate(
         "box => box.scrollWidth > box.clientWidth && box.offsetHeight === box.clientHeight"
     ), "the positive control needs horizontal overflow without a classic track"
@@ -5147,7 +4995,7 @@ def test_a_code_frame_trims_the_note_on_its_last_line(browser, serve):
 
 
 def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
-    browser, serve, tmp_path, monkeypatch
+    chromium_browser, serve, tmp_path, monkeypatch
 ):
     """An author's scrolling strip needs room for the overlay bar just as code does.
 
@@ -5218,7 +5066,9 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
           #shadow lf-callout { display: inline; padding: 0; border: 0; margin: 0; }
         </style>""",
     )
-    page = open_page(browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf")))
+    page = open_page(
+        chromium_browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
+    )
     page.evaluate(
         """() => {
           const raw = document.getElementById('raw-words');

@@ -1,0 +1,54 @@
+/* Compiled from margin_rail.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_rail.py does inside the page: where the margin would
+   stand a row, whether the window holds a thread's card, and the contributions its
+   rows hold (contributions.ts, `stand`). */
+import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import { marginSpot } from "/runtime/annotations/annotation-overlay/check-api.js";
+import { windowHoldsCard } from "/runtime/check-api.js";
+
+/** Whether the window is wide enough to hold a thread's card beside the words rather
+ *  than open the thread in the floating panel (readings/content-layout.ts). */
+export function holdsCard()          {
+  return windowHoldsCard();
+}
+
+/** Where the margin would stand a new row for the element `id`, by its left and right
+ *  edges in the window (margin-layout.ts, `marginSpot`), and how many writes to the
+ *  page's tree measuring it made. */
+export function spot(id        )
+
+
+
+  {
+  const target = document.getElementById(id);
+  if (!target) throw new Error(`no element #${id}`);
+  const observer = new MutationObserver(() => {});
+  observer.observe(document.body, { childList: true, subtree: true });
+  const spot = marginSpot(target);
+  const writes = observer.takeRecords().length;
+  observer.disconnect();
+  if (!spot) throw new Error(`the margin has no spot beside #${id}`);
+  return { ...spot, writes };
+}
+
+/** A disclosure on `#subject`, ranked with its row's readings, so a row holding it
+ *  beside a thread's marker unfolds its peers. */
+export function offerDetails()       {
+  stand("rail-details", "subject", {
+    entries: [
+      {
+        key: "details",
+        icon: "comment",
+        label: "Rail details",
+        behavior: "disclosure",
+        rank: "reading",
+      },
+    ],
+  });
+}
+
+/** An action named "Activate <id>" on `#<id>-target`, standing under the key `id`. */
+export function offerActivation(id        )       {
+  stand(id, `${id}-target`, {
+    entries: [{ key: "activate", glyph: "R", label: `Activate ${id}` }],
+  });
+}

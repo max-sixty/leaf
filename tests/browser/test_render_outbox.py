@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import focus, gestures
+from in_page import adopted_state, focus, gestures, render_outbox
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -50,6 +50,8 @@ from render_harness import (
     expect_panel_says,
     expect_questions_answered,
     fetch_whole_state,
+    heard_draft,
+    heard_draft_settled,
     held_frames,
     hold_routes,
     holding,
@@ -92,8 +94,6 @@ from leaf.source.registry.contract import RANK
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
-DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
-
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -135,26 +135,12 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     )
     # Observe the instant after the immutable rejection publishes and seals, before
     # its queued imperative application. A later settled read cannot see an overclaim.
-    page.evaluate("""async () => {
-      const {watchSemantic, readApplication, readApplicationPresentation, applicationPresented} =
-        await window.__lfCheckApi();
-      let previous = readApplication().effective.thread.collection.threads.length;
-      watchSemantic(root => {
-          const count = root.effective.thread.collection.threads.length;
-          if (previous > 0 && count === 0) queueMicrotask(() => {
-            window.rejectionPresentation = {
-              ...readApplicationPresentation(), presented: applicationPresented(),
-            };
-          });
-          previous = count;
-        });
-    }""")
+    render_outbox.watch_rejection(page)
     held.pop().fulfill(
         status=200, json={"ok": False, "final": True, "error": "refused"}
     )
     round_trip(page)
-    page.wait_for_function("window.rejectionPresentation !== undefined")
-    reading = page.evaluate("window.rejectionPresentation")
+    reading = render_outbox.rejection_presentation.wait(page).json_value()
     assert reading["sealed"] is True, reading
     assert reading["presented"] is False, reading
     assert "thread" in reading["pending"], reading
@@ -567,9 +553,7 @@ def test_an_undo_tints_what_it_took_back_and_its_notice_waits_for_the_next_input
     page.evaluate("() => __lfHeld.slice().forEach(motion => motion.finish())")
     said = "Undone: chose “Keep the mounts”"
     expect_panel_says(page, said)
-    page.clock.run_for(
-        page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS") + 1000
-    )
+    page.clock.run_for(render_outbox.notice_ms(page) + 1000)
     expect_panel_says(page, said)
     page.keyboard.press("Shift")
     expect_panel_says(page, said, says=False)
@@ -909,26 +893,16 @@ def test_one_supplied_attempt_cannot_name_two_queued_actions(browser, serve):
     the first by token alone would otherwise resolve both callers with the first
     event and silently discard the second payload before it reached the server."""
     page = open_page(browser, serve(BOARD_PAGE))
-    outcome = page.evaluate(
-        """async () => {
-          const {dispatchWidget} = await window.__lfCheckApi();
-          const board = document.querySelector('#sprint');
-          const attempt = 'one-attempt-two-actions';
-          const first = dispatchWidget(board, {
-            kind: 'action', verb: 'move', attempt,
-            detail: {unit: 'card-heater', value: 'col-done', rank: '0i'},
-          });
-          const second = dispatchWidget(board, {
-            kind: 'action', verb: 'move', attempt,
-            detail: {unit: 'card-baffle', value: 'col-done', rank: '0i'},
-          });
-          return Promise.all([first?.delivery ?? null, second?.delivery ?? null]);
-        }"""
+    taken = render_outbox.move(
+        page.locator("#sprint"),
+        [["card-heater", "col-done", "0i"], ["card-baffle", "col-done", "0i"]],
+        "one-attempt-two-actions",
+        False,
     )
+    assert taken == [True, False]
+    assert render_outbox.moved(page) == ["card-heater"]
     round_trip(page)
 
-    assert outcome[0]["detail"]["unit"] == "card-heater"
-    assert outcome[1] is None
     assert [event["detail"]["unit"] for event in actions(serve.page_dir)] == [
         "card-heater"
     ]
@@ -1114,10 +1088,7 @@ def test_a_failed_background_presentation_keeps_the_new_undo_authority(browser, 
         )
 
     round_trip(page)
-    commit = page.evaluate("""async () => {
-      const root = (await window.__lfCheckApi()).readApplication();
-      return {accepted: root.authoritative.reading, committed: document.body.dataset.lfReading};
-    }""")
+    commit = render_outbox.readings(page)
     assert commit["committed"] != commit["accepted"], commit
     undo_offered(page)
     with page.expect_response(
@@ -1426,13 +1397,8 @@ def test_a_refused_position_restores_the_complete_sibling_order(browser, serve):
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     with page.expect_request("**/api/event"):
-        page.evaluate(
-            """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
-              const widget = document.querySelector('#sprint');
-              const detail = {unit: 'card-baffle', value: 'col-todo', rank: 's'};
-              document.getElementById(detail.value).append(document.getElementById(detail.unit));
-              dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
-            }); }"""
+        render_outbox.move(
+            page.locator("#sprint"), [["card-baffle", "col-todo", "s"]], None, True
         )
     expect(page.locator("#col-todo > lf-card")).to_have_count(3)
     assert page.eval_on_selector_all("#col-todo > lf-card", cards) == [
@@ -1560,20 +1526,12 @@ export default defineWidget("lf-outer-board", OuterBoard);
     page.route("**/api/event", lambda route: held.append(route))
 
     with page.expect_request("**/api/event"):
-        page.evaluate(
-            """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
-              const widget = document.querySelector('#outer');
-              const detail = {unit: 'outer-card', value: 'outer-done', rank: '0i'};
-              dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
-            }); }"""
+        render_outbox.move(
+            page.locator("#outer"), [["outer-card", "outer-done", "0i"]], None, False
         )
     holding(page, held, 1, "the outer-board move")
-    page.evaluate(
-        """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
-          const widget = document.querySelector('#inner');
-          const detail = {unit: 'inner-card', value: 'inner-done', rank: '0i'};
-          dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
-        }); }"""
+    render_outbox.move(
+        page.locator("#inner"), [["inner-card", "inner-done", "0i"]], None, False
     )
     expect(page.locator("#inner-done #inner-card")).to_have_count(1)
 
@@ -1776,9 +1734,11 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
-    with page.expect_event("requestfailed", lambda request: request == held[0].request):
-        cut.restore()
-        told(page)  # a complete state accounts A and projects A+B before release
+    cut.restore()
+    told(page)  # a complete state accounts A and projects A+B before release
+    # The route still holds A's answer, so the trip ends only once the page has ended
+    # A's POST without it.
+    round_trip(page)
     assert page.eval_on_selector_all(
         "#col-done > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]
@@ -2340,27 +2300,14 @@ def test_an_undo_reveals_the_prior_winner_before_its_send_finishes(
         cut.restore()
         told(page)
         cut.cut()
-        assert (
-            page.evaluate("""async () => {
-          const {readApplication} = await window.__lfCheckApi();
-          return readApplication().authoritative.taken;
-        }""")
-            > refusal["state"]["taken"]
-        )
-    page.evaluate("""async () => {
-      const {watchSemantic} = await window.__lfCheckApi();
-      const widget = document.querySelector('#opt-a').closest('lf-options').id;
-      window.refusalValues = [];
-      watchSemantic(root => {
-        window.refusalValues.push(root.effective.widgets.get(widget).state.choose.value);
-      });
-    }""")
+        assert adopted_state.taken(page) > refusal["state"]["taken"]
+    render_outbox.watch_chosen(page.locator("lf-options:has(#opt-a)"))
     held[0].fulfill(response=response)
     page.unroute("**/api/event")
     round_trip(page)
 
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
-    values = page.evaluate("window.refusalValues")
+    values = render_outbox.chosen_seen(page)
     assert len(values) > 1 and all(value == ["opt-a"] for value in values), values
     consume_browser_errors(page, http_error_console(400))
     cut.restore()
@@ -2474,6 +2421,10 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     one.keyboard.press("Meta+Enter")
     round_trip(one)
     expect(two.locator(body)).to_have_text("Rewritten.")
+    # The second tab hears the save from the log and the settled edit from its drafts
+    # in two reads; an editor opened between them stands on the generation the second
+    # read settles, which closes it.
+    heard_draft_settled(two, "widget:edit:note-cli")
 
     draft_control(two, "edit", "note-cli").click()
     editor = two.locator("lf-draft leaf-text")
@@ -2490,6 +2441,40 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     press_draft_control(two, "cancel", "note-cli")
     expect(editor).to_have_count(0)
     assert two.locator(body).inner_text() == authored
+
+
+def test_an_editor_opened_before_the_drafts_read_settles_the_save_stays_open(
+    browser, serve
+):
+    """A tab hears another tab's save of a draft edit in two reads: the log's, which
+    draws the saved words, and its drafts', which settles the sent generation. An editor
+    opened between them opens on the saved words, and the settlement of what was already
+    saved takes nothing from it: the editor stays open until the user closes it."""
+    url = serve(UNDO_PAGE)
+    one = open_page(browser, url)
+    two = open_page(browser, url)
+    body = "lf-draft .lf-draft-body"
+
+    draft_control(one, "edit", "note-cli").click()
+    write(one.locator("lf-draft leaf-text"), "Rewritten.")
+    heard_draft(two, "widget:edit:note-cli", "Rewritten.")
+    held = []
+    two.route("**/api/drafts", held.append)
+    one.keyboard.press("Meta+Enter")
+    round_trip(one)
+    expect(two.locator(body)).to_have_text("Rewritten.")
+
+    draft_control(two, "edit", "note-cli").click()
+    editor = two.locator("lf-draft leaf-text")
+    expect(editor).to_be_focused()
+    two.unroute("**/api/drafts")
+    for route in held:
+        route.continue_()
+    heard_draft_settled(two, "widget:edit:note-cli")
+    told(two)
+    expect(editor).to_have_count(1)
+    expect(editor).to_have_js_property("value", "Rewritten.")
+    expect(editor).to_be_focused()
 
 
 def test_a_withdrawal_is_heard_by_a_tab_reading_a_later_version(browser, serve):
@@ -2920,7 +2905,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     )
 
     page.mouse.up()
-    assert not page.evaluate(DRAG_HELD)
+    assert gestures.drag_is_released(page)
     assert "Mod+z" in available_commands(page).get("history.undo", []), (
         "the drop that sent nothing left ⌘Z running no Undo"
     )

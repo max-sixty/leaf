@@ -3,7 +3,7 @@
 import time
 
 import pytest
-from in_page import focus
+from in_page import focus, widget_preparation
 from interact_support import served_thread
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -214,10 +214,8 @@ def _settled(page, child):
     work settled until it becomes visible; a visible child drains its reading pass.
     """
     rendered(page)
-    child.wait_for_function(
-        "() => Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)",
-        polling=PROBE_POLL_MS,
-        timeout=SERVED_TIMEOUT_MS,
+    widget_preparation.rendering_settled.wait(
+        child, polling=PROBE_POLL_MS, timeout=SERVED_TIMEOUT_MS
     )
 
 
@@ -250,7 +248,9 @@ def test_clipped_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-clip">{sample}</div>',
         "#read-clip { height: 100px; overflow: auto; }",
     )
+    # Firefox scrolls the box to the focused leaf, so the box is put back at its top.
     _leaf(child).focus()
+    page.locator("#read-clip").evaluate("clip => clip.scrollTo(0, 0)")
     _open_first_unread(page, child)
     _still_unread(page, child)
 

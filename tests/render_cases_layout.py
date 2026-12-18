@@ -7,6 +7,7 @@ import struct
 import zlib
 
 from axe_playwright_python.sync_playwright import Axe
+from in_page import restore_cases
 from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -42,19 +43,36 @@ RESIZE_LOOP_EVENT = """dispatchEvent(new ErrorEvent('error', {
 }));"""
 ARRIVAL_TRANSITIONS = """window.lfArrivalTransitions = [];
 const lfSeenTransitions = new Set();
-addEventListener("transitionrun", (event) => {
-  if (document.body?.hasAttribute("data-lf-presented")) return;
-  if (!(event.target instanceof Element) || !event.target.closest("main")) return;
-  const id = event.target.id ? `#${event.target.id}` : "";
-  const target = `${event.target.localName}${id}${event.pseudoElement ?? ""}`;
-  const key = `${target}:${event.propertyName}`;
+function lfArrivalTransition(target, pseudoElement, property) {
+  if (!(target instanceof Element) || !target.closest("main")) return;
+  const id = target.id ? `#${target.id}` : "";
+  const name = `${target.localName}${id}${pseudoElement ?? ""}`;
+  const key = `${name}:${property}`;
   if (lfSeenTransitions.has(key)) return;
   lfSeenTransitions.add(key);
-  window.lfArrivalTransitions.push({
-    target,
-    property: event.propertyName,
-  });
-}, true);"""
+  window.lfArrivalTransitions.push({ target: name, property });
+}
+addEventListener("transitionrun", (event) => {
+  if (document.body?.hasAttribute("data-lf-presented")) return;
+  lfArrivalTransition(event.target, event.pseudoElement, event.propertyName);
+}, true);
+// A transition's run event waits for the next frame, and the page can present before
+// one comes, so a transition still running at the stamp started during arrival too.
+new MutationObserver((_, observer) => {
+  if (!document.body?.hasAttribute("data-lf-presented")) return;
+  observer.disconnect();
+  for (const animation of document.getAnimations())
+    if (animation instanceof CSSTransition)
+      lfArrivalTransition(
+        animation.effect?.target,
+        animation.effect?.pseudoElement,
+        animation.transitionProperty,
+      );
+}).observe(document, {
+  attributes: true,
+  subtree: true,
+  attributeFilter: ["data-lf-presented"],
+});"""
 
 
 def resize_notice_after_last_probe(page):
@@ -67,16 +85,6 @@ def resize_notice_after_last_probe(page):
         return evaluate(expression, *args, **kwargs)
 
     page.evaluate = with_notice
-
-
-def user_view_restore_cases(page):
-    """The return states declared by the runtime that restores them."""
-    return render_probes_model.evaluate_probe(page, "userViewRestoreCases")
-
-
-def apply_restore_case(page, restore_case):
-    """Put exactly one declared return state into this user's stores."""
-    render_probes_model.evaluate_probe(page, "applyRestoreCase", restore_case)
 
 
 def arrival_transition_findings(page, arrival):
@@ -153,8 +161,8 @@ def arrival_findings(browser, url):
             )
         ]
     found += arrival_transition_findings(page, "first visit")
-    for restore_case in user_view_restore_cases(page):
-        apply_restore_case(page, restore_case)
+    for restored in [case["name"] for case in restore_cases.declared(page)]:
+        restore_cases.arrange(page, restored)
         # A console the last restore case dirtied is not this one's news.
         errors.clear()
         notices.clear()
@@ -163,17 +171,17 @@ def arrival_findings(browser, url):
             render_probes_model.wait_until_ready(page)
         except (PlaywrightTimeout, render_probes_model.PageNotReady):
             found.append(
-                f"[{restore_case['name']}] the page never finished coming up — "
+                f"[{restored}] the page never finished coming up — "
                 + (
                     "; ".join(map(str, [*errors, *notices]))
                     or "and no console error says why"
                 )
             )
             continue
-        found += arrival_transition_findings(page, restore_case["name"])
+        found += arrival_transition_findings(page, restored)
         # A ResizeObserver notice is the gate's to adjudicate over two attempts on
         # the same document; one seen here says nothing on its own.
-        found += [f"[{restore_case['name']}] console: {e}" for e in errors]
+        found += [f"[{restored}] console: {e}" for e in errors]
     return found
 
 
@@ -659,13 +667,19 @@ def displaced(before, boxes, news=False):
     leftward into the room before it, and the edge that holds still is its place. A box that grew by pushing its neighbours still fails, as
     they do."""
 
+    # Either engine moves a box by at least its layout unit, 1/64 px in Chromium and
+    # 1/60 px in Firefox, but Firefox reads an edge through float32, so an edge that holds
+    # still while its box's width changes can read a hundred-thousandth of a pixel off.
+    def same(a, b):
+        return abs(a - b) < 0.01
+
     def moved(was, now):
         if now is None:
             return False
         if news and was[4] != now[4]:
-            held = was[0] == now[0] or was[2] == now[2]
-            return not held or was[1] != now[1] or was[3] != now[3]
-        return any(a != b for a, b in zip(was[:4], now[:4], strict=True))
+            held = same(was[0], now[0]) or same(was[2], now[2])
+            return not held or not same(was[1], now[1]) or not same(was[3], now[3])
+        return not all(same(a, b) for a, b in zip(was[:4], now[:4], strict=True))
 
     return [
         f"{name} moved by "
@@ -689,9 +703,9 @@ def aim_targets(page_dir):
 
 # Where in a target to aim, asked of the rendered page rather than assumed: near its
 # leading corner, since the middle of a container is usually one of its children, and only
-# where the point is really the target's, read through open shadow roots as AIM_CURSOR
-# reads it — an element under the panel or clipped to nothing is somewhere no aim can
-# land, which is a skip rather than a failure.
+# where the point is really the target's, read through open shadow roots as
+# `render_aim.cursor_at` reads it — an element under the panel or clipped to nothing is
+# somewhere no aim can land, which is a skip rather than a failure.
 AIM_POINT = """(el) => {
   const r = el.getBoundingClientRect();
   const spots = [[r.left + Math.min(8, r.width / 2), r.top + Math.min(8, r.height / 2)],
@@ -764,21 +778,6 @@ def assert_drawn_in(part, ink, width):
 # vacuously, the outline sitting on a wrapper that draws nothing.
 DRAFT_MARK = """() =>
   document.querySelector("[data-lf-mark~=pending]")?.closest("[id]")?.id ?? null"""
-# What the arm says about the next press, in the one property that is on screen before
-# the box is read: the cursor of the deepest element at the point, where the aim stands
-# its hand, and whether that element is in a control, which keeps a cursor of its own
-# (panel/page-geometry.js).
-AIM_CURSOR = """async ([x, y]) => {
-  const {WORKS} = await window.__lfCheckApi();
-  let el = document.elementFromPoint(x, y);
-  for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el;
-       inner = el.shadowRoot?.elementFromPoint(x, y))
-    el = inner;
-  let control = false;
-  for (let at = el; at && !control; at = at.parentElement ?? at.getRootNode().host)
-    control = at.matches(WORKS);
-  return {cursor: el ? getComputedStyle(el).cursor : null, control};
-}"""
 # Where focus ended up, which is the effect a press has that leaves no mark in the markup:
 # every press Leaf builds takes focus, a native control by itself and a selectable span
 # by the tabindex its view gives it, so a press the page received lands on the control,
@@ -786,53 +785,6 @@ AIM_CURSOR = """async ([x, y]) => {
 FOCUS_IN_PAGE = """() => {
   const at = document.activeElement;
   return !!at && at !== document.body && !at.closest(".lf-chrome");
-}"""
-# The page as against the layer over it, which is where an effect nobody asked for shows.
-# Read as markup because a widget acting states itself there however it renders — an
-# attribute picked, a panel hidden, an editor opened — and a sweep that knew which to look
-# for would be a sweep that stops at the widgets it was taught.
-#
-# Except for an emptied class attribute, which is the outline coming off an element that
-# had no class of its own: DOMTokenList leaves `class=""` behind, and that is a residue of
-# the runtime's paint rather than anything the page says.
-# Generated text is blanked before the compare, because a widget may render a clock and
-# a clock is not a press: a generated line saying how long ago something happened
-# re-renders as the minute turns, so the minute turning during a long sweep would read
-# as a press that had reached a widget.
-# What the check is for survives untouched — a stray pick writes `selected` on the option
-# and a stray tab switch moves the panels' attributes, both of them authored rather than
-# generated, and structure is compared either way.
-# The page as a press leaves it. The runtime's paint (`RUNTIME_PAINT_ATTRIBUTE`,
-# base/page-paint.js), such as where the pointer rests, the marks Leaf has a box draw
-# round itself and the room it reads for them, is read from the runtime's own list, as
-# source snapshots read it. The generated binding seat is not authored state either, so
-# neither belongs in this reading.
-PAGE_MARKUP = r"""async () => {
-  const {RUNTIME_PAINT_ATTRIBUTE} = await import("/runtime/base/page-paint.js");
-  const paints = Object.values(RUNTIME_PAINT_ATTRIBUTE);
-  return [...document.body.children]
-    .filter((n) => !n.classList.contains("lf-chrome"))
-    .map((n) => {
-        const c = n.cloneNode(true);
-        for (const g of c.querySelectorAll("[data-lf-gen]")) g.textContent = "";
-        if (c.dataset && c.dataset.lfGen !== undefined) c.textContent = "";
-        for (const el of [c, ...c.querySelectorAll("*")]) {
-            el.classList?.remove(
-                "lf-binding-seat",
-            );
-            for (const paint of paints) el.removeAttribute?.(paint);
-            // Leaf names the box a comment stands against in its inline style
-            // (`nameAnchor`, css-anchors.ts), which is presentation state too. That
-            // write goes through the CSSOM, which reserializes the whole attribute
-            // (`--a:1px` reads back `--a: 1px;`), so inline style is compared by the
-            // declarations it holds, in the browser's own serialization.
-            el.style?.removeProperty("anchor-name");
-            if (el.style?.cssText) el.setAttribute("style", el.style.cssText);
-            else el.removeAttribute("style");
-        }
-        return c.outerHTML;
-    })
-    .join("").replaceAll(' class=""', "");
 }"""
 # Every legend box stands on its addressable element: same corner, one pixel out, for every element wholly
 # on screen. Items partly off it are clipped to the scroller (shownRect) and are not

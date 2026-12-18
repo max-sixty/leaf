@@ -18,6 +18,7 @@ from browser.test_render_floating_panel import (
     settled,
 )
 from browser.threads import paste_image
+from in_page import render_floating_panel
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
 from render_harness import (
@@ -30,7 +31,6 @@ from render_harness import (
     panel_settled,
     resized,
     stamp_page,
-    ticked,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -38,6 +38,7 @@ from render_harness import leaf_page as titled_page
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
+from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
 
@@ -180,10 +181,11 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
 
 def test_a_long_draft_offers_more_room_at_a_press(browser, serve):
     """Past three lines the field offers more room, by a press rather than on its own:
-    a mark stands over the leaf, beside the field's first line, taking no room of its
-    own, including with a view open. Pressing it widens the panel, keeps the field at
-    least as tall as the draft stood, without standing a short draft half the window
-    tall, and keeps the caret in the words; emptying the field folds it back."""
+    the box's top right corner shows a mark to a pointer over the box, and the line that
+    brings the offer leaves the field its width. Pressing it widens the panel, keeps the
+    field at least as tall as the draft stood, without standing a short draft half the
+    window tall, and keeps the caret in the words; emptying the field folds it back. An
+    open view takes the offer away, its corner being the view's."""
     page = floating(browser, serve(LONG_PAGE))
     panel = page.locator(".lf-floating-panel")
     expand = page.locator(".lf-fp-expand")
@@ -191,24 +193,29 @@ def test_a_long_draft_offers_more_room_at_a_press(browser, serve):
     page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 2)
     expect(expand).to_be_hidden()
     narrow = panel.bounding_box()["width"]
+    words = field(page).bounding_box()["width"]
     page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 2)
     expect(expand).to_be_visible()
-    words = page.locator(".lf-fp-field").bounding_box()
-    leaf = page.locator(".lf-fp-leaf").bounding_box()
+    assert field(page).bounding_box()["width"] == words
+    page.mouse.move(5, 5)
+    expect(expand).to_have_css("opacity", "0")
+    field(page).hover()
+    expect(expand).to_have_css("opacity", "1")
+    card = page.locator(".lf-fp-card").bounding_box()
     mark = expand.bounding_box()
-    assert words["x"] + words["width"] <= mark["x"] + 0.5, (words, mark)
-    assert words["y"] <= mark["y"] + 0.5, (words, mark)
-    assert mark["y"] + mark["height"] <= leaf["y"] + 0.5, (leaf, mark)
+    overhang = page.evaluate(
+        "parseFloat(getComputedStyle(document.documentElement)"
+        ".getPropertyValue('--lf-mark-overhang'))"
+    )
+    assert mark["x"] + mark["width"] == pytest.approx(
+        card["x"] + card["width"] + overhang, abs=1
+    )
+    assert mark["y"] == pytest.approx(card["y"] - overhang, abs=1)
     page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
-    expect(expand).to_be_visible()
-    words = page.locator(".lf-fp-field").bounding_box()
-    leaf = page.locator(".lf-fp-leaf").bounding_box()
-    mark = expand.bounding_box()
-    assert words["x"] + words["width"] <= mark["x"] + 0.5, (words, mark)
-    assert mark["y"] + mark["height"] <= leaf["y"] + 0.5, (leaf, mark)
+    expect(expand).to_be_hidden()
     page.keyboard.press("Escape")
     field(page).click()
     expect(expand).to_have_attribute("aria-pressed", "false")
@@ -227,23 +234,18 @@ def test_a_long_draft_offers_more_room_at_a_press(browser, serve):
     assert panel.bounding_box()["width"] == pytest.approx(narrow, abs=1)
 
 
-def test_more_room_on_a_phone_keeps_the_panel_its_width(browser, serve):
-    """On a phone the panel already spans the window less its gutter, so more room to
-    write leaves it as wide as it was. The wider panel's own width named the desktop's
-    24px gutter rather than the phone's 20px, so pressing for more room narrowed it."""
+def test_a_phone_gives_a_long_draft_its_room_without_a_press(browser, serve):
+    """On a phone the panel already spans the window, so it offers no wider one, and a
+    long draft grows to the height More room gives on a wider window."""
     context = browser.new_context(viewport={"width": 390, "height": 800})
     page = open_page(browser, serve(LONG_PAGE), context=context)
-    panel = page.locator(".lf-floating-panel")
-    expand = page.locator(".lf-fp-row > .lf-fp-expand")
     field(page).click()
-    page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 4)
-    expect(expand).to_be_visible()
+    page.keyboard.type(
+        "A line of words long enough to wrap in the panel's field, " * 16
+    )
     settled(page)
-    narrow = panel.bounding_box()["width"]
-    expand.click()
-    expect(expand).to_have_attribute("aria-pressed", "true")
-    settled(page)
-    assert panel.bounding_box()["width"] == pytest.approx(narrow, abs=0.5)
+    expect(page.locator(".lf-fp-expand")).to_be_hidden()
+    assert field(page).bounding_box()["height"] > 800 / 2
 
 
 def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serve):
@@ -402,7 +404,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
     page.clock.set_fixed_time(now)
     ticked(page)
     assert peek.inner_text() == words
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Saved for later')")
+    render_floating_panel.notice(page, "Saved for later")
     expect(page.locator(".lf-fp-peek")).to_have_text("Saved for later")
 
 
@@ -559,13 +561,14 @@ def test_a_view_s_close_ends_its_controls_and_the_field_the_row(browser, serve):
         assert leaf["x"] - (words["x"] + words["width"]) < 12, (leaf, words)
 
     reaches_the_leaf()
-    page.locator(".lf-fp-expand").click()
-    expect(page.locator(".lf-fp-controls .lf-fp-close")).to_be_visible()
-    reaches_the_leaf()
-    page.locator(".lf-fp-expand").click()
-    expect(page.locator(".lf-fp-controls .lf-fp-close")).to_be_visible()
     close.click()
     expect(page.locator(panel_view("threads"))).to_be_hidden()
+    page.locator(".lf-fp-expand").click()
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+T")
+    expect(page.locator(".lf-fp-controls .lf-fp-close")).to_be_visible()
+    reaches_the_leaf()
 
 
 def test_a_long_reply_takes_its_room_from_the_thread_s_top(browser, serve):
@@ -984,7 +987,7 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     panel = page.locator(".lf-floating-panel")
     on_page = page.locator(".lf-fp-head .lf-fp-on-page")
     head_expand = page.locator(".lf-fp-head-expand")
-    row_expand = page.locator(".lf-fp-row > .lf-fp-expand")
+    row_expand = page.locator(".lf-fp-expand")
     resolve = page.locator(".lf-fp-head").get_by_role("button", name="Resolve thread")
     close = page.locator(".lf-fp-head .lf-fp-close")
     expect(on_page).to_be_visible()

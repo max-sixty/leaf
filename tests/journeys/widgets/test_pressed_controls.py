@@ -9,6 +9,7 @@ swallowed. So this presses every control in every bundled package's worked examp
 (`widget_quality.served_examples`) with the server's answer held."""
 
 import pytest
+from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
 from render_harness import Traffic, round_trip
 
@@ -99,21 +100,6 @@ UNDER_POINTER = f"""([x, y, index]) => {{
   {AT_POINT}
   return atPoint(x, y).control?.dataset.lfPressCheck === String(index);
 }}"""
-
-# The tab's unresolved gestures by attempt and kind, read through the check entry, and
-# whether each records only what the user hasn't sent (`$verbs.unsent`), as a
-# playground's settings: a press that set them, pressed again while they stand, has
-# nothing new to record.
-UNRESOLVED = """async () => {
-  const boot = new URL(document.querySelector('script[data-lf-entry]').dataset.lfEntry,
-    location.href);
-  const api = await import(new URL('runtime/check-api.js', boot));
-  const unsent = (event) => event.kind === 'action' &&
-    api.declarationFor(document.getElementById(event.widget))?.verbs?.[event.verb]
-      ?.unsent === true;
-  return api.readApplication().unresolved.map(({ event }) =>
-    [event.attempt, event.kind, unsent(event)]);
-}"""
 
 # Controls no worked example shows, by package directory: a `multiple` group's Done.
 STATES = {
@@ -213,12 +199,12 @@ def press_each_control(page, within, restore=None):
         pressed_names.add(name)
         restored = False
         page.route("**/api/event", lambda route: held.append(route))
-        before = page.evaluate(UNRESOLVED)
+        before = widgets_pressed_controls.unresolved_gestures(page)
         face = page.evaluate(FACE_AT, point)
         page.mouse.click(*point)
         rendered(page)
         travelling = page.evaluate(FACE_AT, point)
-        pressed = page.evaluate(UNRESOLVED)
+        pressed = widgets_pressed_controls.unresolved_gestures(page)
         changed = False
         # A press that left no control under the pointer leaves nothing to flicker.
         if pressed != before and travelling:
@@ -233,7 +219,7 @@ def press_each_control(page, within, restore=None):
             ):
                 page.mouse.click(*point)
                 rendered(page)
-                if page.evaluate(UNRESOLVED) == pressed:
+                if widgets_pressed_controls.unresolved_gestures(page) == pressed:
                     failures.append(
                         f"{name}: a second press while the first travelled sent nothing"
                     )

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
-from in_page import widgets_charts
+from in_page import walk_words, widgets_charts
 from interact_support import append_carried_log_record
 from model_folds import CELLS
 from playwright.sync_api import expect
@@ -40,6 +40,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -519,14 +520,12 @@ def test_a_chart_that_fails_on_a_redraw_recovers_once_drawn_again(browser, serve
     chart.focus()
     page.keyboard.press("Home")
     expect(chart.locator(".lf-chart-at circle")).to_be_visible()
-    part = chart.evaluate("""el => {
-        const {id} = el.lfParts.at(el);
-        return el.lfParts.find(id).id;
-    }""")
+    part = widgets_charts.part_here(chart)
+    assert part
     resized(page, 480, 900)
     expect(chart.locator(".lf-error")).to_contain_text("Plot.barz")
     expect(chart.locator(":scope > pre")).to_be_visible()
-    assert chart.evaluate("(el, id) => el.lfParts?.find(id) ?? null", part) is None
+    assert not widgets_charts.finds_part(chart, part)
     resized(page, 1000, 900)
     expect(chart.locator(".lf-error")).to_be_visible()
     stamp_page(serve.page_dir, source("merged, relabelled"), "relabel the chart")
@@ -789,7 +788,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
         assert said(page) == words, key
     # Each step said its point's place in its series to the page, from the shape Plot
     # drew for the point, and a step onto the point the last one reached says it again.
-    page.wait_for_function("() => window.__lfWalksSaid.length >= 6")
+    walk_words.heard_at_least.wait(page, 6)
     assert walks_said(page) == [
         "Point 2 of 2",
         "Point 2 of 2",
@@ -842,7 +841,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
 
 
 def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
-    browser, serve
+    browser, serve, request
 ):
     """A key's step on a chart whose rows run past the window says its place in Leaf's
     panel, "Point 2 of 12", for the step's moment. The pointer reaching another point
@@ -850,6 +849,16 @@ def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
     panel stops saying the place at once, where it would otherwise name a point the
     reader has left for the rest of the moment. The page's clock stands still from the
     step on, so the moment can't end the place here."""
+    # Firefox warns of a scroll-linked effect while the page scrolls under an open
+    # preview popup, which Effect UI places from its scroll listener (#10213). The
+    # mark is strict, so this fails again once an Effect release ends the warning.
+    if browser.browser_type.name == "firefox":
+        request.applymarker(
+            pytest.mark.xfail(
+                strict=True,
+                reason="Effect-TS/effect#12041: Effect UI places its popup during scroll",
+            )
+        )
     body = """{
   ariaLabel: "Deploys by month, over twelve months",
   marks: [
@@ -994,13 +1003,10 @@ def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, s
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
     assert "Point 2 of 12" in panel_says(page)
-    assert page.evaluate(
-        """async () => {
-          const walk = (await window.__lfCheckApi()).walkPosition();
-          const bars = document.querySelectorAll('#tall svg[role=img] g[data-lf-plot=bar] rect');
-          return walk?.target === bars[1];
-        }"""
-    ), "the walk stop stands somewhere other than the bar the step reached"
+    bar = tall.locator("svg[role=img] g[data-lf-plot=bar] rect").nth(1)
+    assert walk_words.stands_on(bar), (
+        "the walk stop stands somewhere other than the bar the step reached"
+    )
 
 
 def test_a_finger_on_a_chart_reads_no_point(browser, serve):
@@ -1013,7 +1019,7 @@ def test_a_finger_on_a_chart_reads_no_point(browser, serve):
     page = open_page(browser, serve(VALUES_PAGE), context=context)
     chart = page.locator("#hours")
     expect(chart.locator("svg[role=img]")).to_be_visible()
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     at = column(page, "hours", "w2", 0.2)
     touch(cdp, "touchStart", at)
     waited_out(page)

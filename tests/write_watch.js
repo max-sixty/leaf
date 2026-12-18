@@ -10,9 +10,11 @@
 // node's data) change nothing when the place ends the script holding the value it
 // started with, whether the script restated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
-// it took out. A comment and an empty text node draw no content; renderers replace such
-// markers while updating real content, as Effect UI does where a component that draws
-// nothing comes and goes, so restoring only them is not judged.
+// it took out. Only elements and non-empty text draw content, so restoring only other
+// nodes is not judged: renderers replace a comment marker or an empty text node while
+// updating real content, as Effect UI does where a component that draws nothing comes
+// and goes, and Firefox's `document.open()` takes the doctype out in a record of its
+// own, which the written source then puts back.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
 // (browser/runtime/lib/keeps.js).
@@ -153,8 +155,8 @@
   const renderedChildren = (nodes) =>
     [...nodes].filter(
       (node) =>
-        node.nodeType !== Node.COMMENT_NODE &&
-        !(node.nodeType === Node.TEXT_NODE && node.data === ""),
+        node.nodeType === Node.ELEMENT_NODE ||
+        (node.nodeType === Node.TEXT_NODE && node.data !== ""),
     );
   const restored = (target, records, readings) => {
     const frameRecords = new Set(
@@ -251,10 +253,7 @@
     (() => {
       let booted = false;
       return (what, node) =>
-        !booted &&
-        what === "children" &&
-        node === node.ownerDocument.body &&
-        (booted = true);
+        !booted && what === "children" && node === document.body && (booted = true);
     })(),
     // On a plain host page (without Leaf's `#lf-source` body mount), each portable
     // `lf-*` custom element performs the same one-time Effect UI mount directly into

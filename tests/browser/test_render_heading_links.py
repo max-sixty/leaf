@@ -5,6 +5,7 @@ import re
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -40,7 +41,7 @@ def until_copied(page, link):
 
 def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     url = live_url(serve(SOURCE))
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
 
     # A pointer over the heading shows its link, which takes the pointer onto it.
@@ -100,11 +101,12 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
 
 def test_a_tap_shows_a_headings_link_and_a_second_tap_copies_it(browser, serve):
     url = live_url(serve(SOURCE))
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     page.evaluate("navigator.clipboard.writeText('')")
@@ -233,7 +235,7 @@ def test_enter_copies_a_link_no_pointer_has_shown(browser, serve):
         "</lf-options></lf-group>",
     )
     url = live_url(serve(source))
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     page.keyboard.press("m")
     expect(page.locator("#q")).to_be_focused()
@@ -270,15 +272,13 @@ def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins
     standing margin pins) and stacks below root-lane margin clusters so a pin always
     wins pointer hits when they overlap."""
     source = leaf_page(
-        "Narrow group with pin",
-        '<lf-group id="q-narrow">'
+        "Narrow section with pin",
+        # A section rather than a group, whose Comment mark (`<ThreadMark />`) would carry
+        # the comment on it in place of a margin pin.
+        '<section id="q-narrow">'
         '<h3 style="line-height: 1">How should a failed network fetch for a bundled widget module behave? (F9)</h3>'
         "<p>Fallback content stays readable beside the error.</p>"
-        '<lf-options id="q-narrow-choice">'
-        '<lf-option id="opt-a">Isolate in Seat</lf-option>'
-        '<lf-option id="opt-b">Retry startup</lf-option>'
-        "</lf-options>"
-        "</lf-group>"
+        "</section>"
         '<p style="margin: 0">Directly above the tight heading.</p>'
         '<div style="display: flex">'
         '<h3 id="tight" style="width: 48px; flex: none; margin: 0">Hi</h3>'

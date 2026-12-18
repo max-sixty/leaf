@@ -241,23 +241,25 @@ def _settled(page, field):
     )
 
 
+@pytest.mark.parametrize("marker", ["", "- "])
 @pytest.mark.parametrize("engine", ["firefox_browser", "browser"])
 def test_send_follows_the_corner_when_an_edit_adds_or_removes_a_line(
-    engine, request, serve
+    engine, marker, request, serve
 ):
     """A line the user starts after the panel's last row frees the corner, and joining
     it back with Backspace fills it again. The panel's field grows and shrinks at its
     top in one frame; once Send's fade settles, Send shows beside the free corner and
     stays away from the words that reach it. The user's capture showed Send over the
     last row's final letters after a Backspace joined two lines, in Firefox. A card's
-    reply grows at its foot, so its words don't travel."""
+    reply grows at its foot, so its words don't travel. A list item's words alone reach
+    the corner, not the box its lines stand in, which is as wide as the field."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
         init_script=KEEP_ROOTS,
     )
     field = _open_panel_field(page)
-    page.keyboard.type("A line above.")
+    page.keyboard.type(f"{marker}A line above.")
     page.keyboard.press("Shift+Enter")
     _type_to_the_corner(page, field)
 

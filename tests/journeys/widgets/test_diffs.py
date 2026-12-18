@@ -1,6 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
+from in_page import widget_trips
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, sending, tab_onto, told, write
@@ -199,13 +200,8 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(seat).to_be_visible()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Still typing on line 25")
-    revealed = fresh.evaluate("""async () => {
-      const { askWidget } = await window.__lfCheckApi();
-      const d = document.querySelector('#patch');
-      await askWidget({ id: 'patch', scope: { kind: 'page' } }, '["app.py","both",2,2]');
-      return Boolean(d.querySelector(`[data-lf-datum='["app.py","both",2,2]']`)?.matches?.('[data-line]'));
-    }""")
-    assert revealed is True
+    line = '["app.py","both",2,2]'
+    assert widget_trips.ask_drawing(fresh, "patch", line, [line])["drawn"] == [line]
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
     ).to_be_visible()

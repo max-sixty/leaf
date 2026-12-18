@@ -551,11 +551,12 @@ export function createFloatingPanel({
         jumpWalkStop(event.index);
         return;
       case "ReplySent":
-        // The user's turn lets go of the height a press held (`pressAt`).
+        // The user's turn lets go of the height a press held (`pressAt`), before the
+        // draw of the sent turn that the view's landing scrolls to (`setReplyLanding`).
         getOpening().room = null;
-        getOpening().rewriting = false;
+        getOpening().writing = false;
+        syncRoom(openView());
         setReplyLanding(event.thread);
-        queueMicrotask(() => syncRoom(openView()));
         return;
       case "ReplyEditLast":
         openWalkedRewrite(openView()?.querySelector(messageWithId(event.id)) ?? null);
@@ -572,7 +573,6 @@ export function createFloatingPanel({
       case "ToggledExpand": {
         const top = getTrail().at(-1);
         if (top?.view === "thread") getOpening().room = null;
-        else if (top) refit();
         store.dispatch({ _tag: "ToggleExpand" });
         return;
       }
@@ -685,9 +685,9 @@ export function createFloatingPanel({
     return {
       rest: folded ? "mark" : "row",
       flipped: get(flippedAtom.atom),
-      // The row's More room mark stands while the draft runs long or while the non-thread
-      // field is wide; search takes no draft and a thread view carries Expand in its head.
-      long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
+      // The box offers More room while the draft runs long or stands wide, with no view
+      // open: search takes no draft, and a thread's view carries Expand in its head.
+      long: (get(longDraftAtom.atom) || expanded) && !search && !top,
       // Only the page field competes with the seated anchored comment box. An open
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
@@ -857,27 +857,28 @@ export function createFloatingPanel({
   const field = shell("field");
   const editorSeat = shell("editors");
   // A long draft offers more room, by the user's press rather than on its own: past
-  // three lines a quiet mark stands over the leaf, in the corner the draft leaves free
-  // beside its first line, so it takes no room of its own (browser/AGENTS.md, "A
-  // control takes only its own room"). Pressing it widens the
+  // three lines a mark rides the box's top right corner, shown to a pointer over the box
+  // as an attachment's removal is to one over its picture. It rides the corner rather
+  // than a strip beside the words, which narrowed the field and rewrapped the draft as
+  // the fourth line came. Pressing it widens the
   // panel and gives the field more lines (floating-panel.css), so the words
   // re-wrap because the user asked. It folds back when the field empties, a send included, or on a second
   // press. The user chose this over the panel widening by itself at the
   // third line, which re-wraps every line under the caret; the message boxes of Open WebUI
   // and Zulip don't widen on their own either, and offer the same press once text is long.
-  // Whether the draft in the field runs past three lines, read from the editor's own
-  // height as the field's size changes.
+  // Whether the draft in the field runs past three lines, read from the height of its
+  // words, which a field capped by its room scrolls, as the field's size changes.
   const lengthWatch = sizeObserver(() => {
     const input = fieldInput();
     const lines = input
-      ? (input.getBoundingClientRect().height - 10) /
+      ? (input.scrollHeight - 10) /
         Number.parseFloat(getComputedStyle(input).lineHeight)
       : 0;
     longDraftAtom.set(lines > 3.5);
   });
   // Whether the panel currently stands widened: a thread view widens on its head's
   // Expand press (and stays wide across replies and thread switches until the panel
-  // closes), and a long draft widens on the row's More room mark while it holds words.
+  // closes), and a long draft widens on the box's More room mark while it holds words.
   const expandedNow = (
     top: PanelRoute | null = getTrail().at(-1) ?? null,
     words = hasFieldDraft(),
@@ -887,7 +888,7 @@ export function createFloatingPanel({
     const { threadExpanded, fieldExpanded } = state;
     return (
       !activeSearch(state, get) &&
-      (top?.view === "thread" ? threadExpanded : fieldExpanded && words)
+      (top ? top.view === "thread" && threadExpanded : fieldExpanded && words)
     );
   };
   lengthWatch.observe(field);

@@ -1,6 +1,7 @@
 """Visible geometry keeps the platform's hidden and boxless states distinct."""
 
 import pytest
+from in_page import geometry
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, scroll_settled
 
@@ -41,19 +42,11 @@ def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
             )
         ),
     )
-    boxes = """async () => {
-      const {shownBox} = await window.__lfCheckApi();
-      return Object.fromEntries(['outer', 'inner', 'destination', 'contents', 'zero', 'holder', 'held',
-                                 'auto-holder', 'auto-held', 'floats-holder', 'floated',
-                                 'disclosure-holder', 'disclosure-summary'].map(id => {
-        const el = document.getElementById(id);
-        const box = shownBox(el);
-        const native = el.getBoundingClientRect();
-        return [id, {width: box.width, height: box.height, visible: el.checkVisibility(),
-                     nativeWidth: native.width, nativeHeight: native.height}];
-      }));
-    }"""
-    before = page.evaluate(boxes)
+    boxes = page.locator(
+        "#outer, #inner, #destination, #contents, #zero, #holder, #held, #auto-holder,"
+        " #auto-held, #floats-holder, #floated, #disclosure-holder, #disclosure-summary"
+    )
+    before = geometry.shown_boxes.all(boxes)
     for key in ("outer", "inner", "destination"):
         box = before[key]
         assert box["width"] == box["nativeWidth"], before
@@ -79,19 +72,10 @@ def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
     page.get_by_role("tab", name="Evidence", exact=True).click()
     page.get_by_role("tab", name="Saved", exact=True).click()
     expect(page.locator("#destination")).to_be_visible()
-    after = page.evaluate(boxes)
+    after = geometry.shown_boxes.all(boxes)
     for key in ("outer", "inner", "destination", "contents"):
         box = after[key]
         assert box["width"] > 0 and box["height"] > 0
-
-
-# The runtime's scroll readings and glides, imported into the page as `S` and `G`.
-IMPORTS = """
-  const entry = new URL(
-    document.querySelector('script[data-lf-entry]').dataset.lfEntry, location.href);
-  const S = await import(new URL('runtime/readings/scroll-containers.js', entry).href);
-  const G = await import(new URL('runtime/dom/scrolling.js', entry).href);
-"""
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -125,18 +109,7 @@ def test_a_node_two_glides_bring_into_view_is_seen_where_they_land(
     page.set_viewport_size({"width": 1200, "height": 800})
     page.evaluate(f"scrollTo({{top: {start}, behavior: 'instant'}})")
     scroll_settled(page)
-    seen = page.evaluate(
-        "async ([region, root]) => {"
-        + IMPORTS
-        + """
-          const target = document.getElementById('target');
-          const atRest = S.seenLanded(target);
-          G.glideTo(document.getElementById('inner'), region);
-          G.glideTo(document.documentElement, root);
-          return {atRest, ahead: S.seenLanded(target)};
-        }""",
-        [region, root],
-    )
+    seen = geometry.seen_as_glides_land(page.locator("#target"), "inner", region, root)
     assert seen == {"atRest": False, "ahead": True}
     expect(page.locator("#target")).to_be_in_viewport()
 
@@ -161,27 +134,5 @@ def test_a_card_anchored_to_the_page_rides_its_glide_with_the_clip_it_holds(
         ),
     )
     page.set_viewport_size({"width": 1200, "height": 800})
-    seen = page.evaluate(
-        "async () => {"
-        + IMPORTS
-        + """
-          const C = await import(new URL('runtime/dom/css-anchors.js', entry).href);
-          // Beside the body, as the chrome stands, so the window holds it.
-          const card = document.createElement('div');
-          card.style.cssText = 'position: fixed; top: anchor(top); left: 400px;'
-            + ' width: 200px; height: 100px; overflow-y: auto';
-          card.style.positionAnchor = C.anchorName(document.getElementById('anchor'));
-          card.innerHTML = '<div style="height: 200px"></div>'
-            + '<button id="held">Held</button><div style="height: 300px"></div>';
-          document.documentElement.append(card);
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          G.glideTo(document.documentElement, 100);
-          const held = document.getElementById('held');
-          return {
-            card: S.seenLanded(card),
-            held: S.seenLanded(held),
-            anchored: S.glideTravel(held)?.held?.fixed === card,
-          };
-        }"""
-    )
+    seen = geometry.anchored_card_ride(page.locator("#anchor"))
     assert seen == {"card": True, "held": False, "anchored": True}

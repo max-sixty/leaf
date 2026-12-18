@@ -93,6 +93,7 @@ interface HTMLScriptElement {
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
   lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
+  lfAnchorBox?: typeof import("../runtime/dom/css-anchors.js").anchorBox;
 }
 
 /** The runtime's own elements, by tag, as each module defines it. */
@@ -133,6 +134,14 @@ interface DocumentEventMap {
   }>;
   /** The margin has laid out its rows. */
   "lf-margin-layout": CustomEvent<null>;
+  /** A text field is about to take an edit of its own, from the field, bubbling and
+   * composed (`annotations/composing/text-field.js`, `#beforeEdit`). */
+  "lf-before-edit": Event;
+  /** A copy control copied, with the words, from its button (`transport/copy-control.js`,
+   * `COPIED`). */
+  "lf-copy": CustomEvent<{ value: string }>;
+  /** A copy control could not copy, from its button (`COPY_FAILED`). */
+  "lf-copy-error": Event;
   /** A sample child's request to scroll the page along from its frame (`host/sample.js`). */
   "lf-sample-step": CustomEvent<
     Extract<

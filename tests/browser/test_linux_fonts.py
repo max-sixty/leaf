@@ -7,6 +7,8 @@ import sys
 import pytest
 from render_harness import leaf_page, open_page
 
+from leaf_dev.browser import devtools
+
 
 @pytest.mark.skipif(
     sys.platform != "linux", reason="Linux's fixed native font contract"
@@ -54,7 +56,7 @@ def test_linux_browser_resolves_the_fixed_fonts(browser, serve):
             )
         ),
     )
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("DOM.enable")
     session.send("CSS.enable")
     root = session.send("DOM.getDocument")["root"]["nodeId"]

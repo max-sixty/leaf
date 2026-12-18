@@ -3,7 +3,12 @@ a seat retires, an outlet a script moves or takes away, late seat mounting, unad
 widgets, and moving a datum seat while composing."""
 
 import pytest
-from in_page import aims
+from in_page import (
+    aims,
+    drafts_reply_sessions,
+    startup_thread_surfaces,
+    thread_reading,
+)
 from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -58,16 +63,10 @@ def test_a_moved_thread_outlet_continues_the_pointer_opened_reply(browser, serve
     input = broken.locator(".lf-page-thread leaf-text").first
     write(input, "Keep this unsent reply.")
     broken.locator(".lf-react-trigger").first.click()
-    broken.evaluate(
-        """async widget => {
-          const main = document.querySelector('main');
-          for (const outlet of widget.querySelectorAll('.test-outlet')) main.append(outlet);
-          await (await window.__lfCheckApi()).presentDocument();
-        }"""
-    )
+    startup_thread_surfaces.move_outlets(broken)
     rendered(page)
     page.evaluate("lfWordsJudged()")
-    assert page.evaluate(EDITING, roots[0])
+    assert drafts_reply_sessions.reply_editing(page, roots[0])
     assert "Keep this unsent reply." in page.locator("leaf-text:visible").evaluate_all(
         "fields => fields.map(field => field.value)"
     )
@@ -97,12 +96,7 @@ def test_a_thread_whose_outlet_a_script_took_away_opens_from_threads_with_its_dr
             "place": input.evaluate("field => window.lfPlace(field)"),
         },
     )
-    broken.evaluate(
-        """async widget => {
-          for (const outlet of widget.querySelectorAll('.test-outlet')) outlet.remove();
-          await (await window.__lfCheckApi()).presentDocument();
-        }"""
-    )
+    startup_thread_surfaces.remove_outlets(broken)
     rendered(page)
     page.evaluate("lfWordsJudged()")
     assert page.lf_errors.count(gone) == 1, page.lf_errors
@@ -110,12 +104,6 @@ def test_a_thread_whose_outlet_a_script_took_away_opens_from_threads_with_its_dr
     fallback = open_panel_thread(page, roots[0])
     expect(fallback).to_contain_text("Discuss broken")
     expect(panel_field(page)).to_have_js_property("value", "Keep this unsent reply.")
-
-
-EDITING = """async key => {
-  const replies = await window.__lfCheckApi();
-  return replies.replyIsEditing(replies.readAtom, key);
-}"""
 
 
 def _open_seat_page(browser, serve):
@@ -265,8 +253,11 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     expect(markers).to_have_count(0)
     input = broken.locator(".lf-page-thread leaf-text").first
     write(input, "Keep this unsent reply.")
-    editing = EDITING
-    assert page.evaluate(editing, roots[0])
+
+    def editing(key):
+        return drafts_reply_sessions.reply_editing(page, key)
+
+    assert editing(roots[0])
     retired_words = Finding(
         "words-left-screen",
         values={
@@ -279,14 +270,14 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     if activation == "pointer":
         # Exercise retirement of a saved draft separately from active continuations.
         input.press("Escape")
-        assert not page.evaluate(editing, roots[0])
+        assert not editing(roots[0])
     if activation.startswith("pointer"):
         trigger.click()
     else:
         trigger.focus()
         page.keyboard.press("Enter")
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    assert page.evaluate(editing, roots[0]) == (activation != "pointer")
+    assert editing(roots[0]) == (activation != "pointer")
     assert stored_draft_text(page, f"reply:{roots[0]}") == "Keep this unsent reply."
 
     broken.evaluate(
@@ -299,17 +290,17 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     rendered(page)
     page.evaluate("lfWordsJudged()")
     if activation == "pointer" and failure == "disconnect":
-        assert not page.evaluate(editing, roots[0])
+        assert not editing(roots[0])
         assert page.lf_errors.count(retired_words) == 1, page.lf_errors
         page.lf_errors.remove(retired_words)
     elif activation == "pointer":
         # The user stood on the thread as its outlet went, so they go on with it where
         # it stands now, its margin card, which shows the draft
         # (records/thread/destination.js, `seatWork`).
-        assert not page.evaluate(editing, roots[0])
+        assert not editing(roots[0])
         assert retired_words not in page.lf_errors, page.lf_errors
     else:
-        assert page.evaluate(editing, roots[0])
+        assert editing(roots[0])
         assert "Keep this unsent reply." in page.locator(
             "leaf-text:visible"
         ).evaluate_all("fields => fields.map(field => field.value)")
@@ -797,11 +788,8 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     )
 
     def composing_section():
-        return page.evaluate("""async () => {
-          const { readThreads } = await window.__lfThreadsApi();
-          const { readAtom } = await window.__lfWidgetApi();
-          return readThreads(readAtom).composing?.anchor?.element ?? null;
-        }""")
+        about = thread_reading.composing_about(page)
+        return about and about["element"]
 
     editor = page.locator(".lf-response-control")
 
@@ -891,15 +879,11 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     }""")
     page.keyboard.press("c")
     expect(editor).to_be_focused()
-    anchor = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).composing?.anchor ?? null;
-    }""")
-    assert anchor and anchor.get("element") == "ship-q", anchor
-    assert not anchor.get("detached"), anchor
-    assert "recordings" in (anchor.get("quote") or ""), anchor
-    assert "regression" in (anchor.get("quote") or ""), anchor
+    about = thread_reading.composing_about(page)
+    assert about and about["element"] == "ship-q", about
+    assert not about["detached"], about
+    assert "recordings" in about["quote"], about
+    assert "regression" in about["quote"], about
     editor.press("Escape")
 
     # 4. Compact opening headings keep `.lf-group-controls` inside the heading box,
@@ -995,11 +979,8 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
     )
 
     def composing_section():
-        return page.evaluate("""async () => {
-          const { readThreads } = await window.__lfThreadsApi();
-          const { readAtom } = await window.__lfWidgetApi();
-          return readThreads(readAtom).composing?.anchor?.element ?? null;
-        }""")
+        about = thread_reading.composing_about(page)
+        return about and about["element"]
 
     editor = page.locator(".lf-response-control")
 
@@ -1301,11 +1282,9 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
 
     # 3. Agent unread reply asking the user lights up user turn + unread dot; a second
     #    thread adds count pill "2" — still zero margin row on #notes-g.
-    first_thread_id = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom, "notes-g").threads[0]?.id ?? null;
-    }""")
+    first_thread_id = next(
+        (thread["id"] for thread in thread_reading.threads_in(page, "notes-g")), None
+    )
     assert first_thread_id is not None
     append_carried_log_record(
         serve.page_dir,
@@ -1374,13 +1353,11 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
 
     # 6. Resolving every thread on #notes-g returns its mark to neutral Comment.
-    thread_ids = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom, "notes-g").threads
-        .filter((t) => t.anchor?.element === "notes-g")
-        .map((t) => t.id);
-    }""")
+    thread_ids = [
+        thread["id"]
+        for thread in thread_reading.threads_in(page, "notes-g")
+        if thread["element"] == "notes-g"
+    ]
     for tid in thread_ids:
         append_carried_log_record(
             serve.page_dir,

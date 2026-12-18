@@ -289,7 +289,7 @@ export const PRESENTATION = "lf-presentation";
 
 // Tell page scripts and widgets that Leaf has drawn the page, after startup and after
 // each in-place revision, so they can bind to the new DOM.
-const PAGE_INTERFACE = "lf-page-interface";
+export const PAGE_INTERFACE = "lf-page-interface"                                 ;
 export function announcePageInterface() {
   document.dispatchEvent(new Event(PAGE_INTERFACE));
 }

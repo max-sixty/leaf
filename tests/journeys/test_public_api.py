@@ -4,6 +4,7 @@ import json
 
 import pytest
 from browser.test_public_api import output_package
+from in_page import public_api
 from interact_support import add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -281,13 +282,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     assert page.url.endswith("#one")
     # A reveal, as Leaf's travel makes one, names the member on the entry the user is
     # on and adds no entry.
-    page.evaluate(
-        """async () => {
-          const {reveal} = await window.__lfCheckApi();
-          const {retainUserIntent} = await window.__lfWidgetApi();
-          reveal(document.querySelector('#two'), retainUserIntent());
-        }"""
-    )
+    public_api.reveal(two)
     expect(two).to_be_visible()
     expect(one).to_be_hidden()
     page.wait_for_function("navigation.transition === null")

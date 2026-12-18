@@ -320,11 +320,11 @@
   --lf-mark-overhang: 6px;
   /* A draft's attached pictures (response.css, `.lf-compose-media`): how tall one
      stands at most, enough to tell a pasted screenshot by its content, which 56px was
-     not; and how far they stand clear of the edge they meet as it is drawn, wherever a
+     not, and less in a short window, whose room the words need; and how far they stand clear of the edge they meet as it is drawn, wherever a
      surface places them. While a view is open the floating panel sizes the band it
      opens for them from both (floating-panel.css), so they are named here rather than
      on the shelf. */
-  --lf-media-h: 120px;
+  --lf-media-h: min(120px, 17dvh);
   --lf-media-gap: 8px;
   /* How far inside its block's right edge a pin stands. margin-layout.js reads it too,
      to know where a pin will stand before packing it. */
@@ -515,7 +515,8 @@
   --lf-code-border: light-dark(#d0d7de, #3b3a37);
   /* Comments use violet so their marks remain distinct from links, focus, and the
      semantic status colors. One hue at three strengths says posted, hovered, and
-     active without changing meaning between page and code surfaces. */
+     active without changing meaning between page and code surfaces. The first also
+     fills the box the aim is over (element-marks.css). */
   --lf-mark: light-dark(#dfd1ed66, #6152a059);
   --lf-mark-hover: light-dark(#dfd1edb3, #6152a079);
   --lf-mark-strong: light-dark(#dfd1ed, #6152a099);
@@ -534,7 +535,9 @@
      - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
        (violet `--lf-mark-ink` for a comment's element, from the Alt aim through its
        draft to its thread, matching inline passage marks; muted
-       `--lf-target-trace-ink` for margin traces and action targets).
+       `--lf-target-trace-ink` for margin traces and action targets). They leave the
+       box's interior to its state (tier 3), except that the aim fills its box while
+       the user points, to show what a press would take.
      - Chosen (tier 3): interior-only state (fill, check, stripe, underline; no `outline`).
      - Elsewhere (tier 4): margin-lane bars 14px left of blocks.
      - A drawing's part, a shape or a group of them: any tier along the contour of each

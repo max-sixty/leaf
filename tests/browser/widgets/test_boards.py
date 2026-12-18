@@ -310,10 +310,20 @@ def test_a_keyboard_move_keeps_the_card_in_view(
     expect(grip).to_be_focused()
 
 
-def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
+def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests, request):
     """A board that runs past its width keeps each card's words whole: at its floor it
     scrolls rather than breaking them across lines, and Tab onto a grip brings the
     whole card in, where the browser's own scroll would stop at the grip."""
+    # Firefox warns of a scroll-linked effect while the page scrolls under an open
+    # preview popup, which Effect UI places from its scroll listener (#10213). The
+    # mark is strict, so this fails again once an Effect release ends the warning.
+    if browser.browser_type.name == "firefox":
+        request.applymarker(
+            pytest.mark.xfail(
+                strict=True,
+                reason="Effect-TS/effect#12041: Effect UI places its popup during scroll",
+            )
+        )
     page = open_page(browser, serve(SQUEEZED_BOARD_PAGE))
 
     with subtests.test("at its floor it scrolls rather than breaking a word"):

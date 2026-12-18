@@ -9,12 +9,14 @@ from render_harness import (
     INPUT_WORK_WATCH_SOURCE,
     SWAP_WATCH_SOURCE,
     WATCH_PLATFORM_SOURCE,
+    WATCH_RUNTIME_SOURCE,
     consume_browser_errors,
     judge_watches,
     reported_browser_errors,
 )
 
 from leaf.source.render_probes import one_frame
+from leaf_dev.browser import devtools
 
 # A row seating one occupant at a time. A press on Swap puts the other in its place, the
 # way the page's `data-swap` says: by replacing the node, by moving in one that stood on
@@ -710,6 +712,7 @@ def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
             for source in (
                 WATCH_PLATFORM_SOURCE,
                 INPUT_WORK_WATCH_SOURCE,
+                WATCH_RUNTIME_SOURCE,
                 SWAP_WATCH_SOURCE,
             )
         )
@@ -736,7 +739,7 @@ def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
     page.locator("#go").click()
     one_frame(page)
     page.evaluate("lfSwapsJudged()")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
         assert page.evaluate("left.map((each) => each.deref() === undefined)") == [

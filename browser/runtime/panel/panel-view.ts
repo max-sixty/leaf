@@ -1,7 +1,7 @@
 /* The floating panel's view (panel/floating-panel.js), which the document's root draws
    (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
    whole shell — host state attributes, card,
-   opened head/stage/controls, row, peek and corner fold mark — and renders every panel view
+   opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `onListView`) and Threads' held-news notice inline as plain view functions.
 
@@ -11,7 +11,10 @@
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
-   `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`).
+   `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`). Each step of the
+   list walk, and across Versions' columns, is a Command that lands on the stop it
+   names (`LandOnStop`, `HtmlCommand.focus`), so a step onto the stop the user stands on
+   lands them again.
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
@@ -453,13 +456,6 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
 });
 export type FloatingPanelEvents = (typeof FloatingPanelEvents)["Type"];
 
-const WalkStep = Schema.Struct({
-  key: Schema.String,
-  step: Schema.Number,
-  kind: Schema.Literals(["walk", "column"]),
-});
-type WalkStep = typeof WalkStep.Type;
-
 // Where the user is in the panel, as `update` reads it for the panel's keys: the walk key
 // of the row they are on, the tab they are on, whether they are on the open view itself,
 // and whether the words there run right to left, which swaps the arrows' back and ahead.
@@ -481,7 +477,6 @@ const SearchSelection = Schema.Struct({
 type SearchSelection = typeof SearchSelection.Type;
 
 const FloatingPanelModel = Schema.Struct({
-  walk: Schema.NullOr(WalkStep),
   searchSelection: Schema.NullOr(SearchSelection),
   focus: PanelFocusFacts,
 });
@@ -793,7 +788,6 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                     closed: reply.closed,
                     cornerAtRest: false,
                     marks: reply.marks,
-                    lands: true,
                     ring: "surface",
                   },
                   onEmit: {
@@ -1043,8 +1037,8 @@ export const PresentView = Mount.make(
   },
 );
 
-// Owns the floating panel's roving `tabindex` (single writer across commits, focus moves,
-// and walk/column steps) and lands each list-walk or Versions column step via `PanelRowAnyRef`.
+// Owns the floating panel's roving `tabindex`, its one writer across commits and focus
+// moves, so a step's landing (`LandOnStop`) roves the stop as the user lands on it.
 // The stop is held by its walk key rather than its node, so a row drawn afresh under the
 // same key, as an On Me card that moves to another group is, keeps the stop before focus
 // follows it there.
@@ -1053,43 +1047,35 @@ export const PanelWalk = Mount.make(
   {
     args: {
       openingKey: Schema.NullOr(Schema.String),
-      stops: Schema.Array(Schema.String),
+      walkable: Schema.Boolean,
       rovingKeys: Schema.Array(Schema.String),
       defaultAtKey: Schema.NullOr(Schema.String),
       landingGen: Schema.Number,
       landingKeys: Schema.Array(Schema.String),
-      walk: Schema.NullOr(WalkStep),
     },
   },
   (
     card: HTMLElement,
     args: {
       openingKey: string | null;
-      stops: readonly string[];
+      walkable: boolean;
       rovingKeys: readonly string[];
       defaultAtKey: string | null;
       landingGen: number;
       landingKeys: readonly string[];
-      walk: WalkStep | null;
     },
     changes: Stream.Stream<{
       openingKey: string | null;
-      stops: readonly string[];
+      walkable: boolean;
       rovingKeys: readonly string[];
       defaultAtKey: string | null;
       landingGen: number;
       landingKeys: readonly string[];
-      walk: WalkStep | null;
     }>,
   ) =>
     Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const row = (key: string | undefined) =>
-        key === undefined
-          ? Effect.succeed(null)
-          : Effect.map(refs.lookup(PanelRowAnyRef.at(key)), Option.getOrNull);
       let stopKey: string | undefined;
-      let latestStops: readonly string[] = args.stops;
+      let walkable = args.walkable;
       const roveTo = (listed: readonly HTMLElement[], stop: HTMLElement) => {
         stopKey = stop.dataset.lfWalkKey;
         rove(listed, stop);
@@ -1110,13 +1096,12 @@ export const PanelWalk = Mount.make(
         return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
       };
       const syncRove = (
-        stops: readonly string[],
         landingKeys: readonly string[],
         defaultAtKey: string | null,
       ) => {
         const listed = roveElements();
         if (!listed.length) return;
-        if (!stops.length) {
+        if (!walkable) {
           stopKey = undefined;
           rove(listed, null);
           return;
@@ -1143,7 +1128,7 @@ export const PanelWalk = Mount.make(
       };
       const stopLocation = onCurrentLocation((node) => {
         if (
-          !latestStops.length ||
+          !walkable ||
           !isHTML(node) ||
           node.dataset.lfWalkKey === undefined ||
           !card.contains(node)
@@ -1153,41 +1138,32 @@ export const PanelWalk = Mount.make(
         if (listed.includes(node)) roveTo(listed, node);
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => stopLocation()));
-      let landed = args.walk?.step;
       let landedJoin = 0;
-      yield* Stream.runForEach(
-        changes,
-        ({ stops, defaultAtKey, landingGen, landingKeys, walk }) =>
-          Effect.gen(function* () {
-            latestStops = stops;
-            const joinKeys = landingGen !== landedJoin ? landingKeys : [];
-            landedJoin = landingGen;
-            if (!walk || walk.step === landed) {
-              syncRove(stops, joinKeys, defaultAtKey);
-              return;
-            }
-            landed = walk.step;
-            const target = yield* row(walk.key);
-            if (!target) {
-              syncRove(stops, joinKeys, defaultAtKey);
-              return;
-            }
-            if (walk.kind === "walk") {
-              const first = yield* row(stops[0]);
-              const last = stops.length > 1 ? yield* row(stops.at(-1)) : first;
-              landOn(target, {
-                id: "panel.floating.rows",
-                noun: "Row",
-                position: () => null,
-                list: () => [first, last],
-                landed: (el) => roveTo(roveElements(), el),
-              });
-            } else {
-              focusDestination(target, "move");
-              roveTo(roveElements(), target);
-            }
-          }),
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          walkable = next.walkable;
+          const joinKeys = next.landingGen !== landedJoin ? next.landingKeys : [];
+          landedJoin = next.landingGen;
+          syncRove(joinKeys, next.defaultAtKey);
+        }),
       );
+      return Component.noop;
+    }),
+);
+
+// A step of the list walk lands on the row it names, and the stop roves to it as the
+// user lands there (`PanelWalk`). The panel's rows name their places to a screen reader
+// themselves, so the landing says no position and ends any walk standing
+// (records/walk-position.js, `landOn`).
+const LandOnStop = Command.make(
+  "FloatingPanel.landOnStop",
+  { args: { key: Schema.String } },
+  ({ key }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const stop = Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)));
+      if (stop)
+        landOn(stop, { id: "panel.floating.rows", noun: "Row", position: () => null });
       return Component.noop;
     }),
 );
@@ -1865,6 +1841,9 @@ export function panelLeafView<Msg>(
         {
           action: "menu",
           key: "leaf",
+          // The panel opens over or under its trigger, where the kit's own side would
+          // stand the tooltip on it.
+          side: seated && leaf.expanded ? "inline-end" : undefined,
           name: leaf.says?.name ?? "",
           face:
             leaf.says &&
@@ -1942,7 +1921,7 @@ export const FloatingPanelView = Html.component({
     seat: PanelSeat,
   },
 }).make({
-  init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
+  init: () => ({ searchSelection: null, focus: NOWHERE }),
   subscriptions: () => [HearActs],
   // A list the user entered lands them as the draw that shows it commits (`entered`),
   // Threads' search opening where Threads stood lands them in its field (`Found`), and
@@ -2083,9 +2062,7 @@ export const FloatingPanelView = Html.component({
       const current = from !== null ? (versionFor.get(from) ?? from) : null;
       const target = walkTarget(stops, current, binding);
       if (target === undefined) return $.model;
-      return $.evolve({
-        walk: { key: target, step: ($.model.walk?.step ?? 0) + 1, kind: "walk" },
-      });
+      return $.run(LandOnStop.make({ key: target }));
     },
     SwitchedVersionColumn: ($, { direction, from }) => {
       const { compareFor, versionFor } = panelWalkModel(
@@ -2095,9 +2072,7 @@ export const FloatingPanelView = Html.component({
       const target =
         direction === "forward" ? compareFor.get(from) : versionFor.get(from);
       if (target === undefined) return $.model;
-      return $.evolve({
-        walk: { key: target, step: ($.model.walk?.step ?? 0) + 1, kind: "column" },
-      });
+      return $.run(HtmlCommand.focus(PanelRowAnyRef.at(target), noop));
     },
     SteppedTab: ($, { direction, fromTab }) => {
       const tabs = $.props.controls?.tabs;
@@ -2347,12 +2322,11 @@ export const FloatingPanelView = Html.component({
           .onMount(
             PanelWalk({
               openingKey: stage?.openingKey ?? null,
-              stops: walkModel.stops,
+              walkable: walkModel.stops.length > 0,
               rovingKeys: walkModel.rovingKeys,
               defaultAtKey: walkModel.defaultAtKey,
               landingGen: stage?.landingGen ?? 0,
               landingKeys: stage?.landingKeys ?? [],
-              walk: model.walk,
             }),
           )
           .children(
@@ -2408,21 +2382,6 @@ export const FloatingPanelView = Html.component({
                   .key("row")
                   .class("lf-fp-row")
                   .children(
-                    actionPress(
-                      h,
-                      "symbol",
-                      "lf-fp-expand",
-                      roomLabel,
-                      {
-                        action: expanded ? "collapse" : "expand",
-                        key: "expand",
-                      },
-                      (press) =>
-                        press
-                          .attr("aria-pressed", expanded ? "true" : "false")
-                          .on("mousedown", () => undefined, keepsFocus)
-                          .on("click", emit(FloatingPanelEvents.ToggledExpand())),
-                    ),
                     h.div
                       .key("field")
                       .class("lf-fp-field")
@@ -2540,6 +2499,22 @@ export const FloatingPanelView = Html.component({
               .attr("data-lf-corner", "")
               .attr("tabindex", "-1")
               .on("click", emit(FloatingPanelEvents.PressedMinimize())),
+        ),
+        actionPress(
+          h,
+          "mark",
+          "lf-fp-expand",
+          roomLabel,
+          {
+            action: expanded ? "collapse" : "expand",
+            key: "expand",
+          },
+          (press) =>
+            press
+              .attr("data-lf-corner", "")
+              .attr("aria-pressed", expanded ? "true" : "false")
+              .on("mousedown", () => undefined, keepsFocus)
+              .on("click", emit(FloatingPanelEvents.ToggledExpand())),
         ),
         KeyScopeRows(h, {
           key: "keys:panel",

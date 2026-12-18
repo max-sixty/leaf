@@ -5,6 +5,7 @@ keys' steps, and the comparison's one door."""
 import math
 
 import pytest
+from in_page import landing
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_navigation import KEYS_PAGE, SMOOTH_LONG_PAGE, _publish, compose
@@ -292,18 +293,17 @@ def test_the_reading_keys_accumulate_and_reverse(browser, serve):
         reading_keys_walk(page, down, up)
 
 
+def page_step(page):
+    """How far a page key moves the page: 0.6 of the band it lands targets in
+    (panel/navigation.js, `stepReading`)."""
+    band = landing.band(page)
+    return (band["bottom"] - band["top"]) * 0.6
+
+
 def reading_keys_walk(page, down, up):
     """Step, double-step, reverse, take the box mid-glide and press past the foot
     with `down` and `up`, from the top of the page."""
-    step = (
-        60
-        if down == "j"
-        else page.evaluate(
-            "async () => { const s = getComputedStyle(document.scrollingElement); return ("
-            " document.scrollingElement.clientHeight - parseFloat(s.scrollPaddingTop)"
-            " - (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom) * 0.6; }"
-        )
-    )
+    step = 60 if down == "j" else page_step(page)
 
     def land(top):
         """Where a glide aimed at `top` rests: every glide's goal is a whole pixel
@@ -394,11 +394,7 @@ def test_the_reading_page_step_never_paints_behind_where_it_started(browser, ser
     which is still the destination's."""
     page = open_page(browser, serve(SMOOTH_LONG_PAGE))
     slow_cpu(page, 20)
-    step = page.evaluate(
-        "async () => { const s = getComputedStyle(document.scrollingElement); return ("
-        " document.scrollingElement.clientHeight - parseFloat(s.scrollPaddingTop)"
-        " - (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom) * 0.6; }"
-    )
+    step = page_step(page)
     start = round(step * 2)
     page.evaluate("""() => {
         window.lfFrames = [];
@@ -436,15 +432,7 @@ def test_the_reading_keys_jump_under_reduced_motion(browser, serve):
     )
     page = open_page(browser, serve(SMOOTH_LONG_PAGE), context=context)
     for down, up in (("d", "u"), ("j", "k")):
-        step = (
-            60
-            if down == "j"
-            else page.evaluate(
-                "async () => { const s = getComputedStyle(document.scrollingElement); return ("
-                " document.scrollingElement.clientHeight - parseFloat(s.scrollPaddingTop)"
-                " - (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom) * 0.6; }"
-            )
-        )
+        step = 60 if down == "j" else page_step(page)
         page.keyboard.press(down)
         assert page.evaluate(
             "() => document.scrollingElement.scrollTop"

@@ -5,7 +5,7 @@ import re
 from itertools import pairwise
 
 import pytest
-from in_page import focus
+from in_page import anchors, focus, widgets_contents_and_glosses
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -26,6 +26,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -135,12 +136,7 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
 
     # The title is a visible page label, while each repeated heading is the label of a
     # browser-owned link under .lf-ui. The authored heading remains the one passage.
-    spoken = page.locator("main").evaluate(
-        """async main => {
-          const {readAtom, says} = await window.__lfWidgetApi();
-          return says(readAtom, main);
-        }"""
-    )
+    spoken = widgets_contents_and_glosses.spoken(page.locator("main"))
     assert spoken.count("Prepare gradually") == 1
     assert spoken.count("Move the readers") == 1
     assert spoken.count("Verify") == 1
@@ -609,14 +605,9 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
     # A passage in the heading is addressed by the section the page wrote, which the
     # file can resolve too. The user selects the heading's words.
     page.locator("main h3").click(click_count=3)
-    anchor = page.evaluate(
-        """async () => {
-          const { selectionAnchor } = await window.__lfCheckApi();
-          return selectionAnchor(getSelection());
-        }"""
-    )
-    assert anchor["quote"] == "Move one cohort", anchor
-    assert not (anchor.get("element") or "").startswith("lf-"), anchor
+    passage = anchors.selected_passage(page)
+    assert passage["quote"] == "Move one cohort", passage
+    assert not (passage["element"] or "").startswith("lf-"), passage
 
 
 # The stretch of the map's spine from the "Prepare the readers" marker to the next one.
@@ -772,7 +763,16 @@ def test_an_eyebrow_and_heading_keep_one_title_rhythm_through_contents(browser, 
           }];
         }))"""
     )
-    assert rhythm == {
+    # Within less than either engine's layout unit (1/64 or 1/60 px): Firefox's
+    # boxes carry float32 edges, so its 48 px gap reads 47.99994.
+    assert {
+        level: {
+            **gaps,
+            "outer": round(gaps["outer"], 2),
+            "inner": round(gaps["inner"], 2),
+        }
+        for level, gaps in rhythm.items()
+    } == {
         "h2": {"outer": 48, "inner": 10, "between": []},
         "h3": {"outer": 32, "inner": 10, "between": []},
     }
@@ -1756,6 +1756,9 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
         ),
         context=context,
     )
+    # The touch held beside the mouse's press is Chromium's input protocol, and
+    # Playwright's Firefox tap on these words gives no click, as a real tap does.
+    cdp = devtools(page)
     phrase = page.locator("#term")
     card = phrase.locator("[popover]")
     phrase.tap(position={"x": 15, "y": 8})
@@ -1763,7 +1766,6 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
     box = phrase.bounding_box()
     assert box is not None
     x, y = box["x"] + 15, box["y"] + 8
-    cdp = context.new_cdp_session(page)
     page.mouse.move(x, y)
     page.mouse.down()
     cdp.send(

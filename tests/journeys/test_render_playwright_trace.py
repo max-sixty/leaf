@@ -19,6 +19,7 @@ from browser.test_render_playwright_trace import (
     trace_id,
 )
 from browser.threads import open_panel_thread
+from in_page import landing
 from playwright.sync_api import expect
 from render_harness import (
     held_frames,
@@ -34,6 +35,7 @@ from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 
@@ -822,12 +824,7 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
         stage = recording.locator(".lf-trace-stage")
         # The result label changes immediately; the destination arrives after its
         # image commits. Wait for that navigation's promised visible geometry.
-        bounds = stage.evaluate(
-            """async () => {
-              const {landingBand}=await window.__lfCheckApi();
-              return landingBand(document.scrollingElement);
-            }"""
-        )
+        bounds = landing.band(recording.page)
 
         def stage_boxes():
             # Smooth page travel can advance between separate browser calls.
@@ -1067,7 +1064,7 @@ def test_trace_transport_scrubs_plays_and_freezes_review_evidence(browser, serve
         }
         finish = {"x": rail["x"] + rail["width"] * 0.75, "y": start["y"]}
         if touch:
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [start]},
@@ -1137,7 +1134,7 @@ def test_trace_transport_scrubs_plays_and_freezes_review_evidence(browser, serve
         box = pixels.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         if touch:
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
@@ -1228,6 +1225,10 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
                 "node => node.getAttribute('data-lf-datum') !== window.focusedCapture"
             )
             expect(viewport).to_be_focused()
+            # Space needs room below, wherever focusing the viewport left the page:
+            # Chromium's focus scroll centers it, and Firefox's leaves the page at the
+            # foot PageDown brought it to.
+            user.evaluate("scrollTo(0, 0)")
             before_space = user.evaluate("scrollY")
             viewport.press("Space")
             user.wait_for_function("before => scrollY > before", arg=before_space)
@@ -1246,7 +1247,7 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
         user.evaluate("window.playingWidget = document.querySelector('lf-trace')")
         before_scroll = user.evaluate("scrollY")
         if touch:
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
@@ -1292,7 +1293,7 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
             rail = widget.locator(".lf-trace-scroller").bounding_box()
             x, y = rail["x"] + rail["width"] - 30, rail["y"] + 20
             before_scroll = user.evaluate("scrollY")
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
@@ -2013,12 +2014,10 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
     )
     widget.get_by_role("radio", name="Page 1", exact=True).click()
     expect(widget.locator(".lf-trace-position")).to_have_text(before_scope)
-    assert (
-        widget.locator(".lf-trace-body").evaluate(
-            "e => e.getBoundingClientRect().top + scrollY"
-        )
-        == before_origin
-    )
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert widget.locator(".lf-trace-body").evaluate(
+        "e => e.getBoundingClientRect().top + scrollY"
+    ) == pytest.approx(before_origin, abs=0.01)
     expect(moments).to_have_count(20)
     resized(user, 390, 844)
     visible_marks()
@@ -2531,8 +2530,8 @@ def test_trace_play_press_belongs_to_its_pointer_click(browser, serve):
 
 
 from browser.test_render_playwright_trace import (
-    LANDED_ROW,
     assert_row_shown,
+    landed_row,
     scrolled_closed_tree,
 )
 from render_harness import (
@@ -2596,7 +2595,7 @@ def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
         "button", name=re.compile("Saved element")
     )
     saved.click()
-    landed = user.evaluate(LANDED_ROW)
+    landed = landed_row(user)
     assert landed["open"]
     assert_row_shown(landed)
 
@@ -2610,7 +2609,7 @@ def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
     )
     rendered(user)
     saved.evaluate("button => button.click()")
-    landed = user.evaluate(LANDED_ROW)
+    landed = landed_row(user)
     user.context.close()
     assert_row_shown(landed)
 

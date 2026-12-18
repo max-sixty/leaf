@@ -332,8 +332,12 @@ const TARGET_FILTERS                 = [
     id: "threads",
     key: "t",
     words: ["thread", "threads"],
+    // A widget's `<ThreadMark />` carries its threads in place of a margin row
+    // (threads.ts), so a mark holding threads is a thread as a comment row is.
     matches: ({ kind, member }, entryKind) =>
-      kind === MARGIN_TARGET_KIND && entryKind(member) === "comment",
+      kind === MARGIN_TARGET_KIND
+        ? entryKind(member) === "comment"
+        : member.matches("[data-lf-thread-mark][data-lf-has-threads]"),
   },
   {
     id: "hyperlinks",

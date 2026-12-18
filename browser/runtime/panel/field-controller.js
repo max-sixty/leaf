@@ -164,6 +164,13 @@ const endShown = (end                          )                            =>
       };
 
 const NO_STANDING                      = new Set();
+// The facts the user watches happen on the page beside the folded leaf, which its peek
+// would cover the page to repeat (transport/notifications.js, `about`): a thread closes
+// or opens again where they pressed it, and an edit goes, or stays marked on its
+// message. A page update flashes the blocks it changed while the leaf sways. Where those
+// blocks are out of view the sway is the only sign, and "Updated to v4" would add
+// neither where the change is nor anything to press.
+const SHOWN_FOLDED                      = new Set(["resolution", "edit", "update"]);
 
 // The live walk that applies in the current mode, or null where a mode other than
 // the one the walk began in holds the page.
@@ -178,30 +185,40 @@ function activeWalk(get          ) {
 // shows, the Go-to filter's word while its sequence waits for a key, and a walk's
 // position for a notice's moment after each step (transport/notifications.js,
 // `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`).
-// `says` is what the surface's own words say of where the user stands: the page field's
-// say each fact `standing` does (`STANDING`), so a notice about one of them is left to
-// those words, unless the field's end offers its press (`noticeRuns`), which those words
-// don't say — on touch as on desktop. A walk over its list says its place alone; the
-// folded leaf's peek and a thread's field say none.
-function passingFacts(says                     , get          ) {
+// `says` holds the facts the surface already shows, so a notice about one of them is left
+// out: the page field's words say each fact `standing` does (`STANDING`), the page beside
+// the folded leaf shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
+// end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
+// as on desktop, so the notice then shows. The leaf's peek draws no press (`pressless`),
+// so nothing there keeps a notice past its time (`held`). A walk over its list says its
+// place alone.
+function passingFacts(
+  says                     ,
+  get          ,
+  { pressless = false } = {},
+) {
   const notice = get(noticeReadingAtom);
   const { goTo } = get(statusContextAtom);
   const walk = activeWalk(get);
-  const offers = notice.press !== null && noticeRuns(notice.press, get);
+  const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
+  const over = pressless && notice.held;
   return {
-    notice: notice.visible && !said ? notice : null,
+    notice: notice.visible && !said && !over ? notice : null,
     goTo,
     step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
   };
 }
 
-// What passes in the panel's one seat for words that pass, as a surface of the panel
-// hears it (`passingFacts`), on the page, as field-readings.js orders it
-// (`passingWords`), or null. The user asked that whatever is not anchored to the page
-// stand at the panel rather than against the window.
+// What the folded leaf's peek says, over the page, or null: what passes in the panel's
+// one seat (`passingFacts`), as field-readings.js orders it (`passingWords`). The user
+// asked that whatever is not anchored to the page stand at the panel rather than against
+// the window.
 export function passing(get           = readAtom) {
-  return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
+  return passingWords({
+    thread: false,
+    ...passingFacts(SHOWN_FOLDED, get, { pressless: true }),
+  });
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
@@ -862,10 +879,24 @@ export function createFieldController({
     words.comment();
   });
   // The user's first edit in the field passes every error it could say to the menu's
-  // list, read before the edit changes what it could say. The user chose this.
+  // list, read before the edit changes what it could say. The user chose this. The pass
+  // waits for the edit's `input`: Firefox inserts typed words before it runs what the
+  // `beforeinput` queued, and the repaint the pass makes would land before CodeMirror
+  // reads the words, whose update throws away a DOM change it hasn't read.
+  let passing           = [];
   field.addEventListener(
     "beforeinput",
-    () => getService(Errors).passErrors(sayable().map((error) => error.id)),
+    () => {
+      passing = sayable().map((error) => error.id);
+    },
+    { capture: true },
+  );
+  field.addEventListener(
+    "input",
+    () => {
+      getService(Errors).passErrors(passing);
+      passing = [];
+    },
     { capture: true },
   );
 

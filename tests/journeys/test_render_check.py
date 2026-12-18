@@ -31,6 +31,7 @@ from browser.test_render_check import (
     unshown_key_findings,
     untouched_resize_findings,
 )
+from in_page import render_check, restore_cases
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -55,14 +56,12 @@ from render_cases_layout import (
     SPILLING_PAGE,
     UNMARKABLE_PAGE,
     WIDE_TABLE_PAGE,
-    apply_restore_case,
     arrival_findings,
     motions,
     moved_at,
     page_at_rest,
     resize_notice_after_last_probe,
     toggle_on_me,
-    user_view_restore_cases,
 )
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
@@ -97,7 +96,7 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
-from leaf_dev.browser import chromium_metrics
+from leaf_dev.browser import chromium_alone, chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -177,36 +176,9 @@ def _layout_passes_batch_without_refolding_controls(page):
     rendered(page)
     with chromium_metrics(page) as metrics:
         before = metrics()
-        page.evaluate(
-            """async () => {
-              const rows = [...document.querySelectorAll('.lf-margin-cluster')];
-              const boxes = () => rows.map(row => {
-                const {x, y, width, height} = row.getBoundingClientRect();
-                return {x, y, width, height};
-              });
-              const before = boxes();
-              // Collected from the callback rather than by `takeRecords` alone:
-              // letting a frame settle passes a microtask checkpoint, which delivers
-              // the records to the callback and empties the queue a bare
-              // `takeRecords` would read.
-              const seen = [];
-              const observer = new MutationObserver(list => seen.push(...list));
-              observer.observe(document.body, {subtree: true, attributes: true,
-                attributeFilter: ['data-lf-margin-entry-primary']});
-              window.__lfFinishMarginPasses = () => {
-                const mutations = seen.length + observer.takeRecords().length;
-                observer.disconnect();
-                delete window.__lfFinishMarginPasses;
-                return {before, after: boxes(), mutations};
-              };
-              for (let i = 0; i < 5; i++) await new Promise(done => {
-                document.addEventListener('lf-margin-layout', done, {once: true});
-                document.body.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-              });
-            }"""
-        )
+        render_check.pass_five_times(page)
         rendered(page)
-        reading = page.evaluate("window.__lfFinishMarginPasses()")
+        reading = render_check.passes_made(page)
         after = metrics()
     assert reading["mutations"] == 0
     assert reading["after"] == reading["before"]
@@ -396,8 +368,9 @@ def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fau
     errors = [failure.values["error"] for failure in failures]
     assert all('File "' not in error for error in errors), failures
     if fault == "exception":
+        # Firefox's stack, unlike V8's, has no header line naming the error's type.
         assert all(
-            "TypeError: probe import rejected" in error
+            "probe import rejected" in error
             and "loadBrowserProbes" in error
             and "probes/index.js:" in error
             for error in errors
@@ -523,26 +496,21 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
     page = still_page(browser, serve(source))
     child = page.frames[1]
     wait_until_ready(child)
-    child.evaluate(
-        """async () => {
-            const {afterPresentation} = await window.__lfWidgetApi();
-            afterPresentation(() => new Promise(resolve => setTimeout(() => {
-                const nested = document.createElement('iframe');
-                nested.srcdoc = `<body><script>
-                    Object.defineProperty(window, 'lfWrites', {
-                        configurable: true,
-                        set(writes) {
-                            Object.defineProperty(window, 'lfWrites', {
-                                value: writes, writable: true, configurable: true
-                            });
-                            queueMicrotask(() => document.body.setAttribute('data-late', 'yes'));
-                        }
-                    });
-                <\\/script></body>`;
-                document.body.append(nested);
-                nested.addEventListener('load', resolve, {once: true});
-            }, 1000)));
-        }"""
+    # The framed document writes as soon as rest arms its write watch.
+    render_check.arrive_with_frame(
+        child,
+        1000,
+        """<body><script>
+          Object.defineProperty(window, 'lfWrites', {
+            configurable: true,
+            set(writes) {
+              Object.defineProperty(window, 'lfWrites', {
+                value: writes, writable: true, configurable: true
+              });
+              queueMicrotask(() => document.body.setAttribute('data-late', 'yes'));
+            }
+          });
+        </script></body>""",
     )
 
     assert any("data-late" in finding for finding in at_rest(page))
@@ -1058,11 +1026,7 @@ def test_the_render_check_reads_widgets_in_the_page_and_in_replies_alike(
     # The population first: the probe returns clean for an empty list.
     page = open_page(browser, url)
     resized(page, 1280, 900)
-    current = page.evaluate(
-        "async () => (await window.__lfCheckApi())"
-        ".validationWidgetStates().flatMap(({id, state}) =>"
-        " Object.values(state).map(current => [id, current.action]))"
-    )
+    current = render_check.handed_decisions(page)
     page.close()
     assert ["an-set", "choose"] in current and ["an-set", "answer"] in current, (
         f"the user's decisions are not among what the runtime hands the gate: "
@@ -1388,19 +1352,19 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     declared = browser.new_page()
     declared.goto(url, wait_until="load")
     wait_until_ready(declared)
-    restore_cases = user_view_restore_cases(declared)
+    cases = restore_cases.declared(declared)
     suggestion_state = declared.locator("#sug-rewrite").get_attribute("data-lf-state")
     fold_transition = declared.locator("#sug-rewrite lf-old").evaluate(
         "element => getComputedStyle(element).transitionProperty"
     )
     declared.close()
-    assert len(restore_cases) > 1, "the runtime declares nothing to arrive in"
+    assert len(cases) > 1, "the runtime declares nothing to arrive in"
     assert suggestion_state == "accept"
     assert fold_transition == "padding, margin"
 
     arrived = [f for f in arrival_findings(primed(browser.unwatched, prepare), url)]
     assert [f.split("]")[0].lstrip("[") for f in arrived] == [
-        a["name"] for a in restore_cases
+        case["name"] for case in cases
     ]
     # And each was the restore case it names rather than that one plus everything the
     # reloads before it left open — a difference no finding could show on its own,
@@ -1408,10 +1372,10 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     # being true. Only the other restore cases' keys are held against an arrival: the
     # page writes its own reading position on the way out of every load, so a store
     # holding that too is a page that departed, not a restore case that leaked.
-    arranged = {a["key"] for a in restore_cases}
-    for finding, restore_case in zip(arrived, restore_cases, strict=True):
+    arranged = {case["key"] for case in cases}
+    for finding, case in zip(arrived, cases, strict=True):
         held = set(finding.split("returned holding ")[1].split()[0].split(","))
-        assert held & arranged == {restore_case["key"]}, finding
+        assert held & arranged == {case["key"]}, finding
 
 
 def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
@@ -1606,6 +1570,7 @@ customElements.define("author-card", class extends HTMLElement {
     failures = reading.failures
 
     assert not [f for f in failures if "author-card" in f.at + str(f)], failures
+    chromium_alone(browser, "places issues DevTools' Issues panel raises")
     # Delivery serves media under the revision, so the issue names that URL.
     issues = [f for f in reading.advice if f.code == "devtools-issue"]
     # Chromium may emit the same issue for a frame more than once. The gate's
@@ -1671,7 +1636,7 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     page.lf_resize_notices = []
     resized(page, 1200, 900)
 
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     started = []
     cdp.on("Animation.animationStarted", lambda event: started.append(event))
     cdp.send("DOM.enable")
@@ -1715,8 +1680,8 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
         page.unroute("**/api/state*")
         return moved()
 
-    restore_cases = user_view_restore_cases(page)
-    assert len(restore_cases) > 1, "the runtime declares nothing to arrive in"
+    cases = [case["name"] for case in restore_cases.declared(page)]
+    assert len(cases) > 1, "the runtime declares nothing to arrive in"
 
     # The control, and the whole reason the silences below say anything: opening On Me
     # by hand is the gesture whose motion the arrivals must not have. What it paints
@@ -1730,11 +1695,11 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
     first_visit = arrive()
 
-    for restore_case in restore_cases:
-        apply_restore_case(page, restore_case)
+    for restored in cases:
+        restore_cases.arrange(page, restored)
         extra = {k: v for k, v in arrive().items() if k not in first_visit}
         assert not extra, (
-            f"returning to {restore_case['name']} moved what a first visit does not: "
+            f"returning to {restored} moved what a first visit does not: "
             + "; ".join(f"{k} at {moved_at(cdp, node)}" for k, node in extra.items())
         )
     assert take_browser_errors(page) == []
@@ -1747,31 +1712,15 @@ def test_a_handover_waits_while_arrivals_land_and_ends_once_they_stop(browser, s
     page = open_page(browser, serve(leaf_page("Arrivals", "<p>Words.</p>")))
     step_ms = EXPECTED_STALL_MS // 10
     # Fifteen arrivals a step apart: one and a half bounds in all.
-    page.evaluate(
-        """async step => {
-          const {afterPresentation} = await window.__lfWidgetApi();
-          for (let i = 1; i <= 15; i++)
-            afterPresentation(() => new Promise(resolve => setTimeout(resolve, i * step)));
-        }""",
-        step_ms,
-    )
+    render_check.arrive_in_steps(page, 15, step_ms)
     wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
 
     # One arrival never lands, and above it each new one lands a step after the next
     # has taken its place, so the arrivals left swing between two and three.
-    page.evaluate(
-        """async step => {
-          const {afterPresentation} = await window.__lfWidgetApi();
-          afterPresentation(() => new Promise(() => {}));
-          window.churn = setInterval(() => {
-            afterPresentation(() => new Promise(resolve => setTimeout(resolve, step * 1.5)));
-          }, step);
-        }""",
-        step_ms,
-    )
+    render_check.churn_arrivals(page, step_ms)
     with pytest.raises(render_probes_model.PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
-    page.evaluate("() => clearInterval(window.churn)")
+    render_check.stop_churn(page)
     assert unready.value.stage == "arrived", unready.value
 
 
@@ -1845,13 +1794,7 @@ def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, s
     page = browser.new_page()
     page.goto(serve(LONG_PAGE), wait_until="load")
     wait_until_ready(page)
-    page.evaluate(
-        """async () => {
-          const { frameFor } = await import("/runtime/widget-api.js");
-          const paint = frameFor(document.getElementById("t"), () => paint());
-          paint();
-        }"""
-    )
+    render_check.paint_endlessly(page.locator("#t"))
 
     with pytest.raises(render_probes_model.PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
@@ -1869,14 +1812,7 @@ def test_the_readiness_wait_names_the_region_still_presenting(browser, serve):
     page = browser.new_page()
     page.goto(serve(LONG_PAGE), wait_until="load")
     wait_until_ready(page)
-    page.evaluate(
-        """async () => {
-          const { attachApplicationPresentation, widgetRegion } = await import(
-            "/runtime/state/semantic-state.js"
-          );
-          attachApplicationPresentation(widgetRegion("t")).present();
-        }"""
-    )
+    render_check.present_never(page, "t")
 
     with pytest.raises(render_probes_model.PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)

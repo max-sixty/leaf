@@ -4,7 +4,7 @@ what the diff marks, and the decision a thread follows."""
 import re
 
 import pytest
-from in_page import focus, gestures
+from in_page import anchors, focus, gestures
 from interact_support import append_command, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -44,9 +44,6 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
 
 
 def expect_resolved(page, thread_id, resolved=True):
@@ -237,7 +234,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     expect(page.locator("#draft-ops .lf-draft-body")).to_contain_text(
         "Foreign paragraph 5"
     )
-    assert page.evaluate(DRAG_HELD), "the foreign edit ended the drag"
+    assert gestures.drag_is_held(page), "the foreign edit ended the drag"
     assert page.locator("#draft-ops").bounding_box()["height"] > before + 50, (
         "the draft above the board did not grow, so nothing moved under the drag"
     )
@@ -290,13 +287,10 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
         "reword the card",
     )
     page = open_page(browser, url.replace("v1.html", "v2.html"))
-    resolved = page.evaluate(
-        """async () => {
-          const {resolveAnchor} = await window.__lfCheckApi();
-          return resolveAnchor({element: "card-x", quote: "session delete One line"})?.kind;
-        }"""
+    at = anchors.resolved(
+        page, {"element": "card-x", "quote": "session delete One line"}
     )
-    assert resolved == "passage", resolved
+    assert at and at["passage"], at
     compare_with(page)
     expect(page.locator("#card-x")).to_have_attribute("data-lf-ins-block", "")
 

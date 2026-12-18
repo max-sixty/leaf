@@ -116,7 +116,7 @@ class _FailedTurn:
         return self
 
     def get_attribute(self, name: str) -> str | None:
-        assert name in {"data-lf-rest", "data-lf-open"}
+        assert name in {"data-lf-anchored", "data-lf-rest", "data-lf-open"}
         return "row" if name == "data-lf-rest" else None
 
     def click(self) -> None:

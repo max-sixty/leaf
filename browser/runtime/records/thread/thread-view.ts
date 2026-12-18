@@ -34,6 +34,7 @@ import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { ReplyBox } from "./reply-box.js";
+import { SendFootSchema } from "./reply-landing.js";
 import { ThreadMessages, type TranscriptProps } from "./transcript.js";
 import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import {
@@ -121,6 +122,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   PressedKey: { command: Schema.String },
   ReplyChanged: {},
   EditLast: { id: Schema.String },
+  ReplySent: { foot: SendFootSchema },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
   PressedNewReply: {},
@@ -135,10 +137,11 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   // A press of the resolution, by pointer or key, which means what it drew: Reopen where
   // it drew `reopen`.
   RequestedResolution: { reopen: Schema.Boolean },
-  // The words in the reply box changed, and ↑ from it asked to rewrite the message
-  // `id` names (reply-box.js, `ReplyBox`).
+  // The words in the reply box changed, ↑ from it asked to rewrite the message `id`
+  // names, and a send went from it, from where it stood (reply-box.js, `ReplyBox`).
   ReplyChanged: {},
   RequestedEditLast: { id: Schema.String },
+  ReplySent: { foot: SendFootSchema },
 });
 export type ThreadCardEvent = (typeof ThreadCardEvent)["Type"];
 type Msg = (typeof ThreadCardMessage)["Type"];
@@ -320,6 +323,7 @@ export const ThreadCardView = Html.component({
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
     ReplyChanged: ($) => $.emit(ThreadCardEvent.ReplyChanged()),
     EditLast: ($, { id }) => $.emit(ThreadCardEvent.RequestedEditLast({ id })),
+    ReplySent: ($, { foot }) => $.emit(ThreadCardEvent.ReplySent({ foot })),
     // A press of the resolution asks the owner to resolve or reopen the thread as it drew it.
     PressedResolution: ($) =>
       $.props.resolution
@@ -533,7 +537,7 @@ export const ThreadCardView = Html.component({
                 onEmit: {
                   Changed: () => ThreadCardMessage.ReplyChanged(),
                   EditLast: ({ id }) => ThreadCardMessage.EditLast({ id }),
-                  Sent: () => undefined,
+                  Sent: ({ foot }) => ThreadCardMessage.ReplySent({ foot }),
                   PressedRest: () => undefined,
                   PressedStop: () => undefined,
                 },

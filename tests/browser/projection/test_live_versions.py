@@ -33,7 +33,6 @@ from render_harness import (
     select_words,
     sending,
     take_browser_errors,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -43,6 +42,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -292,7 +292,9 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("Keep these words")
     expect(general).to_have_js_property("value", "Keep these words")
 
-    with page.expect_navigation():
+    # The reload renames the entry first, a navigation of its own; the new document's
+    # load is what ends the reload.
+    with page.expect_event("load"):
         page.keyboard.press("Escape")
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != first_document
@@ -311,7 +313,7 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("note")
     expect(note).to_have_value("Author note")
 
-    with page.expect_navigation():
+    with page.expect_event("load"):
         page.locator("#done").click()
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != second_document

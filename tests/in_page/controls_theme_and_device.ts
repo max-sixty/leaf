@@ -1,0 +1,69 @@
+/* What tests/browser/controls/test_theme_and_device.py and its journeys namesake do
+   inside the page. */
+import { offerAction, offerAttributes } from "/runtime/lib/controls.js";
+import { backgroundFlash, dressCode } from "/runtime/widget-api.js";
+
+/** Add a word press and a field Leaf builds by role, as a widget builds them
+ *  (`offerAction`, `offerAttributes`), to the page's `#controls`: Leaf's own controls,
+ *  which wear their faces with a theme or without one. */
+export function addLeafControls(): void {
+  const holder = document.getElementById("controls");
+  if (!holder) throw new Error("no #controls on the page");
+  const press = offerAction("word", "", "Recompute");
+  press.id = "press";
+  const field = document.createElement("input");
+  field.type = "text";
+  for (const [name, value] of Object.entries(
+    offerAttributes("input", "", { type: "text" }),
+  ))
+    field.setAttribute(name, value);
+  field.id = "field";
+  field.setAttribute("aria-label", "Volume");
+  holder.append(press, " ", field);
+}
+
+/** Add two commit presses Leaf builds by role to the page's `#controls`: `#commit`,
+ *  and `#done`, which stands pressed. */
+export function addLeafCommits(): void {
+  const holder = document.getElementById("controls");
+  if (!holder) throw new Error("no #controls on the page");
+  const commit = offerAction("commit", "", "Commit");
+  commit.id = "commit";
+  const done = offerAction("commit", "", "Done");
+  done.id = "done";
+  done.setAttribute("aria-pressed", "true");
+  holder.append(commit, done);
+}
+
+/** How long, in milliseconds, the background flash Leaf plays on `subject` runs
+ *  (dom/motion.ts, `backgroundFlash`), ending it at once; null where it plays none. */
+export function flashDuration(subject: Element): number | null {
+  const flash = backgroundFlash(subject);
+  if (!flash) return null;
+  const { duration } = flash.effect?.getTiming() ?? {};
+  flash.finish();
+  return typeof duration === "number" ? duration : null;
+}
+
+/** Add a two-line block after `neighbour`, select from the first line into the
+ *  second, and dress the block as Leaf dresses code (readings/code-dressing.ts,
+ *  `dressCode`): what the selection says before and after, and how many lines the
+ *  dressed block boxes. */
+export async function dressSelectedBlock(
+  neighbour: Element,
+): Promise<{ before: string; after: string; lines: number }> {
+  const block = document.createElement("pre");
+  block.textContent = "first line\nsecond line\n";
+  neighbour.after(block);
+  const text = block.firstChild;
+  const selection = getSelection();
+  if (!text || !selection) throw new Error("nothing to select in the block");
+  selection.setBaseAndExtent(text, 6, text, 17);
+  const before = selection.toString();
+  await dressCode(block);
+  return {
+    before,
+    after: selection.toString(),
+    lines: block.querySelectorAll("[data-lf-pre-line]").length,
+  };
+}

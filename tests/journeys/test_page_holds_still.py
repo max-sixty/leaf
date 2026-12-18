@@ -38,6 +38,7 @@ import pytest
 from browser.controls.test_press_away import swipe
 from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
+from in_page import page_holds_still
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -57,6 +58,7 @@ from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import (
+    devtools,
     go_to_threads,
     settle,
     text_field,
@@ -948,7 +950,7 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
             else card
         )
         expect(target).to_be_in_viewport()
-        touch = page.context.new_cdp_session(page) if finger else None
+        touch = devtools(page) if finger else None
         if touch:
             point = dict(zip("xy", ASIDE, strict=True))
             touch.send(
@@ -1784,17 +1786,7 @@ def revision_in_pane(page, built, target, place):
 def contribution(page, built, target, place):
     """A widget's own entry joins Page Map on the paragraph above the place's row, as
     the widget draws it."""
-    page.evaluate(
-        """async (target) => {
-          const {registerContribution} = await window.__lfCheckApi();
-          registerContribution({
-            key: 'joining', target: () => document.getElementById(target),
-            read: () => ({entries: [{key: 'action', icon: 'dot', label: 'Joining action'}]}),
-            activate: () => {},
-          }).update();
-        }""",
-        target,
-    )
+    page_holds_still.join_action(page, target)
     joined = map_row(page, "Joining action")
     expect(joined).to_be_visible()
     assert joined.evaluate(

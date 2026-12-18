@@ -488,6 +488,28 @@ def test_media_has_one_address_wherever_a_page_names_it(tmp_path):
     assert delivered.count(PAGE_ROOT + media) == 7
 
 
+def test_a_media_source_without_an_address_is_left_out():
+    """A delivery that has no address for a recording, as an export's readable
+    fallback, leaves out each `source` naming it: a source left without its URL is a
+    failed candidate Firefox reports. The media element and its other content stay."""
+    media = "/media/0123456789abcdef.mp3"
+    source = PAGE.replace(
+        "</main>",
+        f'<audio controls><source src="{media}" type="audio/mpeg">'
+        "<p>No audio</p></audio>"
+        f'<picture><source srcset="{media}"><img src="{media}" alt="Shot"></picture>'
+        "</main>",
+    )
+    tree = SourceDocument(rebase_document(source, lambda _path: None)).tree
+    audio = tree.find("audio")
+    assert audio and audio.find("p") and audio.find("source") is None
+    assert tree.find("source") is None
+    image = tree.find("img")
+    assert image and "src" not in image.attrs and image.attrs["alt"] == "Shot"
+    served = SourceDocument(rebase_document(source, ADDRESS)).tree.find("source")
+    assert served and served.attrs["src"] == PAGE_ROOT + media
+
+
 def test_a_declared_shadow_root_is_delivered_open():
     """Leaf reads and draws inside a declared shadow root only where it is open, so
     delivery opens one its author wrote closed, and addresses what it holds as it does

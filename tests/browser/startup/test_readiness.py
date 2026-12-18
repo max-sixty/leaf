@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import startup_readiness
+from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
@@ -100,24 +100,10 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
         """,
     )
     expect(page.locator("main")).to_be_visible()
-    tab_store = page.evaluate(
-        """async () => {
-          const { tabValue, tabEntryAt, documentRuntime, readAtom } =
-            await window.__lfCheckApi();
-          const kept = tabValue('refused');
-          const before = readAtom(kept) ?? null;
-          documentRuntime.registry.set(kept, 1);
-          return {
-            before,
-            after: readAtom(kept),
-            where: tabEntryAt('refused'),
-            scope: document.documentElement.dataset.lfPageScope,
-          };
-        }"""
-    )
+    tab_store = startup_readiness.kept_for_the_tab(page, "refused")
     # A served page keeps its browser state under its own scope (`data-lf-page-scope`),
     # and a tab whose storage is refused keeps it for the page's life.
-    scope = tab_store.pop("scope")
+    scope = page.locator("html").get_attribute("data-lf-page-scope")
     assert tab_store == {
         "before": None,
         "after": 1,
@@ -448,11 +434,14 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
         page.evaluate("() => getComputedStyle(document.body, '::after').content")
         == "none"
     )
-    # The deliberately empty registry has no $layer; unrelated startup failures
-    # must still reach the browser fixture.
+    # The deliberately empty registry has no $layer, whose `generation` each engine's
+    # TypeError names in its own words; unrelated startup failures must still reach
+    # the browser fixture.
     reported_browser_errors(
         page,
-        "page failed to start: Cannot read properties of undefined (reading 'generation')",
+        lambda problem: re.search(
+            r"page failed to start: .*\bgeneration\b", said(problem) or ""
+        ),
     )
 
 
@@ -488,10 +477,12 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
         predicate=lambda message: "page failed to start" in message.text
     ):
         page.goto(
-            serve(
-                GENERIC_VISUAL_PAGE,
-                layer_registry=GENERIC_VISUAL_LAYER,
-                layer_widgets=visual_widgets(invalid_part_id=True),
+            asked_again(
+                serve(
+                    GENERIC_VISUAL_PAGE,
+                    layer_registry=GENERIC_VISUAL_LAYER,
+                    layer_widgets=visual_widgets(invalid_part_id=True),
+                )
             ),
             wait_until="load",
         )
@@ -527,6 +518,10 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
             predicate=lambda message: "read failed" in message.text
         ):
             page.goto(url, wait_until="load")
+        # The body's parse error, in this engine's words.
+        malformed = "read failed: " + page.evaluate(
+            "() => { try { JSON.parse('not-json'); } catch (error) { return error.message; } }"
+        )
         page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
         expect(panel_field(page)).to_have_attribute(
             "placeholder", re.compile("^Latest changes not shown — reload")
@@ -546,16 +541,14 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
                 for event in events_model.read_events(serve.page_dir)
                 if event["kind"] == "error"
             ],
-            lambda errors: any(
-                error.startswith("read failed: Unexpected token") for error in errors
-            ),
+            lambda errors: malformed in errors,
             failure="the malformed state body never reached the log",
         )
     finally:
         page.close()
     # As above: the malformed answer is given to every read, and the page keeps
     # asking, so the list is settled by the page ending rather than by a wait.
-    consume_browser_errors(page, "read failed: Unexpected token")
+    consume_browser_errors(page, malformed)
 
 
 def answer_as_another_runtime(page):
@@ -732,12 +725,6 @@ NAME_AND_TOWN = (
     '<p id="later">Later.</p>'
 )
 
-# The checkpoint the tab keeps for the entry the page stands on, if any
-# (records/history.js).
-CHECKPOINT = """() => JSON.parse(sessionStorage.getItem(
-  document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
-  + navigation.currentEntry.key) ?? 'null')"""
-
 # The page going hidden, as when the user switches tabs; a hidden tab the browser
 # discards goes with no `pagehide`, so what the tab holds then is what its next load
 # finds.
@@ -745,17 +732,6 @@ SHOW_AS = """(state) => {
   Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
   document.dispatchEvent(new Event("visibilitychange"));
 }"""
-
-
-def carried_values(page):
-    """The values the entry's checkpoint carries, by control id, apart from the words
-    typed there it carries beside them."""
-    stored = page.evaluate(CHECKPOINT) or {}
-    return {
-        record["id"]: record.get("state", {}).get("value")
-        for record in stored.get("controls", [])
-        if "words" not in record
-    }
 
 
 def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
@@ -2232,7 +2208,7 @@ def test_a_page_that_starts_hidden_keeps_its_checkpoint(browser, serve):
         holding(page, module, 1, "the arriving document's entry module")
         page.wait_for_function("document.readyState !== 'loading'")
         assert page.evaluate("document.visibilityState") == "hidden"
-        stored = carried_values(page)
+        stored = checkpoint.carried_values(page)
     finally:
         page.unroute("**/leaf.js")
         for route in module:
@@ -2264,7 +2240,7 @@ def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser,
         page.wait_for_function("document.readyState !== 'loading'")
         page.mouse.click(10, 10)
         page.evaluate(SHOW_AS, "hidden")
-        hidden = carried_values(page)
+        hidden = checkpoint.carried_values(page)
         page.evaluate(SHOW_AS, "visible")
     finally:
         page.unroute("**/leaf.js")
@@ -2373,7 +2349,7 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Again."},
             )
     page.evaluate(SHOW_AS, "hidden")
-    assert carried_values(page).get("who") == "Grace"
+    assert checkpoint.carried_values(page)["who"] == "Grace"
 
 
 def scroll_away(page):
@@ -2450,9 +2426,7 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
         holding(page, held_icons, 1, "the arriving document's startup icon")
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
-        assert not page.evaluate(
-            "async () => (await window.__lfCheckApi()).anchoringIsReady()"
-        )
+        assert not startup_readiness.anchoring_is_ready(page)
 
     def answer_held(again):
         for route in held:
@@ -2847,7 +2821,7 @@ def test_the_first_startup_fault_names_the_page(browser, serve):
     page.wait_for_function("() => window.faulted")
     root = page.locator("html")
     expect(root).to_have_attribute("data-lf-startup-error", re.compile("first fault"))
-    assert root.evaluate("root => root.lfStartupException.message") == "first fault"
+    assert startup_readiness.startup_fault(page) == "first fault"
     expect(root).not_to_have_attribute("data-lf-interactive", "")
     reported_browser_errors(
         page, "Error: first fault", "Error: first fault", "Error: later fault"
@@ -2866,9 +2840,7 @@ def test_a_boot_that_fails_after_it_waits_names_the_startup_fault(browser, serve
     expect(root).to_have_attribute(
         "data-lf-startup-error", re.compile("dynamically imported module")
     )
-    assert "annotation-overlay" in root.evaluate(
-        "root => root.lfStartupException.message"
-    )
+    assert "annotation-overlay" in startup_readiness.startup_fault(page)
     consume_browser_errors(page, "dynamically imported module")
 
 
@@ -2918,7 +2890,11 @@ def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
     expect(page.locator("#words")).to_have_text("Words.")
     expect(page.locator("#written")).to_have_count(0)
     expect(page.locator(".lf-chrome").first).to_be_attached()
-    consume_browser_errors(page, "Failed to execute 'write' on 'Document'")
+    # Each engine says it ignored the write: Chromium "Failed to execute 'write' on
+    # 'Document': It isn't possible to write into a document from an
+    # asynchronously-loaded external script", Firefox "A call to document.write()
+    # from an asynchronously-loaded external script was ignored".
+    consume_browser_errors(page, "asynchronously-loaded external script")
 
 
 def test_a_page_the_suite_opens_has_read_the_log(browser, serve):

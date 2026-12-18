@@ -3,13 +3,13 @@
 import pytest
 from browser.margin import (
     ACTION_ON_QUESTION,
-    CARD_AND_REPLY,
     COMMENT_ON_QUESTION,
     DRAFTING_CARD,
     LONG_THREAD_ROOT,
     MARGIN_ACTIONS_PAGE,
     MARGIN_EDITOR_ROOTS,
     _focused_editor_caret,
+    card_and_reply,
     drafting_in_a_short_card,
     open_long_thread,
     send_anchored_comment,
@@ -38,7 +38,6 @@ from render_harness import (
     press_draft_control,
     resized,
     sending,
-    ticked,
     told,
     write,
 )
@@ -46,7 +45,11 @@ from render_harness import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    text_field,
+    ticked,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -437,7 +440,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     text_field(preview, name="Reply", exact=True).click()
     expect(editor).to_be_focused()
     rendered(page)
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     assert before["placement"] == "right", before
     assert before["cardTop"] == pytest.approx(initial["top"], abs=0.5), before
 
@@ -447,7 +450,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     while len({round(r["editorBottom"] - r["editorTop"]) for r in readings}) < 3:
         page.keyboard.type(next(words) + " ")
         rendered(page)
-        readings.append(page.evaluate(CARD_AND_REPLY))
+        readings.append(card_and_reply(page))
     for now in readings:
         for edge in ("cardTop", "turn", "editorTop"):
             assert now[edge] == pytest.approx(before[edge], abs=0.5), (
@@ -457,7 +460,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
             )
         assert now["scrolled"] == 0, now
     wait_for_probe(page, "restingIn", ".lf-margin-preview")
-    wrapped = page.evaluate(CARD_AND_REPLY)
+    wrapped = card_and_reply(page)
     for edge in ("cardBottom", "editorBottom"):
         assert wrapped[edge] > before[edge] + 30, (edge, before, wrapped)
 
@@ -469,7 +472,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     write(editor, "\n".join(f"Line {n}" for n in range(60)))
     rendered(page)
     wait_for_probe(page, "restingIn", ".lf-margin-preview")
-    tall = page.evaluate(CARD_AND_REPLY)
+    tall = card_and_reply(page)
     assert tall["cardBottom"] == pytest.approx(tall["foot"], abs=1), tall
     assert tall["cardTop"] == pytest.approx(tall["head"], abs=1), tall
     assert tall["turn"] - tall["cardTop"] == pytest.approx(
@@ -484,7 +487,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     # the page, so compare the card with its source rather than the old viewport.
     write(editor, "Sent")
     rendered(page)
-    short = page.evaluate(CARD_AND_REPLY)
+    short = card_and_reply(page)
     assert short["cardTop"] - marker.bounding_box()["y"] == pytest.approx(
         before["cardTop"] - source_top, abs=0.5
     ), short
@@ -492,7 +495,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     # rendered() settles Leaf's preparation, while the shrinking draft can still
     # animate. click() waits for a stable Send; measure the same landing it presses.
     wait_for_probe(page, "restingIn", ".lf-margin-preview")
-    pressed = page.evaluate(CARD_AND_REPLY)
+    pressed = card_and_reply(page)
     with sending(page, "the reply"):
         send.click()
     expect(preview).to_contain_text("Sent")
@@ -502,7 +505,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     rendered(page)
     expect(preview.locator(".lf-page-thread")).to_be_focused()
     expect(preview).to_be_visible()
-    sent = page.evaluate(CARD_AND_REPLY)
+    sent = card_and_reply(page)
     for edge in ("cardTop", "turn"):
         assert sent[edge] == pytest.approx(pressed[edge], abs=0.5), (
             edge,
@@ -525,7 +528,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     told(page)
     expect(preview).to_contain_text("Noted.")
     rendered(page)
-    answered = page.evaluate(CARD_AND_REPLY)
+    answered = card_and_reply(page)
     for edge in ("cardTop", "turn"):
         assert answered[edge] == pytest.approx(sent[edge], abs=0.5), (
             edge,
@@ -558,7 +561,7 @@ def test_a_second_margin_reply_grows_below_the_first_line(browser, serve):
     )
     page.keyboard.insert_text("a long new draft " * 20)
     rendered(page)
-    bounded = page.evaluate(CARD_AND_REPLY)
+    bounded = card_and_reply(page)
     assert bounded["placement"] == before["side"]
     assert bounded["cardBottom"] == pytest.approx(bounded["foot"], abs=0.5), bounded
     assert bounded["turn"] < bounded["editorTop"] < after["editorTop"], bounded
@@ -606,7 +609,7 @@ def test_continued_margin_draft_grows_below_its_first_line_after_agent_reply(
     )
     page.keyboard.insert_text(" a long continuing draft " * 20)
     rendered(page)
-    bounded = page.evaluate(CARD_AND_REPLY)
+    bounded = card_and_reply(page)
     assert bounded["placement"] == before["side"]
     assert bounded["cardBottom"] == pytest.approx(bounded["foot"], abs=0.5), bounded
     assert bounded["turn"] < bounded["editorTop"] <= after["editorTop"] + 0.5, bounded
@@ -673,10 +676,10 @@ def test_drafting_in_a_pane_keeps_the_card_and_reply_top_when_its_room_runs_out(
     editor = text_field(card, name="Reply", exact=True)
     editor.click()
     rendered(page)
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
 
     def stays():
-        after = page.evaluate(CARD_AND_REPLY)
+        after = card_and_reply(page)
         for edge in ("cardTop", "turn", "editorTop"):
             assert after[edge] == pytest.approx(before[edge], abs=0.5), (before, after)
 

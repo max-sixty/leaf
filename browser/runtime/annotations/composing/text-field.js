@@ -472,6 +472,10 @@ class Draft {
 
 
 
+/** The event with which a field says it is about to take an edit of its own, from the
+ *  field, bubbling and composed. */
+export const BEFORE_EDIT = "lf-before-edit"                                 ;
+
 class LeafText extends HTMLElement {
   // The field's one model. Until the field has first built an editor it is a Draft;
   // building the editor hands it to the view that edits it from then on (`#build`),
@@ -648,7 +652,11 @@ class LeafText extends HTMLElement {
       if (overlapsAcross(rect, square)) reading.corner = true;
       if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
     };
-    for (const line of view.contentDOM.children) {
+    // A quote's or a list item's box holds its lines and is as wide as the field, so the
+    // lines are read wherever they stand.
+    for (const line of view.contentDOM.querySelectorAll(
+      ".cm-line, .lf-md-formula-block",
+    )) {
       const block = line.getBoundingClientRect();
       if (block.bottom <= top || block.top >= box.bottom) continue;
       const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;
@@ -990,7 +998,7 @@ class LeafText extends HTMLElement {
   }
 
   #beforeEdit() {
-    this.#emit("lf-before-edit");
+    this.#emit(BEFORE_EDIT);
   }
 
   // A field put back anywhere in the task that took it out keeps its editor, as one an

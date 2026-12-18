@@ -4,7 +4,7 @@ hand-back as layers close, focus kept through moves, and the frame audit."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import controls_focus, focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -27,6 +27,7 @@ from render_harness import (
     scroll_settled,
     shown,
     stamp_page,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -35,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import devtools, open_on_me
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
 
@@ -58,21 +59,35 @@ def test_the_keyboard_reference_is_a_modal_tab_loop_and_returns_to_its_door(
     stops = reference.locator("input, button, [tabindex]:not([tabindex='-1'])")
     assert stops.count() >= 2, "the reference had no meaningful native Tab loop"
     close = reference.locator(".lf-command-reference-close")
-    # Walk until Tab has come round to Close twice, so the walk wraps and ends at a
-    # known stop whatever the number of command rows.
-    arrivals = 0
+    # Walk until Tab comes back to a stop it reached before, so the walk has gone round
+    # the loop whatever the number of command rows. Where Tab comes back in after
+    # leaving the page is the browser's: Chromium's first stop is Close, Firefox's the
+    # search.
+    returned = False
     for _ in range(2 * (stops.count() + 2)):
         page.keyboard.press("Tab")
         assert reference.evaluate(
             "el => el.contains(document.activeElement)"
             "   || document.activeElement === document.body"
         ), "Tab escaped the command reference onto the suspended page"
-        arrivals += close.evaluate("el => el === document.activeElement")
-        if arrivals == 2:
+        returned = page.evaluate(
+            """() => {
+              const seen = (window.lfTabStops ??= new Set());
+              if (document.activeElement === document.body) return false;
+              return seen.has(document.activeElement)
+                || (seen.add(document.activeElement), false);
+            }"""
+        )
+        if returned:
             break
-    assert arrivals == 2, "Tab never came back round to the reference's first stop"
-    # Tab reads Close's preview, which the first Escape puts away (dom/keyboard/AGENTS.md,
-    # "Escape"); the next closes the reference.
+    assert returned, "Tab never came back round to a stop it had reached"
+    for _ in range(stops.count() + 2):
+        page.keyboard.press("Shift+Tab")
+        if close.evaluate("el => el === document.activeElement"):
+            break
+    expect(close).to_be_focused()
+    # The keys read Close's preview, which the first Escape puts away
+    # (dom/keyboard/AGENTS.md, "Escape"); the next closes the reference.
     put_preview_away(page)
     page.keyboard.press("Escape")
     expect(reference).to_be_hidden()
@@ -230,29 +245,14 @@ def test_a_press_on_the_pages_words_is_a_newer_word_than_a_waiting_hold(browser,
     )
     page.keyboard.press("Tab")
     page.locator("#d > summary").focus()
-    page.evaluate(
-        """async () => {
-          const { holdFocus } = await window.__lfCheckApi();
-          window.__restore = holdFocus(document.querySelector('main'));
-        }"""
-    )
+    controls_focus.hold_in(page.locator("main"))
     page.locator("#words").click()
     assert page.evaluate("() => document.activeElement === document.body")
-    assert page.evaluate("() => window.__restore()") is False
+    assert controls_focus.hand_held_back(page) is False
     assert page.evaluate("() => document.activeElement === document.body")
     # Nor is the control the user left the place a later change drops them from: a
     # rebuild removing it, read after the press, holds nothing to hand them back to.
-    assert (
-        page.evaluate(
-            """async () => {
-          const { holdFocus } = await window.__lfCheckApi();
-          const details = document.querySelector('#d');
-          details.remove();
-          return holdFocus(details) !== null;
-        }"""
-        )
-        is False
-    )
+    assert controls_focus.holds_when_removed(page.locator("#d")) is False
 
 
 def test_a_page_nobody_has_touched_scrolls_from_the_keyboard(browser, serve):
@@ -414,7 +414,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened from the keyboard, and left the same way one opened by pointer is: the
     # view's parent is the document, so Escape lands the user there rather than on
     # the leaf that reopens it.
-    toggle.focus()
+    tab_onto(toggle)
     assert page.evaluate(ringed), "the control the user is located on says nothing"
     page.keyboard.press("Enter")
     expect(panel).to_be_visible()
@@ -685,61 +685,6 @@ ROOM_AT_EDGE = """(el, [port, edge]) => {
 }"""
 
 
-# One step of `handBack`, run as a layer closes with the user inside it: `layer` holds
-# the button they stand on, and hiding it drops their focus. `shut` is a hidden button
-# and `open` a shown one, both at the end of `main`.
-HAND_BACK = """async (step) => {
-  const {handBack} = await window.__lfCheckApi();
-  const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
-  const main = document.querySelector('main');
-  const made = (tag, id, parent = main, hidden = false) => {
-    document.getElementById(id)?.remove();
-    const node = document.createElement(tag);
-    node.id = id;
-    node.textContent = id;
-    node.hidden = hidden;
-    parent.prepend(node);
-    return node;
-  };
-  const open = made('button', 'open'), shut = made('button', 'shut', main, true);
-  const layer = made('div', 'layer');
-  made('button', 'inside', layer).focus();
-  layer.hidden = true;
-  if (step === 'first that lands') handBack(shut, open);
-  if (step === 'disabled first') {
-    const disabled = made('button', 'disabled');
-    disabled.disabled = true;
-    handBack(disabled, open);
-  }
-  if (step === 'nothing to land on') handBack(document.createElement('button'));
-  if (step === 'body') handBack(document.body);
-  if (step === 'shown by the next frame') {
-    handBack(shut);
-    shut.hidden = false;
-  }
-  if (step === 'user moved on') {
-    handBack(shut);
-    open.focus();
-    shut.hidden = false;
-  }
-  if (step === 'user pressed another key') {
-    handBack(shut);
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x', bubbles: true}));
-    shut.hidden = false;
-  }
-  if (step === 'user landed and let go') {
-    handBack(shut);
-    open.focus();
-    open.blur();
-    shut.hidden = false;
-  }
-  await frame();
-  await frame();
-  const at = document.activeElement;
-  return at.id || at.localName;
-}"""
-
-
 def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
     browser, serve
 ):
@@ -753,7 +698,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
     body is nowhere, for an opener read while nothing held focus."""
     page = open_page(browser, serve(LONG_PAGE))
     landed = {
-        step: page.evaluate(HAND_BACK, step)
+        step: controls_focus.hand_back_after(page, step)
         for step in [
             "first that lands",
             "shown by the next frame",
@@ -772,7 +717,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         "disabled first": "open",
     }
     for step in ["nothing to land on", "body"]:
-        assert page.evaluate(HAND_BACK, step) == "body"
+        assert controls_focus.hand_back_after(page, step) == "body"
         page.keyboard.press("Tab")
         assert page.evaluate("() => !document.activeElement.matches('#open, #shut')"), (
             f"{step}: the next Tab did not carry on from the block being read"
@@ -902,45 +847,16 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
     )
     for index, native_move in enumerate(cases):
         with subtests.test(native_move=native_move):
-            page.evaluate(
-                """async ([index, nativeMove]) => {
-              const {setChildren: orderChildren, move} = await window.__lfCheckApi();
-              const rows = document.querySelector(`#rows-${index}`);
-              if (!nativeMove) Element.prototype.moveBefore = undefined;
-              const nodes = ['a', 'b', 'c'].map(id => {
-                const row = document.createElement('div');
-                row.dataset.row = id;
-                row.innerHTML = `<input aria-label="${id}-${index}">
-                  <iframe title="${id}-${index}" srcdoc="<p>Retained frame</p>"></iframe>`;
-                return row;
-              });
-              const paint = nodes => orderChildren(rows, nodes);
-              paint(nodes);
-              const editor = rows.querySelector('[data-row=c] input');
-              editor.addEventListener('blur', () => window.blurs++);
-              editor.addEventListener('keydown', event => {
-                if (event.key === 'ArrowUp' && event.altKey) {
-                  event.preventDefault();
-                  paint([nodes[2], nodes[0], nodes[1]]);
-                } else if (event.key === 'ArrowDown' && event.altKey) {
-                  event.preventDefault();
-                  const other = document.querySelector(`#other-${index}`);
-                  move(other, nodes[2], null);
-                }
-              });
-            }""",
-                [index, native_move],
-            )
+            controls_focus.paint_retained_rows(page, index, native_move)
             editor = page.get_by_role("textbox", name=f"c-{index}", exact=True)
             editor.fill("unfinished words")
             editor.evaluate("node => node.setSelectionRange(3, 9, 'backward')")
-            # Counted from here, once the last case's editor has given up the focus.
-            page.evaluate("window.blurs = 0")
             frame = page.locator(f'iframe[title="c-{index}"]')
             expect(
                 page.frame_locator(f'iframe[title="c-{index}"]').locator("p")
             ).to_have_text("Retained frame")
-            frame.evaluate("node => window.heldDocument = node.contentDocument")
+            # Counted from here, once the last case's editor has given up the focus.
+            controls_focus.count_from(frame)
             for key, parent in [
                 ("Alt+ArrowUp", f"#rows-{index}"),
                 ("Alt+ArrowDown", f"#other-{index}"),
@@ -956,13 +872,14 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                 assert editor.evaluate(
                     "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
                 ) == [3, 9, "backward"]
+                kept = controls_focus.retained(frame)
                 if native_move:
-                    assert page.evaluate("window.blurs") == 0
-                    assert frame.evaluate(
-                        "node => node.contentDocument === window.heldDocument"
-                    )
+                    assert kept == {"blurs": 0, "sameDocument": True}
                 else:
-                    assert page.evaluate("window.blurs") > 0
+                    # The row left the document and came back, which its frame's new
+                    # document shows in every engine; only Chromium also blurs the
+                    # editor as it goes.
+                    assert not kept["sameDocument"]
 
 
 def test_unfocused_editor_move_leaves_later_selection_alone(browser, serve):
@@ -1033,7 +950,7 @@ def test_an_empty_field_reads_the_same_before_and_after_its_editor_builds(
       field.setAttribute('aria-describedby', 'hint');
       document.querySelector('#holder').append(field);
     }""")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def field_nodes():
         """The field's named nodes, and apart the value of the one that takes input."""

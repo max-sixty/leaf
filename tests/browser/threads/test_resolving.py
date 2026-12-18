@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 import pytest
-from in_page import thread_counts
+from in_page import thread_reading
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -493,7 +493,7 @@ def test_every_way_back_from_a_settlement_returns_the_user_where_they_made_it(
     route draws the thread once the withdrawal stands."""
     s = surface(browser, serve, gesture)
     page = s.page
-    before = thread_counts.open_thread_count(page)
+    before = thread_reading.open_thread_count(page)
     after = before - 1 if gesture == "resolve" else before + 1
     held = []
     for way in WAYS_BACK:

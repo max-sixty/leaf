@@ -6,6 +6,7 @@ from itertools import pairwise
 
 import pytest
 from click.testing import CliRunner
+from in_page import anchors, widget_preparation
 from interact_support import (
     append_command,
 )
@@ -38,6 +39,7 @@ from render_harness import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -304,32 +306,19 @@ def test_coverage_waits_for_the_reported_widgets_own_preparation(browser, serve)
     told(page)
     expect(page.locator("#ag-wren .lf-doing")).to_have_text("first report")
     expect(body).to_have_attribute("data-lf-applied", "1")
-    page.evaluate(
-        """async () => {
-          const {readApplicationPresentation} = await window.__lfCheckApi();
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          // Said from inside a worker, the work is that worker's preparation.
-          const prepare = (worker) => {
-            const work = Promise.withResolvers();
-            worker.querySelector('strong').dispatchEvent(new PendingTaskEvent(work.promise));
-            return work.resolve;
-          };
-          window.__resumeWren = prepare(document.getElementById('ag-wren'));
-          window.__resumeFinch = prepare(document.getElementById('ag-finch'));
-          window.__preparing = (id) => readApplicationPresentation().pending
-            .some((region) => region.startsWith(`widget:${id}:render`));
-        }""",
-    )
+    # Said from inside a worker, the work is that worker's preparation.
+    widget_preparation.prepare(page.locator("#ag-wren strong"), "wren")
+    widget_preparation.prepare(page.locator("#ag-finch strong"), "finch")
     report_state(d, "ag-wren", "idle", "held report")
     expect(page.locator("#ag-wren")).to_have_attribute("state", "idle")
-    assert page.evaluate("window.__preparing('ag-wren')")
+    assert widget_preparation.drawings_pending(page, "ag-wren")
     expect(body).to_have_attribute("data-lf-applied", "1")
-    page.evaluate("window.__resumeWren()")
+    widget_preparation.finish(page, "wren")
     expect(body).to_have_attribute("data-lf-applied", "2")
-    assert page.evaluate("window.__preparing('ag-finch')"), (
+    assert widget_preparation.drawings_pending(page, "ag-finch"), (
         "an unrelated widget's preparation must not hold the report's coverage"
     )
-    page.evaluate("window.__resumeFinch()")
+    widget_preparation.finish(page, "finch")
 
 
 def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
@@ -367,11 +356,7 @@ def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
     }
 
     def status():
-        return page.evaluate(
-            """anchor => window.__lfCheckApi()
-              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
-            anchor,
-        )
+        return anchors.resolved(page, anchor)["status"]
 
     expect(datum).to_have_attribute("data-lf-identity", "proof")
     assert status() == "exact"
@@ -454,7 +439,7 @@ def test_task_hierarchy_is_accessible_through_reports_and_revisions(browser, ser
     ]
     leaf_id = "parser-cdata"
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)))
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
 
     def hierarchy(expected):
         nodes = session.send("Accessibility.getFullAXTree")["nodes"]

@@ -7,8 +7,9 @@
    (host/widget-seat.js, `Seat`), so the group comes and goes with the widget and the
    message's view stays the one owner of its tree. The group draws the controls of the
    contributions whose source is that widget as that drawing drew it (`seated`), faces
-   included (`entryFace`), as the margin's rail draws its own; with none, it draws no
-   element, so it takes no place among the message's blocks.
+   and attributes included (`entryFace`, `entryAttributes`), as the margin's rail draws
+   its own; with none, it draws no element, so it takes no place among the message's
+   blocks.
 
    Each control stands as its contribution's inline control for its entry while it is
    drawn (features/contribution-controls.js, `standContributionControl`), so a user on
@@ -33,6 +34,7 @@ import { closestAcross } from "../lib/shadow-tree.js";
 import { contents } from "../lib/effect-helpers.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { annotationInventory } from "./annotation-inventory.js";
+import { agentAtom } from "../state/semantic-state.js";
 import {
   contributedControl,
   pressContributionControl,
@@ -118,6 +120,8 @@ const controlId = (record                                ) =>
   JSON.stringify([record.owner, record.key]);
 
 const ControlRef = Html.ref("InlineContributions.control", "button");
+// What the page calls its agent, which a receipt's words take.
+const Agent = UiAtom.share(agentAtom, { name: "InlineContributions.agent" });
 
 // A press on a control: its contribution's activation, with the node pressed.
 const Press = Command.make(
@@ -146,6 +150,7 @@ export const InlineContributions = Html.component({
       provider: Seated,
       select: (_model, props) => props.seat,
     },
+    agent: Agent,
   },
 }).make({
   init: () => null,
@@ -176,6 +181,7 @@ export const InlineContributions = Html.component({
             offer,
             record,
             receipt: record.workflowReceipt ?? null,
+            agent: h.reads.agent,
             id,
             attrs: { id: controlDomId(key, record) },
             related: (entry) =>

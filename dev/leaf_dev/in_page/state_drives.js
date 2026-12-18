@@ -2,6 +2,7 @@
    (states.py, `State.drive`). */
 import { failSoft } from "/runtime/lib/failure.js";
 import { draft } from "/runtime/widget-api.js";
+import { layoutChanged } from "./layout_passes.js";
 import { quoteRange } from "./quotes.js";
 
 /** A full-width exhibit, prepended to the document's `main`, that failed to render its
@@ -51,4 +52,14 @@ export function charMiddle(el         , words        , at        )              
   range.setEnd(range.startContainer, range.startOffset + 1);
   const box = range.getBoundingClientRect();
   return [box.x + box.width / 2, box.y + box.height / 2];
+}
+
+/** Move each of `widget`'s thread outlets out to the end of the document's `main`, and
+ *  say the widget's layout changed, as a widget that moves them says it. */
+export function moveOutlets(widget         )       {
+  const main = document.querySelector("main");
+  if (!main) throw new Error("the page has no main");
+  for (const outlet of widget.querySelectorAll(".lf-diff-thread-outlet"))
+    main.append(outlet);
+  layoutChanged(widget);
 }

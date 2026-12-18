@@ -1,0 +1,19 @@
+/* What tests/browser/test_plain_elements.py runs inside the page. */
+import { shadowStage } from "/runtime/widget-api.js";
+
+/** Dispatch an `lf-hold` with `options` from `widget`, or with `staged` from a part its
+ *  shadow stage holds, as a widget's own control asks Leaf to hold the page. */
+export function dispatchHold(
+  widget: Element,
+  options: EventInit,
+  staged: boolean,
+): void {
+  let origin = widget;
+  if (staged) {
+    origin = document.createElement("lf-part");
+    shadowStage(widget, [origin]);
+  }
+  origin.dispatchEvent(
+    Object.assign(new Event("lf-hold", options), { complete: Promise.resolve() }),
+  );
+}

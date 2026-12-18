@@ -4,7 +4,8 @@
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, registry } from "./state/registry.js";
-export { observePublishedOutputs } from "./state/widget-output.js";
+export { observePublishedOutputs, readWidgetOutput } from "./state/widget-output.js";
+export { PAGE_OUTPUT_SCOPE } from "./state/page-source.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
@@ -51,7 +52,7 @@ export {
 } from "./dom/geometry.js";
 export { authorWrote, inChrome, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
-export { windowHoldsCard } from "./readings/content-layout.js";
+export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
 // The margin's own registration, which a widget reaches through `Contribute`
 // (effect-widget.js) and the suite calls directly, with every option it takes.
 export { registerContribution } from "./features/contributions.js";
@@ -85,7 +86,12 @@ export {
   preserveReadingRegions,
   watchReadingRegionTransitions,
 } from "./readings/reading-regions.js";
-export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
+export {
+  carriersOf,
+  glideTravel,
+  scrollersOf,
+  seenLanded,
+} from "./readings/scroll-containers.js";
 export {
   layoutBox,
   pageDocument,
@@ -96,7 +102,9 @@ export {
   spanIn,
   settledAway,
   textNodesUnder,
+  readingParts,
 } from "./readings/passages.js";
+export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // What each drawing of a question offers as its answers.
@@ -123,7 +131,8 @@ export { selectionAnchor } from "./annotations/composing/capture.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, renderingState } from "./base/rendering.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
-export { pageScroller } from "./dom/scrolling.js";
+export { glideTo, pageScroller } from "./dom/scrolling.js";
+export { anchorName } from "./dom/css-anchors.js";
 export {
   readingBlock,
   blocksOnScreen,

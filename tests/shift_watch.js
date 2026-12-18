@@ -1131,6 +1131,7 @@
         cameraNodes.delete(camera);
       }
     const readings = new Map();
+    const entry = document.querySelector("script[data-lf-entry]");
     for (const [owner, selection] of selections) {
       if (!(selection.frame instanceof Element)) continue;
       const style = getComputedStyle(owner);
@@ -1153,7 +1154,17 @@
       if (camera.style.positionAnchor !== style.positionAnchor)
         camera.style.positionAnchor = style.positionAnchor;
       if (camera.parentElement !== owner.parentElement) owner.before(camera);
-      readings.set(owner, camera.getBoundingClientRect());
+      // The camera stands where `anchor()` resolves its frame, which in Firefox leaves
+      // out the frame's transforms; the runtime measures that box (`lfAnchorBox`) to
+      // place the surface. Read the camera in the frame's drawn coordinates, so its
+      // distance from the drawn frame is lag alone in every engine.
+      const point = camera.getBoundingClientRect();
+      const drawn = selection.frame.getBoundingClientRect();
+      const resolved = entry?.lfAnchorBox?.(selection.frame) ?? drawn;
+      readings.set(owner, {
+        left: point.left + drawn.left - resolved.left,
+        top: point.top + drawn.top - resolved.top,
+      });
     }
     return readings;
   };

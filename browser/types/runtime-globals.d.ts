@@ -93,6 +93,7 @@ interface HTMLScriptElement {
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
   lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
+  lfAnchorBox?: typeof import("../runtime/dom/css-anchors.js").anchorBox;
 }
 
 /** The runtime's own elements, by tag, as each module defines it. */

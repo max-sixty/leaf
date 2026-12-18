@@ -202,8 +202,10 @@ async function boot() {
       }
       annotationRenderer = overlayExit.value;
     }
-    if (validationEntry && annotationRenderer)
+    if (validationEntry && annotationRenderer) {
       validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
+      validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
+    }
 
     // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
     // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before

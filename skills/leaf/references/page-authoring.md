@@ -50,7 +50,7 @@ check it. A fragment link (`<a href="#decision">`) previews its target's name, f
 lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
 widget's addressed part when its instructions define a key.
 
-## Read the registry
+## Read the page reference
 
 Use the strengths of the web and of Leaf together. A widget can give the
 reader a place to comment on a single data point or a way to send you
@@ -63,10 +63,9 @@ schema and instructions for each entry you use. This example looks up a
 choice.
 
 ```bash
-leaf page vocabulary <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
-leaf page vocabulary <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
-leaf page vocabulary <page> | jq -c '.["lf-options"] | {example, attributes, content}'
-leaf page instructions <page> --use lf-options | jq -r 'to_entries[] | "# \(.key)\n\n\(.value)"'
+leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
+leaf page reference <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
+leaf page reference <page> | jq -c '.["lf-options"]'
 ```
 
 When combined package instructions exceed your tool's output limit,
@@ -76,9 +75,11 @@ one package's instructions with
 first when a page selects several packages. Select
 `.["<name>"].description` for any unfamiliar entry name.
 
-`--use` includes instructions for dependencies in examples and data
-contracts. Use `--contract` for a contract directly. Keys beginning with
-`$` in the vocabulary describe the layer as a whole.
+For each entry you use, also read the entries of the other Leaf
+elements its `example` uses, and the data contract each of its
+`inputs` and `outputs` names, at `.["$data"].contracts["<id>"]`. A
+contract's `instructions.producer` says how to supply its data. Keys
+beginning with `$` describe the layer as a whole.
 
 ## Style the page
 
@@ -94,7 +95,7 @@ Leaf’s widgets, classes and panel keep their styling either way. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
 single-scheme palette so controls, status text and syntax colours match. The font tokens
-are `--lf-serif`, `--lf-sans` and `--lf-mono`. The vocabulary lists the
+are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
 available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.

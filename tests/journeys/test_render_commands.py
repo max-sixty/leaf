@@ -400,15 +400,15 @@ def test_an_installed_payload_passes_its_real_browser_gate(tmp_path, headless_sh
         check=False,
     )
     assert init.returncode == 0, init.stderr
-    vocabulary = subprocess.run(
-        [launcher, "page", "vocabulary", page_dir],
+    reference = subprocess.run(
+        [launcher, "page", "reference", page_dir],
         cwd=elsewhere,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert vocabulary.returncode == 0, vocabulary.stderr
-    installed_registry = json.loads(vocabulary.stdout)
+    assert reference.returncode == 0, reference.stderr
+    installed_registry = json.loads(reference.stdout)
     assert "lf-diagram" in installed_registry
     assert installed_registry["$layer"]["packages"] == ["reading", "diagram"]
     (page_dir / "index.html").write_text(named_source("release-notes").read_text())

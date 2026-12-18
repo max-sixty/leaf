@@ -12,7 +12,7 @@ leaf thread create <page> --element <visual-id> --part <part-id> --title "…" -
 leaf thread create <page> --title "…" --question --text "…?"
 ```
 
-A visual is a widget whose `leaf page vocabulary <page>` entry declares `visual`. When
+A visual is a widget whose `leaf page reference <page>` entry declares `visual`. When
 that entry lists prefixes, `leaf page state <page> <visual-id>` returns drawn part ids
 and labels under `widget.parts` on demand (drawing once and caching them when no render
 pass has read the current revision and data yet), and whole-page `leaf page state <page>`

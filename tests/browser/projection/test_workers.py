@@ -38,6 +38,7 @@ from render_harness import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -454,7 +455,7 @@ def test_task_hierarchy_is_accessible_through_reports_and_revisions(browser, ser
     ]
     leaf_id = "parser-cdata"
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)))
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
 
     def hierarchy(expected):
         nodes = session.send("Accessibility.getFullAXTree")["nodes"]

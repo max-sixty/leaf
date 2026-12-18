@@ -34,7 +34,7 @@ from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import wait_until_ready
 from leaf.source.runtime_selection import serving_runtime
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -341,7 +341,7 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
         page.keyboard.press("Backspace")
         expect(field).to_have_js_property("value", "")
 
-        ime = context.new_cdp_session(page)
+        ime = devtools(page)
         ime.send(
             "Input.imeSetComposition",
             {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},

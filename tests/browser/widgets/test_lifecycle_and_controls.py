@@ -17,6 +17,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.rings import rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -335,9 +336,7 @@ export default defineWidget('lf-broken-view', BrokenView);
     # What the browser gives a screen reader, which an inert subtree it ignores.
     exposed = {
         (node["role"]["value"], node.get("name", {}).get("value"))
-        for node in page.context.new_cdp_session(page).send(
-            "Accessibility.getFullAXTree"
-        )["nodes"]
+        for node in devtools(page).send("Accessibility.getFullAXTree")["nodes"]
         if not node.get("ignored") and "role" in node
     }
     assert {
@@ -637,9 +636,7 @@ def test_a_widget_inside_a_widget_whose_input_failed_stays_live(browser, serve):
     expect(nested).not_to_have_attribute("inert", "")
     exposed = {
         (node["role"]["value"], node.get("name", {}).get("value"))
-        for node in page.context.new_cdp_session(page).send(
-            "Accessibility.getFullAXTree"
-        )["nodes"]
+        for node in devtools(page).send("Accessibility.getFullAXTree")["nodes"]
         if not node.get("ignored") and "role" in node
     }
     assert ("button", "Answer") in exposed, exposed

@@ -56,7 +56,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.rings import NAMED, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -2831,9 +2831,7 @@ def test_pinch_zoom_leaves_an_open_thread_card_in_place(browser, serve, window):
         }""")
 
     before = card_state()
-    context.new_cdp_session(page).send(
-        "Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6}
-    )
+    devtools(page).send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6})
     page.wait_for_function("Math.abs(visualViewport.scale - 1.6) < 0.01")
     pinched = card_state()
     assert pinched["card"] == before["card"], (before, pinched)

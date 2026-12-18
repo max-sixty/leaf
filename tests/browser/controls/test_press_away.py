@@ -18,7 +18,7 @@ from render_harness import (
 from browser.drafts.test_reply_sessions import open_reply, reply_is_editing
 from browser.margin.test_pins import FOLDING_PAGE
 from leaf.log import event_log as events_model
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import devtools, open_on_me
 
 PHONE = {
     "viewport": {"width": 390, "height": 844},
@@ -35,7 +35,7 @@ def centre(locator):
 def tap(page, at):
     """A finger's tap, which a mouse-driven page hears as a touch press, where the
     browser's touch emulation would also make the pointer coarse."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     x, y = at
     cdp.send(
         "Input.dispatchTouchEvent",
@@ -47,7 +47,7 @@ def tap(page, at):
 
 def swipe(page, start, end):
     """A finger dragging the page, which the browser takes for a scroll and cancels."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send(
         "Input.dispatchTouchEvent",
         {"type": "touchStart", "touchPoints": [dict(zip("xy", start, strict=True))]},

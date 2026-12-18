@@ -76,7 +76,7 @@ from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
-from leaf_dev.browser import choose_threads_in_panel, open_on_me, panel_tab
+from leaf_dev.browser import choose_threads_in_panel, devtools, open_on_me, panel_tab
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -106,7 +106,7 @@ def hold_page_motion(page):
     """Hold every animation on the page where it starts, so a test that seeks the
     panel's fold reads the motion at the progress it sets however slow the host is.
     Returns the CDP session, which must stay alive for the hold to last."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Animation.enable")
     session.send("Animation.setPlaybackRate", {"playbackRate": 0})
     return session

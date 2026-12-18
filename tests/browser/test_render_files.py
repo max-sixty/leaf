@@ -24,6 +24,7 @@ from render_harness import (
 from browser.test_render_check import AIM_BOXES, aim_selectors
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
+from leaf_dev.browser import devtools
 
 
 def test_file_editor_page_navigation_preserves_the_caret_position(
@@ -1147,9 +1148,7 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     # met the finger only when it was measured would shift as the finger arrived.
     def phone(page):
         page.set_viewport_size({"width": 390, "height": 844})
-        page.context.new_cdp_session(page).send(
-            "Emulation.setTouchEmulationEnabled", {"enabled": True}
-        )
+        devtools(page).send("Emulation.setTouchEmulationEnabled", {"enabled": True})
 
     page = open_page(primed(browser, phone), live_url(url))
     widget = page.locator("lf-file-editor")

@@ -32,6 +32,7 @@ from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1967,7 +1968,7 @@ def drawn_numbers(page, document):
     """The number each drawn row of the text document `document` shows, as
     [(line, text)], read off Chromium's layout tree, since script can't read the text a
     counter draws. A row the browser skips draws no number and is left out."""
-    snapshot = page.context.new_cdp_session(page).send(
+    snapshot = devtools(page).send(
         "DOMSnapshot.captureSnapshot", {"computedStyles": []}
     )
     strings = snapshot["strings"]

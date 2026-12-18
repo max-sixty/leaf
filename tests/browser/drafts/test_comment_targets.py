@@ -30,6 +30,7 @@ from browser.drafts import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -136,7 +137,7 @@ def test_observed_selection_offers_comment_without_replacing_the_editor(
             await changed;
         }""")
         else:
-            context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.dispatchKeyEvent", {"type": "keyDown", "commands": ["SelectAll"]}
             )
         expect(action).to_be_visible()

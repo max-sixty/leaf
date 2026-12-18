@@ -48,6 +48,7 @@ from browser.margin import MARGIN_EDITOR_ROOTS
 from browser.threads import clear_of_the_panel, paste_image
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -877,7 +878,7 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
     source = "> - # Heading\n\n````\n```\nbody\n````\n\n**end**"
     write(field, source)
     expect(field).to_have_js_property("value", source)
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def reading():
         focused = cdp.send(

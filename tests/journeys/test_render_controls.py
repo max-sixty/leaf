@@ -72,7 +72,7 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import ring_faults, ring_rules, ring_script, rings_drawn
 
@@ -1202,7 +1202,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     # The editor is inside Web Awesome's shadow root while its grid is outside it.
     # Chromium exposes the element-reference relationship to assistive technology;
     # axe reads only an aria-controls IDREF attribute, which cannot name across roots.
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
     finally:

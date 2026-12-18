@@ -27,6 +27,7 @@ from render_harness import (
     scroll_settled,
     shown,
     stamp_page,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -35,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import devtools, open_on_me
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
 
@@ -58,21 +59,35 @@ def test_the_keyboard_reference_is_a_modal_tab_loop_and_returns_to_its_door(
     stops = reference.locator("input, button, [tabindex]:not([tabindex='-1'])")
     assert stops.count() >= 2, "the reference had no meaningful native Tab loop"
     close = reference.locator(".lf-command-reference-close")
-    # Walk until Tab has come round to Close twice, so the walk wraps and ends at a
-    # known stop whatever the number of command rows.
-    arrivals = 0
+    # Walk until Tab comes back to a stop it reached before, so the walk has gone round
+    # the loop whatever the number of command rows. Where Tab comes back in after
+    # leaving the page is the browser's: Chromium's first stop is Close, Firefox's the
+    # search.
+    returned = False
     for _ in range(2 * (stops.count() + 2)):
         page.keyboard.press("Tab")
         assert reference.evaluate(
             "el => el.contains(document.activeElement)"
             "   || document.activeElement === document.body"
         ), "Tab escaped the command reference onto the suspended page"
-        arrivals += close.evaluate("el => el === document.activeElement")
-        if arrivals == 2:
+        returned = page.evaluate(
+            """() => {
+              const seen = (window.lfTabStops ??= new Set());
+              if (document.activeElement === document.body) return false;
+              return seen.has(document.activeElement)
+                || (seen.add(document.activeElement), false);
+            }"""
+        )
+        if returned:
             break
-    assert arrivals == 2, "Tab never came back round to the reference's first stop"
-    # Tab reads Close's preview, which the first Escape puts away (dom/keyboard/AGENTS.md,
-    # "Escape"); the next closes the reference.
+    assert returned, "Tab never came back round to a stop it had reached"
+    for _ in range(stops.count() + 2):
+        page.keyboard.press("Shift+Tab")
+        if close.evaluate("el => el === document.activeElement"):
+            break
+    expect(close).to_be_focused()
+    # The keys read Close's preview, which the first Escape puts away
+    # (dom/keyboard/AGENTS.md, "Escape"); the next closes the reference.
     put_preview_away(page)
     page.keyboard.press("Escape")
     expect(reference).to_be_hidden()
@@ -414,7 +429,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened from the keyboard, and left the same way one opened by pointer is: the
     # view's parent is the document, so Escape lands the user there rather than on
     # the leaf that reopens it.
-    toggle.focus()
+    tab_onto(toggle)
     assert page.evaluate(ringed), "the control the user is located on says nothing"
     page.keyboard.press("Enter")
     expect(panel).to_be_visible()
@@ -962,7 +977,12 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                         "node => node.contentDocument === window.heldDocument"
                     )
                 else:
-                    assert page.evaluate("window.blurs") > 0
+                    # The row left the document and came back, which its frame's new
+                    # document shows in every engine; only Chromium also blurs the
+                    # editor as it goes.
+                    assert frame.evaluate(
+                        "node => node.contentDocument !== window.heldDocument"
+                    )
 
 
 def test_unfocused_editor_move_leaves_later_selection_alone(browser, serve):
@@ -1033,7 +1053,7 @@ def test_an_empty_field_reads_the_same_before_and_after_its_editor_builds(
       field.setAttribute('aria-describedby', 'hint');
       document.querySelector('#holder').append(field);
     }""")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def field_nodes():
         """The field's named nodes, and apart the value of the one that takes input."""

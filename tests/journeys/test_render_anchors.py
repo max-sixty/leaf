@@ -59,7 +59,7 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -582,7 +582,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     # The source owns a finger's horizontal swipe. Focus must not cancel the native
     # scroll.
-    cdp = touch_context.new_cdp_session(touch)
+    cdp = devtools(touch)
     assert frame
     x, y = frame["x"] + frame["width"] - 60, frame["y"] + 20
     cdp.send(

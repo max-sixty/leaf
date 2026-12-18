@@ -52,6 +52,7 @@ from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -711,7 +712,7 @@ def test_words_another_tab_writes_leave_an_input_method_composing(
     box = seat_reply(page).locator("leaf-text")
     write(box, "Fit the bracket.")
     box.evaluate("box => box.setSelectionRange(4, 4)")
-    ime = page.context.new_cdp_session(page)
+    ime = devtools(page)
 
     def compose(text):
         ime.send(

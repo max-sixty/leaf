@@ -16,6 +16,8 @@ from render_harness import (
     write,
 )
 
+from leaf_dev.browser import devtools
+
 # A box holding a field, on a page long enough to scroll. What the page does to the box
 # when the user scrolls, presses Escape, or presses elsewhere is the page's `data-on`.
 BOX = """<!doctype html><body style="margin:0">
@@ -265,7 +267,7 @@ def command_commits_only_its_edit(page, field, command):
     def perform():
         if command == "cut":
             field.evaluate("field => field.setSelectionRange(5, field.value.length)")
-            page.context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.dispatchKeyEvent",
                 {"type": "char", "key": "Unidentified", "commands": ["Cut"]},
             )

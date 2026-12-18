@@ -18,6 +18,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 EDITOR_INSPECTION = """(() => {
   const attach = Element.prototype.attachShadow;
@@ -212,7 +213,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
                     document.addEventListener(type,
                       () => window.replyPasteEvents.push(type), {capture: true});
                 }""")
-                page.context.new_cdp_session(page).send(
+                devtools(page).send(
                     "Input.dispatchKeyEvent",
                     {"type": "char", "key": "Unidentified", "commands": ["Paste"]},
                 )
@@ -268,7 +269,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             page.bring_to_front()
             editor.focus()
             editor.evaluate("box => box.select()")
-            context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.imeSetComposition",
                 {"text": "Composing", "selectionStart": 9, "selectionEnd": 9},
             )

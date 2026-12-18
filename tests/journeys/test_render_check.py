@@ -97,7 +97,7 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
-from leaf_dev.browser import chromium_metrics
+from leaf_dev.browser import chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1670,7 +1670,7 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     page.lf_resize_notices = []
     resized(page, 1200, 900)
 
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     started = []
     cdp.on("Animation.animationStarted", lambda event: started.append(event))
     cdp.send("DOM.enable")

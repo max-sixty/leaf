@@ -97,7 +97,7 @@ from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -3076,7 +3076,7 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
         rendered(page)
     assert page.evaluate("() => window.heard.at(-1)") == ["two", "move"]
     heard = page.evaluate("() => window.heard")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
     finally:

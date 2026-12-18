@@ -97,6 +97,7 @@ from leaf_dev.browser import (
     PANEL,
     PANEL_SAYS,
     chromium_metrics,
+    devtools,
     on_tab,
     open_menu,
     panel_view,
@@ -1201,7 +1202,7 @@ def _accessibility(page):
     """Read nodes of the browser's accessibility tree, by selector, Playwright locator
     (which reaches into shadow trees) or backend node: what a screen reader is given,
     not the DOM attributes that asked for it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def ax(selector=None, *, locator=None, subtree=False, **at):
         if selector is not None:
@@ -2814,9 +2815,7 @@ def let_window_focus_go(page):
     another page of its context brought to the front takes its focus, as a switch to
     another tab does (`window_focus_browser`). Navigation turns the emulation back on,
     so call this once the page has navigated."""
-    page.context.new_cdp_session(page).send(
-        "Emulation.setFocusEmulationEnabled", {"enabled": False}
-    )
+    devtools(page).send("Emulation.setFocusEmulationEnabled", {"enabled": False})
     page.bring_to_front()
 
 
@@ -3954,8 +3953,10 @@ PREVIEW_LINES = f"{PREVIEW} :is(.lf-preview-word, .lf-preview-detail)"
 
 def tab_onto(target):
     """Step onto `target` with the keyboard, as the user does: Shift+Tab off it and Tab
-    back. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js), and a
-    script's focus, which a command's landing is, opens none.
+    until it is back, since the stop before it can change as focus leaves it, as the
+    panel row's corner control does. Focus moved by Tab opens the target's tooltip
+    (runtime/lib/tooltip.js) and draws its ring in every engine, and a script's focus,
+    which a command's landing is, opens none and draws Firefox no ring.
 
     Shift+Tab steps off the target only where the user can see it: a key pressed while
     focus stands where the user can't see it lets go of that focus first
@@ -3970,7 +3971,10 @@ def tab_onto(target):
         ".scrollIntoView(node, {block: 'nearest', behavior: 'instant'})"
     )
     target.page.keyboard.press("Shift+Tab")
-    target.page.keyboard.press("Tab")
+    for _ in range(4):
+        target.page.keyboard.press("Tab")
+        if target.evaluate("node => node.getRootNode().activeElement === node"):
+            break
     expect(target).to_be_focused()
 
 
@@ -4065,7 +4069,7 @@ def compositor_trace(page, categories=()):
     layout and conceals a frame painted out of step, so a claim about what a scroll
     paints reads these frames instead. Waiting for the trace pumps CDP delivery
     without reading the page or forcing its layout."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     events, complete = [], []
     cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
     cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))

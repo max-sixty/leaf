@@ -314,9 +314,8 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
 
     Nothing reads a follow's output, so what it notes, such as what holds a renewal
     back or a restart that leaves the server stopped, and why it refused a page, is
-    queued for the live session holding the page (`agent_queue.queue`, `wake=True`),
-    which wakes an idle session where its harness watches between turns and otherwise
-    waits for the next step."""
+    queued for the live session holding the page (`agent_queue.queue`, `wake=True`)
+    and passed to `wake.wake_queued`."""
     hold()
     try:
         _follow_copy(page_dir, server_id)
@@ -325,6 +324,10 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
         held = page_claim(page_dir)
         if held is not None and claim_is_active(held):
             queue(held["id"], told, wake=True)
+            if told:
+                from leaf.agents.wake import wake_queued
+
+                wake_queued(held["id"])
 
 
 def _follow_copy(page_dir: Path, server_id: str) -> None:

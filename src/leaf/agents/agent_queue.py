@@ -12,12 +12,11 @@ upkeep of the page wait for the agent's next step rather than spend a turn of th
 agent they are working with. The turn that ends a stretch of work is the one most
 likely to leave a page stale, and its next step may be the user's return, by when they
 have read the page; the turn-end check's repair fork closes part of that gap for stale
-passages. A line another part of Leaf queues can also wake an idle session where its
-harness watches between turns (`queue`'s `wake`, `waking`,
-`Harness.watches_between_turns`), as a renewal Leaf held back does
-(`vendoring.follow_copy`), since it tells the agent of work it now owes. On harnesses
-without a between-turn watch, those lines wait for the next prompt or tool-boundary
-hook.
+passages. A line another part of Leaf queues can also wake an idle session (`queue`'s
+`wake`, `waking`), as a renewal Leaf held back does (`vendoring.follow_copy`), since it
+tells the agent of work it now owes: through `session.watch_between_turns` or
+`wake.wake_queued` (`session-lifetime.md`, "The hook"). On harnesses with neither, such
+as Codex, the line waits for the next prompt or tool-boundary hook.
 
 What a command the agent runs notes beside a result reaches it here too, a line per
 note naming the command (`tell`), rather than in the `findings` of the JSON the
@@ -35,9 +34,9 @@ write (`queue_locked`), so a later page's failure loses no earlier page's lines.
 next prompt or tool-boundary hook adds the lines to the agent's context
 (`hook_transport.carry_turn`), so the agent knows what Leaf wrote and found without
 spending a turn on them. A line that wakes the session is the wake's own words
-(`session.watch_between_turns`).
+(`session.watch_between_turns`, `wake.wake_queued`).
 
-A line leaves the queue as soon as a hook prints it or a watch takes it (`heard`),
+A line leaves the queue as soon as a hook prints it or a wake takes it (`heard`),
 without waiting for confirmation from the harness. On Claude Code, if Escape cancels a
 prompt while prompt hooks run, or if a module reload discards the hook's output, those
 lines are lost. Any change Leaf wrote to the page stays there, such as a question on On
@@ -91,8 +90,8 @@ QUEUED = Record(
 
 def queue(session_id: str, lines: list[str], *, wake: bool = False) -> None:
     """Queue `lines` for the session's next step (`queued`). Pass `wake=True` for lines
-    that report owed work; they wake an idle session where its harness watches between
-    turns (`waking`, `Harness.watches_between_turns`)."""
+    that report owed work (`waking`); a caller that wants an unwatched idle session
+    nudged immediately follows up with `wake.wake_queued`."""
     if lines:
         with flocked(session_lock_path(session_id)):
             queue_locked(session_id, lines, wake=wake)
@@ -137,9 +136,8 @@ def queued(session_id: str) -> list[str]:
 
 
 def waking(session_id: str) -> list[str]:
-    """The queued lines that report owed work (`queue`'s `wake`), emitted by
-    `session.watch_between_turns` while the session is idle on harnesses that watch
-    between turns."""
+    """The queued lines that report owed work (`queue`'s `wake`), emitted while the
+    session is idle by `session.watch_between_turns` or `wake.wake_queued`."""
     return [held["line"] for held in _held(session_id) if held["wake"]]
 
 
@@ -148,17 +146,20 @@ def heard(session_id: str, lines: list[str]) -> None:
     queued since stay for the next step."""
     if not lines:
         return
-    path = session_file(session_id, QUEUED.kind)
     with flocked(session_lock_path(session_id)):
-        held = QUEUED.read(path) or {"lines": []}
-        rest = list(held["lines"])
-        for line in lines:
-            at = next(
-                (i for i, entry in enumerate(rest) if entry["line"] == line), None
-            )
-            if at is not None:
-                del rest[at]
-        if rest:
-            QUEUED.write(path, {"lines": rest})
-        else:
-            QUEUED.remove(path)
+        heard_locked(session_id, lines)
+
+
+def heard_locked(session_id: str, lines: list[str]) -> None:
+    """`heard`, for a caller already holding the session's lock."""
+    path = session_file(session_id, QUEUED.kind)
+    held = QUEUED.read(path) or {"lines": []}
+    rest = list(held["lines"])
+    for line in lines:
+        at = next((i for i, entry in enumerate(rest) if entry["line"] == line), None)
+        if at is not None:
+            del rest[at]
+    if rest:
+        QUEUED.write(path, {"lines": rest})
+    else:
+        QUEUED.remove(path)

@@ -65,11 +65,15 @@ export function partsForAre(id: string, parts: (string | null)[]): boolean {
   return JSON.stringify(partsFor(id)) === JSON.stringify(parts);
 }
 
-/** Whether `control` is the last of the visual actions standing for the element
- *  `id`, in the order the page holds them. */
-export function standsLastFor(control: Element, id: string): boolean {
+/** Whether `control` still stands, holds the user's focus, and is the last of the
+ *  visual actions standing for the element `id`, in the order the page holds them. */
+export function focusedLastFor(control: Element, id: string): boolean {
   const standing = [...document.querySelectorAll(".lf-visual-action")].filter(
     (one) => targetOf(one).element === id,
   );
-  return standing.at(-1) === control;
+  return (
+    control.isConnected &&
+    document.activeElement === control &&
+    standing.at(-1) === control
+  );
 }

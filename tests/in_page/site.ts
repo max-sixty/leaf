@@ -194,9 +194,10 @@ export async function servedClaim(): Promise<{
   listening: boolean;
 }> {
   const state = await served("api/state");
+  if (!state.browser) throw new Error("the served state holds no browser reading");
   return {
     publication: state.publication ?? null,
-    promised: Object.values(state.browser?.views ?? {}).some((view) =>
+    promised: Object.values(state.browser.views).some((view) =>
       view.tasks.some((task) => task.source.kind === "promise"),
     ),
     sessionAlive: state.session_alive,

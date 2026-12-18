@@ -2,10 +2,14 @@
    the page. */
 import { readApplication } from "/runtime/check-api.js";
 
-/** Whether the page reads its server as `reach`: `reached`, `unreachable` or another
- *  of the reach the page names. */
-export function reachIs(reach        )          {
-  return readApplication().reach.reach === reach;
+/** Whether the page reads its server as unreachable. */
+export function unreachable()          {
+  return readApplication().reach.reach === "unreachable";
+}
+
+/** Whether the page reads its server as reached. */
+export function reached()          {
+  return readApplication().reach.reach === "reached";
 }
 
 /** How many of the gestures the page has sent still wait on their answer. */

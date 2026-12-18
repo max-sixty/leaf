@@ -3,5 +3,6 @@
 
 from leaf_dev.in_page import InPage
 
-reach_is = InPage("tests/in_page/render_read_state.js", "reachIs")
+unreachable = InPage("tests/in_page/render_read_state.js", "unreachable")
+reached = InPage("tests/in_page/render_read_state.js", "reached")
 unresolved = InPage("tests/in_page/render_read_state.js", "unresolved")

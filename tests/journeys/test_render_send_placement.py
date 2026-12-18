@@ -455,13 +455,7 @@ def test_send_grows_thread_around_the_words(
             rendered(page)
             page.keyboard.press("Enter")
             rendered(page)
-            box = card.bounding_box()
-            opening = {
-                "top": box["y"],
-                "bottom": box["y"] + box["height"],
-                "boundary": render_send_placement.comment_room(page)["top"],
-                "gap": render_send_placement.gap_above(page.locator(on.block)),
-            }
+            opening = render_send_placement.opening_above(card, on.block)
             assert opening["top"] == pytest.approx(opening["boundary"], abs=1), opening
             assert on.line(page)["top"] - opening["bottom"] == pytest.approx(
                 opening["gap"], abs=1

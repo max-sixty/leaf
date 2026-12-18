@@ -1797,12 +1797,8 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
         }"""
     )
     render_reactions.parts_for_are.wait(page, "flow", [None, "html", "inner", "outer"])
-    assert page.evaluate(
-        """() => window.lfRetainedVisualControl.isConnected &&
-          document.activeElement === window.lfRetainedVisualControl"""
-    )
     retained = page.evaluate_handle("window.lfRetainedVisualControl").as_element()
-    assert render_reactions.stands_last_for(retained, "flow")
+    assert render_reactions.focused_last_for(retained, "flow")
 
 
 def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(

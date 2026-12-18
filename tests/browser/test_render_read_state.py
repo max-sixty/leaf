@@ -224,7 +224,7 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
         # Opening the thread while the server is down may fire at most one read
         # attempt before reach flips unreachable, and must not spin across frames.
         open_panel_thread(page, root)
-        render_read_state.reach_is.wait(page, "unreachable")
+        render_read_state.unreachable.wait(page)
         page.evaluate("""() => new Promise(resolve => {
           let left = 8;
           const step = () => (--left ? requestAnimationFrame(step) : resolve());
@@ -238,7 +238,7 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
 
     # Once the server answers again, the visible unread message is marked read
     # automatically without another scroll or focus change.
-    render_read_state.reach_is.wait(page, "reached")
+    render_read_state.reached.wait(page)
     round_trip(page)
     expect(
         page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"] .lf-new')

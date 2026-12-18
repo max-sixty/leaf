@@ -32,11 +32,18 @@ export function commentRoom(): {
 // The least width a thread card stands at (`--lf-thread-card-min`), in pixels.
 export { cardMinimum };
 
-/** The gap a surface above `block` keeps from it, the room its marks take included
- *  (readings/mark-room.ts, `markRoom`). */
-export function gapAbove(block: Element): number {
-  const room = markRoom(block, block.getBoundingClientRect(), COMMENT_GAP);
-  return subjectGap(room, "top");
+/** Where `card` stands, by its top and bottom, the top of the page's comment boundary,
+ *  and the gap a surface above `block` keeps from it, the room its marks take included
+ *  (readings/mark-room.ts, `markRoom`), read together. */
+export function openingAbove(
+  card: Element,
+  block: string,
+): { top: number; bottom: number; boundary: number; gap: number } {
+  const subject = document.querySelector(block);
+  if (!subject) throw new Error(`no ${block}`);
+  const room = markRoom(subject, subject.getBoundingClientRect(), COMMENT_GAP);
+  const { top, bottom } = card.getBoundingClientRect();
+  return { top, bottom, boundary: commentBoundary().top, gap: subjectGap(room, "top") };
 }
 
 type Rect = { top: number; bottom: number; left: number; right: number };

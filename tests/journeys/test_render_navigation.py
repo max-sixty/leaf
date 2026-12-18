@@ -11,7 +11,7 @@ from browser.navigation import (
     READING_REGIONS_PAGE,
 )
 from browser.threads import open_panel_thread
-from in_page import focus, keyboard
+from in_page import focus, render_navigation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -78,7 +78,7 @@ def go_to_passage(page, page_dir, words):
 
 
 # A question's digits beside a command by 1 of its own around a sample note, which an
-# owner outside Effect UI gives it (`declare_sample_keys`).
+# owner outside Effect UI gives it (`render_navigation.giveSampleKeys`).
 QUICK_KEYS_PAGE = leaf_page(
     "quick keys",
     """
@@ -100,20 +100,6 @@ const note = document.querySelector("#shortcut-note");
 document.querySelector("#shortcut-focus-note").onclick = () => note.focus();
 </script>""",
 )
-
-
-def declare_sample_keys(page):
-    """Give `QUICK_KEYS_PAGE`'s sample its command by 1, as an owner outside Effect UI
-    does, once its page has loaded."""
-    keyboard.lend_to_window(page)
-    page.evaluate(
-        """() => window.__lfKeys(document.querySelector('#local-shortcuts'), {
-          title: 'In the note sample',
-          rows: [{ command: 'note.focus', keys: ['1'], title: 'Write note',
-            description: 'Focus the sample note',
-            run: () => document.querySelector('#shortcut-note').focus() }],
-        })"""
-    )
 
 
 def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
@@ -488,12 +474,12 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
 def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, serve):
     """One persistent policy covers page keys, contextual digits and their hints."""
     page = open_page(browser, serve(QUICK_KEYS_PAGE))
-    declare_sample_keys(page)
     reference = page.locator(".lf-command-reference")
     setting = page.get_by_role("checkbox", name="Quick keyboard shortcuts", exact=True)
     note = page.locator("#shortcut-note")
     button = page.locator("#shortcut-focus-note")
     sample = page.locator("#local-shortcuts")
+    render_navigation.give_sample_keys(sample)
 
     def settings():
         panel_control(page, "keyboard").click()
@@ -592,7 +578,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
 
     page.reload()
     wait_until_ready(page)
-    declare_sample_keys(page)
+    render_navigation.give_sample_keys(sample)
     sample.focus()
     page.keyboard.press("1")
     rendered(page)

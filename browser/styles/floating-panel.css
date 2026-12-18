@@ -11,8 +11,10 @@
    it shares with the other lists. Three inks: the ink, the muted (`--lf-muted`, tokens.css)
    for what qualifies a line, as every list's does, and the
    accent for what is on the user, with the empty field's words a step dimmer
-   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status, so
-   it stays the dimmest words in the panel. Every row is one line. */
+   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status,
+   so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
+   report of trouble that the page retries on its own reads red, dimmer than an error
+   (`data-lf-tone="blocked"`, below). Every row is one line. */
 @scope (.lf-chrome) {
   .lf-floating-panel {
     --lf-fp-surface: light-dark(
@@ -979,13 +981,16 @@
     --lf-fp-asks: var(--lf-danger-ink);
   }
   /* A report in the blocked tone, a server the page can't reach or one answering with
-     its own error, reads in the danger's ink at the quiet face's strength: red, so the
-     words agree with the leaf, and dim, since the page retries on its own. */
+     its own error, reads in the danger's ink mixed with the quiet face. The words are
+     red, so they agree with the leaf, and greyer and dimmer than an error, since the
+     page retries on its own. Mixing with the quiet face rather than with transparency
+     keeps them above AA's 4.5:1 on the panel's ground. Rejected: the danger's ink at
+     the quiet face's 62% strength, which read 3.0:1. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-danger-ink) 62%, transparent);
+    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-quiet));
   }
   /* Leaf's words are set in italic, as a stage direction stands apart from the lines
      spoken: its account of the agent's state, an error, a notice, or an instruction

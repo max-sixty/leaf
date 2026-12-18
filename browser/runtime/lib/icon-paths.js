@@ -278,6 +278,7 @@ const ACTIONS                                                 = {
   save: { name: "Save", icon: "save" },
   send: { name: "Send", icon: "send" },
   show: { name: "Show", icon: "locate" },
+  sidebar: { name: "Toggle sidebar", icon: "sidebar" },
   start: { name: "Start", icon: "start" },
   suggest: { name: "Suggest", icon: "edit" },
   undo: { name: "Undo", icon: "undo" },

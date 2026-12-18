@@ -50,7 +50,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Context } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { keepFieldKeys } from "../base/field-keys.js";
+import { asSearchField } from "../dom/control-labels.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -1242,7 +1242,7 @@ export const PanelSearchField = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        keepFieldKeys(input);
+        asSearchField(input);
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next: SearchFacts) =>
           Effect.gen(function* () {

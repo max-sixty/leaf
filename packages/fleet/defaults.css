@@ -67,6 +67,7 @@ lf-fleet {
   }
 
   .lf-fleet-rail {
+    position: relative;
     flex: none;
     inline-size: 17.25rem;
     max-inline-size: 100%;
@@ -86,7 +87,9 @@ lf-fleet {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-2);
-    padding: var(--lf-sp-2) var(--lf-sp-2) var(--lf-sp-1);
+    block-size: 2.75rem;
+    padding: 0 var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-rule);
     min-inline-size: 0;
   }
 
@@ -101,11 +104,8 @@ lf-fleet {
     font-variant-numeric: tabular-nums;
   }
 
-  .lf-fleet-head-actions {
+  .lf-fleet-group {
     margin-inline-start: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
   }
 
   .lf-fleet-rail-close {
@@ -120,7 +120,7 @@ lf-fleet {
   }
 
   .lf-fleet-search-wrap {
-    padding: var(--lf-sp-1) var(--lf-sp-2) var(--lf-sp-2);
+    padding: var(--lf-sp-2);
   }
 
   .lf-fleet-search {
@@ -445,23 +445,24 @@ lf-fleet {
   }
 
   /* Optional `<lf-panel-trigger>` authored inside `<lf-fleet>`: sits flush in the
-   * top-right of `.lf-fleet-ribbon` by default (narrow or collapsed), and docks into
-   * the rail's bottom-left corner once the rail is open on wide containers. */
+   * top-left 44×44 corner across every layout state (docked rail, collapsed ribbon,
+   * narrow closed, and narrow overlay drawer). */
   .lf-fleet-seat {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-end: 0;
-    z-index: 1;
+    inset-inline-start: 0;
+    z-index: 4;
     display: inline-flex;
   }
 
   .lf-fleet-seat > lf-panel-trigger {
     inline-size: 2.75rem;
     block-size: 2.75rem;
+    padding-block-start: 2px;
     border-radius: 0;
     background: var(--lf-fleet-chrome-paper, var(--lf-ground));
     border: 0;
-    border-inline-start: 1px solid var(--lf-rule);
+    border-inline-end: 1px solid var(--lf-rule);
     border-block-end: 1px solid var(--lf-rule);
   }
 
@@ -474,12 +475,13 @@ lf-fleet {
   }
 
   .lf-fleet-ribbon {
+    position: relative;
     display: none;
     flex: none;
     align-items: center;
-    justify-content: space-between;
     gap: var(--lf-sp-2);
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    block-size: 2.75rem;
+    padding: 0 var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
     background: var(--lf-ground);
   }
@@ -498,14 +500,8 @@ lf-fleet {
     max-inline-size: 24rem;
   }
 
-  .lf-fleet-ribbon-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-    flex: none;
-  }
-
   .lf-fleet-nav-pair {
+    margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
   }
@@ -691,30 +687,29 @@ lf-fleet {
   }
 }
 
+lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,
 lf-fleet[data-lf-has-seat="1"] .lf-fleet-ribbon {
-  padding-block: 0;
-  min-block-size: 2.75rem;
-  padding-inline-end: calc(2.75rem + var(--lf-sp-2));
+  padding-inline-start: calc(2.75rem + var(--lf-sp-2));
 }
 
-/* Wide container with docked rail: float the seat at the rail's bottom-left and
- * reserve clearance at the end of the scrollable list. */
-@container (width >= 48rem) {
-  lf-fleet[data-lf-has-seat="1"]:not([data-lf-rail-hidden="1"]) .lf-fleet-list {
-    padding-block-end: 4.5rem;
-  }
-
-  lf-fleet:not([data-lf-rail-hidden="1"]) .lf-fleet-seat {
-    inset-block-start: auto;
-    inset-inline-end: auto;
-    inset-block-end: var(--lf-sp-3);
-    inset-inline-start: var(--lf-sp-3);
-  }
-
-  lf-fleet:not([data-lf-rail-hidden="1"]) .lf-fleet-seat > lf-panel-trigger {
-    border-radius: var(--lf-r);
-    border: 1px solid var(--lf-rule);
-    box-shadow: var(--lf-raise-1);
+/* Crisp 2 px active-surface accent line along the top edge of whichever surface holds
+ * keyboard focus (`hub` rail/ribbon + top-left seat vs framed `page` stage), with 0 px
+ * layout cost; `.lf-fleet-seat::after` caps the top-left seat in every state. */
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-rail::after,
+lf-fleet[data-lf-focus-surface="hub"][data-lf-rail-overlay="0"] .lf-fleet-ribbon::after,
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-seat::after,
+lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--lf-accent);
+  pointer-events: none;
+  z-index: 1;
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: Highlight;
   }
 }
 
@@ -740,7 +735,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail {
 }
 
 lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-close {
-  display: inline-flex;
+  display: grid;
 }
 
 lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggle {
@@ -774,7 +769,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
   }
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail-close {
-    display: inline-flex;
+    display: grid;
   }
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail-toggle {

@@ -373,15 +373,17 @@ def test_hidden_returns_protect_only_the_resumed_reading(browser, serve):
 
 @pytest.mark.parametrize("cause", ["typing", "passive"])
 def test_editcontext_growth_keeps_input_credit_with_its_actual_field(
-    browser, serve, cause
+    chromium_browser, serve, cause
 ):
-    """Native EditContext growth is typing; carrying its field still violates stability."""
-    context = browser.new_context(
+    """Native EditContext growth is typing; carrying its field still violates stability.
+    The editor takes EditContext in Chrome on Android, which the user agent claims;
+    Firefox has no EditContext, so the test runs in Chromium."""
+    context = chromium_browser.new_context(
         user_agent="Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"
     )
     page = open_page(
-        browser,
+        chromium_browser,
         serve(
             leaf_page(
                 "Native typing geometry", '<h1>Edit a reply</h1><div id="above"></div>'
@@ -3921,9 +3923,13 @@ def test_an_unpainted_roundtrip_keeps_the_visible_control_in_place(browser):
 
 @pytest.mark.parametrize("axis", [None, "left", "top"])
 def test_scrolling_a_sticky_owner_does_not_credit_its_controls_local_motion(
-    browser, axis
+    chromium_browser, axis
 ):
-    page = browser.new_page()
+    """A control's own move in the frame its sticky owner's scroller scrolls still
+    fails. A move in a frame that scrolls stands only on Chrome's report of painting it
+    (`shift_watch.js`, "Runs of motion"), which Firefox doesn't give, so the test runs
+    in Chromium."""
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote("""<!doctype html><body style="margin:0">

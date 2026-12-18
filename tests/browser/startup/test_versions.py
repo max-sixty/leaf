@@ -294,7 +294,7 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
     resolved = page.evaluate(
         """async () => {
           const {resolveAnchor} = await window.__lfCheckApi();
-          return resolveAnchor({section: "card-x", quote: "session delete One line"})?.kind;
+          return resolveAnchor({element: "card-x", quote: "session delete One line"})?.kind;
         }"""
     )
     assert resolved == "passage", resolved

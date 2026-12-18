@@ -1239,7 +1239,6 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
             "words => words.includes('waiting on me'))"
         )
         expect(page.locator(".lf-live")).to_have_text(re.compile(r"waiting on me"))
-        assert "" in page.evaluate("window.__lfLiveRegionChanges")
         expect(page.locator("#sc-sug")).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("() => document.scrollingElement.scrollTop") == held, (

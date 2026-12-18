@@ -76,11 +76,16 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     round_trip(page)
     expect_on_me(page, 0)
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
-    expect_panel_says(page, "Nothing waiting on me", says=False)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
     expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
     page.clock.run_for(1200)
     expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
+    # Advance past the answering-step hold so any queued empty notice would surface.
+    page.clock.run_for(4000)
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "data-lf-says", "notice"
+    )
+    expect_panel_says(page, "Nothing waiting on me", says=False)
     page.clock.resume()
 
     page.keyboard.press("g")

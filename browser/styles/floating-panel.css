@@ -2259,6 +2259,10 @@
     min-block-size: 0;
     border-radius: inherit;
     color-scheme: inherit;
+    transition: background-color var(--lf-motion-disclosure);
+  }
+  :scope.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
+    background: var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated] {
     position: relative;
@@ -2269,12 +2273,7 @@
     margin: 0;
     color-scheme: inherit;
     --lf-ring-at: var(--lf-focus-ring-inset);
-    transition:
-      opacity var(--lf-motion-disclosure),
-      background-color var(--lf-motion-disclosure);
-  }
-  .lf-fp-leaf[data-lf-seated][data-lf-cleared] {
-    background: var(--lf-ok-wash);
+    transition: opacity var(--lf-motion-disclosure);
   }
   .lf-fp-leaf[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
     box-shadow: 0 0 0 2px var(--lf-ok-wash);

@@ -199,7 +199,7 @@ export function currentSemanticNews(
     if (item.kind === "agent_content") return versions.has(item.version) ? [item] : [];
     if (item.kind === "response_failure")
       return failures.has(item.key.slice("response:".length)) ? [item] : [];
-    if (item.kind === "on_me_empty") return [];
+    if (item.kind === "on_me_empty") return reading.onMe === 0 ? [item] : [];
     return questions.has(item.sourceKey) &&
       item.episode === observed.questionEpisodes.get(item.sourceKey)
       ? [item]

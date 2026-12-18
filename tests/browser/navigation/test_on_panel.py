@@ -1174,15 +1174,21 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         route.continue_()
     round_trip(page)
     # Emptying On Me signals on the leaf button (green check-pulse + twirl)
-    # rather than floating a peek pill or replacing the panel's row.
+    # rather than floating a peek pill or queueing a passing notice in the row.
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
-    expect_panel_says(page, "Nothing waiting on me", says=False)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
     expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
     assert gestures(3) == ["nod", "nod", "twirl"]
     page.clock.run_for(1200)
     expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
     expect(page.locator(".lf-fp-badge")).to_be_hidden()
+    # Advance past the answering-step hold (`NOTICE_MS = 4000`) so any queued
+    # background "Nothing waiting on me" notice would have surfaced in the row.
+    page.clock.run_for(4000)
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "data-lf-says", "notice"
+    )
+    expect_panel_says(page, "Nothing waiting on me", says=False)
     page.clock.resume()
 
     page.keyboard.press("m")

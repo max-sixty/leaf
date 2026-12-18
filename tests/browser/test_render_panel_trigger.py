@@ -7,7 +7,17 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
-from render_harness import LONG_PAGE, leaf_page, open_page, panel_view, told, write
+from render_harness import (
+    LONG_PAGE,
+    clocked,
+    leaf_page,
+    open_page,
+    panel_settled,
+    panel_view,
+    sending,
+    told,
+    write,
+)
 
 from leaf.pages import exporting as exporting_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -686,3 +696,39 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(panel).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(editor).to_be_focused()
+
+
+def test_the_seated_leaf_says_only_what_the_page_and_leaf_do_not_show(browser, serve):
+    """Folded onto its seat, the leaf says over the page only what nothing there shows,
+    and for no longer than a notice's time, since it draws no press to wait for. A
+    Resolve leaves it silent, though a listener hears the words, since the thread closed
+    under the user's press. Undo names the gesture it took, and a press that does nothing
+    says why."""
+    url = serve(FIXTURE)
+    panel_comment(serve.page_dir, "Is the rail wide enough?")
+    page = open_page(clocked(browser, native_frames=True), url)
+    panel = page.locator(".lf-floating-panel")
+    peek = page.locator(".lf-fp-peek")
+    live = page.locator(".lf-live")
+
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    expect(live).to_have_text("All threads resolved")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    # Read once the fold has drawn, when the pill would stand, as the undo's does below.
+    panel_settled(page, open=False)
+    assert not peek.is_visible()
+
+    page.keyboard.press("t")
+    expect(peek).to_have_text("No open threads")
+    with sending(page, "the undo"):
+        page.keyboard.press("ControlOrMeta+z")
+    expect(live).to_have_text(re.compile("^Undone: "))
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    expect(peek).to_have_text(re.compile("^Undone: "))
+    page.clock.run_for(4000)
+    expect(peek).to_be_hidden()

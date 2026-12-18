@@ -384,7 +384,7 @@ Each document-pass stage goes in the PR that removes its last user.
     reference land so. The `layer-returns` lint admits a hand-back in `handOn`'s `land`,
     since it can't tell a Command issued for a gesture from one issued for a reading or
     a mount. Every reader of where the user is hears a move once the script that made it
-    ends, and only that script's last move (`dom/focus.ts`, `onCurrentLocation`, #PRNUM),
+    ends, and only that script's last move (`dom/focus.ts`, `onCurrentLocation`, #10114),
     so a let-go's passing focus on the block where Tab will start reaches no reader
     and needs no mute, and a reader keeps no wait of its own for a move to settle; a
     reading through `get` still moves inside the `focus()`. No platform call sets where

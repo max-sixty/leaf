@@ -15,11 +15,12 @@
    types and keys each group and row by its entry, so a refresh keeps the nodes it
    doesn't change and neither cancels a held pointer nor moves focus. Scroll anchoring
    holds the first box the list shows where it stands, and the map holds the row the
-   user is on across each draw of new entries (`HoldPlace`). A contributed control's
-   host attributes, command scope and receipts, which the contribution owner's writers
-   (features/contribution-controls.js) write as they do on the margin's controls, are
-   written from each row's Mount, in an effect that follows what they read. Compact
-   clusters use this same complete dialog for overflow.
+   user is on across each draw of new entries (`HoldPlace`). Each row draws what it says
+   of its entry and of the receipt it shows as the margin's controls do
+   (features/contribution-controls.js, `entryAttributes`, `receiptAttributes`), a
+   contributed row with its contribution's question among its key scopes, and one Mount
+   on each row stands a contributed row among its contribution's map controls and plays
+   its receipt's arrival. Compact clusters use this same complete dialog for overflow.
 
    As the map opens, it reads where the user stands, before the dialog takes focus
    (`CaptureMap`), and draws once it has. Where the user goes then, and as they step
@@ -105,10 +106,11 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import {
   contributionControl,
-  presentContributionHost,
-  presentContributionReceipts,
   contributionHostTag,
+  entryAttributes,
+  receiptAttributes,
   standContributionControl,
+  syncAgentArrival,
 } from "../features/contribution-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { agentAtom } from "../state/semantic-state.js";
@@ -141,11 +143,12 @@ type Heading = ReturnType<typeof threadHeadingWords>;
 // What the map reads
 // ---------------------------------------------------------------------------
 
-// The groups and their search words, and what each thread's row names it, by the row's
-// key. The words each group's passage says are read from the page, and the sheet
-// follows them, so a change to them refilters the search; a draft's row reads its words
-// as the sheet is read, as every view of drafts does (records/drafts.js, the drafts
-// list): no keystroke renews the inventory's items.
+// The groups and their search words, what each thread's row names it, by the row's
+// key, and what the page calls its agent, which a receipt's words take. The words each
+// group's passage says are read from the page, and the sheet follows them, so a change
+// to them refilters the search; a draft's row reads its words as the sheet is read, as
+// every view of drafts does (records/drafts.js, the drafts list): no keystroke renews
+// the inventory's items.
 const sheetAtom = Atom.make((get) => {
   const { entries, targets } = get(annotationInventory.atom);
   const groups = marginMapGroups(
@@ -171,7 +174,7 @@ const sheetAtom = Atom.make((get) => {
       ),
     ),
   );
-  return { targets, groups, headings };
+  return { targets, groups, headings, agent: get(agentAtom) };
 });
 export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 
@@ -498,59 +501,21 @@ const PressMapControl = UiCommand.make(
     }),
 );
 
-// Each row's host attributes, scope and receipts, as the contribution owner writes
-// them on every control it presents, before the draw that made the row commits, so
-// focus that draw places finds them standing. A row with a workflow receipt subscribes
-// to `agentAtom` so its description updates when the page's agent name arrives. A
-// contributed row stands among its contribution's map controls while it is drawn
+// Each row's Mount: the arrival of the receipt it shows, and a contributed row standing
+// among its contribution's map controls while it is drawn, before the draw that made the
+// row commits, so focus that draw places finds it standing
 // (features/contribution-controls.js, `standContributionControl`).
 const PresentRow = Mount.make(
   "PageMap.row",
-  {
-    args: {
-      action: ActionSchema,
-      related: Schema.Array(Schema.String),
-    },
-    beforeCommit: true,
-  },
-  (
-    control: HTMLElement,
-    _args: unknown,
-    changes: Stream.Stream<{ action: Action; related: readonly string[] }>,
-  ) => {
-    let stop = () => {};
-    return standContributionControl("map", control, changes, ({ action, related }) => {
-      stop();
-      stop = action.receipt
-        ? documentRuntime.registry.subscribe(agentAtom, () =>
-            presentContributionReceipts(control, action.receipt, action.awaitsUser),
-          )
-        : () => {};
-      return presentRow(control, action, related);
-    }).pipe(Effect.ensuring(Effect.sync(() => stop())));
-  },
+  { args: { action: ActionSchema }, beforeCommit: true },
+  (control: HTMLElement, _args: unknown, changes: Stream.Stream<{ action: Action }>) =>
+    standContributionControl("map", control, changes, ({ action }) => {
+      syncAgentArrival(control, action.receipt);
+      return action.kind === "control"
+        ? { offered: action.offered.source(), key: action.record.key }
+        : null;
+    }),
 );
-
-// What a row stands for: a contributed row its contribution's entry, with the host
-// attributes the contribution owner writes on it.
-function presentRow(control: HTMLElement, action: Action, related: readonly string[]) {
-  const stands =
-    action.kind === "control"
-      ? { offered: action.offered.source(), key: action.record.key }
-      : null;
-  if (action.kind === "control")
-    presentContributionHost(control, action.record, {
-      accessibleLabel: [
-        action.record.accessibleLabel,
-        wordsText(action.record.context ?? ""),
-      ]
-        .filter(Boolean)
-        .join(", "),
-      relatedControlIds: related,
-    });
-  presentContributionReceipts(control, action.receipt, action.awaitsUser);
-  return stands;
-}
 
 // The first row the search shows, by its key, and whether it presses.
 type First = { readonly key: string; readonly available: boolean };
@@ -729,12 +694,20 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
     : null,
 ];
 
-const itemRow = (h: H, action: ItemAction, heading: Heading | undefined) =>
+const itemRow = (
+  h: H,
+  action: ItemAction,
+  heading: Heading | undefined,
+  agent: string,
+) =>
   tooltip(
     h,
     h.button
       .ref(RowRef.at(action.key))
       .attrs(pressAttributes("row", "lf-page-map-action"))
+      .attrs(
+        receiptAttributes(action.receipt, { awaitsUser: action.awaitsUser, agent }),
+      )
       .attr("data-lf-map-key", action.key)
       .attr("data-lf-map-item", action.item.id)
       .attr(
@@ -742,7 +715,7 @@ const itemRow = (h: H, action: ItemAction, heading: Heading | undefined) =>
         [action.label, wordsText(action.context ?? "")].filter(Boolean).join(", "),
       )
       .on("click", PageMapMessage.Pressed({ key: action.key }))
-      .onMount(PresentRow({ action, related: [] }))
+      .onMount(PresentRow({ action }))
       .children(rowFace(h, action, heading)),
     { key: action.key, side: "inline-end" },
   );
@@ -760,15 +733,34 @@ const relatedControlIds = (action: ControlAction, actions: readonly Action[]) =>
   );
 };
 
-const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => {
+// A contributed row says its entry's context line in its name, and its tooltip, not the
+// browser's, names it.
+const controlRow = (
+  h: H,
+  action: ControlAction,
+  actions: readonly Action[],
+  agent: string,
+) => {
+  const { record } = action;
   const marks = {
+    ...entryAttributes(record, {
+      label: [record.accessibleLabel, wordsText(record.context ?? "")]
+        .filter(Boolean)
+        .join(", "),
+      related: relatedControlIds(action, actions),
+      titled: false,
+      receipt: action.receipt,
+      awaitsUser: action.awaitsUser,
+      agent,
+    }),
+    [KEY_SCOPE]: action.offered.question ?? undefined,
     id: action.id,
     "data-lf-map-key": action.key,
     "data-lf-map-margin-entry": action.key,
   };
-  const present = PresentRow({ action, related: relatedControlIds(action, actions) });
+  const present = PresentRow({ action });
   const face = rowFace(h, action, undefined);
-  return contributionHostTag(action.record) === "span"
+  return contributionHostTag(record) === "span"
     ? h.span
         .key(action.key)
         .class("lf-page-map-action lf-row-plain")
@@ -788,17 +780,22 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
       );
 };
 
-// A group's rows depend on the group and the headings alone, which the sheet replaces
-// only when the entries change, so a search keystroke updates each section's `hidden`
-// and leaves its rows alone.
-const groupRows = (h: H, group: Group, headings: ReadonlyMap<string, Heading>) =>
+// A group's rows depend on the group, the headings and the agent's name alone, which the
+// sheet replaces only when the entries change, so a search keystroke updates each
+// section's `hidden` and leaves its rows alone.
+const groupRows = (
+  h: H,
+  group: Group,
+  headings: ReadonlyMap<string, Heading>,
+  agent: string,
+) =>
   h.div
     .class("lf-page-map-actions lf-rows")
     .children(
       group.actions.map((action) =>
         action.kind === "item"
-          ? itemRow(h, action, headings.get(action.key))
-          : controlRow(h, action, group.actions),
+          ? itemRow(h, action, headings.get(action.key), agent)
+          : controlRow(h, action, group.actions, agent),
       ),
     );
 
@@ -808,7 +805,7 @@ const groupRows = (h: H, group: Group, headings: ReadonlyMap<string, Heading>) =
 const groupView = (
   h: H,
   group: Group,
-  headings: ReadonlyMap<string, Heading>,
+  { headings, agent }: { headings: ReadonlyMap<string, Heading>; agent: string },
   query: string,
 ) =>
   h.section
@@ -823,7 +820,7 @@ const groupView = (
         .children(
           h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
         ),
-      h.lazy(groupRows, group, headings),
+      h.lazy(groupRows, group, headings, agent),
     );
 
 // The field names the keys its scope runs there now (`aria-keyshortcuts`).
@@ -978,7 +975,8 @@ export const PageMap = Html.component({
   },
   view: (h, model) => {
     if (!model.captured) return contents(h, []);
-    const { groups, headings } = h.reads.sheet;
+    const { sheet } = h.reads;
+    const { groups } = sheet;
     const query = needle(model.query);
     const shown = groups.filter((group) => shows(group, query)).length;
     const stops = stopsOf(groups, query);
@@ -1029,7 +1027,7 @@ export const PageMap = Html.component({
             h.div
               .class("lf-page-map-list")
               .pipe(asReadingRegion({ name: "page-map" }))
-              .children(groups.map((group) => groupView(h, group, headings, query))),
+              .children(groups.map((group) => groupView(h, group, sheet, query))),
             h.p
               .class("lf-rows-empty")
               .attr("role", "status")

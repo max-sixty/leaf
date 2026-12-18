@@ -12,13 +12,14 @@
    keeps the row, its Model and its nodes, and the layout is done once the rail has drawn
    where the pass stood each row (`homesDrawn`).
 
-   The rail draws every control in a row, faces included (`entryFace`): the marker, More,
-   the options group, each reading the options hold, the spill, and each contributed
-   control. The contribution owner writes their host attributes and receipts from one
-   Mount on each (`PresentEntry`, and for a contributed control the one every surface
-   draws, features/contribution-controls.js, `contributedControl`), as the Page Map's
-   rows take theirs, and a contributed control stands as the margin's control for its
-   entry while it is drawn.
+   The rail draws every control in a row, faces and attributes included (`entryFace`,
+   `entryAttributes`): the marker, More, the options group, each reading the options
+   hold, the spill, and each contributed control (features/contribution-controls.js,
+   `contributedControl`, as every surface draws one). One Mount on each keeps what the
+   contribution owner keeps for every surface's controls: the entry the control answers
+   for and its receipt's arrival (`PresentEntry`, and for a contributed control the
+   Mount `contributedControl` draws, where the control also stands as the margin's
+   control for its entry while it is drawn).
 
    The view decides every landing in the rail, in the draw that shows its target:
    - A gesture that names where the user goes, and whose own draw puts that control up,
@@ -57,10 +58,10 @@ import {
 import {
   contributedControl,
   contributionTakesUserFrom,
-  withoutOffer,
+  entryAttributes,
   entryFace,
-  presentContributionHost,
-  presentContributionReceipts,
+  recordEntry,
+  syncAgentArrival,
   ContributionValue,
 } from "../../features/contribution-controls.js";
 import {
@@ -330,12 +331,10 @@ function relation(choice: Choice | null | undefined, opens: boolean) {
 }
 
 // The marks of one of the rail's own entries: its role's face, Leaf's generated mark and
-// the class every margin entry wears. The contribution owner writes its offer, role
-// and tab stop with the rest of its host attributes (`PresentEntry`).
+// the class every margin entry wears. Its offer, role and tab stop are its entry's
+// (`entryAttributes`), drawn after these.
 const readingAttributes = (className: string) =>
-  withoutOffer(
-    offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`),
-  );
+  offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`);
 
 // The user's place in the row, as its controls' focus moves (`Entered`): the control and
 // where it stood, which tells an option the draw dropped from the primary it took.
@@ -402,10 +401,10 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   );
 
-  // One of the rail's own entries: the contribution owner's host attributes and receipts
-  // on it, before the draw commits so a landing in that draw finds them. The marker and a
-  // reading are told to the projection as they come and go (`drew`), which the card's
-  // opener and a reading entry read.
+  // One of the rail's own entries: the entry it answers for and the arrival of the receipt
+  // it shows (features/contribution-controls.js), before the draw commits so a landing in
+  // that draw finds it. The marker and a reading are told to the projection as they come
+  // and go (`drew`), which the card's opener and a reading entry read.
   const PresentEntry = Mount.make(
     "MarginRow.entry",
     {
@@ -413,12 +412,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         entry: Schema.String,
         id: Schema.String,
         record: ContributionValue,
-        writesSeat: Schema.Boolean,
-        // The receipt and turn a reading shows, where it shows them.
-        receipts: Schema.Boolean,
         receipt: Schema.NullOr(ContributionValue),
-        awaitsUser: Schema.Boolean,
-        agent: Schema.String,
       },
       beforeCommit: true,
     },
@@ -426,16 +420,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const listed = first.id !== MORE && first.id !== SPILL;
       return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
-          presentContributionHost(control, args.record as ContributionEntry, {
-            writesRelation: false,
-            writesSeat: args.writesSeat,
-          });
-          if (args.receipts)
-            presentContributionReceipts(
-              control,
-              args.receipt as Workflow | null,
-              args.awaitsUser,
-            );
+          recordEntry(control, args.record as ContributionEntry);
+          syncAgentArrival(control, args.receipt as Workflow | null);
           if (listed) host.drew(first.entry, first.id, control, true);
         }),
       ).pipe(
@@ -727,6 +713,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           offer: item.offered,
           record,
           receipt: item.receipt ?? null,
+          agent,
           id,
           attrs: {
             id: controlDomId(key, record),
@@ -762,6 +749,13 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           .ref(ReadingRef.at(id))
           .attrs({
             ...readingAttributes("lf-margin-reading-option"),
+            ...entryAttributes(record, {
+              element: "span",
+              relation: false,
+              receipt: parts.receipt,
+              awaitsUser: parts.awaitsUser,
+              agent,
+            }),
             "data-lf-kinds": choice.kind,
             "data-lf-target-selected": parts.selected,
             ...parts.relation,
@@ -773,18 +767,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               ? () => undefined
               : RowMessage.PressedReading({ reading: choice.key }),
           )
-          .onMount(
-            PresentEntry({
-              entry: key,
-              id,
-              record,
-              writesSeat: true,
-              receipts: true,
-              receipt: parts.receipt,
-              awaitsUser: parts.awaitsUser,
-              agent,
-            }),
-          )
+          .onMount(PresentEntry({ entry: key, id, record, receipt: parts.receipt }))
           .children(entryFace(h, record, parts.face));
       };
 
@@ -806,6 +789,15 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .ref(MarkerRef)
         .attrs({
           ...readingAttributes("lf-margin-marker"),
+          // The rail's roving holds the markers' one tab stop (margin-roving.js).
+          ...entryAttributes(markerRecord, {
+            element: "span",
+            relation: false,
+            seat: false,
+            receipt: markerParts.receipt,
+            awaitsUser: markerParts.awaitsUser,
+            agent,
+          }),
           [KEY_SCOPE]: "margin.marker",
           hidden: faces.markerShown ? undefined : "",
           "data-lf-kinds": faces.markerKinds.map(({ kind }) => kind).join(" "),
@@ -824,11 +816,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             entry: key,
             id: MARKER,
             record: markerRecord,
-            writesSeat: false,
-            receipts: true,
             receipt: markerParts.receipt,
-            awaitsUser: markerParts.awaitsUser,
-            agent,
           }),
         )
         .children(entryFace(h, markerRecord, markerParts.face));
@@ -847,7 +835,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .key(MORE)
         .ref(MoreRef)
         .attrs({
-          ...withoutOffer(pressAttributes("entry", "lf-margin-more lf-margin-entry")),
+          ...pressAttributes("entry", "lf-margin-more lf-margin-entry"),
+          ...entryAttributes(moreRecord, { relation: false }),
           // Folded, the toggle stays while its options are open, after them: a pin
           // unfolds leftward from its right edge, so the toggle stays under the press.
           hidden: faces.moreShown ? undefined : "",
@@ -857,16 +846,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .on("focusin", entered(MORE, "more"))
         .on("click", RowMessage.PressedMore())
         .onMount(
-          PresentEntry({
-            entry: key,
-            id: MORE,
-            record: moreRecord,
-            writesSeat: true,
-            receipts: false,
-            receipt: null,
-            awaitsUser: false,
-            agent,
-          }),
+          PresentEntry({ entry: key, id: MORE, record: moreRecord, receipt: null }),
         )
         .children(entryFace(h, moreRecord));
 
@@ -902,9 +882,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                 .key(SPILL)
                 .ref(SpillRef)
                 .attrs({
-                  ...withoutOffer(
-                    pressAttributes("entry", "lf-margin-spill lf-margin-entry"),
-                  ),
+                  ...pressAttributes("entry", "lf-margin-spill lf-margin-entry"),
+                  ...entryAttributes(spillRecord, { relation: false }),
                   "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
@@ -914,11 +893,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                     entry: key,
                     id: SPILL,
                     record: spillRecord,
-                    writesSeat: true,
-                    receipts: false,
                     receipt: null,
-                    awaitsUser: false,
-                    agent,
                   }),
                 )
                 .children(entryFace(h, spillRecord))

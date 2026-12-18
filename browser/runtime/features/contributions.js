@@ -17,6 +17,8 @@ import {
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
 import { normalizeContributionReading } from "../base/contribution-model.js";
+import { declarationFor } from "../state/registry.js";
+import { questionScope } from "../state/questions/source.js";
 
 
 
@@ -62,9 +64,23 @@ import { normalizeContributionReading } from "../base/contribution-model.js";
 
 
 
+
+
+
 const text = (value         ) => String(value ?? "").trim();
+// The question a contribution's source asks, where it is a widget that declares it asks
+// (`awaits`): the scope of that widget's question, `widget:<id>`.
+const askedBy = (source                ) =>
+  source?.id && declarationFor(source)?.awaits
+    ? questionScope(`widget:${source.id}`)
+    : null;
 function readPublication(
-  offered                                                                             ,
+  offered
+
+
+
+
+   ,
   source                          ,
 ) {
   const declared = offered.read();
@@ -79,6 +95,7 @@ function readPublication(
     key: offered.key,
     reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
     source,
+    question: askedBy(offered.source()),
   });
   return { reading, readingActions, model };
 }
@@ -121,7 +138,10 @@ export function registerContribution({
   const sourceOf =
     source === target ? targetOf : typeof source === "function" ? source : () => source;
   const sourceCapability = () => offered;
-  const publication = readPublication({ key: owner, read, activate }, sourceCapability);
+  const publication = readPublication(
+    { key: owner, read, activate, source: sourceOf },
+    sourceCapability,
+  );
 
   const entry = (entryKey        ) =>
     offered.reading.entries.find((candidate) => candidate.key === entryKey) ?? null;

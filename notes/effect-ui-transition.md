@@ -209,8 +209,9 @@ Each document-pass stage goes in the PR that removes its last user.
   after itself, from its seat (`features/inline-contributions.ts`, `InlineContributions`,
   which `host/widget-seat.ts`'s `Seat` draws beside the widget), naming the widget and
   drawing the controls of the contributions whose source it is and whose target stands
-  in a thread. One Mount on each control runs the life the contribution owner keeps for
-  every surface (`standContributionControl`), and where the user goes as a
+  in a thread. Each surface's view draws every attribute of its controls (Gate 1's
+  leftovers, below), and one Mount on each control runs the life the contribution owner
+  keeps for every surface (`standContributionControl`). Where the user goes as a
   contribution's controls change is one decision (`features/contribution-controls.ts`,
   header, `owedPlace`): a pending focus request outranks following the entry to its
   control where its target moved, which outranks the surface's own restore. The
@@ -534,6 +535,33 @@ Each document-pass stage goes in the PR that removes its last user.
     its root.
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
+- **Gate 1's leftovers.** The maintainer picked these on 18 Dec from Gate 1's review:
+  the places where host code still writes into what a view draws. They land one PR
+  each, in this order:
+  - **Contributed controls' attributes (1b, F3): done (#10217).** Each surface's view
+    draws every attribute of its contributed controls and of the rail's own entries, as
+    it draws their faces: the entry's identity, role, state, relations, name, keys and
+    tooltip, and the receipt the surface shows on it (`entryAttributes`,
+    `receiptAttributes`, `features/contribution-controls.ts`, the header is the
+    contract), with the question its contribution's source asks among its key scopes
+    (`question`, `features/contributions.ts`). The Mount on each control keeps the
+    control standing for its entry, the entry a margin or inline control answers for
+    (`recordEntry`) and the arrival its receipt plays in step on every control carrying
+    it (`syncAgentArrival`), whose mark and delay are the one thing the module writes on
+    a control. Its `afterScript` hand-offs stay for 2a: a requested focus, its retry as
+    a surface stands the control, and the hand-offs of a following user from the control
+    that goes and to the one that comes. Each waits for the control that some surface
+    stands for the contribution. It deleted `presentContributionHost`,
+    `presentContributionReceipts`, the controls' descriptions
+    (`agentWorkflowDescriptions`) and the writers of their description, tooltip,
+    workflow and turn, `withoutOffer`, the `KEY_SCOPE` writes on track, untrack and
+    unregister, the writer in the rail's `PresentEntry` with its `writesSeat`,
+    `receipts`, `awaitsUser` and `agent` args, the Page Map's `presentRow` and its row
+    Mount's subscription to the agent's name, and the writing beacon's write of its
+    entry.
+  - The Page Map walk's step counter (1d F, Item 3).
+  - The margin card's Close (1d F).
+  - Design mode's aim label (1d C).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the
@@ -825,7 +853,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **9 (Margin rail and contribution controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671), the margin rail drawn by views (#9923),
-  contributed controls drawn by views on every surface (#9962).
+  contributed controls drawn by views on every surface (#9962), with every attribute
+  they wear (#10217).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).

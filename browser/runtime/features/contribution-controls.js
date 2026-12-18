@@ -8,13 +8,13 @@
    (`contributionHostTag`), its face (`entryFace`) and every attribute it wears: the
    entry's identity, role, state and relations, and the receipt the surface shows on it
    (`entryAttributes`, `receiptAttributes`), with the question its contribution's source
-   asks among its key scopes. This module writes no attribute on a control. One Mount
-   on each control keeps what a view can't draw: the control stands as that surface's
-   control for its entry while it is drawn (`standContributionControl`), presses and
-   the margin's focus read the entry back from the control (`recordEntry`), and its
-   receipt's arrival plays in step on every control carrying it (`syncAgentArrival`). A
-   lookup with no surface named takes the margin's, then the Page Map's, then the
-   inline seat's.
+   asks among its key scopes. One Mount on each control keeps what a view can't draw:
+   the control stands as that surface's control for its entry while it is drawn
+   (`standContributionControl`), presses and the margin's focus read the entry back
+   from the control (`recordEntry`), and its receipt's arrival plays in step on every
+   control carrying it (`syncAgentArrival`). The arrival's mark and delay, which only a
+   clock can set, are the one thing this module writes on a control. A lookup with no
+   surface named takes the margin's, then the Page Map's, then the inline seat's.
 
    Where the user goes when a contribution's controls change is one decision
    (`owedPlace`), read as a control stops standing, as one comes to stand, and by a
@@ -171,25 +171,45 @@ const receiptWork = (receipt                             , agent        ) =>
     ? [workflowWord(receipt, agent)?.text ?? null, receipt.detail]
     : [];
 
-/** What a control says of the receipt its surface shows on it, as a view draws it:
- *  the face of the agent's progress on it (`data-lf-agent-workflow`), whose turn it is
- *  where that is the user's (`data-lf-turn`), and its description, the entry's own
- *  `description` then the receipt's word and line. A receipt is the surface's to show,
- *  not the entry's, so a control keeps none from a surface it stood on before. */
-export const receiptAttributes = (
+// A receipt's marks on a control from its words (`receiptWork`), which its description
+// says after what the control's own entry says of itself (`description`).
+const receiptMarks = (
   receipt                             ,
-  {
-    awaitsUser = false,
-    agent = "",
-    description = null,
-  }                                                                        = {},
+  awaitsUser         ,
+  description               ,
+  work                            ,
 ) => ({
   "data-lf-agent-workflow": progressFace(receipt) ?? undefined,
   "data-lf-turn": awaitsUser ? "user" : undefined,
-  "aria-description":
-    [description, ...receiptWork(receipt, agent)].filter(Boolean).join(" · ") ||
-    undefined,
+  "aria-description": [description, ...work].filter(Boolean).join(" · ") || undefined,
 });
+
+/** What a control says of the receipt its surface shows on it, as a view draws it:
+ *  the face of the agent's progress on it (`data-lf-agent-workflow`), whose turn it is
+ *  where that is the user's (`data-lf-turn`), and the receipt's word and line as its
+ *  description. A receipt is the surface's to show, not the entry's, so a control keeps
+ *  none from a surface it stood on before. */
+export const receiptAttributes = (
+  receipt                             ,
+  { awaitsUser = false, agent = "" }                                           = {},
+) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
+
+// The browser's own tooltip on an entry's control (`entryAttributes`, `titled`).
+const entryTitle = (record                , work                            ) => {
+  const parts = [
+    ...new Set([
+      record.glyph === record.label ? null : record.label,
+      record.context ? wordsText(record.context) : null,
+      record.title,
+      ...work,
+    ]),
+  ];
+  return (
+    parts
+      .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
+      .join(" · ") || undefined
+  );
+};
 
 /** What an entry's control says beyond its face, as the view that draws it puts it on
  *  the control (`h.attrs`), on every surface (header):
@@ -205,7 +225,8 @@ export const receiptAttributes = (
  *    the element it controls, or the controls of the entries it relates to that the
  *    surface draws (`related`, their ids). A surface that says what its own controls
  *    open says `relation: false`;
- *  - the receipt the surface shows on it (`receiptAttributes`);
+ *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
+ *    the entry's own `description` first;
  *  - the browser's own tooltip (`titled`), where no Leaf tooltip names it: its label,
  *    unless its face is that, as a reaction's emoji is, then its context line and what
  *    its contributor and its receipt say beyond them. */
@@ -236,14 +257,6 @@ export const entryAttributes = (
   const status = record.behavior === "status";
   const opens = record.relation;
   const work = receiptWork(receipt, agent);
-  const parts = [
-    ...new Set([
-      record.glyph === record.label ? null : record.label,
-      record.context ? wordsText(record.context) : null,
-      record.title,
-      ...work,
-    ]),
-  ];
   return {
     "data-lf-margin-entry-key": record.key,
     "data-lf-margin-entry-owner": record.owner || undefined,
@@ -273,16 +286,8 @@ export const entryAttributes = (
             : undefined,
       "aria-haspopup": opens?.popup || undefined,
     }),
-    ...receiptAttributes(receipt, {
-      awaitsUser,
-      agent,
-      description: record.description,
-    }),
-    title: titled
-      ? parts
-          .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
-          .join(" · ") || undefined
-      : undefined,
+    ...receiptMarks(receipt, awaitsUser, record.description, work),
+    title: titled ? entryTitle(record, work) : undefined,
   };
 };
 

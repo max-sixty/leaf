@@ -544,10 +544,11 @@ Each document-pass stage goes in the PR that removes its last user.
     tooltip, and the receipt the surface shows on it (`entryAttributes`,
     `receiptAttributes`, `features/contribution-controls.ts`, the header is the
     contract), with the question its contribution's source asks among its key scopes
-    (`question`, `features/contributions.ts`). The module writes no attribute on a
-    control. The Mount on each control keeps the control standing for its entry, the
-    entry it answers for (`recordEntry`) and the arrival its receipt plays in step on
-    every control carrying it (`syncAgentArrival`). Its `afterScript` hand-offs stay for
+    (`question`, `features/contributions.ts`). The Mount on each control keeps the
+    control standing for its entry, the entry it answers for (`recordEntry`) and the
+    arrival its receipt plays in step on every control carrying it
+    (`syncAgentArrival`), whose mark and delay are the one thing the module writes on a
+    control. Its `afterScript` hand-offs stay for
     2a: a requested focus, its retry as a surface stands the control, and the hand-offs
     of a following user from the control that goes and to the one that comes. Each waits
     for the control that some surface stands for the contribution. It deleted

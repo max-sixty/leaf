@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { contributionEntry } from "../../browser/runtime/base/contribution-model.js";
 import {
+  entryAttributes,
   receiptAttributes,
   syncAgentArrival,
 } from "../../browser/runtime/features/contribution-controls.js";
@@ -39,9 +41,15 @@ test("a receipt paints its face and says its workflow's word with its line", () 
     "data-lf-turn": undefined,
     "aria-description": "On it · Preparing an update",
   });
-  const delivered = receiptAttributes(workflow(DELIVERED), {
-    description: "Waits for the build",
-  });
+  const delivered = entryAttributes(
+    contributionEntry({
+      key: "ship",
+      icon: "check",
+      label: "Ship",
+      description: "Waits for the build",
+    }),
+    { receipt: workflow(DELIVERED) },
+  );
   assert.equal(delivered["data-lf-agent-workflow"], "delivered");
   assert.equal(
     delivered["aria-description"],

@@ -146,10 +146,17 @@ ENGINES = ("chromium", "firefox", "webkit", "ios")
 # the user to press a Paste menu first, which no headless run can press, so the read
 # never settles and a test waits out its worker. Firefox's own testing switch reads it
 # unasked, as Chromium does once its context holds the permission.
+#
+# Firefox sends a wheel to the box the last wheel scrolled until 1.5 s have passed
+# without one (`mousewheel.transaction.timeout`), wherever the pointer has gone since
+# within that box, so a wheel over a scrolling box inside a page the last wheel
+# scrolled scrolls the page, or the box, by how soon it came. At 0 each wheel scrolls
+# what stands under the pointer, as each of Chromium's wheel gestures does.
 FIREFOX_PREFS = {
     "ui.prefersReducedMotion": 0,
     "privacy.bounceTrackingProtection.mode": 0,
     "dom.events.testing.asyncClipboard": True,
+    "mousewheel.transaction.timeout": 0,
 }
 
 

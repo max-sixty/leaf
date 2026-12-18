@@ -496,7 +496,13 @@ def test_a_hand_written_page_script_reaches_the_runtime_through_a_typed_one(path
     (dev/leaf_dev/in_page/__init__.py). Its code outside comments is read for the
     runtime imports and declared names a Python page script may not hold either
     (`test_a_page_script_reaches_the_runtime_through_an_in_page_module`)."""
-    code = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+    # A block comment gives way to its newlines, so a finding names its line.
+    code = re.sub(
+        r"/\*.*?\*/",
+        lambda comment: "\n" * comment.group(0).count("\n"),
+        path.read_text(encoding="utf-8"),
+        flags=re.S,
+    )
     reached = [
         f"{path.relative_to(ROOT)}:{number} names {found.group(0)!r}"
         for number, line in enumerate(code.splitlines(), 1)

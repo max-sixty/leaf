@@ -71,6 +71,7 @@ from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import layout_passes
 
 # The keys of the bar's other responses, in each engine.
 ENGINES = pytest.mark.parametrize(
@@ -1768,13 +1769,8 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     )
     control.focus()
     control.evaluate("control => { window.lfRetainedVisualControl = control; }")
-    page.evaluate(
-        """async () => {
-          const visual = document.querySelector('#flow');
-          visual.parts.find(part => part.id === 'outer').label = 'Outer revised';
-          visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    visual = page.locator("#flow")
+    render_reactions.relabel_part(visual, "outer", "Outer revised")
 
     page.wait_for_function(
         "() => window.lfRetainedVisualControl.textContent.endsWith('Outer revised')"
@@ -1789,13 +1785,7 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     expect(page.locator("#flow #outer")).to_be_focused()
     page.evaluate("() => window.lfRetainedVisualControl.focus()")
 
-    page.evaluate(
-        """async () => {
-          const visual = document.querySelector('#flow');
-          visual.parts.reverse();
-          visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    render_reactions.reverse_parts(visual)
     render_reactions.parts_for_are.wait(page, "flow", [None, "html", "inner", "outer"])
     retained = page.evaluate_handle("window.lfRetainedVisualControl").as_element()
     assert render_reactions.focused_last_for(retained, "flow")
@@ -1898,14 +1888,10 @@ def test_a_picture_a_control_comes_to_hold_loses_its_proxy_and_regains_it(
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    moved = """role => {
-      const wrap = document.querySelector('#wrap');
-      if (role) wrap.setAttribute('role', role); else wrap.removeAttribute('role');
-      wrap.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }"""
-    page.evaluate(moved, "button")
+    wrap = page.locator("#wrap")
+    render_reactions.take_role(wrap, "button")
     expect(proxies).to_have_count(0)
-    page.evaluate(moved, None)
+    render_reactions.take_role(wrap, None)
     expect(proxies).to_have_count(1)
 
 
@@ -1971,18 +1957,8 @@ export default defineWidget('lf-staged', Staged);
             },
         ),
     )
-    page.evaluate(
-        """async () => {
-          const root = document.querySelector('#patch').shadowRoot;
-          for (const id of ['shadow-first', 'shadow-second']) {
-            const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            picture.id = id;
-            picture.setAttribute('viewBox', '0 0 20 20');
-            root.append(picture);
-          }
-          document.querySelector('#patch').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    patch = page.locator("#patch")
+    render_reactions.stage_pictures(patch, ["shadow-first", "shadow-second"])
     controls = page.locator(".lf-visual-action")
     expect(controls).to_have_count(2)
     expect(page.locator(".lf-visual-actions")).to_have_count(1)
@@ -1990,11 +1966,7 @@ export default defineWidget('lf-staged', Staged);
     second.focus()
     expect(second).to_be_focused()
 
-    page.evaluate(
-        """async () => {
-          document.querySelector('#patch').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    layout_passes.layout_changed(patch)
     expect(second).to_be_focused()
 
 
@@ -2210,12 +2182,7 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(part).to_be_focused()
     part.evaluate("node => { window.lfReturnedVisualTarget = node; }")
-    page.evaluate(
-        """() => new Promise(resolve => {
-          document.dispatchEvent(new CustomEvent('lf-layout'));
-          queueMicrotask(() => queueMicrotask(resolve));
-        })"""
-    )
+    layout_passes.layout_changed(page.locator("html"))
     assert page.evaluate(
         """() => window.lfReturnedVisualTarget.isConnected &&
           window.lfReturnedVisualTarget.matches(':focus')"""

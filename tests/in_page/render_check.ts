@@ -16,7 +16,11 @@ import {
 } from "/runtime/check-api.js";
 import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
+import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
 import { availableCommands } from "./keyboard.js";
+
+// The margin's word that it laid out its rows (annotation-overlay/margin-layout.ts).
+const PASS = "lf-margin-layout" satisfies keyof DocumentEventMap;
 
 const scrollers = () =>
   new Set([
@@ -282,4 +286,55 @@ export function declaredParts(visual: HTMLElement): string[] {
   const read = visual.lfParts?.read;
   if (!read) throw new Error(`#${visual.id} declares no parts`);
   return [...read()].map((part) => part.id);
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+let passes: { before: Box[]; after: () => Box[]; mutations: () => number } | null =
+  null;
+
+/** Say the page's layout changed five times, each once the margin's pass over the one
+ *  before has ended, watching meanwhile where its rows stand and every write of which
+ *  of a row's entries stands first, for `passesMade`. */
+export async function passFiveTimes(): Promise<void> {
+  const rows = [...document.querySelectorAll(".lf-margin-cluster")];
+  const boxes = () =>
+    rows.map((row) => {
+      const { x, y, width, height } = row.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  // Collected from the callback rather than by `takeRecords` alone: letting a frame
+  // settle passes a microtask checkpoint, which delivers the records to the callback
+  // and empties the queue a bare `takeRecords` would read.
+  const seen: MutationRecord[] = [];
+  const observer = new MutationObserver((list) => seen.push(...list));
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-lf-margin-entry-primary"],
+  });
+  passes = {
+    before: boxes(),
+    after: boxes,
+    mutations: () => {
+      const count = seen.length + observer.takeRecords().length;
+      observer.disconnect();
+      return count;
+    },
+  };
+  for (let i = 0; i < 5; i++) {
+    const laidOut = new Promise((done) =>
+      document.addEventListener(PASS, done, { once: true }),
+    );
+    layoutChanged(document.body);
+    await laidOut;
+  }
+}
+
+/** Where the margin's rows stood before `passFiveTimes` and stand now, and how many
+ *  times their first entries were written since, ending the watch. */
+export function passesMade(): { before: Box[]; after: Box[]; mutations: number } {
+  if (!passes) throw new Error("no passes were made");
+  const { before, after, mutations } = passes;
+  passes = null;
+  return { before, after: after(), mutations: mutations() };
 }

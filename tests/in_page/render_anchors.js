@@ -18,6 +18,7 @@ import {
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { dressCode, focusDestination, shadowStage } from "/runtime/widget-api.js";
 
+import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
 import { threadRow } from "./thread_reading.js";
 import { renderingSettled } from "./widget_preparation.js";
 
@@ -455,4 +456,11 @@ export async function dragEachJoin() {
 export function keepCommentDraft(element        , quote        , words        )       {
   const { ctx, payload } = commentDraft({ anchor: { element, quote }, revision: 1 });
   saveDraft(ctx, words, payload);
+}
+
+/** Show the popover `tip`, and say its layout changed, as the page's script does once
+ *  it has drawn one. */
+export function showPopover(tip             )       {
+  tip.showPopover();
+  layoutChanged(tip);
 }

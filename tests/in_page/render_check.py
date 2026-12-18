@@ -23,3 +23,5 @@ comments_on_item_here = InPage("tests/in_page/render_check.js", "commentsOnItemH
 focus_in_thread = InPage("tests/in_page/render_check.js", "focusInThread")
 turn_presented_at_observer = InPage("tests/in_page/render_check.js", "turnPresentedAtObserver")
 declared_parts = InPage("tests/in_page/render_check.js", "declaredParts")
+pass_five_times = InPage("tests/in_page/render_check.js", "passFiveTimes")
+passes_made = InPage("tests/in_page/render_check.js", "passesMade")

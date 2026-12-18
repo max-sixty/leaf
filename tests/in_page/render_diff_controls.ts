@@ -1,5 +1,6 @@
 /* What tests/browser/test_render_diff_controls.py does inside the page. */
 import { getService, PageNavigation } from "/runtime/check-api.js";
+import { LAYOUT } from "/runtime/lib/widget-events.js";
 import { beforeLandingFrame } from "./landing.js";
 
 let arrival: "arrived" | "missed" | null = null;
@@ -25,4 +26,18 @@ export function goToDatumBeforeLanding(datum: string): void {
  *  hasn't ended. */
 export function datumArrival(): "arrived" | "missed" | null {
   return arrival;
+}
+
+let layouts = 0;
+
+/** Count each time `diff`, or anything in it, says its layout changed (`LAYOUT`) from
+ *  here on, for `layoutsSaid`. */
+export function countLayouts(diff: Element): void {
+  layouts = 0;
+  diff.addEventListener(LAYOUT, () => layouts++);
+}
+
+/** How many times the diff `countLayouts` counts for has said its layout changed. */
+export function layoutsSaid(): number {
+  return layouts;
 }

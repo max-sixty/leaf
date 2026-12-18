@@ -1974,7 +1974,6 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
             return import(new URL(path, new URL(boot, location.href)).href);
           };
           window.__lfWidgetApi = () => entry('runtime/widget-api.js');
-          window.__lfWidgetServices = () => entry('runtime/effect-widget.js');
           window.__lfThreadsApi = () => entry('runtime/threads.js');
           window.__lfCheckApi = () => entry('runtime/check-api.js');
           window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');

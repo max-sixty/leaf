@@ -102,7 +102,6 @@ import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
 import {
-  leavePageMap,
   openPageMap,
   pageMapDialogContains,
   pressMapItemLayer,
@@ -520,7 +519,6 @@ function createApplication({
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || captureStands(),
-    leavePageMap,
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),

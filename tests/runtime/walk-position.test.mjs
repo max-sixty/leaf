@@ -271,4 +271,18 @@ test("a walk follows stop changes, dynamic nouns, and retires once its reader re
   // Returning a reading later does not revive a retired walk without a new `beginWalk`.
   state = { ...state, active: true };
   assert.equal(walkPosition(), null);
+
+  // A walk begun where its reader finds no stop says nothing, so its caller's own
+  // announcement stands, and it leaves no position behind.
+  const one = { target: "a", position: 1, total: 1, noun: "Thread", qualifier: "" };
+  assert.equal(
+    beginWalk("thread", () => one),
+    "Thread 1 of 1",
+  );
+  assert.equal(walkPosition()?.text, "Thread 1 of 1");
+  assert.equal(
+    beginWalk("thread", () => null),
+    null,
+  );
+  assert.equal(walkPosition(), null);
 });

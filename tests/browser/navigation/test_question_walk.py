@@ -2,7 +2,14 @@
 and a question's digits and thread."""
 
 import pytest
-from in_page import focus, leaf_commands, navigation_question_walk
+from in_page import (
+    focus,
+    leaf_commands,
+    navigation_question_walk,
+    notices,
+    widget_preparation,
+    work_items,
+)
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -305,13 +312,8 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
     # The arrival stands on the question, which wears its options' digits; the marks
     # are the next Tab stops.
     expect(nums).to_have_text(["1", "2"])
-    page.evaluate(
-        """async () => {
-          const {notice} = await window.__lfCheckApi();
-          notice('Saved');
-          dispatchEvent(new Event('resize'));
-        }"""
-    )
+    notices.say(page, "Saved")
+    page.evaluate("() => dispatchEvent(new Event('resize'))")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
@@ -364,29 +366,12 @@ def test_a_failed_question_reveal_does_not_register_an_arrival(browser, serve):
     page = open_page(browser, serve_questions(serve))
     page.keyboard.press("m")
     expect_walk_position(page, "1 of 4 waiting on me")
-    page.evaluate(
-        """async () => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          const source = document.querySelector('#sug-refill');
-          // Revealing the suggestion waits for its update, which the test holds.
-          source.hidden = 'until-found';
-          source.addEventListener('beforematch', () => {
-            const {promise: ready, reject} = Promise.withResolvers();
-            window.rejectQuestionReveal = reject;
-            ready.then(() => {}, () => { window.questionRevealRejected = true; });
-            // Said from inside the suggestion, the work is its preparation.
-            source.querySelector('lf-new').dispatchEvent(new PendingTaskEvent(ready));
-            Object.defineProperty(source, 'updateComplete', {value: ready, configurable: true});
-            queueMicrotask(() => delete source.updateComplete);
-            window.questionRevealStarted = true;
-          }, {once: true});
-        }"""
-    )
+    navigation_question_walk.hold_reveal_of(page.locator("#sug-refill"))
     page.keyboard.press("m")
-    page.wait_for_function("window.questionRevealStarted === true")
+    navigation_question_walk.reveal_begun.wait(page)
     expect(page.locator("#live-question-decision")).to_be_focused()
-    page.evaluate("() => { rejectQuestionReveal(new Error('question reveal probe')); }")
-    page.wait_for_function("window.questionRevealRejected === true")
+    navigation_question_walk.fail_reveal(page, "question reveal probe")
+    widget_preparation.settled.wait(page, "question reveal")
     rendered(page)
     assert walk_position(page) == "1 of 4 waiting on me"
     expect(page.locator("#live-question-decision")).to_be_focused()
@@ -674,13 +659,6 @@ def test_an_absent_walk_destination_returns_to_the_callers_fallback(browser, ser
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     focus.release_focus(page)
-    fallback = page.evaluate(
-        """async () => {
-          const {beginWalk} = await window.__lfCheckApi();
-          return beginWalk('thread', () => null) ?? 'Thread 1 of 1';
-        }"""
-    )
-    assert fallback == "Thread 1 of 1"
     expect_walk_position(page, None)
 
     page.keyboard.press("t")
@@ -710,13 +688,7 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     # The widgets' own questions; a pick also publishes the update's, the version
     # the agent then owes.
     def questions():
-        return page.evaluate(
-            """async () => {
-              const {readAtom, readWork} = await window.__lfWidgetApi();
-              return readWork(readAtom).all
-                .filter((item) => item.source.kind === "widget");
-            }"""
-        )
+        return work_items.widget_questions(page)
 
     initial = questions()
     assert [question["id"] for question in initial] == [
@@ -732,13 +704,7 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     page.keyboard.press("m")
     expect(page.locator("#second")).to_be_focused()
     rendered(page)
-    assert (
-        page.evaluate("""async () => {
-      const {heldQuestion, readAtom} = await window.__lfCheckApi();
-      return heldQuestion(readAtom)?.id;
-    }""")
-        == "second"
-    )
+    assert navigation_question_walk.question_held(page) == "second"
     scroll_settled(page)
     assert page.locator("#second").bounding_box()["y"] >= 0
     assert (
@@ -756,13 +722,13 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     expect_questions_answered(page, "1/2")
     first, second = questions()
     assert first["answered"]
-    assert first["answer"]["value"] == ["first-a"]
-    assert second["answer"] is None
+    assert first["value"] == ["first-a"]
+    assert second["value"] is None
     page.keyboard.press("m")
     expect(page.locator("#second")).to_be_focused()
     page.keyboard.press("2")
     expect_questions_answered(page, "2/2")
-    assert questions()[1]["answer"]["value"] == ["second-b"]
+    assert questions()[1]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
         leaf_commands.go_to_work(page, f"widget:{source}")
@@ -788,13 +754,7 @@ def test_digits_leave_a_question_the_user_scrolled_away_from(browser, serve):
     )
 
     def answer():
-        return page.evaluate(
-            """async () => {
-              const {readAtom, readWork} = await window.__lfWidgetApi();
-              return readWork(readAtom).all
-                .find((item) => item.id === "widget:routes").answer?.value ?? null;
-            }"""
-        )
+        return work_items.question(page, "widget:routes")["value"]
 
     def scroll(down):
         page.mouse.move(400, 400)
@@ -1546,12 +1506,7 @@ def test_walking_to_a_question_opens_its_discussion(browser, serve, family):
         page.keyboard.press("Tab")
     else:
         suggestion_control(page, "work", "accept").focus()
-    assert (
-        page.evaluate(
-            "async () => { const api = await window.__lfCheckApi(); return api.heldQuestion(api.readAtom)?.id; }"
-        )
-        == "work"
-    )
+    assert navigation_question_walk.question_held(page) == "work"
     rendered(page)
     expect(discussion).to_be_visible()
     page.keyboard.press("c")
@@ -1755,35 +1710,22 @@ def test_a_question_in_a_reply_is_where_the_user_stands_once_answered(browser, s
     # The panel draws a new copy of the reply each time it opens the thread, so the
     # contribution's target is the copy it shows, and it publishes each move, as a
     # widget's own contribution does by registering for each drawing.
-    page.evaluate(
-        """async (thread) => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      window.lfReplyCapture = registerContribution({key: 'reply-capture',
-        target: () => document.querySelector(`${thread} lf-shot`),
-        read: () => ({entries: [{key: 'review', glyph: 'R',
-          label: 'Review reply capture'}]}), activate: () => {},
-      });
-    }""",
-        PANEL_THREAD,
-    )
+    shot = page.locator(f"{PANEL_THREAD} lf-shot")
+    navigation_question_walk.capture_reply(shot)
     contributed = page.locator(PANEL_THREAD).get_by_role(
         "button", name="Review reply capture", exact=True
     )
     expect(contributed).to_be_visible()
     contributed.focus()
-    assert (
-        contributed.evaluate(
-            "async (control) => { const api = await window.__lfCheckApi(); return api.placeOf(api.readAtom, control)?.id; }"
-        )
-        == "cache-ask"
-    ), "a control on a widget in a reply does not stand where its thread is about"
+    assert navigation_question_walk.place_for(contributed) == "cache-ask", (
+        "a control on a widget in a reply does not stand where its thread is about"
+    )
     expect(page.locator("#follow-ask")).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-question", "1")
     page.keyboard.press("m")
     expect(page.locator("#ship-ask")).to_be_focused()
     open_panel_thread(page, about_question)
-    page.evaluate("window.lfReplyCapture.update()")
+    navigation_question_walk.capture_reply(shot)
     option = page.locator("#follow-yes")
     option.click()
     expect(option).to_have_attribute("selected", "")

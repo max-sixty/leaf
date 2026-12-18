@@ -344,13 +344,11 @@ Each document-pass stage goes in the PR that removes its last user.
     inserts, moves or removes one (`paintHomes`, `readings/target-paint-geometry.ts`).
     The set draws its stands for the view (`drawStands`) and stands each frame and box
     through its own Mount (`Stand`), and writes the rest of what a pass read for a box
-    with its placement (an item's `style`). `paintSet` keeps its imperative contract,
-    sharing `paintHomes`' reading, until its last user, the key chips (G,
-    `chip-seats.ts`), ports and deletes it. A box's node stands once the view has drawn
+    with its placement (an item's `style`). A box's node stands once the view has drawn
     the homes, not when `place` returns, so the legend places its tags as each tag's
-    Mount stands, as the rail lays out after `homesDrawn`, and the chips, which
-    `chip-seats.ts` now measures synchronously after `draw`, are drawn unplaced first and
-    measured before the same frame places them.
+    Mount stands, as the rail lays out after `homesDrawn`, and a layer of key chips draws
+    a seat the reading has just brought at the layer's corner, where its Mount measures
+    it once the draw has committed and places it in the same frame (`chipSeats`).
   - **B. Page modes: done (#10033).** One provider owns every transition
     (`dom/page-modes.ts`, the header is the contract): `enterPageMode` enters, nests
     and replaces, `leavePageMode` releases a mode that ended on its own, and
@@ -491,12 +489,29 @@ Each document-pass stage goes in the PR that removes its last user.
     copies of the box's anchor (`boxTarget`, `boxAnchorAt`); and the lint's `closeLayer`
     and `layerLanding` admissions. Tests: `controls/test_focus.py`,
     `margin/test_page_map.py`, `test_page_inspection.py`.
-  - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
-    root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,
-    `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to and hint layers in
-    `leaf.ts`, `chip-seats.ts`). The key chips draw by A's placement contract
-    (`paintHomes`), and their port deletes `paintSet`. Media uses the root's identity, and `base/chrome.ts`'s
-    foreground order is intentional.
+  - **G, first part: the key chips: done (#10144).** Each layer of key chips is a view
+    that binds a seat to each chip its reading holds and stands it in the home its
+    placement publishes (`chipSeats`, `readings/key-badges/chip-seats.ts`, the header is
+    the contract): the Go-to and Select mode maps' (`hintChips`,
+    `readings/key-badges/hints.ts`) and the corner chips (`CommandChips`,
+    `readings/key-badges/command-hints.ts`), which `ChromeRoot` draws after the margin's
+    rows and the comment box they name. Each layer's one Mount places the chips the view
+    drew once that draw has committed, by `paintHomes`, so a chip stands where it belongs
+    in the frame that first shows it. A text box's frame draws the key it is lent at its
+    corner, which its box reads and gives it (`lentFace`, `records/comment-field.ts`), and
+    the corner chips' paint withholds it where something stands over it, when a chip
+    takes its place. A taken hint's afterimage is drawn from the map's state (`taken`)
+    and goes once it has faded. It deleted `paintSet` with its stands, entries and
+    `dropStand`, the imperative `chipSeats` (`draw`, `seated`, `keepOnly`, `measure`,
+    `place`, `clear`), `commandHintLayer` and its append in `leaf.ts`, the command hints'
+    `mount`, `destroy` and the lent face's text and style writes with their restore
+    (`wornBindingBadges`, `restoreBindingBadges`), the afterimage's hand-built ghost and
+    `paintHintChip`, and `paintKeySequence` and `keySequenceElement`.
+  - **G, the rest: the chrome slot** (within item 11): the document root's adoption of
+    the chrome root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it
+    (`page-status.ts`, `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to jumps in
+    `leaf.ts`). Media uses the root's identity, and `base/chrome.ts`'s foreground order is
+    intentional.
   - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers
     need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps
     its root.
@@ -696,7 +711,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
-  closers (#10113, #10121, #10132).
+  closers (#10113, #10121, #10132), the key chips (#10144).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

@@ -559,7 +559,7 @@ Each document-pass stage goes in the PR that removes its last user.
     `receipts`, `awaitsUser` and `agent` args, the Page Map's `presentRow` and its row
     Mount's subscription to the agent's name, and the writing beacon's write of its
     entry.
-  - **The walks' step counters (1d F, Item 3): done (#PR).** Each step of the Page
+  - **The walks' step counters (1d F, Item 3): done (#10232).** Each step of the Page
     Map's walk over its rows, of the panel's list walk and across a Versions row's
     columns is a Command its update issues, which lands the user on the stop it names
     (`LandOnRow`, `panel/page-map-dialog.ts`; `LandOnStop`, `panel/panel-view.ts`), so

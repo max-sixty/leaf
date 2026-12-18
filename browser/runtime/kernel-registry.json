@@ -29,6 +29,7 @@
       "--lf-chip",
       "--lf-chip-pad",
       "--lf-choice-gap",
+      "--lf-choice-mark",
       "--lf-choice-pad",
       "--lf-chooser",
       "--lf-clear",

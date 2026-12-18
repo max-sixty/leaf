@@ -1917,7 +1917,6 @@ export default [
     // Sheets that own theme colour definitions and raw palette tokens.
     files: [
       "browser/styles/tokens.css",
-      "browser/styles/webawesome-tokens.css",
       "packages/reading/theme.css",
       "packages/ui/theme.css",
     ],
@@ -1925,7 +1924,7 @@ export default [
   },
   {
     // Sheets that own corner-radius token definitions.
-    files: ["browser/styles/tokens.css", "browser/styles/webawesome-tokens.css"],
+    files: ["browser/styles/tokens.css"],
     rules: { "leaf-css/theme-radii": "off" },
   },
   {
@@ -1948,7 +1947,6 @@ export default [
     // Sheets that define elevation heights (`--lf-raise-*`) or focus/visual mark halos.
     files: [
       "browser/styles/tokens.css",
-      "browser/styles/webawesome-tokens.css",
       "browser/styles/components/element-marks.css",
     ],
     rules: { "leaf-css/theme-lifts": "off" },
@@ -1983,17 +1981,6 @@ export default [
     ignores: ["browser/styles/vendor/**"],
     rules: {
       "leaf-css/kernel-no-package-tag": "error",
-      "leaf-css/kernel-no-coined-class": "error",
-    },
-  },
-  {
-    // Native Web Awesome controls sheet reaches page markup and obeys the kernel's
-    // coined-class boundary.
-    files: ["browser/styles/vendor/webawesome-native.css"],
-    plugins: { css, "leaf-css": cssPlugin },
-    language: "css/css",
-    languageOptions: cssLanguageOptions,
-    rules: {
       "leaf-css/kernel-no-coined-class": "error",
     },
   },

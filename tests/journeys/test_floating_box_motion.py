@@ -37,8 +37,9 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import choose_threads_in_panel, text_field
+from leaf_dev.browser import text_field
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -816,7 +817,7 @@ def _verify_panel_expand_motion(page):
     # `.lf-fp-head-expand`, tweens `.lf-fp-row` height with width, and collapses without
     # Frame-0 headroom clamping.
     set_cm("")
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     page.locator(".lf-fp-view[data-lf-route=thread]").wait_for()

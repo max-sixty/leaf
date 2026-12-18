@@ -59,8 +59,9 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1109,7 +1110,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     # passages again: opening the panel's view chose the panel for them.
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     page.keyboard.press("t")
     expect(thread).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)

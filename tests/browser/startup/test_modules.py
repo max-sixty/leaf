@@ -34,8 +34,9 @@ from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import wait_until_ready
 from leaf.source.runtime_selection import serving_runtime
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -115,7 +116,7 @@ Two classic models.</pre></lf-code>
     open_threads(page)
     expect(rows).to_have_count(3)
     # The comment on the code's words found them: its quote is no detached one.
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     rows.filter(has_text="Still anchored?").click()
     quote = page.locator(f"{PANEL_THREAD} .lf-thread-quote")
     expect(quote).to_be_visible()

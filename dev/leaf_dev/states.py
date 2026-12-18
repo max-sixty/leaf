@@ -36,7 +36,6 @@ from leaf_dev.browser import (
     QUOTE_RANGE,
     WINDOWS,
     Window,
-    choose_threads_in_panel,
     go_to_threads,
     load,
     open_menu,
@@ -47,11 +46,12 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.corpus import sources as corpus_sources
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.serving import PageClient, served_page
 
 # A thread the user opens stands where the window has room for it: a margin card beside
 # the column, or the floating panel's view of it on a phone or for a user who chose the
-# panel for threads (`choose_threads_in_panel`), which focus enters as it opens. One
+# panel for threads (`threads_in_panel.choose`), which focus enters as it opens. One
 # surface laid out for its window (see the header), so a state that opens a thread
 # waits for it in either, reads it inside either (`THREAD`) and frames either
 # (`THREAD_REGION`).
@@ -587,7 +587,7 @@ def panel_errors_list(page: Page) -> None:
 def open_thread(page: Page, key: str) -> None:
     """The thread `key`, opened from Threads in the floating panel's view by a user who
     chose the panel for threads."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(f'.lf-fp-thread[data-lf-key="{key}"]').click()
     expect(page.locator(f"{panel_view('thread')} .lf-msg").first).to_be_visible()
@@ -597,7 +597,7 @@ def floating_thread(page: Page) -> None:
     """The floating panel with a thread opened from Threads by a user who chose the panel
     for threads: the thread's title over its view, and in its head the way back, Show on
     page, Expand, Resolve and Close."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator('.lf-fp-thread[data-lf-key="7b3e0a41"]').click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
@@ -1058,7 +1058,7 @@ def summary_panel(page: Page) -> None:
     wait_until_ready(
         page, PageClient(served_page.get().address).state(), through="state"
     )
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(".lf-fp-thread", has_text="background children").click()
     expect(
@@ -1271,7 +1271,7 @@ def card_rewrite_empty(page: Page) -> None:
 def panel_reply_empty(page: Page) -> None:
     """The last open thread, opened from Threads in the floating panel by a user who
     chose the panel for threads, with the caret in its empty reply."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(".lf-fp-thread:not([data-lf-resolved])").last.click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
@@ -1733,7 +1733,7 @@ def panel_resolved_thread(page: Page) -> None:
     target = "7b3e0a41"
     as_agent("thread", "resolve", target)
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     row = page.locator(f'.lf-fp-thread[data-lf-key="{target}"]')
     if not row.is_visible():
@@ -2043,7 +2043,7 @@ def thread_on_it(page: Page) -> None:
     the agent's line under it says its newest word with its time, and the comment's On
     it, beside that, says no age of its own."""
     agent_on_a_comment(page)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(".lf-fp-thread", has_text=ASKED_README).click()
     expect(page.locator(f"{panel_view('thread')} .lf-msg").first).to_be_visible()
@@ -2618,7 +2618,7 @@ def panel_reply_long(page: Page) -> None:
     """The last open thread, opened from Threads in the floating panel by a user who
     chose the panel for threads, with a reply of two wrapped paragraphs in the panel's
     field, its reply box."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(".lf-fp-thread:not([data-lf-resolved])").last.click()
     expect(page.locator(panel_view("thread"))).to_be_visible()

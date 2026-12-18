@@ -35,6 +35,7 @@ from leaf.source.render_probes import (
     wait_until_ready,
 )
 from leaf_dev import ROOT
+from leaf_dev.in_page import contributions
 
 
 @dataclass(frozen=True)
@@ -653,42 +654,8 @@ def contribute(page: Page, entries: dict[str, dict]) -> None:
     """Register a contribution on each element `entries` names by id, holding the one
     entry given for it under the id as its key, as a widget's `Contribute` registers
     its own, and wait until the margin draws each one."""
-    page.evaluate(
-        f"""async (entries) => {{
-          const {{registerContribution}} = await {CHECK_API};
-          for (const [id, entry] of Object.entries(entries))
-            registerContribution({{
-              key: `entry-${{id}}`,
-              target: document.getElementById(id),
-              read: () => ({{entries: [{{key: id, ...entry}}]}}),
-              activate: () => {{}},
-            }});
-        }}""",
-        entries,
-    )
-    page.wait_for_function(
-        "(ids) => ids.every((id) => document.querySelector("
-        '`[data-lf-margin-for="${id}"] .lf-margin-entry`))',
-        arg=list(entries),
-    )
-
-
-def choose_threads_in_panel(page: Page, on: bool = True) -> None:
-    """Have this tab open threads about a passage in the panel, or with `on` false
-    beside their passages, as for a user who chose that on an earlier visit
-    (records/thread/threads-in-panel.js): the choice stored for the tab and read again, which
-    says nothing in the panel's field, as a reload doesn't."""
-    page.evaluate(
-        f"""async (on) => {{
-          const api = await {CHECK_API};
-          // The tab's entry, read again as another document's write is.
-          const {{ key }} = api.tabEntryAt(api.THREADS_IN_PANEL_KEY);
-          if (on) sessionStorage.setItem(key, "true");
-          else sessionStorage.removeItem(key);
-          dispatchEvent(new StorageEvent("storage", {{ key }}));
-        }}""",
-        on,
-    )
+    contributions.contribute(page, entries)
+    contributions.drawn.wait(page, list(entries))
 
 
 def panel_tab(page: Page | FrameLocator, name: str):

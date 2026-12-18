@@ -84,7 +84,6 @@ from leaf.source.revision_artifact import read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
     PANEL_THREAD,
-    choose_threads_in_panel,
     panel_tab,
     show_resolved,
 )
@@ -99,6 +98,7 @@ from leaf_dev.example_data import (
     named_source,
     published_sources,
 )
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_packages
 from leaf_dev.website import asset_site
@@ -1504,7 +1504,7 @@ def test_a_shipped_log_opens_its_example_on_its_thread(served_example, browser):
     # independent of where a later seed might place another thread.
     row = page.locator('.lf-fp-thread[data-lf-key="7b3e0a41"]')
     expect(row).to_have_count(1)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     row.click()
     thread = page.locator(PANEL_THREAD)
     expect(thread.locator(".lf-thread-quote")).to_have_text("One reconnect in about 40")
@@ -1581,7 +1581,7 @@ def test_a_comment_persists_without_inventing_an_agent_reply(served_example, bro
     # right by accident and would stop being on the day it does. Its row opens it in
     # the panel's view once the tab chooses the panel for threads about a passage.
     def written():
-        choose_threads_in_panel(page)
+        threads_in_panel.choose(page)
         open_threads(page)
         page.locator(".lf-fp-thread").filter(
             has_text="Can the migration fix ship first?"

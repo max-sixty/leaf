@@ -96,8 +96,9 @@ from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -127,7 +128,7 @@ def thread_head(page, thread_id):
         "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     page.evaluate(
         """async (id) => {
           const { getService, ThreadActions } = await window.__lfCheckApi();

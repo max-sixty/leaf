@@ -41,7 +41,8 @@ from browser.navigation import READING_REGIONS_PAGE, expect_walk_position
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rule, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1774,7 +1775,7 @@ def test_back_from_a_thread_opened_from_threads_returns_to_its_row(
             serve.page_dir, text, {"element": f"p{n}", "quote": f"Paragraph {n}."}
         )
     page = open_page(request.getfixturevalue(engine), url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     rows = page.locator(".lf-fp-thread")
     expect(rows).to_have_count(3)

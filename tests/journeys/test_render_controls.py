@@ -72,8 +72,9 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rules, ring_script, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -570,7 +571,7 @@ def open_panel_thread_holding(page, selector):
     """Open the panel's view of the first thread, open or resolved, whose view holds
     `selector`, walking Threads' rows in turn, the folded resolved ones unfolded, with
     the panel chosen for threads about a passage."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     show_resolved(page)
     keys = page.locator(".lf-fp-thread").evaluate_all(
         "rows => rows.map(row => row.dataset.lfKey)"
@@ -1420,7 +1421,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
             panel_settled(page, open=False)
             # A scope that held a thread's view chose the panel for threads; the next
             # opens them beside their passages again.
-            choose_threads_in_panel(page, on=False)
+            threads_in_panel.choose(page, False)
             # A draft editor and captured source are conditional chrome: Tab can stand
             # on them only after their explicit doors have opened. Do that after the
             # scope reset, whose Escape presses would otherwise put the draft away.

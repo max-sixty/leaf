@@ -36,7 +36,11 @@ from render_harness import (
 from browser.test_render_drawing import draw_over
 from browser.threads import open_panel_thread
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, on_tab
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    on_tab,
+)
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -101,12 +105,12 @@ def test_a_reload_keeps_a_thread_in_the_reader_it_showed(serve, browser):
         serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(browser, url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     expect(view).to_be_visible()
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     reload(page)
     expect(view).to_be_visible()
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
@@ -860,7 +864,7 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
         serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()

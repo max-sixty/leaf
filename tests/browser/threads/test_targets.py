@@ -42,7 +42,8 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -627,7 +628,7 @@ def test_original_quoted_words_remain_readable_after_the_page_rewrites_them(
     else:
         stamp_page(d, replacement, "Rewrote the plan")
     wait_for_revision(page, 2)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     card = open_from_threads(page, root["id"])
     quote = card.locator(".lf-thread-quote")
     expect(quote).to_contain_text("FINAL IMPORTANT WORDS")
@@ -761,7 +762,7 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
     on_heading = panel_comment(serve.page_dir, "Rename this?", {"element": "rollout"})
     page = open_page(clocked(browser), url)
     # The head is the panel view's: a card beside words no revision changed draws none.
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     for thread, label in (
         (on_words, "Release plan › Rollout › Canary hosts"),
         (on_lede, "Release notes"),

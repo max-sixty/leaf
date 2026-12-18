@@ -76,7 +76,11 @@ from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
-from leaf_dev.browser import choose_threads_in_panel, open_on_me, panel_tab
+from leaf_dev.browser import (
+    open_on_me,
+    panel_tab,
+)
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -1129,7 +1133,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
     root = events_model.read_events(serve.page_dir)[-1]["id"]
     page = floating(browser, url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
     title = page.locator(".lf-fp-head .lf-fp-title")
@@ -1848,7 +1852,7 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-page-search")).to_be_hidden()
 
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     rows = threads_rows(page)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
@@ -7821,7 +7825,7 @@ def test_a_tall_thread_view_expands_from_its_head_and_collapses_from_its_height(
         context=browser.new_context(viewport={"width": 1280, "height": 800}),
     )
     page.emulate_media(reduced_motion="no-preference")
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     expect(page.locator(panel_view("thread"))).to_be_visible()

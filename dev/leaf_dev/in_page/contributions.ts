@@ -11,11 +11,21 @@ export type Reading = ReturnType<Contribution["read"]>;
 /** One entry of a reading (base/contribution-model.ts, `EntryInput`). */
 export type Entry = NonNullable<Reading["entries"]>[number];
 
+/** A contribution standing on the page, through which a module reads its controls and
+ *  entries or asks for the user to be put on one (features/contributions.ts). */
+export type Registration = ReturnType<typeof registerContribution>;
+
+/** Where a contribution stands: its element, or a function naming the element it
+ *  stands for now, which the margin calls on each read; and, where given, the widget
+ *  whose question its entries answer, as one in a thread message is. */
+type Place = { target: Element | (() => Element | null); source?: Element };
+
 type Standing = {
-  target: Element;
+  place: Place;
   reading: Reading;
+  pressed: (activation: string) => void;
   presses: string[];
-  registration: ReturnType<typeof registerContribution> | null;
+  registration: Registration | null;
 };
 const standing = new Map<string, Standing>();
 
@@ -34,23 +44,48 @@ const standingAt = (key: string) => {
 export function stand(key: string, target: Element | string, reading: Reading): void {
   const element = typeof target === "string" ? document.getElementById(target) : target;
   if (!element) throw new Error(`no element #${String(target)} to contribute to`);
+  standAt(key, { target: element }, reading);
+}
+
+/** Stand `reading` as `stand` does, at `place`, for a contribution whose element moves
+ *  or that answers a widget's question, running `pressed`, where given, on each press
+ *  once it is recorded, as a contributor acts on its own presses. Returns its
+ *  registration, for a module that reads its controls or entries or asks for the user
+ *  to be put on one. */
+export function standAt(
+  key: string,
+  place: Place,
+  reading: Reading,
+  pressed: (activation: string) => void = () => {},
+): Registration {
   const held = standing.get(key);
-  if (held?.target === element) {
+  if (
+    held?.registration &&
+    held.place.target === place.target &&
+    held.place.source === place.source
+  ) {
     held.reading = reading;
-    held.registration?.update();
-    return;
+    held.pressed = pressed;
+    held.registration.update();
+    return held.registration;
   }
   if (held) withdraw(key);
   // A registration reads its contribution as it registers, so the standing is whole
   // before it.
-  const fresh: Standing = { target: element, reading, presses: [], registration: null };
+  const fresh: Standing = { place, reading, pressed, presses: [], registration: null };
   standing.set(key, fresh);
-  fresh.registration = registerContribution({
+  const registration = registerContribution({
     key,
-    target: element,
+    target: place.target,
+    source: place.source ?? place.target,
     read: () => fresh.reading,
-    activate: (activation) => void fresh.presses.push(activation),
+    activate: (activation) => {
+      fresh.presses.push(activation);
+      fresh.pressed(activation);
+    },
   });
+  fresh.registration = registration;
+  return registration;
 }
 
 /** Have the contribution under `key` publish its reading again, putting the user on the

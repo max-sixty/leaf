@@ -11,6 +11,7 @@ from browser.margin.test_status import (
     _margin_entry_paint,
 )
 from click.testing import CliRunner
+from in_page import margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
@@ -33,6 +34,7 @@ from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.serving.served_state import context as served_context
 from leaf.source.render_probes import rendered
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -448,18 +450,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
 
     # A surviving semantic action carries pickup itself. Removing that carrier
     # restores the status fallback with the same canonical receipt.
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          window.lfReceiptSecondary = registerContribution({
-            key: 'workflow-primary-probe', target: document.querySelector('#jobs-decision'),
-            read: () => ({entries: [{
-              key: 'edit', icon: 'edit', label: 'Edit', behavior: 'disclosure'
-            }]}), activate: () => {}
-          });
-        }"""
-    )
+    margin_status.offer_edit_disclosure(page)
     carrier = page.locator(
         '[data-lf-margin-entry-owner="workflow-primary-probe"]'
         '[data-lf-margin-entry-key="edit"]'
@@ -488,7 +479,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         != mapped.locator(".lf-page-map-action-label-word").evaluate(ink)
     )
     page.keyboard.press("Escape")
-    page.evaluate("() => window.lfReceiptSecondary.unregister()")
+    contributions.withdraw(page, "workflow-primary-probe")
     expect(marker).to_be_visible()
 
     claimed = CliRunner().invoke(

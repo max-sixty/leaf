@@ -136,3 +136,11 @@ export function offerApproval()       {
   approving = true;
   showReceiptProbe();
 }
+
+/** An Edit disclosure on `#jobs-decision`, standing under "workflow-primary-probe",
+ *  which carries no receipt of its own. */
+export function offerEditDisclosure()       {
+  stand("workflow-primary-probe", "jobs-decision", {
+    entries: [{ key: "edit", icon: "edit", label: "Edit", behavior: "disclosure" }],
+  });
+}

@@ -84,6 +84,8 @@ export {
   regionScrollBehavior,
   preserveReadingRegions,
   watchReadingRegionTransitions,
+  // The Mount `asReadingRegion` puts on a box, for a box a test draws itself.
+  ReadingRegion,
 } from "./readings/reading-regions.js";
 export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
 export {

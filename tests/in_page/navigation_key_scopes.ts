@@ -1,9 +1,11 @@
 /* What tests/browser/navigation/test_key_scopes.py does inside the page: the keys it
    gives elements of its own (keyboard.ts, `giveKeys`) and what their presses ran, the
-   native layers it opens, and where it hears the user go. A run of most commands here
-   counts in its element's `data-runs`, which the test reads with `expect`. */
+   native layers it opens, where it hears the user go, the keys the page's own listeners
+   answer, and the browser's own back. A run of most commands here counts in its
+   element's `data-runs`, which the test reads with `expect`. */
 import { nativeLayers, onCurrentLocation } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
+import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 
 const counted = (element: HTMLElement) => () => {
@@ -250,4 +252,77 @@ export function hearArrivals(): void {
 export function arrivalsHeard(): [string | null, string][] {
   if (!arrivals) throw new Error("hearArrivals before reading what it heard");
   return arrivals;
+}
+
+let answered = 0;
+
+const answering = (element: HTMLElement, keys: readonly string[], then = () => {}) => {
+  answered = 0;
+  element.addEventListener("keydown", (event) => {
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    answered += 1;
+    then();
+  });
+};
+
+/** Have `element` answer each press of `keys` with a keydown listener of its own, as a
+ *  page widget or a chrome control does, declaring nothing to Leaf: it prevents the
+ *  press and counts it, from zero, for `answeredAndRan`. */
+export function answerKeys(element: HTMLElement, keys: readonly string[]): void {
+  answering(element, keys);
+}
+
+/** Have `element` answer `key` as `answerKeys` does and draw itself anew as it
+ *  answers: a copy saying `words` takes its place and the focus. */
+export function answerKeyRedrawn(
+  element: HTMLElement,
+  key: string,
+  words: string,
+): void {
+  answering(element, [key], () => {
+    const redrawn = element.cloneNode();
+    redrawn.textContent = words;
+    element.replaceWith(redrawn);
+    redrawn.focus();
+  });
+}
+
+/** How many presses the listeners `answerKeys` gave have answered, and the id of each
+ *  command the page said it ran since the last reading (`commands_ran.record`). */
+export function answeredAndRan(): [number, string[]] {
+  return [answered, ids()];
+}
+
+const INVOKED = "lf-command-invoked" satisfies keyof DocumentEventMap;
+let back: { taken: number } | null = null;
+
+/** Stand a close watcher for the browser's own back before any the page makes from here
+ *  on, counting each close request in which Leaf took no step. Chromium puts a watcher
+ *  made with no user interaction since the last close request into the group before
+ *  it, as Leaf's can be after a back gesture, and closes a whole group at once, so this
+ *  one can close in the same request as Leaf's, which goes nowhere in the browser. */
+export function watchBrowserBack(): void {
+  const watched = (back = { taken: 0 });
+  let stepped = false;
+  document.addEventListener(INVOKED, () => {
+    stepped = true;
+    setTimeout(() => (stepped = false));
+  });
+  new CloseWatcher().addEventListener("close", () => {
+    if (!stepped) watched.taken += 1;
+  });
+}
+
+/** How many close requests the browser's own back, which `watchBrowserBack` stood,
+ *  has taken. */
+export function browserBacks(): number {
+  if (!back) throw new Error("nothing stands for the browser's own back");
+  return back.taken;
+}
+
+/** Whether the page's selection is gone, or the browser's own back took the close
+ *  request that would have let go of it. */
+export function selectionGoneOrBack(): boolean {
+  return !getSelection()?.toString() || browserBacks() > 0;
 }

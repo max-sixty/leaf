@@ -956,21 +956,6 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_have_count(0)
 
 
-# What each gesture says it ran, and each afterimage confirming a key it adds.
-SAID_AND_CONFIRMED = """() => {
-  window.said = [];
-  document.addEventListener("lf-command-invoked", ({ detail }) =>
-    window.said.push([detail.id, detail.binding ?? null]));
-  window.confirmed = 0;
-  new MutationObserver((records) => {
-    for (const { addedNodes } of records)
-      for (const node of addedNodes)
-        if (node instanceof Element && node.matches(".lf-hint-confirm"))
-          window.confirmed += 1;
-  }).observe(document.documentElement, { childList: true, subtree: true });
-}"""
-
-
 def test_g_on_a_control_that_holds_escape_arms_go_to_over_it(browser, serve):
     """A control holding Escape for a step of its own, as a grabbed card does, still lets
     `g` arm Go-to, which stands over it: Escape closes Go-to first, and the next one is
@@ -1022,22 +1007,22 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     page.keyboard.press("d")
     scroll_settled(page)
     armed("g", "G")
-    page.evaluate(SAID_AND_CONFIRMED)
+    navigation_go_to.record_said_and_confirmed(page)
     page.keyboard.press("Shift+g")
     page.wait_for_function(foot)
     expect(jumps.locator("visible=true")).to_have_count(0)
-    assert page.evaluate("[window.said, window.confirmed]") == [
+    assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.bottom", "Shift+g"]],
         1,
     ]
     scroll_settled(page)
     armed("g")
-    page.evaluate("window.said = []; window.confirmed = 0")
+    navigation_go_to.record_said_and_confirmed(page)
     jumps.locator("visible=true").click()
     page.wait_for_function("() => scrollY === 0")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(jumps.locator("visible=true")).to_have_count(0)
-    assert page.evaluate("[window.said, window.confirmed]") == [
+    assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.top", None]],
         0,
     ]

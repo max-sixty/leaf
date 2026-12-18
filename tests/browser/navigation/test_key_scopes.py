@@ -2,7 +2,7 @@
 user."""
 
 import pytest
-from in_page import navigation_key_scopes, revealing, widget_preparation
+from in_page import commands_ran, navigation_key_scopes, revealing, widget_preparation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
@@ -37,6 +37,7 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
+    primed,
     refuse,
     resized,
     round_trip,
@@ -52,6 +53,7 @@ from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, open_on_me
+from leaf_dev.in_page import IN_PAGE_PATH, route_modules
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 # The browsers a native layer's events and Escape across one are read in.
@@ -958,35 +960,22 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
       film.id = 'film';
       film.tabIndex = 0;
       film.textContent = 'A film';
-      window.played = 0;
-      film.addEventListener('keydown', (event) => {
-        if (event.key !== 'k') return;
-        event.preventDefault();
-        window.played += 1;
-      });
       document.querySelector('main').append(film);
-      window.ran = [];
-      document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
-      film.focus();
     }""")
+    film = page.locator("#film")
+    navigation_key_scopes.answer_keys(film, ["k"])
+    commands_ran.record(page)
+    film.focus()
     page.keyboard.press("k")
-    assert page.evaluate("() => [window.played, window.ran]") == [1, []]
+    assert navigation_key_scopes.answered_and_ran(page) == [1, []]
     page.keyboard.press("j")
-    assert page.evaluate("() => [window.played, window.ran]") == [1, ["scroll.down"]]
+    assert navigation_key_scopes.answered_and_ran(page) == [1, ["scroll.down"]]
 
     # With nothing focused, a listener on `body` that prevents the letter.
-    page.evaluate("""() => {
-      window.heard = 0;
-      document.body.addEventListener('keydown', (event) => {
-        if (event.key !== 'k') return;
-        event.preventDefault();
-        window.heard += 1;
-      });
-      window.ran = [];
-      document.activeElement.blur();
-    }""")
+    navigation_key_scopes.answer_keys(body, ["k"])
+    page.evaluate("() => document.activeElement.blur()")
     page.keyboard.press("k")
-    assert page.evaluate("() => [window.heard, window.ran]") == [1, []]
+    assert navigation_key_scopes.answered_and_ran(page) == [1, []]
 
 
 def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):
@@ -1020,25 +1009,17 @@ def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):
     view = open_panel_thread(page, "c-film")
     view.locator(".lf-msg-body").last.evaluate("""(body) => {
       const film = document.createElement('section');
+      film.id = 'film';
       film.tabIndex = 0;
       film.textContent = 'A film';
-      window.played = 0;
-      film.addEventListener('keydown', (event) => {
-        if (event.key !== 'k') return;
-        event.preventDefault();
-        window.played += 1;
-        const redrawn = film.cloneNode();
-        redrawn.textContent = 'A film, playing';
-        film.replaceWith(redrawn);
-        redrawn.focus();
-      });
       body.append(film);
-      window.ran = [];
-      document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
-      film.focus();
     }""")
+    film = view.locator("#film")
+    navigation_key_scopes.answer_key_redrawn(film, "k", "A film, playing")
+    commands_ran.record(page)
+    film.focus()
     page.keyboard.press("k")
-    assert page.evaluate("() => [window.played, window.ran]") == [1, []]
+    assert navigation_key_scopes.answered_and_ran(page) == [1, []]
 
 
 def test_a_chrome_handler_that_prevents_a_key_keeps_it_from_page_commands(
@@ -1052,23 +1033,18 @@ def test_a_chrome_handler_that_prevents_a_key_keeps_it_from_page_commands(
       control.id = 'chrome-key-target';
       control.type = 'button';
       control.textContent = 'Chrome control';
-      window.handled = 0;
-      control.addEventListener('keydown', (event) => {
-        if (event.key !== 'd' && event.key !== 'Escape') return;
-        event.preventDefault();
-        window.handled += 1;
-      });
       document.querySelector('.lf-chrome').append(control);
-      window.ran = [];
-      document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
-      control.focus();
     }""")
+    control = page.locator("#chrome-key-target")
+    navigation_key_scopes.answer_keys(control, ["d", "Escape"])
+    commands_ran.record(page)
+    control.focus()
     page.keyboard.press("d")
     page.keyboard.press("Escape")
-    assert page.evaluate("() => [window.handled, window.ran]") == [2, []]
+    assert navigation_key_scopes.answered_and_ran(page) == [2, []]
     assert page.evaluate("() => document.activeElement?.id") == "chrome-key-target"
     page.keyboard.press("j")
-    assert page.evaluate("() => [window.handled, window.ran]") == [2, ["scroll.down"]]
+    assert navigation_key_scopes.answered_and_ran(page) == [2, ["scroll.down"]]
 
 
 def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
@@ -1792,24 +1768,6 @@ def test_tab_at_a_control_scrolled_away_goes_on_in_the_column_the_pointer_is_in(
     expect(page.locator("#right-next")).to_be_focused()
 
 
-# The browser's own back: a close watcher standing before any of the page's, counting a
-# close request in which Leaf took no step. Chromium puts a watcher made with no user
-# interaction since the last close request into the group before it, as Leaf's can be
-# after a back gesture, and closes a whole group at once, so this one can close in the
-# same request as Leaf's, which goes nowhere in the browser.
-BROWSER_BACK = """() => {
-  window.browserBack = 0;
-  let stepped = false;
-  document.addEventListener('lf-command-invoked', () => {
-    stepped = true;
-    setTimeout(() => (stepped = false));
-  });
-  new CloseWatcher().onclose = () => {
-    if (!stepped) window.browserBack += 1;
-  };
-}"""
-
-
 def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     """Android's back gesture is a close request, so a finger that opened the page's
     menu or a view leaves it the way Escape does, one step a gesture. With nothing left
@@ -1819,7 +1777,7 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
         viewport={"width": 390, "height": 844}, has_touch=True
     )
     page = open_page(browser, serve(INLINE_PAGE), context=context)
-    page.evaluate(BROWSER_BACK)
+    navigation_key_scopes.watch_browser_back(page)
 
     page.locator(".lf-fp-leaf").tap()
     panel_settled(page)
@@ -1829,10 +1787,11 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     open_threads(page)
     back_gesture(page)
     panel_settled(page, open=False)
-    assert page.evaluate("window.browserBack") == 0
+    assert navigation_key_scopes.browser_backs(page) == 0
 
     back_gesture(page)
-    page.wait_for_function("window.browserBack === 1")
+    navigation_key_scopes.browser_backs.wait(page)
+    assert navigation_key_scopes.browser_backs(page) == 1
 
 
 def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
@@ -1848,7 +1807,7 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
     view goes, the selection beside it stays for the next. With nothing left to take, the
     gesture is the browser's."""
     page = open_page(browser, serve(INLINE_PAGE))
-    page.evaluate(BROWSER_BACK)
+    navigation_key_scopes.watch_browser_back(page)
 
     with subtests.test(case="a step inside a modal before the modal"):
         open_threads(page)
@@ -1878,7 +1837,7 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
 
         back_gesture(page)
         panel_settled(page, open=False)
-        assert page.evaluate("window.browserBack") == 0
+        assert navigation_key_scopes.browser_backs(page) == 0
     # A failed case can leave the modal up, over the words the next case selects.
     page.evaluate("() => document.getElementById('inner-step')?.close()")
 
@@ -1891,10 +1850,11 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
         assert page.evaluate("getSelection().toString()")
 
         back_gesture(page)
-        page.wait_for_function("!getSelection().toString() || window.browserBack")
-        assert page.evaluate("window.browserBack") == 0
+        navigation_key_scopes.selection_gone_or_back.wait(page)
+        assert navigation_key_scopes.browser_backs(page) == 0
         back_gesture(page)
-        page.wait_for_function("window.browserBack === 1")
+        navigation_key_scopes.browser_backs.wait(page)
+        assert navigation_key_scopes.browser_backs(page) == 1
 
 
 @pytest.mark.parametrize("owner", ["draft", "rewrite"])
@@ -1905,8 +1865,14 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     opening it again finding them. Back must still get the user out, rather than holding
     them in the editor."""
     # The browser's back stands before the page's watchers, as the open thread view
-    # holds one before the rewrite opens.
-    browser_back = f"({BROWSER_BACK})()"
+    # holds one before the rewrite opens, so the page stands it as it starts, importing
+    # the module through the route its browser gives every page before it navigates.
+    watch = navigation_key_scopes.watch_browser_back
+    browser_back = (
+        f"import(new URL({IN_PAGE_PATH + watch.module!r}, location.href))"
+        f".then((module) => module[{watch.name!r}]())"
+    )
+    browser = primed(browser, route_modules)
     if owner == "draft":
         page = open_page(
             browser,
@@ -1942,17 +1908,14 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
 
     open_editor()
     write(editor, "Unsent words.")
-    page.evaluate(
-        """() => document.addEventListener('lf-command-invoked',
-          ({detail}) => (window.ranTitle = detail.title), {once: true})"""
-    )
+    commands_ran.record(page)
     back_gesture(page)
     expect(editor).to_have_count(0)
     # The interaction log names the Escape step that ran.
-    assert page.evaluate("window.ranTitle") == (
+    assert commands_ran.titles(page) == [
         "Save" if owner == "draft" else "close — edit kept"
-    )
-    assert page.evaluate("window.browserBack") == 0
+    ]
+    assert navigation_key_scopes.browser_backs(page) == 0
 
     if owner == "draft":
         round_trip(page)
@@ -2062,15 +2025,14 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
             items.find((item) => item.id.toLowerCase().startsWith(event.key))?.focus();
           });
           document.querySelector('main').append(menu);
-          window.ran = [];
-          document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
         }""")
+        commands_ran.record(page)
         page.locator("#Rename").focus()
         routes = available_commands(page)
         assert "page.down" not in routes, routes
         page.keyboard.press("d")
         expect(page.locator("#Duplicate")).to_be_focused()
-        assert page.evaluate("window.ran") == []
+        assert commands_ran.ids(page) == []
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
         page.keyboard.press("Escape")

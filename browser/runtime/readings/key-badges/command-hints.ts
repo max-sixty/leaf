@@ -230,17 +230,14 @@ const PlaceChips = Mount.make(
         }),
         watchScrollEnds(again),
       ];
-      document.addEventListener(
-        "lf-margin-layout" satisfies keyof DocumentEventMap,
-        again,
-      );
+      // The margin's pass (annotation-overlay/margin-layout.ts, `MARGIN_LAYOUT`), whose
+      // module loads the overlay's renderer, so its name is held to its declaration here.
+      const marginLaidOut = "lf-margin-layout" satisfies keyof DocumentEventMap;
+      document.addEventListener(marginLaidOut, again);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           for (const end of stop) end();
-          document.removeEventListener(
-            "lf-margin-layout" satisfies keyof DocumentEventMap,
-            again,
-          );
+          document.removeEventListener(marginLaidOut, again);
           cancelRender(frame);
           homes.place(layer, []);
         }),

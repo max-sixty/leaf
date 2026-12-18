@@ -48,7 +48,7 @@ directory is one of its inputs, so hearing that report would let every diagnosti
 the server writes wake the page's followers.
 
 A page server is a process per page, so a subscription there would still be one
-per retained page; its maintenance keeps its liveness timers (`server_rows`,
+per retained page; its maintenance keeps its liveness timers (`page_listing_publisher`,
 `server_lifetime.stop_when_service_ends`) instead.
 
 Native watches are rationed among every program the user runs: inotify's limits are

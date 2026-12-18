@@ -1,12 +1,14 @@
 """Walking threads with `t`, the Threads panel's keyboard, thread cards' focus and
 names, and resolving with `r`."""
 
+import io
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
 from in_page import navigation_threads
 from interact_support import append_carried_log_record, element_declaration
+from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
@@ -644,6 +646,65 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("selectionStart", len("Left unsent."))
     expect(key).to_be_hidden()
+    expect(chip).to_have_count(0)
+
+
+def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
+    """The `c` a thread stop's reply box says turns transparent while something stands
+    over it, and a chip says `c` at its place instead, over what covers the key; once
+    nothing does, the box says it again and the chip goes. A margin layout pass, which
+    may move a pin over the key, has the keys read again."""
+    url = serve(
+        leaf_page(
+            "a reply draft",
+            '<h1>A reply draft</h1><p id="said">The thread on this paragraph waits.</p>',
+        ),
+        anchored=[("said", "thread on this paragraph")],
+    )
+    page = open_page(browser, url)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    reply = card.locator("leaf-text")
+    key = card.locator(".lf-compose-field > .lf-compose-key")
+    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    page.keyboard.press("c")
+    write(reply, "Left unsent.")
+    page.keyboard.press("Escape")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    expect(key).to_have_text("c")
+    expect(key).to_have_css("opacity", "1")
+    expect(chip).to_have_count(0)
+
+    # A pure red box over the key, in the chrome's own paint, as a pin is.
+    laid_out = "() => document.dispatchEvent(new CustomEvent('lf-margin-layout'))"
+    page.evaluate(
+        """key => {
+          const at = key.getBoundingClientRect();
+          const cover = document.createElement('div');
+          cover.id = 'cover';
+          cover.style.cssText = `position: fixed; z-index: var(--lf-z-chrome-paint);
+            background: rgb(255, 0, 0); left: ${at.left - 4}px; top: ${at.top - 4}px;
+            width: ${at.width + 8}px; height: ${at.height + 8}px`;
+          document.querySelector('body > .lf-chrome').append(cover);
+        }""",
+        key.element_handle(),
+    )
+    page.evaluate(laid_out)
+    expect(key).to_have_css("opacity", "0")
+    expect(chip).to_have_text("c")
+    at = key.bounding_box()
+    shown = chip.bounding_box()
+    assert at and shown
+    assert abs(at["x"] + at["width"] / 2 - (shown["x"] + shown["width"] / 2)) < 2
+    assert abs(at["y"] + at["height"] / 2 - (shown["y"] + shown["height"] / 2)) < 2
+    seen = Image.open(io.BytesIO(page.screenshot(clip=shown))).convert("RGB")
+    assert any(pixel != (255, 0, 0) for pixel in seen.get_flattened_data())
+
+    page.evaluate("() => document.getElementById('cover').remove()")
+    page.evaluate(laid_out)
+    expect(key).to_have_css("opacity", "1")
     expect(chip).to_have_count(0)
 
 

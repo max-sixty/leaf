@@ -99,8 +99,8 @@ def exit_serving_on_signals(page_dir: Path) -> None:
     """End this serving process through `exit_serving` on SIGINT, SIGTERM or
     SIGHUP, as `server stop` ends it, with status 128 plus the signal's number.
 
-    Unwinding instead would release the lease while the row publisher and the
-    lifetime check still run, long enough for them to overwrite a successor's row
+    Unwinding instead would release the lease while the page-listing publisher and the
+    lifetime check still run, long enough for them to overwrite a successor's listing
     or start a title App Server after the exit handlers stopped them.
 
     While it serves, uvicorn catches SIGINT and SIGTERM itself. It closes its

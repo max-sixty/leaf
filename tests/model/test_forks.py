@@ -36,7 +36,7 @@ from leaf.log.observation_log import read_observations
 from leaf.records import revisioning as revisioning_model
 from leaf.records.transaction import PageTransaction
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving import server_rows as server_rows_model
+from leaf.serving import page_listing_publisher as publisher_model
 
 # What Leaf's Claude Code hooks module gives the pages follower of session s1
 # (`hooks.cmd_pages`).
@@ -695,7 +695,7 @@ def test_the_pages_follower_lists_a_line_fork_for_each_round_newer_than_itself(
     subscription, so a message wakes it as it is admitted rather than at the next
     presence read."""
     serving(claimed, 1)
-    server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
+    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
     older = said(claimed, "Asked before the follower started")
     asked = []
     waiting = file_changes_model.wait
@@ -748,7 +748,7 @@ def test_the_follower_ends_once_its_tree_moves_on_under_it(
     a tree removed. The follower then ends, giving up the lane, with EX_TEMPFAIL for
     the module to start it again from the tree as it stands."""
     serving(claimed, 1)
-    server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
+    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
     monkeypatch.setattr(presence_model, "PRESENCE_CACHE_S", 0.0)
     waited = []
 

@@ -379,7 +379,7 @@ const HostDraft = Mount.makeStream(
             DraftMessage.AskedToOpen({
               at,
               arrive: true,
-              kept: edit.read()?.text ?? null,
+              kept: keptEdit(args.id, args.saved),
             }),
           );
         };
@@ -501,7 +501,7 @@ const HostDraft = Mount.makeStream(
                               DraftMessage.AskedToOpen({
                                 at: null,
                                 arrive: false,
-                                kept: edit.read()?.text ?? null,
+                                kept: keptEdit(args.id, args.saved),
                               }),
                             );
                           },
@@ -612,6 +612,18 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
+// The unsent edit the draft store holds, which the editor opens on. An edit whose words
+// are the saved ones holds nothing unsent, so it goes, as a save of unchanged words
+// clears it. Such an edit stands here after another tab saves it, until this tab's
+// drafts read settles it, and an editor opened on it would close as that read arrives.
+const keptEdit = (id        , saved        ) => {
+  const edit = draft(id, "edit");
+  const kept = edit.read()?.text ?? null;
+  if (kept !== saved) return kept;
+  edit.clear();
+  return null;
+};
+
 // Saves the open editor's words: words left as they were close it, keeping nothing.
 const SaveEdit = Command.make(
   "SaveDraftEdit",
@@ -670,8 +682,7 @@ const OpenEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
       const at = body && selectionIn(body, saved);
-      const kept = draft(id, "edit").read()?.text ?? null;
-      return DraftMessage.AskedToOpen({ at, arrive: true, kept });
+      return DraftMessage.AskedToOpen({ at, arrive: true, kept: keptEdit(id, saved) });
     }),
 );
 

@@ -22,7 +22,6 @@ import {
   Mount,
   Schema,
   Stream,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -149,24 +148,6 @@ const Told = Schema.Struct({
 });
 type Told = typeof Told.Type;
 
-// What a reading of the status says that the status tells: its kind, the work it says
-// waits on the user, its tone, its explanation and its summary.
-const Reading = Schema.Struct({
-  kind: Schema.String,
-  work: Schema.NullOr(Schema.String),
-  tone: Schema.String,
-  explanation: Schema.String,
-  summary: Schema.String,
-});
-type Reading = typeof Reading.Type;
-const reading = ({ status, model }: StatusEntry): Reading => ({
-  kind: status.kind,
-  work: "actionableWork" in status ? (status.actionableWork ?? null) : null,
-  tone: model.tone,
-  explanation: model.explanation,
-  summary: status.summary,
-});
-
 /** What one reading of the status tells: the error it holds, the words it announces and
  *  whether the leaf answers the agent picking up work. */
 class TellStatus extends Command.Service<TellStatus>()("PageStatus.tell", {
@@ -198,14 +179,19 @@ export const tellStatusLayer = TellStatus.toLayer(
 // What the status tells as it reads `current`, having told `told`. Announcements report
 // the explanation when the page kind changes or current work begins waiting for user
 // input or approval, not on every observed work step or poll.
-function tell(told: Told, current: Reading | null) {
+function tell(told: Told, current: StatusEntry | null) {
   const blocked =
-    current && ["refused", "broken"].includes(current.kind) ? current.summary : null;
+    current && ["refused", "broken"].includes(current.status.kind)
+      ? current.status.summary
+      : null;
   // Interface readiness precedes the first saved reading. It gives a usable status, but
   // only a state or failed read establishes the announcement baseline.
-  if (!current || current.kind === "loading")
+  if (!current || current.status.kind === "loading")
     return { told, args: { blocked, announce: null, pickUp: false } };
-  const { kind, work, tone } = current;
+  const { status, model } = current;
+  const { kind } = status;
+  const { tone } = model;
+  const work = "actionableWork" in status ? (status.actionableWork ?? null) : null;
   const changed =
     told.kind !== null && (told.kind !== kind || (work !== null && work !== told.work));
   // The tone turning to working after the first reading is a moment the panel's leaf
@@ -214,35 +200,30 @@ function tell(told: Told, current: Reading | null) {
   const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;
   return {
     told: { kind, work, tone: tone === "blocked" ? told.tone : tone },
-    args: { blocked, announce: changed ? current.explanation : null, pickUp },
+    args: { blocked, announce: changed ? model.explanation : null, pickUp },
   };
 }
 
 const Entry = UiAtom.share(statusEntryAtom, { name: "PageStatus.entry" });
-const Message = UiSchema.TaggedEnum({ Read: { reading: Schema.NullOr(Reading) } });
-// Each reading of the status, the one standing as the view mounts first.
-const readings = Subscription.make("PageStatus.readings", null, () =>
-  Atom.toStream(statusEntryAtom).pipe(
-    Stream.map((entry) => Message.Read({ reading: entry && reading(entry) })),
-  ),
-);
+const Message = UiSchema.TaggedEnum({ Read: {} });
 /** The page status, which the chrome draws on a live page (document-root.js): the mark
  *  the tab's tone is read off, which shows nothing, and what the status tells as it
- *  changes. */
+ *  changes. The chrome stands before the page upgrades and its first reading is applied
+ *  (leaf.ts), so the status it starts from says nothing, and every reading it tells is a
+ *  change. */
 export const PageStatus = Html.component({
   name: "PageStatus",
   model: Told,
   message: Message,
-  reads: { entry: Entry },
+  reads: { entry: { provider: Entry, onChange: () => Message.Read() } },
 }).make({
   init: () => ({ kind: null, work: null, tone: null }),
   update: {
-    Read: ($, { reading }) => {
-      const { told, args } = tell($.model, reading);
+    Read: ($) => {
+      const { told, args } = tell($.model, $.reads.entry);
       return $.evolve(told).run(TellStatus.make(args));
     },
   },
-  subscriptions: () => [readings],
   view: (h) => {
     const tone = h.reads.entry?.model.tone ?? "";
     return h.span

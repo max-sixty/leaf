@@ -810,8 +810,6 @@ export function createGoToSequence({
     (typeof PAGE_EDGES)[number],
     ReturnType<typeof readingStepAt> | null
   > = new Map();
-  // The jumps standing, each with its edge (`standPageJumps`).
-  let standingJumps: { edge: (typeof PAGE_EDGES)[number]; jump: HTMLElement }[] = [];
   // Stands each jump the view drew (`GoToJumps`) at its corner of what the window shows
   // of the box its step would move, in the room the chrome leaves in the jump's column,
   // as the writing beacon stands (annotations/annotation-overlay/writing-beacon.js): one
@@ -829,7 +827,6 @@ export function createGoToSequence({
         armed.peek() ? readingStepAt(edge.amount) : null,
       ]),
     );
-    standingJumps = [];
     for (const edge of PAGE_EDGES) {
       const jump = drawnJumps.get(edge.id);
       if (!jump) continue;
@@ -837,7 +834,6 @@ export function createGoToSequence({
       const room = step && !inChrome(step.box) && jumpRoom(jump, step.shown);
       jump.style.display = room ? "" : "none";
       if (!room) continue;
-      standingJumps.push({ edge, jump });
       jump.style.right = layoutPx(view.right - room.right);
       if (edge.amount < 0)
         jump.style.top = `max(var(--lf-top-covered), ${layoutPx(room.top)})`;
@@ -887,10 +883,11 @@ export function createGoToSequence({
   const TARGET_KINDS = [
     targetKind(
       EDGE_TARGET_KIND,
-      () => standingJumps.map(({ jump }) => jump),
+      // Every jump drawn; the scene keeps those standing, as it keeps any shown target.
+      () => [...drawnJumps.values()],
       // Taking a target has put the sequence away already (`take`).
       (jump) => {
-        const edge = standingJumps.find((one) => one.jump === jump)?.edge;
+        const edge = PAGE_EDGES.find(({ id }) => drawnJumps.get(id) === jump);
         if (edge) stepReading(edge.amount, "page");
       },
     ),

@@ -1310,7 +1310,7 @@ const MediaKeysMessage = UiSchema.TaggedEnum({
 // keeps its meaning: an inspection press, else a link, which keeps its destination
 // unless it leads to its own image, else a standalone image.
 const pressedImages = Subscription.make("MediaKeys.pressed", null, () =>
-  listenEvents                              ((send) => {
+  listenEvents                              ((send, signal) => {
     const pressed = (event            ) => {
       if (event.defaultPrevented || !plainPress(event)) return;
       // The path ends at the document and the window, and an element whose id is
@@ -1327,8 +1327,7 @@ const pressedImages = Subscription.make("MediaKeys.pressed", null, () =>
       event.preventDefault();
       send(MediaKeysMessage.PressedImage({ image }));
     };
-    document.addEventListener("click", pressed);
-    return () => document.removeEventListener("click", pressed);
+    document.addEventListener("click", pressed, { signal });
   }),
 );
 /** Enter on an image the viewer opens, reported while the user is on one, and a press

@@ -19,7 +19,7 @@ import {
   aimTargets,
   designPressAt,
 } from "../readings/anchor-resolution.js";
-import { LEAF_SURFACE, leafSurface } from "../readings/passages.js";
+import { leafSurface, movesOnlyLeaf } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName, DESIGN_MODE_KEY } from "../base/design-readings.js";
@@ -333,15 +333,9 @@ function legendPlacement(root             , pageShifted               ) {
     markedWords,
     searchWords,
   ]);
-  const leafInBody = ({ type, target, addedNodes, removedNodes }                ) =>
-    type === "childList" &&
-    target === document.body &&
-    [...addedNodes, ...removedNodes].every(
-      (node) => node instanceof Element && node.matches(LEAF_SURFACE),
-    );
   const movesPage = (r                ) =>
     !inChrome(r.target) &&
-    !leafInBody(r) &&
+    !(r.target === document.body && movesOnlyLeaf(r)) &&
     !unmoving.has(r.attributeName ?? "") &&
     !(
       r.attributeName === "class" &&

@@ -1007,7 +1007,8 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     middle, and only the top's at its foot. The key takes its step, and so does a press
     on the jump, each putting Go-to and its jumps away. The press is said as a press on
     any command's button is, as its command under no key, and leaves none of the
-    afterimage that confirms the key."""
+    afterimage that confirms the key. The walk heard aloud reaches a jump too, and
+    Enter takes its step."""
     page = open_page(browser, serve(LONG_PAGE))
     jumps = page.locator(".lf-page-jump")
     keys = page.locator(f'{CHIPS}[data-lf-go-to-kind="Page edge"]')
@@ -1051,6 +1052,25 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
         [["navigation.page.top", None]],
         0,
     ]
+
+    scroll_settled(page)
+    page.keyboard.press("g")
+    expect(keys).to_have_text(["G"])
+    live = page.locator(".lf-live")
+    heard = []
+    for _ in range(page.locator(CHIPS).count()):
+        page.keyboard.press("Tab")
+        expect(live).to_have_text(re.compile(r"^Hint \S+: "))
+        if heard:
+            expect(live).not_to_have_text(heard[-1])
+        heard.append(live.text_content())
+        if "Page edge" in heard[-1]:
+            break
+    else:
+        raise AssertionError(f"the walk never reached the page's jump: {heard}")
+    page.keyboard.press("Enter")
+    page.wait_for_function(foot)
+    expect(jumps.locator("visible=true")).to_have_count(0)
 
 
 def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stands(

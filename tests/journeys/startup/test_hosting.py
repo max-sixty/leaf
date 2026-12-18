@@ -399,11 +399,14 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
 
 @pytest.mark.parametrize("clipboard_allowed", [True, False], ids=["allowed", "denied"])
 def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
-    browser, serve, clipboard_allowed
+    chromium_browser, serve, clipboard_allowed
 ):
     """The cross-origin sidecar delegates clipboard access to the page and a nested
     sample remains isolated. Copy keeps focus through an edit and reports the outcome
-    of one write attempt, including when permissions policy denies the write."""
+    of one write attempt, including when permissions policy denies the write.
+    Antigravity's desktop app draws the sidecar in Chromium, and the delegation is
+    Chromium's permissions policy, which Firefox implements no `clipboard-write` of, so
+    this runs in Chromium alone."""
     source = leaf_page(
         "Sidecar clipboard",
         """<h1 id="h">Sidecar clipboard</h1>
@@ -485,7 +488,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
     with running_http_server(httpd):
         sidecar_port = httpd.server_address[1]
         context = allow_clipboard(
-            browser.new_context(
+            chromium_browser.new_context(
                 viewport={"width": 1200, "height": 900},
             )
         )
@@ -567,5 +570,5 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             is False
         )
         # Leave the sidecar before its server stops so its poll loop does not fire
-        # during `browser` fixture teardown.
+        # during `chromium_browser` fixture teardown.
         page.goto("about:blank")

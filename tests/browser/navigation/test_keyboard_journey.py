@@ -4,6 +4,7 @@ thread itself, and the command reference opened from it."""
 import re
 
 import pytest
+from in_page import navigation_keyboard_journey
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -18,7 +19,6 @@ from render_harness import (
     panel_field,
     panel_settled,
     sending,
-    wait_for_check_api,
     with_deck_keys,
     write,
 )
@@ -545,12 +545,7 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
 def lists(page, prefix):
     """Whether `?` would list a command whose id starts with `prefix` from where the user
     is now."""
-    return wait_for_check_api(
-        page,
-        """(api, prefix) => api.keyReading(api.readAtom).reading.commands
-          .some(({at}) => at.command.startsWith(prefix))""",
-        prefix,
-    )
+    return navigation_keyboard_journey.lists.wait(page, prefix)
 
 
 def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp_path):
@@ -582,11 +577,7 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
     ) == [False, False]
     page.keyboard.press("v")
     expect(tree.locator("input")).to_be_focused()
-    wait_for_check_api(
-        page,
-        """(api) => !api.keyReading(api.readAtom).reading.commands
-          .some(({at}) => at.command.startsWith('files.'))""",
-    )
+    navigation_keyboard_journey.lists_none.wait(page, "files.")
 
 
 @ENGINES

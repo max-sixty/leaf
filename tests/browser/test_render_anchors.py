@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from in_page import focus
+from in_page import comment_capture, focus
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -57,7 +57,6 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     SAID_PAGE,
-    SELECTED_ANCHOR,
     WORD_AT,
     _traffic,
     available_commands,
@@ -7697,7 +7696,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
         (listed["x"] + 1, listed["y"]),
     )
-    anchor = page.evaluate(SELECTED_ANCHOR)
+    anchor = comment_capture.selected_anchor(page)
     assert anchor and anchor["quote"] == "listed here.", anchor
 
     passage = page.evaluate(WORD_AT, ["both", "passage"])
@@ -7707,7 +7706,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
-        anchor = page.evaluate(SELECTED_ANCHOR)
+        anchor = comment_capture.selected_anchor(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor.get("detached"), anchor
 

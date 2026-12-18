@@ -4,7 +4,7 @@ what the diff marks, and the decision a thread follows."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, gestures
 from interact_support import append_command, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -35,7 +35,6 @@ from render_harness import (
     stamp_page,
     told,
     undo,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -216,7 +215,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     page.mouse.move(
         done["x"] + done["width"] / 2, done["y"] + done["height"] / 2, steps=8
     )
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     before = page.locator("#draft-ops").bounding_box()["height"]
 
     foreign = "\n\n".join(

@@ -2,7 +2,7 @@
 and a question's digits and thread."""
 
 import pytest
-from in_page import focus
+from in_page import focus, navigation_question_walk
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -859,18 +859,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
     gesture_writes(page, 2600)
     expect(page.locator("#right")).not_to_be_in_viewport()
     _, _, samples = gesture_writes(
-        page,
-        -1200,
-        sample="""() => {
-          const choice = document.getElementById('right');
-          const digit = choice.querySelector('.lf-key-badge');
-          const top = choice.getBoundingClientRect().top;
-          return {
-            seen: top >= 0 && top < innerHeight / 2,
-            worn: Boolean(digit?.checkVisibility({opacityProperty: true}))
-              && digit.textContent.trim() === '2',
-          };
-        }""",
+        page, -1200, gesture=navigation_question_walk.right_choice_wears_its_digit
     )
     seen = [sample["read"] for sample in samples if sample["read"]["seen"]]
     assert len(seen) >= 3, samples

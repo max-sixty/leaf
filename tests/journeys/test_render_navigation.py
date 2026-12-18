@@ -11,7 +11,7 @@ from browser.navigation import (
     READING_REGIONS_PAGE,
 )
 from browser.threads import open_panel_thread
-from in_page import focus
+from in_page import focus, keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -31,7 +31,6 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     PANEL,
-    TEST_KEYS,
     available_commands,
     expect_open_threads,
     expect_panel_says,
@@ -106,7 +105,7 @@ document.querySelector("#shortcut-focus-note").onclick = () => note.focus();
 def declare_sample_keys(page):
     """Give `QUICK_KEYS_PAGE`'s sample its command by 1, as an owner outside Effect UI
     does, once its page has loaded."""
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => window.__lfKeys(document.querySelector('#local-shortcuts'), {
           title: 'In the note sample',

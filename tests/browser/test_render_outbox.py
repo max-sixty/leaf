@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import focus
+from in_page import focus, gestures
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -79,7 +79,6 @@ from render_harness import (
     told,
     undo,
     undo_offered,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -2078,7 +2077,7 @@ def test_a_refused_action_waits_for_a_live_gesture_before_reconciling(browser, s
 
     baffle.focus()
     page.keyboard.press("Enter")
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
         held[0].fulfill(
@@ -2912,9 +2911,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     page.mouse.move(*start)
     page.mouse.down()
     page.mouse.move(start[0], start[1] + 24, steps=8)  # past fallbackTolerance
-    wait_for_check_api(
-        page, "(api) => api.dragHeld(api.readAtom)"
-    )  # the gesture is live in the page
+    gestures.drag_is_held.wait(page)  # the gesture is live in the page
     # Read once, on the frame the paint coalesces to, rather than through `expect`:
     # a heartbeat two seconds out repaints the line whatever this drag did, so an
     # assertion that re-decisions passes on the poll and says nothing about the edge.

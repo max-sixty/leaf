@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
@@ -42,7 +43,6 @@ from render_harness import (
     sending,
     take_browser_errors,
     told,
-    wait_for_check_api,
     watched,
     write,
 )
@@ -2443,7 +2443,7 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         )
     holding(page, held, 1, "the arriving document's first answer")
     if anchored:
-        wait_for_check_api(page, "(api) => api.anchoringIsReady()")
+        startup_readiness.anchoring_is_ready.wait(page)
     else:
         # The panel mounts in the task that begins the document's arrival (leaf.js),
         # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.

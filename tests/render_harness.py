@@ -52,7 +52,18 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import pytest
 from browser_sources import browser_function
 from click.testing import CliRunner
-from in_page import focus
+from in_page import (
+    clock,
+    focus,
+    keyboard,
+    landing,
+    leaf_commands,
+    question_counts,
+    scrolling,
+    tab_drafts,
+    thread_counts,
+    version_picker,
+)
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
@@ -107,7 +118,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import unserved
+from leaf_dev.in_page import InPage, unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -1347,17 +1358,8 @@ def ticked(page):
 
     This is independent of network reads and does not imply a state repaint.
     """
-    page.evaluate(
-        """async () => {
-          window.__lfTicked = false;
-          const { onClockTick } = await window.__lfCheckApi();
-          const stop = onClockTick(() => {
-            stop();
-            window.__lfTicked = true;
-          });
-        }"""
-    )
-    page.wait_for_function("() => window.__lfTicked")
+    clock.await_tick(page)
+    clock.has_ticked.wait(page)
 
 
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
@@ -1384,30 +1386,7 @@ def undo(page):
 
 def undo_offered(page, offered=True):
     """Wait until ⌘Z would, or would not, run Undo where the user is."""
-    wait_for_check_api(
-        page,
-        """(api, offered) => (api.keyReading(api.readAtom)?.reading.bindings ?? [])
-          .some(({binding, to}) => binding === 'Mod+z' && to.command === 'history.undo')
-          === offered""",
-        offered,
-    )
-
-
-# Each command a key runs where the user is, by its id, with those keys, and each command
-# `?` would run there that no key reaches, with none: the keyboard's reading
-# (dom/keyboard/key-reading.ts, `KeyReading`), which the listener, `?` and the leaf's
-# menu all read. A command several scopes offer, such as each thread's own, lists the
-# keys of all of them.
-AVAILABLE_COMMANDS = """async () => {
-  const {keyReading, readAtom} = await window.__lfCheckApi();
-  const reading = keyReading(readAtom)?.reading;
-  const reached = {};
-  for (const {at, keys, runs} of reading?.commands ?? [])
-    if (runs && !keys.length) reached[at.command] ??= [];
-  for (const {binding, to} of reading?.bindings ?? [])
-    reached[to.command] = [...new Set([...(reached[to.command] ?? []), binding])].sort();
-  return reached;
-}"""
+    keyboard.undo_offered.wait(page, offered)
 
 
 def available_commands(page):
@@ -1419,80 +1398,7 @@ def available_commands(page):
     and asserting what it did. Read this where the subject is that a command is
     withheld, such as Undo while a gesture is unaccounted for."""
     rendered(page)
-    return page.evaluate(AVAILABLE_COMMANDS)
-
-
-# Leaves `window.__lfKeys(element, scope)` on the page: an owner outside Effect UI giving
-# `element` the commands of `scope`, `{title, rows, claims?}`, as the runtime's own
-# imperative owners do (dom/keyboard/outside-keys.ts, `declareKeys`), and with `null`
-# taking them back. `element` carries the scope's name (`data-lf-key-scope`), so its
-# keys work while the user is in it. Each row is a `KeyRow` (dom/keyboard/key-reading.ts)
-# whose `does` is "runs" unless it says otherwise, with `run(binding)` for what a press
-# does (null for a pick from `?`), which runs only while the row as reported runs.
-TEST_KEYS = """async () => {
-  if (window.__lfKeys) return;
-  const { Atom } = await import('/vendor/effect-ui.js');
-  const { declareKeys } = await window.__lfCheckApi();
-  const owners = new Map();
-  let made = 0;
-  const named = (element, name, on) => {
-    const names = (element.getAttribute('data-lf-key-scope') ?? '')
-      .split(' ').filter((one) => one && one !== name);
-    if (on) names.unshift(name);
-    const value = names.join(' ');
-    if (value === (element.getAttribute('data-lf-key-scope') ?? '')) return;
-    if (value) element.setAttribute('data-lf-key-scope', value);
-    else element.removeAttribute('data-lf-key-scope');
-  };
-  window.__lfKeys = (element, scope) => {
-    const held = owners.get(element);
-    held?.withdraw();
-    const name = held?.name ?? `test:${(made += 1)}`;
-    if (!scope) {
-      owners.delete(element);
-      return named(element, name, false);
-    }
-    const rows = scope.rows.map(({ run, ...row }) => ({ does: 'runs', ...row }));
-    const runs = new Map(scope.rows.map(({ command, run }) => [command, run]));
-    const withdraw = declareKeys(
-      Atom.make(() => [{ ...scope, scope: name, stands: 'around', rows }]),
-      ({ command, does }, _scope, binding) => {
-        if (does === 'runs') runs.get(command)?.(binding);
-      },
-    );
-    owners.set(element, { name, withdraw });
-    named(element, name, true);
-  };
-}"""
-
-
-# Leaves `window.__lfAsk(id)` on the page: a press of the command `id` where the user is,
-# as a pick from `?` asks for it (check-api.ts, `askKey`), for a test that runs a command
-# at an instant no key reaches, such as inside a trip's first frame. It throws where
-# nothing runs the command there.
-ASK_COMMAND = """async () => {
-  const api = await window.__lfCheckApi();
-  window.__lfAsk = (id) => {
-    const reading = api.keyReading(api.readAtom)?.reading;
-    const at =
-      reading?.bindings.find(({to}) => to.command === id)?.to ??
-      reading?.commands.find(({at, runs}) => runs && at.command === id)?.at;
-    if (!at) throw new Error(`leaf: nothing runs ${id} where the user is`);
-    api.askKey(at);
-  };
-}"""
-
-
-def wait_for_check_api(page, predicate: str, arg=None, **kwargs):
-    """Wait until `predicate(api, arg)`, a synchronous function of the runtime's check
-    API (runtime/check-api.js), returns a truthy value, and return its handle.
-
-    The API arrives by a dynamic import, so it is resolved first and left on the page:
-    `wait_for_function` takes an async predicate's promise as a truthy answer."""
-    page.evaluate("async () => { window.__lfCheck = await window.__lfCheckApi(); }")
-    return page.wait_for_function(
-        f"(arg) => ({predicate})(window.__lfCheck, arg)", arg=arg, **kwargs
-    )
+    return keyboard.available_commands(page)
 
 
 # A request a test stops is cancelled rather than failed. The page cannot tell the two
@@ -1604,10 +1510,7 @@ def stored_drafts(page) -> dict:
     word it holds (`draftsWaiting`, runtime/records/drafts.js): what another tab, another
     device or a reload finds, whatever this tab shows. Asked through the context's
     request API, as `told` asks, so page routes and the traffic watcher don't see it."""
-    waiting = page.evaluate_handle(
-        "async () => (await window.__lfCheckApi()).draftsWaiting"
-    )
-    page.wait_for_function("waiting => waiting() === 0", arg=waiting)
+    tab_drafts.all_sent.wait(page)
     return drafts_on_server(page)
 
 
@@ -1636,21 +1539,14 @@ def stored_draft_text(page, ctx: str) -> str | None:
 def heard_draft(page, ctx: str, text: str | None) -> None:
     """Wait until this tab holds `text` as the words of the draft at `ctx`, None for
     none: until it has heard another tab's write or send there (`loadDraft`)."""
-    load = page.evaluate_handle("async () => (await window.__lfCheckApi()).loadDraft")
-    page.wait_for_function(
-        "([load, ctx, text]) => (load(ctx)?.text ?? null) === text",
-        arg=[load, ctx, text],
-    )
+    tab_drafts.holds_words.wait(page, ctx, text)
 
 
 def heard_draft_settled(page, ctx: str) -> None:
     """Wait until this tab holds no unsettled words for the draft at `ctx`, including
     words it is sending, which `heard_draft` can't see: until it has heard another
     tab's send there settle the generation (`draftHasContent`)."""
-    has = page.evaluate_handle(
-        "async () => (await window.__lfCheckApi()).draftHasContent"
-    )
-    page.wait_for_function("([has, ctx]) => !has(ctx)", arg=[has, ctx])
+    tab_drafts.settled.wait(page, ctx)
 
 
 def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -> str:
@@ -2399,7 +2295,7 @@ def open_latest(page):
     test whose caret stands in a box. There the press's keys type letters, so the end
     shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
     word it shows alone is the route that keeps the caret where it is."""
-    page.evaluate("async () => (await window.__lfCheckApi()).versionPicker.latest()")
+    version_picker.open_latest(page)
 
 
 def open_latest_by_keys(page):
@@ -2548,60 +2444,27 @@ def issue(page, service, args=None, *, pressing=None):
     With `pressing`, a control in view, the Command runs from that control's click,
     which this presses, as a widget issues one from the press that asks for it; what
     the Command draws then follows that input, as the health watches judge it."""
-    prepare = """async ([target, service, args]) => {
-      const services = await window.__lfWidgetServices();
-      const command = services[service] ?? (await window.__lfThreadsApi())[service];
-      const {leafServices} = await window.__lfCheckApi();
-      const {Effect} = await window.__lfVendorImport('effect-ui.js');
-      const run = () => Effect.runPromise(command.make(args).effect.pipe(
-        leafServices(document.body))).then(word =>
-          typeof word === 'string' ? word : null);
-      if (!target) return run();
-      window.__lfIssued = new Promise((resolve, reject) =>
-        target.addEventListener('click', () => run().then(resolve, reject),
-          {once: true}));
-      return null;
-    }"""
+    request = {"service": service, "args": args or {}}
     if pressing is None:
-        return page.evaluate(prepare, [None, service, args or {}])
-    pressing.evaluate(
-        f"(target, [service, args]) => ({prepare})([target, service, args])",
-        [service, args or {}],
-    )
+        return leaf_commands.issue(page, request)
+    leaf_commands.issue_on_press(pressing, request)
     press_visible(page, pressing)
-    return page.evaluate("() => window.__lfIssued")
-
-
-# How many open threads the page's reading holds, the number the Threads tab says
-# (state/thread/model.js, `threadCounts`): those not resolved; null until the saved
-# inventory has arrived. It leaves the reading as
-# `window.__lfOpenThreads` for a wait to poll.
-OPEN_THREAD_COUNT = """async () => {
-  const { readThreads } = await window.__lfThreadsApi();
-  const { readAtom, threadCounts } = await window.__lfCheckApi();
-  window.__lfOpenThreads = () => {
-    const reading = readThreads(readAtom);
-    return reading.phase === "ready" ? threadCounts(reading.threads).open : null;
-  };
-  return window.__lfOpenThreads();
-}"""
+    return leaf_commands.issued_on_press(page)
 
 
 def expect_open_threads(page, count):
-    """Wait until the page's reading holds `count` open threads (`OPEN_THREAD_COUNT`).
+    """Wait until the page's reading holds `count` open threads
+    (`thread_counts.open_thread_count`).
 
     The count stands on the Threads tab, behind a press on the leaf, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
-    page.evaluate(OPEN_THREAD_COUNT)
     try:
-        page.wait_for_function(
-            "(want) => window.__lfOpenThreads() === want",
-            arg=count,
-            polling=render_probes_model.PROBE_POLL_MS,
+        thread_counts.holds_open_threads.wait(
+            page, count, polling=render_probes_model.PROBE_POLL_MS
         )
     except PlaywrightTimeout as error:
-        held = page.evaluate("() => window.__lfOpenThreads()")
+        held = thread_counts.open_thread_count(page)
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 
@@ -2756,36 +2619,17 @@ def expect_error_waits_in_menu(page, message, *, press=None, run=False):
         close_panel_menu(page)
 
 
-# How many of the page's widget questions are answered, as "answered/total": the publisher's
-# own question reading, which the On panel's Done list and the `m` walk select from. Before
-# the page has admitted a state answer the reading is empty, which is no count at all.
-_QUESTIONS_ANSWERED = """async () => {
-  const { readApplication } = await window.__lfCheckApi();
-  window.__lfQuestionsAnswered = () => {
-    const application = readApplication();
-    if (application.phase !== 'ready') return null;
-    const items = application.effective.work;
-    const all = items.all.filter(item => item.source.kind === "widget");
-    const unanswered = items.unanswered.filter(item => item.source.kind === "widget");
-    return `${all.length - unanswered.length}/${all.length}`;
-  };
-}"""
-
-
 def expect_questions_answered(page, answered: str) -> None:
     """Wait until the page's question reading holds `answered` ("answered/total").
 
     The deadline bounds a hang; on expiry the failure names the reading the page held.
     """
-    page.evaluate(_QUESTIONS_ANSWERED)
     try:
-        page.wait_for_function(
-            "(want) => window.__lfQuestionsAnswered() === want",
-            arg=answered,
-            timeout=render_probes_model.SERVED_TIMEOUT_MS,
+        question_counts.holds_answered.wait(
+            page, answered, timeout=render_probes_model.SERVED_TIMEOUT_MS
         )
     except PlaywrightTimeout as error:
-        held = page.evaluate("() => window.__lfQuestionsAnswered()")
+        held = question_counts.questions_answered(page)
         raise AssertionError(
             f"answered questions read {held}, not {answered}"
         ) from error
@@ -3934,7 +3778,9 @@ def fills_the_window(page, block, fills):
 
 
 # An async page expression for the top of the page scroller's landing band, below the
-# chrome covering its top edge: where a reading place is measured from.
+# chrome covering its top edge: where a reading place is measured from. A test's own
+# module imports `landingTop` from tests/in_page/landing.ts instead; this goes with the
+# last script that embeds it.
 LANDING_TOP = "(await window.__lfCheckApi()).landingBand(document.scrollingElement).top"
 
 
@@ -3957,10 +3803,7 @@ def tab_onto(target):
     (readings/landing-scroll.js, `scrollIntoView`), as a Tab's arrival does. That landing moves
     nothing where the user already sees the target."""
     target.focus()
-    target.evaluate(
-        "async node => (await window.__lfWidgetApi())"
-        ".scrollIntoView(node, {block: 'nearest', behavior: 'instant'})"
-    )
+    landing.land_on(target)
     target.page.keyboard.press("Shift+Tab")
     target.page.keyboard.press("Tab")
     expect(target).to_be_focused()
@@ -4217,14 +4060,6 @@ def select(page, start, end, steps=8):
     page.mouse.up()
 
 
-# What the page's comment capture reads of the selection (dom/native-selection.js,
-# `pageRange`): the anchor it would quote, or null where the selection is a caret.
-SELECTED_ANCHOR = """async () => {
-  const { anchorForRange, pageRange } = await window.__lfCheckApi();
-  const range = pageRange(getSelection());
-  return range.collapsed ? null : anchorForRange(range);
-}"""
-
 # Where a word first stands among the words of the element with an id, or of the shadow
 # root that element hosts, for a drag to start or end on: its left and right edges and
 # the middle of its line. A stylesheet's text is no word.
@@ -4379,67 +4214,35 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
 # How many frames a gesture takes, whatever the host's frame rate.
 GESTURE_FRAMES = 24
 
-_GESTURE = """async ([scroller, by, sample, frames]) => {
-  const box = eval(scroller);
-  const read = sample ? eval(sample) : () => null;
-  const start = box.scrollTop;
-  const samples = [];
-  let frame = 0;
-  const {holdScroll, watchScrollEnds} = await window.__lfCheckApi();
-  const release = holdScroll(box);
-  // A task posted from a frame callback runs once that frame has rendered.
-  const rendered = () => new Promise((then) => {
-    const {port1, port2} = new MessageChannel();
-    port1.onmessage = then;
-    port2.postMessage(null);
-  });
-  window.lfWrites = [];
-  window.lfWriteStep = frame;
-  while (frame < frames) {
-    await new Promise(requestAnimationFrame);
-    window.lfWriteStep = ++frame;
-    box.scrollTo({top: start + Math.round(by * frame / frames), behavior: 'instant'});
-    await rendered();
-    samples.push({scrolled: box.scrollTop, read: read()});
-  }
-  const settled = new Promise((then) => {
-    const stop = watchScrollEnds((ended) => { if (ended === box) { stop(); then(); } });
-  });
-  release();
-  await settled;
-  await new Promise(requestAnimationFrame);
-  await rendered();
-  return samples;
-}"""
 
+def gesture_writes(
+    page, by, scroller: Locator | None = None, gesture: InPage | None = None
+):
+    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
+    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
+    and return each DOM write it caused, numbered by the frame it came in, with what its
+    settle wrote under its last, and how many frames it took. The pointer is moved off
+    the page's controls first, so the scroll brings nothing new under it.
 
-def gesture_writes(page, by, scroller="document.scrollingElement", sample=None):
-    """Scroll `scroller` (a page expression) by `by` in one gesture of
-    `GESTURE_FRAMES` frames, each moving it an equal share, and return each DOM write it
-    caused, numbered by the frame it came in, with what its settle wrote under its last,
-    and how many frames it took. The pointer is moved off the page's controls first, so
-    the scroll brings nothing new under it. With `sample`, a page function, it also
-    returns that function's reading beside how far the scroller had gone, on each frame.
-    Both are read once the frame has rendered: a box anchored to scrolled content takes
-    the frame's scroll at the frame's anchor recalculation, after its frame callbacks,
-    so read in one it stands where the frame before drew it.
-
-    The test drives the frames, rather than a smooth `scrollBy`, so a slow host draws
-    as many as a fast one. The runtime ends a scroll at each write's own `scrollend`,
-    so the gesture holds the box as the runtime's own glide does (dom/arrivals.js,
-    `holdScroll`) and lets its scroll end once, after the last frame."""
+    With `gesture`, a test module's export that calls `scrollGesture` with a sample of
+    its own and takes the same arguments, it also returns that sample's reading beside
+    how far the scroller had gone, on each frame. Both are read once the frame has
+    rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
+    anchor recalculation, after its frame callbacks, so read in one it stands where the
+    frame before drew it."""
+    box = scroller or page.locator(":root")
     page.mouse.move(2, 300)
     rendered(page)
-    start = page.evaluate(f"() => {scroller}.scrollTop")
-    samples = page.evaluate(_GESTURE, [scroller, by, sample, GESTURE_FRAMES])
+    start = box.evaluate("box => box.scrollTop")
+    samples = (gesture or scrolling.scroll_gesture)(box, by, GESTURE_FRAMES)
     rendered(page)
-    assert page.evaluate(f"() => {scroller}.scrollTop") == pytest.approx(
-        start + by, abs=1
-    ), "the scroll did not go where the gesture leads"
+    assert box.evaluate("box => box.scrollTop") == pytest.approx(start + by, abs=1), (
+        "the scroll did not go where the gesture leads"
+    )
     writes = page.evaluate(
         "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
     )
-    if sample:
+    if gesture:
         return writes, GESTURE_FRAMES, samples
     return writes, GESTURE_FRAMES
 

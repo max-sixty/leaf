@@ -8,7 +8,7 @@ import sys
 from itertools import pairwise
 
 import pytest
-from in_page import focus
+from in_page import focus, render_aim
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -4797,9 +4797,9 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
     writes, frames = gesture_writes(
         page,
         200,
-        scroller="document.querySelector('#design-pane > div')"
+        scroller=page.locator("#design-pane > div").first
         if scroller == "pane"
-        else "document.scrollingElement",
+        else None,
     )
     # A carrier may gain distinct boxes as targets enter the near-window inventory.
     # Count each box's membership, so those arrivals are legal while removing and
@@ -4841,17 +4841,7 @@ def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, ser
     page.keyboard.press("s")
     chips = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
     expect(chips.first).to_be_visible()
-    _, _, samples = gesture_writes(
-        page,
-        60,
-        sample="""() => {
-          const foot = 40;
-          return Object.fromEntries([...document.querySelectorAll(
-              '.lf-select-mode-hint[data-lf-hint-code]')]
-            .map((chip) => [chip.dataset.lfHintCode, chip.getBoundingClientRect().top])
-            .filter(([, top]) => top > foot && top < innerHeight - 120));
-        }""",
-    )
+    _, _, samples = gesture_writes(page, 60, gesture=render_aim.chip_tops)
     first, last = samples[0], samples[-1]
     scrolled = last["scrolled"] - first["scrolled"]
     assert scrolled > 20, samples

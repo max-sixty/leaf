@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pytest
 import tinycss2
 from browser_sources import browser_function
+from in_page import thread_counts
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -48,7 +49,6 @@ from render_cases_widgets import (
 from render_harness import (
     EXAMPLE_PACKAGES,
     LONG_PAGE,
-    OPEN_THREAD_COUNT,
     TOKEN,
     _traffic,
     _until,
@@ -2244,7 +2244,7 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(page.evaluate(OPEN_THREAD_COUNT))
+    return bool(thread_counts.open_thread_count(page))
 
 
 # Where the focus stands in a thread, by the runtime's own selectors

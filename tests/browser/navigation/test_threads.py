@@ -5,13 +5,13 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
+from in_page import keyboard, navigation_threads
 from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
-    ASK_COMMAND,
     INLINE_PAGE,
     LONG_PAGE,
     available_commands,
@@ -34,7 +34,6 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
-    wait_for_check_api,
     write,
 )
 
@@ -65,7 +64,7 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
     card = page.locator(f'.lf-margin-preview [data-lf-thread="{nearby}"]')
     page.keyboard.press("t")
     expect(card).to_be_focused()
-    page.evaluate(ASK_COMMAND)
+    keyboard.lend_to_window(page)
     before_landing_frame(
         page,
         """(() => {
@@ -303,7 +302,7 @@ def test_a_reply_link_moves_the_thread_walk_to_its_destination(
     page.go_back()
     if surface == "margin":
         # The card closed as the link left it, so Back returns the user to its passage.
-        wait_for_check_api(page, "api => api.walkOrigin().place?.id === 'source'")
+        navigation_threads.walk_goes_on_from.wait(page, "source")
     else:
         # The panel's thread stays open, so Back returns the user to the link in it,
         # and the walk goes on from that thread.

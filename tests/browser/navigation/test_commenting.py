@@ -5,7 +5,7 @@ import math
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, navigation_commenting
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -911,12 +911,7 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     rendered(page)
     stood = page.locator(".lf-anchored-comment-box").bounding_box()["y"]
     writes, frames, samples = gesture_writes(
-        page,
-        1500,
-        sample="""() => ({
-          box: document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top,
-          target: document.getElementById('route').getBoundingClientRect().top,
-        })""",
+        page, 1500, gesture=navigation_commenting.box_above_route
     )
     held = samples[-1]["read"]["box"]
     assert 0 <= held < stood, (stood, samples)
@@ -935,16 +930,7 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     )
     gesture_writes(page, round(foot) + 200)
     _, frames, back = gesture_writes(
-        page,
-        -400,
-        sample="""() => {
-          const bar = document.querySelector('.lf-anchored-comment-box');
-          return {
-            shown: bar.checkVisibility({visibilityProperty: true}),
-            box: bar.getBoundingClientRect().top,
-            foot: document.getElementById('route').getBoundingClientRect().bottom,
-          };
-        }""",
+        page, -400, gesture=navigation_commenting.box_beside_route_foot
     )
     returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0]
     assert len(returned) >= frames // 3, back

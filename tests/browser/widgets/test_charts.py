@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
+from in_page import widgets_charts
 from interact_support import append_carried_log_record
 from model_folds import CELLS
 from playwright.sync_api import expect
@@ -32,7 +33,6 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
-    wait_for_check_api,
     wait_for_revision,
 )
 
@@ -2019,13 +2019,7 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
 
 def _c_title_names_the_thread(page, on_thread):
     """Wait until the title `?` lists for `c` names a thread, or names none."""
-    wait_for_check_api(
-        page,
-        """(api, onThread) => api.keyReading(api.readAtom)?.reading.commands.some(
-          (command) => command.at.command === 'comment.create' &&
-            (command.title === 'comment on the thread') === onThread)""",
-        on_thread,
-    )
+    widgets_charts.comment_title_names_thread.wait(page, on_thread)
 
 
 def _on_week_one_beside_a_commented_week_three(browser, serve):

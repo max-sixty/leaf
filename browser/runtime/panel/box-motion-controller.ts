@@ -217,6 +217,7 @@ export function createBoxMotionController({
     onTarget: (h) => {
       announceReach();
       if (h === null) {
+        holdWriting();
         syncExpandMotion();
         if (waitRoom) {
           waitRoom = false;
@@ -413,6 +414,7 @@ export function createBoxMotionController({
       }
     }
     announceReach();
+    holdWriting();
     return animateInner;
   }
 
@@ -588,6 +590,14 @@ export function createBoxMotionController({
     return true;
   };
 
+  // The hold a reply the user is in takes (`onCurrentLocation` below), at the height the
+  // view stands at once no container motion is moving it: the caret can land in the
+  // reply as the view opens.
+  const holdWriting = () => {
+    if (getOpening().writing && !pendingHeight && !heightMotion.active())
+      holdThread(heightOf(openView()), { immediate: true });
+  };
+
   // The view's head line stands on the edge its growth carries, so a press on any of
   // its controls holds the view's height as it comes, and what the press opens goes on
   // inside the view, brought into sight as the press takes the user there: Next unread
@@ -691,10 +701,11 @@ export function createBoxMotionController({
     const writing = rewriting || replying;
     const opening = getOpening();
     if (writing === opening.writing) return;
-    if (writing) {
-      opening.writing = holdThread(rewriting ? stood : heightOf(view), {
-        immediate: true,
-      });
+    if (rewriting) {
+      opening.writing = holdThread(stood, { immediate: true });
+    } else if (writing) {
+      opening.writing = opening.room === null;
+      holdWriting();
     } else {
       opening.writing = false;
       opening.room = null;

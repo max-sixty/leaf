@@ -494,9 +494,7 @@ export function createFloatingPanel({
         pendingLeaveReply = retainUserIntent();
     }
   });
-  const pointerState = createStateAtom                                  ("out", {
-    registry,
-  });
+  const pointerState = createStateAtom                         ("out", { registry });
   const hasPointerAtom = Atom.make((get) => get(pointerState.atom) !== "out");
   const longDraftAtom = createStateAtom(false, { registry });
   const getTrail = () => store.peek().trail;
@@ -672,7 +670,6 @@ export function createFloatingPanel({
           ? { kind: "text", text: "Selection" }
           : null;
     const expanded = expandedNow(top, words, state, get);
-    const corner = get(pointerState.atom);
     const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
     const leafTarget = leafOpens(reading, get);
     const leafLabel =
@@ -694,7 +691,7 @@ export function createFloatingPanel({
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
-      corner: corner === "expand" || (corner === "fold" && !anchored) ? corner : null,
+      corner: !anchored && get(pointerState.atom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
       // Whether the open thread stands resolved as its cards draw it (`headProps`).
       resolved: Boolean(head?.threadHead?.resolved),
@@ -827,17 +824,15 @@ export function createFloatingPanel({
   const opened = shell("opened");
   const stage = shell("stage");
   const head = shell("head");
-  // Two marks ride the box's corners (floating-panel.css, `.lf-fp-minimize`,
-  // `.lf-fp-expand`). The fold takes the bottom left, on the row and open views alike,
+  // The fold mark rides the box's bottom-left corner on both the row and open views,
   // clear of an open view's head controls, the leaf's count badge, and draft pictures
-  // over the box (the module header records the maintainer's caveat on that placement);
-  // the menu's row and `.` provide its keyboard and touch routes, and a panel seated in
-  // a trigger folds by its leaf instead. More room takes the top right, which is free
-  // while it is offered. Each shows only while the pointer is within `CORNER` of its
-  // corner, so the panel at rest, and under a pointer passing over the field or the
-  // leaf, carries no control the user did not reach for. Nearness is read again when the
-  // box changes size under a still pointer (`follow`), such as expanding or un-expanding
-  // a thread or field, so a mark does not stay shown after its corner moves away.
+  // above the box (the module header records the maintainer's caveat on that placement).
+  // The menu's row and `.` provide its keyboard and touch routes. It shows only while
+  // the pointer is within `CORNER` of the bottom-left corner, so the panel at rest, and
+  // under a pointer passing over the field or the leaf, carries no control the user did
+  // not reach for. Nearness is read again when the box changes size under a still pointer
+  // (`follow`), such as expanding or un-expanding a thread or field, so the mark does not
+  // stay shown after its corner moves away.
   const CORNER = { across: 64, up: 24 };
   let pointer                                  = null;
   const readCorner = () => {
@@ -845,15 +840,10 @@ export function createFloatingPanel({
       pointerState.set("out");
       return;
     }
-    const { x, y } = pointer;
     const box = card.getBoundingClientRect();
-    pointerState.set(
-      x <= box.left + CORNER.across && y >= box.bottom - CORNER.up
-        ? "fold"
-        : x >= box.right - CORNER.across && y <= box.top + CORNER.up
-          ? "expand"
-          : "in",
-    );
+    const near =
+      pointer.x <= box.left + CORNER.across && pointer.y >= box.bottom - CORNER.up;
+    pointerState.set(near ? "corner" : "in");
   };
   host.addEventListener("pointermove", (event) => {
     pointer = { x: event.clientX, y: event.clientY };
@@ -866,9 +856,10 @@ export function createFloatingPanel({
   const field = shell("field");
   const editorSeat = shell("editors");
   // A long draft offers more room, by the user's press rather than on its own: past
-  // three lines the box's top corner answers the pointer with a mark, as its fold does.
-  // It rides the corner rather than a strip beside the words, which narrowed the field
-  // and rewrapped the draft as the fourth line came. Pressing it widens the
+  // three lines a mark rides the box's top right corner, shown to a pointer over the box
+  // as an attachment's removal is to one over its picture. It rides the corner rather
+  // than a strip beside the words, which narrowed the field and rewrapped the draft as
+  // the fourth line came. Pressing it widens the
   // panel and gives the field more lines (floating-panel.css), so the words
   // re-wrap because the user asked. It folds back when the field empties, a send included, or on a second
   // press. The user chose this over the panel widening by itself at the

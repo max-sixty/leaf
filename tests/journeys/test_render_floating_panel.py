@@ -181,7 +181,7 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
 
 def test_a_long_draft_offers_more_room_at_a_press(browser, serve):
     """Past three lines the field offers more room, by a press rather than on its own:
-    the box's top right corner shows a mark to a pointer near it, and the line that
+    the box's top right corner shows a mark to a pointer over the box, and the line that
     brings the offer leaves the field its width. Pressing it widens the panel, keeps the
     field at least as tall as the draft stood, without standing a short draft half the
     window tall, and keeps the caret in the words; emptying the field folds it back. An
@@ -196,11 +196,12 @@ def test_a_long_draft_offers_more_room_at_a_press(browser, serve):
     words = field(page).bounding_box()["width"]
     page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 2)
     expect(expand).to_be_visible()
-    expect(expand).to_have_css("opacity", "0")
     assert field(page).bounding_box()["width"] == words
-    card = page.locator(".lf-fp-card").bounding_box()
-    page.mouse.move(card["x"] + card["width"] - 20, card["y"] + 8)
+    page.mouse.move(5, 5)
+    expect(expand).to_have_css("opacity", "0")
+    field(page).hover()
     expect(expand).to_have_css("opacity", "1")
+    card = page.locator(".lf-fp-card").bounding_box()
     mark = expand.bounding_box()
     overhang = page.evaluate(
         "parseFloat(getComputedStyle(document.documentElement)"
@@ -233,23 +234,16 @@ def test_a_long_draft_offers_more_room_at_a_press(browser, serve):
     assert panel.bounding_box()["width"] == pytest.approx(narrow, abs=1)
 
 
-def test_more_room_on_a_phone_keeps_the_panel_its_width(browser, serve):
-    """On a phone the panel already spans the window less its gutter, so more room to
-    write leaves it as wide as it was. The wider panel's own width named the desktop's
-    24px gutter rather than the phone's 20px, so pressing for more room narrowed it."""
+def test_a_phone_gives_a_long_draft_its_room_without_a_press(browser, serve):
+    """On a phone the panel already spans the window, so it offers no wider one, and a
+    long draft grows to the height More room gives on a wider window."""
     context = browser.new_context(viewport={"width": 390, "height": 800})
     page = open_page(browser, serve(LONG_PAGE), context=context)
-    panel = page.locator(".lf-floating-panel")
-    expand = page.locator(".lf-fp-expand")
     field(page).click()
-    page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 4)
-    expect(expand).to_be_visible()
+    page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 16)
     settled(page)
-    narrow = panel.bounding_box()["width"]
-    expand.click()
-    expect(expand).to_have_attribute("aria-pressed", "true")
-    settled(page)
-    assert panel.bounding_box()["width"] == pytest.approx(narrow, abs=0.5)
+    expect(page.locator(".lf-fp-expand")).to_be_hidden()
+    assert field(page).bounding_box()["height"] > 800 / 2
 
 
 def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serve):

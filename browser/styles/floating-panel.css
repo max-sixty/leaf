@@ -1056,9 +1056,18 @@
   .lf-fp-head-expand {
     flex: none;
   }
+  /* Where the panel already spans the window, widening does nothing, so neither press is
+     offered, and the page's field has the height More room gives without one. */
   @media (width <= 37.5rem) {
-    .lf-fp-head-expand {
+    .lf-fp-head-expand,
+    .lf-fp-expand {
       display: none;
+    }
+    .lf-floating-panel:not([data-lf-open])
+      .lf-fp-field
+      .lf-compose-field
+      > leaf-text {
+      max-height: 75dvh;
     }
   }
 
@@ -1114,49 +1123,47 @@
       inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
-  /* The box's corner marks (controls.css), each standing out past its corner as every
-     corner mark does (tokens.css, `--lf-mark-overhang`) and shown while the pointer is
-     near that corner (panel/floating-panel.ts, `data-lf-corner`): the fold on the bottom
-     left, on the row and open views alike, and More room on the top right while a long
-     draft offers it (`data-lf-long`). They ride the box's edge rather than stand in it,
-     so a draft reaching the length that offers More room rewraps no line. They fade
-     rather than move, so nothing shifts under the pointer. A Tab reaches More room, and
-     under a finger it shows for as long as it is offered; it hides at once when the offer
-     ends, so a collapsing send never trails a fading mark. */
-  .lf-fp-minimize,
-  .lf-fp-expand {
-    opacity: 0;
-    visibility: hidden;
-  }
+  /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
+     corner on both the row and open views, standing out past it as every corner mark
+     does (tokens.css, `--lf-mark-overhang`), shown while the pointer is near that
+     corner (panel/floating-panel.ts, `data-lf-corner`). It fades rather than moves, so
+     nothing shifts under the pointer. */
   .lf-fp-minimize {
     bottom: calc(-1 * var(--lf-mark-overhang));
     left: calc(-1 * var(--lf-mark-overhang));
+    opacity: 0;
+    visibility: hidden;
     transition:
       opacity var(--lf-motion-disclosure),
       visibility 0s var(--lf-motion-disclosure);
   }
-  .lf-fp-expand {
-    top: calc(-1 * var(--lf-mark-overhang));
-    right: calc(-1 * var(--lf-mark-overhang));
-  }
-  .lf-floating-panel[data-lf-long] .lf-fp-expand {
-    visibility: visible;
-    transition: opacity var(--lf-motion-disclosure);
-  }
   @media (hover: hover) {
-    .lf-floating-panel[data-lf-rest="row"][data-lf-corner="fold"] .lf-fp-minimize {
+    .lf-floating-panel[data-lf-rest="row"][data-lf-corner] .lf-fp-minimize {
       opacity: 1;
       visibility: visible;
       transition: opacity var(--lf-motion-disclosure);
     }
-    .lf-floating-panel[data-lf-long][data-lf-corner="expand"] .lf-fp-expand,
-    .lf-floating-panel[data-lf-long] .lf-fp-expand:focus-visible {
-      opacity: 1;
-    }
   }
-  @media not (hover: hover) {
+  /* More room, offered while a draft is long (`data-lf-long`): a corner mark on the box's
+     top right, standing out past it as the fold does on the other end. It shows as an
+     attachment's removal does (response.css): to a pointer over the box, to a key on it,
+     and under a finger for as long as it is offered. Riding the box's edge, it takes no
+     room from the words, so the line that brings the offer rewraps nothing. It hides at
+     once when the offer ends, so a collapsing send trails no fading mark. */
+  .lf-fp-expand {
+    top: calc(-1 * var(--lf-mark-overhang));
+    right: calc(-1 * var(--lf-mark-overhang));
+    visibility: hidden;
+  }
+  .lf-floating-panel[data-lf-long] .lf-fp-expand {
+    visibility: visible;
+  }
+  @media (hover: hover) {
     .lf-floating-panel[data-lf-long] .lf-fp-expand {
-      opacity: 1;
+      transition: opacity var(--lf-motion-disclosure);
+    }
+    .lf-floating-panel:not(:hover) .lf-fp-expand:not(:focus-visible) {
+      opacity: 0;
     }
   }
   .lf-fp-leaf > .lf-badges > .lf-fp-badge,
@@ -2375,6 +2382,10 @@
     &:not([data-lf-open]):has(.lf-fp-row .lf-compose-media:not([hidden])) {
       --lf-fp-shelf-room: var(--lf-fp-media-band);
     }
+    /* A page can scroll its trigger, and the browser carries the panel with it but not a
+       fixed box anchored inside the panel, as the images' shelf is. Containing its
+       layout makes the panel the shelf's frame, so the two move as one. */
+    contain: layout;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -2391,15 +2402,15 @@
       flex: 1 1 0%;
     }
     /* Beside a trigger the panel can have less than half the window, which the field's
-       own cap allows it. An open view gives way first, down to its head line and a line
-       of what it holds, and then the field, whose words scroll. */
+       own cap allows it. An open view gives way first, down to its head line, and then
+       the field, whose words scroll, down to a line. */
     .lf-fp-opened {
       flex-shrink: 1000000;
-      min-height: calc(var(--lf-fp-head-height) + var(--lf-line));
+      min-height: var(--lf-fp-head-height);
     }
     .lf-fp-row {
       flex-shrink: 1;
-      min-height: 0;
+      min-height: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
     }
     :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-reply-outlet),
     .lf-fp-reply-outlet .lf-thread-reply,

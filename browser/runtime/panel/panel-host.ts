@@ -71,7 +71,7 @@ const INITIAL: FloatingPanelProps = {
   long: false,
   offers: false,
   asks: false,
-  corner: null,
+  corner: false,
   unfocused: false,
   resolved: false,
   head: null,

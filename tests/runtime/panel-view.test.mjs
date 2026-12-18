@@ -38,7 +38,7 @@ const baseProps = (overrides = {}) => ({
   long: false,
   offers: false,
   asks: false,
-  corner: null,
+  corner: false,
   unfocused: false,
   resolved: false,
   head: null,
@@ -145,7 +145,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       long: true,
       offers: true,
       asks: true,
-      corner: "expand",
+      corner: true,
       unfocused: true,
       expanded: true,
       searchMode: "threads",
@@ -160,7 +160,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-offers"], "");
       assert.equal(panel.attrs["data-lf-tone"], "working");
       assert.equal(panel.attrs["data-lf-asks"], "");
-      assert.equal(panel.attrs["data-lf-corner"], "expand");
+      assert.equal(panel.attrs["data-lf-corner"], "");
       assert.equal(panel.attrs["data-lf-unfocused"], "");
     },
   ));

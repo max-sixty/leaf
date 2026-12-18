@@ -104,6 +104,54 @@ def test_tab_from_the_pages_last_control_reaches_the_panel_s_row(
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
 
 
+def test_a_tab_before_the_frame_goes_on_from_a_control_under_the_panel_s_row(
+    browser, serve
+):
+    """A Tab onto a control the panel's row covers brings the control above the row at
+    the next render, or at the next key if that comes first (readings/landing-scroll.js,
+    `landArrival`). So a second Tab pressed before that frame goes on to the next
+    control, as it does after the frame, rather than letting go of the covered control
+    and carrying on from the block the user is reading."""
+    calls = "".join(
+        f'<p style="margin-block:8rem"><button id="call-{i}" style="width:100%">'
+        f"Call {i}</button></p>"
+        for i in range(3)
+    )
+    spacer = '<div style="height:100vh"></div>'
+    page = open_page(
+        browser,
+        serve(leaf_page("Calls", f'<h1 id="t">Calls</h1>{spacer}{calls}{spacer}')),
+    )
+    covered = """id => {
+      const box = document.getElementById(id).getBoundingClientRect();
+      const at = document.elementFromPoint((box.left + box.right) / 2,
+                                           (box.top + box.bottom) / 2);
+      return Boolean(at?.closest('.lf-fp-row'));
+    }"""
+    page.evaluate(
+        """() => {
+          const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const call = document.getElementById('call-1').getBoundingClientRect();
+          scrollBy({top: (call.top + call.bottom - row.top - row.bottom) / 2,
+                    behavior: 'instant'});
+        }"""
+    )
+    scroll_settled(page)
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("Tab")
+    expect(page.locator("#call-0")).to_be_focused()
+    rendered(page)
+    assert not page.evaluate(covered, "call-0")
+    assert page.evaluate(covered, "call-1")
+    with held_frames(page):
+        page.keyboard.press("Tab")
+        expect(page.locator("#call-1")).to_be_focused()
+        # The frame that would land the arrival is held, so the row still covers it.
+        assert page.evaluate(covered, "call-1")
+        page.keyboard.press("Tab")
+        expect(page.locator("#call-2")).to_be_focused()
+
+
 def test_the_keys_into_and_out_of_a_panel_thread_land_where_keys_act(browser, serve):
     """`g T` from the page stands Threads on its first row, which wears a ring, and
     Escape from a thread's reply in the panel stands the user on the thread's view,

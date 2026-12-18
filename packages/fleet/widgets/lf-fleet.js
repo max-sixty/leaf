@@ -31,6 +31,7 @@ import {
   defineWidget,
 
   drawRoot,
+  drawSource,
   Kept,
   RecordAction,
   widgetProps,
@@ -302,9 +303,18 @@ function renderRow(
 
 
 
+
    ,
 ) {
-  const { active, group, popoverOpen, parked, showInlineUnpark, exhibit } = options;
+  const {
+    active,
+    focusSurface,
+    group,
+    popoverOpen,
+    parked,
+    showInlineUnpark,
+    exhibit,
+  } = options;
   const detached = page.activity.presence === "gone";
   const counter = priorityCounter(page);
   const subtitle = rowSubtitle(page, group);
@@ -315,6 +325,8 @@ function renderRow(
     h.button
       .ref(RowRef.at(page.page_key))
       .attrs(pressAttributes("row", "lf-fleet-row"))
+      .attr("data-lf-pill", "")
+      .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
       .attr("aria-current", active ? "page" : undefined)
       .attr("data-lf-detached", detached ? "1" : undefined)
       .attr("disabled", exhibit ? "" : undefined)
@@ -906,10 +918,18 @@ const Fleet = Html.component({
       ],
     };
 
+    const triggerNodes = exhibit
+      ? []
+      : (h.props.children ?? []).filter(
+          (child) => typeof child !== "string" && child.tag === "lf-panel-trigger",
+        );
+    const hasSeat = triggerNodes.length > 0;
+
     return withKeys(h, fleetKeys, (keys) =>
       drawRoot(h, (root) =>
         root
           .attr("data-lf-focus-surface", model.focusSurface)
+          .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
           .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
@@ -1084,6 +1104,7 @@ const Fleet = Html.component({
                                             active:
                                               selected !== null &&
                                               page.page_key === selected.page_key,
+                                            focusSurface: model.focusSurface,
                                             group: model.railGroup,
                                             popoverOpen:
                                               activePopoverKey === page.page_key,
@@ -1097,46 +1118,6 @@ const Fleet = Html.component({
                                 ),
                             ),
                       ),
-                    selected !== null
-                      ? h.div.class("lf-fleet-focus-strip").children(
-                          h.button
-                            .attrs(pressAttributes("word", "lf-fleet-focus-btn"))
-                            .attr(
-                              "aria-label",
-                              model.focusSurface === "hub"
-                                ? "Fleet focused. Activate or press Enter to focus the framed page."
-                                : "Framed page focused. Activate or press Escape to return focus to Fleet.",
-                            )
-                            .attr("disabled", exhibit ? "" : undefined)
-                            .on(
-                              "click",
-                              model.focusSurface === "hub"
-                                ? FleetMessage.FocusPage()
-                                : FleetMessage.FocusHub(),
-                            )
-                            .children(
-                              h.span
-                                .class("lf-fleet-focus-left")
-                                .children(
-                                  model.focusSurface === "hub"
-                                    ? h.span
-                                        .class("lf-fleet-focus-dot")
-                                        .attr("aria-hidden", "true")
-                                    : null,
-                                  h.span.children(
-                                    model.focusSurface === "hub"
-                                      ? "Fleet focused · Focus page →"
-                                      : "← Back to Fleet",
-                                  ),
-                                ),
-                              h.kbd
-                                .class("lf-fleet-kbd")
-                                .children(
-                                  model.focusSurface === "hub" ? "Enter" : "Esc",
-                                ),
-                            ),
-                        )
-                      : null,
                   ),
                 h.div.class("lf-fleet-stage-col").children(
                   h.div.class("lf-fleet-ribbon").children(
@@ -1224,6 +1205,12 @@ const Fleet = Html.component({
                       : null,
                   ),
                 ),
+                hasSeat
+                  ? h.div
+                      .class("lf-fleet-seat")
+                      .attr("data-lf-authored", "")
+                      .children(drawSource(h, triggerNodes))
+                  : null,
               ),
           ),
       ),

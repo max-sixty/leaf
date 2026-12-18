@@ -244,8 +244,8 @@ WIDE_TABLE_PAGE = leaf_page(
 
 
 # Prose beside long identifiers in `<code>`, which is the table a plan or PR walkthrough
-# writes. The names run past ninety characters so they exceed any share of the measure
-# and must break inside their cells rather than scrolling the table.
+# writes. The names run past ninety characters so they exceed the column and scroll
+# inside the table rather than pushing the document past the viewport.
 IDENTIFIERS_IN_CODE_PAGE = leaf_page(
     "held",
     """

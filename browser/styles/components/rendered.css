@@ -127,13 +127,6 @@ leaf-text.lf-response-control,
 .lf-msg-body :is(th, td) {
   overflow-wrap: normal;
 }
-/* A row heading's name takes a third of the narrowest thread card here. No rule can
-   read how wide the card or panel holding a message is, and at the reading column's
-   third a long name in the narrowest card stands whole and pushes part of its table
-   out of sight. */
-.lf-msg-body th[scope="row"] :is(code, samp) {
-  max-inline-size: calc(var(--lf-thread-card-min) / 3);
-}
 .lf-msg-body :is(h1, h2, h3, h4, h5, h6) {
   margin: 8px 0 4px;
   font-size: inherit;

@@ -334,9 +334,9 @@ def _render_revision_attempt(
     (refusal), and as advice naming the widths each spans, a box cutting off its own
     content where no scroll reaches it, words drawn on top of other words, a wide box
     crossing margin furniture, the page
-    scrolling sideways, content set past the column and out into the margin, whether a
-    drawing's fit to its box shrinks its labels past reading, and whether a table
-    scrolls sideways with a cell in it wrapped. That pass reports each native flex/grid
+    scrolling sideways, content set past the column and out into the margin, and
+    whether a drawing's fit to its box shrinks its labels past reading. That pass
+    reports each native flex/grid
     arrangement change. Console warnings and the issues Chrome's DevTools raises
     are advice wherever they are read. No failures is a pass.
 

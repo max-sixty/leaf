@@ -6,16 +6,13 @@
  * echoed authored inline markup in chrome, tooltips, and generated widget UI). Each
  * consumer wraps these rules in `@layer lf-reading-face` and its own `@scope` boundary. */
 
-/* An identifier breaks where it must. A test name or a path is one word to the line
- * breaker, and a word a box cannot hold is either drawn past the box or holds the
- * box to its own width — in a table cell the latter: a column of long test names
- * beside a column of prose holds its column at most of the measure, the prose is
- * squeezed to a few words a line, and the table runs tall and scrolls sideways for
- * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
- * break when a box's minimum is measured. */
-code:where(:not([data-lf-formula])),
-samp,
-kbd:where(:not(.lf-key-badge)) {
+/* An identifier in prose, chrome, tooltips, or flex/grid items breaks where it must so
+ * a long path or symbol cannot hold an auto-sized container open. Table cells are
+ * excluded so automatic table layout measures code by its words instead of collapsing
+ * code columns to one character beside prose. */
+code:where(:not([data-lf-formula], :is(th, td) *)),
+samp:where(:not(:is(th, td) *)),
+kbd:where(:not(.lf-key-badge, :is(th, td) *)) {
   overflow-wrap: anywhere;
 }
 

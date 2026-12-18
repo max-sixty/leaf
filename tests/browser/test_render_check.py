@@ -31,7 +31,6 @@ from render_cases_layout import (
     CODE_FAULT_PAGE,
     CUSTOM_WIDGET_PAGE,
     HIDDEN_SCROLLERS,
-    IDENTIFIERS_IN_CODE_PAGE,
     RESIZE_LOOP_EVENT,
     WIDE_TABLE_PAGE,
     arrival_findings,
@@ -5009,119 +5008,164 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     assert after["left"] >= 0 and after["right"] <= after["window"] + 0.5, after
 
 
-def test_an_identifier_in_a_cell_breaks_rather_than_holding_its_column(browser, serve):
-    """The theme's second case, reached by a table that would otherwise fall through
-    to the third: a column of test names beside a column of prose. A name is one word
-    to the line breaker, and unbreakable it holds its column at most of the measure,
-    squeezes the prose to a few words a line, and scrolls the table sideways for the
-    rest. In <code> it breaks inside its cell where it
-    must, and the table fits. The names are longer than any share of the measure a
-    column gets, so a name that did not break is a name that fitted by luck rather
-    than by the rule, and the test says so."""
-    page = open_page(browser, serve(IDENTIFIERS_IN_CODE_PAGE))
-    measured = page.locator("#held").evaluate(
-        """(t) => {
-        const range = document.createRange(), lines = (code) => {
-            range.selectNodeContents(code.firstChild);
-            return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
-        };
-        return { scrolls: t.scrollWidth - t.clientWidth,
-                 broke: [...t.querySelectorAll('td code')].some(c => lines(c) > 1) };
-    }"""
-    )
-    assert measured["scrolls"] == 0, measured
-    assert measured["broke"], "every name fitted whole, so the rule was never asked"
-    assert root_overflow(page) == 0
-    for width in range(520, 601, 4):
-        resized(page, width, 720)
-        scrolls = page.locator("#held").evaluate("(t) => t.scrollWidth - t.clientWidth")
-        assert scrolls == 0, (width, scrolls)
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_row_headings_name_stays_on_one_line(engine, request, serve):
-    """The other side of the rule above: an option table, a column of short names beside
-    a column of sentences. With every name breakable anywhere, the table's automatic
-    layout would give the name column almost nothing past one character, so
-    `--output-dir` would stand as `--output-` over `dir` on the full measure and every
-    name take two or three lines in a 420px window. A row heading keeps its name whole,
-    and the table still fits. A name wider than a third of the column breaks inside a
-    box that third wide, and the sentence beside it keeps the rest. A name in another
-    column is the table's to break until the page keeps its cells on one line. It
-    holds in every engine: a rule using a feature Firefox lacks would leave the names
-    broken there."""
-    rows = (
-        ("--plugin", "lf-options", "Loads the named plugin before the run starts, so"),
-        ("--dry-run", "lf-ask", "Reports what the run would change without writing,"),
-        ("--output-dir", "lf-options", "Writes every generated file under this folder"),
+def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
+    engine, request, serve
+):
+    """Inline `<code>` keeps `overflow-wrap: anywhere` in prose, tooltips, and flex/grid
+    items, while table cells are excluded (`inline-face.css`) so automatic table layout
+    measures code headers, multi-child row headings, and code data cells by their words
+    instead of collapsing them to one letter per line beside a prose column. Holds across
+    both themes and all three engines."""
+    prose = (
+        "Full-width bottom dock squeezes diff to 551 px (cuts lines 15-19, checks below "
+        "fold); 16 px outer overflow when the footer pin pushes past 800 px; floating "
+        "arrow covers decision header across every run in the comparison."
     )
-    body = "".join(
-        f'<tr><th scope="row"><code>{name}</code></th><td><code>{by}</code></td>'
-        f"<td>{does} {does.lower()} {does.lower()}</td></tr>"
-        for name, by, does in rows
+    body = (
+        '<p>Outside tables <code id="outside">very_long_identifier_name</code> keeps anywhere.</p>'
+        '<table id="campaign"><thead><tr>'
+        '<th>Leaf seed</th><th><code id="h-decisive">decisive</code></th>'
+        '<th><code id="h-careful">careful</code></th><th>Recurring defects</th>'
+        "</tr></thead><tbody>"
+        '<tr><th scope="row"><code id="r-seed">t-b0</code> '
+        '(<code id="r-sample">sample-onxb6ql_</code>)</th>'
+        '<td><code id="c-score">Hc</code></td><td><code>Hc</code></td>'
+        f"<td>{prose}</td></tr></tbody></table>"
+        '<table id="options"><thead><tr>'
+        "<th>Option</th><th>By</th><th>What it does</th></tr></thead><tbody>"
+        '<tr><th scope="row"><code>plugin</code></th><td><code id="c-widget">lf-options</code></td>'
+        f"<td>{prose}</td></tr>"
+        '<tr><th scope="row"><code>output</code></th><td><code>lf-ask</code></td>'
+        f"<td>{prose}</td></tr></tbody></table>"
     )
-    head = (
-        "<thead><tr><th>Option</th><th>Read by</th><th>What it does</th></tr></thead>"
-    )
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "Options",
-                f'<h1>Options</h1><table id="options">{head}<tbody>{body}</tbody></table>'
-                f'<table id="kept">{head}<tbody>{body}</tbody></table>'
-                '<table id="tests"><tbody><tr><th scope="row">'
-                "<code>test_a_long_name_beside_a_sentence_keeps_a_third</code></th>"
-                f"<td>{rows[0][2]} {rows[1][2].lower()} {rows[2][2].lower()}</td>"
-                "</tr></tbody></table>",
-                head="<style>#kept td:nth-child(2) { white-space: nowrap; }</style>",
-            )
-        ),
-    )
-    lines = """(c) => { const range = document.createRange();
+    lines = """(c) => {
+        const range = document.createRange();
         range.selectNodeContents(c.firstChild);
         return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
     }"""
-    long_name = page.locator("#tests code")
-    third = (
-        page.evaluate(
-            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-col'))"
+    min_fragment = """(c, floor) => {
+        const range = document.createRange();
+        range.selectNodeContents(c.firstChild);
+        return [...range.getClientRects()].every((r) => r.width >= floor);
+    }"""
+    for packages, reading in ((("ui",), False), ((), True)):
+        page = open_page(
+            request.getfixturevalue(engine),
+            serve(
+                leaf_page("Table code", f"<h1>Table code</h1>{body}"),
+                packages=packages,
+                reading=reading,
+            ),
         )
-        / 3
-    )
-    assert long_name.evaluate(lines) > 1
-    assert long_name.evaluate("(c) => c.getBoundingClientRect().width") <= third + 1
-    assert (
-        page.locator("#options td code").first.evaluate(
-            "(c) => getComputedStyle(c).display"
+        assert (
+            page.locator("#outside").evaluate("(c) => getComputedStyle(c).overflowWrap")
+            == "anywhere"
         )
-        == "inline"
-    )
-    for width in (1600, 800, 420):
-        resized(page, width, 900)
-        for table, cells in (
-            ("#options", "th[scope=row]"),
-            ("#kept", "th[scope=row], td"),
-        ):
-            measured = page.locator(table).evaluate(
-                """(t, cells) => {
-                const range = document.createRange();
-                return { scrolls: t.scrollWidth - t.clientWidth,
-                         lines: [...t.querySelectorAll(cells)].flatMap((cell) =>
-                             [...cell.querySelectorAll(':scope > code')].map((c) => {
-                                 range.selectNodeContents(c.firstChild);
-                                 return new Set([...range.getClientRects()]
-                                     .map((r) => Math.round(r.top))).size;
-                             })) };
-            }""",
-                cells,
-            )
-            names = 3 if table == "#options" else 6
-            assert measured == {"scrolls": 0, "lines": [1] * names}, (
+        for width in (1280, 780):
+            resized(page, width, 900)
+            for cid in ("#h-decisive", "#h-careful", "#r-seed", "#c-score"):
+                assert page.locator(cid).evaluate(lines) == 1, (packages, width, cid)
+            assert page.locator("#r-sample").evaluate(min_fragment, 30), (
+                packages,
                 width,
-                table,
-                measured,
+                "sample-onxb6ql_ shredded mid-token",
             )
+            assert page.locator("#c-widget").evaluate(min_fragment, 15), (
+                packages,
+                width,
+                "lf-options shredded mid-word",
+            )
+            opt_lines = page.locator("#options th[scope=row] > code").evaluate_all(
+                """(els) => els.map((c) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(c.firstChild);
+                    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+                })"""
+            )
+            assert opt_lines == [1, 1], (packages, width, opt_lines)
+
+
+def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_stay_native(
+    browser, serve
+):
+    """In the `ui` theme, tables in document column flow (`layout-column` and flow
+    wrappers) scroll sideways inside their own box with a sticky caption and sticky
+    leading row-name column so wide tables never pan a narrow viewport. Tables inside
+    contained wrappers (`<div>`) or `layout-workspace` keep native `display: table` so
+    explicit `width: 100%` dashboard and card tables still fill their track."""
+    cols = "".join(f"<th>Col {i}</th>" for i in range(1, 8))
+    cells = "".join(f"<td>value_{i}_data</td>" for i in range(1, 8))
+    col_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI tables",
+                "<h1>UI tables</h1>"
+                '<section id="flow-sec"><table id="flow-tbl">'
+                '<caption id="flow-cap">Service latency across regions</caption>'
+                f"<thead><tr><th>Service</th>{cols}</tr></thead>"
+                f'<tbody><tr><th scope="row" id="flow-row">checkout-api</th>{cells}</tr></tbody>'
+                "</table></section>"
+                '<div id="framed-box"><table id="framed-tbl" style="width:100%">'
+                "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
+                "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    resized(col_page, 390, 844)
+    col_read = col_page.evaluate(
+        """() => {
+            const flow = document.querySelector('#flow-tbl');
+            const cap = document.querySelector('#flow-cap');
+            const row = document.querySelector('#flow-row');
+            const framed = document.querySelector('#framed-tbl');
+            const framedBody = framed.querySelector('tbody');
+            const framedBox = document.querySelector('#framed-box');
+            flow.scrollLeft = flow.scrollWidth - flow.clientWidth;
+            return {
+                flowDisplay: getComputedStyle(flow).display,
+                flowScrolls: flow.scrollWidth > flow.clientWidth,
+                capVisibleAfterScroll:
+                    cap.getBoundingClientRect().left >= flow.getBoundingClientRect().left - 1,
+                rowPosition: getComputedStyle(row).position,
+                framedDisplay: getComputedStyle(framed).display,
+                framedFillsBox:
+                    Math.abs(framedBody.getBoundingClientRect().width - framedBox.getBoundingClientRect().width) <= 2,
+            };
+        }"""
+    )
+    assert root_overflow(col_page) == 0
+    assert col_read == {
+        "flowDisplay": "block",
+        "flowScrolls": True,
+        "capVisibleAfterScroll": True,
+        "rowPosition": "sticky",
+        "framedDisplay": "table",
+        "framedFillsBox": True,
+    }, col_read
+
+    ws_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI workspace",
+                "<header><h1>Workspace</h1></header>"
+                '<div><table id="ws-tbl" style="width:100%">'
+                "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
+                "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
+                layout="workspace",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    assert (
+        ws_page.locator("#ws-tbl").evaluate("(t) => getComputedStyle(t).display")
+        == "table"
+    )
 
 
 def test_the_render_check_measures_sideways_room_at_the_root_scrollport(browser, serve):

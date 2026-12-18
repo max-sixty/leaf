@@ -4532,13 +4532,18 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
     assert on_page is not None, "the page's field ends in a press and its key"
     page.keyboard.press("t")
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, "Reply stands where the page's press does"
+    # Either engine moves a box by at least its layout unit (1/64 px in Chromium, 1/60 px
+    # in Firefox), but Firefox reads an edge through float32, so an edge that holds still
+    # can read a hundred-thousandth of a pixel off.
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
+        "Reply stands where the page's press does"
+    )
     page.keyboard.press("c")
     expect(field(page)).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(field(page)).not_to_be_focused()
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, (
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
         "Reply stands there once the user has stepped out of the reply"
     )
 

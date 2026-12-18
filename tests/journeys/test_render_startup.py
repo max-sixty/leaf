@@ -33,7 +33,6 @@ from render_harness import (
     round_trip,
     select_words,
     sending,
-    ticked,
     told,
     watched,
     write,
@@ -46,6 +45,7 @@ from leaf.source.layer import served_layer
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

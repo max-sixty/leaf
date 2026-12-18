@@ -25,7 +25,6 @@ from render_harness import (
     sending,
     stamp_page,
     stored_draft_text,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -40,7 +39,10 @@ from browser.drafts import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import (
+    text_field,
+    ticked,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

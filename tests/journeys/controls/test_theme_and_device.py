@@ -2,9 +2,9 @@
 
 import pytest
 from browser.controls.test_theme_and_device import (
-    LEAF_CONTROLS,
     RESET,
 )
+from in_page import controls_theme_and_device
 from render_harness import leaf_page, open_page
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -30,7 +30,7 @@ def test_a_page_s_reset_leaves_leaf_s_controls_their_faces(browser, serve):
             'backgroundColor', 'fontFamily'].map((p) => style[p])];
     }))"""
     plain = open_page(browser, serve(leaf_page("Retention", body), reading=False))
-    plain.evaluate(LEAF_CONTROLS)
+    controls_theme_and_device.add_leaf_controls(plain)
     expected = plain.evaluate(faces)
     assert expected["press"][0] != "0px" and expected["short"][2] != "0px", expected
     reset = open_page(
@@ -39,7 +39,7 @@ def test_a_page_s_reset_leaves_leaf_s_controls_their_faces(browser, serve):
             leaf_page("Retention", body, head=f"<style>{RESET}</style>"), reading=False
         ),
     )
-    reset.evaluate(LEAF_CONTROLS)
+    controls_theme_and_device.add_leaf_controls(reset)
     assert reset.evaluate(faces) == expected
     assert (
         reset.evaluate("getComputedStyle(document.getElementById('own')).marginTop")

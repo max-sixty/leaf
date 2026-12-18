@@ -12,33 +12,76 @@ until the next navigation, and the module's `/runtime/…` imports reach the pag
 runtime (`layer_import_map`). A page that runs such code has a route for the modules,
 and Playwright keeps no HTTP cache for a page with routes. A module that imports the
 runtime runs only in a page Leaf serves; one that imports none also runs in a document
-`set_content` writes (`IN_PAGE_PATH`).
+`set_content` writes (`IN_PAGE_PATH`). A page whose own code imports a module as it
+loads, as a widget's module can, routes the modules before it navigates
+(`route_modules`, `package_workspace` in tests/render_cases_interaction.py).
 
-A module follows these conventions, which the checks don't all hold:
+The goal is that a test's reach into the runtime is checked before the test runs: a
+runtime name a module reads is checked by `tsc` where it is read, and a module name a
+test calls by `ty`. What crosses between Python and a module crosses untyped, so the
+conventions below keep the runtime's names on the module's side of the call. A module
+follows them, though the checks don't all hold them:
 
+- A function takes the test's intent in the test's own terms, such as an id, words, a
+  flag or one of the runtime's values the test picks, such as a tone, and returns what
+  the test asserts on in the same terms. The module builds the runtime's objects and
+  reads its answers, so a renamed field fails `tsc` in the module rather than passing
+  `ty` in a Python dict. `leaf_commands.reply(page, thread, text)` builds the
+  `ThreadAction` a widget issues; `comment_capture.selected_passage` returns the quote
+  and whether it is detached rather than the captured anchor; and a test's
+  contributions are declared in its module (`margin_entries.contribute_faces`) or
+  built from the choices a catalogue makes (`contributions.contribute_controls`). An
+  export whose parameter or result has an object type taken from the runtime's
+  (`Parameters<…>`, `ReturnType<…>`) is the sign of a function to reshape.
+- `tsc` checks an object literal against the runtime's type only where the literal
+  meets that type directly: as an argument, an annotated variable or an annotated
+  return. A literal a callback returns, or one merged in through a conditional spread,
+  is inferred first and passes unchecked. So a module hands the runtime its objects as
+  values (`contributions.stand` takes the reading itself rather than a callback that
+  builds it), writes an optional field as a property with `undefined` for none, or
+  assigns it to the typed object afterwards where its type takes no `undefined`
+  (`contributions.contributeControls`), and gives a field the runtime types loosely,
+  such as a record of unknown values, `satisfies` its declared type
+  (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
   `tests/browser/margin/test_status.py`, `render_aim` for
   `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
   `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
-  `drafts`), which a file's own module imports by relative path. What render_harness
-  still lends a test's own script (`keyboard.lendToWindow`, the `LANDING_TOP`
-  fragment) goes with the last script that uses it.
+  `drafts`), which a file's own module imports by relative path, as
+  `navigation_threads` imports `beforeLandingFrame` from `landing`.
+- A runtime-reaching script being converted becomes the cheapest proof of the same
+  claim rather than a line-for-line port: an existing module call, a reading of the
+  DOM the user sees, or a test of the owning module in `tests/runtime/`. It keeps page
+  execution, in a module, where layout, ordering, identity or several owners working
+  together is the claim. `diff_landing` hands a DOM-only reading the band's top from
+  `landing.band`, and `left_alone` asks the product's own `render_probes.leaf_frame`.
 - A value one call leaves for a later one is module state, set by one export and read
-  by another (`posts.ts`). Where a module must write a window global that another
-  script reads, such as an init script's record, it writes with `Object.assign`; where
-  it must read one, it narrows `Reflect.get(window, …)` with a runtime check. Never
-  augment `Window`'s type: the runtime type-checks in the same program.
+  by another (`posts.ts`, `navigation_threads.returnSubject`). Where a module must
+  write a window global that another script reads, such as an init script's record, it
+  writes with `Object.assign` (`package_reader.exposeReader`); where it must read one,
+  it narrows `Reflect.get(window, …)` with a runtime check. Never augment `Window`'s
+  type: the runtime type-checks in the same program.
+- A call that watches for a frame, an event or a request runs on its own, before the
+  action that sets it off: `leaf_commands.go_to_work_on_press` before the press, and
+  `navigation_threads.return_before_landing` before the `t` that starts the trip. A
+  module's first import in a document is asynchronous, so a watch armed in the same
+  step as the action, or after it, can miss the very frame the test is about.
 - An element reaches the page as the call's target, a locator or handle, which the
   function takes first (`margin_card.failDraft`); every element a locator matches
   reaches it as one list through `.all` (`aims.flooredAims`).
-- No `any` and no `as unknown as`, which eslint refuses. A cast builds only a partial
-  fixture of a type the runtime declares, as `receipt` in `margin_status.ts` does.
+- No `any` and no `as unknown as`, which eslint refuses. A cast names a type the
+  runtime declares for a value nothing else types: JSON a module parses, fetches or
+  reads from posted state (`JSON.parse(body) as BrowserCommand` in `posts.ts`), since
+  an `any` the parse infers passes the ban on writing one, and a partial fixture of a
+  declared type (`receipt` in `margin_status.ts`).
 - A module imports Leaf's public entries statically by their served path
   (`/runtime/check-api.js`; `eslint.config.mjs` lists them) and a vendor bundle by its
-  own (`/vendor/…`). A name the runtime keeps private that a test reads gets a
-  re-export in `browser/runtime/check-api.ts`, the suite's diagnostic entry.
+  own (`/vendor/…`). A name the runtime keeps private that a test must read in the page
+  gets a re-export in `browser/runtime/check-api.ts`, the suite's diagnostic entry, as
+  `RUNTIME_PAINT_ATTRIBUTE` does for `render_aim.pageMarkup`. Where running in the page
+  adds no evidence, the pure function is tested beside its owning module instead.
 """
 
 import re
@@ -46,7 +89,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
-from weakref import WeakKeyDictionary
+from weakref import WeakSet
 
 from playwright.sync_api import ElementHandle, Frame, JSHandle, Locator, Page, Route
 
@@ -79,7 +122,7 @@ _POLL = """([read, args]) => {
 }"""
 _MODULE = re.compile(r"(?:[\w-]+/)*in_page/[\w-]+\.js")
 _ROUTE = f"**{IN_PAGE_PATH}**"
-_SERVED: WeakKeyDictionary[Page, Callable[[Route], None]] = WeakKeyDictionary()
+_ROUTED: WeakSet[Page] = WeakSet()
 
 
 def _page_of(target: Page | Frame | Locator | ElementHandle) -> Page:
@@ -92,21 +135,24 @@ def _page_of(target: Page | Frame | Locator | ElementHandle) -> Page:
     return target.page
 
 
-def _serve(page: Page) -> None:
-    """Answer `page`'s imports of the in-page modules, once until its routes are removed
-    (`unserved`)."""
-    if page in _SERVED:
+def _fulfill(route: Route) -> None:
+    """Answer an import of an in-page module with its file in this checkout."""
+    name = urlsplit(route.request.url).path.removeprefix(IN_PAGE_PATH)
+    if not _MODULE.fullmatch(name) or not (ROOT / name).is_file():
+        route.fulfill(status=404, body=f"no in-page module {name}")
         return
+    route.fulfill(path=ROOT / name, content_type="text/javascript")
 
-    def fulfill(route: Route) -> None:
-        name = urlsplit(route.request.url).path.removeprefix(IN_PAGE_PATH)
-        if not _MODULE.fullmatch(name) or not (ROOT / name).is_file():
-            route.fulfill(status=404, body=f"no in-page module {name}")
-            return
-        route.fulfill(path=ROOT / name, content_type="text/javascript")
 
-    page.route(_ROUTE, fulfill)
-    _SERVED[page] = fulfill
+def route_modules(page: Page) -> None:
+    """Answer `page`'s imports of the in-page modules, once until its routes are removed
+    (`unserved`). A call does this itself; a page whose own code imports a module as it
+    loads, as a widget's does, has it done before it navigates (`primed`,
+    tests/render_harness.py)."""
+    if page in _ROUTED:
+        return
+    page.route(_ROUTE, _fulfill)
+    _ROUTED.add(page)
 
 
 def served_route(page: Page) -> tuple[str, Callable[[Route], None]] | None:
@@ -116,13 +162,12 @@ def served_route(page: Page) -> tuple[str, Callable[[Route], None]] | None:
     as `hold_routes(page, "**/*")`, would hold the import or send it on to the Leaf
     server. The suite's harness registers this route again after every other one
     (`_arming_page`, tests/render_harness.py), which keeps it first."""
-    fulfill = _SERVED.get(page)
-    return None if fulfill is None else (_ROUTE, fulfill)
+    return (_ROUTE, _fulfill) if page in _ROUTED else None
 
 
 def unserved(page: Page) -> None:
     """Note that `page`'s routes were all removed, so its next call routes again."""
-    _SERVED.pop(page, None)
+    _ROUTED.discard(page)
 
 
 @dataclass(frozen=True)
@@ -138,7 +183,7 @@ class InPage:
     ) -> Any:
         """Run it in `target`, a document or an element, which an element's function
         takes first, and return what it returns."""
-        _serve(_page_of(target))
+        route_modules(_page_of(target))
         return target.evaluate(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
         )
@@ -146,7 +191,7 @@ class InPage:
     def all(self, target: Locator, *args: Any) -> Any:
         """Run it once on every element `target` matches, which it takes first as a
         list, and return what it returns."""
-        _serve(target.page)
+        route_modules(target.page)
         return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
         )
@@ -155,7 +200,7 @@ class InPage:
         """Wait until it returns a truthy value in `target`, polling a synchronous
         reading as `wait_for_function` does with `options`, and return that value's
         handle."""
-        _serve(_page_of(target))
+        route_modules(_page_of(target))
         read = target.evaluate_handle(
             _IMPORT, {"module": self.module, "name": self.name}
         )

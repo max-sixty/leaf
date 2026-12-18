@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from in_page import package_reader
 from interact_support import (
     WIDGET_FIXTURES,
     add_test_widget,
@@ -18,6 +19,7 @@ from render_harness import (
 )
 
 from leaf_dev.example_data import authored_sources, named_source
+from leaf_dev.in_page import IN_PAGE_PATH
 
 # A page with an outline: three headings, and passages under each to hang threads on.
 # LONG_PAGE has one heading and sixty paragraphs, which cannot tell an order that
@@ -473,11 +475,6 @@ HOLD_MOTION = """
     return motion;
   };
 """
-# The inline edge the comment box stands by (floating.js, `held`): its words widen it
-# away from that edge, and the card Send opens keeps it.
-HELD_EDGE = """() => document.querySelector("script[data-lf-entry]")
-  .lfFloatingSelections()
-  .find((selection) => selection.floating.matches(".lf-anchored-comment-box")).edges.left"""
 # Every shape the decision predicate has to tell apart, on one page: four things the page is
 # waiting on the user for, one the user has answered (`serve_questions` logs the pick,
 # since markup alone answers nothing), and, beneath them, one of each way of not being one.
@@ -1447,33 +1444,17 @@ WORKSHOP_THREAD_EVENTS = tuple(
 
 
 def package_workspace(serve, *, before_reader="", primary=True, control_reader=False):
-    """Run the shipped package reader, optionally exposing its registration to the test."""
+    """Run the shipped package reader. With `control_reader`, its module hands its
+    presentation to the test's scripts first (`package_reader.expose_reader`), which
+    needs the page to answer in-page imports before it navigates
+    (`primed(browser, route_modules)`)."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
+        expose = package_reader.expose_reader
         module = (
-            """const __check = await window.__lfCheckApi();
-const { Layer } = await window.__lfVendorImport("effect-ui.js");
-const __prevThreads = __check.getService(__check.ThreadActions);
-__check.provideDocumentLayer(
-  document,
-  Layer.succeed(__check.ThreadActions, {
-    ...__prevThreads,
-    registerThreadPresentation: (owner, spec) => {
-      const reader = { ...spec, presentation: null };
-      window.packageReader = reader;
-      reader.presentation = __prevThreads.registerThreadPresentation(owner, {
-        ...spec,
-        parts: (get) => reader.parts(get),
-        held: (collection) => reader.held(collection),
-        reveal: (...args) => reader.reveal(...args),
-      });
-      return reader.presentation;
-    },
-  }),
-);
-"""
-            + module
+            f"await (await import(new URL({IN_PAGE_PATH + expose.module!r}, "
+            f"location.href)))[{expose.name!r}]();\n" + module
         )
     url = serve(
         leaf_page(

@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import leaf_commands
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -17,7 +18,6 @@ from render_harness import (
     expect_questions_answered,
     field_press,
     holding,
-    issue,
     leaf_page,
     open_page,
     panel_settled,
@@ -97,9 +97,7 @@ def test_m_keeps_its_position_at_a_chrome_stop_without_a_page_target(browser, se
         "id => document.activeElement.closest('[data-lf-thread]')?.dataset.lfThread === id",
         comment["id"],
     )
-    position = walk_position(page)
-    assert position is not None
-    assert position["text"] == "1 of 1 waiting on me"
+    assert walk_position(page) == "1 of 1 waiting on me"
 
 
 MOVED_SECTIONS = (
@@ -1007,7 +1005,7 @@ def test_going_to_a_question_by_name_says_its_place_in_on_me(browser, serve):
     )
 
     def open_question(id_):
-        issue(page, "Navigate", {"to": {"work": id_}})
+        leaf_commands.go_to_work(page, id_)
 
     page.keyboard.press("m")
     expect(page.locator("#ask-1")).to_be_focused()

@@ -112,12 +112,14 @@
    top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
    unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
    Forced Colors alike.
-   - Margin trace (`[data-lf-traced]`) and action targets (`[data-lf-mark="action"]`):
-     quiet warm-grey (`--lf-target-trace-ink`, 1.5px brackets).
+   - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
+     targets (`[data-lf-mark="action"]`): quiet warm-grey (`--lf-target-trace-ink`,
+     1.5px brackets).
    - A comment's element, from the Alt aim that previews it (`[data-lf-aimed]`) through
      its draft (`[data-lf-mark~="pending"]`) to its thread pointed at or the user is in
-     (`[data-lf-mark~="hover"|"here"]`): comment violet (`--lf-mark-ink`, 1.5px
-     brackets), matching inline passage highlights.
+     (`[data-lf-mark~="hover"|"here"]`), and the margin's trace of its entry
+     (`[data-lf-traced="comment"]`): comment violet (`--lf-mark-ink`, 1.5px brackets),
+     matching inline passage highlights.
 
    Tier 1 — Here (`[data-lf-proxied]`, `[data-lf-mark~="focus"]`, `:focus-visible`, or a
    focused `[data-lf-focus-face=""]`): always outranks Tier 2 on a shared box as a full
@@ -197,6 +199,7 @@
   --lf-band-ink: var(--lf-target-trace-ink);
 }
 :where([data-lf-aimed]),
+:where([data-lf-traced="comment"]),
 :where([data-lf-mark~="pending"]),
 :where([data-lf-mark~="here"]),
 :where([data-lf-mark~="hover"]) {

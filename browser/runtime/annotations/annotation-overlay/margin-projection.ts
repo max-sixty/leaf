@@ -446,6 +446,7 @@ export function createMarginProjection({
   let hoveredControl: Element | null = null;
   let highlighted: Element | null = null;
   let highlightedSurface: Element | null = null;
+  let highlightedComment = false;
   let highlightFrame = 0;
   // A native layer over the page (a modal, or a popover) or a contextual thread surface
   // temporarily owns focus without ending the document interaction beneath it. Preserve
@@ -840,17 +841,19 @@ export function createMarginProjection({
   }
 
   // A generated reading control has one exact meaning even when its target holds other
-  // readings behind More. Contributed action controls have no core reading kind.
-  function marginEntryKind(control: Element) {
+  // readings behind More: its marker's primary reading, or its option's own.
+  // Contributed action controls stand for no reading.
+  function marginEntryReading(control: Element | null) {
     const row = rowOf(control);
-    if (!row) return null;
+    if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
     if (!key.startsWith("reading:")) return null;
-    const choice = row.entry.choices.find(
-      (candidate) => `reading:${candidate.key}` === key,
+    return (
+      row.entry.choices.find((candidate) => `reading:${candidate.key}` === key) ?? null
     );
-    return choice?.kind ?? null;
   }
+  const marginEntryKind = (control: Element) =>
+    marginEntryReading(control)?.kind ?? null;
 
   function activateMarginEntry(control: Element) {
     const target = entryPlace(rowOf(control)?.entry);
@@ -911,10 +914,20 @@ export function createMarginProjection({
   // resolved to (features/annotation-inventory.js, `entryPart`); a target that is itself a part
   // a visual lists, as a contribution's on a diagram's node is, takes the surface the
   // visual lists for it (state/visual-parts.js).
-  function highlight(target: Element | null, surface: Element | null = null) {
-    if (highlighted === target && highlightedSurface === surface) return;
+  function highlight(
+    target: Element | null,
+    surface: Element | null,
+    comment: boolean,
+  ) {
+    if (
+      highlighted === target &&
+      highlightedSurface === surface &&
+      highlightedComment === comment
+    )
+      return;
     highlighted = target;
     highlightedSurface = surface;
+    highlightedComment = comment;
     highlightFrame ||= nextRender(() => {
       highlightFrame = 0;
       const part =
@@ -925,6 +938,7 @@ export function createMarginProjection({
         highlighted,
         highlightedSurface ??
           (part?.element === highlighted ? part.surface : highlighted),
+        highlightedComment,
       );
     });
   }
@@ -979,24 +993,14 @@ export function createMarginProjection({
     // its card stands open over the change. A reading names its own change, as each of
     // two gaps beside one block does.
     const control = pointerRow ? hoveredControl : active;
-    const option = marker ? closestAcross(control, ".lf-margin-reading-option") : null;
-    const choice = option
-      ? marker!.entry.choices.find(
-          (candidate) =>
-            contributionEntryRecord(option).key === `reading:${candidate.key}`,
-        )
-      : null;
-    // A control under the pointer or the keyboard that opens a thread, its option or a
-    // marker whose press opens it (`pressMarker`), has the comment marks light the
-    // thread's words or bracket its element, as its row in Threads does
-    // (`pointedThread`). An action beside it opens none, and the thread the user is in
-    // already wears its deeper mark.
-    const opens = option
-      ? choice
-      : marker && closestAcross(control, ".lf-margin-marker")
-        ? primaryReading(marker.entry)
-        : null;
-    const opened = opens?.kind === "comment" ? threadIdOf(opens) : null;
+    const reading = marker ? marginEntryReading(control) : null;
+    const choice = closestAcross(control, ".lf-margin-reading-option") ? reading : null;
+    // A control under the pointer or the keyboard that stands for a thread, its option
+    // or a marker whose press opens it, has the comment marks light the thread's words
+    // or bracket its element, as its row in Threads does (`pointedThread`). An action
+    // beside it stands for none, and the thread the user is in already wears its deeper
+    // mark.
+    const opened = reading?.kind === "comment" ? threadIdOf(reading) : null;
     const markerThread = opened === currentLocation ? null : opened;
     if (markerThread !== pointed) {
       pointed = markerThread;
@@ -1009,9 +1013,15 @@ export function createMarginProjection({
     const change = changeItem ? inventory.changeFor(changeItem) : null;
     outlineChange(change && !disclosedChange(changeItem) ? change : null);
     const marked = !(changeItem || drawingOnly || currentLocationShown || pointedShown);
+    // The trace of a thread's or a draft's control, or of the card a thread shows,
+    // wears the comment's violet, as the marks of the thread and its draft do.
+    const comment = marker
+      ? reading?.kind === "comment" || reading?.kind === "draft"
+      : Boolean(source);
     highlight(
       marked ? (part?.element ?? target) : null,
       marked ? (part?.surface ?? null) : null,
+      marked && comment,
     );
   }
   // Whether a Change reading's item discloses its card, open (features/version.js).

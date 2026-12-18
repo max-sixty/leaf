@@ -1280,7 +1280,7 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
 ):
     """Threads on two points of a chart, and on two nodes of a diagram, stand a margin
     entry each, named by its part as the comment box names it, and pointing at one
-    traces that part alone rather than the picture: the ring round the chart's point,
+    marks that part alone rather than the picture: the ring round the chart's point,
     which the chart finds by its datum, and the frame the diagram's node is drawn in."""
     parts = {
         "weeks": ("point:0;x=2;y=5200", "point:0;x=3;y=8412"),
@@ -1299,7 +1299,7 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
     expect(page.locator("#weeks svg[role=img]")).to_be_visible()
     margins_laid_out(page)
     third_dot = page.locator("#weeks svg[role=img] [data-lf-plot=dot] circle").nth(2)
-    traced = page.locator("[data-lf-traced]")
+    traced = page.locator('[data-lf-mark~="hover"]')
     for picture, word, names, hovered, part in (
         (
             "weeks",

@@ -6088,10 +6088,13 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     answers the scroll before the surface follows it, in the scrolling task or only
     after the frame that drew the scroll as a loaded machine's solver does, moves the
     surface within that travel, and the travel pays for it. So does a limiter answering
-    after the surface grows in the frame that draws the scroll, which gives the surface a
-    reading before the browser carries it through the scroll. The subject stands at a
-    fractional position, and layout rounds the camera anchored to it a fraction of a
-    pixel away."""
+    after the surface grows in the frame that draws the scroll, where the browser carries
+    the surface through the scroll a frame later, as Chromium does: the growth gives the
+    surface a reading before it follows. Firefox carries the surface in the frame that
+    draws the scroll, so the grown surface has already followed it and is drawn there
+    before the limiter's late point moves it; that move is drift the watch reports. The
+    subject stands at a fractional position, and layout rounds the camera anchored to it
+    a fraction of a pixel away."""
     source = leaf_page(
         "Native camera run",
         '<div style="height:2400px">'
@@ -6120,6 +6123,9 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     if case == "limiter_return":
         assert after["y"] - before["y"] == pytest.approx(-20, abs=1)
         assert errors == [], (before, after, errors)
+    elif case == "growing_limiter" and browser.browser_type.name == "firefox":
+        assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
+        assert names_move(errors, "textarea#field"), (before, after, errors)
     elif case in ("early_limiter", "late_limiter", "growing_limiter"):
         assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
         assert errors == [], (before, after, errors)

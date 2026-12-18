@@ -14,3 +14,4 @@ export { createMarginProjection } from "./margin-projection.js";
 export { createFloatingResponsePlacement } from "./composing/floating-response.js";
 export { syncMarginContentLayout } from "./margin-layout.js";
 export { floatingSelections } from "./floating.js";
+export { anchorBox } from "../../dom/css-anchors.js";

@@ -56,6 +56,7 @@ from in_page import (
     focus,
     keyboard,
     landing,
+    panel_motion,
     question_counts,
     reader,
     rest,
@@ -102,7 +103,12 @@ from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source.registry.contract import element_declarations
-from leaf.source.render_probes import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import (
+    leaf_frame,
+    one_frame,
+    rendered,
+    wait_until_ready,
+)
 from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
@@ -2322,23 +2328,8 @@ def panel_settled(page, open=True, view=None):
     takes that update and a quiet one after it. An occluded child gets no animation
     frames and reads as settled at once, so a native timer polls the same reading
     there."""
-    page.wait_for_function(
-        """([open, view]) => {
-          const host = document.querySelector('.lf-floating-panel');
-          // A working indicator may keep animating while the panel has settled, and
-          // a scroll-driven animation follows the scroll rather than the clock.
-          const finite = (n) => n.getAnimations({subtree: true}).filter((move) =>
-            move.timeline === document.timeline
-            && Number.isFinite(move.effect?.getComputedTiming().endTime));
-          for (const move of finite(host)) move.finish();
-          const shown = host.dataset.lfOpen ?? null;
-          return (open ? shown !== null && (!view || shown === view) : shown === null)
-            && !finite(host).length
-            && document.querySelector('script[data-lf-entry]')
-              .lfRenderingState().updatesSettled;
-        }""",
-        arg=[open, view],
-        polling=render_probes_model.PROBE_POLL_MS,
+    panel_motion.settled.wait(
+        page, open, view, polling=render_probes_model.PROBE_POLL_MS
     )
 
 
@@ -2911,7 +2902,7 @@ def _arming_page(self, url, handler, **kwargs):
     __tracebackhide__ = True
     _arm(self)
     _route_page(self, url, handler, **kwargs)
-    if (served := served_route(self)) and served[1] is not handler:
+    if served := served_route(self):
         self.unroute(*served)
         _route_page(self, *served)
 
@@ -4158,9 +4149,7 @@ def left_alone(page):
 
     def prepare_children(parent):
         for frame in parent.child_frames:
-            if frame.evaluate(
-                "() => !!document.querySelector('script[data-lf-entry]')?.lfReadiness"
-            ):
+            if leaf_frame(frame):
                 wait_until_ready(frame)
                 rendered(frame)
             prepare_children(frame)

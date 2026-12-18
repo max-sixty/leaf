@@ -8,7 +8,7 @@ import sys
 from itertools import pairwise
 
 import pytest
-from in_page import focus, render_aim
+from in_page import anchored_box, focus, render_aim
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -17,7 +17,6 @@ from interact_support import (
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HELD_EDGE,
     HOLD_MOTION,
     QUESTIONS_PAGE,
     live_url,
@@ -166,7 +165,7 @@ SHOWN_TOP = """async () => (await window.__lfWidgetApi()).shownWindow().top"""
 
 def held_x(page, box):
     """Where the comment box's held inline edge stands, from its bounding box."""
-    edge = page.evaluate(HELD_EDGE)
+    edge = anchored_box.held_edge(page)
     return box["x"] if edge == "left" else box["x"] + box["width"]
 
 

@@ -46,7 +46,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
-from weakref import WeakKeyDictionary
+from weakref import WeakSet
 
 from playwright.sync_api import ElementHandle, Frame, JSHandle, Locator, Page, Route
 
@@ -79,7 +79,7 @@ _POLL = """([read, args]) => {
 }"""
 _MODULE = re.compile(r"(?:[\w-]+/)*in_page/[\w-]+\.js")
 _ROUTE = f"**{IN_PAGE_PATH}**"
-_SERVED: WeakKeyDictionary[Page, Callable[[Route], None]] = WeakKeyDictionary()
+_ROUTED: WeakSet[Page] = WeakSet()
 
 
 def _page_of(target: Page | Frame | Locator | ElementHandle) -> Page:
@@ -92,21 +92,24 @@ def _page_of(target: Page | Frame | Locator | ElementHandle) -> Page:
     return target.page
 
 
-def _serve(page: Page) -> None:
-    """Answer `page`'s imports of the in-page modules, once until its routes are removed
-    (`unserved`)."""
-    if page in _SERVED:
+def _fulfill(route: Route) -> None:
+    """Answer an import of an in-page module with its file in this checkout."""
+    name = urlsplit(route.request.url).path.removeprefix(IN_PAGE_PATH)
+    if not _MODULE.fullmatch(name) or not (ROOT / name).is_file():
+        route.fulfill(status=404, body=f"no in-page module {name}")
         return
+    route.fulfill(path=ROOT / name, content_type="text/javascript")
 
-    def fulfill(route: Route) -> None:
-        name = urlsplit(route.request.url).path.removeprefix(IN_PAGE_PATH)
-        if not _MODULE.fullmatch(name) or not (ROOT / name).is_file():
-            route.fulfill(status=404, body=f"no in-page module {name}")
-            return
-        route.fulfill(path=ROOT / name, content_type="text/javascript")
 
-    page.route(_ROUTE, fulfill)
-    _SERVED[page] = fulfill
+def route_modules(page: Page) -> None:
+    """Answer `page`'s imports of the in-page modules, once until its routes are removed
+    (`unserved`). A call does this itself; a page whose own code imports a module as it
+    loads, as a widget's does, has it done before it navigates (`primed`,
+    tests/render_harness.py)."""
+    if page in _ROUTED:
+        return
+    page.route(_ROUTE, _fulfill)
+    _ROUTED.add(page)
 
 
 def served_route(page: Page) -> tuple[str, Callable[[Route], None]] | None:
@@ -116,13 +119,12 @@ def served_route(page: Page) -> tuple[str, Callable[[Route], None]] | None:
     as `hold_routes(page, "**/*")`, would hold the import or send it on to the Leaf
     server. The suite's harness registers this route again after every other one
     (`_arming_page`, tests/render_harness.py), which keeps it first."""
-    fulfill = _SERVED.get(page)
-    return None if fulfill is None else (_ROUTE, fulfill)
+    return (_ROUTE, _fulfill) if page in _ROUTED else None
 
 
 def unserved(page: Page) -> None:
     """Note that `page`'s routes were all removed, so its next call routes again."""
-    _SERVED.pop(page, None)
+    _ROUTED.discard(page)
 
 
 @dataclass(frozen=True)
@@ -138,7 +140,7 @@ class InPage:
     ) -> Any:
         """Run it in `target`, a document or an element, which an element's function
         takes first, and return what it returns."""
-        _serve(_page_of(target))
+        route_modules(_page_of(target))
         return target.evaluate(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
         )
@@ -146,7 +148,7 @@ class InPage:
     def all(self, target: Locator, *args: Any) -> Any:
         """Run it once on every element `target` matches, which it takes first as a
         list, and return what it returns."""
-        _serve(target.page)
+        route_modules(target.page)
         return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
         )
@@ -155,7 +157,7 @@ class InPage:
         """Wait until it returns a truthy value in `target`, polling a synchronous
         reading as `wait_for_function` does with `options`, and return that value's
         handle."""
-        _serve(_page_of(target))
+        route_modules(_page_of(target))
         read = target.evaluate_handle(
             _IMPORT, {"module": self.module, "name": self.name}
         )

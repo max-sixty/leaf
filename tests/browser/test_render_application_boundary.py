@@ -32,6 +32,7 @@ from render_harness import (
     panel_menu,
     panel_settled,
     press_visible,
+    primed,
     refuse,
     reported_browser_errors,
     round_trip,
@@ -48,6 +49,7 @@ from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.in_page import route_modules
 
 THREAD_READER = r"""
 import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
@@ -1460,7 +1462,10 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
 def test_failed_primary_reader_restores_the_same_native_question_in_core(
     browser, serve
 ):
-    page = open_page(browser, package_workspace(serve, control_reader=True))
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
     expect(page.locator("#workspace lf-option#email")).to_be_visible()
     page.evaluate("""() => {
       const held = packageReader.held;
@@ -1551,7 +1556,10 @@ def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
     """A newer Tab keeps its focus and history while a primary layout completes, and
     superseding a navigation completes its promise even when the reader's layout is
     blocked."""
-    page = open_page(browser, package_workspace(serve, control_reader=True))
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
     entries = page.evaluate("history.length")
     page.evaluate("""async () => {
       const present = packageReader.reveal;
@@ -2324,7 +2332,10 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
 ):
     """A primary reader keeps one shown thread reading until its native notice opens it,
     and tells its package that reading, whether its card or its parts draw it."""
-    page = open_page(browser, package_workspace(serve, control_reader=True))
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
     page.evaluate("""() => {
       const held = packageReader.held;
       packageReader.held = (collection) => {
@@ -2500,7 +2511,10 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
 def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, serve):
     """A shared outlet follows the order its parts are offered in without remounting
     admitted turns."""
-    page = open_page(browser, package_workspace(serve, control_reader=True))
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
     page.evaluate("""async () => {
       const check = await window.__lfCheckApi();
       const workspace = document.querySelector('#workspace');

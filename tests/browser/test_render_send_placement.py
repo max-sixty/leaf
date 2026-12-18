@@ -37,11 +37,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from in_page import anchored_box
 from interact_support import wait_for
 from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
-from render_cases_interaction import HELD_EDGE, HOLD_MOTION
+from render_cases_interaction import HOLD_MOTION
 from render_harness import (
     FOLLOWER_MARK,
     SUBJECT_MARK,
@@ -375,7 +376,7 @@ def sent(browser, serve, name, shots):
     # rows around the editor. The glyph test below measures the painted words.
     box = page.evaluate(RECT, ".lf-anchored-comment-box")
     box_first = first_slot(page, box)
-    inline = page.evaluate(HELD_EDGE)
+    inline = anchored_box.held_edge(page)
     words, block = on.line(page), page.evaluate(RECT, on.block)
     touch_room = None
     if name == "touch-passage":

@@ -67,7 +67,7 @@ def pytest_configure(config):
     - The failing harness programs go first on PATH.
     - The run is a host, and names its browser the way one does, through
       LEAF_BROWSER_EXECUTABLE, so every leaf it runs draws with the pinned headless
-      shell the `_browser` fixture drives. A test whose subject is how a host that
+      shell the `_chromium` fixture drives. A test whose subject is how a host that
       named no browser gets one clears every variable (`test_render_commands`,
       `unnamed_browser`).
     - On Linux, text is laid out in the fixed fontconfig's faces
@@ -777,24 +777,29 @@ def _playwright():
 
 
 @pytest.fixture(scope="session")
-def _browser(_playwright, request):
+def _chromium(_playwright):
     """Playwright's pinned Chromium headless shell, driven for the tests a static
-    read can't answer: what a widget upgrades into, and what the site fits on. Under
-    `--browser firefox` it is the worker's `_firefox` instead.
+    read can't answer: what a widget upgrades into, and what the site fits on.
 
     With no channel named, Playwright uses its separate headless shell rather than
     installed Chrome's platform-window path. Session scope gives xdist one browser
     per worker that requests it; the broad selection's smoke requests one, and the complete
-    run can occupy all eight.
-
-    Each test receives this process through the function-scoped `browser` fixture,
-    which closes any contexts the test leaves open."""
-    if request.config.getoption("--browser") == "firefox":
-        yield request.getfixturevalue("_firefox")
-        return
+    run can occupy all eight."""
     b = _playwright.chromium.launch()
     yield b
     b.close()
+
+
+@pytest.fixture(scope="session")
+def _browser(request):
+    """The process the `browser` fixture lends: the worker's `_chromium`, or its
+    `_firefox` under `--browser firefox`. The `browser` fixture closes any contexts
+    a test leaves open."""
+    yield request.getfixturevalue(
+        "_firefox"
+        if request.config.getoption("--browser") == "firefox"
+        else "_chromium"
+    )
 
 
 @contextlib.contextmanager
@@ -830,6 +835,14 @@ def browser(_browser, request):
     """The shared Chromium process, or Firefox under `--browser firefox`, lent to one
     test (`_lent`)."""
     with _lent(_browser, request) as lent:
+        yield lent
+
+
+@pytest.fixture
+def chromium_browser(_chromium, request):
+    """The shared Chromium process under every `--browser`, lent to one test (`_lent`),
+    for a test of what Chromium alone does, which the Firefox run leaves out."""
+    with _lent(_chromium, request) as lent:
         yield lent
 
 

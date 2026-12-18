@@ -771,8 +771,15 @@ export function createFieldReading({
       return counts;
     };
     const own = spelled(typed);
-    for (const [ch, n] of after)
-      if (n - (before.get(ch) ?? 0) > (own.get(ch) ?? 0)) return false;
+    // The word a bare last line is read as holding (`read`) can hide words the draft
+    // itself shows, as a message's fence shows its one word as code until code follows
+    // it, so a character counts as gained only where the draft as written didn't show it.
+    let written: Map<string, number> | undefined;
+    for (const [ch, n] of after) {
+      if (n - (before.get(ch) ?? 0) <= (own.get(ch) ?? 0)) continue;
+      written ??= counted(markdownWords(state.doc.toString(), inMessage));
+      if (n - (written.get(ch) ?? 0) > (own.get(ch) ?? 0)) return false;
+    }
     if (typed) return true;
     const gone = spelled(taken);
     const added = counted(put);

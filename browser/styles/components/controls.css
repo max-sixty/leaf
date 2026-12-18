@@ -2221,13 +2221,13 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-radio-group > [role="radio"]:focus-visible {
   z-index: 2;
 }
-/* Only the selected radio has a fill, even when the pointer is on another one. */
+/* Unselected options lift to full ink on a faint slot wash under the pointer; the
+   raised thumb's border and accent ink keep selection distinct. The user chose this
+   over an underline under the pointer. */
 @media (hover: hover) {
   .lf-radio-group > [aria-checked="false"]:enabled:hover {
-    background-color: transparent;
+    background-color: var(--lf-radio-hover);
     color: var(--lf-ink);
-    text-decoration: underline;
-    text-underline-offset: var(--lf-link-underline-offset);
   }
 }
 
@@ -2444,6 +2444,44 @@ input[data-lf-voice="leaf"]::placeholder {
     border-inline-start-color: var(--lf-ok);
     background-color: color-mix(in srgb, var(--lf-ok) 12%, transparent);
   }
+}
+/* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside coloured status
+   marks: borderless with rounded corners, neutral fill for the current item (softened
+   while another surface holds focus via `data-lf-soft`), neutral hover, and instant tonal
+   press, so status dots and badges carry all colour without competing against an accent
+   stripe or wash. */
+.lf-row[data-lf-pill] {
+  border-inline-start: 0;
+  border-radius: var(--lf-r);
+  --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
+}
+.lf-row[data-lf-pill][aria-current]:not([aria-current="false"]) {
+  background-color: light-dark(
+    color-mix(in srgb, var(--lf-ink) 11%, var(--lf-ground)),
+    color-mix(in srgb, var(--lf-ink) 14%, var(--lf-ground))
+  );
+  /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
+     qualifiers such as subtitles and timestamps step up. */
+  --lf-muted: var(--lf-ink-2);
+  --lf-offer-hover: transparent;
+  &[data-lf-soft] {
+    background-color: light-dark(
+      color-mix(in srgb, var(--lf-ink) 6%, var(--lf-ground)),
+      color-mix(in srgb, var(--lf-ink) 8%, var(--lf-ground))
+    );
+  }
+  @media (forced-colors: active) {
+    &:not(:focus-visible) {
+      outline: 1px solid Highlight;
+      outline-offset: var(--lf-focus-ring-inset);
+    }
+  }
+}
+.lf-row[data-lf-pill]:where(:not(:disabled, [aria-disabled="true"])):active {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--lf-ink) 9%, transparent),
+    color-mix(in srgb, var(--lf-ink) 9%, transparent)
+  );
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
    annotations/comment-marks.js, `row`) wears that passage's hover wash, so the row and the lit

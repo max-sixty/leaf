@@ -734,6 +734,7 @@ def test_a_card_moved_on_a_board_in_a_reply_reports_delivery_on_that_reply(
     waits behind the card's notice, since a held thread draws its messages' delivery
     as it stands."""
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     root = panel_comment(serve.page_dir, "Lay the work out.")
     board = append_carried_log_record(
         serve.page_dir,

@@ -650,7 +650,6 @@ export function createResponseSurface({
     return start.length ? rangeOf(start) : anchorTargetAt(anchor);
   };
   const boxTargetAt = () => anchorTargetAt(boxAnchor.peek());
-  const boxReturnPlaces = () => returnPlaces(boxAnchor.peek());
 
   // Opening Comment is an overlay gesture. Any visible part of its subject is
   // enough to open it: the physical presenter owns its attachment and measure, so
@@ -1756,7 +1755,6 @@ export function createResponseSurface({
     closeBox: anchoredCommentBox.closeBox,
     syncResponseOptions: anchoredCommentBox.syncResponseOptions,
     draftDrawing: anchoredCommentBox.draftDrawing,
-    heldDrawings: anchoredCommentBox.heldDrawings,
     setDraftDrawing: anchoredCommentBox.setDraftDrawing,
     commentHint,
     commentBadge,
@@ -1765,7 +1763,7 @@ export function createResponseSurface({
     showBox,
     refreshBox,
     boxTargetAt,
-    boxReturnPlaces,
+    putAwayBox,
     commentOnTarget,
     showBoxOptions,
     hasPageSelectionTarget,

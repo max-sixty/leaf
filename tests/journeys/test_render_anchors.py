@@ -1062,6 +1062,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             },
         },
     )
+    record_claim(serve.page_dir)
     page = open_page(browser, url)
     resized(page, 1920, 900)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root["id"]}"]')
@@ -1081,7 +1082,6 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     expect(panel_status).to_have_text(re.compile(r"^Queued for "))
     inline_status.evaluate("node => { node.dataset.identityProbe = 'inline'; }")
     panel_status.evaluate("node => { node.dataset.identityProbe = 'panel'; }")
-    record_claim(serve.page_dir)
     with transaction_model.PageTransaction(serve.page_dir) as transaction:
         delivery_model.record_pickup(transaction, [root])
     told(page)

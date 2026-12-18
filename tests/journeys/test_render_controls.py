@@ -239,12 +239,9 @@ CONTROL_ARCHETYPES = (
 )
 
 
-# The layer's focus floor (surfaces.css), which rings every box holding visible focus
-# where no carrier wears the ring for it: the panel's own controls and rows among them.
-FLOOR_RING = (
-    ":is(:focus-visible, leaf-text:focus)"
-    ':not(body, [data-lf-projected-mark], [data-lf-focus-face="control"], [data-lf-focus-face="over"])'
-)
+# The layer's focus floor (element-marks.css), which rings every box holding visible focus
+# unless an explicit suppression or carrier replaces it: the panel's own controls and rows among them.
+FLOOR_RING = ":where(:focus-visible)"
 FACE_RING = '[data-lf-focus-face=""]'
 OVER_RING = '[data-lf-focus-face="over"]'
 
@@ -662,6 +659,7 @@ AIM_BOXES = browser_function("aims.js", "offeredAims")
 # on a surface the walk has to open, and each was under the floor.
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
+    ".lf-fp-chooser > select",
     '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
@@ -710,9 +708,15 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, its preview diagnostics in About, and Versions with Compare.
+    # The leaf's menu, On Me's chooser, preview diagnostics in About, and Versions
+    # with Compare.
     menu = panel_menu(page)
     yield
+    page.locator(".lf-fp-filters button", has_text="On Me").click()
+    panel_settled(page, view="on-list")
+    yield
+    page.locator(".lf-fp-filters button", has_text="Menu").click()
+    panel_settled(page, view="menu")
     menu.locator('[data-lf-row="inspection"]').click()
     preview = page.get_by_role("button", name="Copy Preview diagnostics", exact=True)
     expect(preview).to_be_visible()

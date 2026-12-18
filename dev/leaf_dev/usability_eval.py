@@ -43,7 +43,7 @@ from leaf_dev.traces import (
     phase_traces,
     read_trace,
     resumed,
-    trace_summary,
+    token_usage,
 )
 
 FIXTURES = ROOT / "evals/usability/fixtures"
@@ -940,24 +940,17 @@ def execute_scenario(
     with scratch() as child_work:
         execute(run, child_work)
         traces = run.traces()
-        phases = resumed([trace_summary(t) for t in traces])
+        phases = resumed(traces)
         replies = [p["reply"] for p in phases]
         usable = run.usable()
         artifacts = evidence(run, traces)
     texts = {"evidence": json.dumps(artifacts, ensure_ascii=False)}
     checks = {"completed": usable}
-    usage = {
-        field: count
-        for field, key in (("prompt", "input_tokens"), ("completion", "output_tokens"))
-        if (count := observed_sum(phase[key] for phase in phases)) is not None
-    }
+    usage = token_usage(phases)
+    cost = observed_sum(p["cost_usd"] for p in phases)
     return {
         "output": "\n\n".join(replies),
-        **(
-            {"cost": cost}
-            if (cost := observed_sum(p["cost_usd"] for p in phases)) is not None
-            else {}
-        ),
+        **({"cost": round(cost, 6)} if cost is not None else {}),
         **({"tokenUsage": usage} if usage else {}),
         "metadata": {
             "checks": checks,

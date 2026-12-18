@@ -251,7 +251,7 @@ async function boot() {
       AgeElement,
       ...(offlineInteractive ? [] : [panelTriggerLayer]),
     ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
-    const { version, aim, pageGeometry, designMode, drawingPaint, anchorTravel } = app;
+    const { version, aim, pageGeometry, designMode, anchorTravel } = app;
     let chrome                                     ;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
@@ -320,7 +320,7 @@ async function boot() {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);
-      chromeRoot.append(drawingPaint.layer, chromeForeground);
+      chromeRoot.append(chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -329,7 +329,6 @@ async function boot() {
         responseSurface,
         reactions,
         targets,
-        drawing,
         items,
         commandHints,
         goToSequence,
@@ -339,14 +338,11 @@ async function boot() {
       mountPageStatus();
       floatingPanel.mount();
       responseSurface.mount();
-      reactions.mount();
       targets.mount();
-      drawing.mount();
       aim.mount();
       pageGeometry.mount();
       items.mount();
       commandHints.mount();
-      app.mountAnnotations();
       app.overlay?.mount();
       // Margin rows insert before the permanent foreground home, so these chips are laid
       // out after every target they name.

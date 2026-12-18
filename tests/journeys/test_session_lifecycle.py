@@ -133,9 +133,9 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
 
 def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, capsys):
     """A retained record alone cannot have a prompt serve a page the agent stopped,
-    one served persistently or as a preview, one another session or harness holds,
-    one whose records this Leaf can't read, or one never served. Nor does a
-    session's start serve the session's own page, whatever brought it back."""
+    one served as a preview, one another session or harness holds, one whose records
+    this Leaf can't read, or one never served. Nor does a session's start serve the
+    session's own page, whatever brought it back."""
     service = {
         "host": "127.0.0.1",
         "bind": "127.0.0.1",
@@ -146,7 +146,6 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
     }
     for case in (
         "stop",
-        "persistent",
         "preview",
         "transferred",
         "foreign-harness",
@@ -171,10 +170,6 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
         events = (page_dir / "events.jsonl").read_bytes()
         if case == "stop":
             assert not hosting_model.cmd_stop(page_dir)
-        elif case == "persistent":
-            write_record(
-                page_dir / "service.json", {**service, "lifetime": "persistent"}
-            )
         elif case == "preview":
             cleanup_model.write_json(
                 service_model.PREVIEW.file(page_dir / "preview.json"), {}
@@ -276,3 +271,55 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
     [batch] = inlined(context)["batches"]
     assert [event["id"] for event in batch["events"]] == [left["id"]]
     assert hook_transport_model.ATTENTION_OPENING not in context
+
+
+def test_a_resumed_session_reclaims_its_persistent_page_without_restarting_it(
+    page_dir, capsys, monkeypatch
+):
+    """A persistent server stays up after its holding session exits, and the resumed
+    session's first prompt reuses that running server, preserves its persistent
+    lifetime, re-claims it, and delivers updates left while it was unheld. Releasing
+    the page drops the claim, so a later prompt leaves it unheld."""
+    try:
+        started = start_server_command(page_dir, "--lifetime", "persistent")
+        assert started.returncode == 0, started.stderr
+        before = server_model.running_server(page_dir)
+        assert before is not None and before["lifetime"] == "persistent"
+        record_claim(page_dir, id="s1")
+        sessions_model.end_harness_instance("s1")
+        assert not service_model.claim_is_active(service_model.page_claim(page_dir))
+        assert server_model.running_server(page_dir) == before
+        left = append_carried_log_record(
+            page_dir, {"kind": "comment", "author": "user", "text": "Saved while away."}
+        )
+        capsys.readouterr()
+
+        prompt("s1", prompt_id="resumed-persistent")
+        after = server_model.running_server(page_dir)
+        assert after is not None
+        assert (after["server_id"], after["port"], after["lifetime"]) == (
+            before["server_id"],
+            before["port"],
+            "persistent",
+        )
+        claim = service_model.page_claim(page_dir)
+        assert service_model.claim_is_active(claim)
+        assert claim is not None and claim["turn"] == "resumed-persistent"
+        context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+            "additionalContext"
+        ]
+        [batch] = inlined(context)["batches"]
+        assert [event["id"] for event in batch["events"]] == [left["id"]]
+
+        # Releasing removes the claim; a later prompt leaves the persistent page unheld.
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+        monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+        hosting_model.cmd_release(page_dir)
+        assert service_model.page_claim(page_dir) is None
+        sessions_model.end_harness_instance("s1")
+        capsys.readouterr()
+        prompt("s1", prompt_id="after-release")
+        assert service_model.page_claim(page_dir) is None
+        assert server_model.running_server(page_dir) == after
+    finally:
+        hosting_model.cmd_stop(page_dir)

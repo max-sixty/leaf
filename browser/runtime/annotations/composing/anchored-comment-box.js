@@ -67,6 +67,7 @@ import { drawInline, InlineSchema, inlineText } from "../../lib/inline.js";
 import { anchoredCommentBoxOutlet } from "../../records/thread/outlets.js";
 import { threadList } from "../../records/thread/state.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
+import { followFiling } from "../../readings/passages.js";
 import { spellingOf } from "../../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../../readings/resolved-target.js";
 import { reactionEmoji } from "../../state/registry.js";
@@ -88,7 +89,10 @@ import {
   alike,
   commentContext,
   anchoredCommentBoxCtx,
+  draftContexts,
   draftsAtom,
+  isAnchoredCommentBoxDraft,
+  loadDraft,
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField,                   } from "../../records/comment-field.js";
@@ -135,6 +139,33 @@ export const anchoredCommentBoxDraft = (get          )              => ({
   about: get(pendingAbout.atom),
   drawing: get(pendingDrawing.atom),
 });
+/** A passage's draft as the box keeps it, its words beside the rest, or null. */
+export const anchoredCommentBoxRecord = (ctx        ) => {
+  const draft = loadDraft(ctx);
+  return draft && isAnchoredCommentBoxDraft(draft.payload)
+    ? { ...draft.payload, text: draft.text }
+    : null;
+};
+/** Every passage's draft that holds a drawing, box up or not, read through `get`: each is
+ *  ink the user drew and has neither sent nor taken back, so the page shows all of it.
+ *  The open box's drawing is the one it holds now; `open` says the box stands on it. */
+export function heldDrawings(get          ) {
+  get(draftsAtom);
+  const at = anchoredCommentBoxCtx(get(pendingAnchor.atom));
+  const held = [];
+  for (const ctx of draftContexts()) {
+    if (!ctx.startsWith(COMMENT_SESSION)) continue;
+    const record = anchoredCommentBoxRecord(ctx);
+    const drawing = ctx === at ? get(pendingDrawing.atom) : record?.drawing;
+    if (!record || !drawing) continue;
+    held.push({
+      anchor: record.anchor,
+      drawing,
+      open: get(anchoredCommentBoxOpen.atom) && ctx === at,
+    });
+  }
+  return held;
+}
 
 // What the box draws besides its draft, each a state atom its one writer sets: the
 // target the box stands for, open or not, which the response surface sets (surface.js),
@@ -142,7 +173,7 @@ export const anchoredCommentBoxDraft = (get          )              => ({
 // text rather than comments, whether Suggest is offered, and whether Other responses
 // stands open, with the choice it opens on, which the anchored comment box sets (selection.js); the
 // plane its target paints in, which the surface sets. Its resting face and its reactions it derives from what their
-// owners hold here (`restingOn`, `reactionCommands`, `marginRaise`).
+// owners hold here (`restingOn`, `reactionCommands`, `standingReactions`).
 export const boxAnchor = createStateAtom               (null, { equals: alike });
 export const suggesting = createStateAtom(false);
 export const suggestOffered = createStateAtom(false);
@@ -170,12 +201,33 @@ export const boxPlane = createStateAtom                          (null);
 // (annotation-overlay/composing/floating-response.js, `withholdBox`, `stoodAgain`): the
 // box draws itself hidden while it waits, and its keys stand down (surface.js).
 export const boxWithheld = createStateAtom(false);
-// How the margin lets go of the reactions it raised for the target, while it holds them
-// raised (reactions.js), which the box stands aside for; `land` names the control the
-// raise covered that the user goes back to once the margin draws it again.
-export const marginRaise = createStateAtom
+// The reactions `e` raised in the margin, which the reactions hold (reactions.js) from the
+// press until their view ends them: the anchor they react on, the element it stands on,
+// where the user stood as `e` raised them, and, once a close has marked them closing,
+// whether that close hands the user back.
 
- (null);
+
+
+
+
+
+
+export const marginReactions = createStateAtom                        (null);
+/** The contribution the reactions stand in the margin by, which the margin shows in
+ *  place of the cluster's choices while they stand (`standingReactions`). */
+export const MARGIN_REACTIONS = "responses";
+/** The reactions standing in the margin, read through `get`: the ones `e` raised until a
+ *  close marks them closing, while the box stands for no other target and theirs is on
+ *  the page. Their contribution, their keys and the margin's choices follow this, and
+ *  the box stands aside while it holds; none of them reads the margin to know it. */
+export const standingReactions = Atom.make((get) => {
+  const reactions = get(marginReactions.atom);
+  if (!reactions || reactions.closing) return null;
+  const box = get(boxAnchor.atom);
+  if (box && !sameAnchor(box, reactions.anchor)) return null;
+  followFiling(get);
+  return reactions.target.isConnected ? reactions : null;
+});
 
 /** The outlet the open comment box stands in, read through `get`: the one a widget
  *  offers for its target, where placement finds that target exactly
@@ -276,7 +328,8 @@ const BoxReading = Schema.Struct({
       ),
     }),
   ),
-  // Whether the margin raised its reactions for the target (reactions.js).
+  // Whether the reactions stand in the margin, which the box stands aside for
+  // (`standingReactions`).
   raised: Schema.Boolean,
   // Whether the field is drawn (`anchoredCommentBoxOpened`).
   drawn: Schema.Boolean,
@@ -357,7 +410,7 @@ const readBox = (get          )             => {
           })),
         }
       : null,
-    raised: get(marginRaise.atom) !== null,
+    raised: get(standingReactions) !== null,
     drawn: get(anchoredCommentBoxOpened.atom),
     field: {
       draft: anchoredCommentBoxCtx(draft.anchor),

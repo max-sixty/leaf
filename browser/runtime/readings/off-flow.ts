@@ -19,9 +19,11 @@
      the pointer found the control where it stands, so a click into a card's reply
      leaves the page, and the box under the pointer, still. The first word typed
      there is an edit, which brings the card back if the window doesn't show the box;
-   - a layout-viewport height shrink (`revealOnShrink`) that leaves a focused text box
-     obscured or outside the window, as when an on-screen keyboard resizes the layout
-     viewport.
+   - a shrink of the layout viewport's height (`revealOnShrink`) that covers a focused
+     text box the window showed, as an on-screen keyboard does when it resizes the
+     layout viewport. A shrink moves only the window's foot, so it covers no box the
+     user had scrolled out of the window. Such a box stays where the user left it, as
+     when a phone turns on its side or the window is made shorter.
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in
@@ -158,7 +160,7 @@ export function bringBackSurfaceOf(
 }
 
 /** Reveal the focused off-flow text box when the layout viewport shrinks (for example,
- *  an on-screen keyboard under `interactive-widget=resizes-content`) and leaves it
+ *  an on-screen keyboard under `interactive-widget=resizes-content`) over it, leaving it
  *  outside the window or covered by the floating panel. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -171,11 +173,16 @@ export const revealOnShrink = Layer.effectDiscard(
     addEventListener(
       "resize",
       () => {
-        const shrank = globalThis.innerHeight < lastHeight;
+        const was = lastHeight;
         lastHeight = globalThis.innerHeight;
-        if (!shrank) return;
+        if (lastHeight >= was) return;
         const active = focused(read);
         if (!active || !typesText(active)) return;
+        // A box beside its words stands where it stood before the shrink until a later
+        // frame places it again, so a text box outside the window the shrink started
+        // from is one the shrink didn't cover.
+        const { top, bottom } = active.getBoundingClientRect();
+        if (bottom <= 0 || top >= was) return;
         cancelRender(frame);
         frame = nextRender(() => {
           frame = 0;

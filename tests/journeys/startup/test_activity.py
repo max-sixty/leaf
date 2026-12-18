@@ -83,14 +83,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     )
     page = open_page(browser, url)
     late = workflow_of(open_panel_thread(page, unpicked["id"]), unpicked["id"])
-    expect(late).to_have_text(re.compile(r"^Still queued for "))
-    expect_preview_words(late, re.compile(r"^Still queued for "))
+    expect(late).to_have_text("No session holding page")
+    expect_preview_words(late, "No session holding page")
 
     view = open_panel_thread(page, held)
     held_workflow = workflow_of(view, held)
     expect(view.locator(".lf-msg-sending")).to_have_count(1)
     expect(held_workflow).to_be_visible()
-    expect(held_workflow).to_have_text(re.compile(r"^Queued for "))
+    expect(held_workflow).to_have_text("No session holding page")
     beside_the_time = (
         "node => node.parentElement.matches('.lf-msg-meta') "
         "&& node.previousElementSibling.matches('time')"

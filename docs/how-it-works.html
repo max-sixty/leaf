@@ -943,14 +943,15 @@ flowchart TD
                       >
                     </td>
                     <td>
-                      <code>leaf page instructions</code>
+                      <code>leaf page reference</code>
                       <lf-gloss class="note-cue"
-                        >--use<span popover
-                          >Each <code>--use</code> returns that entry’s instructions
-                          plus those of its example’s elements and data contracts;
-                          shared package <code>instructions/</code> files live under
-                          <code>$instructions</code> in
-                          <code>leaf page vocabulary</code>.</span
+                        >Contents<span popover
+                          >Shared package <code>instructions/</code> files live under
+                          <code>$instructions</code>, keyed by audience and package.
+                          Each entry, element or idiom, holds its own
+                          <code>instructions</code>, and each data contract’s
+                          instructions by audience sit under
+                          <code>$data.contracts</code>.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1007,7 +1008,7 @@ flowchart TD
               </table>
               <pre
                 id="instructions-command"
-              ><code class="language-bash">leaf page instructions ./review --use lf-diagram | jq -er '.author'</code></pre>
+              ><code class="language-bash">leaf page reference ./review | jq -er '.["lf-diagram"].instructions'</code></pre>
               <p id="instructions-evals">
                 This prints how to author a diagram. The repository scores changes to
                 the skill and package instructions with
@@ -1034,12 +1035,11 @@ flowchart TD
                   <tbody>
                     <tr>
                       <td>
-                        <strong>Prepare a page</strong><br />Select packages, read their
-                        authoring instructions, and copy media into the page.
+                        <strong>Prepare a page</strong><br />Select packages, read the
+                        page reference, and copy media into the page.
                       </td>
                       <td>
-                        <code>leaf page init</code><br /><code
-                          >leaf page instructions</code
+                        <code>leaf page init</code><br /><code>leaf page reference</code
                         ><br /><code>leaf page media</code>
                       </td>
                     </tr>
@@ -3384,6 +3384,13 @@ flowchart TD
                     <th scope="row"><em>Still queued for Claude</em></th>
                     <td>Still queued two minutes after the user sent it.</td>
                   </tr>
+                  <tr id="stages-unheld">
+                    <th scope="row"><em>No session holding page</em></th>
+                    <td>
+                      No session holds the page, so no agent picks the update up until a
+                      session claims it. The update stays saved.
+                    </td>
+                  </tr>
                   <tr id="stages-ended">
                     <th scope="row"><em>Stopped</em></th>
                     <td>
@@ -3566,7 +3573,8 @@ flowchart TD
                     <th scope="row">Not on this page right now</th>
                     <td>
                       No session holds the page (its session ended, closed the page, or
-                      never connected); another session can claim it.
+                      never connected); another session can claim it. Its status turns
+                      amber once an update waits for an answer.
                     </td>
                   </tr>
                 </tbody>

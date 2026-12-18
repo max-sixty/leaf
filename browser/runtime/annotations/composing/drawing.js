@@ -27,17 +27,19 @@
  * (records/comment-field.js). Taking back the last stroke removes the drawing, as the anchored comment box's
  * removal does at once.
  *
- * The controller owns pointer capture, stroke sampling, mode state and stroke undo.
- * A claimed stroke emits `lf-inspect` on its target before reading coordinates, so a
- * moving visual can freeze the evidence the drawing names.
- * SVG replay, anchored comment boxes, and aim paint enter through explicit capabilities,
- * and the drafts are the one record of the strokes already drawn.
+ * The controller owns stroke sampling, mode state and stroke undo; the press a stroke is
+ * drawn with is the pointer claim's (pointer-claim.js), which hands this its events
+ * (`pointer`). A stroke emits `lf-inspect` on its target before reading coordinates, so
+ * a moving visual can freeze the evidence the drawing names. The stroke being drawn is
+ * state the page's ink draws (drawing-ink.js, `liveStroke`), anchored comment boxes and
+ * aim paint enter through explicit capabilities, and the drafts are the one record of
+ * the strokes already drawn.
  * As each stroke lifts or is taken back, the controller also reads the page's words the
  * drawing stands over into the record, for whoever reads the comment without the page.
  */
 
 import { exactTarget } from "../../readings/resolved-target.js";
-import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
+import { draftsAtom } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -59,8 +61,7 @@ import {
   resolveAnchor,
   elementOf,
 } from "../../readings/anchor-resolution.js";
-import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
-import { pressHolds, pressRecords } from "../../dom/press.js";
+import { pointerAt } from "../../base/pointer.js";
 import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
@@ -83,18 +84,12 @@ import { getService } from "../../base/document-context.js";
 
 
 
-
-
+import { heldDrawings } from "./anchored-comment-box.js";
+import { liveStroke } from "./drawing-ink.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;
-const PRESS_EVENTS                                                              = [
-  "mousedown",
-  "mouseup",
-  "click",
-  "dblclick",
-];
 const UNDO_STROKE = ["z", "Mod+z"];
 // How much further than the nearest target one it holds may stand and still be the one
 // a stroke in empty space was drawn by.
@@ -196,19 +191,12 @@ function wordsUnder(ink                                        ) {
 
 
 
-
-
-
-
 export function createDrawingController({
   refreshAim,
   visibleTargets,
   anchoredDrawing,
-  heldDrawings,
   openAnchoredDrawing,
   replaceDrawing,
-  paintDrawings,
-  shiftDrawingPaint,
 }                ) {
   let stroke                = null;
   // The anchor of the draft this session's first stroke went to.
@@ -217,14 +205,6 @@ export function createDrawingController({
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
   // The draft the latest stroke went to, which the undo row's `when` reads through `get`.
   const lastDrawn = createStateAtom                           (null);
-  let mounted = false;
-  // The press Draw mode claimed. The claim is the press's (dom/press.js, `pressRecords`), so
-  // it stands from the pointerdown through the compatibility events its release owes,
-  // and goes with the press: leaving Draw mode with the pointer still down, as Escape
-  // can, keeps that physical press claimed through its click; only the drawing stops.
-  const claimed                     = pressRecords();
-  const claimsPointer = (event              ) =>
-    Boolean(claimed.kept()) && pressHolds(event);
 
   // Whether the user is in Draw mode, which the page's modes say (dom/page-modes.js) and
   // the mode's scope, its rung and its door read through `get`, so their keys follow it.
@@ -235,8 +215,7 @@ export function createDrawingController({
     if (on) enterPageMode("draw", () => setDrawMode(false, { spoken: false }));
     else leavePageMode("draw");
     session = null;
-    if (!on) stroke = null;
-    document.documentElement.toggleAttribute("data-lf-draw-mode", on);
+    if (!on) drew(null);
     refreshAim();
     // The words say what the mode does, and the reading the keys that leave it.
     if (spoken)
@@ -246,7 +225,6 @@ export function createDrawingController({
               `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayKeys(get, DRAW_SAID)}`
           : "Draw mode off",
       );
-    paintDrawings();
     repaint();
   }
 
@@ -296,8 +274,6 @@ export function createDrawingController({
   // can settle a draft between strokes, and putting its box away or leaving Draw mode
   // does not.
   const heldDrawing = (anchor        ) => anchoredDrawing(anchor);
-  const sameDraft = (left        , right        ) =>
-    anchoredCommentBoxCtx(left) === anchoredCommentBoxCtx(right);
 
   // Where a draft's element stands now: the element, or null once it has gone or its
   // data moved on, which leaves its drawing no frame to be drawn in or added to.
@@ -388,7 +364,7 @@ export function createDrawingController({
     const reading = target && frame && { target, frame };
     if (!reading) {
       stroke.invalid = true;
-      shiftDrawingPaint();
+      drew(stroke);
       return false;
     }
     stroke.target = reading.target;
@@ -413,38 +389,44 @@ export function createDrawingController({
       stroke.points = stroke.points.filter(
         (_point, index, points) => index % 2 === 0 || index === points.length - 1,
       );
-    shiftDrawingPaint();
+    drew(stroke);
     return true;
   }
 
-  function claim(event       ) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
+  // The stroke drawn so far, as the drawing it adds to will stand once it lifts, earlier
+  // strokes included, for the page's ink to draw (drawing-ink.js, `liveStroke`), or none.
+  function drew(drawing               ) {
+    stroke = drawing;
+    liveStroke.set(
+      drawing && drawing.points.length >= 2
+        ? {
+            anchor: drawing.anchor,
+            target: drawing.target,
+            drawing: {
+              strokes: strokesWith(heldDrawing(drawing.anchor), drawing),
+              ...(drawing.frameReference && { frame: drawing.frameReference }),
+            },
+          }
+        : null,
+    );
   }
 
   // The stroke goes and Draw mode stays. The pointer that drew it keeps its claim
   // until it lifts, so its last moves draw nothing and its release presses nothing.
   function dropStroke() {
-    stroke = null;
-    shiftDrawingPaint();
+    drew(null);
     getService(Notifications).announce("Stroke canceled. Draw mode is still on.");
   }
 
+  // A claimed press begins a stroke. A second finger makes the touch a pan or a zoom,
+  // the browser's (chrome.css), which doesn't always cancel the first finger's pointer:
+  // one that landed earlier and kept drawing lifts as an ordinary pointerup. So the
+  // second finger takes back the stroke the first began.
   function begin(event              ) {
-    if (!drawModeActive()) return;
-    // A second finger makes the touch a pan or a zoom, the browser's (chrome.css),
-    // which doesn't always cancel the first finger's pointer: one that landed earlier
-    // and kept drawing lifts as an ordinary pointerup. So the second finger takes back
-    // the stroke the first began.
     if (!event.isPrimary) {
       if (stroke) dropStroke();
       return;
     }
-    if (event.button !== 0) return;
-    const origin = event.composedPath()[0];
-    if (leafSurface(origin)) return;
-    claimed.keep(event, true);
-    claim(event);
     const target = sessionTarget() ?? targetAtPointer();
     // The drawing owner has claimed inspection. Let a moving visual freeze
     // its current evidence before reading the stroke's coordinate frame.
@@ -465,11 +447,6 @@ export function createDrawingController({
       );
       return;
     }
-    // The browser shows the cursor of the element holding the pointer, so the stroke's
-    // moves go to the one wearing the crosshair (annotations/composing/aim.js), inside a widget's
-    // tree where the press landed in one.
-    const holder = elementFromPointAcross(event.clientX, event.clientY) ?? event.target;
-    if (holder instanceof Element) holder.setPointerCapture(event.pointerId);
     stroke = {
       anchor: target.anchor,
       frameReference: reference,
@@ -483,17 +460,9 @@ export function createDrawingController({
     rememberPoint(event.clientX, event.clientY);
   }
 
-  // The stroke a pointer event moves, ends or cancels, or null. The stroke's own events,
-  // and those of a press Draw mode still claims, stop here, so the page under the
-  // pointer doesn't act on them.
-  function strokeOf(event              ) {
-    if (stroke && event.pointerId === stroke.pointerId) {
-      claim(event);
-      return stroke;
-    }
-    if (claimsPointer(event)) claim(event);
-    return null;
-  }
+  // The stroke a pointer event moves, ends or cancels, or null.
+  const strokeOf = (event              ) =>
+    stroke && event.pointerId === stroke.pointerId ? stroke : null;
 
   function move(event              ) {
     if (strokeOf(event)) rememberPoint(event.clientX, event.clientY);
@@ -503,16 +472,14 @@ export function createDrawingController({
     const completed = strokeOf(event);
     if (!completed) return;
     rememberPoint(event.clientX, event.clientY);
-    stroke = null;
+    drew(null);
     if (completed.invalid) {
-      shiftDrawingPaint();
       getService(Notifications).announce(
         "Stroke canceled because its page element changed.",
       );
       return;
     }
     if (completed.distance < MIN_GESTURE || completed.points.length < 2) {
-      shiftDrawingPaint();
       getService(Notifications).announce("Drag to draw; a click leaves no mark.");
       return;
     }
@@ -590,114 +557,13 @@ export function createDrawingController({
     if (strokeOf(event)) dropStroke();
   }
 
-  // The presses a claimed pointer's own sequence still owes the page, swallowed so a
-  // stroke that ended over a control does not also activate it. The claim stands over
-  // the whole document until the stroke's compatibility events have passed, so it has to
-  // say which presses it is for: a keyboard activation is not one of them (base/pointer.js).
-  // Eating it silently lost the user's press — Ctrl+Enter on the anchored comment box the stroke
-  // had just opened sent nothing, and nothing said so.
-  const compatibilityPress = (event            ) => {
-    if (claimed.kept() && !pressIsKeyboardActivation(event)) claim(event);
-  };
-
-  // The drawing as it will stand when this stroke lifts, earlier strokes included, so the
-  // strokes already drawn stay on screen while the next one is drawn.
-  function activeDrawing() {
-    if (!stroke || stroke.points.length < 2) return null;
-    return {
-      drawing: drawingOf(
-        strokesWith(heldDrawing(stroke.anchor), stroke),
-        stroke.frame,
-        stroke.frameReference,
-      ),
-      target: stroke.target,
-      className: "lf-drawing-active",
-    };
-  }
-
-  // A drawing whose element has gone, as its section draws it: its strokes moved by where
-  // the element stood in the section, at the size they were drawn. Built once per record.
-  const detached = new WeakMap                     ();
-  function inSection(held         , at                            ) {
-    let drawing = detached.get(held);
-    if (!drawing) {
-      const matrix = new window.DOMMatrix([...at]);
-      const { box, frame, ...unframed } = held;
-      drawing = {
-        ...unframed,
-        strokes: held.strokes.map((points) =>
-          points.map(([x, y])                   => {
-            const point = matrix.transformPoint({ x, y });
-            return [point.x, point.y];
-          }),
-        ),
-      };
-      detached.set(held, drawing);
-    }
-    return drawing;
-  }
-
-  // Where a draft's ink stands: on its element, or parked in its section where the
-  // element stood once a revision took the element away; null where the section has gone
-  // too, which leaves the ink nowhere to be drawn and Draw mode's undo nothing to aim at.
-  function inkFrame(anchor        , held         ) {
-    const found = anchor ? resolveAnchor(anchor) : null;
-    const target = exactTarget(found);
-    if (target && resolveDrawingFrame(target, held.frame))
-      return { target, drawing: held, detached: false };
-    // A temporarily hidden visual part can return with its original frame.
-    // Its containing widget is a travel fallback, not a place to park its ink.
-    if (found?.status === "fallback") return null;
-    const at = held.at;
-    const section = at && elementOf(anchor);
-    return section
-      ? { target: section, drawing: inSection(held, at), detached: true }
-      : null;
-  }
-
-  // Every unsent drawing but the one `drawing` is adding to, which that stroke draws.
-  function draftDrawings(drawing               ) {
-    const drawings = [];
-    for (const { anchor, drawing: held, open } of heldDrawings(readAtom)) {
-      if (drawing && sameDraft(anchor, drawing.anchor)) continue;
-      const frame = inkFrame(anchor, held);
-      if (frame)
-        drawings.push({
-          drawing: frame.drawing,
-          target: frame.target,
-          className:
-            open && !frame.detached ? "lf-drawing-pending" : "lf-drawing-parked",
-        });
-    }
-    return drawings;
-  }
-
-  function mount() {
-    if (mounted) return;
-    mounted = true;
-    document.addEventListener("pointerdown", begin, true);
-    document.addEventListener("pointermove", move, true);
-    document.addEventListener("pointerup", finish, true);
-    document.addEventListener("pointercancel", cancel, true);
-    for (const type of PRESS_EVENTS)
-      document.addEventListener(type, compatibilityPress, true);
-  }
-
-  function destroy() {
-    if (mounted) {
-      document.removeEventListener("pointerdown", begin, true);
-      document.removeEventListener("pointermove", move, true);
-      document.removeEventListener("pointerup", finish, true);
-      document.removeEventListener("pointercancel", cancel, true);
-      for (const type of PRESS_EVENTS)
-        document.removeEventListener(type, compatibilityPress, true);
-    }
-    mounted = false;
-    leavePageMode("draw");
-    stroke = null;
-    session = null;
-    lastDrawn.set(null);
-    document.documentElement.removeAttribute("data-lf-draw-mode");
+  // An event of the press the pointer claim holds for Draw mode, or a second finger's
+  // landing (pointer-claim.js).
+  function pointer(event              ) {
+    if (event.type === "pointerdown") begin(event);
+    else if (event.type === "pointermove") move(event);
+    else if (event.type === "pointerup") finish(event);
+    else if (event.type === "pointercancel") cancel(event);
   }
 
   // Draw mode claims pointer strokes and hands their marks to an ordinary comment. Its own
@@ -771,16 +637,11 @@ export function createDrawingController({
   });
 
   return {
-    mount,
-    destroy,
+    pointer,
     drawModeActive,
     setDrawMode,
     undoStroke,
     removeDrawing,
     target: targetOf,
-    drawings: () => {
-      const active = activeDrawing();
-      return [...draftDrawings(active && stroke), ...(active ? [active] : [])];
-    },
   };
 }

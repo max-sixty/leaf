@@ -82,6 +82,9 @@ import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
+import { DrawingInk } from "./annotations/composing/drawing-ink.js";
+import { CaptureArea } from "./annotations/composing/capture-area.js";
+import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
 import type { OpenThread } from "./host/leaf-services.js";
 import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -283,6 +286,7 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
+    reactions: RaisedReactions,
   },
 }).make({
   init: () => null,
@@ -335,10 +339,23 @@ export const ChromeRoot = Html.component({
         // The margin's bars, the comparison's card and the gaps' stand-ins
         // (features/margin-bars.js), which every page draws, under the foreground.
         MarginBars(h, { key: "bars" }),
+        // The page's ink (annotations/composing/drawing-ink.js), under the foreground.
+        DrawingInk(h, { key: "ink" }),
         h.div
           .key("imperative")
           .style({ display: "contents" })
           .onMount(Adopt({ nodes: [chromeRoot] })),
+        // Capture area's way in and the capture standing, over the foreground
+        // (annotations/composing/capture-area.js).
+        CaptureArea(h, { key: "capture" }),
+        // The reactions `e` raised in the margin: their keys while they stand, and the
+        // user handed back as they go (annotations/reactions.js).
+        h.reads.reactions
+          ? MarginReactions(h, {
+              key: `reactions:${h.reads.reactions.key}`,
+              props: h.reads.reactions,
+            })
+          : null,
         FloatingPanel(h, { key: "panel" }),
         h.reads.about
           ? AboutView(h, {

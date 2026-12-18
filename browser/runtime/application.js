@@ -14,11 +14,7 @@
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
-import {
-  applicationState,
-  presentDocument,
-  documentStage,
-} from "./state/semantic-state.js";
+import { applicationState, presentDocument } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { isTask, questionScope } from "./state/questions/source.js";
 import { answeredInWords } from "./records/questions/model.js";
@@ -54,7 +50,6 @@ import { showHeld } from "./records/thread/held-news.js";
 import { composeThread as composeThreadAt } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
-import { threadList } from "./records/thread/state.js";
 import {
   nodeInRegion,
   pendingPlacement,
@@ -71,7 +66,6 @@ import {
   createItemActs,
 } from "./features/annotation-inventory.js";
 import { contributionEntries } from "./features/contributions.js";
-import { onPaper } from "./lib/paper.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
@@ -89,12 +83,15 @@ import {
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
-import { createCaptureArea } from "./annotations/composing/capture-area.js";
-import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
+import { CapturePage, captureStands } from "./annotations/composing/capture-area.js";
+import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
 import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
 import { createCommentTarget } from "./annotations/composing/comment-target.js";
-import { createReactionController } from "./annotations/reactions.js";
+import {
+  createReactionController,
+  marginReactionsLayer,
+} from "./annotations/reactions.js";
 import {
   visualActionAnchor,
   visualActionsLayer,
@@ -119,7 +116,7 @@ import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
-import { elementById, settlementsWith } from "./readings/passages.js";
+import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { focusDestination } from "./dom/focus.js";
 import { PageModeSurfaces } from "./dom/page-modes.js";
@@ -201,7 +198,6 @@ function createApplication({
   });
   let targets                                     ;
   let drawing                                            ;
-  let captureArea                                      ;
   let aim                              ;
   let pageGeometry                                       ;
   let writingResume                                        ;
@@ -247,13 +243,11 @@ function createApplication({
   // same fault a second time.
   const refreshThread = () => presentThread().catch(() => undefined);
 
-  // A draft's drawing put in place, null taking it off, and the page's ink repainted.
+  // A draft's drawing put in place, null taking it off.
   const replaceDrawing
 
-                         = (anchor, drawn) => {
+                         = (anchor, drawn) =>
     responseSurface.setDraftDrawing(anchor, drawn);
-    drawingPaint.paint();
-  };
   // An anchored comment box's own controls for the drawing its draft holds, which the drawing
   // controller answers, and its history's way of putting one back.
   const drawingEdits                                                              = {
@@ -281,12 +275,6 @@ function createApplication({
     // A click before the chrome mounts, as a script's during startup, means nothing.
     pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
-  const drawingPaint = createDrawingInk({
-    drawings: () => [
-      ...(annotationRenderer?.postedDrawings(threadList(readAtom)) ?? []),
-      ...drawing.drawings(),
-    ],
-  });
   const designMode = createDesignMode({
     refreshAim: () => aim.refreshAim(),
     pageShifted: () => pageGeometry.pageShifted(),
@@ -301,7 +289,7 @@ function createApplication({
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     drawModeActive: (get) => drawing.drawModeActive(get),
-    captureActive: (get) => captureArea.active(get),
+    captureActive: captureStands,
     designMode,
     selectMode: {
       active: (get) => targets.choosing(get),
@@ -310,7 +298,6 @@ function createApplication({
   });
   pageGeometry = createPageGeometry({
     refreshAim: aim.refreshAim,
-    shiftDrawings: drawingPaint.shifted,
     activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
@@ -526,41 +513,13 @@ function createApplication({
     goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
-  // inventory (features/annotation-inventory.js), where what the thread pass decides
-  // about each thread reaches it; and the settlements, which take words, and the room
-  // round them, off the page. A draw reads each as it stands, as the reading does.
-  // Print hides contributed controls and cannot supply their visibility reading, so the
-  // pass reads nothing while the page is on paper (lib/paper.js), and its return to the
-  // screen draws it again.
-  const annotationReading = (get          ) =>
-    get(onPaper)
-      ? null
-      : {
-          inventory: get(annotations.atom),
-          settled: settlementsWith(get),
-        };
-  // What follows the annotations beside the margin's rail, which the margin's chrome
-  // draws itself (annotations/annotation-overlay/margin-rail.js): the reaction offer,
-  // which follows it on a page that draws its own annotations too.
-  const paintAnnotations = () => {
-    reactions.marginPainted();
-  };
-  const mountAnnotations = () => {
-    const presentation = documentStage({
-      region: "annotations",
-      reading: annotationReading,
-      paint: paintAnnotations,
-    });
-    void presentation.present();
-  };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
     openPageThread,
     designModeActive: designMode.active,
     pointerModeActive: () =>
-      designMode.active() || drawing.drawModeActive() || captureArea.active(),
+      designMode.active() || drawing.drawModeActive() || captureStands(),
     leavePageMap,
     openPageMap,
     pageMapDialogContains,
@@ -573,6 +532,8 @@ function createApplication({
       advance: (from, to) => threadDestinations.advance(from, to),
       release: (key) => threadDestinations.release(key),
     },
+    // The reactions are made with the chrome, after the margin they stand in.
+    yieldReactions: () => reactions.putAway(false),
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
@@ -586,7 +547,6 @@ function createApplication({
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    drawingPaint,
     pageGeometry,
     readDraft: anchoredCommentBoxDraft,
     read,
@@ -870,7 +830,7 @@ function createApplication({
       setReact: (...args) => reactions.setReact(...args),
       openPageThread,
       drawModeActive: () => drawing.drawModeActive(),
-      captureActive: () => captureArea.active(),
+      captureActive: () => captureStands(),
       refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
       pageComment: pageCommentBox,
@@ -881,7 +841,9 @@ function createApplication({
     reactions = createReactionController({
       marginEntryChoices: overlay?.marginEntryChoices,
       marginEntryContextContains: overlay?.marginEntryContextContains,
-      openMarginEntryOptions: overlay?.openMarginEntryOptions,
+      closeCard: overlay?.closeCard,
+      reactionsShown: overlay?.reactionsShown,
+      returnToCovered: overlay?.returnToCovered,
       designModeActive: designMode.active,
       response: responseSurface,
       commentTarget,
@@ -897,17 +859,9 @@ function createApplication({
       refreshAim: aim.refreshAim,
       visibleTargets: targets.visibleTargets,
       anchoredDrawing: responseSurface.draftDrawing,
-      heldDrawings: responseSurface.heldDrawings,
       openAnchoredDrawing: (anchor, drawn) =>
         responseSurface.openAnchoredCommentBox(anchor, "", { drawing: drawn }),
       replaceDrawing,
-      paintDrawings: drawingPaint.paint,
-      shiftDrawingPaint: drawingPaint.shifted,
-    });
-    captureArea = createCaptureArea({
-      refreshCrosshair: aim.refreshCrosshair,
-      visibleTargets: targets.visibleTargets,
-      openAnchoredCommentBoxWithMedia: responseSurface.openAnchoredCommentBoxWithMedia,
     });
 
     writingResume = createWritingResume({
@@ -1015,6 +969,24 @@ function createApplication({
       },
       standDownCommentBoxes: () => responseSurface?.standDown(),
     }),
+    // The page's pointer while Draw mode or Capture area stands, and what a capture reads
+    // of the page and lands in, once the chrome has made them.
+    pointerClaimLayer({
+      stroke: (event) => drawing?.pointer(event),
+      crosshair: () => aim.refreshCrosshair(),
+    }),
+    // The reactions standing in the margin and what their view asks of them, once the
+    // chrome has made them.
+    marginReactionsLayer({
+      react: (emoji, anchor) => reactions.reactInMargin(emoji, anchor),
+      putAway: (back) => reactions.putAway(back),
+      choices: () => reactions.choices(),
+    }),
+    Layer.succeed(CapturePage, {
+      targets: () => targets.visibleTargets(),
+      attach: (anchor, images) =>
+        responseSurface.openAnchoredCommentBoxWithMedia(anchor, images),
+    }),
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
@@ -1036,14 +1008,12 @@ function createApplication({
     withdraw: undo.withdraw,
     overlay,
     threadDestinations,
-    mountAnnotations,
     mountRead: read.mount,
     presentThread,
     version,
     aim,
     pageGeometry,
     designMode,
-    drawingPaint,
     anchorTravel,
     mountChrome,
   };

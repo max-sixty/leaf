@@ -44,7 +44,7 @@
  *   the aim with the mode it replaced already gone.
  * - Open views give way before floating comment boxes stand down.
  * - A mode stands as `enterPageMode` returns, so area capture holds the slot before its
- *   selector mounts a keyboard scope.
+ *   view draws its keyboard scope.
  *
  * Each mode's `exit` is its own way out, run here rather than through its key row's
  * exit (its `mode`'s `exit`, dom/keyboard/key-reading.ts): a replaced mode exits

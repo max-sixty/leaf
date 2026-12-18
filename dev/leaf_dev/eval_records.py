@@ -129,6 +129,8 @@ def run_samples(runs: tuple[Path, ...]) -> dict:
             sample = {
                 "result_id": result["id"],
                 "result": result,
+                "origin": (authored.resolve(), original["id"]),
+                "cost": (original.get("response") or {}).get("cost"),
                 "identity": identity,
                 "sample": work.name,
                 "subject": subject,

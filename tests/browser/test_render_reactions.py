@@ -438,12 +438,11 @@ def test_selected_reactions_wear_the_user_green_face(browser, serve, scheme):
 
     # The press applied, and not merely delivered, before the reopen below asks for the row
     # again. `round_trip` ends on what the page has heard back, and the margin renders that
-    # state after it; a render taken over an open options row says so on
-    # `lf-margin-entry-options-closed`, which is what takes the row away. A reopen placed in that
-    # gap presses `e` at a cluster the arriving state is about to rebuild, so the row either
-    # never opens or is closed under the press. The wait on the wire comes first because a
-    # post the browser has not reported yet is not pending, and a trip that ends before the
-    # press is in the wire leaves nothing for `told` to wait on either.
+    # state after it. A reopen placed in that gap presses `e` at a cluster the arriving
+    # state is about to rebuild, so the row either never opens or is closed under the
+    # press. The wait on the wire comes first because a post the browser has not reported
+    # yet is not pending, and a trip that ends before the press is in the wire leaves
+    # nothing for `told` to wait on either.
     def stands(press):
         with sending(page, "the reaction"):
             press()
@@ -712,7 +711,8 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
 
     Existing suggestion actions stay in the complete Page Map inventory instead of
     displacing reactions or adding an overflow detour. Pointer and keyboard activation
-    still invoke the declared reaction with its target intact.
+    still invoke the declared reaction with its target intact, and hand the user back to
+    the action the reactions stood in place of, as Escape does.
     """
     page = open_page(browser, serve(SUGGESTION_PAGE))
     resized(page, width, 900)
@@ -751,6 +751,31 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
         {"element": "sug-refill"},
     )
     expect(item.locator(MARGIN_RESPONSES)).to_have_count(0)
+    expect(accept).to_be_focused()
+
+
+def test_the_reactions_hand_the_user_back_to_the_option_they_stood_in_place_of(
+    browser, serve
+):
+    """Reactions raised from an option other than the cluster's primary hand the user
+    back to that option as they go, by Escape or by a reaction pressed. A press whose
+    reaction opens a thread there, which folds the option behind More, lands on More."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    resized(page, 1440, 900)
+    item = page.locator('[data-lf-margin-for="sug-refill"]')
+    reject = item.locator('[data-lf-margin-entry-key="reject"]')
+    item.locator('[data-lf-margin-entry-key="accept"]').focus()
+    page.keyboard.press("ArrowRight")
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    page.keyboard.press("Escape")
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    with sending(page, "the reaction 2 chose"):
+        page.keyboard.press("2")
+    expect(item.locator(":scope > .lf-margin-more")).to_be_focused()
 
 
 def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, serve):
@@ -851,9 +876,9 @@ def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
     more.click()
     expect(item).to_have_attribute("data-lf-options-open", "")
 
-    # Nor does the raise that finds the fold already open: standing the choices in a
-    # cluster the user unfolded for themselves borrows it, and `openMarginEntryOptions` is
-    # a no-op there, so putting them down leaves the fold where the press found it.
+    # Nor does the raise that finds the fold already open: the choices stand in a cluster
+    # the user unfolded for themselves without changing its fold, so putting them down
+    # leaves the fold where the press found it.
     item.locator('[data-lf-margin-entry-key="accept"]').focus()
     page.keyboard.press("e")
     expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)

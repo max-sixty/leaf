@@ -254,6 +254,7 @@ export function sendMessage(
     if (
       !sent &&
       sentPlace &&
+      previousPlace &&
       activePlace?.generation === sentPlace.generation &&
       activePlace.context === sentPlace.context
     )

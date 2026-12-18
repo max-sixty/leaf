@@ -26,3 +26,19 @@ export const drawnPage = () => {
   const page = pageDocument();
   return page ? drawnElements(page).filter((element) => !inChrome(element)) : [];
 };
+
+/**
+ * Per-call Map cache for read-only probe walks; holds no cross-call state.
+ * @template T
+ * @param {(el: Element) => T} read
+ */
+export const memo = (read) => {
+  /** @type {Map<Element, T>} */
+  const cache = new Map();
+  return (/** @type {Element} */ el) => {
+    if (cache.has(el)) return /** @type {T} */ (cache.get(el));
+    const value = read(el);
+    cache.set(el, value);
+    return value;
+  };
+};

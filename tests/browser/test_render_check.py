@@ -4385,7 +4385,11 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     scrolls sideways inside one widens it past a phone's column, and the box beside it
     with it. The finding on a flex or grid item whose minimum is still `auto` offers
     `min-width: 0` first and keeps the other remedies after it; a box the page sized,
-    and an item whose minimum the page set, are offered only the other remedies."""
+    and an item whose minimum the page set, are offered only the other remedies.
+    Non-replaced inline elements and non-root SVG descendants carry `kind` so their
+    remedy matches what applies to them (distinguishing an inline element widened by an
+    atomic child from text wrapping), while root `<svg>` and replaced elements stay
+    untagged."""
     line = '<div style="overflow-x: auto"><span style="white-space: nowrap">' + (
         "2026-11-05T13:04:22Z INFO worker-7 shipped batch 4412 to the export bucket"
         "</span></div>"
@@ -4396,7 +4400,20 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
 <div class="row"><div id="flexed"><h2>Log</h2>{line}</div><p id="beside">Beside it.</p></div>
 <div class="tracks"><div id="tracked">{line}</div><p id="track-beside">Beside it.</p></div>
 <div class="row"><div id="minimum">An item whose minimum the page set.</div></div>
-<div id="sized" style="width: 600px">A box the page sized past the column.</div>""",
+<div id="sized" style="width: 600px">A box the page sized past the column.</div>
+<p id="alerts"><a id="long-link" href="https://example.com" style="white-space: nowrap">
+  https://example.com/a-very-long-unwrapped-link-segment-past-the-column-edge</a></p>
+<p><a id="nowrap-child" href="#"><code style="white-space: nowrap">unbroken-token-inside-inline-code-past-the-column-edge-here</code></a></p>
+<p><a id="link-with-icon" href="#" style="white-space: nowrap">https://example.com/unwrapped-link-with-a-trailing-icon-past-column <svg width="14" height="14"></svg></a></p>
+<div style="display: contents"><a id="contents-link" href="#" style="white-space: nowrap">https://example.com/unwrapped-link-inside-display-contents-past-col <svg width="14" height="14"></svg></a></div>
+<p><a id="img-link" href="#"><img style="width: 900px; height: 20px; max-width: none"></a></p>
+<p><span id="inline-block-wrap"><span style="display: inline-block; width: 900px">x</span></span></p>
+<p><a id="nested-atomic" href="#"><span style="display: inline"><canvas width="900" height="20" style="max-width: none; width: 900px"></canvas></span></a></p>
+<svg id="diagram" width="200" height="40" viewBox="0 0 200 40" style="overflow: visible">
+  <text id="edge-label" x="180" y="24">Label sticking far past the column edge</text>
+</svg>
+<svg id="wide-svg" width="900" height="20" style="max-width: none; width: 900px"></svg>
+<canvas id="wide-canvas" width="900" height="20" style="max-width: none; width: 900px"></canvas>""",
         head="<style>.row { display: flex; gap: 16px; }"
         " .tracks { display: grid; grid-template-columns: auto 1fr; gap: 16px; }"
         " #minimum { min-width: 600px; }</style>",
@@ -4405,17 +4422,137 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     resized(page, 390, 844)
     misplaced = render_probes_model.evaluate_probe(page, "misplacedBoxes")
     past = {m["at"]: m for m in misplaced if m["code"] == "past-column"}
-    assert {at: m.get("item") for at, m in past.items()} == {
-        "<div id=flexed>": "flex",
-        "<p id=beside>": "flex",
-        "<div id=tracked>": "grid",
-        "<p id=track-beside>": "grid",
-        "<div id=minimum>": None,
-        "<div id=sized>": None,
+    assert {
+        at: (m.get("item"), m.get("kind"), m.get("child")) for at, m in past.items()
+    } == {
+        "<div id=flexed>": ("flex", None, None),
+        "<p id=beside>": ("flex", None, None),
+        "<div id=tracked>": ("grid", None, None),
+        "<p id=track-beside>": ("grid", None, None),
+        "<div id=minimum>": (None, None, None),
+        "<div id=sized>": (None, None, None),
+        "<a id=long-link>": (None, "inline", None),
+        "<a id=nowrap-child>": (None, "inline", None),
+        "<a id=link-with-icon>": (None, "inline", None),
+        "<a id=contents-link>": (None, "inline", None),
+        "<a id=img-link>": (None, "inline-child", "<img> in <a id=img-link>"),
+        "<span id=inline-block-wrap>": (
+            None,
+            "inline-child",
+            "<span> in <span id=inline-block-wrap>",
+        ),
+        "<a id=nested-atomic>": (
+            None,
+            "inline-child",
+            "<canvas> in <a id=nested-atomic>",
+        ),
+        "<text id=edge-label>": (None, "svg-child", None),
+        "<svg id=wide-svg>": (None, None, None),
+        "<canvas id=wide-canvas>": (None, None, None),
     }, misplaced
     offered = str(Finding.read(past["<div id=flexed>"]))
     assert offered.index("min-width: 0") < offered.index('data-width="wide"'), offered
     assert "min-width: 0" not in str(Finding.read(past["<div id=sized>"]))
+
+
+def test_page_scrolls_names_deepest_unclipped_overflowing_elements(
+    browser, serve, subtests
+):
+    """When the root scrollport overflows sideways, `geometryReading` names up to three
+    deepest unclipped page elements reaching past its scrollable edge (crossing open
+    shadow roots and reading overflowing direct text), ignoring children clipped inside
+    a scroller, viewport-fixed elements, SVG/foreignObject ink overflow, and
+    leading-edge overhang. Clean widths omit `widest`, and `rootOverflow` stays a plain
+    integer."""
+    nowrap = "unbroken-overflow-token-" * 4
+    source = leaf_page(
+        "Sideways culprits",
+        f"""<h1>Sideways culprits</h1>
+<div id="scroller" style="overflow-x: auto; width: 100%">
+  <div id="clipped-huge">Inside a scroller.</div>
+</div>
+<div id="pinned-wide">Fixed to the viewport.</div>
+<div id="leading-off">Past the leading edge.</div>
+<svg id="ink-svg" width="200" height="40" viewBox="0 0 200 40" style="overflow: visible">
+  <text id="svg-ink" x="1500" y="24">SVG ink overflow</text>
+  <foreignObject x="0" y="0" width="200" height="40" style="overflow: visible">
+    <div id="foreign-ink" style="width: 1600px">ForeignObject ink overflow</div>
+  </foreignObject>
+</svg>
+<x-overflow-cap id="cap"></x-overflow-cap>
+<div id="padded-wrap"><div id="deep-child">Deep child.</div></div>
+<p id="nowrap-line">{nowrap}</p>
+<div id="fourth-spill">Fourth smaller spill.</div>""",
+        head="""<style>
+#pinned-wide { position: fixed; top: 0; left: 0; }
+@media (max-width: 600px) {
+  #clipped-huge { width: 2400px; }
+  #pinned-wide { left: 500px; width: 2000px; }
+  #leading-off { margin-left: -1500px; width: 200px; }
+  #padded-wrap { display: inline-block; padding-right: 20px; }
+  #deep-child { width: 900px; }
+  #nowrap-line { white-space: nowrap; width: 100%; }
+  #fourth-spill { width: 420px; }
+}
+</style>
+<script type="module">
+customElements.define("x-overflow-cap", class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      @media (max-width: 600px) {
+        .clip { overflow-x: auto; width: 100%; }
+        #shadow-clipped { width: 3000px; }
+        #capture-lines { width: 1100px; margin: 0; }
+      }
+    </style>
+    <div class="clip"><div id="shadow-clipped">Clipped in shadow.</div></div>
+    <div><pre id="capture-lines">capture</pre></div>`;
+  }
+});
+</script>""",
+    )
+    page = open_page(browser, serve(source, packages=()))
+    clean = render_probes_model.evaluate_probe(page, "geometryReading", [])
+    assert clean["overflow"] == 0 and "widest" not in clean, clean
+
+    resized(page, 390, 844)
+    reading = render_probes_model.evaluate_probe(page, "geometryReading", [])
+    overflow = root_overflow(page)
+    assert isinstance(overflow, int) and overflow == reading["overflow"] > 0
+    widest = reading["widest"]
+    assert [entry["at"] for entry in widest] == [
+        "<pre id=capture-lines>",
+        "<div id=deep-child>",
+        "<p id=nowrap-line>",
+    ], widest
+    assert widest[0]["past"] >= widest[1]["past"] >= widest[2]["past"] > 0, widest
+
+    with subtests.test("scrolled away from zero keeps the same reach"):
+        page.evaluate("() => window.scrollTo({ left: 120, behavior: 'instant' })")
+        scrolled = render_probes_model.evaluate_probe(page, "geometryReading", [])
+        assert scrolled["widest"] == widest, (scrolled["widest"], widest)
+
+    with subtests.test("rtl reports the left scrollable edge and fixed in transform"):
+        rtl_source = leaf_page(
+            "RTL spill",
+            """<h1>RTL spill</h1>
+<div id="rtl-right" style="margin-right: -1500px; width: 200px">Leading edge.</div>
+<div id="rtl-left" style="width: 900px">Scrollable edge.</div>
+<div style="transform: translateX(0)">
+  <div id="fixed-in-transform" style="position: fixed; right: 0; width: 700px">Fixed.</div>
+</div>""",
+        ).replace("<html", '<html dir="rtl"', 1)
+        rtl_page = open_page(browser, serve(rtl_source, packages=()))
+        resized(rtl_page, 390, 844)
+        rtl_reading = render_probes_model.evaluate_probe(
+            rtl_page, "geometryReading", []
+        )
+        assert rtl_reading["overflow"] > 0, rtl_reading
+        assert [e["at"] for e in rtl_reading["widest"]] == [
+            "<div id=rtl-left>",
+            "<div id=fixed-in-transform>",
+        ], rtl_reading["widest"]
 
 
 def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve):

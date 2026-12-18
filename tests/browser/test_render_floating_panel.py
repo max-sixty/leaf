@@ -1241,7 +1241,8 @@ HELD_READING = """() => {
     const r = node.getBoundingClientRect();
     return [r.left, r.top, r.right, r.bottom];
   };
-  const title = document.querySelector('.lf-fp-head .lf-fp-title');
+  const title = document.createRange();
+  title.selectNodeContents(document.querySelector('.lf-fp-head .lf-fp-title'));
   return {
     message: [...view.querySelectorAll('.lf-msg-head > *, .lf-msg-body')].map(box),
     title: box(title),
@@ -5658,7 +5659,7 @@ def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     navigation route on desktop too (Search page, Page Map, Resume writing, Align current
     item at top) so mouse users can discover them without knowing their keys."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
-    expect(page.locator(".lf-fp-row > button:not(.lf-fp-expand)")).to_have_count(1)
+    expect(page.locator(".lf-fp-row > button")).to_have_count(1)
     menu = panel_menu(page)
     drawn = menu.locator(".lf-fp-chevron").evaluate_all(
         """chevrons => chevrons.map(c => {
@@ -7112,7 +7113,7 @@ def test_a_ring_the_field_comes_back_to_mid_tween_waits_for_its_end(browser, ser
 
 
 # How far the field's first line of words and the more-room mark stand below the box's
-# top edge as drawn, and how opaque the mark is.
+# top edge as drawn, and whether the mark is offered.
 BELOW_THE_EDGE = r"""() => {
   const edge = document.querySelector('.lf-fp-card').getBoundingClientRect().top;
   const host = document.querySelector('.lf-fp-field leaf-text');
@@ -7121,7 +7122,7 @@ BELOW_THE_EDGE = r"""() => {
   return {
     words: words.getBoundingClientRect().top - edge,
     mark: mark.getBoundingClientRect().top - edge,
-    opacity: Number(getComputedStyle(mark).opacity),
+    offered: getComputedStyle(mark).visibility === 'visible',
   };
 }"""
 
@@ -7238,7 +7239,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
         page.keyboard.type(line)
     settled(page)
     three = page.evaluate(BELOW_THE_EDGE)
-    assert three["opacity"] == 0, three
+    assert not three["offered"], three
     top = page.locator(".lf-fp-field").bounding_box()["y"]
     page.keyboard.press("Shift+Enter")
     page.wait_for_function(
@@ -7253,7 +7254,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
         [three["words"], three["mark"]], abs=1
     ), drawn
     settled(page)
-    assert page.evaluate(BELOW_THE_EDGE)["opacity"] == 1
+    assert page.evaluate(BELOW_THE_EDGE)["offered"]
     four_top = page.locator(".lf-fp-field").bounding_box()["y"]
     page.keyboard.press("Backspace")
     page.wait_for_function(
@@ -7267,13 +7268,13 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), drawn
-    assert drawn["opacity"] == 0, drawn
+    assert not drawn["offered"], drawn
     settled(page)
     rest = page.evaluate(BELOW_THE_EDGE)
     assert [rest["words"], rest["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), rest
-    assert rest["opacity"] == 0, rest
+    assert not rest["offered"], rest
     # Typing in Menu search shrinks the list in one frame with no transition too.
     page.locator(".lf-fp-leaf").click()
     settled(page)
@@ -7324,13 +7325,9 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     assert frame["lineCount"] == 4, frame
     assert frame["lastLineBottom"] <= frame["overflowBottom"] + 0.5, frame
     finish_panel_transitions(page)
-    before_send = page.evaluate("""() => {
-      const el = document.querySelector('.lf-fp-expand');
-      const style = getComputedStyle(el);
-      return {visibility: style.visibility, opacity: Number(style.opacity)};
-    }""")
-    assert before_send == {"visibility": "visible", "opacity": 1}, before_send
-    field(page).click()
+    page.locator(".lf-fp-expand").hover()
+    expect(page.locator(".lf-fp-expand")).to_have_css("opacity", "1")
+    field(page).focus()
     hold_panel_height(page)
     page.keyboard.press("Enter")
     pause_panel_transitions(page)
@@ -7339,12 +7336,40 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
       const style = getComputedStyle(el);
       return {
         visibility: style.visibility,
-        opacity: Number(style.opacity),
         transitions: el.getAnimations().filter(a => a instanceof CSSTransition).length,
       };
     }""")
-    assert mark == {"visibility": "hidden", "opacity": 0, "transitions": 0}, mark
+    assert mark == {"visibility": "hidden", "transitions": 0}, mark
     finish_panel_transitions(page)
+
+
+def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
+    """Less room over a draft taller than the field's cap lands with the field scrolled to
+    the caret at the draft's end. The bounds the motion lifts end with it, before the
+    field is laid out at the height of the whole draft, which would scroll it to its top."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    field(page).click()
+    page.keyboard.type("Line 1")
+    while not field(page).evaluate("box => box.scrollTop > 100"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type("Another line")
+    settled(page)
+    expand = page.locator(".lf-fp-expand")
+    expand.click()
+    settled(page)
+    assert field(page).evaluate("box => box.scrollTop") == 0
+    page.evaluate("""() => {
+      const panel = document.querySelector('.lf-floating-panel');
+      const box = panel.querySelector('.lf-fp-field leaf-text');
+      new MutationObserver(() => {
+        if (!panel.hasAttribute('data-lf-expand-motion')) window.landed = box.scrollTop;
+      }).observe(panel, {attributeFilter: ['data-lf-expand-motion']});
+    }""")
+    expand.click()
+    settled(page)
+    assert page.evaluate("landed") > 90
+    assert field(page).evaluate("box => box.scrollTop") > 90
 
 
 def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serve):

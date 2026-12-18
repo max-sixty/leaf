@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { presentContributionReceipts } from "../../browser/runtime/features/contribution-controls.js";
+import { contributionEntry } from "../../browser/runtime/base/contribution-model.js";
+import {
+  entryAttributes,
+  receiptAttributes,
+  syncAgentArrival,
+} from "../../browser/runtime/features/contribution-controls.js";
 import { servedState, servedWorkflow } from "../served.mjs";
 
 // Where a workflow stands (`standing.py`), with the line the agent last wrote on it.
@@ -13,39 +18,42 @@ const workflow = (standing) =>
     detail: "Preparing an update",
   });
 
+const face = (receipt) => receiptAttributes(receipt)["data-lf-agent-workflow"];
+
 test("margin workflow paint distinguishes live work from stalled work", () => {
-  const control = document.createElement("button");
-
-  presentContributionReceipts(control, workflow(RUNNING), false);
-  assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
-
-  presentContributionReceipts(
-    control,
-    workflow({ state: "stalled", reason: "quiet", taken_in: true }),
-    false,
+  assert.equal(face(workflow(RUNNING)), "working");
+  assert.equal(
+    face(workflow({ state: "stalled", reason: "quiet", taken_in: true })),
+    undefined,
   );
-  assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);
-
-  presentContributionReceipts(
-    control,
-    workflow({ state: "stalled", reason: "stopped", taken_in: true }),
-    false,
+  assert.equal(
+    face(workflow({ state: "stalled", reason: "stopped", taken_in: true })),
+    undefined,
   );
-  assert.equal(control.hasAttribute("data-lf-agent-workflow"), false);
 });
 
 test("a receipt paints its face and says its workflow's word with its line", () => {
   // Threads says the workflow's word (`workflowWord`); the margin and Page Map control
-  // carrying it says the same, under the face that word's standing takes.
-  const control = document.createElement("button");
-  presentContributionReceipts(control, workflow(RUNNING), false);
-  assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
-  assert.equal(control.getAttribute("aria-description"), "On it · Preparing an update");
-  presentContributionReceipts(control, workflow(DELIVERED), false);
-  assert.equal(control.getAttribute("data-lf-agent-workflow"), "delivered");
+  // carrying it says the same, under the face that word's standing takes, after what
+  // the entry itself says.
+  assert.deepEqual(receiptAttributes(workflow(RUNNING)), {
+    "data-lf-agent-workflow": "working",
+    "data-lf-turn": undefined,
+    "aria-description": "On it · Preparing an update",
+  });
+  const delivered = entryAttributes(
+    contributionEntry({
+      key: "ship",
+      icon: "check",
+      label: "Ship",
+      description: "Waits for the build",
+    }),
+    { receipt: workflow(DELIVERED) },
+  );
+  assert.equal(delivered["data-lf-agent-workflow"], "delivered");
   assert.equal(
-    control.getAttribute("aria-description"),
-    "Delivered · Preparing an update",
+    delivered["aria-description"],
+    "Waits for the build · Delivered · Preparing an update",
   );
 });
 
@@ -73,7 +81,7 @@ test("a claim's carriers share one arrival while a published workflow holds it",
     );
   // The delay a carrier's pulse starts at as it draws `receipt`, or null for none.
   const carry = (control, receipt = claimed) => {
-    presentContributionReceipts(control, receipt, false);
+    syncAgentArrival(control, receipt);
     return control.hasAttribute("data-lf-agent-arrival")
       ? control.style.getPropertyValue("--lf-agent-arrival-delay")
       : null;

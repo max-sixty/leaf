@@ -1929,10 +1929,13 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
     expect(field(page)).to_have_js_property("value", draft)
     assert field(page).evaluate("(el, original) => el === original", editor)
     assert field(page).evaluate("el => el.selectionStart") == caret
+    # Back into the field by keyboard from wherever the close left focus, stepping back
+    # through the panel's row rather than out of the document and round, which Firefox
+    # re-enters past a first stop in a shadow tree.
     for _ in range(12):
         if field(page).evaluate("el => el.matches(':focus')"):
             break
-        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
     expect(field(page)).to_be_focused()
     page.keyboard.type("!")
     assert field(page).evaluate("el => el.value") == draft[:caret] + "!" + draft[caret:]

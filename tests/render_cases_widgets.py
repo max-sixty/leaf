@@ -3,7 +3,7 @@
 import html
 import json
 
-from browser_sources import browser_source
+from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from render_harness import (
     SHELL_BOX,
@@ -245,7 +245,7 @@ def visual_widgets(
         "invalidPartId": invalid_part_id,
     }
     return {
-        "visual-fixture.js": browser_source("widgets/visual-fixture.js"),
+        "visual-fixture.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text(),
         f"{tag}.js": (
             "import { defineVisualFixture } from './visual-fixture.js';\n"
             f"export default defineVisualFixture({json.dumps(configuration)});\n"
@@ -283,7 +283,7 @@ SHADOW_VISUAL_LAYER = {
     }
 }
 SHADOW_VISUAL_WIDGETS = {
-    "lf-test-shadow-visual.js": browser_source("widgets/shadow-visual.js")
+    "lf-test-shadow-visual.js": (WIDGET_FIXTURES / "shadow-visual.js").read_text()
 }
 # Every supported structural diagram whose authored ids reach a drawn box. State
 # machines carry nested boxes and ER entities carry attribute tables, while sequence

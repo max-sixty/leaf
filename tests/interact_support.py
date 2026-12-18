@@ -104,6 +104,8 @@ ROOT = Path(__file__).parent.parent
 # names the role a path plays — "what a harness runs" — for the tests built on that.
 PLUGIN_ROOT = ROOT
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
+# Widget modules a test serves in a package of its own making.
+WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package

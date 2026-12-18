@@ -5,6 +5,7 @@ import re
 
 import pytest
 from browser.margin import WORDS_RIGHT, _comment_on, leave_card, resized_shell
+from in_page import margin_card_placement
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_harness import (
@@ -244,8 +245,7 @@ SWEEP_PAGES = {
 # What the page shows of the row and the card, in client pixels: the row's box cut by
 # every box around it that clips and by the window, the card's box cut by its own
 # `--lf-cut-*` insets and the window, and each workspace pane, bounded or not.
-SWEEP_READ = """async (id) => {
-  const {COMMENT_GAP: gap} = await window.__lfOverlayApi();
+SWEEP_READ = """(id) => {
   const meet = (a, b) => ({left: Math.max(a.left, b.left), top: Math.max(a.top, b.top),
     right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom)});
   const plain = ({left, top, right, bottom}) => ({left, top, right, bottom});
@@ -278,7 +278,7 @@ SWEEP_READ = """async (id) => {
   const pane = row.closest('lf-pane');
   const head = parseFloat(getComputedStyle(document.documentElement)
     .getPropertyValue('--lf-card-line'));
-  return {gap, head, row: plain(row.getBoundingClientRect()), line: row.getBoundingClientRect().top,
+  return {head, row: plain(row.getBoundingClientRect()), line: row.getBoundingClientRect().top,
     shown, boxes, win, box, cut, seen,
     side: card.getAttribute('data-lf-thread-placement'),
     scrolls: list.scrollHeight > list.clientHeight + 1,
@@ -684,7 +684,7 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
                   panelOpen: 'lfOpen' in document.querySelector('.lf-floating-panel').dataset};
         }"""
     )
-    minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
+    minimum = margin_card_placement.least_width(page)
     assert geometry["cardLeft"] >= page.evaluate(WORDS_RIGHT) + 7.5, geometry
     assert geometry["cardLeft"] < geometry["controlsRight"], geometry
     assert geometry["cardRight"] <= geometry["viewportRight"] - 7, geometry

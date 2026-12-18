@@ -3,5 +3,4 @@
 
 from leaf_dev.in_page import InPage
 
-application_presented = InPage("tests/in_page/drafts_revisions.js", "applicationPresented")
 reads_revision = InPage("tests/in_page/drafts_revisions.js", "readsRevision")

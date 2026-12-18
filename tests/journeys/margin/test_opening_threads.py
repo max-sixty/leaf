@@ -9,6 +9,7 @@ from browser.margin import (
     WORDS_RIGHT,
     leave_card,
 )
+from in_page import walk_words
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
@@ -188,10 +189,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     page.keyboard.press("ArrowDown")
     expect(page.locator(":focus")).not_to_have_attribute("aria-label", first)
     # The walk is over the markers in view, so it declares no walk for the panel to say.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     assert page.evaluate("() => document.scrollingElement.scrollTop") == before_walk
     assert page.evaluate("() => document.activeElement.matches('.lf-margin-marker')")
     assert page.locator(":focus").get_attribute("aria-label") != first

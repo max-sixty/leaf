@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
-from in_page import landing
+from in_page import landing, render_playwright_trace
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
@@ -872,22 +872,13 @@ def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
     wait_until_ready(user)
     widget = user.locator("lf-trace")
     armed = True
-    widget.evaluate(
-        """async (trace, key) => {
-          const { askWidget } = await window.__lfCheckApi();
-          window.revealed = "waiting";
-          askWidget({ id: trace.id, scope: { kind: "page" } }, key).then(() => {
-            window.revealed = "settled";
-          });
-        }""",
-        key,
-    )
+    render_playwright_trace.reveal(widget, key)
     holding(user, held, 1, "the revealed capture's image")
-    assert user.evaluate("window.revealed") == "waiting"
+    assert render_playwright_trace.reveal_is(user, "waiting")
     timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
     timeline.focus()
     timeline.press("Home")
-    user.wait_for_function("window.revealed === 'settled'")
+    render_playwright_trace.reveal_is.wait(user, "settled")
     armed = False
     for route in held:
         route.continue_()
@@ -1406,7 +1397,7 @@ def test_trace_reveal_of_a_part_it_lacks_draws_playback_stopped(browser, serve):
     widget.get_by_role("button", name="Play", exact=True).click()
     play = widget.locator(".lf-trace-play")
     expect(play).to_have_attribute("data-lf-playing", "")
-    widget.evaluate("widget => widget.lfParts.reveal('trace-0000-action-missing')")
+    render_playwright_trace.reveal_part(widget, "trace-0000-action-missing")
     expect(play).not_to_have_attribute("data-lf-playing", "")
     expect(play).to_have_attribute("aria-label", "Play")
 

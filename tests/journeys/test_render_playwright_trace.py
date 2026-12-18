@@ -19,6 +19,7 @@ from browser.test_render_playwright_trace import (
     trace_id,
 )
 from browser.threads import open_panel_thread
+from in_page import landing
 from playwright.sync_api import expect
 from render_harness import (
     held_frames,
@@ -822,12 +823,7 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
         stage = recording.locator(".lf-trace-stage")
         # The result label changes immediately; the destination arrives after its
         # image commits. Wait for that navigation's promised visible geometry.
-        bounds = stage.evaluate(
-            """async () => {
-              const {landingBand}=await window.__lfCheckApi();
-              return landingBand(document.scrollingElement);
-            }"""
-        )
+        bounds = landing.band(recording.page)
 
         def stage_boxes():
             # Smooth page travel can advance between separate browser calls.

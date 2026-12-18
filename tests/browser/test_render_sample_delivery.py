@@ -4,6 +4,7 @@ import json
 import re
 
 import pytest
+from in_page import frame_visibility, render_sample_delivery
 from journeys.test_render_sample_delivery import sample_records
 from playwright.sync_api import expect
 from render_harness import (
@@ -43,15 +44,9 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
     sample = page.locator("#practice")
     _expect_sample_ready(sample)
     child = sample.locator("iframe").element_handle().content_frame()
-    child.evaluate("""async () => {
-      const {registerSampleCommand} = await window.__lfCheckApi();
-      registerSampleCommand('thread', () => {
-        window.waitingCommand = true;
-        return new Promise(() => {});
-      });
-    }""")
+    render_sample_delivery.hold_thread_command(child)
     page.locator("#show-panel").click()
-    child.wait_for_function("window.waitingCommand")
+    render_sample_delivery.thread_command_waits.wait(child)
     sample.evaluate("""sample => {
       window.readyAgain = new Promise(resolve =>
         document.addEventListener('lf-sample-ready', event =>
@@ -236,15 +231,13 @@ def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):
     sample = page.locator("#practice")
     _expect_sample_ready(sample)
     child = sample.locator("iframe").element_handle().content_frame()
-    child.evaluate("""async () => {
-      const module = await window.__lfCheckApi();
-      window.sampleIsVisible = () => module.frameVisibility().visible;
+    child.evaluate("""() => {
       for (const type of ['pagehide', 'pageshow'])
         window.dispatchEvent(new PageTransitionEvent(type, {persisted: true}));
     }""")
     _expect_sample_ready(sample)
     sample.scroll_into_view_if_needed()
-    child.wait_for_function("sampleIsVisible()")
+    frame_visibility.visible_is.wait(child, True)
 
 
 def test_canceled_native_departure_keeps_fault_reporting(browser, serve):

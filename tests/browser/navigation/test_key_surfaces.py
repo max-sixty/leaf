@@ -34,32 +34,10 @@ def test_overlapping_identical_live_announcements_are_fresh_changes(browser, ser
     """Even overlapping identical words give the polite region two arrivals."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.locator(".lf-fp-leaf").focus()
-    page.evaluate(
-        """async () => {
-          window.__lfLiveNode = document.querySelector('.lf-live');
-          window.__lfLiveFocus = document.activeElement;
-          window.__lfRepeatedAnnouncements = [];
-          new MutationObserver(() => {
-            const words = document.querySelector('.lf-live').textContent;
-            if (words) window.__lfRepeatedAnnouncements.push(words);
-          }).observe(document.querySelector('.lf-live'), {
-            childList: true,
-            subtree: true,
-          });
-          const announce = (words) =>
-            window.dispatchEvent(new CustomEvent('lf-announce', {detail: words}));
-          announce('Same update');
-          announce('Same update');
-        }"""
-    )
-    page.wait_for_function(
-        "() => window.__lfRepeatedAnnouncements.filter("
-        "words => words === 'Same update').length === 2"
-    )
-    assert page.evaluate(
-        """() => document.querySelector('.lf-live') === window.__lfLiveNode
-          && document.activeElement === window.__lfLiveFocus"""
-    )
+    navigation_key_surfaces.hear_live_region(page)
+    navigation_key_surfaces.announce(page, "Same update", 2)
+    navigation_key_surfaces.arrived.wait(page, "Same update", 2)
+    assert navigation_key_surfaces.region_and_focus_kept(page)
 
 
 def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve):

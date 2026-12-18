@@ -331,24 +331,7 @@ def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus
         expect(box).not_to_have_attribute("data-lf-scrolls", "")
 
     resized(page, 1200, 800)
-    page.evaluate(
-        """async () => {
-        document.getElementById('holder').style.width = '400px';
-        const box = document.getElementById('by-script');
-        new ResizeObserver((entries, observer) => {
-            observer.disconnect();
-            box.classList.add('scrolls');
-            box.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }).observe(box);
-        const inserted = document.createElement('div');
-        inserted.id = 'by-insert';
-        inserted.className = 'lf-scroll';
-        inserted.innerHTML = '<div class="wide">An inserted block.</div>';
-        document.querySelector('main').append(inserted);
-        inserted.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        document.getElementById('meter').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }"""
-    )
+    render_navigation.scroll_late(page)
     boxes["insert"] = page.locator("#by-insert")
     for box in boxes.values():
         expect(box).to_have_attribute("data-lf-more-after", "")

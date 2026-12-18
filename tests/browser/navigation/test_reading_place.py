@@ -1270,13 +1270,7 @@ def test_a_reading_after_a_widget_says_its_layout_changed_reads_it_anew(browser,
     resized(page, 1000, 600)
     rendered(page)
     assert navigation_reading_place.block_read(page) == "standing"
-    page.evaluate(
-        """() => {
-          const area = document.getElementById("area");
-          document.getElementById("incoming").style.transform = "translateY(-1700px)";
-          area.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
-        }"""
-    )
+    navigation_reading_place.relayout(page.locator("#incoming"), "translateY(-1700px)")
     assert navigation_reading_place.block_read(page) == "incoming"
     later = page.locator("#later")
     assert "later" in navigation_reading_place.relayout_then_read(

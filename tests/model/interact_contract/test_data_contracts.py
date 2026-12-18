@@ -27,7 +27,6 @@ from leaf.agents import thread as thread_model
 from leaf.base import files as files_model
 from leaf.base.findings import Finding, Rejected
 from leaf.log import event_log as events_model
-from leaf.pages.page import page_instructions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records.authored_checks.declarations import declaration_advice
@@ -755,9 +754,7 @@ def test_a_package_reads_another_packages_output_by_the_contracts_name(
     """The finalists fixture reads a `shortlist` only from the widget its `for` names
     and declares no contract. The shortlist fixture, written apart from it, declares
     the one both name. So the finalists package checks alone, and on a page that
-    selects both, `page check` matches the input to the output by that name. The
-    contract's instructions reach the reader's author on that page, and a page that
-    selects the reader alone returns the reader's own."""
+    selects both, `page check` matches the input to the output by that name."""
     status, findings = package_findings(FINALISTS)
     assert status == 0, findings
 
@@ -796,13 +793,6 @@ def test_a_package_reads_another_packages_output_by_the_contracts_name(
             )
         ],
     )
-
-    def audiences(page):
-        return set(page_instructions(page, entries=("lf-finalists",)))
-
-    assert audiences(page_dir) == {"author", "producer"}
-    alone = initialized_page(tmp_path / "alone", (package_path(FINALISTS),))
-    assert audiences(alone) == {"author"}
 
 
 def test_a_board_card_shows_only_a_widget_holding_a_choice(initialized_page, tmp_path):

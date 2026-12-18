@@ -20,3 +20,16 @@ export function commentTitleNamesThread(onThread         )          {
 export function shownFoot()         {
   return shownWindow().bottom;
 }
+
+/** The id of the part of `chart` the user stands on, as the chart's declared parts
+ *  answer it (`lfParts`, state/visual-parts.ts): the part `at` names, found again by
+ *  its id; null where it names none. */
+export function partHere(chart         )                {
+  const here = chart.lfParts?.at?.(chart);
+  return here ? (chart.lfParts?.find?.(here.id)?.id ?? null) : null;
+}
+
+/** Whether `chart`'s declared parts find the part `id`. */
+export function findsPart(chart         , id        )          {
+  return Boolean(chart.lfParts?.find?.(id));
+}

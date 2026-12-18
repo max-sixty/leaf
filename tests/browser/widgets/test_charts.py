@@ -519,14 +519,12 @@ def test_a_chart_that_fails_on_a_redraw_recovers_once_drawn_again(browser, serve
     chart.focus()
     page.keyboard.press("Home")
     expect(chart.locator(".lf-chart-at circle")).to_be_visible()
-    part = chart.evaluate("""el => {
-        const {id} = el.lfParts.at(el);
-        return el.lfParts.find(id).id;
-    }""")
+    part = widgets_charts.part_here(chart)
+    assert part
     resized(page, 480, 900)
     expect(chart.locator(".lf-error")).to_contain_text("Plot.barz")
     expect(chart.locator(":scope > pre")).to_be_visible()
-    assert chart.evaluate("(el, id) => el.lfParts?.find(id) ?? null", part) is None
+    assert not widgets_charts.finds_part(chart, part)
     resized(page, 1000, 900)
     expect(chart.locator(".lf-error")).to_be_visible()
     stamp_page(serve.page_dir, source("merged, relabelled"), "relabel the chart")

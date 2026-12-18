@@ -338,13 +338,11 @@ async function boot() {
       mountPageStatus();
       floatingPanel.mount();
       responseSurface.mount();
-      reactions.mount();
       targets.mount();
       aim.mount();
       pageGeometry.mount();
       items.mount();
       commandHints.mount();
-      app.mountAnnotations();
       app.overlay?.mount();
       // Margin rows insert before the permanent foreground home, so these chips are laid
       // out after every target they name.

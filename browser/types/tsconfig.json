@@ -53,6 +53,7 @@
     "../../packages/*/**/*.ts",
     "../../src/leaf/source/render-probes/*.js",
     "../../src/leaf/pages/static-export.js",
-    "../../build/entries/**/*.mjs"
+    "../../build/entries/**/*.mjs",
+    "../../tests/in_page/*.ts"
   ]
 }

@@ -25,7 +25,8 @@
      posts it (`landing`): More's press and a keyboard arrival at a folded toggle opening
      the options, the fold's Escape handing the user back to the toggle, the card carrying
      its user to the control it now hangs from, and a surface that stood over the row
-     handing its user back to the control they left from. The row it names, and only
+     handing its user back to the control they left from, or to More where the draw
+     folded that control behind it. The row it names, and only
      that row, reads it, and lands the user once its draw commits, while the gesture is
      still their latest (`landed`). A close posts only the landing `closeLayer` runs, so
      an outer close's landing still wins.
@@ -461,9 +462,10 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   );
 
   // Lands the user on the row's control the commit put up, as a posted landing asks
-  // (`landed`). first and last take the first or last option standing, else that end
-  // of the whole row; the toggle hands the user back to More, letting go where it is
-  // gone; the thread takes them to the control the card hangs from.
+  // (`landed`). A control the commit folded behind More hands them to More; first and
+  // last take the first or last option standing, else that end of the whole row; the
+  // toggle hands the user back to More, letting go where it is gone; the thread takes
+  // them to the control the card hangs from.
   const Land = Command.make(
     "MarginRow.land",
     {
@@ -483,7 +485,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           return Component.noop;
         if (to === "control") {
           const control = id === null ? null : yield* drawnControl(id);
+          const more = yield* found(MoreRef);
           if (control?.checkVisibility()) focusDestination(control, "return");
+          else if (control && more?.checkVisibility()) focusDestination(more, "return");
           return Component.noop;
         }
         if (to === "toggle") {

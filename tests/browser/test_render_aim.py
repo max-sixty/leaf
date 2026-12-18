@@ -5428,7 +5428,7 @@ def test_native_editing_cells_are_passage_fences(browser, serve):
     browser_found = page.evaluate(
         """async quotes=>{
       const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return quotes.map(quote=>P.findQuote(P.pageText(),quote,{section:'cells'},document.querySelector('#cells')).length>0);
+      return quotes.map(quote=>P.findQuote(P.pageText(),quote,{},document.querySelector('#cells')).length>0);
     }""",
         quotes,
     )
@@ -5450,7 +5450,7 @@ def test_native_editing_cells_are_passage_fences(browser, serve):
     )
     assert page.evaluate("""async()=>{
       const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return P.findQuote(P.pageText(),'Before Editable',{section:'cells'},document.querySelector('#cells')).length>0;
+      return P.findQuote(P.pageText(),'Before Editable',{},document.querySelector('#cells')).length>0;
     }""")
 
 

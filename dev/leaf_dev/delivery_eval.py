@@ -25,6 +25,7 @@ from leaf_dev.review_scenario import prepare
 from leaf_dev.sandbox import child_state, scratch
 from leaf_dev.serving import PageClient
 from leaf_dev.sessions import LiveChild, LiveSession
+from leaf_dev.traces import read_trace, token_usage, trace_summary
 
 DEFINITION = definition("delivery_eval")
 CASES = DEFINITION["cases"]
@@ -277,7 +278,11 @@ def execute_scenario(
                     json.dumps(diagnostics, indent=2)
                 )
                 run_leaf(payload, state, "server", "stop", str(page))
+    summary = trace_summary(read_trace(work / "stream.jsonl"))
+    usage = token_usage([summary])
     return {
         "output": json.dumps(texts),
+        **({"cost": summary["cost_usd"]} if summary["cost_usd"] is not None else {}),
+        **({"tokenUsage": usage} if usage else {}),
         "metadata": {"checks": checks, "diagnostics": diagnostics, "texts": texts},
     }

@@ -5,9 +5,8 @@
    so two controls of one kind cannot be drawn two ways; this table is the only place
    the classes are spelled (`js-controls-by-role` holds that), and
    every press a bundled module builds wears one (`architecture/press-role`). Only the
-   role's rules, the
-   library's generated into styles/vendor/webawesome-native.css and Leaf's in
-   controls.css, draw its ink, ground, frame and lift, keyed by its face class and the
+   role's rules in controls.css draw its ink, ground, frame and lift, keyed by its face
+   class and the
    attributes a press declares, which are its states and the variants named below
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.

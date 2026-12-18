@@ -26,7 +26,12 @@ export function contributeNamedControl()       {
 
 /** A status on `#target`, which nothing presses. */
 export function contributeStatus()       {
-  contribute("target", { key: "target", icon: "sent", label: "Sent", behavior: "status" });
+  contribute("target", {
+    key: "target",
+    icon: "sent",
+    label: "Sent",
+    behavior: "status",
+  });
 }
 
 /** One control of each face on the element of its name: an open disclosure, a shut
@@ -39,8 +44,18 @@ export function contributeFaces()       {
     behavior: "disclosure",
     relation: { kind: "element", id: "open", expanded: true },
   });
-  contribute("shut", { key: "shut", icon: "comment", label: "Shut", behavior: "disclosure" });
-  contribute("glyph", { key: "glyph", glyph: "🤔", label: "Thinking", behavior: "disclosure" });
+  contribute("shut", {
+    key: "shut",
+    icon: "comment",
+    label: "Shut",
+    behavior: "disclosure",
+  });
+  contribute("glyph", {
+    key: "glyph",
+    glyph: "🤔",
+    label: "Thinking",
+    behavior: "disclosure",
+  });
   contribute("held", { key: "held", icon: "check", label: "Held", disabled: true });
   contribute("delivered", {
     key: "delivered",

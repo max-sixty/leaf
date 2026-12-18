@@ -79,7 +79,9 @@ export function setToneReceiptStage(stage                                )      
 /** A status on `#outer`, keyed `shape-status`, which nothing presses. */
 export function contributeShapeStatus()       {
   stand("entry-outer", "outer", () => ({
-    entries: [{ key: "shape-status", icon: "pickup", label: "Delivered", behavior: "status" }],
+    entries: [
+      { key: "shape-status", icon: "pickup", label: "Delivered", behavior: "status" },
+    ],
   }));
 }
 

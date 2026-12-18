@@ -27,7 +27,11 @@ const standingAt = (key        ) => {
  *  margin reads through `read` each time, so `update` republishes what it returns now.
  *  Each press of one of its entries is recorded, by its activation, for `presses`. One
  *  already standing under `key` is withdrawn first. */
-export function stand(key        , target                  , read               )       {
+export function stand(
+  key        ,
+  target                  ,
+  read               ,
+)       {
   if (standing.has(key)) withdraw(key);
   const element = typeof target === "string" ? document.getElementById(target) : target;
   if (!element) throw new Error(`no element #${String(target)} to contribute to`);

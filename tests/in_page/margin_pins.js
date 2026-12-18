@@ -16,14 +16,11 @@ export function seatRows(keys                   , entries        )       {
       continue;
     }
     stand(`seat-${key}`, key, () => ({
-      entries: Array.from(
-        { length: rows.get(key) ?? 0 },
-        (_, i)        => ({
-          key: `go${i}`,
-          glyph: String.fromCharCode(65 + i),
-          label: `Go ${key} ${i}`,
-        }),
-      ),
+      entries: Array.from({ length: rows.get(key) ?? 0 }, (_, i)        => ({
+        key: `go${i}`,
+        glyph: String.fromCharCode(65 + i),
+        label: `Go ${key} ${i}`,
+      })),
     }));
   }
 }

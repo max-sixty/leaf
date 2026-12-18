@@ -538,7 +538,10 @@ export class AnchorPlacement extends Context.Service
             Effect.ignoreCause({ log: "Unhandled", message: "anchor placement" }),
           ),
         ).pipe(Effect.forkScoped({ startImmediately: true }));
-        return AnchorPlacement.of({ ...placement, changes: Stream.fromPubSub(changes) });
+        return AnchorPlacement.of({
+          ...placement,
+          changes: Stream.fromPubSub(changes),
+        });
       }),
     );
 }

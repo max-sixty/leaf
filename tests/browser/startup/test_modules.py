@@ -15,6 +15,7 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     RELEASE_FOCUS,
+    WORD_AT,
     consume_browser_errors,
     hold_routes,
     holding,
@@ -100,14 +101,11 @@ Two classic models.</pre></lf-code>
     expect(page.locator("#gate-code .lf-code-line")).to_have_count(2)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     page.wait_for_function("() => document.body.dataset.lfPresented === '1'")
-    words = page.locator("#gate-code .lf-code-line").first.bounding_box()
-    assert words, "the upgraded code never produced selectable words"
-    y = words["y"] + words["height"] / 2
-    select(
-        page,
-        (words["x"] + 2, y),
-        (words["x"] + words["width"] - 2, y),
-    )
+    # From the first word's left edge to the last's right, since the line's box starts
+    # at its number, where a drag selects no text in Firefox.
+    first = page.evaluate(WORD_AT, ["gate-code", "Build"])
+    last = page.evaluate(WORD_AT, ["gate-code", "feeders"])
+    select(page, (first["x"] + 1, first["y"]), (last["right"] - 1, last["y"]))
     expect(page.locator(".lf-response-control")).to_be_visible()
     page.locator(".lf-response-control").click()
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Still anchored?")
@@ -245,7 +243,7 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
             )
             == "arrived"
         )
-        box = page.locator("#p10").bounding_box()
+        box = page.locator("#p3").bounding_box()
         select(
             page,
             (box["x"] + 4, box["y"] + 6),

@@ -5,6 +5,7 @@ import json
 import re
 
 import pytest
+from in_page import aims
 from interact_support import element_declaration, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -34,7 +35,7 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_check import AIM_BOXES, aim_selectors, under_a_finger
+from browser.test_render_check import aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from browser.widgets import (
     PLAYGROUND_PAGE,
@@ -2821,8 +2822,9 @@ def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
                 assert preset_rows >= 2, (
                     f"the presets stayed on one row at {width}px, so their row gap was not tested"
                 )
-            measured = page.locator("lf-playground").evaluate_all(
-                AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+            measured = aims.floored_aims.all(
+                page.locator("lf-playground"),
+                {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS},
             )
             assert measured["floor"] == 44
             assert measured["short"] == [], f"at {width}px: {measured['short']}"
@@ -3462,8 +3464,9 @@ def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
     selectors = aim_selectors()
     with under_a_finger(page):
         resized(page, 360, 844)
-        measured = page.locator("lf-playground").evaluate_all(
-            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        measured = aims.floored_aims.all(
+            page.locator("lf-playground"),
+            {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS},
         )
         assert measured["floor"] == 44
         assert measured["short"] == [], measured["short"]

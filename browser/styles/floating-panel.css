@@ -1216,7 +1216,7 @@
   }
   /* Under a finger the bars' icons are a press wide and the floor tall, with no
      sideways reach so neighbours' reaches never meet across the gap (maintainer choice;
-     credited in `offeredAims`, tests/page_scripts/aims.js). */
+     credited in `offeredAims`, tests/in_page/aims.ts). */
   :is(.lf-fp-head, .lf-fp-controls) .lf-icon-action {
     --lf-icon-action-hit: var(--lf-fp-press);
   }

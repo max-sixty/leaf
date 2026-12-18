@@ -23,7 +23,8 @@ A module follows these conventions, which the checks don't all hold:
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`), never a window global.
 - An element reaches the page as the call's target, a locator or handle, which the
-  function takes first (`margin_card.failDraft`).
+  function takes first (`margin_card.failDraft`); every element a locator matches
+  reaches it as one list through `.all` (`aims.flooredAims`).
 - No `any` and no `as unknown as`. A cast builds only a partial fixture of a type the
   runtime declares, as `receipt` in `margin_status.ts` does.
 - A module imports Leaf's public entries by their served path (`/runtime/check-api.js`;
@@ -41,18 +42,23 @@ from playwright.sync_api import ElementHandle, Frame, JSHandle, Locator, Page
 from leaf_dev import ROOT
 
 # Where a page imports the modules from, by their path in this checkout: a path no
-# Leaf server answers, so only this route can.
+# Leaf server answers, so only this route can. A document with no URL to resolve the
+# path against, as one `set_content` writes into `about:blank`, imports from an origin
+# no server answers either; a `/runtime/…` import resolves there to nothing, so only a
+# module that imports none runs in such a document.
 IN_PAGE_PATH = "/__lf_in_page/"
+_URL = f"""new URL(`{IN_PAGE_PATH}${{module}}`,
+  /^https?:/.test(document.baseURI) ? document.baseURI : "http://in-page.invalid")"""
 
-# One function for a document and for an element, which Playwright hands an element's
-# function first: the request comes last, and what stands before it is the element.
+# One function for a document, an element and a list of elements, which Playwright hands
+# the function first: the request comes last, and what stands before it is the element.
 _CALL = f"""async (...inputs) => {{
   const {{module, name, args}} = inputs.pop();
-  return (await import(`{IN_PAGE_PATH}${{module}}`))[name](...inputs, ...args);
+  return (await import({_URL}))[name](...inputs, ...args);
 }}"""
 # A wait polls a synchronous reading, so the module is imported before the first poll.
 _IMPORT = f"""async module => {{
-  (globalThis.__lfInPage ??= {{}})[module] = await import(`{IN_PAGE_PATH}${{module}}`);
+  (globalThis.__lfInPage ??= {{}})[module] = await import({_URL});
 }}"""
 _POLL = "({module, name, args}) => globalThis.__lfInPage[module][name](...args)"
 _MODULE = re.compile(r"(?:[\w-]+/)*in_page/[\w-]+\.js")
@@ -106,6 +112,14 @@ class InPage:
         takes first, and return what it returns."""
         _serve(_page_of(target))
         return target.evaluate(
+            _CALL, {"module": self.module, "name": self.name, "args": list(args)}
+        )
+
+    def all(self, target: Locator, *args: Any) -> Any:
+        """Run it once on every element `target` matches, which it takes first as a
+        list, and return what it returns."""
+        _serve(target.page)
+        return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
         )
 

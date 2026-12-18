@@ -10,8 +10,7 @@ from browser.controls import (
     SAMPLE_STARTUP_FAILURE,
 )
 from browser.threads import open_panel_thread
-from browser_sources import browser_function
-from in_page import focus
+from in_page import aims, focus
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -645,9 +644,6 @@ def _tab_walk(page, stem):
         raise AssertionError(f"Tab order never came round in {stem}")
     focus.release_focus(page)
     return unindicated, faults
-
-
-AIM_BOXES = browser_function("aims.js", "offeredAims")
 
 
 # What the sweep has to have stood in front of before its answer means anything. Each is
@@ -1664,8 +1660,8 @@ def test_every_control_the_layer_offers_is_a_box_the_user_can_hit(
     small, stood = [], set()
     for _ in _each_aim_surface(page, serve.page_dir):
         page_at_rest(page)
-        small += page.evaluate(
-            AIM_BOXES, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
+        small += aims.offered_aims(
+            page, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
         )
         stood |= {s for s in AIM_SURFACES if page.locator(s).count()}
     assert not (missed := set(AIM_SURFACES) - stood), (

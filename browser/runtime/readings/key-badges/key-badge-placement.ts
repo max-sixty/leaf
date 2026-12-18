@@ -207,13 +207,13 @@ export function keyBadgePlacement() {
   // that place, pulled back inside the window, covers no other control and no chrome or
   // badge, and otherwise moves to the first corner whose place does, failing every one
   // keeping the first corner's place where that is free. A chip with no room is
-  // `hidden` at its place rather than left out, so a placement that changes nothing
+  // `withheld` at its place rather than left out, so a placement that changes nothing
   // moves nothing.
   function paint(chips: readonly BindingChip[]) {
     const { right, bottom } = layoutWindow();
     const measured = chips.map((one) => ({
       ...one,
-      ...chipBox(one.seat, one.corner),
+      box: chipBox(one.seat, one.corner),
     }));
     const free = (box: Box, owner: Element) =>
       box.right > box.left && box.bottom > box.top && clear(box, owner);
@@ -248,8 +248,8 @@ export function keyBadgePlacement() {
       seatedCorner.set(owner, Math.max(places.indexOf(box), 0));
       seated.push({
         key,
-        owner,
-        hidden: !reserve(box, owner),
+        target: owner,
+        withheld: !reserve(box, owner),
         at: corner,
         start,
         box,

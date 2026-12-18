@@ -28,10 +28,11 @@ import { drawStands,                 } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { contents } from "../../lib/effect-helpers.js";
 
+
 let chipLevel = 0;
 /** The plane a chip naming `target` stacks in: over every surface where its target
  *  stands in one, else under the chrome with the page. */
-export const chipPlane = (target                ) => {
+const chipPlane = (target                ) => {
   chipLevel ||=
     CHROME_LEVEL +
     Number.parseFloat(
@@ -47,16 +48,42 @@ export function chipBox(seat         , at                               ) {
   if (!(element instanceof HTMLElement)) throw new Error("A chip's seat holds no chip");
   const chip = element.getBoundingClientRect();
   const own = seat.getBoundingClientRect();
-  return {
-    chip: element,
-    box: new DOMRect(
-      at.left + chip.left - own.left,
-      at.top + chip.top - own.top,
-      chip.width,
-      chip.height,
-    ),
-  };
+  return new DOMRect(
+    at.left + chip.left - own.left,
+    at.top + chip.top - own.top,
+    chip.width,
+    chip.height,
+  );
 }
+
+/** The seat of `key` as its layer's placement stands it (`paintHomes`' `place`): its
+ *  chip at `box`, measured as `start` with the seat at `at`, beside `target`, or where
+ *  the window holds it where it is `held`, and hidden where it is `withheld` for want of
+ *  room. */
+export const chipItem = ({
+  key,
+  target,
+  at,
+  start,
+  box,
+  held,
+  withheld,
+}
+
+
+
+
+
+
+
+ ) => ({
+  node: key,
+  target: held ? null : target,
+  plane: chipPlane(target),
+  cut: false,
+  rect: { left: at.left + box.left - start.left, top: at.top + box.top - start.top },
+  style: { visibility: withheld ? "hidden" : "" },
+});
 
 /** Whether `seat` stands in a home its layer's placement stood it in, rather than
  *  waiting at the layer's corner. */

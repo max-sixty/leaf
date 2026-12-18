@@ -64,7 +64,6 @@ import {
   Html,
   ListNavigation,
   Mount,
-  Queue,
   Schema,
   Stream,
   UiAtom,
@@ -79,7 +78,7 @@ import {
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
-import { chipBox, chipPlane, chipSeats, homed } from "./chip-seats.js";
+import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
@@ -230,7 +229,7 @@ function spreadHints(
       getComputedStyle(document.documentElement).getPropertyValue("--lf-focus-ring-w"),
     ) || 0;
   const faces = hints.map((hint) => {
-    const { box: start } = chipBox(hint.seat, hint.at);
+    const start = chipBox(hint.seat, hint.at);
     return {
       start,
       target: hint.target,
@@ -701,6 +700,28 @@ const noShortcutWords = (steps                   )                      => [
 
 
 
+// What a chip's view draws of it (`hintChip`).
+const faceOf = ({
+  key,
+  code,
+  typed,
+  current,
+  native,
+  className,
+  inside,
+  marks,
+  shows,
+}          )                => ({
+  key,
+  code,
+  typed,
+  current,
+  native,
+  className,
+  inside,
+  marks,
+  shows,
+});
 /** The chip taken as a map ended, by its code, and where its keys stood in the window,
  *  where its afterimage stands. */
 
@@ -789,20 +810,7 @@ const placeHints = (name        , homes                               ) =>
               placed.flatMap(({ key, withheld }) => (withheld ? [key] : [])),
             ),
           };
-          homes.place(
-            layer,
-            placed.map(({ key, target, at, start, box, held, withheld }) => ({
-              node: key,
-              target: held ? null : target,
-              plane: chipPlane(target),
-              cut: false,
-              rect: {
-                left: at.left + box.left - start.left,
-                top: at.top + box.top - start.top,
-              },
-              style: { visibility: withheld ? "hidden" : "" },
-            })),
-          );
+          homes.place(layer, placed.map(chipItem));
         };
         // Whether the seats still stand for `chips`: the same members with the same codes
         // over the same boxes, as a scene read again where nothing moved leaves them.
@@ -842,39 +850,30 @@ const placeHints = (name        , homes                               ) =>
 // The pressed afterimage a taken chip leaves where it stood, on a single-phase exit on an
 // accelerating curve (tokens.css, "A tint or a fade keeps a curve of its own"): the
 // pressed `--lf-ok` state arrives at 0 ms, stays legible across the opening frames
-// without a flat hold phase, and clears cleanly with no dim tail. It tells its view
-// once the motion has finished, or at once where none plays, and its going cancels a
-// motion still running.
-const AfterimageMessage = UiSchema.TaggedEnum({ Faded: {} });
-const Fade = Mount.makeStream(
-  "Hints.afterimage",
-  { args: {} },
-  (ghost             )                                               =>
-    Stream.callback                               ((queue) =>
-      Effect.gen(function* () {
-        const faded = () => Queue.offerUnsafe(queue, AfterimageMessage.Faded());
-        // The layer's time, which the ghost inherits.
-        const duration = motionTime(
-          "--lf-motion-hint-confirm",
-          ghost.parentElement ?? ghost,
-        );
-        const motion =
-          duration > 0
-            ? playMotion(
-                ghost,
-                [
-                  { opacity: 1, transform: "scale(1)" },
-                  { opacity: 0, transform: "scale(0.96)" },
-                ],
-                { duration, easing: "cubic-bezier(0.4, 0, 1, 1)" },
-              )
-            : null;
-        if (!motion) return faded();
-        motion.finished.then(faded, faded);
-        yield* Effect.addFinalizer(() => Effect.sync(() => motion.cancel()));
-      }),
-    ),
-);
+// without a flat hold phase, and clears cleanly with no dim tail. It ends once the
+// motion has finished, or at once where none plays, and its going cancels a motion
+// still running.
+const Fade = Mount.make("Hints.afterimage", {}, (ghost             ) => {
+  // The layer's time, which the ghost inherits.
+  const duration = motionTime("--lf-motion-hint-confirm", ghost.parentElement ?? ghost);
+  const motion =
+    duration > 0
+      ? playMotion(
+          ghost,
+          [
+            { opacity: 1, transform: "scale(1)" },
+            { opacity: 0, transform: "scale(0.96)" },
+          ],
+          { duration, easing: "cubic-bezier(0.4, 0, 1, 1)" },
+        )
+      : null;
+  return motion
+    ? Effect.promise(() => motion.finished.then(nothing, nothing)).pipe(
+        Effect.onInterrupt(() => Effect.sync(() => motion.cancel())),
+      )
+    : Effect.void;
+});
+const nothing = () => undefined;
 
 /** One vocabulary's map as its views and keys read it, which the vocabulary's module
  *  declares once, at its top level, with its walk (`HintWalk`), and its session writes
@@ -932,7 +931,8 @@ export function hintState                            (walk          ) {
           return {
             key: String(face.key),
             code: candidate.code,
-            typed: letters,
+            // Only a chip the letters name marks them, so a letter redraws only those.
+            typed: candidate.code.startsWith(letters) ? letters : "",
             current,
             native,
             className: face.className,
@@ -1008,7 +1008,11 @@ export const hintChips =                             (
     message: HintsMessage,
     reads: {
       chips: Chips,
-      hidden: Hidden,
+      // A layer put away takes its afterimage with it.
+      hidden: {
+        provider: Hidden,
+        onChange: (hidden) => (hidden ? HintsMessage.Faded() : undefined),
+      },
       shortcuts: {
         provider: QuickShortcuts,
         onChange: () => HintsMessage.ShortcutsChanged(),
@@ -1031,29 +1035,7 @@ export const hintChips =                             (
           Seats(h, {
             key: "seats",
             props: {
-              faces: chips.map(
-                ({
-                  key,
-                  code,
-                  typed,
-                  current,
-                  native,
-                  className,
-                  inside,
-                  marks,
-                  shows,
-                }) => ({
-                  key,
-                  code,
-                  typed,
-                  current,
-                  native,
-                  className,
-                  inside,
-                  marks,
-                  shows,
-                }),
-              ),
+              faces: chips.map(faceOf),
             },
           }),
           taken

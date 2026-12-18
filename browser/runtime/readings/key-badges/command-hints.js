@@ -25,6 +25,7 @@ import {
   Atom,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Schema,
@@ -41,13 +42,13 @@ import {
 } from "../../dom/keyboard/key-sequence.js";
 import { focused } from "../../dom/focus.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
-import { chipPlane, chipSeats, homed } from "./chip-seats.js";
+import { chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross } from "../passages.js";
 import { repaint } from "../../dom/repaint.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
-import { nextRender } from "../../lib/frame-pass.js";
+import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { scrolling, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { objectIds } from "../../base/ids.js";
 
@@ -113,17 +114,13 @@ const plain = ({ left, top, right, bottom }     )      => ({
   bottom,
 });
 
-const sameKeys = (a                             , b                             ) =>
-  a.size === b.size && [...a].every(([frame, key]) => b.get(frame) === key);
-const sameFrames = (a                     , b                     ) =>
-  a.size === b.size && [...a].every((frame) => b.has(frame));
 // The key each frame is lent, by the frame's scope, and the frames whose face something
 // stands over.
 const lentKeys = createStateAtom                             (new Map(), {
-  equals: sameKeys,
+  equals: Equal.equals,
 });
 const withheldFaces = createStateAtom                     (new Set(), {
-  equals: sameFrames,
+  equals: Equal.equals,
 });
 /** The key the frame of scope `frame` wears at its corner, and whether it is withheld,
  *  transparent while a chip takes its place, or null where it is lent none. */
@@ -133,15 +130,8 @@ export const lentFace = Atom.family((frame        ) =>
     return key === undefined
       ? null
       : { key, withheld: get(withheldFaces.atom).has(frame) };
-  }).pipe(
-    Atom.withEquality(
-      (a          , b          ) =>
-        a === b ||
-        (a !== null && b !== null && a.key === b.key && a.withheld === b.withheld),
-    ),
-  ),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
-
 
 // A chip's seat is keyed by the control it stands for.
 const controlKey = objectIds();
@@ -206,20 +196,7 @@ function seat(layer             , { chips, worn, moving }         ) {
     const seat = homes.node(chip.key);
     return seat instanceof HTMLElement ? [{ ...chip, seat }] : [];
   });
-  homes.place(
-    layer,
-    placement.paint(drawn).map(({ key, owner, at, start, box, held, hidden }) => ({
-      node: key,
-      target: held ? null : owner,
-      plane: chipPlane(owner),
-      cut: false,
-      rect: {
-        left: at.left + box.left - start.left,
-        top: at.top + box.top - start.top,
-      },
-      style: { visibility: hidden ? "hidden" : "" },
-    })),
-  );
+  homes.place(layer, placement.paint(drawn).map(chipItem));
 }
 
 // The placement of the layer's chips, for as long as the layer stands: each reading the
@@ -229,19 +206,27 @@ function seat(layer             , { chips, worn, moving }         ) {
 // a script places one by what the scroll moved, as the margin's pins follow the page
 // from a fixed layer. So does each pass of the margin's layout, which says so as it
 // ends (annotation-overlay/margin-layout.js, `writeLayout`), as a pin that opens its
-// options as a walk reaches it moves its controls.
+// options as a walk reaches it moves its controls. A scroll's end and a layout pass
+// seat the chips again as well as painting, since a control that moved under a chip
+// changes nothing the paint reads.
 const PlaceChips = Mount.make(
   "CommandHints.place",
   { args: { reading: Schema.declare((u         )               => u !== null) } },
   (layer             , _first, changes) =>
     Effect.gen(function* () {
       let painted = NONE;
+      let frame = 0;
       const again = () => {
-        if (painted.routed) repaint();
+        if (!painted.routed) return;
+        repaint();
+        frame ||= nextRender(() => {
+          frame = 0;
+          seat(layer, painted);
+        });
       };
       const stop = [
         watchScrolls(() => {
-          if (!painted.moving) again();
+          if (painted.routed && !painted.moving) repaint();
         }),
         watchScrollEnds(again),
       ];
@@ -250,6 +235,7 @@ const PlaceChips = Mount.make(
         Effect.sync(() => {
           for (const end of stop) end();
           document.removeEventListener("lf-margin-layout", again);
+          cancelRender(frame);
           homes.place(layer, []);
         }),
       );

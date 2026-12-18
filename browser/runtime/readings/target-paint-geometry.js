@@ -69,7 +69,7 @@ import {
 /** Where a box stands, in client coordinates: its corner, and its far edges where it
  *  takes a width or a height of the set's measuring rather than its own. */
 
-/** A box of a set over its target (`paintHomes`), named by `node`. */
+/** A box of a set over its target (`paintHomes`), named by its key (`node`). */
 
 
 
@@ -313,13 +313,6 @@ function nearTargets(moved                                                ) {
           view?.unobserve(box);
         }
     },
-    clear() {
-      near.clear();
-      watched.clear();
-      watching.clear();
-      view?.disconnect();
-      view = null;
-    },
   };
 }
 
@@ -347,16 +340,16 @@ const keyOf = (
 // Where each of `items` stands for a set drawn in `root`, as `paintHomes` describes, every
 // box's geometry and anchor read before any write, each holder's once. Watches each
 // target's nearness through `near`, and stops watching those no item names.
-function readItems   (
-  items                         ,
+function readItems(
+  items                      ,
   root         ,
   near                                ,
   clips           ,
-)                 {
+)              {
   const holders = new Map                  ();
   const holderAnchors = new Map                      ();
   const targets = new Set         ();
-  const read = items.map((item)               => {
+  const read = items.map((item)            => {
     const { node, held = false, anchor, plane = "page" } = item;
     const { cut: framed = true } = item;
     if (!item.target) {
@@ -533,7 +526,7 @@ export function paintHomes(name        ) {
 
   function place(
     root         ,
-    items                              ,
+    items                      ,
     clips            = new Map(),
   ) {
     const read = readItems(items, root, near, clips);

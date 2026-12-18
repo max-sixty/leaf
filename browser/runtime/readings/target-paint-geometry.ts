@@ -69,9 +69,9 @@ type SetPlacement = { surface: Element | null; levels: PlacedLevel[] };
 /** Where a box stands, in client coordinates: its corner, and its far edges where it
  *  takes a width or a height of the set's measuring rather than its own. */
 export type StandRect = { left: number; top: number; right?: number; bottom?: number };
-/** A box of a set over its target (`paintHomes`), named by `node`. */
-type PaintItem<N> = {
-  node: N;
+/** A box of a set over its target (`paintHomes`), named by its key (`node`). */
+type PaintItem = {
+  node: string;
   held?: boolean;
   anchor?: Anchor | null;
   plane?: string;
@@ -81,7 +81,7 @@ type PaintItem<N> = {
   | { target?: null; rect: StandRect }
   | { target: Element; rect?: StandRect | ((placed: Placement) => StandRect) }
 );
-type ReadPaint<N> = { node: N; target: Element | null } & (
+type ReadPaint = { node: string; target: Element | null } & (
   | { placed: null }
   | {
       placed: SetPlacement;
@@ -313,13 +313,6 @@ function nearTargets(moved: (targets: ReadonlySet<Element | null>) => void) {
           view?.unobserve(box);
         }
     },
-    clear() {
-      near.clear();
-      watched.clear();
-      watching.clear();
-      view?.disconnect();
-      view = null;
-    },
   };
 }
 
@@ -347,16 +340,16 @@ const keyOf = (
 // Where each of `items` stands for a set drawn in `root`, as `paintHomes` describes, every
 // box's geometry and anchor read before any write, each holder's once. Watches each
 // target's nearness through `near`, and stops watching those no item names.
-function readItems<N>(
-  items: readonly PaintItem<N>[],
+function readItems(
+  items: readonly PaintItem[],
   root: Element,
   near: ReturnType<typeof nearTargets>,
   clips: ClipCache,
-): ReadPaint<N>[] {
+): ReadPaint[] {
   const holders = new Map<Element, DOMRect>();
   const holderAnchors = new Map<Element, AnchorLevel>();
   const targets = new Set<Element>();
-  const read = items.map((item): ReadPaint<N> => {
+  const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;
     const { cut: framed = true } = item;
     if (!item.target) {
@@ -533,7 +526,7 @@ export function paintHomes(name: string) {
 
   function place(
     root: Element,
-    items: readonly PaintItem<string>[],
+    items: readonly PaintItem[],
     clips: ClipCache = new Map(),
   ) {
     const read = readItems(items, root, near, clips);

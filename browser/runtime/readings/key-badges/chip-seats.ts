@@ -27,11 +27,12 @@ import type { View } from "effect/ui";
 import { drawStands, type paintHomes } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { contents } from "../../lib/effect-helpers.js";
+import type { Box } from "../../base/box.js";
 
 let chipLevel = 0;
 /** The plane a chip naming `target` stacks in: over every surface where its target
  *  stands in one, else under the chrome with the page. */
-export const chipPlane = (target: Element | null) => {
+const chipPlane = (target: Element | null) => {
   chipLevel ||=
     CHROME_LEVEL +
     Number.parseFloat(
@@ -47,16 +48,42 @@ export function chipBox(seat: Element, at: { left: number; top: number }) {
   if (!(element instanceof HTMLElement)) throw new Error("A chip's seat holds no chip");
   const chip = element.getBoundingClientRect();
   const own = seat.getBoundingClientRect();
-  return {
-    chip: element,
-    box: new DOMRect(
-      at.left + chip.left - own.left,
-      at.top + chip.top - own.top,
-      chip.width,
-      chip.height,
-    ),
-  };
+  return new DOMRect(
+    at.left + chip.left - own.left,
+    at.top + chip.top - own.top,
+    chip.width,
+    chip.height,
+  );
 }
+
+/** The seat of `key` as its layer's placement stands it (`paintHomes`' `place`): its
+ *  chip at `box`, measured as `start` with the seat at `at`, beside `target`, or where
+ *  the window holds it where it is `held`, and hidden where it is `withheld` for want of
+ *  room. */
+export const chipItem = ({
+  key,
+  target,
+  at,
+  start,
+  box,
+  held,
+  withheld,
+}: {
+  key: string;
+  target: Element | null;
+  at: { left: number; top: number };
+  start: Box;
+  box: Box;
+  held: boolean;
+  withheld: boolean;
+}) => ({
+  node: key,
+  target: held ? null : target,
+  plane: chipPlane(target),
+  cut: false,
+  rect: { left: at.left + box.left - start.left, top: at.top + box.top - start.top },
+  style: { visibility: withheld ? "hidden" : "" },
+});
 
 /** Whether `seat` stands in a home its layer's placement stood it in, rather than
  *  waiting at the layer's corner. */

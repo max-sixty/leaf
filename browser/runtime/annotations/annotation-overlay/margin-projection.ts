@@ -1045,7 +1045,7 @@ export function createMarginProjection({
     // wears the comment's violet, as the marks of the thread and its draft do.
     const comment = marker
       ? reading?.kind === "comment" || reading?.kind === "draft"
-      : Boolean(source);
+      : Boolean(entry);
     highlight(
       marked ? (part?.element ?? target) : null,
       marked ? (part?.surface ?? null) : null,

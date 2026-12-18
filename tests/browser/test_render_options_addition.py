@@ -48,6 +48,18 @@ pytestmark = pytest.mark.shifts_unsurveyed
 AIM_RECT = browser_function("aims.js", "aimRect")
 
 
+def rows_within(aim, box):
+    """Whether `aim` stands within `box`'s rows.
+
+    A real overhang is at least a layout unit (1/64 px in Chromium, 1/60 px in
+    Firefox), but Firefox reads edges through float32, so an aim edge worked out from
+    its press's box can read a hundred-thousandth of a pixel past the same edge read
+    from the form."""
+    slack = 0.01
+    top, bottom = aim["y"], aim["y"] + aim["height"]
+    return top >= box["y"] - slack and bottom <= box["y"] + box["height"] + slack
+
+
 def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     """The user writes on the same line and in the same font as the options.
 
@@ -165,8 +177,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     form_box = form.bounding_box()
     add_aim = add.evaluate(AIM_RECT)
     assert form_box["height"] >= 44
-    assert add_aim["y"] >= form_box["y"]
-    assert add_aim["y"] + add_aim["height"] <= form_box["y"] + form_box["height"]
+    assert rows_within(add_aim, form_box)
     # A coarse pointer widens what the user may hit, not what the page draws: the press
     # keeps painting nothing of its own, so the disc stays the size it was rather than
     # becoming a square as wide as its target.
@@ -183,8 +194,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     field_box = field.bounding_box()
     add_box = add.bounding_box()
     add_aim = add.evaluate(AIM_RECT)
-    assert add_aim["y"] >= form_box["y"]
-    assert add_aim["y"] + add_aim["height"] <= form_box["y"] + form_box["height"]
+    assert rows_within(add_aim, form_box)
     assert add_box["y"] + add_box["height"] / 2 == pytest.approx(
         field_box["y"] + field_box["height"] / 2, abs=0.5
     )

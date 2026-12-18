@@ -2073,11 +2073,13 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: noteStyle.fontFamily,
+        // Chromium keeps a family name's quotes in the computed value, Firefox drops
+        // them where the name needs none; the token keeps them as written.
+        noteFont: noteStyle.fontFamily.replace(/"/g, ''),
         noteSize: parseFloat(noteStyle.fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
-          .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),
+          .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' ').replace(/"/g, ''),
         noteInset: {
           left: noteRect.left - parseFloat(noteStyle.marginInlineStart) - blockRect.left,
           right: blockRect.right - noteRect.right,

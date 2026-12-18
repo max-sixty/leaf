@@ -29,7 +29,6 @@ from browser.margin import (
     _comment_on,
 )
 from browser.threads import append_agent_reply, open_panel_thread
-from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, contribute
 

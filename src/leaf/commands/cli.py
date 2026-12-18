@@ -263,6 +263,13 @@ class LeafGroup(click.Group):
         hold(lambda record, held: tell(invocation["leaf_command"], record, held))
         try:
             self._run_held(args, prog_name, complete_var, **extra)
+        except BaseException:
+            # A stop signal's exit outranks whatever unwinding raised after it
+            # (`leases.release_on_termination`).
+            from leaf.base.leases import end_if_terminated
+
+            end_if_terminated()
+            raise
         finally:
             # A command that ends without printing a record, as with a traceback,
             # says what it noted on stderr.

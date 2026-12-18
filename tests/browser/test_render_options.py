@@ -2992,6 +2992,7 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
     # a second one the exhibit had no business sending. Enclosing the presses waits for
     # the page's own count to grow and then for every trip to end, so an exhibit's stray
     # post is in the log to be read rather than still in flight.
+    record_claim(d)
     with sending(page, "the live group's pick"):
         page.locator("#rp-memory").click()
         page.locator("#rp-stage").click()
@@ -3003,7 +3004,6 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
     status = message.locator(":scope > .lf-msg-head .lf-msg-sending")
     expect(page.locator("#rp-live .lf-msg-sending")).to_have_count(0)
     expect(status).to_have_text(re.compile(r"^Queued for "))
-    record_claim(d)
     with transaction_model.PageTransaction(d) as transaction:
         delivery_model.record_pickup(transaction, actions)
     told(page)
@@ -3075,7 +3075,9 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
     A tick followed by Done are two coordinates. The message carries their shared
     strongest workflow once rather than painting two receipt classifiers.
     """
-    page = open_page(browser, serve(named_source("ship-review")))
+    url = serve(named_source("ship-review"))
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     # The example's one thread whose reply asks with options.
     question = open_panel_thread(page, "7b3e0a41").locator("lf-options").first
     question.locator("lf-option:not([selected]) .lf-pick").first.click()
@@ -3112,7 +3114,9 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     would stand over the lower edge of the first card's digit. The mark takes the
     digit's box, and every card wears its own digit. A chosen card is filled
     in the tint of an ok chip, so its "recommended" chip keeps a ground of its own there."""
-    page = open_page(browser, serve(named_source("alert-review")))
+    url = serve(named_source("alert-review"))
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
     resized(page, 1440, 900)
     page.keyboard.press("m")
     expect(page.locator("#ar-canary-decision")).to_be_focused()

@@ -70,25 +70,33 @@ const REASON_WORDS: Record<NonNullable<Workflow["reason"]>, string> = Object.fre
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
+const UNHELD_RECEIPT = leafSays("No session holding page");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, a turn waiting on the user in its
-// own window says so, and one a harness gave up on says it wasn't answered.
+// own window says so, one a harness gave up on says it wasn't answered, and an unpicked
+// update on an unheld local page says no session holds the page.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
   const { state, reason } = workflow;
   if (state === "stalled")
     return reason === "undelivered"
-      ? leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
+      ? workflow.unheld
+        ? UNHELD_RECEIPT
+        : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
   if (state === "running")
     return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
   return workflow.taken_in
     ? leafSays("Delivered")
-    : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
+    : workflow.launching
+      ? leafSays("Starting the agent")
+      : workflow.unheld
+        ? UNHELD_RECEIPT
+        : leafSays(`Queued for ${agent}`);
 };
 
 // When the agent last said it is at work on what its word reads On it for: the start or

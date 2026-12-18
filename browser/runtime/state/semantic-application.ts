@@ -949,6 +949,9 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
+    const unheld = Boolean(
+      state && !state.publication && state.activity.presence === "gone",
+    );
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -979,12 +982,17 @@ export function createSemanticApplication({
         failure: null,
         started_by: [],
         launching: entry.launching,
+        unheld,
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
     };
     const sends = localUpdates([
-      ...(state ? state.workflows : []),
+      ...(state
+        ? unheld
+          ? state.workflows.map((workflow) => ({ ...workflow, unheld: true }))
+          : state.workflows
+        : []),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
     const workflows = sends.workflows;

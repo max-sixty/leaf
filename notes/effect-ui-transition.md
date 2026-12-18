@@ -473,7 +473,7 @@ Each document-pass stage goes in the PR that removes its last user.
       `landOnToggle` with their `layerLanding` wraps, `activate`'s Page Map half with
       `leavePageMap` and its landing on the marker the press had already focused,
       `mapControlPlaces`, and the release's `letGoes` guard.
-    - **The composing surface and Select mode: done (#PR).** The comment box closes by
+    - **The composing surface and Select mode: done (#10121).** The comment box closes by
       its draw: a close writes where it hands on a user the box held into the record of
       what the box stands for (`boxSubject`, `BoxLanding`), and every write that stands
       the box again names none. Once the draw that took the box away has committed, the
@@ -702,7 +702,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the margin's
-  closes (#10113), the composing surface and Select mode (#PR).
+  closes (#10113), the composing surface and Select mode (#10121).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

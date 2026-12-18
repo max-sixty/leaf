@@ -15,6 +15,16 @@
    open. The views that draw a box read only this module, so they load none of the
    anchored comment box's behavior. Its presses are the surface's to act on (`CommentBox`).
 
+   A close puts the box away in the record of what it stands for (`boxSubject`), which
+   the response surface alone writes: put away, the record names where the close hands
+   on a user the box held (`BoxLanding`), and every write that stands the box again
+   names none. Once the draw that took the box away has committed, the chrome hands them
+   on (document-root.js, `ChromeRoot`; `LeaveBox`), unless a newer gesture or the close's
+   own act has placed them, as every view that closes a layer does
+   (records/dialog-opening.js, `handOn`). The chrome does it rather than the box, since
+   a box put away from a widget's outlet is drawn afresh at its home, and a view hears
+   no change to what it read as it was first drawn.
+
    What the box holds of the user's own lives in the comment's session (selection.js,
    `standBox`): the field each box wires as it stands takes up the words, caret and undo
    history the last held, and the user with them where they were writing there
@@ -49,7 +59,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -96,6 +106,10 @@ import {
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField,                   } from "../../records/comment-field.js";
+import { handOn } from "../../records/dialog-opening.js";
+import { handBack, letGo } from "../../dom/focus-layers.js";
+
+
 import { drawingThumbnail } from "./drawing-context.js";
 
 /** The comment's editing session, which the anchored comment box keeps whatever passage the box
@@ -167,14 +181,36 @@ export function heldDrawings(get          ) {
   return held;
 }
 
-// What the box draws besides its draft, each a state atom its one writer sets: the
-// target the box stands for, open or not, which the response surface sets (surface.js),
-// compared by content as the draft's anchor is; whether the draft suggests replacement
-// text rather than comments, whether Suggest is offered, and whether Other responses
-// stands open, with the choice it opens on, which the anchored comment box sets (selection.js); the
-// plane its target paints in, which the surface sets. Its resting face and its reactions it derives from what their
-// owners hold here (`restingOn`, `reactionCommands`, `standingReactions`).
-export const boxAnchor = createStateAtom               (null, { equals: alike });
+/** Where a close of the box hands on the user it held (surface.js, `putAway`), once the
+ *  draw that took the box away has committed: back to the first of `places` that takes
+ *  focus, else onto the page beside `from` (dom/focus-layers.js, `handBack`, `letGo`),
+ *  while the gesture that closed it is still their latest (`intent`). */
+
+
+
+
+
+const BoxLandingSchema = Schema.declare(
+  (value)                      => typeof value === "object" && value !== null,
+);
+// What the box draws besides its draft, each a state atom its one writer sets: what the
+// box stands for, which the response surface sets (surface.js, `showBox`): the target,
+// open or not, compared by content as the draft's anchor is, or none, with where the
+// close that put the box away hands on the user (`BoxLanding`); whether the draft
+// suggests replacement text rather than comments, whether Suggest is offered, and
+// whether Other responses stands open, with the choice it opens on, which the anchored
+// comment box sets (selection.js); the plane its target paints in, which the surface
+// sets. Its resting face and its reactions it derives from what their owners hold here
+// (`restingOn`, `reactionCommands`, `standingReactions`).
+export const boxSubject = createStateAtom
+
+
+  (
+  { anchor: null, leaving: null },
+  { equals: (a, b) => a.leaving === b.leaving && alike(a.anchor, b.anchor) },
+);
+/** The target the box stands for, read through `get`: open or not, or none. */
+export const boxAnchor = (get          ) => get(boxSubject.atom).anchor;
 export const suggesting = createStateAtom(false);
 export const suggestOffered = createStateAtom(false);
 export const optionsOpen = createStateAtom                    (null);
@@ -223,7 +259,7 @@ export const MARGIN_REACTIONS = "responses";
 export const standingReactions = Atom.make((get) => {
   const reactions = get(marginReactions.atom);
   if (!reactions || reactions.closing) return null;
-  const box = get(boxAnchor.atom);
+  const box = boxAnchor(get);
   if (box && !sameAnchor(box, reactions.anchor)) return null;
   followFiling(get);
   return reactions.target.isConnected ? reactions : null;
@@ -234,7 +270,7 @@ export const standingReactions = Atom.make((get) => {
  *  (records/thread/outlets.js, `anchoredCommentBoxOutlet`), which draws the box; null where none
  *  does, and the box floats, or stands in the floating panel's row. */
 export const commentSeatAtom = Atom.make((get) => {
-  const anchor = get(anchoredCommentBoxOpen.atom) ? get(boxAnchor.atom) : null;
+  const anchor = get(anchoredCommentBoxOpen.atom) ? boxAnchor(get) : null;
   const offer = anchor
     ? anchoredCommentBoxOutlet(get, { anchor, about: get(pendingAbout.atom) })
     : null;
@@ -269,7 +305,7 @@ export const responseOffer = (get          ) => {
   const stands =
     get(suggestOffered.atom) ||
     (get(reactionCommands.atom) !== null && reactionEmoji().length > 0);
-  return { stands, opens: stands && get(boxAnchor.atom) !== null };
+  return { stands, opens: stands && boxAnchor(get) !== null };
 };
 /** The box's chips on `anchor`, read through `get`: every reaction the page offers, each
  *  in force where it stands on the target, as a reply's strip wears them. */
@@ -373,7 +409,7 @@ const restFace = (get          ) => {
 };
 const readBox = (get          )             => {
   const offer = responseOffer(get);
-  const anchor = get(boxAnchor.atom);
+  const anchor = boxAnchor(get);
   const draft = anchoredCommentBoxDraft(get);
   const open = draft.open;
   const label = anchor ? targetName(get, anchor, draft.about) : "";
@@ -555,6 +591,32 @@ const pressLayer = PressBox.toLayer(
 );
 const pressing = (press                   , words = "") =>
   PressBox.make({ press, words });
+
+/** Where the close that last put the box away hands on the user it held, which the
+ *  chrome follows (document-root.js, `ChromeRoot`), read from the record of what the box
+ *  stands for (`boxSubject`). */
+export const BoxLeaving = UiAtom.share(
+  Atom.make((get) => get(boxSubject.atom).leaving),
+  { name: "AnchoredCommentBox.leaving", schema: Schema.NullOr(BoxLandingSchema) },
+);
+/** Hands on the user a close of the box held, as `landing` says, once the draw that
+ *  took the box away has committed (records/dialog-opening.js, `handOn`). Either way
+ *  the landing takes focus off a field the draw hid, so it names no layer to blur. A
+ *  user a newer gesture, or the close's own act, has placed stays where they were
+ *  placed. */
+export const LeaveBox = Command.make(
+  "AnchoredCommentBox.leave",
+  { args: { landing: BoxLandingSchema } },
+  ({ landing }) =>
+    Effect.gen(function* () {
+      if (landing.intent())
+        yield* handOn(readAtom, null, () => {
+          if (landing.places) handBack(...landing.places);
+          else letGo(landing.from);
+        });
+      return Component.noop;
+    }),
+);
 
 // ---------------------------------------------------------------------------
 // The box's own nodes

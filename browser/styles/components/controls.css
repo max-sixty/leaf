@@ -1763,7 +1763,7 @@ input[data-lf-voice="leaf"]::placeholder {
   padding-block: var(--lf-compose-pad-block);
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
-   which wears the frame, height and lift the bar's field wears too (above) and lays
+   which wears the frame, height and lift the box's field wears too (above) and lays
    out its symbol or glyph with its word (annotations/composing/anchored-comment-box.js,
    `responsePress`). A reaction among them, a toggle (`aria-pressed`), wears a
    reaction's states (above) on the frame's opaque ground while not in force; the

@@ -337,7 +337,7 @@ const bothWords = (theirs         = "", mine         = "") =>
 // which the log may already hold. So where the server's words don't already hold
 // them, the draft becomes both (`bothWords`), with this document's payload if it has
 // one, else the server's: a new generation written over the server's, which every tab
-// then hears. Words alone decide whether to write one. A payload such as the selection
+// then hears. Words alone decide whether to write one. A payload such as the
 // anchored comment box's, which records when it was last touched, differs between tabs whatever
 // they hold, so letting it decide would have two tabs write over each other without
 // end.
@@ -1074,7 +1074,7 @@ export const draftsAtom = listed.atom;
 const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload                          , key        ) =>
   (payload                                       )?.[key];
-// Whether a draft holds the user's work: words, or a comment's drawing, which a
+// Whether a draft holds the user's work: words, or a comment's drawing, which an
 // anchored comment box can hold with no words. Leaving asks over it and the drafts list
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record                    ) =>

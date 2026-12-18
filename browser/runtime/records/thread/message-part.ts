@@ -110,6 +110,7 @@ export const measureParts = (
     measure: {
       moves: Boolean(change && partsMove(parts, change)),
       resolution: false,
+      makesRoom: false,
       inside: false,
       folded: false,
       kept: [],

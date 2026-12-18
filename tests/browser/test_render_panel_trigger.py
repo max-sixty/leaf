@@ -7,10 +7,20 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
-from render_harness import LONG_PAGE, leaf_page, open_page, panel_view, told, write
+from render_cases_layout import solid_png
+from render_harness import (
+    LONG_PAGE,
+    leaf_page,
+    open_page,
+    panel_view,
+    told,
+    write,
+)
 
+from browser.threads import paste_image
 from leaf.pages import exporting as exporting_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import panel_tab
 from leaf_dev.panel_paint import settled
 
 FIXTURE = (
@@ -42,6 +52,17 @@ INFLOW_HEADER_PAGE = leaf_page(
   <h1 id="title">Scrolling header</h1>
   <p id="intro">Scroll past the header to verify viewport fallback.</p>
 </main>""",
+)
+
+# A trigger above the middle of the window, with a strip over it that a short box fits in
+# and a long one doesn't.
+MIDDLE_PAGE = leaf_page(
+    "panel-trigger-middle",
+    """<div style="position:fixed;inset-block-start:280px;inset-inline-start:24px">
+  <lf-panel-trigger id="pt-seat"></lf-panel-trigger>
+</div>
+<main style="margin-inline-start:40vw"><h1 id="title">Pane trigger</h1>
+<p id="intro">The panel stands on the side with more of the window.</p></main>""",
 )
 
 
@@ -215,6 +236,84 @@ def test_panel_trigger_flips_below_wrapped_header_and_clamps_height(browser, ser
     row_thread = row.bounding_box()
     stage_thread = page.locator(".lf-fp-stage").bounding_box()
     assert row_thread and stage_thread and row_thread["y"] > stage_thread["y"]
+
+
+def test_a_long_draft_and_its_image_stay_beside_the_trigger(browser, serve):
+    """The panel stands on the side of its trigger with more of the window, whatever it
+    holds, so a draft growing past the room on the other side leaves the box and its
+    first line where they stood. The fourth line narrows no line. An attached image hangs
+    under a box that opens down, as an anchored comment's does, and inside the window,
+    where a draft filling the room gives way to it and scrolls. A press elsewhere folds
+    the panel over the draft, which the leaf marks and shows again."""
+    page = open_page(browser, serve(MIDDLE_PAGE))
+    page.set_viewport_size({"width": 1200, "height": 760})
+    seat = page.locator("#pt-seat").bounding_box()
+    leaf = page.locator(".lf-fp-leaf")
+    card = page.locator(".lf-fp-card")
+    words = page.locator(".lf-fp-field leaf-text")
+    page.locator("#intro").click()
+    page.keyboard.press("c")
+    expect(words).to_be_focused()
+    page.keyboard.type("one")
+    settled(page)
+    first = words.bounding_box()
+    assert first["y"] > seat["y"] + seat["height"], (first, seat)
+    paste_image(words, solid_png(240, 120, (255, 128, 64)))
+    picture = page.locator(".lf-fp-field .lf-compose-media-open")
+    expect(picture.locator("img")).to_have_js_property("complete", True)
+    for _ in range(30):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type("and more")
+    settled(page)
+    box, shown, held = (
+        card.bounding_box(),
+        picture.bounding_box(),
+        words.bounding_box(),
+    )
+    for side in ("x", "y", "width"):
+        assert held[side] == pytest.approx(first[side], abs=1), (side, first, held)
+    assert held["y"] + held["height"] <= box["y"] + box["height"], (held, box)
+    assert shown["y"] >= box["y"] + box["height"], (shown, box)
+    assert shown["y"] + shown["height"] <= 760, shown
+    page.mouse.click(1150, 60)
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"1 draft unsent"))
+    leaf.click()
+    expect(words).to_be_visible()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+
+
+def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve):
+    """A thread opened down from a trigger keeps its reply under its messages, so its
+    view has only the reply's side to grow on. With the user in the reply, the answer
+    they wait for holds behind the thread's notice, and the reply stays where it is."""
+    url = serve(TOP_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    page.set_viewport_size({"width": 900, "height": 760})
+    page.locator("#intro").click()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread")).locator(".lf-msg")).to_have_count(1)
+    reply = page.locator(".lf-fp-field leaf-text")
+    reply.click()
+    page.keyboard.type("And after")
+    settled(page)
+    written = reply.bounding_box()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": root,
+            "revision": 1,
+            "text": "The parser. " * 20,
+        },
+    )
+    told(page)
+    expect(page.locator(".lf-fp-head .lf-thread-news")).to_have_text("1 new")
+    settled(page)
+    assert reply.bounding_box() == written
 
 
 def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve):
@@ -661,7 +760,11 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     # Menu search ranks `Comment on the page` ahead of `About this page`, and Enter runs
     # it without handing that same Enter to the newly focused editor (`prevented: "stays"`),
     # which would otherwise send the restored draft immediately.
+    # The kept draft opens the leaf on Threads, whose field shows it, so the Menu tab is
+    # a press further.
     leaf.click()
+    expect(editor).to_be_visible()
+    panel_tab(page, "Menu").click()
     expect(menu).to_be_visible()
     page.get_by_role("combobox", name="Search menu").fill("page")
     expect(menu.locator(".lf-fp-item").first).to_have_attribute(

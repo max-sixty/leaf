@@ -1238,6 +1238,7 @@ const placesOf = async () => {
   const MOVES = {
     moves: true,
     resolution: false,
+    makesRoom: false,
     inside: false,
     folded: false,
     kept: [],
@@ -1412,13 +1413,15 @@ test("each surface's rule for what it holds", async () => {
   assert.equal(held("outlet", asked, edited, { ...MOVES, folded: true }), false);
   assert.equal(held("outlet", asked, edited, { ...MOVES, inside: true }), false);
   assert.equal(held("panel", asked, edited, { ...MOVES, inside: true }), true);
-  // The answer to the user's last turn shows at once in the panel's view.
+  // The answer to the user's last turn shows at once where the panel's view makes room
+  // for it, and waits where it can't.
   const waiting = turn("Any news?");
   const answered = reading("Ready.", [
     agent("turn", { seq: 3, author: "user", parent: "opening", text: "Any news?" }),
     agent("reply", { seq: 4, parent: "turn", text: "Yes." }),
   ]);
-  assert.equal(held("panel", waiting, answered), false);
+  assert.equal(held("panel", waiting, answered, { ...MOVES, makesRoom: true }), false);
+  assert.equal(held("panel", waiting, answered), true);
   assert.equal(held("outlet", waiting, answered), true);
   // A resolution: the margin shows it at once, a seat holds it from a reader in it
   // where its resolution control is in sight.

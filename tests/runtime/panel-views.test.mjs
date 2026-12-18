@@ -459,14 +459,14 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
     callbacks: null,
   };
   scene(ThreadsList, empty, (s) => {
-    s.expect(Locator.text("No open threads. Comment below to start one.")).toExist();
+    s.expect(Locator.text("No open threads. Comment on the page to start one.")).toExist();
   });
   scene(ThreadsList, { ...empty, searched: true }, (s) => {
     s.expect(Locator.text("Nothing matches.")).toExist();
   });
   scene(ThreadsList, { ...empty, phase: "loading" }, (s) => {
     s.expect(Locator.text("Loading current threads…")).toExist();
-    s.expect(Locator.text("No open threads. Comment below to start one.")).toHaveCount(
+    s.expect(Locator.text("No open threads. Comment on the page to start one.")).toHaveCount(
       0,
     );
   });

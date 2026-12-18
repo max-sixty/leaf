@@ -326,23 +326,24 @@ export function createBoxMotionController({
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
     const toRow = readRowHeight();
-    const widthChanged =
-      !anchored &&
-      Boolean(
-        fromBox &&
-        toBox &&
-        (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
-          Math.abs(toBox.left - fromBox.left) >= 0.5),
-      );
+    const widthChanged = Boolean(
+      fromBox &&
+      toBox &&
+      (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
+        (!anchored && Math.abs(toBox.left - fromBox.left) >= 0.5)),
+    );
+    // A panel seated in a trigger takes its edges from the trigger at each width
+    // (floating-panel.css, `justify-self`), so its width alone moves.
+    const box = ({ width, left }: { width: number; left: number }) => ({
+      width: `${width}px`,
+      ...(anchored ? {} : { left: `${left}px` }),
+    });
     const duration = motionTime(durationToken, host);
     const easing = motionEasing(easingToken, host);
     if (widthChanged && fromBox && toBox) {
       const anim = tweenMotion(
         host,
-        [
-          { width: `${fromBox.width}px`, left: `${fromBox.left}px` },
-          { width: `${toBox.width}px`, left: `${toBox.left}px` },
-        ],
+        [box(fromBox), box(toBox)],
         { duration, easing },
         (finished) => {
           if (boxMotion === finished) {

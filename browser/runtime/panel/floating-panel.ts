@@ -494,7 +494,9 @@ export function createFloatingPanel({
         pendingLeaveReply = retainUserIntent();
     }
   });
-  const pointerState = createStateAtom<"out" | "in" | "corner">("out", { registry });
+  const pointerState = createStateAtom<"out" | "in" | "fold" | "expand">("out", {
+    registry,
+  });
   const hasPointerAtom = Atom.make((get) => get(pointerState.atom) !== "out");
   const longDraftAtom = createStateAtom(false, { registry });
   const getTrail = () => store.peek().trail;
@@ -671,6 +673,7 @@ export function createFloatingPanel({
           ? { kind: "text", text: "Selection" }
           : null;
     const expanded = expandedNow(top, words, state, get);
+    const corner = get(pointerState.atom);
     const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
     const leafTarget = leafOpens(reading, get);
     const leafLabel =
@@ -685,14 +688,14 @@ export function createFloatingPanel({
     return {
       rest: folded ? "mark" : "row",
       flipped: get(flippedAtom.atom),
-      // The row's More room mark stands while the draft runs long or while the non-thread
-      // field is wide; search takes no draft and a thread view carries Expand in its head.
-      long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
+      // The box offers More room while the draft runs long or stands wide, with no view
+      // open: search takes no draft, and a thread's view carries Expand in its head.
+      long: (get(longDraftAtom.atom) || expanded) && !search && !top,
       // Only the page field competes with the seated anchored comment box. An open
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
-      corner: !anchored && get(pointerState.atom) === "corner",
+      corner: corner === "expand" || (corner === "fold" && !anchored) ? corner : null,
       unfocused: !get(documentHoldsKeysAtom),
       // Whether the open thread stands resolved as its cards draw it (`headProps`).
       resolved: Boolean(head?.threadHead?.resolved),
@@ -825,15 +828,17 @@ export function createFloatingPanel({
   const opened = shell("opened");
   const stage = shell("stage");
   const head = shell("head");
-  // The fold mark rides the box's bottom-left corner on both the row and open views,
+  // Two marks ride the box's corners (floating-panel.css, `.lf-fp-minimize`,
+  // `.lf-fp-expand`). The fold takes the bottom left, on the row and open views alike,
   // clear of an open view's head controls, the leaf's count badge, and draft pictures
-  // above the box (the module header records the maintainer's caveat on that placement).
-  // The menu's row and `.` provide its keyboard and touch routes. It shows only while
-  // the pointer is within `CORNER` of the bottom-left corner, so the panel at rest, and
-  // under a pointer passing over the field or the leaf, carries no control the user did
-  // not reach for. Nearness is read again when the box changes size under a still pointer
-  // (`follow`), such as expanding or un-expanding a thread or field, so the mark does not
-  // stay shown after its corner moves away.
+  // over the box (the module header records the maintainer's caveat on that placement);
+  // the menu's row and `.` provide its keyboard and touch routes, and a panel seated in
+  // a trigger folds by its leaf instead. More room takes the top right, which is free
+  // while it is offered. Each shows only while the pointer is within `CORNER` of its
+  // corner, so the panel at rest, and under a pointer passing over the field or the
+  // leaf, carries no control the user did not reach for. Nearness is read again when the
+  // box changes size under a still pointer (`follow`), such as expanding or un-expanding
+  // a thread or field, so a mark does not stay shown after its corner moves away.
   const CORNER = { across: 64, up: 24 };
   let pointer: { x: number; y: number } | null = null;
   const readCorner = () => {
@@ -841,10 +846,15 @@ export function createFloatingPanel({
       pointerState.set("out");
       return;
     }
+    const { x, y } = pointer;
     const box = card.getBoundingClientRect();
-    const near =
-      pointer.x <= box.left + CORNER.across && pointer.y >= box.bottom - CORNER.up;
-    pointerState.set(near ? "corner" : "in");
+    pointerState.set(
+      x <= box.left + CORNER.across && y >= box.bottom - CORNER.up
+        ? "fold"
+        : x >= box.right - CORNER.across && y <= box.top + CORNER.up
+          ? "expand"
+          : "in",
+    );
   };
   host.addEventListener("pointermove", (event) => {
     pointer = { x: event.clientX, y: event.clientY };
@@ -857,27 +867,27 @@ export function createFloatingPanel({
   const field = shell("field");
   const editorSeat = shell("editors");
   // A long draft offers more room, by the user's press rather than on its own: past
-  // three lines a quiet mark stands over the leaf, in the corner the draft leaves free
-  // beside its first line, so it takes no room of its own (browser/AGENTS.md, "A
-  // control takes only its own room"). Pressing it widens the
+  // three lines the box's top corner answers the pointer with a mark, as its fold does.
+  // It rides the corner rather than a strip beside the words, which narrowed the field
+  // and rewrapped the draft as the fourth line came. Pressing it widens the
   // panel and gives the field more lines (floating-panel.css), so the words
   // re-wrap because the user asked. It folds back when the field empties, a send included, or on a second
   // press. The user chose this over the panel widening by itself at the
   // third line, which re-wraps every line under the caret; the message boxes of Open WebUI
   // and Zulip don't widen on their own either, and offer the same press once text is long.
-  // Whether the draft in the field runs past three lines, read from the editor's own
-  // height as the field's size changes.
+  // Whether the draft in the field runs past three lines, read from the height of its
+  // words, which a field capped by its room scrolls, as the field's size changes.
   const lengthWatch = sizeObserver(() => {
     const input = fieldInput();
     const lines = input
-      ? (input.getBoundingClientRect().height - 10) /
+      ? (input.scrollHeight - 10) /
         Number.parseFloat(getComputedStyle(input).lineHeight)
       : 0;
     longDraftAtom.set(lines > 3.5);
   });
   // Whether the panel currently stands widened: a thread view widens on its head's
   // Expand press (and stays wide across replies and thread switches until the panel
-  // closes), and a long draft widens on the row's More room mark while it holds words.
+  // closes), and a long draft widens on the box's More room mark while it holds words.
   const expandedNow = (
     top: PanelRoute | null = getTrail().at(-1) ?? null,
     words = hasFieldDraft(),
@@ -1803,7 +1813,10 @@ export function createFloatingPanel({
   // drafts the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and
   // pressing the leaf opens Threads, which lists them (`leafOpens`). The user asked for
   // both, so a put-away draft stays in sight without opening Threads. A draft whose box
-  // is open doesn't count, so typing in a box doesn't dot the leaf.
+  // is open doesn't count, so typing in a box doesn't dot the leaf. The page's own draft
+  // is on no list, since the field shows it, so it counts while the folded panel hides
+  // the field (`foldsDraft`), as each press elsewhere on the page does at a trigger.
+  const foldsDraft = (get: AtomRead) => isFolded(undefined, get) && hasFieldDraft(get);
   function leafCounts(get: AtomRead = readAtom) {
     const news = newCount(get);
     const agent = news > 0 ? get(agentAtom) : "";
@@ -1815,7 +1828,7 @@ export function createFloatingPanel({
         threads(get).some(
           (thread) => isNews(thread) && threadLeading(thread, agent)?.turn === "user",
         ),
-      kept: news ? 0 : get(putAwayDraftsAtom).length,
+      kept: news ? 0 : get(putAwayDraftsAtom).length + (foldsDraft(get) ? 1 : 0),
     };
   }
   // While folded onto `<lf-panel-trigger>`, a page selection unfolds the bare row instead
@@ -1836,15 +1849,17 @@ export function createFloatingPanel({
   // menu while a page mode stands (so the leaf acts as its launcher interrupt without
   // leaving the mode) or while an error waits unseen in its Errors list, so the dotted
   // leaf opens to the dotted row; else On Me while anything waits on the user; else
-  // Threads while a thread holds a reply they have not read or a draft they put away;
-  // else the menu.
+  // Threads while a thread holds a reply they have not read or a draft they put away, or
+  // the fold hides the page's, which the field under Threads shows; else the menu.
   function leafOpens(
     reading: ReturnType<typeof fieldReading> | null,
     get: AtomRead = readAtom,
   ): keyof typeof LEAF_PRESSES {
     if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "user";
-    return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
+    return newCount(get) || get(putAwayDraftsAtom).length || foldsDraft(get)
+      ? "threads"
+      : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
   // them.
@@ -2117,6 +2132,12 @@ export function createFloatingPanel({
       thread: {
         drawn: (key) => threadDrawn(key),
         resolving: (key, reopen) => resolving(key, reopen),
+        // The view grows up from its foot for the answer to the user's last turn, so the
+        // reply under it stays put. A panel opening down from its trigger has its top
+        // edge fixed, so there the same growth would carry the reply down the window.
+        // With the user in the reply, the answer waits behind the thread's notice as
+        // other news does.
+        makesRoom: () => !(flippedAtom.peek() && currentLocationIn(readAtom, field)),
       },
     });
   }

@@ -38,7 +38,7 @@ const baseProps = (overrides = {}) => ({
   long: false,
   offers: false,
   asks: false,
-  corner: false,
+  corner: null,
   unfocused: false,
   resolved: false,
   head: null,
@@ -145,7 +145,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       long: true,
       offers: true,
       asks: true,
-      corner: true,
+      corner: "expand",
       unfocused: true,
       expanded: true,
       searchMode: "threads",
@@ -160,7 +160,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-offers"], "");
       assert.equal(panel.attrs["data-lf-tone"], "working");
       assert.equal(panel.attrs["data-lf-asks"], "");
-      assert.equal(panel.attrs["data-lf-corner"], "");
+      assert.equal(panel.attrs["data-lf-corner"], "expand");
       assert.equal(panel.attrs["data-lf-unfocused"], "");
     },
   ));
@@ -462,7 +462,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
   );
   try {
     const headBtn = host.querySelector(".lf-fp-head-expand");
-    const rowBtn = host.querySelector(".lf-fp-row > .lf-fp-expand");
+    const rowBtn = host.querySelector(".lf-fp-expand");
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
     assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
     assert.equal(

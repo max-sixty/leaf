@@ -5,10 +5,10 @@ from html import escape
 from itertools import pairwise
 
 import pytest
+from in_page import render_diff_controls
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_harness import (
-    before_landing_frame,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -163,20 +163,10 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
     datum = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
     expect(datum).to_be_in_viewport()
     page.locator("h1").click()
-    before_landing_frame(
-        page,
-        """window.__lfCheckApi().then((check) => () => {
-          queueMicrotask(async () => {
-            window.datumArrived = await check.getService(check.PageNavigation).navigateToDatum(
-              { id: 'files', tag: 'lf-file-tree', scope: { kind: 'page' } },
-              'for',
-              '["app.py","new",1]');
-          });
-        })""",
-    )
+    render_diff_controls.go_to_datum_before_landing(page, '["app.py","new",1]')
     page.keyboard.press("t")
-    page.wait_for_function("window.datumArrived !== undefined")
-    assert page.evaluate("datumArrived")
+    arrival = render_diff_controls.datum_arrival.wait(page)
+    assert arrival.json_value() == "arrived"
     scroll_settled(page)
     expect(datum).to_be_focused()
     box = datum.bounding_box()

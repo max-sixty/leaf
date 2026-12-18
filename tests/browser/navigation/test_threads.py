@@ -5,7 +5,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from in_page import keyboard, navigation_threads
+from in_page import navigation_threads
 from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
@@ -15,7 +15,6 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     available_commands,
-    before_landing_frame,
     command_reference_rows,
     comment_note,
     field_press,
@@ -65,31 +64,12 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
     card = page.locator(f'.lf-margin-preview [data-lf-thread="{nearby}"]')
     page.keyboard.press("t")
     expect(card).to_be_focused()
-    keyboard.lend_to_window(page)
-    before_landing_frame(
-        page,
-        """(() => {
-      const paragraph = document.querySelector('#p3');
-      const range = document.createRange();
-      range.selectNodeContents(paragraph);
-      const line = range.getClientRects()[0];
-      return route => {
-        window.returnSubject = paragraph.getBoundingClientRect().toJSON();
-        queueMicrotask(() => {
-          if (route === 'walk') window.__lfAsk('thread.previous');
-          else paragraph.dispatchEvent(new MouseEvent('click', {
-            bubbles: true, button: 0, clientX: line.left + 8, clientY: line.top + 8,
-          }));
-        });
-      };
-    })()""",
-        return_route,
-    )
+    navigation_threads.return_before_landing(page, return_route)
     page.keyboard.press("t")
-    page.wait_for_function("window.returnSubject !== undefined")
+    navigation_threads.return_subject.wait(page)
     expect(card).to_be_focused()
     scroll_settled(page)
-    before = page.evaluate("returnSubject")
+    before = navigation_threads.return_subject(page)
     assert 0 <= before["top"] < before["bottom"] <= page.viewport_size["height"]
     target = page.locator("#p3").bounding_box()
     assert (

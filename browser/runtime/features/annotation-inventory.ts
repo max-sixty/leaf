@@ -190,7 +190,6 @@ export type SpilledOption =
   | { readonly kind: "reading"; readonly items: readonly string[] };
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 export type PageMapCommands = {
-  leavePageMap: () => unknown;
   openPageMap: (
     entry?: InventoryRow | null,
     options?: { invoker?: Element | null; spilled?: SpilledOption | null },

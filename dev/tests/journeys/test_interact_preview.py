@@ -29,7 +29,7 @@ from leaf.base import server, service
 from leaf.commands import cli as cli_model
 from leaf.log.observation_log import read_observations
 from leaf.records import transaction
-from leaf.serving.user_views import USER_VIEWS
+from leaf.serving.reader import READER
 from leaf.source.registry.storage import layer_record
 from leaf_dev.commands import preview
 from leaf_dev.page_fixtures import read_fixture, record_run_context
@@ -212,7 +212,7 @@ def test_preview_filters_feedback_before_discovering_inputs(tmp_path, monkeypatc
         count = len(readings)
         for path in (
             page / "observations.jsonl",
-            USER_VIEWS.file(page / "user-views.json"),
+            READER.file(page / "reader.json"),
         ):
             yield {str(path)}
             assert len(readings) == count

@@ -20,12 +20,11 @@ labels and short cells, are counted apart, so a page of tables shows its size be
 its prose.
 
 This is a static source inventory, not network transfer or CSS coverage. Styles made
-by JavaScript, including widget template strings, are outside it. Browser views
-retain their own revision, viewport and freshness; only a matching artifact digest
-lets one describe the inspected source. Inspection never activates the candidate,
-opens a browser, alters a disclosure, or makes a measurement a pass/fail verdict.
-Revision comparisons name changed captured sources and metric deltas. The revision
-directories retain the files for an author who needs their full text diff.
+by JavaScript, including widget template strings, are outside it. Inspection never
+activates the candidate, opens a browser, alters a disclosure, or makes a measurement
+a pass/fail verdict. Revision comparisons name changed captured sources and metric
+deltas. The revision directories retain the files for an author who needs their full
+text diff.
 """
 
 import json
@@ -34,10 +33,9 @@ from pathlib import Path
 
 import turbohtml
 
-from leaf.base.files import latest_revision, list_revisions
+from leaf.base.files import list_revisions
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
-from leaf.serving.user_views import compact_user_views, read_user_views
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import MODULES
 from leaf.source.resource_urls import resolve_dependency
@@ -45,7 +43,6 @@ from leaf.source.revision_artifact import (
     RevisionArtifact,
     capture_artifact,
     read_artifact,
-    read_revision,
     resource_dependencies,
 )
 from leaf.source.runtime_selection import executing
@@ -306,24 +303,6 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
     }
 
 
-def inspection_views(page_dir: Path, artifact_digest: str) -> dict:
-    """Retained browser readings with exact source matching, independent of recency."""
-    views = read_user_views(page_dir, latest_revision(page_dir))
-    revisions = set(list_revisions(page_dir))
-
-    def matches(revision):
-        return (
-            revision in revisions
-            and read_revision(page_dir, revision).digest == artifact_digest
-        )
-
-    for view in views["tabs"]:
-        view["matches_source"] = matches(view["revision"])
-        if view["checks"] is not None:
-            view["checks"]["matches_source"] = matches(view["checks"]["revision"])
-    return views
-
-
 def compare_artifacts(
     before: RevisionArtifact, after: RevisionArtifact
 ) -> dict[str, dict]:
@@ -362,12 +341,7 @@ def compare_artifacts(
 def cmd_inspect(
     page_dir: Path, revision: int | None = None, compare_to: int | None = None
 ) -> dict:
-    """Inspect saved source, or an explicitly named captured revision.
-
-    Compacts `views` with `compact_user_views` (recording omitted stale tabs
-    under `omitted.stale_user_views`); `/api/inspect` calls `inspection_views`
-    directly for the full retained records.
-    """
+    """Inspect saved source, or an explicitly named captured revision."""
     with page_locked(page_dir):
         if revision is not None:
             if revision not in list_revisions(page_dir):
@@ -382,11 +356,6 @@ def cmd_inspect(
                 raise Refused("page has no layer; run `leaf page init` first")
             artifact = capture_artifact(page_dir, document, vocabulary.registry)
         report = inspect_artifact(artifact, revision)
-        report["views"], stale_user_views = compact_user_views(
-            inspection_views(page_dir, artifact.digest)
-        )
-        if stale_user_views:
-            report["omitted"] = {"stale_user_views": stale_user_views}
         if compare_to is not None:
             if compare_to not in list_revisions(page_dir):
                 raise Refused(f"unknown revision r{compare_to}")
@@ -420,6 +389,6 @@ def cmd_inspect(
                     key: report["words"][key] - baseline["words"][key]
                     for key in ("shown", "collapsed", "scanned")
                 },
-                "coverage": "Source changes only. Browser views are not subtracted across rendering environments or interaction states.",
+                "coverage": "Source changes only.",
             }
         return report

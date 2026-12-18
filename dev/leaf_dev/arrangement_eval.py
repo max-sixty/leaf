@@ -29,7 +29,7 @@ from leaf.log.event_log import read_events
 from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.records.transaction import requires_agent_attention
-from leaf.serving.user_views import read_user_views
+from leaf.serving.reader import read_reader
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 from leaf_dev import ROOT, plain_html
 from leaf_dev.arms import environment
@@ -192,17 +192,16 @@ def open_as_user(run: Run, url: str) -> None:
     checks the user's window. Without this view the browser user first opens the
     page in the comment phase, and until then every render check reads the fixed
     laptop window rather than the user's stated one: authors can hunt for a way to
-    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. The check
-    passes over a browser a script drives (`render_check.command._reader_view`), as
-    this one is, so the tab says it is not driven, standing in for the user's own
-    browser."""
+    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. Browsers
+    driven by a script send no reader snapshot (`runtime/panel/reader.js`), so the
+    tab says it is not driven, standing in for the user's own browser."""
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
         view.add_init_script(
             "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
         )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not read_user_views(run.authored_page, None)["tabs"]:
+        while read_reader(run.authored_page) is None:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)

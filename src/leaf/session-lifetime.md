@@ -11,7 +11,7 @@ the website's App Server client to `worker/leaf_website`.
 ## Page activity
 
 `activity` (`activity.py`) is the one fold of the agent's current state on a page. It
-reads the agent's declarations, the log's `status` and `start` events, against
+reads the agent's declarations, the log's `handover` and `start` events, against
 stronger evidence: claim and turn identity, watcher leases, pickup events and
 unsettled updates. `/api/state`, agent-facing page state, the hooks and
 `leaf page close` all read this fold. The browser paints it and asks for another

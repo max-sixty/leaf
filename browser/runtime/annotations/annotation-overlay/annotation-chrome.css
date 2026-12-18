@@ -1,7 +1,7 @@
 /* Physical annotation overlays, adopted only by the overlay renderer.
  * Shared controls and drawing capture remain in chrome.css, every mark a box draws in
  * surfaces.css, and the hand over a marked element in marks.css. This sheet owns smart
- * margin rows, floating response placement and the contextual Thread preview; importing page chrome
+ * margin rows, floating response placement and the contextual margin card; importing page chrome
  * needs none of it. */
 
 @scope (.lf-chrome) {
@@ -137,7 +137,7 @@
     ) {
     width: var(--lf-comment-frame-max-width);
   }
-  /* Floating, the bar shows once its placement stands it, and not while it waits for room
+  /* Floating, the box shows once its placement stands it, and not while it waits for room
      (floating-response.js). Inline, its outlet shows it. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]):is(
       :not([data-lf-placement]),
@@ -314,9 +314,6 @@
      stylesheet set would stretch a card held by its foot. The card paints nothing
      itself: its face (`.lf-margin-preview-card`) holds the thread and draws its
      border, fill, and shadow. */
-  .lf-margin-card-host {
-    display: contents;
-  }
   .lf-margin-preview {
     position: fixed;
     pointer-events: auto;

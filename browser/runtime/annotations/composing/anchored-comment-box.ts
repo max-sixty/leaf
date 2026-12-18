@@ -234,7 +234,7 @@ export const restingOn = createStateAtom<RestingTarget | null>(null);
 export const boxPlane = createStateAtom<"chrome" | "page" | null>(null);
 // Whether the floating box waits out of view for room to stand, keeping its draft,
 // anchor, side and caret, which its placement alone sets
-// (annotation-overlay/composing/floating-response.js, `withholdBox`, `stoodAgain`): the
+// (annotation-overlay/composing/floating-response.js, `withholdBox`): the
 // box draws itself hidden while it waits, and its keys stand down (surface.js).
 export const boxWithheld = createStateAtom(false);
 // The reactions `e` raised in the margin, which the reactions hold (reactions.js) from the

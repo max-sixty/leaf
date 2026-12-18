@@ -1231,8 +1231,8 @@ export function createFloatingPanel({
     focusPageField();
   }
   // The field standing for the page again, with the caret left to an arrival that
-  // places it itself once the panel has committed (Resume writing, records/drafts.js,
-  // `resumeAt`). A caret this panel moved in its own commit would land after the
+  // places it itself once the panel has committed (Resume writing, records/draft-resume.js,
+  // `resumeDraft`). A caret this panel moved in its own commit would land after the
   // arrival's handoff, and read to it as the user going elsewhere.
   function openPageField() {
     leavePageModes();

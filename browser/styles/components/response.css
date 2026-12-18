@@ -987,9 +987,9 @@ leaf-text.lf-response-control {
 .lf-anchored-comment-box-draft[data-lf-open] leaf-text.lf-response-control {
   display: grid;
 }
-/* The target-only control and its open anchored comment box are the bar's two presentations.
+/* The target-only control and its open anchored comment box are its two presentations.
    Both are local mechanical state; the stylesheet also reads them in widget seats.
-   Either shows only on screen: paper has no press to answer with, so a bar open in a
+   Either shows only on screen: paper has no press to answer with, so a box open in a
    widget's seat prints as nothing, as the chrome holding a floating one does. */
 .lf-anchored-comment-box {
   display: none;

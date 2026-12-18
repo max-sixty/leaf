@@ -1098,7 +1098,7 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
         == authored
     )
 
-    # 6. On Me open question title, offered choice button, and answered ending (`queueTitleWith`, `OfferAnswers`, `answerWords`)
+    # 6. On Me open question title, offered choice button, and answered ending (`onListTitleWith`, `OfferAnswers`, `answerWords`)
     page.locator(".lf-fp-exit").click()
     panel_control(page, "on-list").click()
     card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-open"]')

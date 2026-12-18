@@ -873,11 +873,7 @@ def test_a_reply_erased_under_a_second_refused_comment_leaves_the_first(
     holding(page, held, 1, "the second comment")
     refuse(page, held)
     assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
-    consume_browser_errors(
-        page,
-        http_error_console(400),
-        {"code": "words-left-screen", "words": "Child 1"},
-    )
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):

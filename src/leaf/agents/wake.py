@@ -16,11 +16,11 @@ it.
 Between turns a watch wakes the session (`session.watch_between_turns`). This module
 owns every nudge sent when no live wait lease covers the turn's ending: it nudges for
 page input and reminders (`wake_page`) and for the session's queued waking lines
-(`wake_queued`). Page wakes share the claim's `wake` state machine (`wake_due`,
-`mark_nudged`, `mark_failed`, `wake_retry_at`) with the watches (`note_woken`), so
-admission and watches never double-wake one turn incarnation, and failed asynchronous
-wakes back off exponentially to a terminal `failed` state rather than looping on every
-server tick.
+(`queue_waking`, `wake_queued`). Page wakes share the claim's `wake` state machine
+(`wake_due`, `mark_nudged`, `mark_failed`, `wake_retry_at`) with the watches
+(`note_woken`), so admission and watches never double-wake one turn incarnation, and
+failed asynchronous wakes back off exponentially to a terminal `failed` state rather
+than looping on every server tick.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.agents.agent_queue import heard_locked, waking
+from leaf.agents.agent_queue import heard_locked, queue_locked, waking
 from leaf.agents.delivery import (
     deliverable,
     quoted_input,
@@ -377,6 +377,34 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         return settle_backoff()
 
 
+def _wake_queued_locked(session_id: str) -> bool:
+    record = session_record(session_id)
+    if not session_live(record) or not turn_closed(record):
+        return False
+    if wait_is_live(None, session_id):
+        return False
+    told = waking(session_id)
+    if not told:
+        return False
+    claims = [claim for claim in claim_records(session_id) if claim_is_active(claim)]
+    ending = turn_ending(record)
+    if any(_wake_nudged(claim, ending) for claim in claims):
+        return False
+    harness = next(
+        (h for claim in claims if (h := claim_harness(claim)) is not None),
+        None,
+    )
+    if harness is None or not harness.input_wakes():
+        return False
+    if not harness.nudge(
+        lambda: NUDGE_OPENING + "\n".join(told),
+        title="Leaf: notice",
+    ):
+        return False
+    heard_locked(session_id, told)
+    return True
+
+
 def wake_queued(session_id: str) -> bool:
     """Nudge `session_id` with its queued waking lines (`agent_queue.waking`) when no
     live watch holds its session lease and its turn has closed.
@@ -386,33 +414,15 @@ def wake_queued(session_id: str) -> bool:
     Skips when any claim already stands `nudged` for this turn ending (the incoming
     turn's prompt hook carries the lines) or when `Harness.input_wakes` is false."""
     with flocked(session_lock_path(session_id)):
-        record = session_record(session_id)
-        if not session_live(record) or not turn_closed(record):
-            return False
-        if wait_is_live(None, session_id):
-            return False
-        told = waking(session_id)
-        if not told:
-            return False
-        claims = [
-            claim for claim in claim_records(session_id) if claim_is_active(claim)
-        ]
-        ending = turn_ending(record)
-        if any(_wake_nudged(claim, ending) for claim in claims):
-            return False
-        harness = next(
-            (h for claim in claims if (h := claim_harness(claim)) is not None),
-            None,
-        )
-        if harness is None or not harness.input_wakes():
-            return False
-        if not harness.nudge(
-            lambda: NUDGE_OPENING + "\n".join(told),
-            title="Leaf: notice",
-        ):
-            return False
-        heard_locked(session_id, told)
-        return True
+        return _wake_queued_locked(session_id)
+
+
+def queue_waking(session_id: str, lines: list[str]) -> bool:
+    """Queue `lines` as waking (`agent_queue.waking`) and nudge `session_id` now if it
+    is idle and unwatched (`wake_queued`)."""
+    with flocked(session_lock_path(session_id)):
+        queue_locked(session_id, lines, wake=True)
+        return _wake_queued_locked(session_id)
 
 
 def wake_session(session_id: str) -> None:

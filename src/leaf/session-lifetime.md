@@ -372,7 +372,7 @@ would (`vendoring.follow_copy`), and the renewal restarts the server itself; the
 successor adapter or watch delivers the page's input once the renewal lands. What
 the follow notes, such as what held the renewal back, a server it left stopped, or
 why it refused the page, is queued for the session's next step, and wakes an idle
-session through its between-turn watch or an unwatched nudge (`wake.wake_queued`).
+session through its between-turn watch or an unwatched nudge (`wake.queue_waking`).
 
 A server whose service is persistent, or whose page a live session holds, has the copy
 at its path restart it at the same address, for the session holding the page where

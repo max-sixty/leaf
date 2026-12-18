@@ -1352,7 +1352,7 @@ def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
     agy_claimed, tmp_path, monkeypatch
 ):
     """When `vendoring.follow_copy` hits an unreadable page held by an idle
-    Antigravity session, `wake.wake_queued` nudges it directly with the queued
+    Antigravity session, `wake.queue_waking` nudges it directly with the queued
     notice (reading only session and claim files) and clears the queue."""
     from interact_support import HELD_LEASES, vendored_at_another_protocol
 
@@ -1432,10 +1432,9 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
         lambda self, line, **kw: nudged.append((kw["title"], line())) or True,
     )
 
-    # Mid-turn: `wake_queued` holds off; `Stop` closes the turn and wakes via `wake_session`.
+    # Mid-turn: `queue_waking` holds off; `Stop` closes the turn and wakes via `wake_session`.
     notice = f"{page_dir}: server stays stopped"
-    agent_queue_model.queue(sid, [notice], wake=True)
-    assert wake_model.wake_queued(sid) is False
+    assert wake_model.queue_waking(sid, [notice]) is False
     assert nudged == []
     hooks_model.cmd_hook(
         "antigravity",
@@ -1449,14 +1448,13 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
     assert nudged == [("Leaf: notice", f"leaf wake: {notice}")]
     assert agent_queue_model.waking(sid) == []
 
-    # Live watch lease suppresses `wake_queued`.
-    agent_queue_model.queue(sid, [notice], wake=True)
+    # Live watch lease suppresses `queue_waking`.
     lease_path = leases_model.waiter_lease_path(None, sid)
     assert lease_path is not None
     lease = leases_model.take_wait_lease(lease_path)
     assert lease is not None
     try:
-        assert wake_model.wake_queued(sid) is False
+        assert wake_model.queue_waking(sid, [notice]) is False
         assert agent_queue_model.waking(sid) == [notice]
     finally:
         leases_model.release_lease(lease)

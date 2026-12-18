@@ -14,19 +14,3 @@ export function sourceWords(shot: Element): {
       .map((label) => ({ text: label.textContent, said: says(readAtom, label) })),
   };
 }
-
-/** Settle once a reader outside the page first asks how ready it is (`lfReadiness`,
- *  which the render check's wait for the widget layer reads), as the entry answers. */
-export function readinessAsked(): Promise<void> {
-  const entry = document.querySelector("script[data-lf-entry]");
-  if (!(entry instanceof HTMLScriptElement) || !entry.lfReadiness)
-    throw new Error("the page's entry publishes no readiness");
-  const readiness = entry.lfReadiness;
-  return new Promise((resolve) => {
-    entry.lfReadiness = (...asked) => {
-      entry.lfReadiness = readiness;
-      resolve();
-      return readiness(...asked);
-    };
-  });
-}

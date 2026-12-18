@@ -4,4 +4,3 @@
 from leaf_dev.in_page import InPage
 
 source_words = InPage("tests/in_page/render_commands.js", "sourceWords")
-readiness_asked = InPage("tests/in_page/render_commands.js", "readinessAsked")

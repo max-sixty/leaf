@@ -141,21 +141,29 @@ export function deferArrival(): void {
   );
 }
 
+/** Settle just after a wait outside the page next reads its readiness, the reading the
+ *  entry script hands such a wait (`lfReadiness`, leaf.ts), as the entry answers. */
+export function readinessAsked(): Promise<void> {
+  const entry = document.querySelector("script[data-lf-entry]");
+  if (!(entry instanceof HTMLScriptElement) || !entry.lfReadiness)
+    throw new Error("the page's entry hands out no readiness");
+  const readiness = entry.lfReadiness;
+  return new Promise((resolve) => {
+    entry.lfReadiness = (...asked) => {
+      entry.lfReadiness = readiness;
+      resolve();
+      return readiness(...asked);
+    };
+  });
+}
+
 /** Land the work `deferArrival` holds just after the next reading of the page's
- *  readiness, the reading the entry script hands a wait outside the page
- *  (`lfReadiness`, leaf.ts), so it lands only once such a wait has asked. */
+ *  readiness (`readinessAsked`), so it lands only once a wait outside has asked. */
 export function arriveOnReadinessRead(): void {
-  const entry = document.querySelector<HTMLScriptElement>("script[data-lf-entry]");
-  const readiness = entry?.lfReadiness;
-  if (!entry || !readiness) throw new Error("the page's entry hands out no readiness");
-  entry.lfReadiness = (...asked) => {
-    entry.lfReadiness = readiness;
-    queueMicrotask(() => {
-      if (!arrive) throw new Error("no deferred work waits to land");
-      arrive();
-    });
-    return readiness(...asked);
-  };
+  void readinessAsked().then(() => {
+    if (!arrive) throw new Error("no deferred work waits to land");
+    arrive();
+  });
 }
 
 /** Defer work past presentation that, `delay` ms later, frames a document of `srcdoc`

@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 from conftest import LEAF_COMMAND
-from in_page import render_commands
+from in_page import render_check, render_commands
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -175,11 +175,11 @@ const Unlinked = Html.component({
 export default defineWidget('lf-unlinked', Unlinked);
 """
 # The same module, imported only once a reader outside the page first asks how ready
-# it is (`render_commands.readiness_asked`), so the page declares it cannot start after
+# it is (`render_check.readiness_asked`), so the page declares it cannot start after
 # the gate has seen the runtime start. The page routes the in-page modules before it
 # navigates (`primed(browser, route_modules)`).
 LATE_MODULE = f"""
-await {render_commands.readiness_asked.on_load()};
+await {render_check.readiness_asked.on_load()};
 await import('./lf-unlinked-import.js');
 """
 

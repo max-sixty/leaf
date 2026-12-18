@@ -460,46 +460,37 @@ Each document-pass stage goes in the PR that removes its last user.
     `DOCUMENT_STAGES` entry, `marginPainted` and `mountAnnotations`, `reactions.ts`'s
     two `closeLayer` calls with their opener record and `mount()`, the list's
     `declareKeys`, `setReact`'s repair branch and `pressControl`'s owner fold.
-  - **F, the rest**, in three PRs, the last deleting the owners:
-    - **The margin's closes: done (#10113).** The thread card closes by its draw: a close
-      names where it hands on a user the card holds (`close`, `CardLanding`), and once
-      the draw that closed the card has committed, its view hands them on through
-      `handOn`, unless a newer gesture or the close's own act has placed them (`Leave`,
-      `annotations/annotation-overlay/margin-card.ts`, the header is the contract). Its
-      Close hands them back to the entry it hung from, its step and every other close
-      let them go onto the page, and a close inside an act that places the user itself,
-      a press on a margin control or the release, names none. A fold's Escape posts its
-      landing on the toggle with the fold, which the rail lands as its draw commits
-      (`margin-rail.ts`, `landing`). It deleted the margin's four `closeLayer` calls
-      (the fold, `closePreview`, the card's step and `activate`), `landOnEntry` and
-      `landOnToggle` with their `layerLanding` wraps, `activate`'s Page Map half with
-      `leavePageMap` and its landing on the marker the press had already focused,
-      `mapControlPlaces`, and the release's `letGoes` guard.
-    - **The composing surface and Select mode: done (#10121).** The comment box closes by
-      its draw: a close writes where it hands on a user the box held into the record of
-      what the box stands for (`boxSubject`, `BoxLanding`), and every write that stands
-      the box again names none. Once the draw that took the box away has committed, the
-      chrome hands them on through `handOn`, unless a newer gesture or the close's own
-      act has placed them (`LeaveBox`, `ChromeRoot`;
-      `annotations/composing/anchored-comment-box.ts`, the header is the contract). The
-      chrome does it, since a box a widget's outlet drew is gone by then and the one at
-      its home is drawn afresh. Escape hands a user in the box back to its subject, the
-      box going with its subject or its settled draft lets them go, a press away or a
-      page mode lets go only of a user still in the box, and a send's close names none.
-      Select mode's way out writes its hand-back to the opener into the record of what
-      the picker shows, which its keys' view hands on once its draw has committed
-      (`PickerKeys`, `annotations/composing/select-mode.ts`). It deleted the box's four
-      `closeLayer` calls (`putAwayBox`, `letGoOfBox`, `takeDownBox`, `standDown`),
-      `landingFromBox` with its `layerLanding` wrap, Select mode's `closeLayer`, the
-      copies of the box's anchor (`application.ts`'s `boxTarget`, the surface's
-      `boxAnchorAt`) and the surface's unused `closeBox`. Nothing in `annotations/`
-      calls `closeLayer` and nothing calls `layerLanding`.
-    - **Page inspection, the layer stack, and the deletion**: page inspection's two
-      closes onto `handOn`, and the layer stack's close as the platform's own, its
-      return inside a live sample admitted by `layer-returns`; then the deletion of
-      `closeLayer`, `closing`, `landingLayer`, `deferredLanding`, `layerLanding`,
-      `publishReturn` and `withoutFocusIn`. Tests: `controls/test_focus.py`,
-      `margin/test_page_map.py`.
+  - **F, the rest: done (#10113, #10121, #PR3).** Every layer Leaf closes lands the user
+    in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is the
+    contract). A view whose own update closes a layer issues the landing there: the
+    dialogs the root draws, About this page (`panel/page-inspection.ts`), Capture area
+    and the reactions. A close that code beside the view makes writes where it hands the
+    user on into the state that view draws from (`Leaving`: back to the first of a list
+    of places that takes focus, or onto the page beside where they were), and the view
+    issues `Leave` as it hears that state, unless a newer gesture or the close's own act
+    has placed the user: the margin's card (`cardPlace`), the comment box (`boxSubject`,
+    which `ChromeRoot` follows) and Select mode (`pickerMode`). A close drawn inside an
+    outer close's draw issues no landing, so the outer landing wins by construction. The
+    card's Close hands the user back to the entry it hung from as the rail draws it, and
+    a fold's Escape to its toggle (`margin-rail.ts`, `landing`); the box's Escape hands
+    them back to its subject, Select mode's way out to its opener and About's dismissal
+    to its opener; About's Show on page lands them on the element shown, the press
+    staying their latest intent on the control the close hands them back to. A native
+    layer closes as the platform closes it, and every reader of where the user is hears
+    its return as a `return` (`dom/focus.ts`, `leftClosedLayer`); inside a live sample
+    `closeNativeLayer` withholds that return for the length of the close and hands a
+    user who was in the layer back itself, which `layer-returns` admits
+    (`dom/layer-stack.ts`). Across its three PRs F deleted `closeLayer` with its counter
+    `closing`, `deferredLanding`, `landingLayer` and `layerLanding`; `publishReturn`;
+    `withoutFocusIn` with its counter and its reads in the placement count and the focus
+    handlers; every `closeLayer` call (the margin's four, the box's four, Select mode's,
+    About's two and the layer stack's); `landOnEntry`, `landOnToggle` and
+    `landingFromBox`; About's `CloseDialog` and its close inside `handoff`; `activate`'s
+    Page Map half with `leavePageMap`, `mapControlPlaces` and the release's `letGoes`
+    guard; the card's, the box's and Select mode's own landing records and Commands; the
+    copies of the box's anchor (`boxTarget`, `boxAnchorAt`); and the lint's `closeLayer`
+    and `layerLanding` admissions. Tests: `controls/test_focus.py`,
+    `margin/test_page_map.py`, `test_page_inspection.py`.
   - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
     root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,
     `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to and hint layers in
@@ -704,8 +695,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
-  drawing and Capture area (#10077), reactions' margin form (#10094), the margin's
-  closes (#10113), the composing surface and Select mode (#10121).
+  drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
+  closers (#10113, #10121, #PR3).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

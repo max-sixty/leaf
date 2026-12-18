@@ -17,11 +17,11 @@
 
    A close puts the box away in the record of what it stands for (`boxSubject`), which
    the response surface alone writes: put away, the record names where the close hands
-   on a user the box held (`BoxLanding`), and every write that stands the box again
-   names none. Once the draw that took the box away has committed, the chrome hands them
-   on (document-root.js, `ChromeRoot`; `LeaveBox`), unless a newer gesture or the close's
-   own act has placed them, as every view that closes a layer does
-   (records/dialog-opening.js, `handOn`). The chrome does it rather than the box, since
+   on a user the box held (records/dialog-opening.js, `Leaving`), and every write that
+   stands the box again names none. Once the draw that took the box away has committed,
+   the chrome hands them on (document-root.js, `ChromeRoot`; `Leave`), unless a newer
+   gesture or the close's own act has placed them, as every view that closes a layer
+   does (`handOn`). The chrome does it rather than the box, since
    a box put away from a widget's outlet is drawn afresh at its home, and a view hears
    no change to what it read as it was first drawn.
 
@@ -59,7 +59,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                createStateAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -106,10 +106,7 @@ import {
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField,                   } from "../../records/comment-field.js";
-import { handOn } from "../../records/dialog-opening.js";
-import { handBack, letGo } from "../../dom/focus-layers.js";
-
-
+import { LeavingSchema,              } from "../../records/dialog-opening.js";
 import { drawingThumbnail } from "./drawing-context.js";
 
 /** The comment's editing session, which the anchored comment box keeps whatever passage the box
@@ -181,22 +178,10 @@ export function heldDrawings(get          ) {
   return held;
 }
 
-/** Where a close of the box hands on the user it held (surface.js, `putAway`), once the
- *  draw that took the box away has committed: back to the first of `places` that takes
- *  focus, else onto the page beside `from` (dom/focus-layers.js, `handBack`, `letGo`),
- *  while the gesture that closed it is still their latest (`intent`). */
-
-
-
-
-
-const BoxLandingSchema = Schema.declare(
-  (value)                      => typeof value === "object" && value !== null,
-);
 // What the box draws besides its draft, each a state atom its one writer sets: what the
 // box stands for, which the response surface sets (surface.js, `showBox`): the target,
 // open or not, compared by content as the draft's anchor is, or none, with where the
-// close that put the box away hands on the user (`BoxLanding`); whether the draft
+// close that put the box away hands on the user (surface.js, `putAway`); whether the draft
 // suggests replacement text rather than comments, whether Suggest is offered, and
 // whether Other responses stands open, with the choice it opens on, which the anchored
 // comment box sets (selection.js); the plane its target paints in, which the surface
@@ -597,27 +582,8 @@ const pressing = (press                   , words = "") =>
  *  stands for (`boxSubject`). */
 export const BoxLeaving = UiAtom.share(
   Atom.make((get) => get(boxSubject.atom).leaving),
-  { name: "AnchoredCommentBox.leaving", schema: Schema.NullOr(BoxLandingSchema) },
+  { name: "AnchoredCommentBox.leaving", schema: Schema.NullOr(LeavingSchema) },
 );
-/** Hands on the user a close of the box held, as `landing` says, once the draw that
- *  took the box away has committed (records/dialog-opening.js, `handOn`). Either way
- *  the landing takes focus off a field the draw hid, so it names no layer to blur. A
- *  user a newer gesture, or the close's own act, has placed stays where they were
- *  placed. */
-export const LeaveBox = Command.make(
-  "AnchoredCommentBox.leave",
-  { args: { landing: BoxLandingSchema } },
-  ({ landing }) =>
-    Effect.gen(function* () {
-      if (landing.intent())
-        yield* handOn(readAtom, null, () => {
-          if (landing.places) handBack(...landing.places);
-          else letGo(landing.from);
-        });
-      return Component.noop;
-    }),
-);
-
 // ---------------------------------------------------------------------------
 // The box's own nodes
 // ---------------------------------------------------------------------------

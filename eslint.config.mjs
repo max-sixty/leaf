@@ -818,22 +818,18 @@ export const movesRule = {
 // else is a layer return beside it, which readers hear as a second move and holds read
 // as a newer word. The rule admits `handBack(...)` only in a landing's own body: the
 // function a view passes as `handOn`'s `land` (records/dialog-opening.js), which runs
-// once the draw that closed the layer has committed, or, for a closer the view form has
-// yet to reach, the function passed as `closeLayer(close, land)`'s `land` or one
-// `layerLanding(...)` wraps (dom/focus-layers.js). Lint can't tell a Command issued for
-// the user's gesture from one issued for a reading or a mount, so the frame is
+// once the draw that closed the layer has committed. Lint can't tell a Command issued
+// for the user's gesture from one issued for a reading or a mount, so the frame is
 // `handOn` by name rather than any Command's body. A landing is synchronous, since what
-// it does after an await or in a callback happens beside the close. The `close` argument
-// hides the layer and places nothing, so a placement written there is refused too. So is a
-// `focusDestination(..., "return")` outside a landing where a statement before it in its
-// function hides something by the platform's means, a layer return spelled out by hand;
-// a hide through an owner's own function, as `showBox(null)`, is out of the rule's
-// sight. `letGo` lands the user on the page by a route, as `g p` does, so it is no layer
-// return of itself. The option names the files that may still return the user directly.
+// it does after an await or in a callback happens beside the close. A
+// `focusDestination(..., "return")` outside a landing is refused too where a statement
+// before it in its function hides something by the platform's means: a layer return
+// spelled out by hand. A hide through an owner's own function, as `showBox(null)`, is
+// out of the rule's sight. `letGo` lands the user on the page by a route, as `g p`
+// does, so it is no layer return of itself. The option names the files that may still
+// return the user directly.
 const LAYER_RETURN_MESSAGE =
-  "Hand the user back as the layer closes, in the body of handOn's land (runtime/records/dialog-opening.js), closeLayer(close, land)'s land or a layerLanding (runtime/dom/focus-layers.js): a return beside it reaches readers as a second move.";
-const CLOSE_PLACES_MESSAGE =
-  "closeLayer's close hides the layer and places nothing; put the user in its land (runtime/dom/focus-layers.js).";
+  "Hand the user back as the layer closes, in the body of handOn's land (runtime/records/dialog-opening.js): a return beside it reaches readers as a second move.";
 const HIDING_CALLS = new Set(["hide", "hidePopover", "close"]);
 // Whether `node` hides something by the platform's own means: a dialog's or popover's
 // close, `hidden = true`, or a style that takes the box out of view. A function it
@@ -894,24 +890,12 @@ export const layerReturnsRule = {
   create(context) {
     const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
-    // Whether the function `node` runs in is a landing, `handOn`'s or a close's `land` or a
-    // function `layerLanding` wraps, and synchronous.
+    // Whether the function `node` runs in is `handOn`'s `land`, and synchronous.
     const landing = (node) => {
       const fn = enclosingFunction(node);
       if (!fn || fn.async) return false;
       const passed = argumentOf(fn);
-      return Boolean(
-        passed &&
-        ((isCall(passed.call, "handOn") && passed.index === 2) ||
-          (isCall(passed.call, "closeLayer") && passed.index === 1) ||
-          (isCall(passed.call, "layerLanding") && passed.index === 0)),
-      );
-    };
-    // Whether the function `node` runs in is a close's `close`.
-    const inClose = (node) => {
-      const fn = enclosingFunction(node);
-      const passed = fn && argumentOf(fn);
-      return Boolean(passed && isCall(passed.call, "closeLayer") && passed.index === 0);
+      return Boolean(passed && isCall(passed.call, "handOn") && passed.index === 2);
     };
     // Whether a statement before `node` in its own function hides something.
     const afterHide = (node) => {
@@ -934,7 +918,6 @@ export const layerReturnsRule = {
     const names = {
       handBack: new Set(["handBack"]),
       focusDestination: new Set(["focusDestination"]),
-      letGo: new Set(["letGo"]),
     };
     const calls = (node, which) =>
       (node.callee.type === "Identifier" && names[which].has(node.callee.name)) ||
@@ -947,12 +930,6 @@ export const layerReturnsRule = {
       },
       CallExpression(node) {
         const handsBack = calls(node, "handBack");
-        const places =
-          handsBack || calls(node, "focusDestination") || calls(node, "letGo");
-        if (places && inClose(node)) {
-          context.report({ node, message: CLOSE_PLACES_MESSAGE });
-          return;
-        }
         const returnsAfterHide =
           calls(node, "focusDestination") &&
           node.arguments[1]?.value === "return" &&
@@ -1693,6 +1670,9 @@ export default [
         [
           // The owner of the hand-back and the let-go.
           "browser/runtime/dom/focus-layers.js",
+          // The native close, whose hand-back inside a live sample stands in for the
+          // platform's return the sample withholds, so it is the close's only one.
+          "browser/runtime/dom/layer-stack.js",
         ],
       ],
       "architecture/current-location-reads": [

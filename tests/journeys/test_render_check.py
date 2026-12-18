@@ -97,7 +97,7 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
-from leaf_dev.browser import chromium_metrics, devtools
+from leaf_dev.browser import chromium_alone, chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -396,8 +396,9 @@ def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fau
     errors = [failure.values["error"] for failure in failures]
     assert all('File "' not in error for error in errors), failures
     if fault == "exception":
+        # Firefox's stack, unlike V8's, has no header line naming the error's type.
         assert all(
-            "TypeError: probe import rejected" in error
+            "probe import rejected" in error
             and "loadBrowserProbes" in error
             and "probes/index.js:" in error
             for error in errors
@@ -1606,6 +1607,7 @@ customElements.define("author-card", class extends HTMLElement {
     failures = reading.failures
 
     assert not [f for f in failures if "author-card" in f.at + str(f)], failures
+    chromium_alone(browser, "places issues DevTools' Issues panel raises")
     # Delivery serves media under the revision, so the issue names that URL.
     issues = [f for f in reading.advice if f.code == "devtools-issue"]
     # Chromium may emit the same issue for a frame more than once. The gate's

@@ -368,11 +368,12 @@ def screenshot(page) -> bytes:
     return page.screenshot()
 
 
-def chromium_alone(page: Page, reading: str) -> None:
-    """Skip the test asking for `reading`, one only Chromium gives, where `page` is
-    another engine's, as under the suite's `--browser firefox`: the test has run in
-    that engine as far as the question."""
-    if page.context.browser and page.context.browser.browser_type.name != "chromium":
+def chromium_alone(page: Page | Browser, reading: str) -> None:
+    """Skip the test asking for `reading`, one only Chromium gives, where `page` (or
+    the browser itself) is another engine's, as under the suite's `--browser firefox`:
+    the test has run in that engine as far as the question."""
+    browser = page.context.browser if isinstance(page, Page) else page
+    if browser and browser.browser_type.name != "chromium":
         import pytest
 
         pytest.skip(reading)

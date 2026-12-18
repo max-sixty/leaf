@@ -478,3 +478,25 @@ def test_a_page_script_reaches_the_runtime_through_an_in_page_module(path):
             for found in _RUNTIME_REACH.finditer(text)
         ]
     assert not reached, "\n".join(reached)
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted([*(ROOT / "tests").glob("*.js"), *(ROOT / "dev/leaf_dev").glob("*.js")]),
+    ids=lambda path: path.relative_to(ROOT).as_posix(),
+)
+def test_a_hand_written_page_script_reaches_the_runtime_through_a_typed_one(path):
+    """A script written in JavaScript that a fixture or `leaf-dev` installs in a page,
+    such as a health watch, reads the runtime only through one written in TypeScript,
+    which the type check holds to its declarations: the watches through
+    `tests/in_page/watch_runtime.ts`, and a `leaf-dev` script by being one
+    (dev/leaf_dev/in_page/__init__.py). Its code outside comments is read for the
+    runtime imports and declared names a Python page script may not hold either
+    (`test_a_page_script_reaches_the_runtime_through_an_in_page_module`)."""
+    code = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+    reached = [
+        f"{path.relative_to(ROOT)}:{number} names {found.group(0)!r}"
+        for number, line in enumerate(code.splitlines(), 1)
+        for found in _RUNTIME_REACH.finditer(re.sub(r"(^|\s)//.*$", "", line))
+    ]
+    assert not reached, "\n".join(reached)

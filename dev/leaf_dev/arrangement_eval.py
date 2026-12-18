@@ -57,7 +57,7 @@ from leaf_dev.traces import (
     phase_traces,
     read_trace,
     resumed,
-    trace_summary,
+    token_usage,
 )
 
 TASKS = ROOT / "evals"
@@ -564,7 +564,7 @@ def execute_scenario(
     session = dict(
         zip(
             order,
-            resumed([trace_summary(split.get(p, [])) for p in order]),
+            resumed([split.get(p, []) for p in order]),
             strict=True,
         )
     )
@@ -600,10 +600,14 @@ def execute_scenario(
     checks["completed"] = all(session[phase]["completed"] for phase in order)
     checks["page"] = run.page(order[-1]) is not None
     authoring = [session[p]["cost_usd"] for p in order]
+    author_cost = observed_sum(authoring)
+    harness_cost = observed_sum(harness_costs)
+    total_cost = observed_sum([*authoring, *harness_costs])
     diagnostics["cost"] = {
-        "author": observed_sum(authoring),
-        "harness": observed_sum(harness_costs),
+        "author": round(author_cost, 6) if author_cost is not None else None,
+        "harness": round(harness_cost, 6) if harness_cost is not None else None,
     }
+    usage = token_usage(session[p] for p in order)
     failure = failure or next(
         (error for phase in order if (error := author_failure(split.get(phase, [])))),
         None,
@@ -612,9 +616,6 @@ def execute_scenario(
         "output": brief(case, answer, viewports),
         "metadata": {"checks": checks, "diagnostics": diagnostics},
         **({"error": failure} if failure else {}),
-        **(
-            {"cost": cost}
-            if (cost := observed_sum([*authoring, *harness_costs])) is not None
-            else {}
-        ),
+        **({"cost": round(total_cost, 6)} if total_cost is not None else {}),
+        **({"tokenUsage": usage} if usage else {}),
     }

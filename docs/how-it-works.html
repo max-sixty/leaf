@@ -3384,6 +3384,13 @@ flowchart TD
                     <th scope="row"><em>Still queued for Claude</em></th>
                     <td>Still queued two minutes after the user sent it.</td>
                   </tr>
+                  <tr id="stages-unheld">
+                    <th scope="row"><em>No session holding page</em></th>
+                    <td>
+                      No session holds the page, so no agent picks the update up until a
+                      session claims it. The update stays saved.
+                    </td>
+                  </tr>
                   <tr id="stages-ended">
                     <th scope="row"><em>Stopped</em></th>
                     <td>
@@ -3566,7 +3573,8 @@ flowchart TD
                     <th scope="row">Not on this page right now</th>
                     <td>
                       No session holds the page (its session ended, closed the page, or
-                      never connected); another session can claim it.
+                      never connected); another session can claim it. Its status turns
+                      amber once an update waits for an answer.
                     </td>
                   </tr>
                 </tbody>

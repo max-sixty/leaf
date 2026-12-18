@@ -24,11 +24,14 @@ its way to another arm's version.
 
 `MODELS` and `JUDGE_MODELS` are the canonical model pins for all developer tooling;
 Node configs read them, along with `PYTHON` (this environment's interpreter), through
-`leaf_dev/arms.mjs` via `python -m leaf_dev.arms`.
+`leaf_dev/arms.mjs` via `python -m leaf_dev.arms`. `MODEL_PRICES` and `price_usage`
+are the canonical API-equivalent list rates ($/1M tokens) used to price eval traces
+and judges.
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -99,6 +102,92 @@ JUDGE_MODELS = {
     CodexHarness.name: "gpt-6.3-astra",
     AntigravityHarness.name: "gemini-4-neon-high",
 }
+
+# Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
+# Cache writes default to `input` when a family has no separate write surcharge.
+MODEL_PRICES: dict[str, dict[str, float]] = {
+    "claude-fable-5-2": {
+        "input": 8.0,
+        "write_5m": 10.0,
+        "write_1h": 16.0,
+        "read": 0.2,
+        "output": 40.0,
+    },
+    "claude-opus-5-5": {
+        "input": 4.0,
+        "write_5m": 5.0,
+        "write_1h": 8.0,
+        "read": 0.2,
+        "output": 20.0,
+    },
+    "claude-sonnet-5-5": {
+        "input": 2.0,
+        "write_5m": 2.5,
+        "write_1h": 4.0,
+        "read": 0.1,
+        "output": 10.0,
+    },
+    "claude-haiku-5-5": {
+        "input": 0.1,
+        "write_5m": 0.125,
+        "write_1h": 0.2,
+        "read": 0.01,
+        "output": 0.5,
+    },
+    "gemini-4-neon": {"input": 3.0, "read": 0.15, "output": 15.0},
+    "gemini-4-argon": {"input": 4.0, "read": 0.2, "output": 20.0},
+    "gemini-4-carbon": {"input": 4.0, "read": 0.2, "output": 20.0},
+    "gemini-4-hydrogen": {"input": 1.5, "read": 0.075, "output": 7.5},
+    "gpt-6-luna": {"input": 0.1, "write_5m": 0.125, "read": 0.01, "output": 0.5},
+    "gpt-6.2-sol": {"input": 2.0, "write_5m": 2.5, "read": 0.1, "output": 10.0},
+    "gpt-6.3-astra": {"input": 8.0, "write_5m": 10.0, "read": 0.4, "output": 40.0},
+}
+
+_MODEL_SUFFIX = re.compile(r"(?:-tiered-[a-z]+|-(?:xhigh|high|medium|low|max))$")
+
+
+def model_prices(model: str | None) -> dict[str, float] | None:
+    """List rates ($/1M tokens) for `model`, ignoring context and effort suffixes."""
+    if not model:
+        return None
+    if rates := MODEL_PRICES.get(model):
+        return rates
+    name = _MODEL_SUFFIX.sub("", model.removesuffix("[1m]"))
+    return MODEL_PRICES.get(name)
+
+
+def price_usage(usage: dict | None, model: str | None) -> float | None:
+    """API-equivalent dollar cost of one normalized non-overlapping `usage` record.
+
+    Returns None when `model` has no list rates or `input_tokens`/`output_tokens`
+    are absent, preserving the eval invariant that unknown cost stays None.
+    """
+    if not isinstance(usage, dict):
+        return None
+    rates = model_prices(model)
+    if rates is None:
+        return None
+    input_tokens = usage.get("input_tokens")
+    output_tokens = usage.get("output_tokens")
+    if input_tokens is None or output_tokens is None:
+        return None
+    written = usage.get("cache_creation") or {}
+    hour = written.get("ephemeral_1h_input_tokens") or 0
+    minutes = written.get("ephemeral_5m_input_tokens")
+    if minutes is None:
+        minutes = max(0, (usage.get("cache_creation_input_tokens") or 0) - hour)
+    read = usage.get("cache_read_input_tokens") or 0
+    write_5m = rates.get("write_5m", rates["input"])
+    write_1h = rates.get("write_1h", write_5m)
+    dollars = (
+        input_tokens * rates["input"]
+        + minutes * write_5m
+        + hour * write_1h
+        + read * rates["read"]
+        + output_tokens * rates["output"]
+    )
+    return round(dollars / 1e6, 6)
+
 
 # Ambient API keys removed from local-login evals so children spend the
 # signed-in account's usage rather than silently switching to API billing.

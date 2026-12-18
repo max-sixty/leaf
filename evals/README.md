@@ -461,7 +461,10 @@ directory of staged inputs. Codex authors run with web search and account connec
 defaults to serial provider calls and assertions for browser load. The decision round's
 user agent drives the page with the pinned Playwright CLI from development dependencies.
 `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user
-pins; `JUDGE_MODELS` owns quality judges independently. Native Codex author turns
+pins; `JUDGE_MODELS` owns quality judges independently; `MODEL_PRICES` holds list
+rates ($/1M tokens) used to compute API-equivalent dollar cost on harnesses that do
+not report `total_cost_usd` directly (Codex and Antigravity), keeping unpriced models
+or missing usage unknown (`None`). Native Codex author turns
 use `MODELS["codex"]`, with medium reasoning effort for author, live and pair turns.
 Antigravity runs isolate `HOME` (sharing only the host's Keychain login) under macOS
 `authoring_sandbox` with host plugin and rule paths denied; authors use

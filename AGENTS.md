@@ -270,10 +270,12 @@ contract and product decisions (with what the maintainer approved and what alter
 cost) in its module header, cross-module boundaries in `src/leaf/*.md`, and history or
 measurements in commit messages. Other files neither repeat this file's rules nor send
 their reader back to them, though they may point to a detail it holds. A call the
-maintainer makes that will come up again goes into the guidance its next case will
-read, in the change that carries it out; a note in one agent's memory reaches no other
-agent. Text in the tree says what holds now, never how it came to be, and points to
-code lists rather than copying them into prose.
+maintainer makes that will come up again goes into the guidance its next case will read,
+in the change that carries it out; a note in one agent's memory reaches no other agent.
+How they like their own pages is a user's preference instead
+(`.claude/skills/developing-leaf/references/instruction-changes.md`, "Tell shipped
+guidance from one user's preference"). Text in the tree says what holds now, never how
+it came to be, and points to code lists rather than copying them into prose.
 
 In shipped text and agent instructions, a review reports these defects:
 

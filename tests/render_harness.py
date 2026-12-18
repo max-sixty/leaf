@@ -2088,8 +2088,9 @@ def take_browser_errors(page):
 
 
 class ChromiumSays(str):
-    """Console text only Chromium writes, which a Firefox page has none of to consume
-    (`consume_browser_errors`)."""
+    """Console text Chromium writes for a failed request, which a Firefox page, writing
+    none, has none of to consume (`consume_browser_errors`). WebKit writes its own line,
+    the same words for an HTTP error."""
 
 
 def http_error_console(status):
@@ -2196,8 +2197,8 @@ def reported_browser_errors(page, *expected):
     still reaches the browser fixture's own reading.
 
     The wait is a Playwright call rather than a sleep, because the sync driver hands
-    console messages to this process only while it is inside one. Text only Chromium
-    writes (`ChromiumSays`) is no expectation of another engine's page."""
+    console messages to this process only while it is inside one. Text Chromium writes
+    for a failed request (`ChromiumSays`) is no expectation of a Firefox page."""
     assert expected, "expected browser problems cannot be empty"
     expected = _said_here(page, expected)
     if not expected:
@@ -2213,9 +2214,10 @@ def reported_browser_errors(page, *expected):
 
 
 def _said_here(page, expected):
-    """The problems of `expected` that `page`'s engine can report: all of them in
-    Chromium, and in another engine all but the text only Chromium writes."""
-    if page.context.browser.browser_type.name == "chromium":
+    """The problems of `expected` that `page`'s engine can report: in Firefox, which
+    writes nothing for a failed request, all but `ChromiumSays` text, and all of them in
+    another engine."""
+    if page.context.browser.browser_type.name != "firefox":
         return expected
     return [wanted for wanted in expected if not isinstance(wanted, ChromiumSays)]
 
@@ -2239,8 +2241,8 @@ def consume_browser_errors(page, *expected):
     A problem can reach this process after what the page drew from it, such as a
     widget's failure box, so this waits for the first one rather than reading the list
     the moment the drawing shows (`reported_browser_errors` says why the wait is a
-    Playwright call). Text only Chromium writes (`ChromiumSays`) is no expectation of
-    another engine's page."""
+    Playwright call). Text Chromium writes for a failed request (`ChromiumSays`) is no
+    expectation of a Firefox page."""
     assert expected, "expected browser problems cannot be empty"
     expected = _said_here(page, expected)
     if not expected:

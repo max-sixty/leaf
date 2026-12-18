@@ -2069,6 +2069,22 @@ def http_error_console(status):
     )
 
 
+def file_requests(page):
+    """What reads the URLs `page` requests from here on, for a test of what a
+    `file://` document, such as an export, fetches. Playwright's Firefox reports no
+    request a `file://` document makes, the document's own included, so there the
+    test skips at the read, having run that far (as `devtools` does)."""
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+
+    def read():
+        if page.context.browser.browser_type.name == "firefox":
+            pytest.skip("Playwright's Firefox reports no request a file:// page makes")
+        return requests
+
+    return read
+
+
 def said(problem):
     """The first line of what the page itself said in a browser problem: a console
     entry, an uncaught exception, or a window error. None for a health sensor's

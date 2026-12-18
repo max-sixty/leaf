@@ -39,8 +39,6 @@ export {
 export { askWidget } from "./readings/widget-reveals.js";
 // What a link's preview names a place.
 export { readPlace } from "./annotations/place-preview.js";
-// The messages a sample's host and its page send each other on the sample's port.
-export type { ChildMessage, ParentMessage } from "./base/sample-protocol.js";
 export {
   shownBand,
   shownBox,

@@ -116,7 +116,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
             "navigator.clipboard.readText().then(text => text.startsWith('Page version'))"
         )
         copied = page.evaluate("navigator.clipboard.readText()")
-        assert "revision: 1" in copied
+        assert "revision: r1" in copied
     with subtests.test("rendering environment"):
         pre = dialog.locator('[aria-label="rendering environment"]')
         expect(pre.locator("code.language-json")).not_to_have_attribute(

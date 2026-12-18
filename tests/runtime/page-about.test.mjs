@@ -58,7 +58,6 @@ test("the page's version and Leaf's stand in a row each", () => {
     },
     revision: 8,
     revisionLabels: { 8: "Draft after v3" },
-    seq: 63,
   });
   assert.equal(
     page,
@@ -66,9 +65,8 @@ test("the page's version and Leaf's stand in a row each", () => {
       "Page version",
       `url: ${location.href}`,
       "version: Draft after v3",
-      "revision: 8",
+      "revision: r8",
       `protocol: ${PAGE_PROTOCOL}`,
-      "event sequence: 63",
     ].join("\n"),
   );
   assert.equal(leaf, "Leaf version\ncommit: 0c61940995a3");

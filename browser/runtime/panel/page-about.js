@@ -6,9 +6,7 @@
  * names each).
  * Each is one row of the page's controls (base/page-controls.js) whose press copies
  * its text, derived from the state reading where it is read, so a presentation follows
- * the reading. A multi-field row declares its facts once (`registerFacts`), from which
- * come both About this page's structured display (`facts`) and the plain-text clipboard
- * block (`copies`). */
+ * the reading. */
 import { Atom, Component } from "/vendor/effect-ui.js";
 import { pageIdentity } from "../state/page-identity.js";
 import {
@@ -27,7 +25,6 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 
 import { retainUserIntent } from "../dom/user-intent.js";
-import { capitalized } from "../lib/words.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 
 
@@ -67,28 +64,6 @@ const field = (
   kind                      ,
 )                  => ({ label, value, kind });
 
-/** Register a row of About made of facts, offered while it has any: its heading names
- *  both the block About draws and the text its Copy copies. */
-function registerFacts(
-  key                                          ,
-  label        ,
-  facts                                               ,
-) {
-  registerPageControl({
-    key,
-    rank: PAGE_CONTROL_RANK[key],
-    label,
-    group: "about",
-    offered: (get) => facts(get).length > 0,
-    facts,
-    copies: (get) =>
-      [
-        capitalized(label),
-        ...facts(get).map(({ label, value }) => `${label.toLowerCase()}: ${value}`),
-      ].join("\n"),
-  });
-}
-
 if (SHARE_ROOT) {
   const root = SHARE_ROOT;
   registerPageControl({
@@ -107,67 +82,87 @@ if (SHARE_ROOT) {
 // every page). A session that ended no longer holds the page (`service.page_holder`),
 // but its claim still names it until another session claims the page, so the row keeps
 // naming it and says it isn't running rather than going.
-registerFacts("claimant", "agent session", (get) => {
-  const state = get(runtimeAtoms.state);
-  if (!state?.claim_session) return [];
-  return [
-    field("Agent", state.agent),
-    ...(state.session_name ? [field("Name", state.session_name)] : []),
-    field("ID", state.claim_session, "code"),
-    ...(state.session_cwd ? [field("Directory", state.session_cwd, "code")] : []),
-    field("Running", String(state.session_alive !== false), "boolean"),
-  ];
+registerPageControl({
+  key: "claimant",
+  rank: PAGE_CONTROL_RANK.claimant,
+  label: "agent session",
+  group: "about",
+  facts: (get) => {
+    const state = get(runtimeAtoms.state);
+    if (!state?.claim_session) return [];
+    return [
+      field("Agent", state.agent),
+      ...(state.session_name ? [field("Name", state.session_name)] : []),
+      field("ID", state.claim_session, "code"),
+      ...(state.session_cwd ? [field("Directory", state.session_cwd, "code")] : []),
+      field("Running", String(state.session_alive !== false), "boolean"),
+    ];
+  },
 });
 
 // The developer preview serving this page: which example, from which checkout. A user
 // preview claims the page, so every press on it, the agent's own screenshots included,
 // comes back to the session as user input; that is the mode worth marking.
-registerFacts("preview", "preview", (get) => {
-  const preview = get(runtimeAtoms.state)?.preview;
-  if (!preview) return [];
-  return [
-    field("Example", preview.example, "code"),
-    field("Checkout", preview.checkout, "code"),
-    field("Interaction", preview.interaction),
-    field("Started", preview.started, "time"),
-  ];
+registerPageControl({
+  key: "preview",
+  rank: PAGE_CONTROL_RANK.preview,
+  label: "preview",
+  group: "about",
+  facts: (get) => {
+    const preview = get(runtimeAtoms.state)?.preview;
+    if (!preview) return [];
+    return [
+      field("Example", preview.example, "code"),
+      field("Checkout", preview.checkout, "code"),
+      field("Interaction", preview.interaction),
+      field("Started", preview.started, "time"),
+    ];
+  },
 });
 
-// What this document shows of the page: the version as Versions names it, the revision
-// of the page's source, the protocol its log is written in, and how far into that log the
-// tab has read.
-registerFacts("page", "page version", (get) => {
-  const revision = get(runtimeAtoms.revision);
-  const label = revision && get(runtimeAtoms.revisionLabels)?.[revision];
-  const sequence = get(runtimeAtoms.seq);
-  return [
-    field("URL", pageIdentity().url, "code"),
-    ...(label ? [field("Version", label)] : []),
-    ...(revision ? [field("Revision", String(revision))] : []),
-    field("Protocol", String(PAGE_PROTOCOL)),
-    ...(sequence === null ? [] : [field("Event sequence", String(sequence), "number")]),
-  ];
+// What this document shows of the page: the version as Versions names it, the revision of
+// the page's source, and the protocol its log is written in.
+registerPageControl({
+  key: "page",
+  rank: PAGE_CONTROL_RANK.page,
+  label: "page version",
+  title:
+    "A revision is one save of the page. A version is a revision the agent stamped.",
+  group: "about",
+  facts: (get) => {
+    const revision = get(runtimeAtoms.revision);
+    const label =
+      get(runtimeAtoms.currentLabel) ??
+      (revision && get(runtimeAtoms.revisionLabels)?.[revision]);
+    return [
+      field("URL", pageIdentity().url, "code"),
+      ...(label ? [field("Version", label)] : []),
+      ...(revision ? [field("Revision", `r${revision}`)] : []),
+      field("Protocol", String(PAGE_PROTOCOL)),
+    ];
+  },
 });
 
 // The Leaf serving this page, which supplies its runtime and composes its layer. It can be
-// older than the plugin now installed in the harness, since a server keeps the code it
-// started with. Its commit carries a date, so a user who meets a problem can tell whether
-// it predates the fixes since: the commit's own in a Git checkout, and in a harness's
-// plugin cache, which drops `.git`, the time the cache copied it, one update sweep after
-// it landed (`layer.payload_provenance`). Its runtime is a digest of the files it serves
-// (`runtime_selection.py`), which tells apart two trees at one commit or at none; a
-// website release names no runtime.
-registerFacts("leaf", "Leaf version", (get) => {
-  const producer = get(runtimeAtoms.state)?.layer.producer ?? {};
-  return [
-    ...(producer.commit ? [field("Commit", producer.commit, "code")] : []),
-    ...(producer.dirty === undefined
-      ? []
-      : [field("Dirty", String(producer.dirty), "boolean")]),
-    ...(producer.committed ? [field("Committed", producer.committed, "time")] : []),
-    ...(producer.installed ? [field("Installed", producer.installed, "time")] : []),
-    ...(DELIVERY.runtime ? [field("Runtime", DELIVERY.runtime, "code")] : []),
-  ];
+// older than the one now installed, since a server keeps the code it started with
+// (`layer.payload_provenance`, `runtime_selection.py`).
+registerPageControl({
+  key: "leaf",
+  rank: PAGE_CONTROL_RANK.leaf,
+  label: "Leaf version",
+  group: "about",
+  facts: (get) => {
+    const producer = get(runtimeAtoms.state)?.layer.producer ?? {};
+    return [
+      ...(producer.commit ? [field("Commit", producer.commit, "code")] : []),
+      ...(producer.dirty === undefined
+        ? []
+        : [field("Dirty", String(producer.dirty), "boolean")]),
+      ...(producer.committed ? [field("Committed", producer.committed, "time")] : []),
+      ...(producer.installed ? [field("Installed", producer.installed, "time")] : []),
+      ...(DELIVERY.runtime ? [field("Runtime", DELIVERY.runtime, "code")] : []),
+    ];
+  },
 });
 
 // The public website support handle.

@@ -231,7 +231,7 @@ own context.
 |---|---|---|---|---|---|---|
 | **Saved source** | The author's working `index.html` and `page/` tree | | `source` | `PAGE/index.html` | | *saved edits*, *mutable source*, *current source*, *current draft*, *editable source* |
 | **Activation** | Making changed, valid saved source live as the page's next revision | `activation`, and the `activation` field naming its bundle | `active.activated_at` | “activates saved source” | | *publish*, *publication*, *published page* |
-| **Revision** | A changed, valid source once activated: immutable, numbered in order | `revision` | `active.revision`, `revision_labels` | `--revision N` | | *version* |
+| **Revision** | A changed, valid source once activated: immutable, numbered in order | `revision` | `active.revision`, `revision_labels` | `--revision N` | **r8** | *version* |
 | **Version** | A revision the agent stamped with the next public number | `version`'s `version` | `versions`, `active.version` | `page stamp`, `--version N` | **v4**, **Showing v4**, **Versions** | *public version* |
 | **Version note** | The agent's words stamping a version | `version` | `version_notes` | `page stamp --text` | the note beside its version in **Versions** | *changelog*, *note* |
 | **Draft** (source) | A revision no version stamps, as the live one is until the next stamp | | `active.version: null` | `page export --draft` | **Draft**, **Showing Draft** | *Latest edit* |
@@ -242,26 +242,25 @@ changed since.
 
 ## Versions and identities
 
-Besides a page's version and revision ("Page source and versions"), Leaf holds these
-values to tell which state of something it has. On their own, *version* and *revision*
-mean the page's. Any other thing's is named with the thing, as in *Leaf version* and
-*page protocol*, and stands beside other facts about that thing, as About this page
-gives the page and Leaf a block each. Before adding a value, check that none here already
-changes whenever the new one would.
+A page has a version and a revision ("Page source and versions"), and on their own those
+words mean the page's. Leaf tells other states apart by the values below, each named with
+the thing it belongs to, as in *Leaf version* and *page protocol*. About this page shows
+the page's in one block and Leaf's in another.
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
-| **Leaf version** | The commit a Leaf was installed from or runs at, with its date and whether it has uncommitted changes (`layer.payload_provenance`) | | `layer.producer` | `leaf --version` | **Leaf version**: **Commit**, **Dirty**, **Committed**, **Installed** | |
-| **Runtime** | A digest of the browser files a Leaf serves, which a tab compares with each answer's to reload after an update (`runtime_selection.py`) | | `Leaf-Runtime`, `data-lf-runtime-identity` | | **Runtime**, under **Leaf version** | |
-| **Page protocol** | The number of the event log's schema, raised by hand; a Leaf serves only pages at its own (`src/leaf/layer-registry.md`, "Page protocol") | | `$events.protocol` | | **Protocol**, under **Page version** | *protocol version* |
-| **Record format** | The number of one kind of record's schema, for each record Leaf keeps beside a page's log (`state.Record`) | | `format`, `since` | | | |
-| **Event sequence** | An event's place in the page's log, counting from 1 | `seq` | `browser.basis.through_seq` | | **Event sequence**, under **Page version** | |
-| **Data version** | A digest of the page's data sources (`data.data_version`) | | `data.version`, `Leaf-Data-Version` | | | |
-| **Layer generation** | A random token that changes with the page's package selection, its copy of a package or its protocol; a tab reloads when its own is out of date | | `layer.generation`, `Leaf-Layer` | | | *layer fingerprint* |
-| **Execution identity** | A digest of every file a revision's document can load, which addresses those files (`runtime_selection.executing`) | | `/assets/` addresses | | | |
-| **Executable digest** | A digest of a revision's scripts and declarations, which says whether an open tab can take the revision without reloading (`revision_artifact.py`) | | `active.executable`, `lf-executable` | | | |
-| **Server incarnation** | One run of a page's server | | `server_id`, `Leaf-Server` | | | |
-| **Release** | One deployment of leaf.page | | `release`, `Leaf-Release` | `--release` | | |
+| **Leaf version** | The commit a Leaf runs, with its date and whether it has uncommitted changes; an install whose commit is unknown has only the time it was installed (`layer.payload_provenance`) | | `layer.producer` | `leaf --version` | **Leaf version** | |
+| **Runtime** | A digest of the browser files a Leaf ships, its bundled packages' included; a tab whose own differs from an answer's reloads (`runtime_selection.ServingRuntime`) | | `Leaf-Runtime`, `data-lf-runtime-identity` | | **Runtime** | |
+| **Page protocol** | The number of the event log's schema, raised by hand; a Leaf serves only pages at its own (`src/leaf/layer-registry.md`, "Page protocol") | `$events.protocol`; `format` in `layer.json` | | | **Protocol** | *protocol version* |
+| **Record format** | The number of one kind of record's schema, for each record Leaf keeps beside a page's log (`state.Record`) | a record's `format` | | | | |
+| **Event sequence** | An event's place in the page's log, counting from 1 | `seq` | `through_seq` | `page events --after` | | |
+| **Data version** | A digest of what the page's data sources hold, which spares a tab the data it has (`data.data_version`) | | `data.version`, `Leaf-Data-Version` | | | |
+| **Source revision** | A digest of one data source's value, which says whether a comment was made on the value it holds now (`data.value_revision`) | an anchor's `source_revision` | a source's `revision` | `data set` | | |
+| **Layer generation** | A random token that `page init` replaces when it changes the page's packages or protocol; a tab whose own differs reloads (`vendoring.py`) | | `layer.generation`, `Leaf-Layer` | | | |
+| **Execution identity** | A digest of the runtime, layer and captured files a revision's document can load, which their address names (`runtime_selection.executing`) | | `/revisions/<identity>/` | | | |
+| **Executable digest** | A digest of what an open tab can't take in place, such as a revision's scripts and its layer generation (`revision_artifact.py`) | | `active.executable`, `lf-executable` | | | |
+| **Server incarnation** | One run of a page's server (`server.SERVICE`) | | `server_id`, `Leaf-Server` | | | |
+| **Release** | One build of leaf.page | | `release`, `Leaf-Release` | | | |
 
 ## The user's input
 

@@ -52,7 +52,7 @@ test("each error says what failed and when, with its presses named by it", () =>
       const expected = [
         `Leaf error: Error ${id}`,
         "raised: 2026-11-30T17:05:00.000Z",
-        "revision: 3",
+        "revision: r3",
         `at raised${id}`,
         "",
         "Page version",

@@ -4192,10 +4192,10 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
     assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
-    assert "\nrevision: 1\n" in raised
+    assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
     shown = next(block for block in details if block.startswith("Page version\n"))
-    assert "\nrevision: 2\n" in shown
+    assert "\nrevision: r2\n" in shown
     assert any(block.startswith("Leaf version\n") for block in details)
     assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
 

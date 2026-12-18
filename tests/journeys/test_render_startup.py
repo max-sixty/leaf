@@ -136,9 +136,8 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
     assert "dirty: true" in shown
     assert f"committed: {producer['committed']}" in shown
     shown = copied(about, "Page version")
-    assert "revision: 1" in shown
+    assert "revision: r1" in shown
     assert f"protocol: {kernel_protocol()}" in shown
-    assert "event sequence: 1" in shown
     assert "?t=" not in shown
     page.close()
 

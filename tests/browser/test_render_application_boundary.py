@@ -841,8 +841,10 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
     browser, serve, lifetime
 ):
     """One widget owns distinct render and preparation regions across its lifetime. A
-    returning widget draws once to restore subscriptions, including after a failed
-    render."""
+    widget that leaves the document and returns keeps the state it reads current: a
+    change made while it was away shows once it is back, and one made after it returned
+    redraws it, while a return that changed nothing draws nothing. A render that fails
+    is reported once, shows its fail-soft box and settles the widget's region."""
     # The owner is removed and reattached by script below. Keep it after the page's
     # content so that neither operation moves text the reader did not ask to move.
     widget = '<lf-local id="page-local" choice="idle"></lf-local>'

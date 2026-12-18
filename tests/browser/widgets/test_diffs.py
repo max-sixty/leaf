@@ -2484,14 +2484,14 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     }
     for row in placement:
         assert abs(row["width"] - row["reader"]) < 2, row
-    captured = anchors.anchor_for_words(note)
+    captured = anchors.contents_reading(note)
     assert (captured["element"], captured["quote"]) == (
         "new-note",
         "Explain the new line.",
     )
     # A selection of the note and an agent's quote of it both land on its prose.
-    for landed in (captured, anchor):
-        assert anchors.resolved(page, landed)["exact"]
+    assert captured["exact"]
+    assert anchors.resolved(page, anchor)["exact"]
     # A replacement that takes the note's line away moves the note to its file's foot,
     # where it says which line it was written against. It draws again there.
     page_data_model.cmd_data_set(

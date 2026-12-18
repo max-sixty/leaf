@@ -20,7 +20,7 @@ import {
 } from "/runtime/check-api.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { dressCode, focusDestination, shadowStage } from "/runtime/widget-api.js";
-
+import { reading,                    } from "./anchors.js";
 import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
 import { threadRow } from "./thread_reading.js";
 import { renderingSettled } from "./widget_preparation.js";
@@ -139,8 +139,8 @@ export function restage(host         ) {
   };
 }
 
-/** The anchor a range from the start of one paragraph `host`'s stage holds to the end
- *  of another captures. */
+/** What the anchor names that a range captures from the start of one paragraph `host`'s
+ *  stage holds to the end of another. */
 export function stagedPassage(host         )                {
   const first = document.createElement("p");
   first.textContent = "first";
@@ -152,7 +152,9 @@ export function stagedPassage(host         )                {
   const range = document.createRange();
   range.setStart(start, 0);
   range.setEnd(end, end.textContent?.length ?? 0);
-  return anchorForRange(range);
+  const anchor = anchorForRange(range);
+  if (!anchor) throw new Error("the staged passage captures no anchor");
+  return reading(anchor);
 }
 
 /** Move the dialog and the button of `host`'s shadow tree into a new host's, put in
@@ -348,7 +350,7 @@ export async function dragEachJoin() {
   const missed           = [];
   const skipped           = [];
   const astray           = [];
-  const nonexact           = [];
+  const nonexact                  = [];
   let attempted = 0;
   // Whether the drag's mark was checked: true once it resolved as one passage.
   const drag = async (start         , end         ) => {
@@ -389,7 +391,7 @@ export async function dragEachJoin() {
     // It must not acquire an exact semantic highlight by ignoring the reading's fences.
     // Generated wordless faces and identified data can also retain an element fallback.
     if (!resolved?.exact || resolved.kind !== "passage") {
-      nonexact.push(anchor);
+      nonexact.push(reading(anchor));
       if (range.collapsed || !range.toString().trim())
         missed.push(`unusable native selection: ${range.toString().slice(0, 70)}`);
       selection.removeAllRanges();

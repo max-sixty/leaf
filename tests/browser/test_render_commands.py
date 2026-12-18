@@ -20,6 +20,7 @@ from render_cases_layout import (
     shown_frames,
     solid_png,
 )
+from render_cases_widgets import UNLINKED_MODULE
 from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
@@ -158,22 +159,6 @@ UNLINKED = {
     "content": "empty",
     "example": '<lf-unlinked id="example"></lf-unlinked>',
 }
-UNLINKED_MODULE = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { notExported } from '/runtime/widget-api.js';
-const Unlinked = Html.component({
-  name: 'Unlinked',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
-});
-export default defineWidget('lf-unlinked', Unlinked);
-"""
 # The same module, imported only once a reader outside the page first asks how ready
 # it is (`render_check.readiness_asked`), so the page declares it cannot start after
 # the gate has seen the runtime start. The page routes the in-page modules before it

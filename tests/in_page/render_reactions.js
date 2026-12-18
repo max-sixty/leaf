@@ -52,14 +52,13 @@ export function target(control         )         {
   return targetOf(control);
 }
 
-/** The part each visual action standing for the element `id` stands for, in the
- *  order the page holds them, null for the element itself. */
-export function partsFor(id        )                    {
-  return [...document.querySelectorAll(".lf-visual-action")]
+// The part each visual action standing for the element `id` stands for, in the order
+// the page holds them, null for the element itself.
+const partsFor = (id        ) =>
+  [...document.querySelectorAll(".lf-visual-action")]
     .map(targetOf)
     .filter((one) => one.element === id)
     .map((one) => one.part);
-}
 
 /** Whether the visual actions standing for the element `id` stand, in order, for
  *  `parts`. */

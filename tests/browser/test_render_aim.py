@@ -10,7 +10,8 @@ from itertools import pairwise
 import pytest
 from in_page import (
     anchored_box,
-    anchoring,
+    anchors,
+    comment_capture,
     focus,
     page_words,
     render_aim,
@@ -2465,9 +2466,9 @@ def test_a_design_part_is_a_repeat_only_among_its_own_owner_s_parts(browser, ser
     )
     page.keyboard.press("l")
     labels = [
-        (offer["anchor"]["element"], offer["label"])
-        for offer in anchoring.design_offers(page)
-        if offer["anchor"].get("name") == "Open"
+        (offer["element"], offer["label"])
+        for offer in render_aim.design_offers(page)
+        if offer["name"] == "Open"
     ]
     repeats = {section: [] for section, _ in labels}
     for section, label in labels:
@@ -2503,23 +2504,23 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
     page.keyboard.press("s")
     inventory = [
         offer
-        for offer in anchoring.design_offers(page)
-        if offer["anchor"]["element"] == "rows" and offer["anchor"].get("name")
+        for offer in render_aim.design_offers(page)
+        if offer["element"] == "rows" and offer["name"]
     ]
     assert len(inventory) == 3
-    assert all(item["anchor"]["name"] == "Delete row" for item in inventory)
+    assert all(item["name"] == "Delete row" for item in inventory)
     assert all(
         (item["exact"], item["status"])
         == (not generated, "fallback" if generated else "exact")
         for item in inventory
     )
     if generated:
-        assert all("quote" not in item["anchor"] for item in inventory)
+        assert all(item["quote"] is None for item in inventory)
     else:
         assert (
             len({json.dumps(item["anchor"], sort_keys=True) for item in inventory}) == 3
         )
-        assert all(item["anchor"]["quote"] == "Remove" for item in inventory)
+        assert all(item["quote"] == "Remove" for item in inventory)
         assert "after …" in inventory[1]["label"]
         assert "web" in inventory[1]["label"]
     if route == "keyboard":
@@ -2560,18 +2561,19 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
         expect(
             page.locator("main #rows").get_by_role("button", name="Delete row")
         ).to_have_count(1)
-        resolution = anchoring.resolution(page, event["anchor"])
-        assert (resolution["exact"], resolution["status"], resolution["element"]) == (
+        at = anchors.resolved(page, event["anchor"])
+        assert (at["passage"], at["exact"], at["status"], at["element"]) == (
+            False,
             False,
             "fallback",
             "rows",
-        ), resolution
+        ), at
         expect(card.locator(".lf-msg-text")).to_contain_text("Keep this row.")
 
 
 # Each shape of control Design mode can name, in a section of its own on one page: what
 # selects the controls of that shape, then for each the part its anchor names and the
-# words it quotes, or the whole anchor where it names no part.
+# words it quotes, or the id of the element its anchor names alone, without a part.
 CONTROL_SHAPES = {
     # The neighbouring cell tells a repeated label apart. This section comes first, since
     # what its announcement says it follows runs back to the page's own first words.
@@ -2683,7 +2685,7 @@ CONTROL_SHAPES = {
         [
             ("First editor", None),
             ("Backup editor", None),
-            {"element": "authored-editor"},
+            "authored-editor",
         ],
     ),
     "focusable-regions": (
@@ -2695,7 +2697,7 @@ CONTROL_SHAPES = {
         [
             ("Draft region", "First draft"),
             ("Draft region", "Backup draft"),
-            {"element": "authored-region"},
+            "authored-region",
         ],
     ),
     # A region quotes its own words without its nested control's, and a list of options
@@ -2725,7 +2727,7 @@ CONTROL_SHAPES = {
         [
             ("Revenue chart", None),
             ("Cost chart", None),
-            {"element": "pictures"},
+            "pictures",
             ("Open chart", None),
             ("Region chart", None),
             ("Margin chart", None),
@@ -2759,6 +2761,13 @@ CONTROLS_LEFT_ALONE = """() => ({
   selected: document.querySelector('#queue [role=tab][aria-selected="true"]')
     ?.getAttribute("aria-controls"),
 })"""
+
+
+def names_alone(reading):
+    """The element and the name of the control that `reading`, what an anchor names
+    (`anchors.reading`), gives, holding the anchor to naming nothing else."""
+    assert reading["bare"], reading
+    return reading["element"], reading["name"]
 
 
 def _back_in_design_mode(page):
@@ -2818,7 +2827,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
     # capture.
     reads = {
         shape: [
-            anchoring.design_target(control) for control in page.locator(row[1]).all()
+            render_aim.design_target(control) for control in page.locator(row[1]).all()
         ]
         for shape, row in CONTROL_SHAPES.items()
     }
@@ -2828,29 +2837,28 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
             got = reads[shape]
             assert len(got) == len(wants), got
             for target, want in zip(got, wants, strict=True):
-                anchor = target["anchor"]
                 # The inventory lists a control by name, its words read only once chosen,
                 # and either route then reads the one coordinate.
                 assert target["chosen"] == {
-                    "anchor": anchor,
+                    "anchor": target["anchor"],
                     "label": target["label"],
                 }, target
-                if isinstance(want, dict):
-                    assert anchor == want, target
+                if isinstance(want, str):
+                    assert names_alone(target) == (want, None), target
                     continue
                 part, quote = want
-                assert target["listed"] == {"element": shape, "name": part}, target
+                assert names_alone(target["listed"]) == (shape, part), target
                 # One offer per control of that name, a native label's included.
                 named = [w for w in wants if isinstance(w, tuple) and w[0] == part]
                 assert target["offers"] == len(named), target
                 if quote is None:
-                    assert anchor == {"element": shape, "name": part}, target
+                    assert names_alone(target) == (shape, part), target
                     assert (target["exact"], target["status"]) == (
                         False,
                         "fallback",
                     ), target
                 else:
-                    assert (anchor["element"], anchor["name"], anchor["quote"]) == (
+                    assert (target["element"], target["name"], target["quote"]) == (
                         shape,
                         part,
                         quote,
@@ -2861,7 +2869,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
             quoted = [
                 json.dumps(target["anchor"], sort_keys=True)
                 for target in got
-                if "quote" in target["anchor"]
+                if target["quote"] is not None
             ]
             assert len(set(quoted)) == len(quoted), got
 
@@ -2869,7 +2877,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
         said = reads["table-row"][0]["label"]
         assert "after …Settings Notifications Primary" in said, said
         assert "after …gs " not in said, said
-        assert len(reads["distant-context"][1]["anchor"]["prefix"]) > 24, reads
+        assert len(reads["distant-context"][1]["prefix"]) > 24, reads
 
     with subtests.test(reading="a control's name is its own"):
         field, button = reads["spoken"]
@@ -2881,14 +2889,14 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
 
     with subtests.test(reading="a label and its input are one control"):
         assert reads["label-input"][0]["label"].startswith("A ·"), reads["label-input"]
-        by_input = anchoring.design_target(page.locator("#label-input input").first)[
+        by_input = render_aim.design_target(page.locator("#label-input input").first)[
             "anchor"
         ]
         assert by_input == reads["label-input"][0]["anchor"], by_input
 
     with subtests.test(reading="a range holding no words captures its element"):
-        captured = anchoring.contents_anchor(page.locator("#icon"))
-        assert captured == {"element": "icon"}
+        captured = anchors.contents_reading(page.locator("#icon"))
+        assert names_alone(captured) == ("icon", None), captured
 
     _back_in_design_mode(page)
     hints = page.locator(".lf-select-mode-hint")
@@ -2909,7 +2917,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
             target["label"]
             for got in reads.values()
             for target in got
-            if "part" in target["anchor"]
+            if target["name"] is not None
             and not any(
                 f": {target['label']}. Enter choose target" in said for said in heard
             )
@@ -3334,7 +3342,7 @@ def test_a_design_part_s_spoken_name_says_the_words_beside_it(browser, serve):
     )
     expect(page.locator("#doc .lf-text-document-run > div").first).to_be_visible()
     labels = {
-        name: anchoring.design_target(page.locator(selector).first)["label"]
+        name: render_aim.design_target(page.locator(selector).first)["label"]
         for name, selector in (
             ("button", "#prose button"),
             ("count", "#checks button"),
@@ -4986,7 +4994,7 @@ def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serv
     page = open_page(browser, serve(markup))
     captured = render_aim.captured_words(page.locator("#runs p").nth(1), "passed")
     assert captured["resolvesThere"], captured
-    assert len(captured["anchor"]["prefix"]) > 96
+    assert len(captured["prefix"]) > 96
 
 
 @pytest.mark.parametrize("change", [None, "text", "replacement", "revision"])
@@ -5008,9 +5016,9 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     errors = []
     collect_page_exceptions(page, errors)
     assert quotes.select_words(page, "#runs p:nth-of-type(2)", "passed") == "passed"
-    anchor = anchoring.selection_anchor(page)
-    assert anchoring.resolution(page, anchor) is None, "the fixture must stay ambiguous"
-    assert anchor["detached"] is True
+    anchor = anchors.selected_anchor(page)
+    assert anchors.resolved(page, anchor) is None, "the fixture must stay ambiguous"
+    assert comment_capture.selected_passage(page)["detached"] is True
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
@@ -5040,7 +5048,7 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
             page.locator("#runs p").nth(1), change
         )
         assert scrolled["after"] == scrolled["before"], scrolled
-        assert anchoring.resolution(page, anchor) is None
+        assert anchors.resolved(page, anchor) is None
     if change:
         # Losing the Range never abandons the editor's words or durable uncertainty.
         page.keyboard.press("Escape")
@@ -5057,7 +5065,7 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
         if e["kind"] == "comment"
     )
     assert event["anchor"] == anchor
-    assert anchoring.resolution(page, anchor) is None
+    assert anchors.resolved(page, anchor) is None
     if change == "revision":
         # Its words gone from the page, the thread is still reached in the panel.
         expect(open_panel_thread(page, event["id"])).to_contain_text(
@@ -5150,9 +5158,9 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
     )
     page.keyboard.press("l")
     control = page.get_by_role("radio", name="Choice B")
-    target = anchoring.design_target(control)
-    assert target["exact"] and target["anchor"]["quote"] == "Choice B"
-    assert target["anchor"]["name"] == "Choice B"
+    target = render_aim.design_target(control)
+    assert target["exact"] and target["quote"] == "Choice B"
+    assert target["name"] == "Choice B"
     if route == "pointer":
         control.click()
     else:
@@ -5197,7 +5205,7 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
     expect(card).to_contain_text("Clarify Choice B.")
     assert abs(card.bounding_box()["y"] - control.bounding_box()["y"]) < 100
     # A revision around the control leaves its captured words exact.
-    assert anchoring.resolution(page, event["anchor"])["exact"]
+    assert anchors.resolved(page, event["anchor"])["exact"]
 
 
 def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, serve):
@@ -5219,18 +5227,18 @@ def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, 
     editor.press(LINE_END)
     editor.press_sequentially(" plus my notes")
     reading = [
-        anchoring.design_target(control)
+        render_aim.design_target(control)
         for control in page.locator("#controls > *").all()
     ]
     for target in (reading[0], reading[2]):
         assert "my notes" not in json.dumps(target["anchor"])
         if not target["exact"]:
-            assert target["anchor"] == {"element": "controls", "name": "Save"}
-    assert reading[1]["anchor"] == reading[3]["anchor"] == {"element": "controls"}
+            assert names_alone(target) == ("controls", "Save")
+    assert names_alone(reading[1]) == names_alone(reading[3]) == ("controls", None)
     assert (
-        reading[4]["anchor"]
-        == reading[5]["anchor"]
-        == {"element": "controls", "name": "Equal editor"}
+        names_alone(reading[4])
+        == names_alone(reading[5])
+        == ("controls", "Equal editor")
     )
     assert not reading[4]["exact"] and not reading[5]["exact"]
     # An actual native selection still carries observed words and a writable live
@@ -5316,9 +5324,10 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
     )
     field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
-    observed = anchoring.selection_anchor(page)
-    assert observed["quote"] == "Before field Editor words After field."
-    assert observed["detached"] is True
+    observed = anchors.selected_anchor(page)
+    passage = comment_capture.selected_passage(page)
+    assert passage["quote"] == "Before field Editor words After field."
+    assert passage["detached"] is True
     write(field, "Keep this entire selection in the comment.")
     with sending(page, "the native cross-cell quotation"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -5329,7 +5338,7 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
     )
     assert event["anchor"] == observed
     assert event["text"] == "Keep this entire selection in the comment."
-    assert anchoring.resolution(page, event["anchor"]) is None
+    assert anchors.resolved(page, event["anchor"]) is None
     expect(open_panel_thread(page, event["id"])).to_contain_text(
         "Keep this entire selection in the comment."
     )
@@ -5435,12 +5444,14 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
         return {
             "fields": [
                 {
-                    **anchoring.design_target(field),
+                    **render_aim.design_target(field),
                     "says": "".join(page_words.text_under(field)),
                 }
                 for field in fields.all()
             ],
-            "button": anchoring.design_target(page.locator("#fields button"))["anchor"],
+            "button": render_aim.design_target(page.locator("#fields button"))[
+                "anchor"
+            ],
             "words": page_words.page_text(page),
         }
 
@@ -5449,9 +5460,9 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
     fields.nth(1).fill("Changed named value.")
     after = capture()
     assert before == after
-    assert [field["anchor"] for field in after["fields"]] == [
-        {"element": "fields", "name": "textarea"},
-        {"element": "fields", "name": "Notes"},
+    assert [names_alone(field) for field in after["fields"]] == [
+        ("fields", "textarea"),
+        ("fields", "Notes"),
     ]
     assert not any(field["exact"] for field in after["fields"])
     assert all(field["says"] == "" for field in after["fields"])

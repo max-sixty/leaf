@@ -3,6 +3,7 @@
 
 from leaf_dev.in_page import InPage
 
+reading = InPage("tests/in_page/anchors.js", "reading")
 resolved = InPage("tests/in_page/anchors.js", "resolved")
-anchor_for_words = InPage("tests/in_page/anchors.js", "anchorForWords")
+contents_reading = InPage("tests/in_page/anchors.js", "contentsReading")
 selected_anchor = InPage("tests/in_page/anchors.js", "selectedAnchor")

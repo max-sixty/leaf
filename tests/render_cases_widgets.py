@@ -16,6 +16,23 @@ from leaf.source import passages as passages_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.structure import SourceDocument
 
+# A widget whose module fails to link: it imports a name the imported module lacks.
+UNLINKED_MODULE = """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
+import { notExported } from '/runtime/widget-api.js';
+const Unlinked = Html.component({
+  name: 'Unlinked',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
+});
+export default defineWidget('lf-unlinked', Unlinked);
+"""
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = """\

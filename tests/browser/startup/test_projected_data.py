@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urljoin
 
 import pytest
-from in_page import anchoring, page_words, startup_projected_data
+from in_page import anchors, page_words, startup_projected_data
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
@@ -396,7 +396,7 @@ def test_a_text_document_keeps_comments_on_their_lines_across_updates(serve, bro
     page = open_page(browser, url)
     for row in (128, 310):
         select_words(page, f"{LOG_ROWS} >> nth={row - 1}")
-        anchor = anchoring.selection_anchor(page)
+        anchor = anchors.selected_anchor(page)
         append_carried_log_record(
             serve.page_dir,
             {
@@ -809,7 +809,7 @@ def test_new_data_in_a_stale_event_response_is_still_accepted(browser, serve):
     unrelated comment arriving first.
     """
     page = open_page(browser, data_projection_page(serve))
-    older = page.evaluate("async () => await (await fetch('/api/state')).json()")
+    startup_projected_data.note_served_state(page)
     append_carried_log_record(
         serve.page_dir,
         {
@@ -830,13 +830,10 @@ def test_new_data_in_a_stale_event_response_is_still_accepted(browser, serve):
 
     def older_events_with_new_data(route):
         response, state = fetch_whole_state(route)
-        if state["data"]["version"] == older["data"]["version"]:
-            route.fulfill(status=response.status, json=state)
-            return
-        state["events"] = older["events"]
-        state["browser"] = older["browser"]
-        crossed.append(True)
-        route.fulfill(status=response.status, json=state)
+        overtaken = startup_projected_data.cross_with_noted(page, state)
+        if overtaken:
+            crossed.append(True)
+        route.fulfill(status=response.status, json=overtaken or state)
 
     page.route("**/api/state*", older_events_with_new_data)
     page_data_model.cmd_data_set(
@@ -881,16 +878,16 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     page = open_page(browser, url)
     timestamp = thread_row(page, "earlier").locator("time")
     expect(timestamp).to_have_text("1h")
-    stale = page.evaluate("async () => (await fetch('/api/state')).json()")
-    stale["taken"] = 0
-    stale["now"] = (datetime.now().astimezone() - timedelta(hours=3)).isoformat()
+    stale = startup_projected_data.overtaken_state(
+        page, (datetime.now().astimezone() - timedelta(hours=3)).isoformat()
+    )
     asked = []
     agreed = []
 
     def crossed_state(route):
         asked.append(route)
         if len(asked) > 1:
-            route.fulfill(json=stale)
+            route.fulfill(json=stale["state"])
 
     def news(route):
         if asked:
@@ -912,7 +909,7 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     page.route("**/api/news*", news)
     holding(page, asked, 1, "the crossed state read")
     holding(page, agreed, 2, "a second look after the origin agreed")
-    asked[0].fulfill(json=stale)
+    asked[0].fulfill(json=stale["state"])
     _until(
         page,
         lambda traffic: (
@@ -1117,8 +1114,6 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
         nudge(serve.page_dir)
         told(page)
 
-    wire = "async () => (await (await fetch('/api/state')).json()).data"
-
     def rebind(contract, value):
         (serve.page_dir / "index.html").write_text(
             authored
@@ -1127,16 +1122,13 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
         )
         page_data_model.cmd_data_set(serve.page_dir, "shared", value)
         read()
-        return page.evaluate(wire)
+        return startup_projected_data.served_source(page, "shared")
 
-    original = page.evaluate(wire)
+    original = startup_projected_data.served_source(page, "shared")
     rebound = rebind("other-rows", ["same bytes"])
     shows("page-feed", "null", failed=True)
     shows("thread-feed", '["same bytes"]')
-    assert (
-        original["sources"]["shared"]["revision"]
-        == rebound["sources"]["shared"]["revision"]
-    )
+    assert original["revision"] == rebound["revision"]
     assert original["version"] != rebound["version"]
     consume_browser_errors(page, to_rows)
 

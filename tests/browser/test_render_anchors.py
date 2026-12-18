@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import (
     anchored_box,
-    anchoring,
+    anchors,
     comment_capture,
     current_location,
     focus,
@@ -5609,7 +5609,8 @@ new file mode 120000
         page.keyboard.press("Escape")
         diff = page.locator("lf-diff").get_attribute("id")
         datum = json.dumps([path, "source", side, 1], separators=(",", ":"))
-        assert anchoring.resolved_words(page, {"element": diff, "datum": datum}) == text
+        at = anchors.resolved(page, {"element": diff, "datum": datum})
+        assert (at["passage"], at["words"]) == (False, text)
         expect(
             page.locator(f'lf-diff [data-lf-datum=\'["{path}","file"]\']')
         ).to_have_count(1)

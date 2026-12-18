@@ -243,7 +243,7 @@ export type RecordList = {
   rowTop: number | null;
   scroll: number;
 };
-type EntryRecord = {
+export type EntryRecord = {
   page: ReadingPlace | null;
   focus: RecordFocus | null;
   selection: RecordSelection | null;

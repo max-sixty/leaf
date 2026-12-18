@@ -111,12 +111,12 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
         structure_model.SourceDocument((serve.page_dir / "index.html").read_text()),
         read_page_registry(serve.page_dir).registry,
     )
-    for anchor in result["nonexact"]:
+    for passage in result["nonexact"]:
         found = anchor_capture_model.copies(
-            passages, anchor["quote"], anchor.get("element")
+            passages, passage["quote"], passage["element"]
         )
         assert len(found) != 1, (
-            f"{source.stem}: browser detached a passage the file says once: {anchor}"
+            f"{source.stem}: browser detached a passage the file says once: {passage}"
         )
     assert result["attempted"] > 0, f"{source.stem}: the passage sweep found nothing"
     assert result["missed"] == [], (

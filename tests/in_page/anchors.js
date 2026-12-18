@@ -1,7 +1,7 @@
-/* Compiled from anchors.ts by build/typescript.mjs; edit that file. */ /* Where the page stands a comment's anchor (readings/anchor-resolution.ts,
-   `resolveAnchor`) and the anchor it captures for a range. An anchor is the log's own
-   record, which the server captures and stores, so it crosses whole, typed as the log
-   types it. */
+/* Compiled from anchors.ts by build/typescript.mjs; edit that file. */ /* The anchors the page captures for a comment, what they name, and where the page
+   stands them (readings/anchor-resolution.ts). An anchor is the log's own record: one
+   reaches a test whole only to be passed on, to the log or to another call here, or
+   compared whole with the one the log holds. What an anchor names, `reading` says. */
 import {
   anchorForRange,
   pageRange,
@@ -10,11 +10,38 @@ import {
 } from "/runtime/check-api.js";
 
 
-/** Where `anchor` stands: its status, whether it stands exactly, whether the element
- *  it lands on is the one the anchor names (`named`), the datum that element draws
- *  (null where it draws none), and that element's words. Null where it stands nowhere
- *  on the page. */
+/** What an anchor names: the element by its id, the control by its name, and the words
+ *  quoted with those before them, each null where it names none; whether it stands
+ *  detached from the place it was taken at; and whether the element and the name are
+ *  all it holds (`bare`). */
+
+
+
+
+
+
+
+
+
+/** What `anchor` names. */
+export function reading(anchor        )                {
+  const { element, name, ...rest } = anchor;
+  return {
+    element: element ?? null,
+    name: name ?? null,
+    quote: rest.quote ?? null,
+    prefix: rest.prefix ?? null,
+    detached: rest.detached ?? false,
+    bare: Object.keys(rest).length === 0,
+  };
+}
+
+/** Where `anchor` stands: whether on a passage rather than an element, its status,
+ *  whether it stands exactly, the element it lands on or the place its passage stands
+ *  in, by its id, the datum that element draws (null where it draws none), and that
+ *  element's words, trimmed. Null where it stands nowhere on the page. */
 export function resolved(anchor        )
+
 
 
 
@@ -25,20 +52,23 @@ export function resolved(anchor        )
   if (!target) return null;
   const element = target.kind === "element" ? target.element : target.place;
   return {
+    passage: target.kind === "passage",
     status: target.status,
     exact: target.exact,
-    named: Boolean(element && anchor.element && element.id === anchor.element),
+    element: element?.id ?? null,
     datum: element?.getAttribute("data-lf-datum") ?? null,
     words: element?.textContent.trim() ?? null,
   };
 }
 
-/** The anchor the page captures for all the words `target` holds, as a selection of
- *  them would give a comment. */
-export function anchorForWords(target         )                {
+/** What the anchor the page captures for all `target` holds names, as a selection of
+ *  it would give a comment, and whether the page stands that anchor exactly. */
+export function contentsReading(target         )                                     {
   const range = document.createRange();
   range.selectNodeContents(target);
-  return anchorForRange(range);
+  const anchor = anchorForRange(range);
+  if (!anchor) throw new Error(`#${target.id}'s contents capture no anchor`);
+  return { ...reading(anchor), exact: resolved(anchor)?.exact ?? false };
 }
 
 /** The anchor the page captures for the user's selection, as `c` takes it for a

@@ -5,7 +5,12 @@ import json
 import re
 
 import pytest
-from in_page import anchors, widget_trips, widgets_code_and_documents
+from in_page import (
+    anchors,
+    comment_capture,
+    widget_trips,
+    widgets_code_and_documents,
+)
 from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -1597,15 +1602,13 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     }""")
     select(page, *ends)
     assert "Updated document" in page.evaluate("getSelection().toString()")
-    captured = {
-        "anchor": anchors.selected_anchor(page),
-        "revision": widgets_code_and_documents.source_reading(page, "html-text")[
-            "revision"
-        ],
+    assert widgets_code_and_documents.selected_source(page) == {
+        "source": "html-text",
+        "datum": "source",
+        "revision": revision,
+        "read": revision,
     }
-    assert captured["anchor"]["source_revision"] == captured["revision"] == revision
-    assert captured["anchor"]["source"] == "html-text"
-    assert captured["anchor"]["datum"] == "source"
+    anchor = anchors.selected_anchor(page)
     page.keyboard.press("c")
     anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(anchored_comment_box).to_be_focused()
@@ -1625,7 +1628,7 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
         if event["kind"] == "comment"
         and event.get("text") == "Comment captured while the preview loads."
     )
-    assert comment["anchor"] == captured["anchor"]
+    assert comment["anchor"] == anchor
     assert document.locator("code").text_content() == updated
     source.press("Home")
     expect(document.get_by_role("tab", name="Preview", exact=True)).to_be_focused()
@@ -2144,7 +2147,8 @@ only
         "        start -= 1;"
     )
     assert page.evaluate("getSelection().toString()") == excerpt
-    assert anchors.selected_anchor(page)["quote"] == " ".join(excerpt.split())
+    quote = comment_capture.selected_passage(page)["quote"]
+    assert quote == " ".join(excerpt.split())
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

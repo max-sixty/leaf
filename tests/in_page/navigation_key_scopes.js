@@ -5,7 +5,7 @@
    element's `data-runs`, which the test reads with `expect`. */
 import { nativeLayers, onCurrentLocation } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
-import { ids } from "./commands_ran.js";
+import { ids, onRan } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 
 const counted = (element             ) => () => {
@@ -294,7 +294,6 @@ export function answeredAndRan()                     {
   return [answered, ids()];
 }
 
-const INVOKED = "lf-command-invoked"                                 ;
 let back                           = null;
 
 /** Stand a close watcher for the browser's own back before any the page makes from here
@@ -305,7 +304,7 @@ let back                           = null;
 export function watchBrowserBack()       {
   const watched = (back = { taken: 0 });
   let stepped = false;
-  document.addEventListener(INVOKED, () => {
+  onRan(() => {
     stepped = true;
     setTimeout(() => (stepped = false));
   });

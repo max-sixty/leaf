@@ -685,49 +685,17 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Read selected vocabulary instructions by audience as JSON.")
+@page.command(short_help="Print the page's registry and package instructions as JSON.")
 @page_argument(renew=False)
-@click.option(
-    "--use",
-    "entries",
-    multiple=True,
-    metavar="ENTRY",
-    help="a registry entry you will use, as its key names it; repeat for more",
-)
-@click.option(
-    "--contract",
-    "contracts",
-    multiple=True,
-    metavar="ID",
-    help="a data contract you will produce or read; repeat for more",
-)
-def instructions(
-    page_dir: Path, entries: tuple[str, ...], contracts: tuple[str, ...]
-) -> dict[str, str]:
-    """Print a JSON object mapping each audience, such as `author` or `producer`,
-    to the instructions of the selected entries and data contracts.
+def reference(page_dir: Path) -> dict:
+    """Print the registry PAGE/index.html is checked against: the layer this Leaf
+    composes for the page's packages, with the page's own declarations over it, plus
+    the packages' shared instructions under `$instructions`, keyed by audience and
+    then package name in layer precedence order. Ordinary keys are element names or
+    CSS selectors; `$` keys are layer-wide facts, such as `$data.contracts`."""
+    from leaf.source.vocabulary import cmd_reference
 
-    Name each element or idiom you will use with --use (which also includes entries
-    used in its example and contracts its inputs/outputs reference), and each data
-    contract with --contract. Shared package instructions live under `$instructions`
-    in `leaf page vocabulary`.
-    """
-    from leaf.pages.page import page_instructions
-
-    return page_instructions(page_dir, entries=entries, contracts=contracts)
-
-
-@page.command(short_help="Print the vocabulary the page is written in as JSON.")
-@page_argument(renew=False)
-def vocabulary(page_dir: Path) -> dict:
-    """Print the vocabulary PAGE/index.html is checked against: the layer this Leaf
-    composes for the page's packages, with the page's own declarations over it.
-    Ordinary keys are element names or CSS selectors; `$` keys are facts shared
-    across the layer, including `$instructions`, which maps each audience to an
-    object from package name to Markdown in layer precedence order."""
-    from leaf.pages.page import cmd_vocabulary
-
-    return cmd_vocabulary(page_dir)
+    return cmd_reference(page_dir)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

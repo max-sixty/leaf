@@ -90,8 +90,9 @@ def observed_sum(values: Iterable[int | float | None]) -> int | float | None:
 def token_counts(trace: list[dict]) -> dict[str, int | None]:
     """Count observed completed turns, preserving unknown counters independently.
 
-    CC reports cache input separately; Codex includes it in input_tokens. Optional
-    cache subdivisions add to a reported input counter, never stand in for one.
+    Claude Code and Antigravity report cache input separately; Codex includes it in
+    input_tokens. Optional cache subdivisions add to a reported input counter, never
+    stand in for one, and stay None when a harness does not report them separately.
     A missing result or missing usage cannot establish zero consumption.
     """
     usage = [
@@ -108,8 +109,33 @@ def token_counts(trace: list[dict]) -> dict[str, int | None]:
             )
             for counts in usage
         ),
+        "cache_read_input_tokens": observed_sum(
+            counts.get("cache_read_input_tokens") for counts in usage
+        ),
+        "cache_creation_input_tokens": observed_sum(
+            counts.get("cache_creation_input_tokens") for counts in usage
+        ),
         "output_tokens": observed_sum(counts.get("output_tokens") for counts in usage),
     }
+
+
+def token_usage(
+    summaries: Iterable[dict], *, include_total: bool = False
+) -> dict[str, int]:
+    """Aggregate trace summaries into Promptfoo's tokenUsage/tokensUsed shape,
+    omitting unknown counters."""
+    items = list(summaries)
+    prompt = observed_sum(s.get("input_tokens") for s in items)
+    completion = observed_sum(s.get("output_tokens") for s in items)
+    cached = observed_sum(s.get("cache_read_input_tokens") for s in items)
+    fields: dict[str, int | None] = {
+        "prompt": prompt,
+        "completion": completion,
+        "cached": cached,
+    }
+    if include_total:
+        fields["total"] = observed_sum([prompt, completion])
+    return {key: value for key, value in fields.items() if value is not None}
 
 
 def trace_summary(trace: list[dict]) -> dict:

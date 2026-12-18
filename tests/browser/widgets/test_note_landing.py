@@ -74,7 +74,7 @@ def test_fragment_landing_on_docked_notes_keeps_annotated_line_in_view(browser, 
         '<a id="jump-code-wrapped" href="#code-wrapped-note">Wrapped code note</a> '
         '<a id="jump-bounded-note" href="#bounded-note">Bounded diff note</a>'
         "</nav>"
-        f'<lf-diff id="wrapped-diff"><script type="text/plain">\n{patch}</script>'
+        f'<lf-diff id="wrapped-diff" overflow="wrap"><script type="text/plain">\n{patch}</script>'
         '<lf-diff-note id="diff-wrapped-note" file="orders/service.py" side="new" at="48">'
         "Keep the signature in view when landing on this remark."
         "</lf-diff-note></lf-diff>"

@@ -15,6 +15,7 @@ from leaf.base.state import EVENTS_FILE
 from leaf.pages import page_snapshot
 from leaf.pages.render_check import command as render_check_command
 from leaf.pages.render_check import readings as render_check_readings
+from leaf.pages.render_check import screens as render_check_screens
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.command import (
     PIN_VARIABLE,
@@ -773,6 +774,171 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'class="lf-scroll"' in page and "asReadingRegion" not in page
     assert 'class="lf-scroll"' not in built
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
+
+
+def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatch):
+    """`save_screens` captures no alternate-scheme screen unless the root declares both
+    `light` and `dark`, skips the question walk when `has_on_user` is false, emulates
+    the alternate scheme at desktop arrival on Chromium, and falls back to a fresh
+    desktop context on Firefox (whose BiDi rejects `emulate_media` with iframes)."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    page_dir = tmp_path / "page"
+    page_dir.mkdir()
+    desktop = {"width": 1280, "height": 720}
+    chromium = SimpleNamespace(browser_type=SimpleNamespace(name="chromium"))
+    firefox = SimpleNamespace(browser_type=SimpleNamespace(name="firefox"))
+    opened: list[tuple[str, str, bool]] = []
+    emulated: list[str] = []
+    walked = 0
+    schemes_to_return = ["light"]
+
+    class FakeContext:
+        def close(self):
+            pass
+
+    class FakePage:
+        def __init__(self, viewport):
+            self.viewport_size = dict(viewport)
+
+        def evaluate(self, script, *args):
+            if "colorScheme" in script:
+                return list(schemes_to_return)
+            if "scrollHeight" in script:
+                return self.viewport_size["height"]
+            return None
+
+        def emulate_media(self, *, color_scheme):
+            emulated.append(color_scheme)
+
+        def screenshot(self, *, path):
+            path.write_bytes(b"png")
+
+    def fake_open(browser, url, viewport, scheme, which, phone=False):
+        opened.append((scheme, which, phone))
+        return FakeContext(), FakePage(viewport)
+
+    def fake_questions(page, into):
+        nonlocal walked
+        walked += 1
+        assert page.viewport_size == desktop
+        shot = into / "1280px-question-1.png"
+        shot.write_bytes(b"png")
+        return [shot], False
+
+    monkeypatch.setattr(render_check_screens, "_open", fake_open)
+    monkeypatch.setattr(render_check_screens, "_questions_in_turn", fake_questions)
+    monkeypatch.setattr(render_check_screens, "rendered", lambda page: None)
+    monkeypatch.setattr(render_check_screens, "finish_at_top", lambda page: None)
+    monkeypatch.setattr(
+        render_check_screens,
+        "settle_at",
+        lambda page, w, h: page.viewport_size.update(width=w, height=h),
+    )
+    monkeypatch.setattr(render_check_screens, "evaluate_probe", lambda *a, **k: [])
+
+    _, saved = render_check_screens.save_screens(
+        chromium,
+        "http://page/",
+        render_check_model.RenderReading([], [], has_on_user=False),
+        page_dir,
+        desktop,
+        "light",
+    )
+    assert opened == [
+        ("light", "desktop screens", False),
+        ("light", "phone screens", True),
+    ]
+    assert emulated == []
+    assert walked == 0
+    assert [p.name for p, _ in saved] == [
+        "desktop-1280px-1.png",
+        "widest-1920px.png",
+        "phone-390px-1.png",
+    ]
+
+    opened.clear()
+    schemes_to_return = ["light", "dark"]
+    _, saved = render_check_screens.save_screens(
+        chromium,
+        "http://page/",
+        render_check_model.RenderReading([], [], has_on_user=True),
+        page_dir,
+        desktop,
+        "light",
+    )
+    assert opened == [
+        ("light", "desktop screens", False),
+        ("light", "phone screens", True),
+    ]
+    assert emulated == ["dark", "light"]
+    assert walked == 1
+    assert [p.name for p, _ in saved] == [
+        "desktop-1280px-1.png",
+        "1280px-question-1.png",
+        "widest-1920px.png",
+        "dark-1280px.png",
+        "phone-390px-1.png",
+    ]
+
+    opened.clear()
+    emulated.clear()
+    _, saved = render_check_screens.save_screens(
+        firefox,
+        "http://page/",
+        render_check_model.RenderReading([], [], has_on_user=False),
+        page_dir,
+        desktop,
+        "light",
+    )
+    assert opened == [
+        ("light", "desktop screens", False),
+        ("dark", "dark desktop screen", False),
+        ("light", "phone screens", True),
+    ]
+    assert emulated == []
+    assert [p.name for p, _ in saved] == [
+        "desktop-1280px-1.png",
+        "widest-1920px.png",
+        "dark-1280px.png",
+        "phone-390px-1.png",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("presented", "expected"),
+    [
+        ([False], "no rendering update arrived within 50ms"),
+        (None, "no rendering update arrived within 50ms"),
+        ([True], "the page's rendering never settled within 50ms"),
+    ],
+)
+def test_rendered_timeout_names_whether_a_frame_arrived(presented, expected):
+    """Combining frame presentation and settlement into one poll still reports the
+    missing rendering update when no frame arrived, and unsettled rendering once one
+    did."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    waits = 0
+
+    class StubPage:
+        _leaf_probe_timeout_ms = 50
+
+        def evaluate(self, script):
+            assert script == render_probes._REQUEST_FRAME
+            return 7
+
+        def wait_for_function(self, expression, *, arg=None, timeout, polling="raf"):
+            nonlocal waits
+            waits += 1
+            if waits == 1:
+                raise PlaywrightTimeout("timed out")
+            if presented is None:
+                raise PlaywrightTimeout("wedged")
+            return SimpleNamespace(json_value=lambda: presented)
+
+    with pytest.raises(PlaywrightTimeout, match=re.escape(expected)) as raised:
+        render_probes.rendered(StubPage())
+    assert str(raised.value.__cause__) == "timed out"
 
 
 def test_page_scrolls_names_its_widest_elements_when_present():

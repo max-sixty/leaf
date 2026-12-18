@@ -1,9 +1,10 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
+import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, place, unique } from "./locate.js";
-import { drawnPage, openRoots } from "./open-roots.js";
+import { drawnPage, memo, openRoots } from "./open-roots.js";
 
 // Words the page draws in the same place as other words, such as a settled group's
 // cards laid across the heading above them, which the user sees in the first second
@@ -153,6 +154,7 @@ export const paintedWords = (selector) =>
 function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   /** @type {{el: Element, label: Element | null, text: string, box: DOMRect}[]} */
   const runs = [];
+  const styleOf = memo((el) => getComputedStyle(el));
   const outOfFlow = (/** @type {CSSStyleDeclaration} */ style) =>
     style.position === "absolute" || style.position === "fixed";
   const floating = (/** @type {Element} */ el) => {
@@ -161,7 +163,7 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     // owner can remain a generated container without making its children's words
     // look like ordinary in-flow prose.
     for (let ancestor = el.closest("[data-lf-offer]"); ancestor;) {
-      if (outOfFlow(getComputedStyle(ancestor))) return true;
+      if (outOfFlow(styleOf(ancestor))) return true;
       ancestor = ancestor.parentElement;
     }
     return false;
@@ -187,50 +189,53 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   };
   /** @type {Map<Element, DOMRect[] | null>} */
   const climbs = new Map();
-  /** @param {Element} el */
-  const climb = (el) => {
-    /** @type {DOMRect[]} */
-    const clips = [];
-    /** @type {Element | null} */
-    let ancestor = el;
-    for (; ancestor && ancestor !== document.body;) {
-      const style = getComputedStyle(ancestor);
-      // SVG text ranges retain geometry below display:none groups, and Chromium's
-      // checkVisibility still returns true for them. Their ancestry paints no words.
-      if (style.display === "none") return null;
-      // A `display: contents` element generates no box, so neither overflow nor position
-      // applies to it; climb straight through to its parent.
-      if (style.display === "contents") {
-        ancestor = ancestor.parentElement;
-        continue;
-      }
-      const { x, y } = clippingAxes(style);
-      if (x || y) clips.push(ancestor.getBoundingClientRect());
-      // An out-of-flow box is laid out against its containing block rather than against
-      // the ancestry: an overflow between the two does not clip it, and one at or above
-      // the containing block does, so the climb goes on from there. A board column's
-      // count hangs absolutely in its column, and the board that scrolls the column out
-      // of view hides the count with it. `offsetParent` is the containing block only
-      // when it is positioned: a static table or cell it may name instead stands below
-      // the real one, so there the climb stops and keeps the rect whole, over-reporting
-      // a cover being this reading's safe direction. A fixed box answers to the
-      // viewport alone.
-      if (style.position === "fixed") return clips;
-      if (style.position === "absolute") {
-        /** @type {Element | null} */
-        const holder = ancestor instanceof HTMLElement ? ancestor.offsetParent : null;
-        if (!holder || getComputedStyle(holder).position === "static") break;
-        ancestor = holder;
-        continue;
-      }
-      ancestor = ancestor.parentElement;
+  /** @type {(ancestor: Element | null) => DOMRect[] | null} */
+  const climb = (ancestor) => {
+    if (!ancestor || ancestor === document.body) return [];
+    if (climbs.has(ancestor)) return climbs.get(ancestor) ?? null;
+    const style = styleOf(ancestor);
+    // SVG text ranges retain geometry below display:none groups, and Chromium's
+    // checkVisibility still returns true for them. Their ancestry paints no words.
+    if (style.display === "none") {
+      climbs.set(ancestor, null);
+      return null;
     }
+    // A `display: contents` element generates no box, so neither overflow nor position
+    // applies to it; climb straight through to its parent.
+    if (style.display === "contents") {
+      const rest = climb(ancestor.parentElement);
+      climbs.set(ancestor, rest);
+      return rest;
+    }
+    const { x, y } = clippingAxes(style);
+    const own = x || y ? ancestor.getBoundingClientRect() : null;
+    // An out-of-flow box is laid out against its containing block rather than against
+    // the ancestry: an overflow between the two does not clip it, and one at or above
+    // the containing block does, so the climb goes on from there. A board column's
+    // count hangs absolutely in its column, and the board that scrolls the column out
+    // of view hides the count with it. `offsetParent` is the containing block only
+    // when it is positioned: a static table or cell it may name instead stands below
+    // the real one, so there the climb stops and keeps the rect whole, over-reporting
+    // a cover being this reading's safe direction. A fixed box answers to the
+    // viewport alone.
+    /** @type {DOMRect[] | null} */
+    let rest;
+    if (style.position === "fixed") {
+      rest = [];
+    } else if (style.position === "absolute") {
+      /** @type {Element | null} */
+      const holder = ancestor instanceof HTMLElement ? ancestor.offsetParent : null;
+      rest = !holder || styleOf(holder).position === "static" ? [] : climb(holder);
+    } else {
+      rest = climb(ancestor.parentElement);
+    }
+    const clips = rest === null ? null : own ? [own, ...rest] : rest;
+    climbs.set(ancestor, clips);
     return clips;
   };
   /** @param {Element} el @param {DOMRect} drawn */
   const painted = (el, drawn) => {
-    if (!climbs.has(el)) climbs.set(el, climb(el));
-    const clips = climbs.get(el);
+    const clips = climb(el);
     if (!clips) return null;
     /** @type {DOMRect | null} */
     let box = drawn;
@@ -246,20 +251,33 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   // writing can lay the text's length along the rect's height, and an untrimmed rect
   // over-reports, the safe side.
   const metrics = canvas2D(document.createElement("canvas"));
-  /** @param {Element} el @param {string} data @param {DOMRect} drawn */
-  const ink = (el, data, drawn) => {
-    if (el.closest("svg")) return drawn;
-    const style = getComputedStyle(el);
-    if (!style.writingMode.startsWith("horizontal")) return drawn;
-    /** @type {Element | null} */
-    let at = el;
-    for (; at; at = at.parentElement) {
-      const { transform, rotate, scale } = getComputedStyle(at);
-      if (transform !== "none" || rotate !== "none" || scale !== "none") return drawn;
+  /** @type {(el: Element) => boolean} */
+  const transformed = memo((el) => {
+    const { transform, rotate, scale } = styleOf(el);
+    return (
+      transform !== "none" ||
+      rotate !== "none" ||
+      scale !== "none" ||
+      Boolean(el.parentElement && transformed(el.parentElement))
+    );
+  });
+  let lastFont = "";
+  /** @param {Element} el @param {string} data */
+  const measureInk = (el, data) => {
+    if (el.closest("svg")) return null;
+    const style = styleOf(el);
+    if (!style.writingMode.startsWith("horizontal") || transformed(el)) return null;
+    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    if (font !== lastFont) {
+      metrics.font = font;
+      lastFont = font;
     }
     const text = labelWords(data);
-    metrics.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const m = metrics.measureText(`${text}${text.toUpperCase()}${text.toLowerCase()}`);
+    return metrics.measureText(`${text}${text.toUpperCase()}${text.toLowerCase()}`);
+  };
+  /** @param {TextMetrics | null} m @param {DOMRect} drawn */
+  const ink = (m, drawn) => {
+    if (!m) return drawn;
     const span = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
     // A fallback font's span differs from the first family's; keep that rect whole.
     if (!(span > 0) || Math.abs(drawn.height / span - 1) > 0.2) return drawn;
@@ -293,14 +311,15 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
       continue;
     if (holdFloating && floating(el)) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
+    const rects = contentsRects(node);
+    if (!rects.length) continue;
     const label = el.closest("text");
     const text = node.data.trim().slice(0, 40);
+    const measured = measureInk(el, node.data);
     /** @param {DOMRect | null} box */
     const shows = (box) => (box && box.width > 1 && box.height > 1 ? box : null);
-    for (const drawn of range.getClientRects()) {
-      const box = shows(painted(el, ink(el, node.data, drawn)));
+    for (const drawn of rects) {
+      const box = shows(painted(el, ink(measured, drawn)));
       if (box) runs.push({ el, label, text, box });
     }
   }

@@ -232,10 +232,39 @@ test("each reading the user acts on differently has a kind of its own", () => {
 });
 
 test("a page nobody holds says so without the agent", () => {
-  assert.deepEqual(said({ ...GONE, detail: "running the migration" }), [
-    "Not on this page right now",
-    "Not on this page right now. Updates are saved. They're picked up next time.",
-  ]);
+  const idle = pageStatus(
+    readAtom,
+    state({ ...GONE, detail: "running the migration" }),
+  );
+  assert.deepEqual(
+    [idle.summary, idle.explanation, idle.adds],
+    [
+      "Not on this page right now",
+      "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
+      "Updates are saved. Ask an agent session to claim this page.",
+    ],
+  );
+  assert.equal(idle.tone, "");
+  assert.equal(idle.asks, false);
+
+  // Unanswered updates on an unheld local page raise the leaf to amber and ask; a
+  // hosted copy (`publication`) stays on call instead.
+  const waiting = pageStatus(readAtom, state({ ...GONE, answers: [{ id: "u1" }] }));
+  assert.equal(waiting.kind, "unheld");
+  assert.equal(waiting.tone, "away");
+  assert.equal(waiting.asks, true);
+  assert.equal(
+    waiting.explanation,
+    "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
+  );
+  const hosted = pageStatus(readAtom, {
+    ...state({ ...GONE, answers: [{ id: "u1" }] }),
+    agent: "Agent",
+    publication: { agent: "Agent" },
+  });
+  assert.equal(hosted.kind, "ready");
+  assert.equal(hosted.tone, "ready");
+  assert.equal(hosted.asks, false);
 });
 
 test("only words the agent wrote are in its voice", () => {
@@ -384,6 +413,7 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(asks({ ...READY, detail: "", counts: { undelivered: 1 } }), false);
   assert.equal(asks({ ...QUIET, ts: minutesAgo(20) }), false);
   assert.equal(asks(GONE), false);
+  assert.equal(asks({ ...GONE, answers: [{ id: "u1" }] }), true);
   // A server that went away reconnects by itself; a refused key waits on the user.
   const reached = (reach) =>
     statusModel(pageStatus(readAtom, null, { reach }), NO_ON_LISTS, "Claude").asks;

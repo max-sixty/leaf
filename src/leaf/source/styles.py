@@ -17,7 +17,7 @@ the wrapper or a later sheet inside this sheet's last block, string or comment.
 import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 from leaf.base.findings import Finding
@@ -248,7 +248,7 @@ def _parse_css(source: str, declarations: bool):
 
 @dataclass(frozen=True)
 class _CssReading:
-    """One stylesheet's parse, kept as its serialization around the URLs it loads.
+    """One stylesheet's parse, kept with the URLs it loads and split lazily around them.
 
     `refused` holds what the walk refused, which no address can deliver, and
     `invalid` each syntax error in the parse, which none can deliver either: this
@@ -257,25 +257,55 @@ class _CssReading:
     found that delivery carries as written but a browser drops, such as a url() of
     two values (`css_drops`).
     `references` holds each URL token as `_css_references` finds it, as its value,
-    its written representation and its type. `segments` is the serialized sheet
-    split around them, one more segment than references, or None where the split
-    cannot be made (`_read_css`), and `order` names the reference between each pair
-    of segments: the walk visits an `image-set`'s strings before its `url()`s, so
-    the order a sheet writes its URLs in is not the order they are found in.
-    Joining the segments with each reference's representation is the serialization
-    `rewrite_css` would write with that reference changed, so a re-addressing costs
-    a join rather than a parse."""
+    its written representation and its type. `split` caches the serialized sheet
+    split around them, one more segment than references (or None where the split
+    cannot be made), and `order` naming the reference between each pair of segments:
+    the walk visits an `image-set`'s strings before its `url()`s, so the order a
+    sheet writes its URLs in is not the order they are found in. Joining the segments
+    with each reference's representation is the serialization `rewrite_css` would
+    write with that reference changed, so repeated re-addressing costs a join rather
+    than a parse."""
 
+    source: str
+    declarations: bool
     references: tuple[tuple[str, str, str], ...]
-    segments: tuple[str, ...] | None
-    order: tuple[int, ...] = ()
     refused: tuple[Finding, ...] = ()
     invalid: tuple[Finding, ...] = ()
     advice: tuple[Finding, ...] = ()
 
+    @cached_property
+    def split(self) -> tuple[tuple[str, ...] | None, tuple[int, ...]]:
+        """Serialized segments around `references` and their index order, computed
+        only when `rewrite_css` actually replaces a reference. Parsed afresh with
+        comments intact so byte-for-byte rewriting keeps them and `css_stylesheet`'s
+        cached tree is never mutated."""
+        if (
+            self.refused
+            or self.invalid
+            or not self.references
+            or any(mark in self.source for mark in _CSS_MARK)
+        ):
+            return None, ()
+        import tinycss2
 
-# Delimits each URL in a sheet's serialization while `_read_css` splits it. Private
-# use code points, so a sheet that contains one is read without a split.
+        tokens = _parse_css(self.source, self.declarations)
+        ignored: list = []
+        found = list(_css_references(tokens, ignored, ignored))
+        if len(found) != len(self.references) or len(set(map(id, found))) != len(found):
+            return None, ()
+        for index, token in enumerate(found):
+            token.representation = f"{_CSS_MARK[0]}{index}{_CSS_MARK[1]}"
+        parts = re.split(
+            f"{_CSS_MARK[0]}([0-9]+){_CSS_MARK[1]}", tinycss2.serialize(tokens)
+        )
+        order = tuple(int(index) for index in parts[1::2])
+        if sorted(order) != list(range(len(found))):
+            return None, ()
+        return tuple(parts[0::2]), order
+
+
+# Delimits each URL in a sheet's serialization while `_CssReading.split` splits it.
+# Private use code points, so a sheet that contains one is read without a split.
 _CSS_MARK = ("", "")
 
 
@@ -286,57 +316,40 @@ def _read_css(source: str, declarations: bool) -> _CssReading:
 
     A sheet's text is the same for every page that selects the same layer and every
     revision that captured it, while the address it is delivered at names one
-    revision. Parsing the composed theme takes a few hundred milliseconds, which a
-    parse keyed on the address paid again for every new revision's first document.
+    revision. Full stylesheets share `css_stylesheet`'s comment-free cached parse,
+    since `_css_references` ignores comments; only `_CssReading.split` reparses with
+    comments preserved when `rewrite_css` replaces a URL.
     The bound is in entries: a document's `style` attributes are sheets too, and a
     few large layer sheets must outlast a page's worth of them."""
-    tokens = _parse_css(source, declarations)
+    tokens = _parse_css(source, True) if declarations else css_stylesheet(source)
     problems = []
     invalid = []
     found = list(_css_references(tokens, problems, invalid))
-    refused = [problem for problem in problems if problem.refuses]
+    refused = tuple(problem for problem in problems if problem.refuses)
     advice = tuple(problem for problem in problems if not problem.refuses)
     references = tuple(
         (token.value, token.representation, token.type) for token in found
     )
-    # A refused or invalid sheet is never delivered (`rewrite_css`), and its parse
-    # may hold nodes tinycss2 can't serialize, so it isn't split.
-    if (
-        refused
-        or invalid
-        or any(mark in source for mark in _CSS_MARK)
-        or len(set(map(id, found))) != len(found)
-    ):
-        return _CssReading(
-            references,
-            None,
-            refused=tuple(refused),
-            advice=advice,
-            invalid=tuple(
-                {
-                    (node.source_line, node.source_column, node.message): Finding(
-                        "css-syntax",
-                        values={
-                            "row": node.source_line,
-                            "column": node.source_column,
-                            "message": node.message,
-                        },
-                    )
-                    for node in invalid
-                }.values()
-            ),
-        )
-    for index, token in enumerate(found):
-        token.representation = f"{_CSS_MARK[0]}{index}{_CSS_MARK[1]}"
-    import tinycss2
-
-    parts = re.split(
-        f"{_CSS_MARK[0]}([0-9]+){_CSS_MARK[1]}", tinycss2.serialize(tokens)
+    return _CssReading(
+        source,
+        declarations,
+        references,
+        refused=refused,
+        advice=advice,
+        invalid=tuple(
+            {
+                (node.source_line, node.source_column, node.message): Finding(
+                    "css-syntax",
+                    values={
+                        "row": node.source_line,
+                        "column": node.source_column,
+                        "message": node.message,
+                    },
+                )
+                for node in invalid
+            }.values()
+        ),
     )
-    order = tuple(int(index) for index in parts[1::2])
-    if sorted(order) != list(range(len(found))):
-        return _CssReading(references, None, advice=advice)
-    return _CssReading(references, tuple(parts[0::2]), order, advice=advice)
 
 
 def css_dependencies(
@@ -563,16 +576,18 @@ def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
     targets = {value: address(value) for value, _, _ in reading.references}
     if all(target == value for value, target in targets.items()):
         return source
-    if reading.segments is not None and None not in targets.values():
-        written = [reading.segments[0]]
-        for index, segment in zip(reading.order, reading.segments[1:], strict=True):
-            value, representation, kind = reading.references[index]
-            target = targets[value]
-            if target != value:
-                quoted = '"' + serialize_string_value(target) + '"'
-                representation = f"url({quoted})" if kind == "url" else quoted
-            written.extend((representation, segment))
-        return "".join(written)
+    if None not in targets.values():
+        segments, order = reading.split
+        if segments is not None:
+            written = [segments[0]]
+            for index, segment in zip(order, segments[1:], strict=True):
+                value, representation, kind = reading.references[index]
+                target = targets[value]
+                if target != value:
+                    quoted = '"' + serialize_string_value(target) + '"'
+                    representation = f"url({quoted})" if kind == "url" else quoted
+                written.extend((representation, segment))
+            return "".join(written)
     return _rewrite_parsed(source, targets, declarations)
 
 

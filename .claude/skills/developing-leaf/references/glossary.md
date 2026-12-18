@@ -48,7 +48,8 @@ implementation terms keep their exact spelling where the reader needs them.
 | **Page** | The document the user reads and acts on |
 | **Response** | Work owed to user input of unknown kind: “2 responses owed” |
 | **Answer** | The current value of a question, or the response that settles an update's task; there is no separate Answer record |
-| **Queued for Claude** | An update no turn has taken in (`waiting` and not `taken_in`), whether or not the log has accepted it or a harness queue holds it, in Leaf's italic voice with the agent's name; past the pickup grace it reads **Still queued for Claude** |
+| **Queued for Claude** | On a held page, an update no turn has taken in (`waiting` and not `taken_in`), whether or not the log has accepted it or a harness queue holds it, in Leaf's italic voice with the agent's name; past the pickup grace it reads **Still queued for Claude** |
+| **No session holding page** | On an unheld local page (`presence: "gone"`), an unpicked update (`waiting` and not `taken_in`, or `stalled` with reason `undelivered`), in Leaf's italic voice, in place of **Queued for Claude** and **Still queued for Claude** |
 | **Delivered** | An update a harness has handed into the agent's turn (`waiting`, and a turn has taken it in: `taken_in`), in Leaf's italic voice. Delivered doesn't mean work has begun |
 | **Starting the agent** | On leaf.page, an update sent while the page's agent has no running container, until the server has it (a `local` send that is `launching`), in Leaf's italic voice. The agent's container starts for that update, which waits seconds; updates sent after it reach the running container |
 | **On it** | The agent has explicitly started this task, or a progress message of its own follows the update in its thread, such as one a line fork posts (state `running`); page activity alone doesn't mean it has |
@@ -62,7 +63,7 @@ font style identifies each voice everywhere:
 | Voice | Style | What uses it |
 |---|---|---|
 | **Agent** | Regular upright (same typeface as agent messages) | Text the agent wrote (status lines such as “running the browser suite”, messages, task titles), plus labels backed directly by an agent command: **On it** (started an update or posted a progress message after it), **Your turn** (agent asked a question), **Still to do** (open promise), **Later** (deferred promise), **Waiting on …** (on-hold promise with the blocker the agent named, e.g. “Waiting on CI”), **Answered** / **Replied** / **Edited**, and promise outcomes (**Done**, **Dropped**). |
-| **Leaf** | Italic of the agent's typeface (like stage directions) | Everything Leaf infers from the harness or clock: receipts (“Queued for Claude”, “Delivered”), stalls or failures (“Stopped”, “Gone quiet”, “Not answered”), stopped turns (“Stopped 3m ago”), terminal prompts (“Question waiting in the terminal”), and instructions about the agent (“Not answering — nudge the terminal”). Also Leaf's own notices (“Updated to v4”), unread/new counts (“2 unread”, “New On Me”), thread state (“Resolved”), connection status (“Lost the connection — reconnecting”), errors, and empty-input placeholders ending in an ellipsis (“Reply…”, “Comment…”, “Find text…”, “Filter files…”). |
+| **Leaf** | Italic of the agent's typeface (like stage directions) | Everything Leaf infers from the harness or clock: receipts (“Queued for Claude”, “No session holding page”, “Delivered”), stalls or failures (“Stopped”, “Gone quiet”, “Not answered”), stopped turns (“Stopped 3m ago”), terminal prompts (“Question waiting in the terminal”), and instructions about the agent (“Not answering — nudge the terminal”). Also Leaf's own notices (“Updated to v4”), unread/new counts (“2 unread”, “New On Me”), thread state (“Resolved”), connection status (“Lost the connection — reconnecting”), errors, and empty-input placeholders ending in an ellipsis (“Reply…”, “Comment…”, “Find text…”, “Filter files…”). |
 | **Interface (said by no one)** | Default upright UI typeface | Control names, list names, and UI labels (“On Me”, “Threads”, thread titles, Draw mode), plus positions and timestamps (“3 of 11”, a time). |
 
 - **Controls that show the agent's words:** Any control that can show the agent's words,
@@ -173,7 +174,7 @@ text into an agent's context.
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
-| **Receipt** | What the page shows of how far a handed-over update has got; its record is the update's workflow | | `workflows`, `Workflow`, `taken_in`, `counts.undelivered` | | **Queued for Claude**, **Delivered**, **On it** | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far a handed-over update has got; its record is the update's workflow | | `workflows`, `Workflow`, `taken_in`, `counts.undelivered` | | **Queued for Claude**, **No session holding page**, **Delivered**, **On it** | *delivery*, *seen*, *unseen* |
 | **Delivery** | The envelope that hands an agent its pages' new updates, one batch per page | | | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn, or were given up | `pickup` (`queued`, `opened`, `failed`) | `delivery_seq`, `delivery_session`, `delivery_turn` | | **Delivered**, once `opened` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context, which moves the page's acknowledgement cursor | `ack` | `cursor`, `user_unacknowledged`, `unacknowledged`; a presented delivery's `ack` | `leaf delivery ack`, `acknowledge`, `--no-ack` | | *receipt*, *pending*, *unacked* |
@@ -262,7 +263,7 @@ composition and the layer record.
 |---|---|---|---|---|---|---|
 | **Page directory** | The directory holding a page's source, revisions, selected layer, data, media and event history | | `page` | `PAGE` | | |
 | **Package** | One composable source directory of declarations and their payload. Its code runs in the page document beside every other script, so a package bounds reuse, not reach | | `layer.packages` | `leaf package`, `page init --package` | | |
-| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page vocabulary` | **Layer generation** | |
-| **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | `page instructions --use ENTRY` | | |
+| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | **Layer generation** | |
+| **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | a key of `page reference` not starting with `$` | | |
 
 For an authored occurrence say *Leaf element*, never *instance* alone.

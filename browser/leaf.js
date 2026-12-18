@@ -1,5 +1,5 @@
 /* Compiled from leaf.ts by build/typescript.mjs; edit that file. */ /* Leaf runtime boot: document arrival, validation seams, optional overlay loading,
-   chrome DOM attachment, owner mounts, and page startup.
+   owner mounts, and page startup.
 
    Owner construction and application wiring live in runtime/application.ts. The
    maintainer approved keeping the `data-annotations="page"` opt-out allocation

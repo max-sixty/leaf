@@ -35,6 +35,7 @@ from leaf.source.render_probes import (
     wait_until_ready,
 )
 from leaf_dev import ROOT
+from leaf_dev.in_page import contributions
 
 
 @dataclass(frozen=True)
@@ -429,29 +430,6 @@ def settle(page: Page) -> None:
         settle(page)
 
 
-# The range of the first run of `words` in the text under `root`, across text nodes
-# as a passage may run, or null where the text holds none: a JavaScript function's
-# source, which a page script embeds as `({QUOTE_RANGE})(root, words)`.
-QUOTE_RANGE = """(root, words) => {
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  let text = "";
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    nodes.push([node, text.length]);
-    text += node.data;
-  }
-  const start = text.indexOf(words);
-  if (start < 0) return null;
-  const at = (offset) => {
-    const [node, base] = nodes.findLast(([, base]) => base <= offset);
-    return [node, offset - base];
-  };
-  const range = document.createRange();
-  range.setStart(...at(start));
-  range.setEnd(...at(start + words.length));
-  return range;
-}"""
-
 # Where a mouse was last over a `tab`'s document, in its viewport, and which of its
 # buttons it held. A native drag sends no `pointerup`; it ends in `dragend` where it
 # drops, with no button held. Its `pointercancel` can read (0, 0) in Chromium and the
@@ -580,22 +558,6 @@ LEAF = ".lf-fp-leaf"
 # folded to the leaf.
 PANEL = ".lf-floating-panel"
 
-# The words in the panel's one seat for what passes, such as a notice or a walk's
-# position (panel/field-controller.ts, `passing`): the leaf's peek while it shows one over an
-# open view, else an error standing over the field's words (records/comment-field.js), else
-# the empty field's placeholder, after the name of a walk's pips, which stand in for the
-# walk's position in words (records/walk-position.js, `walkStops`).
-PANEL_SAYS = """() => {
-  const peek = document.querySelector('.lf-fp-peek');
-  if (peek?.hasAttribute('data-lf-shown')) return peek.textContent.trim();
-  const cover = document.querySelector('.lf-fp-field .lf-compose-error:not([hidden])');
-  if (cover) return cover.textContent.trim();
-  const pips = document.querySelector('.lf-fp-field .lf-stops')?.getAttribute('aria-label');
-  const words =
-    document.querySelector('.lf-fp-field leaf-text')?.getAttribute('placeholder') ?? '';
-  return pips ? `${pips} ${words}`.trim() : words;
-}"""
-
 
 def panel_view(name: str) -> str:
     """The selector of the panel's `name` view (`data-lf-open`'s values, above) while
@@ -622,73 +584,12 @@ def text_field(
     )
 
 
-def page_function(source: str, function: str, *, helpers: str | None = None) -> str:
-    """A function for `page.evaluate` that calls `function` of the callbacks `source`
-    returns, in the same call, so nothing is installed as a page global. `source` is a
-    JavaScript expression returning named callbacks or, with `helpers`, a factory that
-    takes the callbacks `helpers` returns. Playwright passes the arguments as usual."""
-    if helpers is None:
-        declaration = f"const callbacks = {source}\n"
-    else:
-        declaration = (
-            f"const factory = {source}\n"
-            f"const helpers = {helpers}\n"
-            "const callbacks = factory(helpers);\n"
-        )
-    return (
-        f"(...args) => {{ {declaration}"
-        f"return callbacks[{json.dumps(function)}](...args); }}"
-    )
-
-
-# A JavaScript expression for the page's own check API (runtime/check-api.js), imported
-# from the page's entry, so it reads the runtime that page runs, each arm's its own, and
-# works on a page the harness doesn't watch, which has no `window.__lfCheckApi`
-# (tests/render_harness.py, the sensors).
-CHECK_API = """import(new URL('runtime/check-api.js', new URL(
-  document.querySelector('script[data-lf-entry]').dataset.lfEntry, location.href)).href)"""
-
-
 def contribute(page: Page, entries: dict[str, dict]) -> None:
     """Register a contribution on each element `entries` names by id, holding the one
     entry given for it under the id as its key, as a widget's `Contribute` registers
     its own, and wait until the margin draws each one."""
-    page.evaluate(
-        f"""async (entries) => {{
-          const {{registerContribution}} = await {CHECK_API};
-          for (const [id, entry] of Object.entries(entries))
-            registerContribution({{
-              key: `entry-${{id}}`,
-              target: document.getElementById(id),
-              read: () => ({{entries: [{{key: id, ...entry}}]}}),
-              activate: () => {{}},
-            }});
-        }}""",
-        entries,
-    )
-    page.wait_for_function(
-        "(ids) => ids.every((id) => document.querySelector("
-        '`[data-lf-margin-for="${id}"] .lf-margin-entry`))',
-        arg=list(entries),
-    )
-
-
-def choose_threads_in_panel(page: Page, on: bool = True) -> None:
-    """Have this tab open threads about a passage in the panel, or with `on` false
-    beside their passages, as for a user who chose that on an earlier visit
-    (records/thread/threads-in-panel.js): the choice stored for the tab and read again, which
-    says nothing in the panel's field, as a reload doesn't."""
-    page.evaluate(
-        f"""async (on) => {{
-          const api = await {CHECK_API};
-          // The tab's entry, read again as another document's write is.
-          const {{ key }} = api.tabEntryAt(api.THREADS_IN_PANEL_KEY);
-          if (on) sessionStorage.setItem(key, "true");
-          else sessionStorage.removeItem(key);
-          dispatchEvent(new StorageEvent("storage", {{ key }}));
-        }}""",
-        on,
-    )
+    contributions.contribute(page, entries)
+    contributions.drawn.wait(page, list(entries))
 
 
 def panel_tab(page: Page | FrameLocator, name: str):

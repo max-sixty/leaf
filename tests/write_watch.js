@@ -551,12 +551,18 @@
   // also stops the scroll the browser is driving, and in Firefox cancels the rubber band
   // of a flick into an edge, as a margin card did that put its transcript back at its
   // end at every scroll's end. A write is the page's when a frame of the page's own
-  // scripts made it; one the test makes through Playwright's evaluate is the test's
-  // setup. A smooth write moves the box later, so only an instant one is judged.
+  // scripts made it; one the test makes through Playwright's evaluate, or through an
+  // in-page module (frames under `/__lf_in_page/`, dev/leaf_dev/in_page/__init__.py),
+  // is the test's setup, while a runtime function the module calls is still judged by
+  // its own frames. A smooth write moves the box later, so only an instant one is judged.
   const pageFrames = () =>
     new Error().stack
       .split("\n")
-      .filter((line) => /\b(?:https?|file|blob):\/\/|\bdata:/.test(line))
+      .filter(
+        (line) =>
+          /\b(?:https?|file|blob):\/\/|\bdata:/.test(line) &&
+          !line.includes("/__lf_in_page/"),
+      )
       .slice(0, 4)
       .map((line) =>
         line

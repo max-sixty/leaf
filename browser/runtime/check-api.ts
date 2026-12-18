@@ -185,6 +185,8 @@ export { pageRange } from "./dom/native-selection.js";
 export { leafServices } from "./host/leaf-services.js";
 export { CommandDispatch, PageNavigation } from "./host/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
+// The errors service whole, for an error a tool raises and then passes (`passErrors`).
+export { Errors } from "./transport/errors.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { CommandDispatch } from "./host/app-services.js";

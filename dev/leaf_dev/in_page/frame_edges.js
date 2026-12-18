@@ -1,4 +1,4 @@
-// Leaf's boxes against the frames they stand in (browser/AGENTS.md, "A box inside a
+/* Compiled from frame_edges.ts by build/typescript.mjs; edit that file. */ // Leaf's boxes against the frames they stand in (browser/AGENTS.md, "A box inside a
 // frame either meets its edge or stands clear of it"), read in one page as it stands:
 // the in-page half of `leaf_dev.geometry`, whose header says how `leaf-dev stills`
 // compares two arms' readings.
@@ -32,19 +32,53 @@
 //   rounded    the box meets a straight run of the edge with a rounded corner there
 //
 // Each finding names its kind, the box, its frame, the side and the clearance in CSS
-// pixels, negative where it crosses. The second argument is the page's own check API,
-// which geometry.py imports from the page's entry.
-({ idioms, slack = 0.5 }, { inChrome, uiInside, shownBand }) => {
+// pixels, negative where it crosses. Chrome, a widget's control and the band a clip
+// shows are the page's own check API's readings, as its runtime has them.
+import { inChrome, shownBand, uiInside } from "/runtime/check-api.js";
+import { shadowHost } from "/runtime/lib/shadow-tree.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+const SIDES = ["top", "right", "bottom", "left"]         ;
+const Side = { top: "Top", right: "Right", bottom: "Bottom", left: "Left" }         ;
+const CORNERS = [
+  ["TopLeft", "top", "left"],
+  ["TopRight", "top", "right"],
+  ["BottomRight", "bottom", "right"],
+  ["BottomLeft", "bottom", "left"],
+]         ;
+
+
+/** The edge findings of the page as it stands, with `idioms` the `lf-` classes an
+ *  author may write, and `slack` the pixels a length may be off by. */
+export function findings({
+  idioms,
+  slack = 0.5,
+}
+
+
+ )            {
   const authored = new Set(idioms);
 
-  const parentOf = (el) =>
-    el.assignedSlot ?? el.parentElement ?? el.getRootNode()?.host ?? null;
-  const ancestors = function* (el) {
+  const parentOf = (el         ) =>
+    el.assignedSlot ?? el.parentElement ?? shadowHost(el.getRootNode());
+  const ancestors = function* (el         ) {
     for (let a = parentOf(el); a && a !== document.documentElement; a = parentOf(a))
       yield a;
   };
-  const nearest = (el, selector) => {
-    for (let a = el; a; a = parentOf(a)) if (a.matches?.(selector)) return a;
+  const nearest = (el         , selector        ) => {
+    for (let a                 = el; a; a = parentOf(a))
+      if (a.matches(selector)) return a;
     return null;
   };
 
@@ -54,37 +88,39 @@
   const pixel = document.createElement("canvas").getContext("2d", {
     willReadFrequently: true,
   });
-  const channels = new Map();
-  const rgba = (colour) => {
+  if (!pixel) throw new Error("no 2d canvas to read colours from");
+  const channels = new Map                                                        ();
+  const rgba = (colour        ) => {
     let c = channels.get(colour);
     if (!c) {
       pixel.clearRect(0, 0, 1, 1);
       pixel.fillStyle = "rgba(0, 0, 0, 0)";
       pixel.fillStyle = colour;
       pixel.fillRect(0, 0, 1, 1);
-      const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+      const [r = 0, g = 0, b = 0, a = 0] = pixel.getImageData(0, 0, 1, 1).data;
       channels.set(colour, (c = { r, g, b, a: a / 255 }));
     }
     return c;
   };
-  const alpha = (colour) => (!colour || colour === "transparent" ? 0 : rgba(colour).a);
+  const alpha = (colour        ) =>
+    !colour || colour === "transparent" ? 0 : rgba(colour).a;
   // Whether a ground laid over another shows as a colour of its own.
-  const differs = (over, under) => {
+  const differs = (over        , under        ) => {
     const o = rgba(over),
       u = rgba(under);
-    return ["r", "g", "b"].some(
+    return (["r", "g", "b"]         ).some(
       (k) => Math.abs(o[k] * o.a + u[k] * (1 - o.a) - u[k]) > 2,
     );
   };
-  const style = new Map();
-  const cs = (el) => {
+  const style = new Map                              ();
+  const cs = (el         ) => {
     let s = style.get(el);
     if (!s) style.set(el, (s = getComputedStyle(el)));
     return s;
   };
 
-  const leafTag = (el) => /^(lf|leaf)-/.test(el.localName);
-  const drawnByLeaf = (el) => {
+  const leafTag = (el         ) => /^(lf|leaf)-/.test(el.localName);
+  const drawnByLeaf = (el         ) => {
     if (inChrome(el) || uiInside(el, null)) return true;
     const root = el.getRootNode();
     if (root instanceof ShadowRoot && root.host.localName.includes("-")) return true;
@@ -92,24 +128,24 @@
     return [...el.classList].some((c) => c.startsWith("lf-") && !authored.has(c));
   };
   // A part a library's component draws inside itself, whose look is the library's.
-  const libraryPart = (el) => {
+  const libraryPart = (el         ) => {
     const root = el.getRootNode();
     return root instanceof ShadowRoot && !leafTag(root.host);
   };
   // A thumb, which moves along its track as its value changes: inside a slider or a
   // scrollbar, or moved by a scroll timeline, as an overview's window follows what its
   // scroller shows.
-  const thumb = (el) => {
+  const thumb = (el         ) => {
     if (nearest(el, "[role=slider], [role=scrollbar]")) return true;
     const timeline = cs(el).animationTimeline;
     return !!timeline && !["auto", "none"].includes(timeline);
   };
-  const inDrawing = (el) => {
+  const inDrawing = (el         ) => {
     const parent = parentOf(el);
     return !!parent && cs(parent).getPropertyValue("--lf-drawing").trim() === "1";
   };
   // A box the top layer lifts out of the boxes it is written in.
-  const lifted = (el) => el.matches(":popover-open, dialog[open]");
+  const lifted = (el         ) => el.matches(":popover-open, dialog[open]");
 
   const canvas = (() => {
     for (const el of [document.body, document.documentElement]) {
@@ -119,7 +155,7 @@
     return "rgb(255, 255, 255)";
   })();
   // The ground behind an element: the nearest ground an ancestor paints.
-  const groundBehind = (el) => {
+  const groundBehind = (el         ) => {
     for (const a of ancestors(el)) {
       const bg = cs(a).backgroundColor;
       if (alpha(bg) > 0) return bg;
@@ -127,46 +163,41 @@
     return canvas;
   };
 
-  const SIDES = ["top", "right", "bottom", "left"];
-  const Side = { top: "Top", right: "Right", bottom: "Bottom", left: "Left" };
-  const CORNERS = [
-    ["TopLeft", "top", "left"],
-    ["TopRight", "top", "right"],
-    ["BottomRight", "bottom", "right"],
-    ["BottomLeft", "bottom", "left"],
-  ];
-  const axisOf = (side) => (side === "left" || side === "right" ? "x" : "y");
-  const round1 = (n) => Math.round(n * 10) / 10;
+  const axisOf = (side      )       =>
+    side === "left" || side === "right" ? "x" : "y";
+  const round1 = (n        ) => Math.round(n * 10) / 10;
 
-  const border = (s, side) => {
-    const w = parseFloat(s[`border${Side[side]}Width`]) || 0;
+  const border = (s                     , side      ) => {
+    const w = parseFloat(s[`border${Side[side]}Width`         ]) || 0;
     const shows =
       w > 0 &&
-      !["none", "hidden"].includes(s[`border${Side[side]}Style`]) &&
-      alpha(s[`border${Side[side]}Color`]) > 0;
+      !["none", "hidden"].includes(s[`border${Side[side]}Style`         ]) &&
+      alpha(s[`border${Side[side]}Color`         ]) > 0;
     return { w, shows };
   };
   // A shadow that lifts the box or draws its hairline shows its whole edge; a ring's
   // band (no blur, wider than a hairline) is the focus ring's, read in rings.py.
-  const shadowEdge = (s) =>
+  const shadowEdge = (s                     ) =>
     s.boxShadow !== "none" &&
     s.boxShadow.split(/,(?![^(]*\))/).some((layer) => {
       if (/(^|\s)inset(\s|$)/.test(layer)) return false;
-      const lengths = (layer.match(/-?(?:\d*\.)?\d+px/g) || []).map(parseFloat);
+      const lengths = (layer.match(/-?(?:\d*\.)?\d+px/g) || []).map((n) =>
+        parseFloat(n),
+      );
       const colour = layer.replace(/-?(?:\d*\.)?\d+px/g, "").trim();
       if (alpha(colour) === 0) return false;
       const [, , blur = 0, spread = 0] = lengths;
       return blur > 0 || (spread > 0 && spread <= 1);
     });
   // Which sides of an element show as an edge, or null where none does.
-  const edges = (el) => {
+  const edges = (el         ) => {
     const s = cs(el);
     if (s.display === "contents") return null;
     const ground =
       (alpha(s.backgroundColor) > 0 && differs(s.backgroundColor, groundBehind(el))) ||
       s.backgroundImage.includes("url(") ||
       shadowEdge(s);
-    const shown = {};
+    const shown = { top: false, right: false, bottom: false, left: false };
     let any = false;
     for (const side of SIDES) {
       shown[side] = ground || border(s, side).shows;
@@ -175,8 +206,8 @@
     return any ? shown : null;
   };
 
-  const radius = (s, corner, rect) => {
-    const v = s[`border${corner}Radius`].split(" ")[0];
+  const radius = (s                     , corner        , rect         ) => {
+    const v = s[`border${corner}Radius`         ].split(" ")[0] ?? "";
     const r = v.endsWith("%")
       ? (parseFloat(v) / 100) * Math.min(rect.width, rect.height)
       : parseFloat(v) || 0;
@@ -184,10 +215,10 @@
   };
   // A frame's inner edge and the rounding of each inner corner: its padding box and its
   // radii less its border.
-  const inside = (frame) => {
+  const inside = (frame         ) => {
     const fs = cs(frame);
     const fr = frame.getBoundingClientRect();
-    const radii = {};
+    const radii = { TopLeft: 0, TopRight: 0, BottomRight: 0, BottomLeft: 0 };
     for (const [corner, v, h] of CORNERS)
       radii[corner] = Math.max(
         0,
@@ -202,7 +233,7 @@
     };
   };
 
-  const scrollsOn = (a, axis) => {
+  const scrollsOn = (a         , axis      ) => {
     const s = cs(a);
     const overflow = axis === "x" ? s.overflowX : s.overflowY;
     if (!["auto", "scroll"].includes(overflow)) return false;
@@ -210,14 +241,14 @@
       ? a.scrollWidth > a.clientWidth + 1
       : a.scrollHeight > a.clientHeight + 1;
   };
-  const clipsOn = (a, axis) => {
+  const clipsOn = (a         , axis      ) => {
     const s = cs(a);
     if (/paint|strict|content/.test(s.contain)) return true;
     return (axis === "x" ? s.overflowX : s.overflowY) !== "visible";
   };
   // The box an absolutely placed box hangs off, which with the boxes around it is all
   // that clips it: a static box it happens to be written inside clips it not at all.
-  const containing = (el) => {
+  const containing = (el         ) => {
     for (const a of ancestors(el)) {
       const t = cs(a);
       if (
@@ -230,11 +261,11 @@
     }
     return null;
   };
-  const short = (el) => {
+  const short = (el         ) => {
     const names = [...el.classList].filter((c) => c.startsWith("lf-")).slice(0, 2);
     return el.localName + names.map((c) => `.${c}`).join("");
   };
-  const placed = (el) => {
+  const placed = (el         ) => {
     const parts = [short(el)];
     for (const a of ancestors(el)) {
       if (parts.length >= 3) break;
@@ -247,8 +278,8 @@
     return parts.join(" > ");
   };
 
-  const all = [];
-  const walk = (root) => {
+  const all            = [];
+  const walk = (root                       ) => {
     for (const el of root.querySelectorAll("*")) {
       all.push(el);
       if (el.shadowRoot) walk(el.shadowRoot);
@@ -256,7 +287,7 @@
   };
   walk(document);
 
-  const findings = [];
+  const findings            = [];
   for (const el of all) {
     if (el instanceof SVGElement && el.localName !== "svg") continue;
     if (!drawnByLeaf(el)) continue;
@@ -276,8 +307,8 @@
       CORNERS.every(([c]) => radius(s, c, rect) >= rect.width / 2 - slack);
     // The frame: the nearest box around this one. The boxes between say which axes
     // move with a scroll, and which clip.
-    let frame = null;
-    const between = [];
+    let frame                 = null;
+    const between            = [];
     for (const a of ancestors(el)) {
       if (edges(a)) {
         frame = a;
@@ -289,6 +320,7 @@
     if (!frame || !drawnByLeaf(frame) || libraryPart(frame)) continue;
     const fs = cs(frame);
     const fshown = edges(frame);
+    if (!fshown) continue;
     const inner = inside(frame);
     if (
       rect.right <= inner.left ||
@@ -320,20 +352,21 @@
       parseFloat(s.getPropertyValue("--lf-clear")) ||
       parseFloat(fs.getPropertyValue("--lf-clear")) ||
       4;
-    const report = (kind, side, gap) =>
+    const framing = frame;
+    const report = (kind        , side        , gap        ) =>
       findings.push({
         kind,
         side,
         gap: round1(gap),
         box: placed(el),
-        frame: placed(frame),
+        frame: placed(framing),
         at: [rect.left, rect.top, rect.width, rect.height].map(round1),
       });
 
     // The boxes that clip this one, from its containing block out to its frame and on
     // to the first box placed against the window: an absolutely placed box is clipped
     // only from its containing block out.
-    const clippers = [];
+    const clippers                              = [];
     const cb = s.position === "absolute" ? containing(el) : null;
     let reached = !cb;
     for (const a of [...between, frame, ...ancestors(frame)]) {
@@ -347,7 +380,7 @@
     }
 
     // Cuts: a clip between the box and its frame, the frame's own included.
-    const cut = new Set();
+    const cut = new Set        ();
     for (const { a, band } of clippers) {
       if (a !== frame && !between.includes(a)) continue;
       const past = {
@@ -369,14 +402,14 @@
 
     // A mark centred on the edge, its middle within a couple of pixels of it, stands
     // on the frame rather than in it.
-    const seated = (gap, extent) => gap <= 2 - extent / 2;
+    const seated = (gap        , extent        ) => gap <= 2 - extent / 2;
     // Corners: the clearance around the frame's inner arc of what shows of the box
     // where it stands in a rounded corner. A box shows only inside every box that clips
     // it, each a rectangle rounded at its corners, so it reaches no further into the
     // corner than the least of them: the box itself, or a clip that rounds the corner
     // for it, as a pane clipping to its rounding does, whether the clip is the frame,
     // a box between, or one around the frame.
-    const inCorner = new Set();
+    const inCorner = new Set        ();
     for (const [corner, v, h] of CORNERS) {
       if (moving.x || moving.y) continue;
       const r = inner.radii[corner];
@@ -384,10 +417,11 @@
       const cx = h === "left" ? inner.left + r : inner.right - r;
       const cy = v === "top" ? inner.top + r : inner.bottom - r;
       // A shape's rounding centre at this corner, for a rectangle rounded by `rb`.
-      const centre = (box, rb) => [
-        h === "left" ? box.left + rb : box.right - rb,
-        v === "top" ? box.top + rb : box.bottom - rb,
-      ];
+      const centre = (box     , rb        ) =>
+        [
+          h === "left" ? box.left + rb : box.right - rb,
+          v === "top" ? box.top + rb : box.bottom - rb,
+        ]         ;
       const rb = isRound ? rect.width / 2 : radius(s, corner, rect);
       const [bx, by] = centre(rect, rb);
       const inArc =
@@ -398,11 +432,11 @@
       // A shape's clearance from the frame's inner edge at this corner. One whose
       // rounding centre stands beside the arc's, as within the slack, is nearest the
       // straight edge beside the arc.
-      const clearance = (box, rb) => {
+      const clearance = (box     , rb        ) => {
         const [kx, ky] = centre(box, rb);
         const besideX = h === "left" ? kx > cx : kx < cx;
         const besideY = v === "top" ? ky > cy : ky < cy;
-        const edge = (side) =>
+        const edge = (side      ) =>
           side === "top"
             ? box.top - inner.top
             : side === "right"
@@ -460,4 +494,4 @@
   }
 
   return findings;
-};
+}

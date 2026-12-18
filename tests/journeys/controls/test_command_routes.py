@@ -5,10 +5,11 @@ offered native controls get."""
 import re
 
 import pytest
+from in_page import keyboard
 from playwright.sync_api import expect
 from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
-from render_harness import TEST_KEYS, available_commands, leaf_page, open_page
+from render_harness import available_commands, leaf_page, open_page
 
 from leaf.source.render_probes import rendered
 
@@ -364,7 +365,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     expect(page.locator(".lf-margin-projection")).to_have_count(
         int(annotation_mode == "overlay")
     )
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           window.outer = 0;
@@ -528,7 +529,7 @@ def test_an_unavailable_command_keeps_its_key_beside_an_enabled_sibling(browser,
             layer_widgets={"lf-keyboard-probe.js": ROUTE_MODULE},
         ),
     )
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           window.outer = 0;

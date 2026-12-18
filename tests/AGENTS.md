@@ -131,7 +131,7 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
   a library module by its served path, never a private source path. Code that runs in
   the page and calls the runtime, or reads data it serves or posts, goes in a
   `tests/in_page/` module, so the type check holds it to what it reads
-  (`browser_sources.py`); a DOM read may stay beside its assertion.
+  (`leaf_dev/in_page/__init__.py`); a DOM read may stay beside its assertion.
 - A corpus source gets its own case only when its content is the cause under test; put
   a probe's independent faults on one composed page beside clean controls, and test a
   reading made from declarations on a widget that declares them (`serve`'s
@@ -141,9 +141,9 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
 - Test focus with real clicks and keyboard arrivals, requiring `:focus` and comparing
   the paint, since current location and visible focus are separate (`dom/focus.js`,
   `shownFocus`). A keyboard test reaches its stop by `Tab` or its declared
-  command, not `element.focus()`, and `RELEASE_FOCUS`, not `blur()`, resets where Tab
-  starts. Read a ring through `rings_drawn` and `ring_faults`, since an ancestor may
-  draw it.
+  command, not `element.focus()`, and `focus.release_focus`, not `blur()`, resets
+  where Tab starts. Read a ring through `rings_drawn` and `ring_faults`, since an
+  ancestor may draw it.
 
 ## Fixtures
 

@@ -6,6 +6,7 @@ from time import monotonic
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -17,7 +18,6 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     comment_note,
     expect_design_mode,
     leaf_page,
@@ -770,10 +770,10 @@ def test_design_mode_retires_and_suppresses_the_top_layer_margin_preview(
     expect_design_mode(page)
     expect(preview).to_be_hidden()
     page.mouse.move(4, 200)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     marker.hover()
     expect(preview).to_be_hidden()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     marker.focus()
     expect(preview).to_be_hidden()
     page.keyboard.press("Enter")

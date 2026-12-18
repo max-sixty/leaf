@@ -50,7 +50,7 @@ from browser.threads import (
     thread_row,
 )
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import choose_threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -868,7 +868,7 @@ def test_a_thread_about_an_ask_stands_at_the_ask_from_the_panel(browser, serve):
     ask = page.locator("#store-ask")
     card = page.locator(".lf-margin-preview")
 
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     row = thread_row(page, "t-open")
     row.focus()
     page.keyboard.press("Enter")

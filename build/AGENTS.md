@@ -1,9 +1,9 @@
 # Committed bundles
 
 This directory builds every browser file Leaf commits but doesn't write by hand: the
-third-party bundles and stylesheets, the runtime's table of the bundles' grammars, and
-the JavaScript each TypeScript module of the runtime and the bundled packages compiles
-to (`typescript.mjs`). It also holds the kernel compiler (`runtime-bundle.mjs`), which
+third-party bundles, the control-face stylesheets (`styles.mjs`), the runtime's table of
+the bundles' grammars, and the JavaScript each TypeScript module of the runtime and the
+bundled packages compiles to (`typescript.mjs`). It also holds the kernel compiler (`runtime-bundle.mjs`), which
 only a prepared installation runs.
 
 Pytest, `leaf-dev lint`, and `leaf-dev` arms auto-compile changed TypeScript modules to

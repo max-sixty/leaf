@@ -7342,6 +7342,35 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     finish_panel_transitions(page)
 
 
+def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
+    """Less room over a draft taller than the field's cap lands with the field scrolled to
+    the caret at the draft's end. The bounds the motion lifts end with it, before the
+    field is laid out at the height of the whole draft, which would scroll it to its top."""
+    page = open_page(browser, serve(LONG_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    field(page).click()
+    page.keyboard.type("Line 1")
+    while not field(page).evaluate("box => box.scrollTop > 100"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type("Another line")
+    settled(page)
+    expand = page.locator(".lf-fp-expand")
+    expand.click()
+    settled(page)
+    assert field(page).evaluate("box => box.scrollTop") == 0
+    page.evaluate("""() => {
+      const panel = document.querySelector('.lf-floating-panel');
+      const box = panel.querySelector('.lf-fp-field leaf-text');
+      new MutationObserver(() => {
+        if (!panel.hasAttribute('data-lf-expand-motion')) window.landed = box.scrollTop;
+      }).observe(panel, {attributeFilter: ['data-lf-expand-motion']});
+    }""")
+    expand.click()
+    settled(page)
+    assert page.evaluate("landed") > 90
+    assert field(page).evaluate("box => box.scrollTop") > 90
+
+
 def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serve):
     """Sending a page comment of several lines opens its thread above the row, and the
     thread's reply field takes the page field's seat in the row from the transition's

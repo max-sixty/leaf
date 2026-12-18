@@ -360,13 +360,15 @@ def command_commits_only_its_edit(page, field, command):
 
 
 def test_words_editcontext_tracks_the_exact_native_field_and_committed_words(
-    browser, serve
+    chromium_browser, serve
 ):
     """Nonbubbling platform text updates own edits; synthetic updates cannot hide loss.
 
     An enclosing shadow root keeps the editor's host input from reaching window.
     The watch still reads it before an older page handler can clobber the words.
+    Chromium alone has `EditContext`, which CodeMirror edits through on Android.
     """
+    browser = chromium_browser
     context = browser.new_context(
         user_agent="Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"

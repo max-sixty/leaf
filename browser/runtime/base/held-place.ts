@@ -4,7 +4,7 @@
    (records/thread/reply-landing.js, `readingIn`), and the working place the menu holds
    for a press (records/history.js, `readPlace`, `returnPlace`). */
 
-export type Caret = [
+export type Caret = readonly [
   start: number,
   end: number,
   direction?: "forward" | "backward" | "none",

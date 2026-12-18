@@ -132,6 +132,12 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
+// A revision's reload, and the return to a history entry under way, which the suite
+// starts and reads beside a navigation.
+export { pendingRestoration, reloadAt } from "./records/history.js";
+// The hold of the user's place, over a reading region the suite stands itself.
+export { holdUserPlace } from "./readings/user-place.js";
+export { registerReadingRegion } from "./readings/reading-regions.js";
 export { walkOrigin, heldQuestion, placeOf } from "./records/current-target.js";
 export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";

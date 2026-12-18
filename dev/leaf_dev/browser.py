@@ -360,15 +360,21 @@ def screenshot(page) -> bytes:
     return page.screenshot()
 
 
-def devtools(page: Page) -> CDPSession:
-    """A DevTools protocol session on `page`, for a reading or input only Chromium gives,
-    such as which rule drew a ring, the accessibility tree or a touch from the mouse.
-    In another engine, as under the suite's `--browser firefox`, the test that asks is
-    skipped there, having run in that engine as far as the question."""
+def chromium_alone(page: Page, reading: str) -> None:
+    """Skip the test asking for `reading`, one only Chromium gives, where `page` is
+    another engine's, as under the suite's `--browser firefox`: the test has run in
+    that engine as far as the question."""
     if page.context.browser and page.context.browser.browser_type.name != "chromium":
         import pytest
 
-        pytest.skip("reads Chromium's DevTools protocol")
+        pytest.skip(reading)
+
+
+def devtools(page: Page) -> CDPSession:
+    """A DevTools protocol session on `page`, for a reading or input only Chromium gives,
+    such as which rule drew a ring, the accessibility tree or a touch from the mouse
+    (`chromium_alone`)."""
+    chromium_alone(page, "reads Chromium's DevTools protocol")
     return page.context.new_cdp_session(page)
 
 
@@ -397,7 +403,8 @@ def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]
     out n boxes because something had changed them (`dirtyObjects`). A slow host
     scarcely changes a count, so it bounds what a change reaches rather than how long
     it takes. The trace records every tab, so the page is the only one working while
-    `act` runs."""
+    `act` runs. Only Chromium traces (`chromium_alone`)."""
+    chromium_alone(page, "reads Chromium's trace")
     browser = page.context.browser
     assert browser is not None
     browser.start_tracing(page=page, categories=["devtools.timeline"])

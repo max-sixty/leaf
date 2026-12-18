@@ -698,7 +698,7 @@ session T3 runs through the Agent SDK is untested.
 
 Read from the [desktop app](https://github.com/herdrdev/herdr-app) (Apache-2.0, 4.2k
 stars, created October 16) and its [mod
-guide](https://github.com/herdrdev/herdr-app/blob/main/defaults/AGENTS.md). The whole
+guide](https://github.com/herdrdev/herdr-app/blob/master/defaults/AGENTS.md). The whole
 window of this terminal app is files: layouts in JSON, and panels ("mods") in JavaScript
 that can run programs and send text to terminals. The user's own agent edits them, the
 window follows on save, and an invalid file keeps the last good version. Mods draw

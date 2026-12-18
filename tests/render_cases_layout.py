@@ -660,8 +660,8 @@ CHROME_WATCH = f"""(sel) => {{
 }}"""
 # One reading, named once, so the rendered-frame wait and the assertion cannot measure
 # differently. The words ride along so `displaced` can tell a box whose own content
-# changed from one that was pushed. The edges stay fractional, so an edge that holds
-# still reads equal and one that moves by any amount reads moved. Read every edge from the screen rectangle;
+# changed from one that was pushed. The edges stay fractional, so an edge that moves by
+# any of its engine's layout units reads moved (`displaced`). Read every edge from the screen rectangle;
 # ancestor movement and transforms are part of what the user sees, not an origin to
 # subtract. A rendered control carried beyond the viewport still moved.
 DEFINE_BOXES = """() => { window.__lfBoxes = () => window.__lfNeighbours.map(
@@ -714,13 +714,19 @@ def displaced(before, boxes, news=False):
     leftward into the room before it, and the edge that holds still is its place. A box that grew by pushing its neighbours still fails, as
     they do."""
 
+    # Either engine moves a box by at least its layout unit, 1/64 px in Chromium and
+    # 1/60 px in Firefox, but Firefox reads an edge through float32, so an edge that holds
+    # still while its box's width changes can read a hundred-thousandth of a pixel off.
+    def same(a, b):
+        return abs(a - b) < 0.01
+
     def moved(was, now):
         if now is None:
             return False
         if news and was[4] != now[4]:
-            held = was[0] == now[0] or was[2] == now[2]
-            return not held or was[1] != now[1] or was[3] != now[3]
-        return any(a != b for a, b in zip(was[:4], now[:4], strict=True))
+            held = same(was[0], now[0]) or same(was[2], now[2])
+            return not held or not same(was[1], now[1]) or not same(was[3], now[3])
+        return not all(same(a, b) for a, b in zip(was[:4], now[:4], strict=True))
 
     return [
         f"{name} moved by "

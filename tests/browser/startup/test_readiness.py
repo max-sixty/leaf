@@ -491,10 +491,12 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
         predicate=lambda message: "page failed to start" in message.text
     ):
         page.goto(
-            serve(
-                GENERIC_VISUAL_PAGE,
-                layer_registry=GENERIC_VISUAL_LAYER,
-                layer_widgets=visual_widgets(invalid_part_id=True),
+            asked_again(
+                serve(
+                    GENERIC_VISUAL_PAGE,
+                    layer_registry=GENERIC_VISUAL_LAYER,
+                    layer_widgets=visual_widgets(invalid_part_id=True),
+                )
             ),
             wait_until="load",
         )

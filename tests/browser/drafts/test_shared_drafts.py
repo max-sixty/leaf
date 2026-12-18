@@ -1233,13 +1233,16 @@ def _type_on_arrival(page, words):
 
 
 def test_words_typed_on_a_reload_stand_over_the_resend_of_the_page_it_left(
-    browser, serve, one_user
+    chromium_browser, serve
 ):
     """A reload can be served its drafts before the page it replaced has sent the last
     words typed there, which that page resends as it goes. The reload starts from the
     words that page held and counts its writes as its own, so the words typed after
-    the reload stand, though the resend reaches the server before them."""
-    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+    the reload stand, though the resend reaches the server before them. Chromium's
+    routes don't see the resend, which this order rests on; Firefox's hold it, and
+    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes` orders
+    it there."""
+    page = open_page(chromium_browser, serve(LONG_PAGE))
     writes, _, reads = _reload_while_writing(page)
     wait_for(
         lambda: drafts_on_server(page)["general"]["text"],

@@ -11,11 +11,21 @@ export type Reading = ReturnType<Contribution["read"]>;
 /** One entry of a reading (base/contribution-model.ts, `EntryInput`). */
 export type Entry = NonNullable<Reading["entries"]>[number];
 
+/** A contribution standing on the page, through which a module reads its controls and
+ *  entries or asks for the user to be put on one (features/contributions.ts). */
+export type Registration = ReturnType<typeof registerContribution>;
+
+/** Where a contribution stands: its element, or a function naming the element it
+ *  stands for now, which the margin calls on each read; and, where given, the widget
+ *  whose question its entries answer, as one in a thread message is. */
+type Place = { target: Element | (() => Element | null); source?: Element };
+
 type Standing = {
-  target: Element;
+  place: Place;
   reading: Reading;
+  pressed: (activation: string) => void;
   presses: string[];
-  registration: ReturnType<typeof registerContribution> | null;
+  registration: Registration | null;
 };
 const standing = new Map<string, Standing>();
 
@@ -25,6 +35,23 @@ const standingAt = (key: string) => {
   return held;
 };
 
+/** The element `id` names, which a contribution can stand on. */
+export function byId(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`no element #${id}`);
+  return element;
+}
+
+/** `count` details, "Detail 0" onwards, each ranked below its row's direct entries. */
+export function details(count: number): Entry[] {
+  return Array.from({ length: count }, (_, index): Entry => ({
+    key: `detail-${index}`,
+    icon: "dot",
+    label: `Detail ${index}`,
+    rank: "secondary",
+  }));
+}
+
 /** Stand `reading` as the contribution keyed `key` on `target`, an element or the id of
  *  one, recording each press of one of its entries by its activation (`presses`). A
  *  contribution already standing under `key` on the same element takes the new reading
@@ -32,25 +59,54 @@ const standingAt = (key: string) => {
  *  first. The reading is a value rather than a callback, so `tsc` checks each literal
  *  where the caller writes it. */
 export function stand(key: string, target: Element | string, reading: Reading): void {
-  const element = typeof target === "string" ? document.getElementById(target) : target;
-  if (!element) throw new Error(`no element #${String(target)} to contribute to`);
+  standAt(key, { target: typeof target === "string" ? byId(target) : target }, reading);
+}
+
+/** What else a contributor does with its contribution: `pressed` runs on each press
+ *  once it is recorded, as a contributor acts on its own presses, and `focus`, given to
+ *  a contribution already standing, names the entry the update publishing the new
+ *  reading puts the user on, as a contributor hands the user on with it. */
+type Acts = { pressed?: (activation: string) => void; focus?: string | null };
+
+/** Stand `reading` as `stand` does, at `place`, for a contribution whose element moves
+ *  or that answers a widget's question, or that acts as `acts` says. Returns its
+ *  registration, for a module that reads its controls or entries or asks for the user
+ *  to be put on one. */
+export function standAt(
+  key: string,
+  place: Place,
+  reading: Reading,
+  { pressed = () => {}, focus = null }: Acts = {},
+): Registration {
   const held = standing.get(key);
-  if (held?.target === element) {
+  if (
+    held?.registration &&
+    held.place.target === place.target &&
+    held.place.source === place.source
+  ) {
     held.reading = reading;
-    held.registration?.update();
-    return;
+    held.pressed = pressed;
+    held.registration.update({ focus });
+    return held.registration;
   }
+  if (focus !== null) throw new Error(`nothing stands under ${key} to hand on from`);
   if (held) withdraw(key);
   // A registration reads its contribution as it registers, so the standing is whole
   // before it.
-  const fresh: Standing = { target: element, reading, presses: [], registration: null };
+  const fresh: Standing = { place, reading, pressed, presses: [], registration: null };
   standing.set(key, fresh);
-  fresh.registration = registerContribution({
+  const registration = registerContribution({
     key,
-    target: element,
+    target: place.target,
+    source: place.source ?? place.target,
     read: () => fresh.reading,
-    activate: (activation) => void fresh.presses.push(activation),
+    activate: (activation) => {
+      fresh.presses.push(activation);
+      fresh.pressed(activation);
+    },
   });
+  fresh.registration = registration;
+  return registration;
 }
 
 /** Have the contribution under `key` publish its reading again, putting the user on the

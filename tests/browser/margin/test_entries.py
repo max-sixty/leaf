@@ -344,39 +344,7 @@ def test_a_margin_control_reordered_into_another_list_keeps_the_user_on_it(
     fixture = leaf_page("Retained margin controls", '<p id="target">Review this.</p>')
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          let swapped = false;
-          let changed = false;
-          const registration = registerContribution({
-            key: 'retained', target: document.querySelector('#target'),
-            read: () => ({entries: [
-              {key: 'a', glyph: 'A', label: changed ? 'Action A now' : 'Action A',
-                rank: swapped ? 'secondary' : 'primary'},
-              {key: 'b', glyph: 'B', label: 'Action B',
-                rank: swapped ? 'primary' : 'secondary'},
-              {key: 'c', glyph: 'C', label: 'Action C', rank: 'secondary'},
-            ]}),
-            activate: key => {
-              window.lfRetainedMarginClicks.push(key);
-            },
-          });
-          window.lfRetainedMarginClicks = [];
-          window.lfRetainedMargin = {
-            registration,
-            swap() {
-              swapped = true;
-              registration.update();
-            },
-            change() {
-              changed = true;
-              registration.update();
-            },
-          };
-        }"""
-    )
+    margin_entries.offer_retained(page)
     host = page.locator('[data-lf-margin-for="target"]')
     more = host.locator(":scope > .lf-margin-more")
     more.click()
@@ -384,24 +352,7 @@ def test_a_margin_control_reordered_into_another_list_keeps_the_user_on_it(
     option_b.focus()
     host.evaluate("node => window.lfRetainedMarginHost = node")
 
-    reading = page.evaluate(
-        """async () => {
-          window.lfRetainedMargin.swap();
-          await new Promise((resolve) => setTimeout(resolve));
-          const host = document.querySelector('[data-lf-margin-for="target"]');
-          const b = window.lfRetainedMargin.registration.control('b', 'margin', true);
-          return {
-            sameHost: host === window.lfRetainedMarginHost,
-            focused: document.activeElement === b,
-            open: host.hasAttribute('data-lf-options-open'),
-            direct: host.querySelector('[data-lf-margin-entry-primary]')
-              ?.dataset.lfMarginEntryKey,
-            options: [...host.querySelectorAll(
-              ':scope > .lf-margin-options .lf-margin-entry')]
-              .map(node => node.dataset.lfMarginEntryKey),
-          };
-        }"""
-    )
+    reading = margin_entries.swap_retained(host)
     assert reading == {
         "sameHost": True,
         "focused": True,
@@ -420,11 +371,11 @@ def test_a_margin_control_reordered_into_another_list_keeps_the_user_on_it(
     # inside the cluster, so it must not fold the options under the held press.
     expect(action_a).to_be_focused()
     expect(host).to_have_attribute("data-lf-options-open", "")
-    page.evaluate("() => window.lfRetainedMargin.change()")
+    margin_entries.change_retained(page)
     expect(action_a).to_have_accessible_name("Action A now")
     assert action_a.evaluate("node => node === window.lfRetainedMarginA")
     page.mouse.up()
-    assert page.evaluate("() => window.lfRetainedMarginClicks") == ["a"]
+    assert contributions.presses(page, "retained") == ["a"]
 
     action_a.focus()
     resized(page, 820, 900)
@@ -471,62 +422,15 @@ def test_a_contributed_control_in_a_message_keeps_its_node_through_its_changes(
     of its name; a target moving elsewhere in the thread leaves it standing."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     open_message_widget(page, serve)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          const widget = document.querySelector('.lf-fp-view lf-suggestion#sug-m');
-          let target = widget;
-          let swapped = false;
-          let changed = false;
-          const registration = registerContribution({
-            key: 'inline-kept', target: () => target, source: widget,
-            read: () => ({entries: (swapped ? ['b', 'a'] : ['a', 'b']).map(key =>
-              ({key, glyph: key.toUpperCase(),
-                label: key === 'a' && changed ? 'Inline A now' : `Inline ${key.toUpperCase()}`}))}),
-            activate: key => window.lfInlineClicks.push(key),
-          });
-          window.lfInlineClicks = [];
-          window.lfInline = {
-            registration,
-            swap() {
-              swapped = true;
-              registration.update();
-            },
-            change() {
-              changed = true;
-              registration.update();
-            },
-            retarget() {
-              target = widget.parentElement;
-              registration.update();
-            },
-          };
-        }"""
-    )
+    margin_entries.offer_inline(page)
     group = page.locator('.lf-fp-view [data-lf-margin-for="sug-m"]')
     action_a = group.locator('[data-lf-margin-entry-key="a"]')
     expect(action_a).to_have_accessible_name("Inline A")
     expect(group).to_have_attribute("role", "group")
     action_a.focus()
-    group.evaluate("node => window.lfInlineGroup = node")
     action_a.evaluate("node => window.lfInlineA = node")
 
-    reading = page.evaluate(
-        """async () => {
-          window.lfInline.swap();
-          await new Promise((resolve) => setTimeout(resolve));
-          const group = document.querySelector('.lf-fp-view [data-lf-margin-for="sug-m"]');
-          const a = window.lfInline.registration.control('a', 'inline', true);
-          return {
-            sameGroup: group === window.lfInlineGroup,
-            sameControl: a === window.lfInlineA,
-            focused: document.activeElement === a,
-            order: [...group.querySelectorAll(':scope > .lf-margin-entry')]
-              .map(node => node.dataset.lfMarginEntryKey)
-              .filter(key => key === 'a' || key === 'b'),
-          };
-        }"""
-    )
+    reading = margin_entries.swap_inline(group, action_a.element_handle())
     assert reading == {
         "sameGroup": True,
         "sameControl": True,
@@ -537,13 +441,13 @@ def test_a_contributed_control_in_a_message_keeps_its_node_through_its_changes(
     box = action_a.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
-    page.evaluate("() => window.lfInline.change()")
+    margin_entries.change_inline(page)
     expect(action_a).to_have_accessible_name("Inline A now")
     assert action_a.evaluate("node => node === window.lfInlineA")
     page.mouse.up()
-    assert page.evaluate("() => window.lfInlineClicks") == ["a"]
+    assert contributions.presses(page, "inline-kept") == ["a"]
 
-    page.evaluate("() => window.lfInline.retarget()")
+    margin_entries.retarget_inline(page)
     expect(action_a).to_have_count(1)
     assert action_a.evaluate("node => node === window.lfInlineA")
     expect(action_a).to_be_focused()
@@ -576,55 +480,11 @@ def test_a_press_on_a_message_widget_s_control_lands_only_where_it_asks(
     assert page.evaluate("() => window.lfArrivals") == ["undo", "accept"]
 
 
-# A page whose `mover` contribution, with a widget in a thread message as its source,
-# has its target move (`lfMover`, `lfCarry`) between the page and that thread, beside a
-# `stayer` contribution on the page target.
-MOVER_SETUP = """async () => {
-      const {registerContribution} = await window.__lfCheckApi();
-      const thread = document.querySelector('.lf-fp-view lf-suggestion#sug-m');
-      const carried = document.createElement('p');
-      carried.id = 'carried';
-      carried.textContent = 'A carried target';
-      const home = document.getElementById('h');
-      home.after(carried);
-      const targets = {
-        page: home,
-        thread,
-        elsewhere: document.getElementById('insert'),
-        carried,
-      };
-      let target = targets.page;
-      const registration = registerContribution({
-        key: 'mover', target: () => target, source: thread,
-        read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'},
-          ...(window.lfMoverAlso ? [{key: 'next', glyph: 'N', label: 'Next there'}] : [])]}),
-        activate: key => window.lfMoverPresses.push(key),
-      });
-      // Another contribution's action stays beside the page target, which the row
-      // the mover leaves would otherwise put its user on.
-      window.lfStayKeys = ['stay'];
-      window.lfStayer = registerContribution({
-        key: 'stayer', target: targets.page,
-        read: () => ({entries: window.lfStayKeys.map(key =>
-          ({key, glyph: key[0].toUpperCase(), label: `Act ${key}`}))}),
-        activate: () => {},
-      });
-      window.lfMoverPresses = [];
-      window.lfMover = (to, focus = null) => {
-        target = targets[to];
-        registration.update({focus});
-      };
-      window.lfCarry = (into) => {
-        if (into) thread.parentElement.after(carried);
-        else home.after(carried);
-        registration.update();
-      };
-    }"""
-
-
 def open_movers(page: Page, serve) -> None:
+    """Open the panel's thread on `sug-m` and stand the movers there
+    (`margin_entries.offer_movers`)."""
     open_message_widget(page, serve)
-    page.evaluate(MOVER_SETUP)
+    margin_entries.offer_movers(page)
 
 
 # The mover's control in the thread, beside the widget it has as its source.
@@ -659,21 +519,21 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     expect(on_page).to_have_attribute("data-lf-key-scope", question)
     presses = 0
     for move, control in (
-        ("window.lfMover('thread')", in_thread),
-        ("window.lfMover('page')", on_page),
-        ("window.lfMover('elsewhere')", elsewhere),
-        ("window.lfMover('carried')", carried),
-        ("window.lfCarry(true)", in_thread),
-        ("window.lfCarry(false)", carried),
+        (lambda: margin_entries.move_mover(page, "thread"), in_thread),
+        (lambda: margin_entries.move_mover(page, "page"), on_page),
+        (lambda: margin_entries.move_mover(page, "elsewhere"), elsewhere),
+        (lambda: margin_entries.move_mover(page, "carried"), carried),
+        (lambda: margin_entries.carry(page, True), in_thread),
+        (lambda: margin_entries.carry(page, False), carried),
     ):
-        page.evaluate(f"() => {move}")
+        move()
         expect(control).to_have_count(1)
         expect(control).to_be_focused()
         expect(control).to_have_attribute("data-lf-key-scope", question)
         page.keyboard.press("Enter")
         presses += 1
-        page.wait_for_function("n => window.lfMoverPresses.length === n", arg=presses)
-        assert page.evaluate("() => window.lfMoverPresses") == ["go"] * presses
+        margin_entries.mover_pressed.wait(page, presses)
+        assert contributions.presses(page, "mover") == ["go"] * presses
     # The question's keys answer it from the control, as on the widget.
     page.keyboard.press("1")
     expect(page.locator(".lf-fp-view lf-suggestion#sug-m")).to_have_attribute(
@@ -691,17 +551,17 @@ def test_a_focus_asked_as_a_target_moves_lands_where_it_asks(request, serve, eng
     `test_a_press_on_a_message_widget_s_control_lands_only_where_it_asks`."""
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
     open_movers(page, serve)
-    page.evaluate("() => { window.lfMoverAlso = true; window.lfMover('page'); }")
+    margin_entries.offer_next(page)
     margins_laid_out(page)
     on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
     on_page.focus()
     expect(on_page).to_be_focused()
-    page.evaluate("() => window.lfMover('thread', 'next')")
+    margin_entries.move_mover(page, "thread", "next")
     in_thread = page.locator(
         '.lf-fp-view [data-lf-margin-for="sug-m"] [data-lf-margin-entry-key="next"]'
     )
     expect(in_thread).to_be_focused()
-    page.evaluate("() => window.lfMover('page', 'go')")
+    margin_entries.move_mover(page, "page", "go")
     expect(on_page).to_be_focused()
 
 
@@ -715,12 +575,10 @@ def test_a_user_handed_to_a_thread_and_gone_is_left_where_they_went(
     open_movers(page, serve)
     margins_laid_out(page)
     page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]').focus()
-    page.evaluate("() => window.lfMover('thread')")
+    margin_entries.move_mover(page, "thread")
     expect(page.locator(IN_THREAD)).to_be_focused()
     page.evaluate("() => document.activeElement.blur()")
-    page.evaluate(
-        "() => { window.lfStayKeys = ['stay', 'more']; window.lfStayer.update(); }"
-    )
+    margin_entries.keep_staying(page, ["stay", "more"])
     expect(
         page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="more"]')
     ).to_have_count(1)
@@ -735,29 +593,13 @@ def test_a_focus_asked_for_an_unshown_entry_lapses_once_the_user_moves_on(
     fixture = leaf_page("Lapsed focus", '<p id="target">Review this.</p>')
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          let keys = ['go', 'stay'];
-          const registration = registerContribution({
-            key: 'asker', target: document.getElementById('target'),
-            read: () => ({entries: keys.map(key =>
-              ({key, glyph: key[0].toUpperCase(), label: `Act ${key}`}))}),
-            activate: () => {},
-          });
-          window.lfAskMissing = () => registration.focus('missing', 'move');
-          window.lfKeep = (next) => {
-            keys = next;
-            registration.update();
-          };
-        }"""
-    )
+    margin_entries.ask(page, ["go", "stay"])
     margins_laid_out(page)
     row = page.locator('[data-lf-margin-for="target"]')
-    page.evaluate("() => window.lfAskMissing()")
+    margin_entries.ask_for_missing(page)
     row.locator('[data-lf-margin-entry-key="go"]').click()
     row.locator('[data-lf-margin-entry-key="go"]').focus()
-    page.evaluate("() => window.lfKeep(['stay'])")
+    margin_entries.ask(page, ["stay"])
     expect(row.locator('[data-lf-margin-entry-key="stay"]')).to_be_focused()
 
 
@@ -767,26 +609,11 @@ def test_a_focus_asked_with_an_update_lands_where_it_asks(browser, serve):
     fixture = leaf_page("Asked focus", '<p id="target">Review this.</p>')
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          let keys = ['go'];
-          const registration = registerContribution({
-            key: 'asker', target: document.getElementById('target'),
-            read: () => ({entries: keys.map(key =>
-              ({key, glyph: key[0].toUpperCase(), label: `Act ${key}`}))}),
-            activate: () => {},
-          });
-          window.lfAsk = (next, focus) => {
-            keys = next;
-            registration.update({focus});
-          };
-        }"""
-    )
+    margin_entries.ask(page, ["go"])
     margins_laid_out(page)
     row = page.locator('[data-lf-margin-for="target"]')
     row.locator('[data-lf-margin-entry-key="go"]').focus()
-    page.evaluate("() => window.lfAsk(['a', 'b'], 'b')")
+    margin_entries.ask(page, ["a", "b"], "b")
     expect(row.locator('[data-lf-margin-entry-key="b"]')).to_be_focused()
 
 
@@ -795,28 +622,7 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
     """A new row keeps its measurable box without painting at the viewport origin."""
     page = open_page(browser, serve(PANEL_PAGE))
     rendered(page)
-    unplaced = page.evaluate(
-        """async () => {
-          const {registerContribution, whenApplicationRegionsPresented} =
-            await window.__lfCheckApi();
-          await new Promise(requestAnimationFrame);
-          const registration = registerContribution({
-            key: 'first-placement', target: document.querySelector('#how-cap'),
-            read: () => ({entries: [{
-              key: 'act', icon: 'dot', label: 'New margin action'
-            }]}), activate: () => {}
-          });
-          // The annotations presenter draws the row; placement comes in a
-          // later task.
-          await whenApplicationRegionsPresented(['annotations']);
-          const row = registration.control('act', 'margin')
-            .closest('.lf-margin-cluster');
-          const rect = row.getBoundingClientRect();
-          return {place: row.dataset.lfPlace ?? null,
-            visibility: getComputedStyle(row).visibility,
-            width: rect.width, height: rect.height};
-        }"""
-    )
+    unplaced = margin_entries.offer_unplaced(page)
     assert unplaced["place"] is None
     assert unplaced["width"] > 0 and unplaced["height"] > 0
     assert unplaced["visibility"] == "hidden"
@@ -853,68 +659,22 @@ def test_a_margin_row_leaves_with_its_target_before_the_next_paint(
     )
     for kind in reversed(kinds):
         with subtests.test(target_kind=kind):
-            page.evaluate(
-                """async kind => {
-              const {registerContribution} =
-                await window.__lfCheckApi();
-              const holder = document.getElementById(`holder-${kind}`);
-              const target = document.getElementById(`target-${kind}`);
-              if (kind === 'shadow') holder.attachShadow({mode: 'open'}).append(target);
-              const anchor = kind === 'contents' ? target.firstElementChild : target;
-              window.lifetime = {kind, holder, target, anchor, parent: anchor.parentNode,
-                contribution: registerContribution({
-                  key: `target-lifetime-${kind}`, target,
-                  read: () => ({entries: [{
-                    key: 'action', icon: 'dot', label: `Target action ${kind}`
-                  }]}), activate: () => {}
-                })};
-            }""",
-                kind,
-            )
+            margin_entries.offer_lifetime(page, kind)
             margins_laid_out(page)
             action = page.get_by_role("button", name=f"Target action {kind}")
             expect(action).to_be_visible()
-            stayed_visible = page.evaluate(
-                """async () => {
-              lifetime.row = lifetime.contribution.control('action', 'margin')
-                .closest('.lf-margin-cluster');
-              const destination = document.createElement('div');
-              destination.style.display = 'contents';
-              lifetime.parent.append(destination);
-              lifetime.anchor.remove();
-              destination.append(lifetime.anchor);
-              lifetime.parent = destination;
-              await Promise.resolve();
-              return lifetime.row.checkVisibility();
-            }"""
-            )
+            stayed_visible = margin_entries.move_anchor_within_task(page)
             assert stayed_visible
             margins_laid_out(page)
             expect(action).to_be_visible()
-            still_visible = page.evaluate(
-                """async () => {
-              lifetime.anchor.remove();
-              await Promise.resolve();
-              return lifetime.row.checkVisibility();
-            }"""
-            )
+            still_visible = margin_entries.remove_anchor(page)
             assert not still_visible
             rendered(page)
             expect(action).to_be_hidden()
-            page.evaluate("""() => {
-              if (lifetime.target.style.display === 'contents')
-                lifetime.anchor = lifetime.anchor.cloneNode(true);
-              lifetime.parent.append(lifetime.anchor);
-            }""")
+            margin_entries.restore_anchor(page)
             margins_laid_out(page)
             expect(action).to_be_visible()
-            ancestor_visible = page.evaluate(
-                """async () => {
-              lifetime.holder.remove();
-              await Promise.resolve();
-              return lifetime.row.checkVisibility();
-            }"""
-            )
+            ancestor_visible = margin_entries.remove_holder(page)
             assert not ancestor_visible
             rendered(page)
             expect(action).to_be_hidden()
@@ -1032,73 +792,7 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
 def test_shadow_targets_keep_common_shape_identity_and_composed_order(browser, serve):
     """Nested, sibling, and slotted targets follow their rendered order."""
     page = open_page(browser, serve(PANEL_PAGE))
-    readings = page.evaluate(
-        """async () => {
-              const { registerContribution } =
-                await window.__lfCheckApi();
-          const makeRecord = label => {
-            const shell = document.createElement('div');
-            const root = shell.attachShadow({mode: 'open'});
-            const target = document.createElement('p');
-            target.textContent = `${label} target`;
-            root.append(target);
-            return {label, shell, target};
-          };
-          const first = makeRecord('first');
-          const nested = makeRecord('nested');
-          first.shell.shadowRoot.append(nested.shell);
-          const second = makeRecord('second');
-          const slottedShell = document.createElement('div');
-          const slottedRoot = slottedShell.attachShadow({mode: 'open'});
-          slottedRoot.innerHTML = '<slot name="b"></slot><slot name="a"></slot>';
-          const makeSlottedRecord = (label, slot) => {
-            const target = document.createElement('p');
-            target.slot = slot;
-            target.textContent = `${label} target`;
-            return {label, shell: slottedShell, target};
-          };
-          const slotA = makeSlottedRecord('slot a', 'a');
-          const slotB = makeSlottedRecord('slot b', 'b');
-          slottedShell.append(slotA.target, slotB.target);
-          const main = document.querySelector('main');
-          main.append(first.shell, second.shell, slottedShell);
-          const records = [slotA, nested, second, slotB, first];
-          for (const record of records) {
-            const {target} = record;
-            const margin = registerContribution({key: record.label, target,
-              read: () => ({entries: [{
-                key: record.label, glyph: '!', label: `${record.label} controls`
-              }]}), activate: () => {}});
-            record.margin = margin;
-          }
-          await new Promise(done =>
-            requestAnimationFrame(() => requestAnimationFrame(done))
-          );
-          const readings = [first, nested, second, slotA, slotB].map(
-            ({label, shell, target, margin}) => {
-            const controls = margin.control(label, 'margin');
-            return {
-            // A row says the target it acts for in its name.
-            ownsTarget: Boolean(controls.closest('.lf-margin-cluster')
-              ?.getAttribute('aria-label')?.includes(target.textContent)),
-            inDocument: controls.getRootNode() === document,
-            itemCount: shell.shadowRoot.querySelectorAll('.lf-margin-cluster').length,
-            commonAction: controls.matches('.lf-margin-entry'),
-            width: getComputedStyle(controls).width,
-            minHeight: getComputedStyle(controls).minHeight,
-            radius: getComputedStyle(controls).borderRadius,
-          }});
-          const testTargets = new Set(records.map(({target}) => target));
-          const itemOrder = [...document.querySelectorAll(
-              '.lf-margin-projection .lf-margin-cluster')]
-            .map(item => [...testTargets].find((target) =>
-              item.getAttribute('aria-label')?.includes(target.textContent)))
-            .filter(Boolean)
-            .map(target => target.textContent);
-          records.forEach(({margin, shell}) => { margin.unregister(); shell.remove(); });
-          return {readings, itemOrder};
-        }"""
-    )
+    readings = margin_entries.read_shadow_targets(page)
     assert readings == {
         "readings": [
             {
@@ -1445,13 +1139,7 @@ def test_a_row_follows_words_rewrapped_as_the_margin_begins_watching_their_box(
     source = leaf_page("Narrowing", body, head='<style id="narrowing"></style>')
     page = open_page(browser, serve(source))
     resized(page, 1440, 900)
-    register = """async (id) => {
-      const {registerContribution} = await window.__lfCheckApi();
-      registerContribution({key: id, target: document.getElementById(id),
-        read: () => ({entries: [{key: 'go', label: 'Go',
-          icon: 'check'}]}), activate() {}});
-    }"""
-    page.evaluate(register, "first")
+    margin_entries.offer_go(page, "first")
     expect(page.locator('[data-lf-margin-for="first"]')).to_have_count(1)
     margins_laid_out(page)
     # The page's own stylesheet narrows the box in the pass that seats the new row,
@@ -1461,7 +1149,7 @@ def test_a_row_follows_words_rewrapped_as_the_margin_begins_watching_their_box(
       document.getElementById('narrowing').textContent =
         '#box { padding-inline-start: 200px; }';
     }, {once: true})""")
-    page.evaluate(register, "target")
+    margin_entries.offer_go(page, "target")
     row = page.locator('[data-lf-margin-for="target"]')
     expect(row).to_have_count(1)
     rendered(page)

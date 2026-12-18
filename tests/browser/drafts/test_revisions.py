@@ -2,7 +2,7 @@
 focus and session, and the revision a draft aims at."""
 
 import pytest
-from in_page import drafts_revisions
+from in_page import drafts_revisions, tab_drafts, widget_preparation
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
@@ -427,16 +427,10 @@ def test_executable_revision_preserves_non_editor_thread_current_location(
 ):
     page = editing_reply_page(browser, serve)
     page.keyboard.press("Escape")
-    captured = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing()"
-    )
-    assert captured is None
+    assert tab_drafts.focused_draft(page) is None
     replace_editing_document(page, serve)
     expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
-    assert (
-        page.evaluate("async()=> (await window.__lfCheckApi()).captureDraftEditing()")
-        is None
-    )
+    assert tab_drafts.focused_draft(page) is None
 
 
 @pytest.mark.parametrize("reader", ["panel", "card"])
@@ -535,9 +529,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     told(page)
     expect(editor).to_be_focused()
     before = editing_read(editor)
-    context = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing().context"
-    )
+    context = tab_drafts.focused_draft(page)["context"]
     replace_editing_document(page, serve)
     expect(editor).to_be_focused()
     assert editing_read(editor) == before
@@ -672,7 +664,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
     )
     expect(editor).to_have_js_property("value", before["value"])
     expect(page.locator("body")).to_have_attribute("data-lf-reading", first_reading)
-    drafts_revisions.application_presented.wait(page)
+    widget_preparation.application_presented.wait(page)
     errors = consume_browser_errors(page, "mechanical caret fixture failed")
     assert len(errors) == 1, errors
     assert "Revision continuity failed" in errors[0].values["text"], errors

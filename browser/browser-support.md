@@ -192,7 +192,9 @@ while the first run ends in `Target crashed` and the second passes all 100.
 The selected-tab underline in `packages/default/styles/tabs.css` follows its
 label with CSS anchors. Playwright Firefox 155.0, build 1543, moved directly to
 the new anchor on 2026-10-26, without a transition or `transitionrun` event;
-Chromium 153.0.8010.12 interpolated its position and width. Instant selection
+Chromium 153.0.8010.12 interpolated its position and width. On 2026-12-18
+Playwright Firefox 162.0 (build 1586) still started no transition when an
+`anchor()` position changed, where Chromium 160.0.8195.19 did. Instant selection
 is an accepted visual difference: the selected label, panel, keyboard routes
 and nested strips remain usable. Recheck by opening `code-comparison` with
 `leaf-dev probe --browser firefox --motion no-preference`, selecting the adjacent tab

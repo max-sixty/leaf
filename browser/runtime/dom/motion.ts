@@ -176,7 +176,8 @@ const COLLAPSED_BLOCK: Keyframe = {
 // height it was read with. Firefox cannot animate `display` either, so the slot is
 // drawn by an inline `display` that the effect's end or cancellation removes, whether
 // the retirement rule hides it already or only once the settlement paints; that rule
-// then hides it again.
+// then hides it again. A block a hidden ancestor keeps from drawing has no height to
+// read, so its fold plays unseen from `auto`, as the native one does.
 export function foldBlock(el: HTMLElement) {
   if (!motionPlays()) return null;
   const ms = motionTime("--lf-motion-fold", el);
@@ -192,9 +193,10 @@ export function foldBlock(el: HTMLElement) {
   el.style.display = drawn === "none" ? "block" : drawn;
   const release = () => el.style.setProperty("display", prior);
   played.finished.then(release, release);
-  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize));
+  const size = parseFloat(getComputedStyle(el).blockSize);
   const effect = played.effect;
-  if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
+  if (size >= 0 && effect instanceof KeyframeEffect)
+    effect.setKeyframes(frames(`${size}px`));
   return played;
 }
 

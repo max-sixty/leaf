@@ -8,6 +8,7 @@ from render_harness import (
     allow_clipboard,
     await_browser_errors,
     consume_browser_errors,
+    failed_load,
     hold_routes,
     holding,
     leaf_page,
@@ -398,7 +399,11 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
     page.reload()
     error = page.locator("#notes .lf-error")
     expect(error).to_be_visible()
-    reported_browser_errors(page, "ERR_FAILED", '<lf-draft id="notes"> failed:')
+    reported_browser_errors(
+        page,
+        lambda problem: (failed_load(problem) or "").endswith("/widgets/lf-draft.js"),
+        '<lf-draft id="notes"> failed:',
+    )
     expect(error.locator(".lf-error-head")).to_have_text("<lf-draft> failed")
     expect(error.locator(".lf-error-draft-label")).to_have_text("Your draft")
     expect(error.locator("pre.lf-unsent")).to_have_text(saved)

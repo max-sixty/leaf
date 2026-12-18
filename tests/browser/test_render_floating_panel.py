@@ -1328,9 +1328,16 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
     settled(page)
     head = page.locator(".lf-fp-head")
-    assert head.evaluate("h => h.scrollWidth <= h.clientWidth"), head.evaluate(
-        "h => [h.scrollWidth, h.clientWidth]"
+    # Nothing in the head stands past its edge, read from the boxes: where a press
+    # reaches into the head's end padding, as Linux's wider system font makes the row at
+    # 260 px, Firefox's scroll width adds that padding after it and Chromium's stops at
+    # the padding's edge.
+    past = head.evaluate(
+        """h => [...h.querySelectorAll("*")]
+          .filter((n) => n.getBoundingClientRect().right > h.getBoundingClientRect().right)
+          .map((n) => n.getAttribute("class") ?? n.tagName)"""
     )
+    assert past == [], past
     card = page.locator(".lf-fp-card").bounding_box()
     selectors = (
         ".lf-fp-back",

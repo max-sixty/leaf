@@ -1440,11 +1440,15 @@ def test_a_copy_control_s_code_copies(browser, serve):
     copy = next((code for route, code in routes.items() if "Copy" in route), None)
     assert copy, routes
     page.keyboard.press("Escape")
+    # The copy ends with its `lf-copy`. Read the clipboard once after that: Firefox
+    # refuses a read still in flight when the copy writes.
+    page.evaluate(
+        "() => addEventListener('lf-copy', () => (window.lfCopied = true), {once: true})"
+    )
     page.keyboard.press("g")
     page.keyboard.type(copy)
-    page.wait_for_function(
-        "() => navigator.clipboard.readText().then(text => text.trim() === 'echo hello')"
-    )
+    page.wait_for_function("() => window.lfCopied")
+    assert page.evaluate("navigator.clipboard.readText()").strip() == "echo hello"
 
 
 def heard_routes(page):

@@ -50,6 +50,7 @@ from render_harness import (
     expect_panel_says,
     expect_questions_answered,
     fetch_whole_state,
+    heard_draft_settled,
     held_frames,
     hold_routes,
     holding,
@@ -2476,6 +2477,10 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     one.keyboard.press("Meta+Enter")
     round_trip(one)
     expect(two.locator(body)).to_have_text("Rewritten.")
+    # The second tab hears the save from the log and the settled edit from its drafts
+    # in two reads; an editor opened between them stands on the generation the second
+    # read settles, which closes it.
+    heard_draft_settled(two, "widget:edit:note-cli")
 
     draft_control(two, "edit", "note-cli").click()
     editor = two.locator("lf-draft leaf-text")

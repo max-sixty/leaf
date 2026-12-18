@@ -361,6 +361,17 @@ const bundles = {
   //   while still rebuilding observed atoms and atoms written during the batch (`Atom.fn`
   //   / `Atom.fnSync`). Removed by an Effect release that fixes Effect-TS/effect#11584.
   //
+  // Works around Effect: a popup tracks a scroll inside the scroll event.
+  //   `Positioning.js` `onScroll`: `TrackPosition` places its popup again from its
+  //   capturing scroll listener, writing `left`, `top` and `--transform-origin` there.
+  //   Gecko reads a place written during a scroll event as a box tracking the scroll
+  //   and warns that the page "appears to use a scroll-linked positioning effect", so
+  //   a scroll while a control's hint shows warned, as a Tab across a sideways board
+  //   does. The seam asks for one frame per run of scroll events and places the popup
+  //   there, which both engines run in the same rendering update, before its paint, as
+  //   the CodeMirror seam's measure. The popup trails an asynchronous pan by the frame
+  //   it did before. Removed by Effect UI placing from a frame (not filed).
+  //
   // Works around Effect: a settled lazy child keeps removed nodes alive.
   //   `kernel.js` `settle`: `Kernel.settle` mounts a settled child outside any draw, so
   //   the entry it pushes on the module-wide stack of children born in a draw (`born`,
@@ -440,6 +451,32 @@ const bundles = {
             (edited, [original, replacement, what]) =>
               seam(edited, original, replacement, what),
             source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/kit\/Positioning\.js$/,
+        edit: (source) =>
+          seam(
+            seam(
+              source,
+              "  const onScroll = event => {\n    if (!node.contains(event.target)) update();\n  };",
+              "  let scrolled = -1;\n" +
+                "  const onScroll = event => {\n" +
+                "    if (node.contains(event.target) || scrolled !== -1) return;\n" +
+                "    scrolled = view.requestAnimationFrame(() => {\n" +
+                "      scrolled = -1;\n" +
+                "      update();\n" +
+                "    });\n" +
+                "  };",
+              "Effect UI placing a popup from a frame after a scroll",
+            ),
+            "      view.cancelAnimationFrame(frame);\n      sizes?.disconnect();\n      moves();",
+            "      view.cancelAnimationFrame(frame);\n" +
+              "      view.cancelAnimationFrame(scrolled);\n" +
+              "      scrolled = -1;\n" +
+              "      sizes?.disconnect();\n" +
+              "      moves();",
+            "Effect UI placing a popup from a frame after a scroll",
           ),
       },
       {

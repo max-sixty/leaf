@@ -70,7 +70,7 @@ QUESTION = {
 
 # Something of every kind on each list: a widget's question, a question in words, a reply
 # that failed and a page action whose pickup failed are on On Me; a comment owed a reply
-# and a promise the agent has in hand are on On <agent>.
+# and an own task the agent has in hand are on On <agent>.
 BOTH_SIDES = (
     {"kind": "comment", "text": "Weekly?"},
     {
@@ -273,7 +273,7 @@ def build() -> dict:
                 BOTH_SIDES,
                 presence=HELD,
             ),
-            # Two promises on a page the agent is working on: a start another session
+            # Two own tasks on a page the agent is working on: a start another session
             # left on one went quiet past the working grace, and the agent's own on
             # the other is current.
             "quiet start": served_reading(
@@ -326,8 +326,8 @@ def build() -> dict:
                     },
                 ),
             ),
-            # One question answered and one open, and a promise the agent ended beside one
-            # it still holds: only the answered question and the ended promise are done.
+            # One question answered and one open, and an own task the agent ended beside one
+            # it still holds: only the answered question and the ended own task are done.
             "done": served_reading(
                 ON_LISTS_PAGE,
                 (

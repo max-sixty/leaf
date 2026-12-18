@@ -934,8 +934,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
         "text": "It means the first route.",
     }
     assert lists(model.reading(FRAMED, [comment, reply])) == (items, [], [])
-    promise = {**reply, "id": "p1", "task": {"title": "Follow up on docs"}}
-    assert lists(model.reading(FRAMED, [comment, promise, resolve])) == (
+    own_task = {**reply, "id": "p1", "task": {"title": "Follow up on docs"}}
+    assert lists(model.reading(FRAMED, [comment, own_task, resolve])) == (
         items,
         ["p1"],
         [],
@@ -970,7 +970,7 @@ def test_todo_gates_releases_on_task_end():
     """Explicit `gates` on a standalone `task` keeps the named widget off On Me until
     the task closes with any end state, while still allowing an early user answer
     (and returning to gated if undone while the task is open)."""
-    promise = {
+    own_task = {
         "kind": "task",
         "id": "t1",
         "author": "agent",
@@ -980,7 +980,7 @@ def test_todo_gates_releases_on_task_end():
         "waiting_on": "subagent",
         "gates": ["widget:choice"],
     }
-    assert lists(model.reading(FRAMED, [promise])) == (
+    assert lists(model.reading(FRAMED, [own_task])) == (
         ["widget:y-choice"],
         ["t1"],
         ["widget:choice"],
@@ -994,7 +994,7 @@ def test_todo_gates_releases_on_task_end():
         "detail": {"value": ["a"]},
         "answered": True,
     }
-    early = model.reading(FRAMED, [promise, pick])
+    early = model.reading(FRAMED, [own_task, pick])
     early_by_id = {
         item["id"]: item
         for item in [*early["views"]["1"]["questions"], *early["views"]["1"]["tasks"]]
@@ -1009,14 +1009,14 @@ def test_todo_gates_releases_on_task_end():
         "undoes": "a1",
         "answered": False,
     }
-    assert lists(model.reading(FRAMED, [promise, pick, undo])) == (
+    assert lists(model.reading(FRAMED, [own_task, pick, undo])) == (
         ["widget:y-choice"],
         ["t1"],
         ["widget:choice"],
     )
     for outcome in ("done", "failed", "dropped"):
         end = {"kind": "task_status", "author": "agent", "item": "t1", "state": outcome}
-        assert lists(model.reading(FRAMED, [promise, end])) == (
+        assert lists(model.reading(FRAMED, [own_task, end])) == (
             ["widget:choice", "widget:y-choice"],
             [],
             [],
@@ -1060,8 +1060,8 @@ def test_a_reply_after_a_thread_question_is_the_agents_turn_until_the_agent_repl
         [],
         [],
     )
-    promised = {**answered, "id": "p", "task": {"title": "Follow up on C"}}
-    assert lists(model.reading(document, [opened, asked, later, promised])) == (
+    tasked = {**answered, "id": "p", "task": {"title": "Follow up on C"}}
+    assert lists(model.reading(document, [opened, asked, later, tasked])) == (
         ["widget:t-choice"],
         ["p"],
         [],
@@ -1145,12 +1145,12 @@ def test_a_task_status_names_only_a_task():
         "item": "message:prompt",
         "state": "done",
     }
-    for promise, code in (
+    for own_task, code in (
         ("message:prompt", "question-end"),
         ("prompt", "unknown-task"),
     ):
         with pytest.raises(EventRefused) as refused:
-            admitted_event(door, events, {**command, "item": promise})
+            admitted_event(door, events, {**command, "item": own_task})
         assert refused_on(refused.value).code == code
 
 

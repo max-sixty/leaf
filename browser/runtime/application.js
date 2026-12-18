@@ -20,9 +20,9 @@ import {
   documentStage,
 } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
-import { isTask, questionScope } from "./state/questions/source.js";
+import { isTask, questionScope } from "./state/work/source.js";
 import { answeredInWords } from "./records/questions/model.js";
-import { readWork } from "./records/questions/place.js";
+import { readWork } from "./records/work/place.js";
 import { createQuestionView, repaintAsPageChanges } from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
@@ -498,7 +498,7 @@ function createApplication({
     reaction: reactionView,
     read,
     openThread: openPageThread,
-    // Where a promise's word in a message's head leads: its task's row in On <agent>.
+    // Where an own task's word in a message's head leads: its row in On <agent>.
     showTask: (task                                              ) =>
       floatingPanel.showTask(task),
   };

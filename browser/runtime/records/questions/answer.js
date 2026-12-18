@@ -15,7 +15,7 @@ import { addressableAt } from "../thread/messages.js";
 import { registry } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
 import { inlineWords, leafSays } from "../../base/voice.js";
-import { hasSource } from "../../state/questions/source.js";
+import { hasSource } from "../../state/work/source.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
 import {
   sourceNodeById,

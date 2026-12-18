@@ -37,7 +37,7 @@ import { heldThread } from "../../records/thread/focus.js";
 
 import { followLayout } from "../../readings/passages.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
-import { questionPlace, readWork } from "../../records/questions/place.js";
+import { questionPlace, readWork } from "../../records/work/place.js";
 import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 

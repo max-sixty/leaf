@@ -57,7 +57,7 @@ export type SourceMarkedReadings = Readonly<{
       readonly source?:
         | { readonly kind: "widget"; readonly id: string }
         | {
-            readonly kind: "update" | "promise";
+            readonly kind: "update" | "task";
             readonly id: string;
             readonly subject?: { readonly kind: string; readonly id?: string } | null;
           }

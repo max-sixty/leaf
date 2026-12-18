@@ -798,13 +798,13 @@ def _plan_error(event: dict, readings) -> Finding | None:
     holds (`plans.plan_error`)."""
     if event["kind"] != "plan":
         return None
-    return plan_error(event, readings.log.promises, readings.work.plan_ids)
+    return plan_error(event, readings.log.own_tasks, readings.work.plan_ids)
 
 
 def _task_error(view, event: dict, readings) -> Finding | None:
     """A `task` event stands on a thread, a declared widget, an element, or the page;
     `gates` on a `task`, `task_status`, or `reply` names widget questions;
-    `task_status` names an open promise or — with `done` — a press on a page widget the
+    `task_status` names an open own task or — with `done` — a press on a page widget the
     agent owes; and a start names an open task (`tasks.task_error`)."""
     if start := start_reading(event):
         event = start

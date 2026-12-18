@@ -36,13 +36,13 @@ export const asksQuestion =                                         (
   item   ,
 )                                                     => item.kind === "question";
 
-// What a row names its item as: a question; a task the agent promised; an update's task
-// handed back to the user, one to send again; or one the agent owes, a reply when it
-// stands in a thread, else an answer the agent writes into the page.
+// What a row names its item as: a question; a task the agent opened itself; an update's
+// task handed back to the user, one to send again; or one the agent owes, a reply when
+// it stands in a thread, else an answer the agent writes into the page.
 export const itemNoun = (item                              ) =>
   item.kind === "question"
     ? "question"
-    : item.record.source.kind === "promise"
+    : item.record.source.kind === "task"
       ? "task"
       : item.owner === "user"
         ? "resend"
@@ -51,9 +51,9 @@ export const itemNoun = (item                              ) =>
           : "answer";
 
 // How a finished list item other than a question the page asked ended, in the words its
-// row says: a reply the agent sent, or a promise's outcome. A widget's
+// row says: a reply the agent sent, or an own task's outcome. A widget's
 // question says its own ending (records/questions/answer.js). The agent's own reply and
-// the end it gave its own promise are its acts, in its voice; Leaf says how anything
+// the end it gave its own task are its acts, in its voice; Leaf says how anything
 // else on the user's list ended (base/voice.js).
 const OUTCOMES = Object.freeze({ done: "Done", failed: "Failed", dropped: "Dropped" });
 export const itemOutcome = (item                              ) =>
@@ -65,7 +65,7 @@ export const itemOutcome = (item                              ) =>
       );
 
 // When a finished list item ended, and the detail its ending gave: the agent's end of
-// a promise, or the answer's own time.
+// its own task, or the answer's own time.
 export const itemEnding = ({ record }                              ) =>
   Object.freeze({
     ended: (record.end ?? record.answer)?.event?.ts ?? null,

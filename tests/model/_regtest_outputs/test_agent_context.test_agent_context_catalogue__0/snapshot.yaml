@@ -73,7 +73,7 @@ budget_summary:
   wakes_chars:
     wake_input: 93
     wake_owed_update: 177
-    wake_due_promise: 324
+    wake_due_task: 324
     wake_running_check: 378
   fork_prompts_static_chars:
     line_fork_idle: 998
@@ -443,7 +443,7 @@ wakes:
     <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera
     first.”
-  wake_due_promise: >-
+  wake_due_task: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it

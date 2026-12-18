@@ -5,7 +5,7 @@
 
 
 import { addressableLabelWith } from "../readings/addressable-names.js";
-import { workAtom } from "../records/questions/place.js";
+import { workAtom } from "../records/work/place.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { messageWords, threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
@@ -35,8 +35,8 @@ export function onListTitleWith(get          , record                 )         
       );
     return topic || record.id;
   }
-  // A promise's prompt is the title recorded when it was opened.
-  if (source.kind === "promise" && record.prompt.text) return record.prompt.text;
+  // A task the agent opened itself goes by the title recorded when it opened it.
+  if (source.kind === "task" && record.prompt.text) return record.prompt.text;
   if (source.kind === "update" && thread && record.answer) return topic;
   // The widget the record stands on: its own, or the one a task concerns.
   // Read its prompt owner from Source first so formatted headings keep inline markup,

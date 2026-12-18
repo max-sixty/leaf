@@ -416,7 +416,7 @@ test("the explanation names what waits on each side", () => {
     model.explanation,
     "Agent awaits. Waiting on me: 2 to answer, 2 updates to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
   );
-  // A promise's title is the agent's words; the count around it is Leaf's.
+  // An own task's title is the agent's words; the count around it is Leaf's.
   assert.deepEqual(
     model.explanationParts
       .filter((part) => part.voice === "agent")
@@ -442,7 +442,7 @@ test("the explanation names what waits on each side", () => {
 test("a status joins its explanation only when read, counting the On lists' items once", () => {
   // The floating panel reads the status at each place it draws it, most of them for its
   // tone alone, so one update reads one model several times (panel/page-status.js,
-  // `statusEntryAtom`), and the explanation names each open promise. The work is counted
+  // `statusEntryAtom`), and the explanation names each open own task. The work is counted
   // in the explanations joined and in the reads of each item's kind.
   const reading = servedReading("on lists on both sides");
   const status = pageStatus(readAtom, {

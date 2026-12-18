@@ -1,8 +1,8 @@
 """Where a piece of work stands: the one vocabulary every record and surface reads.
 
 Work has two sides. A question is on the user: what a widget or an agent's message asks
-them (`questions`). A task is on the agent: what an update the user handed over, or
-the agent's own promise, opened (`tasks`). Every question and task, every update's
+them (`questions`). A task is on the agent: what an update the user handed over opened,
+or what the agent opened itself (`tasks`). Every question and task, every update's
 delivery (`workflows`), every plan step, each thread and the page say where they stand
 in the same fields, and no surface reads another vocabulary:
 
@@ -58,7 +58,7 @@ STRANDED = frozenset({"stopped", "undelivered"})
 
 
 # The sources that open a task; any other source asks a question.
-TASK_SOURCES = frozenset({"update", "promise"})
+TASK_SOURCES = frozenset({"update", "task"})
 
 
 def is_task(record: dict) -> bool:
@@ -100,8 +100,8 @@ def collection(records: list[dict]) -> dict:
 
 def answered(record: dict) -> bool:
     """Whether the answer its source takes stands on a record: the user's own answer to
-    a question, or the reply to an update's task. The end the agent recorded on a
-    promise is no such answer. Every served record carries the
+    a question, or the reply to an update's task. The end the agent recorded on
+    its own task is no such answer. Every served record carries the
     result as `answered` (`served_state.browser`), so the browser and packages read it
     rather than repeat the rule."""
     return (
@@ -121,8 +121,8 @@ def strength(standing: dict) -> tuple:
 def leading(records: list[dict]) -> dict | None:
     """The open record that speaks for a place holding `records`, or None: a question
     on the user, then a task handed back to them, then what the agent owes, an
-    update's task ahead of a promise and a task ahead of a question the agent holds,
-    the strongest first and then the newest."""
+    update's task ahead of the agent's own and a task ahead of a question the agent
+    holds, the strongest first and then the newest."""
     return max(
         (record for record in records if record["next_actor"] is not None),
         key=lambda record: (

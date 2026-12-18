@@ -2179,9 +2179,10 @@ function filePath(h   , { path, previousPath }             ) {
 
 // A line's numbers: two cells, the old file's number and the new file's, when the file
 // has lines on both sides (one column would mix counts that drift apart once a hunk adds
-// or removes lines), with a space between them so they read as two words. When only one
-// side has lines, one cell holds that line's number. They offer Comment while a surface
-// is registered.
+// or removes lines), the grid setting the gap between them. No text stands between the
+// cells: the grid wouldn't draw it, and Firefox copies text it doesn't draw with a
+// selection across the lines, unselectable or not. When only one side has lines, one
+// cell holds that line's number. They offer Comment while a surface is registered.
 function gutter(
   h   ,
   row         ,
@@ -2194,7 +2195,6 @@ function gutter(
       ? [h.span.children(String(row.oldLine ?? row.newLine ?? ""))]
       : [
           h.span.children(row.oldLine === null ? "" : String(row.oldLine)),
-          " ",
           h.span.children(row.newLine === null ? "" : String(row.newLine)),
         ];
   if (!opener)

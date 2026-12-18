@@ -5033,23 +5033,10 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
         wait_for_revision(page, stamp["revision"])
         field = page.locator(".lf-response-control")
     elif change:
-        before = page.evaluate(
-            """change => {
-          window.scrollTo(0, 500);
-          const paragraph = document.querySelectorAll('#runs p')[1];
-          if (change === 'text') paragraph.firstChild.data = 'Repeated failed text.';
-          else {
-            const replacement = document.createElement('p');
-            replacement.textContent = 'Replacement passage.';
-            paragraph.replaceWith(replacement);
-          }
-          return scrollY;
-        }""",
-            change,
+        scrolled = render_aim.change_then_bring_back(
+            page.locator("#runs p").nth(1), change
         )
-        anchored_box.bring_back(field)
-        rendered(page)
-        assert page.evaluate("scrollY") == before
+        assert scrolled["after"] == scrolled["before"], scrolled
         assert anchoring.resolution(page, anchor) is None
     if change:
         # Losing the Range never abandons the editor's words or durable uncertainty.

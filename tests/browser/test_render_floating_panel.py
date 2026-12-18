@@ -11,7 +11,6 @@ import re
 import pytest
 from click.testing import CliRunner
 from in_page import (
-    focus,
     render_floating_panel,
     shown_window,
     thread_reading,
@@ -3061,8 +3060,7 @@ def test_a_tab_into_a_popover_over_an_open_view_leaves_the_view_open(browser, se
                 && box.left < view.right && box.right > view.left,
               height: box.height};
     }""")
-    focus.focus_destination(button, "step")
-    shown = render_floating_panel.seen(button)
+    shown = render_floating_panel.arrive_and_see(button)
     assert over["over"], over
     assert shown and shown["bottom"] - shown["top"] >= over["height"] - 0.5, shown
     expect(page.locator("#in-pop")).to_be_focused()

@@ -5,6 +5,7 @@ from leaf_dev.in_page import InPage
 
 spelled = InPage("tests/in_page/render_floating_panel.js", "spelled")
 seen = InPage("tests/in_page/render_floating_panel.js", "seen")
+arrive_and_see = InPage("tests/in_page/render_floating_panel.js", "arriveAndSee")
 notice = InPage("tests/in_page/render_floating_panel.js", "notice")
 notice_ms = InPage("tests/in_page/render_floating_panel.js", "noticeMs")
 raise_error = InPage("tests/in_page/render_floating_panel.js", "raiseError")

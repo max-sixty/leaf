@@ -11,6 +11,7 @@ import {
   watchScrollEnds,
 } from "/runtime/check-api.js";
 import { WalkStop } from "/runtime/effect-widget.js";
+import { focusDestination } from "/runtime/widget-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
 import { drawingsPending, presentationPending } from "./widget_preparation.js";
 
@@ -34,6 +35,15 @@ export function seen(
       bottom: shown.bottom,
     }
   );
+}
+
+/** Move the user onto `element` as a Tab's arrival does (`focusDestination`), and read
+ *  in the same task, before the panel answers the arrival, the part of it they see. */
+export function arriveAndSee(
+  element: Element,
+): { left: number; top: number; right: number; bottom: number } | null {
+  focusDestination(element, "step");
+  return seen(element);
 }
 
 /** Say `text` in passing, as Leaf says a notice (transport/notifications.ts). */

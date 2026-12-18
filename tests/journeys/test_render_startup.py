@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
-from in_page import page_words, render_startup
+from in_page import render_startup
 from interact_support import (
     wait_for,
 )
@@ -437,10 +437,7 @@ export default defineWidget('lf-probe', Probe);"""
         wait_until="load",
     )
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-    page.evaluate(
-        """()=>{const stage=document.querySelector('lf-probe [data-stage]');stage.shadowRoot.append(document.createTextNode('Broken author words'));}"""
-    )
-    page_words.text_under(page.locator("body"))
+    render_startup.read_bare_staged_words(page.locator("lf-probe [data-stage]"))
     assert page.evaluate("document.documentElement.hasAttribute('data-lf-interactive')")
     expect(
         page.get_by_role("status").filter(has_text="Leaf couldn't start")

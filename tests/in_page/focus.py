@@ -4,4 +4,3 @@
 from leaf_dev.in_page import InPage
 
 release_focus = InPage("tests/in_page/focus.js", "releaseFocus")
-focus_destination = InPage("tests/in_page/focus.js", "focusDestination")

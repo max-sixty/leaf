@@ -18,6 +18,7 @@ import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { retainUserIntent } from "/runtime/widget-api.js";
 
 import { quoteRange } from "../../dev/leaf_dev/in_page/quotes.js";
+import { bringBack } from "./anchored_box.js";
 import { scrollGesture } from "./scrolling.js";
 
 /** Scroll `box` as `scrollGesture` does, reading on each frame the top of each
@@ -174,3 +175,32 @@ export function revealView(element         )       {
 /** Give back the reach stop Leaf lent `element`, keeping a tabindex another owner has
  *  set since (dom/focus.ts, `releaseReachStop`). */
 export { releaseReachStop } from "/runtime/check-api.js";
+
+const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+/** Scroll the window to 500, change `paragraph` under the comment box's Range by
+ *  `change` (rewriting its words or replacing it), and bring the comment box's surface
+ *  back at once in the same task (`bringBack`), before any observer of the change runs:
+ *  the window's scroll before the bring-back and two frames after it. */
+export async function changeThenBringBack(
+  paragraph         ,
+  change                        ,
+)                                             {
+  const field = document.querySelector(".lf-response-control");
+  if (!field) throw new Error("the page has no comment box open");
+  window.scrollTo(0, 500);
+  if (change === "text") {
+    if (!(paragraph.firstChild instanceof Text))
+      throw new Error("the paragraph holds no text");
+    paragraph.firstChild.data = "Repeated failed text.";
+  } else {
+    const replacement = document.createElement("p");
+    replacement.textContent = "Replacement passage.";
+    paragraph.replaceWith(replacement);
+  }
+  const before = scrollY;
+  bringBack(field);
+  await frame();
+  await frame();
+  return { before, after: scrollY };
+}

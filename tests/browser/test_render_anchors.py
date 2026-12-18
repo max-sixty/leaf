@@ -2766,6 +2766,7 @@ def test_a_tab_inside_a_shadow_tree_no_stage_watches_still_reaches_current_locat
     dom/focus.js listens on. The current location is still read once the key's task
     ends, so every reader of it hears the move as the Tab it was."""
     page = open_page(browser, serve(DIFF_PAGE))
+    current_location.listen(page)
     page.evaluate(
         """() => {
           const host = document.createElement("span");
@@ -2773,11 +2774,8 @@ def test_a_tab_inside_a_shadow_tree_no_stage_watches_still_reaches_current_locat
           host.attachShadow({ mode: "open" }).innerHTML =
             "<button id=one>one</button><button id=two>two</button>";
           document.querySelector("main").append(host);
+          host.shadowRoot.getElementById("one").focus();
         }"""
-    )
-    current_location.listen(page)
-    page.evaluate(
-        "() => document.getElementById('own-root').shadowRoot.getElementById('one').focus()"
     )
     current_location.heard_on.wait(page, "one")
     page.keyboard.press("Tab")
@@ -2807,6 +2805,7 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
     page = open_page(
         browser, serve(leaf_page("Focus lifetime", "<h1>Focus lifetime</h1>"))
     )
+    current_location.listen(page)
     page.evaluate(
         """removed => {
           const host = document.createElement('div');
@@ -2823,12 +2822,9 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
             dialog.replaceWith(layer);
             layer.showPopover();
           }
+          host.shadowRoot.getElementById('one').focus();
         }""",
         removed,
-    )
-    current_location.listen(page)
-    page.evaluate(
-        "() => document.getElementById('own-root').shadowRoot.getElementById('one').focus()"
     )
     current_location.last_heard_on.wait(page, "one")
     if removed in {"retained-root", "retained-immediate"}:

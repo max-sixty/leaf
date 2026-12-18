@@ -1,5 +1,5 @@
 /* Compiled from render_startup.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_render_startup.py draws inside the page. */
-import { onClockTick } from "/runtime/check-api.js";
+import { onClockTick, textNodesUnder } from "/runtime/check-api.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
@@ -81,4 +81,12 @@ export function moveClockShows(next        )       {
 /** What the healthy element last drew. */
 export function healthyDrew()                {
   return healthy;
+}
+
+/** Put bare words straight into `stage`'s shadow tree, as no widget may, and read the
+ *  page's words under the body in the same task (`textNodesUnder`), which meets them. */
+export function readBareStagedWords(stage         )       {
+  if (!stage.shadowRoot) throw new Error("the stage has no shadow tree");
+  stage.shadowRoot.append(document.createTextNode("Broken author words"));
+  textNodesUnder(document.body);
 }

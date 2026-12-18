@@ -6310,7 +6310,12 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
 ):
     """Multi-fold closure credit never masks extra scripted drift, unowned passive
     closures closing alongside an owned fold, or an unowned outer fold around an owned
-    inner fold; rejected native closures retain their geometry proof in findings."""
+    inner fold; rejected native closures retain their geometry proof in findings.
+
+    The drift meets a closing fold only where `interpolate-size` animates the close.
+    Firefox lacks it (browser/browser-support.md, "Intrinsic block retirement motion"),
+    so both folds have collapsed before the drift, no closure claims it, and the
+    drift's report is the whole of that case there."""
     markup = {
         "extra-drift": (
             '<details id="first" open><summary>First</summary>'
@@ -6373,7 +6378,9 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
     errors = take_browser_errors(page)
     assert names_move(errors, "a#after-link"), errors
     assert {error.code for error in errors} == {"moved-without-input"}, errors
-    if defect == "extra-drift":
+    if defect == "extra-drift" and page.evaluate(
+        "CSS.supports('interpolate-size', 'allow-keywords')"
+    ):
         proofs = [
             proof
             for error in errors

@@ -46,7 +46,7 @@ from browser.threads import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, chromium_alone
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -819,6 +819,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     ]
     assert not reached, reached
     if engine == "browser":
+        chromium_alone(page, "draws a select with appearance: base-select")
         assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
             "chromeSelect"
         ]

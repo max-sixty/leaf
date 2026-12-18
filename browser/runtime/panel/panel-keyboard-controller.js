@@ -129,11 +129,10 @@ export function createPanelKeyboardController({
   const onMeShown = (get          ) => doorShows(get, "user");
   const titleOf = (route            , get          ) => viewOf(route).title(route, get);
 
-  // What stands open above the row, the menu as any view, is a step of the page's Escape,
-  // taken wherever focus has fallen once the field has been left
-  // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
-  // the user from the panel back onto the page. Each step is a command of its own, so a
-  // press names the step it was read for.
+  // What stands open above the row, the menu as any view, is a step of the page's Escape;
+  // with nothing open, the page's own foot of the ladder takes the user from the panel
+  // back onto the page. Each step is a command of its own, so a press names the step it
+  // was read for.
   const closes = (get          ) => {
     const trail = getTrail(get);
     // Whether the user is in the panel, whom closing what they are in hands back.

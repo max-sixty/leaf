@@ -130,16 +130,16 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
             )
             assert band == foot["gap"] / 2, (band, foot)
 
-    open_threads(page)
-    inventory = page.locator(panel_view("threads"))
-    expect(inventory.locator(".lf-fp-thread")).to_have_count(13)
     field(page).click()
     page.keyboard.type("Could")
     expect(page.locator(".lf-fp-field .lf-compose-submit")).to_be_visible()
+    page.keyboard.press("Escape")
+    open_threads(page)
+    inventory = page.locator(panel_view("threads"))
+    expect(inventory.locator(".lf-fp-thread")).to_have_count(13)
+    expect(page.locator(".lf-fp-field .lf-compose-submit")).to_be_visible()
     at_end(".lf-fp-thread")
 
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.press("Backspace")
     inventory.locator(".lf-fp-thread", has_text="Walk me through").click()
     reader = page.locator(panel_view("thread"))
     expect(reader.locator(".lf-msg")).to_have_count(9)
@@ -542,11 +542,12 @@ def test_a_view_s_close_ends_its_controls_and_the_field_the_row(browser, serve):
     the row's end, at rest and widened alike, so widening the field leaves Close beside
     the controls."""
     page = floating(browser, serve(LONG_PAGE))
+    field(page).click()
+    page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 4)
+    page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
-    field(page).click()
-    page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 4)
     close = page.locator(".lf-fp-close")
     expect(close).to_have_count(1)
     expect(page.locator(".lf-fp-controls .lf-fp-close")).to_be_visible()
@@ -1053,22 +1054,38 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     expect(view).to_be_visible()
     expect(panel).to_have_attribute("data-lf-expanded", "")
 
-    # Going back to Threads renders narrow, and typing in the page field does not
-    # inherit the thread's expansion; reopening a thread while still open stays wide.
+    # Going back to Threads renders narrow, and focusing the page field closes Threads
+    # without inheriting the thread's expansion; reopening a thread while still open
+    # stays wide.
     page.locator(".lf-fp-back").click()
     expect(page.locator(panel_view("threads"))).to_be_visible()
     settled(page)
     expect(panel).not_to_have_attribute("data-lf-expanded", "")
-    field(page).click()
-    page.keyboard.type("x")
-    expect(panel).not_to_have_attribute("data-lf-expanded", "")
-    page.keyboard.press("Backspace")
     page.locator(".lf-fp-thread").first.click()
     expect(view).to_be_visible()
     settled(page)
     expect(panel).to_have_attribute("data-lf-expanded", "")
 
-    # Closing the panel (via Close, or via `c` -> clearRow) resets thread expansion.
+    # Going back to Threads and clicking the page field closes Threads and resets
+    # thread expansion (same as `c` -> clearRow).
+    page.locator(".lf-fp-back").click()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    field(page).click()
+    expect(page.locator(panel_view("threads"))).to_have_count(0)
+    page.keyboard.type("x")
+    expect(panel).not_to_have_attribute("data-lf-expanded", "")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Escape")
+
+    # Reopening Threads and a thread starts narrow again, and Close also resets expansion.
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+T")
+    page.locator(".lf-fp-thread").first.click()
+    expect(view).to_be_visible()
+    expect(panel).not_to_have_attribute("data-lf-expanded", "")
+    head_expand.click()
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
     close.click()
     settled(page)
     expect(panel).not_to_have_attribute("data-lf-expanded", "")

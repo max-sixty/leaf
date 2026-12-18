@@ -1869,7 +1869,7 @@
       max-inline-size: none;
     }
   }
-  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
+  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
     margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
@@ -1887,7 +1887,7 @@
   }
   /* Discuss and Reply are words in the qualifying size, as Compare and Dismiss are,
      which stands them the line's height exactly (`--lf-line`, above). */
-  :is(.lf-fp-discuss, .lf-fp-reply) {
+  .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
   }
   /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
@@ -2347,16 +2347,6 @@
         }
         .lf-fp-controls {
           padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
-        }
-        &[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
-          border-start-start-radius: var(--lf-r-l);
-          border-end-start-radius: 0;
-        }
-        &[data-lf-open]
-          .lf-fp-row:not(:has(> .lf-fp-exit))
-          > .lf-fp-field:has(leaf-text:focus) {
-          border-start-end-radius: var(--lf-r-l);
-          border-end-end-radius: 0;
         }
       }
     }

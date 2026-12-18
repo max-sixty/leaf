@@ -506,7 +506,8 @@ def test_a_shift_without_input_fails(browser):
 # `arrives`, a spinner keeps the page moving while words arrive, and then slide; for
 # `scrolling`, the words slide while a pane beside them scrolls; for `anchored`, a
 # button fixed to the window slides while scroll anchoring holds the page as the
-# spacer above it grows.
+# spacer above it grows, by 2 px a frame: Firefox stops anchoring a scroller whose
+# run of adjustments averages less, and says so in the console.
 STEPPED_MOTION = """<!doctype html><body style="margin:0">
 <div id="spacer" style="height:10px"></div>
 <div id="box" style="height:24px"></div>
@@ -549,7 +550,7 @@ overflow:auto"><div style="height:400px">Pane</div></div>
       at = Math.min(16, at + step);
       effect.currentTime = at;
       if (motion === "scrolling") pane.scrollTop += 4;
-      if (motion === "anchored") spacer.style.height = `${10 + at}px`;
+      if (motion === "anchored") spacer.style.height = `${10 + 4 * at}px`;
       requestAnimationFrame(at < 16 ? next : done);
     };
     requestAnimationFrame(next);

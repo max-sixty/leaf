@@ -33,7 +33,7 @@
 
    The first unread destination belongs to this reading too: a row of the page's that
    Go-to reaches (`g u`, `through`), waiting for the saved reading and running while a
-   message the page has shown is still unread. It and a thread's Next unread
+   message of the page's reading is still unread. It and a thread's Next unread
    (thread-card.js), which goes to that thread's first, share the same exact-message
    arrival. Ordinary `u` remains paired with `d` in whichever reading region the user is
    in. */

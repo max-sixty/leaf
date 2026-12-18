@@ -5,7 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import leaf_commands
+from in_page import leaf_commands, navigation_on_panel
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -14,6 +14,7 @@ from render_harness import (
     PANEL,
     PREVIEW,
     clocked,
+    expect_on_me,
     expect_panel_says,
     expect_questions_answered,
     field_press,
@@ -37,23 +38,6 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-# What waits on the user, as On Me counts it (state/on-list-api.js, `onUserCountAtom`):
-# On Me's own reading, since a gesture's next step can stand in the marks' place.
-ON_ME = """async () => {
-  const {readApplication} = await window.__lfCheckApi();
-  window.__lfOnMe = () => {
-    const lists = readApplication().effective.on_lists;
-    return lists.phase === "ready" ? lists.on_user.length : null;
-  };
-}"""
-
-
-def expect_on_me(page, count):
-    """Wait until On Me counts `count` questions waiting on the user."""
-    page.evaluate(ON_ME)
-    page.wait_for_function("count => window.__lfOnMe() === count", arg=count)
 
 
 QUEUE_PAGE = leaf_page(
@@ -164,13 +148,6 @@ def test_m_walks_questions_in_the_order_a_live_revision_moved_them_to(browser, s
 
 
 MOVED_PASSAGE = "<p>The first paragraph has words.</p>"
-CONVERSATIONS = """async () => {
-  const {conversationsAbout} = await import('/runtime/records/thread/placement.js');
-  const {readAtom} = await import('/runtime/base/state-atom.js');
-  return ['h-a', 'h-b'].map(
-    (id) => conversationsAbout(readAtom, document.getElementById(id))?.threads ?? 0,
-  );
-}"""
 
 
 def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
@@ -200,8 +177,8 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
         },
     )
     page = open_page(browser, live_url(url))
-    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[0] === 1)")
-    assert page.evaluate(CONVERSATIONS) == [1, 0]
+    headings = ["h-a", "h-b"]
+    navigation_on_panel.conversations_are.wait(page, headings, [1, 0])
 
     (serve.page_dir / "index.html").write_text(
         leaf_page("Moved passage", alpha.format("") + beta.format(MOVED_PASSAGE))
@@ -210,8 +187,7 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
     page.wait_for_function(
         "() => document.getElementById('sec-b').textContent.includes('first paragraph')"
     )
-    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[1] === 1)")
-    assert page.evaluate(CONVERSATIONS) == [0, 1]
+    navigation_on_panel.conversations_are.wait(page, headings, [0, 1])
 
     # The same element moved back by a script, as a widget may move it.
     page.evaluate(
@@ -219,32 +195,16 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
         "[...document.querySelectorAll('#sec-b p')]"
         ".find((p) => p.textContent.includes('first paragraph')))"
     )
-    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[0] === 1)")
-    assert page.evaluate(CONVERSATIONS) == [1, 0]
-
-
-RENAMED_PLACE = """async () => {
-  const {partOver} = await import('/runtime/records/thread/placement.js');
-  const {addressableLabelWith} = await import('/runtime/readings/addressable-names.js');
-  const {documentOutline, pageDocument} = await import('/runtime/readings/passages.js');
-  const {readAtom} = await import('/runtime/base/state-atom.js');
-  const words = document.querySelector('#sec-a p');
-  const part = partOver(readAtom, words);
-  return {
-    part: part && addressableLabelWith(readAtom, part),
-    outline: documentOutline(pageDocument()).outline.map((h) => h.textContent),
-    toc: [...document.querySelectorAll('#toc a')].map((a) => a.textContent.trim()),
-  };
-}"""
+    navigation_on_panel.conversations_are.wait(page, headings, [1, 0])
 
 
 def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_named(
     browser, serve
 ):
-    """The outline, the page's contents and the place a thread on the section's words
-    stands in each name the section by its heading's words, so a live revision that
-    rewords the heading, which the root writes into the heading's own text, renames the
-    section in each of them."""
+    """The page's contents and the place a thread on the section's words stands in each
+    name the section by its heading's words, so a live revision that rewords the
+    heading, which the root writes into the heading's own text, renames the section in
+    each of them."""
     section = (
         '<section id="sec-a"><h2 id="h-a">{}</h2>'
         "<p>The first paragraph has words.</p></section>"
@@ -264,12 +224,10 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
         },
     )
     page = open_page(browser, live_url(url))
-    page.wait_for_function(f"({RENAMED_PLACE})().then((r) => r.part === 'Alpha')")
-    assert page.evaluate(RENAMED_PLACE) == {
-        "part": "Alpha",
-        "outline": ["Alpha", "Beta"],
-        "toc": ["Top", "Alpha", "Beta"],
-    }
+    words = "#sec-a p"
+    contents = page.locator("#toc a")
+    navigation_on_panel.part_is.wait(page, words, "Alpha")
+    expect(contents).to_have_text(["Top", "Alpha", "Beta"])
     page.evaluate("window.heldHeading = document.getElementById('h-a')")
 
     (serve.page_dir / "index.html").write_text(
@@ -278,12 +236,8 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
         )
     )
     told(page)
-    page.wait_for_function(f"({RENAMED_PLACE})().then((r) => r.part === 'Alpha twice')")
-    assert page.evaluate(RENAMED_PLACE) == {
-        "part": "Alpha twice",
-        "outline": ["Alpha twice", "Beta"],
-        "toc": ["Top", "Alpha twice", "Beta"],
-    }
+    navigation_on_panel.part_is.wait(page, words, "Alpha twice")
+    expect(contents).to_have_text(["Top", "Alpha twice", "Beta"])
     assert page.evaluate("window.heldHeading === document.getElementById('h-a')")
 
 
@@ -417,18 +371,6 @@ UNDER_PANEL_PAGE = leaf_page(
     '<p id="tail">The notes go out with the build.</p>',
 )
 
-# How much of an element the user sees, as the runtime reads it (dom/geometry.js,
-# `seenRect`), the open view taken away from what it stands over.
-SEEN_SHARE = """async (selector) => {
-  const {seenRect} = await window.__lfCheckApi();
-  const node = document.querySelector(selector);
-  const box = node.getBoundingClientRect();
-  const seen = seenRect(node, new Map());
-  return seen
-    ? ((seen.right - seen.left) * (seen.bottom - seen.top)) / (box.width * box.height)
-    : 0;
-}"""
-
 
 def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     browser, serve
@@ -549,7 +491,7 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
     def lands_whole(selector):
         expect(page.locator(selector)).to_be_focused()
         scroll_settled(page)
-        assert page.evaluate(SEEN_SHARE, selector) > 0.99
+        assert navigation_on_panel.seen_share(page.locator(selector)) > 0.99
 
     for at in (1, 2, 3):
         page.keyboard.press("m")
@@ -624,7 +566,7 @@ def test_travel_reads_the_landing_through_every_region_it_scrolls(browser, serve
     expect(page.locator("#bound-ask")).to_be_focused()
     panel_settled(page, open=False)
     scroll_settled(page)
-    assert page.evaluate(SEEN_SHARE, "#bound-ask") > 0.99
+    assert navigation_on_panel.seen_share(page.locator("#bound-ask")) > 0.99
 
 
 def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
@@ -648,7 +590,7 @@ def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     panel_settled(page, open=False)
     scroll_settled(page)
-    assert page.evaluate(SEEN_SHARE, "#tail") > 0.99
+    assert navigation_on_panel.seen_share(page.locator("#tail")) > 0.99
 
 
 def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):

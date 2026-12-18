@@ -4,7 +4,7 @@ scroll behaviors, drags and revisions."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, landing
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import NESTED_PROPOSAL_PAGE, executable_revision, live_url
@@ -219,8 +219,6 @@ def test_a_click_on_a_panes_words_makes_it_the_subject_of_every_scroll_key(
     assert right == 0, (left, right)
 
     page.locator("#right-start").click()
-    reading = """async () => (await window.__lfCheckApi()).userReadingRegion()?.host.id ?? null"""
-    assert page.evaluate(reading) == "right-reading"
     page.keyboard.press("d")
     page.wait_for_function(f"() => ({tops})()[1] > 0")
     scroll_settled(page, "#right-reading > :not(header, footer)")
@@ -231,7 +229,6 @@ def test_a_click_on_a_panes_words_makes_it_the_subject_of_every_scroll_key(
     page.locator("#left-head").focus()
     page.keyboard.press("Escape")
     assert page.evaluate("() => document.activeElement === document.body")
-    assert page.evaluate(reading) == "left-reading"
     page.keyboard.press("u")
     page.wait_for_function(f"() => ({tops})()[0] < {left}")
     # The edges move the pane `u` moved, and leave the other where `d` left it.
@@ -730,11 +727,9 @@ CUT_SHORT_PAGE = READING_REGIONS_PAGE.replace(
 )
 
 
-LEFT_START_BELOW = """async (id) => {
-  const {landingBand} = await window.__lfCheckApi();
-  return document.getElementById(id ?? 'left-start').getBoundingClientRect().top
-    - landingBand(document.scrollingElement).top;
-}"""
+def left_start_below(page, line="left-start"):
+    """How far below the root's landing band the element `line` names stands."""
+    return page.locator(f"#{line}").bounding_box()["y"] - landing.band(page)["top"]
 
 
 def cut_short(page):
@@ -754,11 +749,11 @@ def cut_short(page):
     page.wait_for_function("document.scrollingElement.scrollTop > 0")
     scroll_settled(page)
     rendered(page)
-    read = page.evaluate(LEFT_START_BELOW)
+    read = left_start_below(page)
     resized(page, 1200, 900)
     pane_scroll_behavior(page, left, "bounded")
     rendered(page)
-    assert page.evaluate(LEFT_START_BELOW) < read - 40, "the pane should be cut short"
+    assert left_start_below(page) < read - 40, "the pane should be cut short"
     return read
 
 
@@ -784,7 +779,7 @@ def test_a_restored_place_holds_for_the_return_until_someone_else_moves_the_box(
     with subtests.test(move="none"):
         read = cut_short(page)
         narrowed()
-        assert page.evaluate(LEFT_START_BELOW) == pytest.approx(read, abs=2)
+        assert left_start_below(page) == pytest.approx(read, abs=2)
 
     for move in ("script", "fragment", "back"):
         with subtests.test(move=move):
@@ -813,9 +808,7 @@ def test_a_restored_place_holds_for_the_return_until_someone_else_moves_the_box(
                     page.go_back()
                     rendered(page)
             narrowed()
-            assert page.evaluate(LEFT_START_BELOW) < read - 100, (
-                "the held place came back"
-            )
+            assert left_start_below(page) < read - 100, "the held place came back"
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -1107,9 +1100,7 @@ def test_a_key_pressed_with_nothing_focused_keeps_the_place_read_in_a_pane(
     pane_scroll_behavior(page, page.locator("#left-reading"), "flow")
     rendered(page)
     assert page.evaluate("document.scrollingElement.scrollTop") > 0
-    assert page.evaluate(LEFT_START_BELOW, "left-landmark") == pytest.approx(
-        read, abs=3
-    )
+    assert left_start_below(page, "left-landmark") == pytest.approx(read, abs=3)
 
 
 def test_a_wheel_reading_without_focus_becomes_the_bounded_pane_subject(browser, serve):

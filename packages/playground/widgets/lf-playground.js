@@ -497,11 +497,7 @@ function parseFormFromSource(props       )             {
             if (options.owned || !controls.has(name))
               options.target.set(name, [...(options.target.get(name) ?? []), child]);
           }
-        } else if (
-          options.owned &&
-          child.tag === "output" &&
-          Object.hasOwn(child.attrs, "for")
-        ) {
+        } else if (child.tag === "output" && Object.hasOwn(child.attrs, "for")) {
           slotNames.push((child.attrs.for ?? "").trim());
         }
       }
@@ -1107,8 +1103,8 @@ function dialogFieldOfControl(
   dialogFields                  ,
   node         ,
 ) {
-  const form = node.closest                 ('form[method="dialog" i]');
-  if (!form || form.parentElement !== host || !belongsTo(host, node)) return null;
+  const form = ownDialogOf(host, node);
+  if (!form) return null;
   const name = node.getAttribute("name");
   const field =
     name === null ? undefined : dialogFields.find((each) => each.name === name);
@@ -1125,11 +1121,19 @@ function dialogFieldOfControl(
   return controls.some((control) => control === node) ? { field, controls } : null;
 }
 
-const slotsOf = (host             ) =>
-  [...host.querySelectorAll("output[for]")]
+/** The playground's own direct `<form method="dialog">` that holds `node`, if any. */
+function ownDialogOf(host             , node         ) {
+  const form = node.closest                 ('form[method="dialog" i]');
+  return form && form.parentElement === host && belongsTo(host, node) ? form : null;
+}
+
+const slotsOf = (host             ) => {
+  const member = memberOf(host);
+  return [...host.querySelectorAll("output[for]")]
     .filter(isTag("output"))
-    .filter(memberOf(host))
+    .filter((node) => member(node) || ownDialogOf(host, node) !== null)
     .map((node) => ({ node, name: (node.getAttribute("for") ?? "").trim() }));
+};
 
 const outputElementOf = (host             )                     =>
   [...host.querySelectorAll             ("lf-playground-output")].find((el) =>

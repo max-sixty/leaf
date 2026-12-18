@@ -258,7 +258,7 @@ export function createResponseSurface({
 }                 ) {
   // What the box answers now (anchored-comment-box.js, `boxSubject`), which the keys it
   // reports read through `get`, and so do the page's threads, which outline a target the
-  // box stands on and seat an open box in a widget (`boxAnchorAt`). The box stood again
+  // box stands on and seat an open box in a widget (`boxAnchor`). The box stood again
   // on the same target compares by content (`alike`), so it changes nothing.
   const anchorNow = () => boxSubject.peek().anchor;
 
@@ -494,23 +494,22 @@ export function createResponseSurface({
   // a subject that can't take focus yields to its proxy, and with neither left they go
   // onto the page. `letGoOfBox` lets a user in the box, or on its subject, go onto the
   // page.
-  const leaving = (places                      , from                )             => ({
+  const landingFor = (
+    places                      ,
+    from                ,
+  )             => ({
     places,
     from,
     intent: retainUserIntent(),
   });
-  function putAway(landing                   ) {
-    showBox(null);
-    if (landing) boxSubject.set({ anchor: null, leaving: landing });
-  }
   function putAwayBox() {
     const at = heldAt();
-    putAway(at ? leaving(returnPlaces(anchorNow()), at) : null);
+    putAway(at ? landingFor(returnPlaces(anchorNow()), at) : null);
   }
   function letGoOfBox() {
     const at = focused(readAtom);
     const onSubject = returnPlaces(anchorNow()).includes(hostIn(at, document));
-    putAway(heldAt() || onSubject ? leaving(null, at) : null);
+    putAway(heldAt() || onSubject ? landingFor(null, at) : null);
   }
   // A send lands the user itself, on the conversation it opens (selection.js, `send`),
   // so the box its settlement takes down hands on no one. The call it returns lets go of
@@ -533,18 +532,24 @@ export function createResponseSurface({
   function paintBox() {
     anchoredCommentBox.syncResponseOptions(anchorNow());
   }
-  // The box taken down: no anchor, no placement, no open responses or anchored comment box. Both
-  // ways it goes, put away and refused room on opening, end here.
-  function resetBox() {
+  // The box taken down: no anchor, no placement, no open responses or anchored comment box,
+  // with where a user it held goes (`leaving`). Both ways it goes, put away and refused
+  // room on opening, end here.
+  function resetBox(leaving                    = null) {
     boxTakingFocus.set(false);
     anchoredCommentBox.closeResponseOptions();
     floating()?.release();
     if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
     boxPoint = null;
     stopBoxPositioning({ reset: true });
-    boxSubject.set({ anchor: null, leaving: null });
+    boxSubject.set({ anchor: null, leaving });
     placing = true;
     paintBox();
+  }
+  function putAway(leaving                   ) {
+    letGoOfRest();
+    resetBox(leaving);
+    repaint();
   }
   function showBox(
     anchor               ,
@@ -554,43 +559,40 @@ export function createResponseSurface({
       reveal = false,
     }                                                                            = {},
   ) {
+    if (!anchor) return putAway(null);
     letGoOfRest();
     const previous = anchorNow();
-    if (!anchor) {
-      resetBox();
-    } else {
-      const previousFloating = activePlacement();
-      const same = sameAnchor(previous, anchor);
-      const keptInline = seated() && same;
-      if (!same) {
-        if (previous) anchoredCommentBox.closeResponseOptions();
-        floating()?.release();
-      }
-      // A gesture opening the box says where in its target the box stands, `null` for
-      // nowhere; re-placing the box on the same anchor keeps where the last one said, and
-      // any other anchor starts at its target's top.
-      const stands = point !== undefined ? point : same ? boxPoint : null;
-      const pointMoved = stands !== boxPoint;
-      boxPoint = stands;
-      if (!same || !place || pointMoved || (!previousFloating && !keptInline))
-        stopBoxPositioning({ reset: true });
-      boxSubject.set({ anchor, leaving: null });
-      // The box paints in its target's plane: the chrome's for a target in it.
-      const target = anchor.element ? elementById(anchor.element) : null;
-      boxPlane.set(target && inChrome(target) ? "chrome" : "page");
-      placing = place;
-      paintBox();
-      // A margin control can name an item whose rendered box is currently off
-      // screen. `e` still needs the durable anchor so it can extend that existing item;
-      // in that route the floating comment box is never painted and placement is deliberately
-      // skipped. Every route that actually shows the box keeps the geometry gate. The gate
-      // is for opening: the box already being on this anchor, placed again, is
-      // withheld rather than put away (standBoxAgain).
-      const placement = activePlacement();
-      if (placement && !placement.place({ reveal })) {
-        if (same && placement.stands()) placement.withhold();
-        else resetBox();
-      }
+    const previousFloating = activePlacement();
+    const same = sameAnchor(previous, anchor);
+    const keptInline = seated() && same;
+    if (!same) {
+      if (previous) anchoredCommentBox.closeResponseOptions();
+      floating()?.release();
+    }
+    // A gesture opening the box says where in its target the box stands, `null` for
+    // nowhere; re-placing the box on the same anchor keeps where the last one said, and
+    // any other anchor starts at its target's top.
+    const stands = point !== undefined ? point : same ? boxPoint : null;
+    const pointMoved = stands !== boxPoint;
+    boxPoint = stands;
+    if (!same || !place || pointMoved || (!previousFloating && !keptInline))
+      stopBoxPositioning({ reset: true });
+    boxSubject.set({ anchor, leaving: null });
+    // The box paints in its target's plane: the chrome's for a target in it.
+    const target = anchor.element ? elementById(anchor.element) : null;
+    boxPlane.set(target && inChrome(target) ? "chrome" : "page");
+    placing = place;
+    paintBox();
+    // A margin control can name an item whose rendered box is currently off
+    // screen. `e` still needs the durable anchor so it can extend that existing item;
+    // in that route the floating comment box is never painted and placement is deliberately
+    // skipped. Every route that actually shows the box keeps the geometry gate. The gate
+    // is for opening: the box already being on this anchor, placed again, is
+    // withheld rather than put away (standBoxAgain).
+    const placement = activePlacement();
+    if (placement && !placement.place({ reveal })) {
+      if (same && placement.stands()) placement.withhold();
+      else resetBox();
     }
     // A box raised on a new target takes the thread card down: the card stands above
     // page-level chrome and may cover the box, and the user has moved on from its thread
@@ -1117,12 +1119,11 @@ export function createResponseSurface({
   function standDown() {
     if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
     const at = heldAt();
-    if (anchorNow()) putAway(at ? leaving(null, at) : null);
+    if (anchorNow()) putAway(at ? landingFor(null, at) : null);
     // The armed react press goes with the box it was armed on.
     setReact(false);
   }
 
-  const boxAnchorAt = (get          ) => boxAnchor(get);
   const boxFrameAt = () => activePlacement()?.frame() ?? null;
   const boxPointAt = () => boxPointIn(boxTargetAt());
 
@@ -1136,7 +1137,7 @@ export function createResponseSurface({
     fieldBlurred,
     openPageThread,
     anchorTravelAt,
-    boxAnchorAt,
+    boxAnchorAt: boxAnchor,
     boxPointAt,
     boxFrameAt,
     boxPositioned,
@@ -1440,7 +1441,7 @@ export function createResponseSurface({
 
 
     {
-    const anchor = boxAnchorAt(get);
+    const anchor = boxAnchor(get);
     // Words selected on the page outrank where the user stands, and a comment on them
     // opens beside them. The box standing for those words carries c: the panel's field
     // while it quotes them, since a press there comments on them too, or the box beside
@@ -1695,7 +1696,7 @@ export function createResponseSurface({
   const anchoredCommentBoxKeys = Atom.make((get)                      => {
     const optionsOpen = anchoredCommentBox.responseOptionsAreOpen(get);
     const withheld = get(boxWithheld.atom);
-    const holds = (boxAnchorAt(get) && !withheld) || selectsPageWords(get);
+    const holds = (boxAnchor(get) && !withheld) || selectsPageWords(get);
     return [
       ...(get(anchoredCommentBoxOpen.atom) && !withheld
         ? [
@@ -1759,7 +1760,6 @@ export function createResponseSurface({
     openDraft: anchoredCommentBox.openDraft,
     openAnchoredCommentBox: anchoredCommentBox.openAnchoredCommentBox,
     openAnchoredCommentBoxWithMedia: anchoredCommentBox.openAnchoredCommentBoxWithMedia,
-    closeBox: anchoredCommentBox.closeBox,
     syncResponseOptions: anchoredCommentBox.syncResponseOptions,
     draftDrawing: anchoredCommentBox.draftDrawing,
     setDraftDrawing: anchoredCommentBox.setDraftDrawing,
@@ -1775,7 +1775,7 @@ export function createResponseSurface({
     showBoxOptions,
     hasPageSelectionTarget,
     updateBox,
-    boxAnchorAt,
+    boxAnchorAt: boxAnchor,
     pageClick,
     // What the boxes standing on each surface act by (anchored-comment-box.js, `CommentBox`).
     box: {

@@ -4409,6 +4409,9 @@ def write(box, text):
     field's closed shadow root. This puts the user in the box through its own `focus()`,
     selects what it holds, and inserts the words as one input, which the field hears as
     the user's edit and announces with `input`. A native textarea takes it the same way.
+    Firefox's driver inserts them as an input method's composition, which the field
+    takes as two edits where the box held words: their removal, then the words, each
+    announced and saved as a draft of its own.
     Read the words back with `to_have_js_property("value", ...)`."""
     expect(box).to_be_visible()
     box.focus()

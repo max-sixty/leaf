@@ -141,6 +141,10 @@ async function draftField(source, caret = source.length, message = true) {
       const line = view.state.doc.lineAt(at);
       return { from: line.from, to: line.to, top: line.number, height: 1 };
     },
+    moveByChar(range, forward) {
+      const head = range.head + (forward ? 1 : -1);
+      return EditorSelection.cursor(Math.max(0, Math.min(head, view.state.doc.length)));
+    },
     moveVertically(range, forward) {
       const { doc } = view.state;
       const line = doc.lineAt(range.head);
@@ -1279,6 +1283,20 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
   assert.equal((await draftField("a\n\nb", 3, true)).type("⌫"), "a\nb");
   assert.equal((await draftField("a\n\nb", 1, true)).type("⌦"), "a\nb");
   assert.equal((await draftField("a\n    \n# H", 6, true)).type("⌦"), "a\n# H");
+  // A fence's empty first code line goes too, as after `>` and a paste whose last line
+  // opens a fence, though a message then shows the fence's one word as its code: the
+  // message showed it as code before the line was read as holding a word.
+  for (const language of ["py", "c++"]) {
+    const quoted = await draftField("", 0, true);
+    quoted.type(">");
+    quoted.paste(`See:\n\`\`\`${language}\n`);
+    assert.equal(quoted.type("⌫"), `>See:\n> \`\`\`${language}`, language);
+  }
+  assert.equal((await draftField("```\n", 4, true)).type("⌫"), "```");
+  // Where the rules take nothing, as below code, the key moves the caret over the edge.
+  const below = await draftField("```\nx\n```\n\nAfter.", 11, false);
+  below.type("⌫");
+  assert.equal(below.view.state.selection.main.head, 10);
   // Pasted paragraphs stand apart from those beside the gap, as does a pasted heading
   // from a paragraph a hard break ends, and a pasted item after a hard break stays its
   // list's.
@@ -1477,8 +1495,10 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at th
 //   text, and inline formats.
 // - R5 (Caret offset): shown-regime structural keys keep `shownNonWsBefore(caret)` fixed
 //   and word typing advances it by 1.
-// - R6 (Liveness / focus): Enter and Shift+Enter are never silent no-ops; Shift+Tab at a
-//   plain margin stays in a file draft (`handled=true`) and leaves a message (`false`).
+// - R6 (Liveness / focus): Enter and Shift+Enter are never silent no-ops; Backspace and
+//   Delete at a collapsed caret change the words or move the caret, except at the
+//   draft's start and end; Shift+Tab at a plain margin stays in a file draft
+//   (`handled=true`) and leaves a message (`false`).
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
@@ -2020,6 +2040,14 @@ function checkStepInvariants({
 
   // No-op checks on Backspace, Delete, Tab, Shift-Tab.
   if (now === was) {
+    const edge = key === "Backspace" ? 0 : before.doc.length;
+    if (
+      (key === "Backspace" || key === "Delete") &&
+      beforeSel.empty &&
+      beforeSel.head !== edge &&
+      after.selection.main.head === beforeSel.head
+    )
+      recordFailure("R6 dead key", `${label}: ${key} left ${JSON.stringify(was)}`);
     if (key === "Shift-Tab") {
       const inContainer = info.preview.boxes.some(
         (b) =>

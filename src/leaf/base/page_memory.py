@@ -38,7 +38,7 @@ and its parent's for its life (`samples.Sample`), however many sibling samples a
 gallery opens.
 
 A one-page server reads its own page and the samples it serves, and nothing of any
-other page: a neighbour's panel row reads small files and keeps nothing
+other page: a neighbour's page listing reads small files and keeps nothing
 (`presence.other_pages`). A command reads one page or a few. The website, and the
 test suite serving a fresh page per test, read many, and keep the last eight however
 many they read. A page read again after it was dropped is read afresh, which costs

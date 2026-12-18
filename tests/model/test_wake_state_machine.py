@@ -24,7 +24,7 @@ from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
 from leaf.records.transaction import PageTransaction
-from leaf.serving import server_rows
+from leaf.serving import page_listing_publisher
 
 
 def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_dir):
@@ -454,10 +454,10 @@ def test_wake_backoff_state_machine_exhaustion_and_stale_callback():
     }
 
 
-def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
+def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spins(
     page_dir, monkeypatch
 ):
-    """`RowPublisher.refresh()` drives due backoff retries even when `live_turn`
+    """`PageListingPublisher.refresh()` drives due backoff retries even when `live_turn`
     is None (`agy` CLI / Desktop HTTP 401), escalates synchronous `nudge()`
     failures, clears stale backoff when nothing is owed, ignores backoff from an
     older turn ending, and never arms `self.transition <= now`."""
@@ -478,7 +478,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     )
     now = [2000.0]
     monkeypatch.setattr(wake_model.time, "time", lambda: now[0])
-    monkeypatch.setattr(server_rows.time, "time", lambda: now[0])
+    monkeypatch.setattr(page_listing_publisher.time, "time", lambda: now[0])
 
     # Put claim into `backoff` due at 2001.0 (attempt 1).
     claim = service_model.page_claim(page_dir)
@@ -494,7 +494,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
             }
         )
 
-    publisher = server_rows.RowPublisher(page_dir, "srv-1")
+    publisher = page_listing_publisher.PageListingPublisher(page_dir, "srv-1")
     nudge_results: list[bool] = [False, True]
     calls = []
 

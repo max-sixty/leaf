@@ -28,9 +28,15 @@ export function chipTops(box         , by        , frames        ) {
  *  before the box is read: the cursor of the deepest element there, where the aim
  *  stands its hand, and whether that element is in a control, which keeps a cursor of
  *  its own (panel/page-geometry.ts). */
-export function cursorAt(x        , y        )                                              {
+export function cursorAt(
+  x        ,
+  y        ,
+)                                              {
   let el = document.elementFromPoint(x, y);
-  for (let inner = el?.shadowRoot?.elementFromPoint(x, y); el && inner && inner !== el; ) {
+  for (
+    let inner = el?.shadowRoot?.elementFromPoint(x, y);
+    el && inner && inner !== el;
+  ) {
     el = inner;
     inner = el.shadowRoot?.elementFromPoint(x, y);
   }

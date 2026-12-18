@@ -40,7 +40,10 @@ export function pressRan(): Promise<void> {
 }
 
 /** Start a thread of `text` about the element `about`, or about the whole page. */
-export function startThread(text: string, about: string | null = null): Promise<Delivery> {
+export function startThread(
+  text: string,
+  about: string | null = null,
+): Promise<Delivery> {
   return issue({
     kind: "start",
     text,

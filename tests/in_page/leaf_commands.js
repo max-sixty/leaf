@@ -40,7 +40,10 @@ export function pressRan()                {
 }
 
 /** Start a thread of `text` about the element `about`, or about the whole page. */
-export function startThread(text        , about                = null)                    {
+export function startThread(
+  text        ,
+  about                = null,
+)                    {
   return issue({
     kind: "start",
     text,

@@ -44,7 +44,7 @@ export function byId(id: string): HTMLElement {
 
 /** `count` details, "Detail 0" onwards, each ranked below its row's direct entries. */
 export function details(count: number): Entry[] {
-  return Array.from({ length: count }, (_, index) => ({
+  return Array.from({ length: count }, (_, index): Entry => ({
     key: `detail-${index}`,
     icon: "dot",
     label: `Detail ${index}`,

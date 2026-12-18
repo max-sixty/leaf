@@ -1470,11 +1470,7 @@ export default [
   {
     // Python executes these test expressions and modules inside the browser. Their
     // source is linted here rather than hidden inside Python string literals.
-    files: [
-      "dev/leaf_dev/geometry.js",
-      "dev/leaf_dev/focus_rings.js",
-      "dev/leaf_dev/control_name.js",
-    ],
+    files: ["dev/leaf_dev/geometry.js"],
     languageOptions: { globals: browserGlobals },
   },
   {

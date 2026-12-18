@@ -6,12 +6,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from browser.controls import (
     LIVE_SAMPLES_PAGE,
-    RING_NEW_STOP,
     SAMPLE_STARTUP_FAILURE,
 )
 from browser.threads import open_panel_thread
 from browser_sources import browser_function
-from in_page import focus
+from in_page import displacement, focus, render_controls
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -19,9 +18,7 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
-    DEFINE_BOXES,
     NEIGHBOUR,
-    NEIGHBOURHOOD,
     SHOT_SRC,
     SHOTS,
     displaced,
@@ -74,8 +71,8 @@ from leaf.source.render_probes import (
 )
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
-from leaf_dev.in_page import threads_in_panel
-from leaf_dev.rings import ring_faults, ring_rules, ring_script, rings_drawn
+from leaf_dev.in_page import focus_rings, threads_in_panel
+from leaf_dev.rings import ring_faults, ring_rules, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -585,24 +582,14 @@ def open_panel_thread_holding(page, selector):
     raise AssertionError(f"no thread's view holds {selector}")
 
 
-SEEN_STOP = ring_script("seenStop")
-
-
-# Both readings of a Tab's landing in one round trip: whether the stop is new, and for a
-# new one, what it shows of where the keyboard is.
-WALKED_STOP = f"""() => {{
-  const stop = ({RING_NEW_STOP})();
-  return [stop, stop === "new" ? ({SEEN_STOP})() : null];
-}}"""
-
-
 def seen_stop(page, seen=...):
     """The focused stop as the user would fail to find it, or None where they can.
 
-    `seen` is a `SEEN_STOP` reading already taken. The rings off the stop itself that
-    it leaves undecided answer only where a ring rule drew them (`ring_rules`)."""
+    `seen` is a `focus_rings.seen_stop` reading already taken. The rings off the stop
+    itself that it leaves undecided answer only where a ring rule drew them
+    (`ring_rules`)."""
     if seen is ...:
-        seen = page.evaluate(SEEN_STOP)
+        seen = focus_rings.seen_stop(page)
     if seen is None:
         return None
     if any(ring_rules(page, [(pseudo, "outline") for pseudo in seen["carriers"]])):
@@ -614,7 +601,7 @@ def _tab_walk(page, stem):
     """Walk the page's whole ordinary Tab order and name every stop that shows nothing
     of where the keyboard is, and every ring a stop leaves cut or covered
     (`ring_faults`). A ring that stays lit across stops is named once."""
-    page.evaluate("() => { window.__lfSeen = new WeakSet(); }")
+    focus_rings.start_sweep(page)
     focus.release_focus(page)
     unindicated, faults, faulted = [], [], set()
     empty = 0
@@ -623,7 +610,7 @@ def _tab_walk(page, stem):
         # The stop's reading and the styles `seen_stop` asks for are two reads of
         # carriers the runtime may still be replacing, so both wait for its render.
         rendered(page)
-        stop, seen = page.evaluate(WALKED_STOP)
+        stop, seen = render_controls.walked_stop(page)
         lost = seen_stop(page, seen)
         if stop == "seen":
             break
@@ -1780,7 +1767,6 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
     page_at_rest(page)
     if disclosure := archetype.get("open"):
         page.locator(disclosure).click()
-    page.evaluate(DEFINE_BOXES)
     control = page.locator(archetype["target"])
     expect(control).to_be_visible()
     # Playwright's click scrolls a target it can't reach into view, as it does one the
@@ -1789,7 +1775,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
     # and hold the positions the press itself must preserve from there.
     control.evaluate("node => node.scrollIntoView({block: 'center'})")
     page_at_rest(page)
-    before = control.evaluate(NEIGHBOURHOOD, NEIGHBOUR)
+    before = displacement.watch_neighbours(control, NEIGHBOUR)
     assert before["names"], f"{archetype['name']} has no neighbouring control to hold"
 
     if option := archetype.get("option"):
@@ -1799,7 +1785,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
         control.click()
     round_trip(page)
     page_at_rest(page)
-    after = page.evaluate("() => window.__lfBoxes()")
+    after = displacement.boxes(page)
     assert any(box is not None for box in after), (
         f"{archetype['name']} leaves no neighbouring control to measure after its press"
     )

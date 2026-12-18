@@ -628,6 +628,7 @@ consumers left on `whenDocumentPresented`:
      cancellation, current-generation checks, failure propagation and publication
      sealing (`state/semantic-state.ts`, `documentPassAtom`; `base/presentation.ts`,
      `stage`).
+
   3. **Boot and readiness.** Keep an explicit owner for the wait before authored
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
      lazy rendering and region completion.

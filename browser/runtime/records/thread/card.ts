@@ -643,7 +643,8 @@ const CardWork = Mount.makeStream(
                 if (sent && sent.n !== landed) {
                   landed = sent.n;
                   const input = replyRow()?.querySelector(TEXT_FIELD);
-                  if (input && currentLocationIn(readAtom, node)) landSend(input, sent.foot);
+                  if (input && currentLocationIn(readAtom, node))
+                    landSend(input, sent.foot);
                 }
                 if (panel) {
                   panel.drawn(key);

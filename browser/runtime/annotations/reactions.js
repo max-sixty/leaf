@@ -645,7 +645,6 @@ export function createReactionController({
     buildReactBox,
     reactOnBox,
     reactInMargin,
-    syncReactLayout: isReactArmed,
     setReact,
     putAway,
     choices,

@@ -108,6 +108,7 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField,                   } from "../../records/comment-field.js";
 import { handOn } from "../../records/dialog-opening.js";
 import { handBack, letGo } from "../../dom/focus-layers.js";
+import { TEXT_FIELD } from "../../dom/control-selectors.js";
 
 
 import { drawingThumbnail } from "./drawing-context.js";
@@ -645,7 +646,7 @@ const StandBox = Mount.make(
       const stand = (draft               ) => {
         const input = draft
           ? wrapper.querySelector                                  (
-              `:scope ${COMMENT_FIELD_EDITOR}`,
+              `:scope ${TEXT_FIELD}`,
             )
           : null;
         const trigger = wrapper.querySelector             (".lf-response-trigger");
@@ -663,7 +664,6 @@ const StandBox = Mount.make(
       return Component.noop;
     }),
 );
-const COMMENT_FIELD_EDITOR = "leaf-text";
 
 // The comment's field (records/comment-field.js), keyed by the passage's draft, in the comment's
 // editing session, which the anchored comment box keeps for the page's life, so the field each box

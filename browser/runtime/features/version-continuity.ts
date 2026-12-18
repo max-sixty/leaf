@@ -136,7 +136,7 @@ import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
 
-type CapturedView = {
+export type CapturedView = {
   page: ReadingPlace | null;
   revision: number | null;
   activeRegion: string | undefined;

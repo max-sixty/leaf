@@ -13,7 +13,8 @@ import {
 } from "/runtime/check-api.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { scopedMediaUrl } from "/runtime/widget-api.js";
-import type { ServedState, ServedViewResponse } from "../../browser/types/contract.js";
+import type { ServedViewResponse } from "../../browser/types/contract.js";
+import { servedState } from "./served_state.js";
 
 const client = () => getService(ServerClient);
 
@@ -154,10 +155,6 @@ export function containedStore(): { liveRoot: boolean; pageScope: string } {
   return { liveRoot: readApplication().document.live === true, pageScope: PAGE_SCOPE };
 }
 
-// The state the page's server serves at `path`.
-const served = async (path: string) =>
-  (await (await fetch(path)).json()) as ServedState;
-
 /** The revision the server at `path` serves as active, by its number, version, address
  *  and label, and each version it lists. */
 export async function servedVersions(path: string): Promise<{
@@ -169,7 +166,7 @@ export async function servedVersions(path: string): Promise<{
   } | null;
   versions: { version: number; revision: number; url: string }[];
 }> {
-  const { active, versions } = await served(path);
+  const { active, versions } = await servedState(path);
   return {
     active: active && {
       revision: active.revision,
@@ -193,7 +190,7 @@ export async function servedClaim(): Promise<{
   sessionAlive: boolean | null;
   listening: boolean;
 }> {
-  const state = await served("api/state");
+  const state = await servedState("api/state");
   if (!state.browser) throw new Error("the served state holds no browser reading");
   return {
     publication: state.publication ?? null,
@@ -209,7 +206,7 @@ export async function servedClaim(): Promise<{
  *  active revision through the browser's basis: its status and the revision the view's
  *  document draws. */
 export async function viewAnswer(): Promise<{ status: number; revision: number }> {
-  const state = await served("api/state");
+  const state = await servedState("api/state");
   const revision = state.active?.revision;
   const through = state.browser?.basis.through_seq;
   if (revision === undefined || through === undefined)

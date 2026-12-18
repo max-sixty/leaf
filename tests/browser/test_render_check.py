@@ -903,52 +903,24 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
     )
     page = open_page(browser, serve(source, packages=()))
 
-    def read():
-        return page.evaluate(
-            """async () => {
-              const {readViewChecks} = await import('/probes/view.js');
-              const before = {
-                html: document.documentElement.outerHTML,
-                focus: document.activeElement,
-                selection: getSelection().toString(),
-                scroll: [document.scrollingElement.scrollLeft,
-                         document.scrollingElement.scrollTop],
-              };
-              const observer = new MutationObserver(() => {});
-              observer.observe(document, {subtree:true, childList:true,
-                                          attributes:true, characterData:true});
-              const reading = readViewChecks([]);
-              const mutations = observer.takeRecords().length;
-              observer.disconnect();
-              return {reading, unchanged:
-                mutations === 0 &&
-                before.html === document.documentElement.outerHTML &&
-                before.focus === document.activeElement &&
-                before.selection === getSelection().toString() &&
-                before.scroll[0] === document.scrollingElement.scrollLeft &&
-                before.scroll[1] === document.scrollingElement.scrollTop};
-            }"""
-        )
-
-    desktop = read()
+    desktop = render_check.view_reading(page)
     page.set_viewport_size({"width": 600, "height": 900})
     rendered(page)
-    narrow = read()
+    narrow = render_check.view_reading(page)
 
     assert desktop["unchanged"] and narrow["unchanged"]
-    for result in (desktop, narrow):
-        reading = result["reading"]
-        (arrangement,) = reading["layout"]["arrangement"]
+    for reading in (desktop, narrow):
+        (arrangement,) = reading["arrangements"]
         assert arrangement["at"] == "<div id=arrangement>"
         assert arrangement["rows"] == "2"
         assert page.locator(arrangement["path"]).get_attribute("id") == "arrangement"
-        assert reading["checks"]["horizontal_overflow_px"] == 0
-        assert reading["checks"]["overflowing_regions"] == []
-        assert reading["checks"]["shrunk_labels"]["threshold_px"] == 10
-    (drawing,) = desktop["reading"]["checks"]["shrunk_labels"]["drawings"]
+        assert reading["overflow"] == 0
+        assert reading["overflowingRegions"] == []
+        assert reading["threshold"] == 10
+    (drawing,) = desktop["drawings"]
     assert drawing["at"] == "<svg> in <figure id=squeezed>"
     assert drawing["labels"] == 3
-    small = narrow["reading"]["checks"]["shrunk_labels"]["drawings"]
+    small = narrow["drawings"]
     assert {drawing["at"] for drawing in small} == {
         "<svg> in <figure id=squeezed>",
         "<svg> in <figure id=large>",
@@ -957,9 +929,9 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
 
     page.get_by_text("Later", exact=True).click()
     rendered(page)
-    opened = read()
+    opened = render_check.view_reading(page)
     assert opened["unchanged"]
-    arrangement, later = opened["reading"]["layout"]["arrangement"]
+    arrangement, later = opened["arrangements"]
     assert arrangement["at"] == "<div id=arrangement>"
     assert later["at"] == "<div id=later-arrangement>"
     assert later["rows"] == "2"
@@ -1021,12 +993,12 @@ def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
         ".checkVisibility({contentVisibilityAuto: true}) && document.querySelector("
         "'#boxless svg').checkVisibility({contentVisibilityAuto: true})"
     ), "a drawing is not drawn, so the reading proves nothing"
-    reading = render_probes_model.evaluate_probe(page, "readViewChecks", [])
-    assert {
-        drawing["words"] for drawing in reading["checks"]["shrunk_labels"]["drawings"]
-    } == {"Auto label", "Summary label", "Contents label"}, reading["checks"][
-        "shrunk_labels"
-    ]
+    drawings = render_check.view_reading(page)["drawings"]
+    assert {drawing["words"] for drawing in drawings} == {
+        "Auto label",
+        "Summary label",
+        "Contents label",
+    }, drawings
 
 
 @pytest.fixture

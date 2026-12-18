@@ -2,7 +2,7 @@
 user."""
 
 import pytest
-from in_page import keyboard
+from in_page import navigation_key_scopes
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
@@ -596,7 +596,6 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
     is a browser boundary, so an inert-ancestor heuristic cannot override it.
     """
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
-    keyboard.lend_to_window(page)
     page.evaluate("""() => {
       const region = document.createElement('section');
       region.inert = true;
@@ -608,15 +607,12 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
       dialog.append(button);
       region.append(dialog);
       document.querySelector('main').append(region);
-      window.__lfKeys(button, { title: 'Inside the native modal', rows: [{
-        command: 'test.inert-modal', keys: ['v'], title: 'Run the modal command',
-        run: () => { button.dataset.runs = String(Number(button.dataset.runs || 0) + 1); },
-      }] });
       dialog.showModal();
       button.focus();
     }""")
     dialog = page.locator("#escaped-native-modal")
     control = page.locator("#escaped-modal-control")
+    navigation_key_scopes.count_runs(control, ["v"])
     assert dialog.evaluate("dialog => dialog.matches(':modal')")
     expect(control).to_be_focused()
     page.keyboard.press("v")
@@ -940,17 +936,12 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
-    keyboard.lend_to_window(page)
     page.evaluate("""() => {
       const stepper = document.createElement('section');
       stepper.id = 'stepper';
       stepper.tabIndex = 0;
       stepper.textContent = 'A stepper';
       document.querySelector('main').append(stepper);
-      window.__lfKeys(stepper, { title: 'A stepper', rows: [
-        {command: 'test.step', keys: ['ArrowRight'], title: 'Step',
-         run: () => stepper.dataset.steps = String(Number(stepper.dataset.steps ?? 0) + 1)},
-      ] });
       window.arrows = 0;
       window.addEventListener('keydown', (event) => {
         if (!event.key.startsWith('Arrow') || event.defaultPrevented) return;
@@ -959,8 +950,10 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
       });
       stepper.focus();
     }""")
+    stepper = page.locator("#stepper")
+    navigation_key_scopes.count_runs(stepper, ["ArrowRight"])
     page.keyboard.press("ArrowRight")
-    expect(page.locator("#stepper")).to_have_attribute("data-steps", "1")
+    expect(stepper).to_have_attribute("data-runs", "1")
     assert page.evaluate("() => window.arrows") == 0
     page.keyboard.press("ArrowLeft")
     assert page.evaluate("() => window.arrows") == 1
@@ -1098,7 +1091,6 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(browser, url)
-    keyboard.lend_to_window(page)
 
     with subtests.test(control="text box"):
         page.evaluate(
@@ -1108,30 +1100,26 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
               const box = document.createElement('textarea');
               host.append(box);
               document.querySelector('main').append(host);
-              window.__lfKeys(host, { title: 'Around a text box', rows: [
-                {command: 'test.widget',
-                 keys: ['a', 'Enter', 'Shift+ArrowLeft', 'Mod+z', 'Escape'],
-                 title: 'Work the widget',
-                 run: (binding) => host.dataset.fired = binding},
-              ] });
               box.focus();
             }"""
+        )
+        widget = page.locator("#key-owning-widget")
+        navigation_key_scopes.count_runs(
+            widget, ["a", "Enter", "Shift+ArrowLeft", "Mod+z", "Escape"]
         )
 
         page.keyboard.press("a")
         page.keyboard.press("Enter")
-        expect(page.locator("#key-owning-widget textarea")).to_have_value("a\n")
-        assert page.locator("#key-owning-widget").get_attribute("data-fired") is None
+        expect(widget.locator("textarea")).to_have_value("a\n")
+        assert widget.get_attribute("data-runs") is None
         page.keyboard.press("Shift+ArrowLeft")
         page.keyboard.press("Control+z")
-        assert page.locator("#key-owning-widget").get_attribute("data-fired") is None
+        assert widget.get_attribute("data-runs") is None
 
         # The widget ancestor remains nearer for keys the text-entry shield does not
         # claim; only editing stays native.
         page.keyboard.press("Escape")
-        expect(page.locator("#key-owning-widget")).to_have_attribute(
-            "data-fired", "Escape"
-        )
+        expect(widget).to_have_attribute("data-runs", "1")
 
     with subtests.test(control="radio and slider"):
         page.evaluate(
@@ -1142,14 +1130,13 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
                 '<label>Second<input type="radio" name="choice" value="two"></label>' +
                 '<label>Amount<input type="range" min="0" max="100" value="50"></label>';
               document.querySelector('main').append(dialog);
-              window.__lfKeys(dialog, { title: 'Around native controls', rows: [{
-                command: 'test.ancestor', keys: ['ArrowDown', 'Shift+ArrowRight', 'Home'],
-                title: 'Work the widget', run: (binding) => dialog.dataset.fired = binding,
-              }] });
               dialog.showModal();
             }"""
         )
         host = page.locator("#control-key-owner")
+        navigation_key_scopes.count_runs(
+            host, ["ArrowDown", "Shift+ArrowRight", "Home"]
+        )
         first = host.get_by_role("radio", name="First")
         first.focus()
         page.keyboard.press("ArrowDown")
@@ -1160,19 +1147,11 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
         expect(slider).to_have_value("51")
         page.keyboard.press("Home")
         expect(slider).to_have_value("0")
-        expect(host).not_to_have_attribute("data-fired")
-        page.evaluate(
-            """() => {
-              const slider = document.querySelector('#control-key-owner input[type="range"]');
-              window.__lfKeys(slider, { title: 'Exact control', rows: [{
-                command: 'test.control', keys: ['ArrowDown'], title: 'Work this control',
-                run: () => slider.value = 75,
-              }] });
-            }"""
-        )
+        expect(host).not_to_have_attribute("data-runs")
+        navigation_key_scopes.set_by_arrow_down(slider)
         page.keyboard.press("ArrowDown")
         expect(slider).to_have_value("75")
-        expect(host).not_to_have_attribute("data-fired")
+        expect(host).not_to_have_attribute("data-runs")
 
 
 @ENGINES
@@ -1241,7 +1220,6 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(request.getfixturevalue(engine), url)
-    keyboard.lend_to_window(page)
     page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
@@ -1261,10 +1239,6 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
           dialog.append(shadowHost);
           host.append(dialog);
           document.querySelector('main').append(host);
-          window.__lfKeys(host, { title: 'Around a native layer', rows: [
-            {command: 'test.outer-escape', keys: ['Escape'], title: 'Work the outer widget',
-             run: () => { host.dataset.fired = 'Escape'; }},
-          ] });
           const opener = document.createElement('button');
           opener.id = 'open-native-layer';
           opener.textContent = 'Open the modal';
@@ -1276,6 +1250,8 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
           host.prepend(opener);
         }"""
     )
+    around = page.locator("#around-native-layer")
+    navigation_key_scopes.count_runs(around, ["Escape"])
     # The user opens the modal, whose first control opens the popover inside it.
     page.locator("#open-native-layer").click()
     modal = page.locator("#nested-modal")
@@ -1307,10 +1283,10 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     page.keyboard.press("Escape")
     expect(popover).to_be_hidden()
     expect(modal).to_be_visible()
-    assert page.locator("#around-native-layer").get_attribute("data-fired") is None
+    assert around.get_attribute("data-runs") is None
     page.keyboard.press("Escape")
     expect(modal).to_be_hidden()
-    assert page.locator("#around-native-layer").get_attribute("data-fired") is None
+    assert around.get_attribute("data-runs") is None
 
     # Native focusing steps may synchronously open a newer modal. Recording the first
     # opening before those steps preserves that order, while an idempotent call on the
@@ -1397,56 +1373,45 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     key where only one of them is live, as a toggle's do (key-reading.ts,
     `checkedScope`)."""
     page = open_page(browser, serve(NOTED_PAGE))
-    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
-          window.ran = [];
-          for (const [id, second] of [['ambiguous', 'runs'], ['exclusive', 'unavailable']]) {
+          for (const id of ['ambiguous', 'exclusive']) {
             const button = document.createElement('button');
             button.id = id;
             button.textContent = id;
             document.querySelector('main').append(button);
-            window.__lfKeys(button, { title: id, rows: [
-              {command: 'test.first', keys: ['F2'], title: 'First meaning',
-               run: () => window.ran.push(`${id} first`)},
-              {command: 'test.second', keys: ['F2'], title: 'Second meaning',
-               does: second, run: () => window.ran.push(`${id} second`)},
-            ] });
           }
         }"""
     )
+    for name, second in (("ambiguous", "runs"), ("exclusive", "unavailable")):
+        navigation_key_scopes.give_two_meanings(page.locator(f"#{name}"), second)
     page.locator("#ambiguous").focus()
     page.keyboard.press("F2")
     refusals = consume_browser_errors(page, "two live meanings for F2")
     assert refusals, "the ambiguous scope was not refused"
     page.locator("#exclusive").focus()
     page.keyboard.press("F2")
-    page.wait_for_function("() => window.ran.length > 0")
-    assert page.evaluate("() => window.ran") == ["exclusive first"]
+    assert navigation_key_scopes.ran(page) == ["exclusive first"]
 
     # Help lists what works where the user stands: on the first control, its own
     # command, not the second control's. Repeated keys belong to separate focus
     # locations, so they are not a conflict in either scope.
     page.evaluate(
         """() => {
-          let first;
           for (const label of ['First', 'Second']) {
             const button = document.createElement('button');
             button.textContent = label;
             document.querySelector('main').append(button);
-            if (!first) first = button;
-            window.__lfKeys(button, { title: 'Repeated controls', rows: [
-              {command: 'test.repeated', keys: ['F3'], title: `Work ${label}`,
-               run: () => button.dataset.fired = '1'},
-              ...(label === 'Second' ? [{
-                command: 'test.second-only', keys: ['F6'], title: 'Work only the second',
-                run: () => button.dataset.secondFired = '1',
-              }] : []),
-            ] });
           }
-          first.focus();
         }"""
     )
+    repeated = {
+        label: page.get_by_role("button", name=label, exact=True)
+        for label in ("First", "Second")
+    }
+    for label, button in repeated.items():
+        navigation_key_scopes.give_repeated_control(button, label)
+    repeated["First"].focus()
     page.keyboard.press("?")
     expect(page.get_by_role("dialog", name="Command reference")).to_be_visible()
     search = page.get_by_role("combobox", name="Search commands")
@@ -1455,12 +1420,8 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     search.fill("work first")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("button", name="First", exact=True)).to_have_attribute(
-        "data-fired", "1"
-    )
-    expect(page.get_by_role("button", name="Second", exact=True)).not_to_have_attribute(
-        "data-fired", "1"
-    )
+    expect(repeated["First"]).to_have_attribute("data-runs", "1")
+    expect(repeated["Second"]).not_to_have_attribute("data-runs", "1")
 
 
 def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
@@ -1478,7 +1439,6 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     but a dead local Escape cannot strand a live unwind in an outer scope."""
     html = NOTED_PAGE.replace("</main>", '<div style="height: 2400px"></div></main>')
     page = open_page(browser, serve(html))
-    keyboard.lend_to_window(page)
 
     with subtests.test(case="a partly shadowed row keeps its other binding"):
         page.evaluate(
@@ -1487,13 +1447,11 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
               target.id = 'local-down';
               target.textContent = 'Local down';
               document.querySelector('main').prepend(target);
-              window.__lfKeys(target, { title: 'On local down', rows: [{
-                command: 'test.local-down', keys: ['d'], title: 'Local down',
-                run: () => { target.dataset.pressed = '1'; },
-              }] });
               target.focus();
             }"""
         )
+        local_down = page.locator("#local-down")
+        navigation_key_scopes.count_runs(local_down, ["d"])
 
         routes = available_commands(page)
         assert routes["page.up"] == ["u"], routes
@@ -1503,7 +1461,7 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
         assert before > 0
         page.keyboard.press("u")
         page.wait_for_function("before => scrollY < before", arg=before)
-        assert page.locator("#local-down").get_attribute("data-pressed") is None
+        assert local_down.get_attribute("data-runs") is None
 
     with subtests.test(case="a dead inner Escape leaves the outer unwind"):
         page.evaluate(
@@ -1514,25 +1472,17 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
               inner.textContent = 'Inner escape scope';
               outer.append(inner);
               document.querySelector('main').prepend(outer);
-              window.__lfKeys(outer, { title: 'Outer scope', rows: [
-                { command: 'test.outer-escape', keys: ['Escape'], title: 'Leave outer scope',
-                  run: () => { outer.dataset.escaped = '1'; } },
-              ] });
-              window.__lfKeys(inner, { title: 'Inner scope', rows: [
-                { command: 'test.inner-escape', keys: ['Escape'], title: 'Leave inner scope',
-                  does: 'unavailable', run: () => { inner.dataset.escaped = '1'; } },
-              ] });
               inner.focus();
             }"""
         )
+        outer = page.locator("#outer-escape-scope")
+        inner = page.get_by_role("button", name="Inner escape scope")
+        navigation_key_scopes.give_outer_keys(outer, ["Escape"])
+        navigation_key_scopes.give_dead_key(inner, "Escape")
 
         page.keyboard.press("Escape")
-        expect(page.locator("#outer-escape-scope")).to_have_attribute(
-            "data-escaped", "1"
-        )
-        expect(
-            page.get_by_role("button", name="Inner escape scope")
-        ).not_to_have_attribute("data-escaped", "1")
+        expect(outer).to_have_attribute("data-runs", "1")
+        expect(inner).not_to_have_attribute("data-runs", "1")
 
     with subtests.test(case="a dead inner key suppresses the outer command"):
         page.evaluate(
@@ -1543,21 +1493,15 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
               inner.textContent = 'Inner scope';
               outer.append(inner);
               document.querySelector('main').prepend(outer);
-              window.__lfKeys(outer, { title: 'Outer scope', rows: [
-                { command: 'test.outer-f2', keys: ['F2'], title: 'Run outer F2',
-                  run: () => { outer.dataset.f2 = '1'; } },
-                { command: 'test.outer-f3', keys: ['F3'], title: 'Run outer F3',
-                  run: () => { outer.dataset.f3 = '1'; } },
-              ] });
-              window.__lfKeys(inner, { title: 'Inner scope', rows: [
-                { command: 'test.inner-f2', keys: ['F2'], title: 'Run inner F2',
-                  does: 'unavailable', run: () => { inner.dataset.f2 = '1'; } },
-              ] });
               inner.focus();
             }"""
         )
+        outer = page.locator("#outer-scope")
+        inner = page.get_by_role("button", name="Inner scope")
+        navigation_key_scopes.give_outer_keys(outer, ["F2", "F3"])
+        navigation_key_scopes.give_dead_key(inner, "F2")
 
-        prevented = page.get_by_role("button", name="Inner scope").evaluate(
+        prevented = inner.evaluate(
             """inner => {
               const event = new KeyboardEvent(
                 'keydown', {key: 'F2', bubbles: true, cancelable: true}
@@ -1567,11 +1511,8 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
             }"""
         )
         assert prevented is False
-        assert page.locator("#outer-scope").get_attribute("data-f2") is None
-        assert (
-            page.get_by_role("button", name="Inner scope").get_attribute("data-f2")
-            is None
-        )
+        assert outer.get_attribute("data-runs") is None
+        assert inner.get_attribute("data-runs") is None
         page.keyboard.press("?")
         reference = page.locator(".lf-command-reference")
         # The outer F2 the inner scope takes doesn't work here, so it isn't listed.
@@ -1580,7 +1521,7 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
         page.keyboard.press("Escape")
 
         page.keyboard.press("F3")
-        expect(page.locator("#outer-scope")).to_have_attribute("data-f3", "1")
+        expect(outer).to_have_attribute("data-runs", "1")
 
 
 def test_native_controls_need_no_generic_space_binding(browser, serve):
@@ -1970,7 +1911,6 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
     gesture is the browser's."""
     page = open_page(browser, serve(INLINE_PAGE))
     page.evaluate(BROWSER_BACK)
-    keyboard.lend_to_window(page)
 
     with subtests.test(case="a step inside a modal before the modal"):
         open_threads(page)
@@ -1982,23 +1922,16 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
               button.textContent = 'Inside';
               dialog.append(button);
               document.querySelector('main').append(dialog);
-              // The step is taken once: its owner says so as it takes it.
-              const declare = (does) => window.__lfKeys(button, {
-                title: 'Inside the dialog',
-                rows: [{command: 'test.inner', keys: ['Escape'], title: 'Take the inner step',
-                  does, run: () => { button.dataset.fired = 'Escape'; declare('unavailable'); }}],
-              });
-              declare('runs');
               dialog.showModal();
               button.focus();
             }"""
         )
         dialog = page.locator("#inner-step")
+        inside = dialog.get_by_role("button", name="Inside")
+        navigation_key_scopes.give_one_step(inside)
 
         back_gesture(page)
-        expect(dialog.get_by_role("button", name="Inside")).to_have_attribute(
-            "data-fired", "Escape"
-        )
+        expect(inside).to_have_attribute("data-runs", "1")
         expect(dialog).to_have_attribute("open", "")
 
         back_gesture(page)

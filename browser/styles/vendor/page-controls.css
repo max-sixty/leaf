@@ -73,6 +73,7 @@
   width: var(--lf-choice-mark);
   height: var(--lf-choice-mark);
   border: 1px solid color-mix(in oklab, var(--lf-muted) 75.0%, var(--lf-card));
+  color: var(--lf-ink);
   background-color: var(--lf-field);
   cursor: pointer;
   user-select: none;

@@ -5,6 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import on_lists, widgets_on_panel
 from interact_support import append_carried_log_record, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -259,39 +260,23 @@ def test_question_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
         "widget:honored",
     ]
 
+    widgets_on_panel.note_cards.all(cards)
     page.evaluate(
-        """async () => {
-          const {readApplicationPresentation, presentDocument} =
-            await window.__lfCheckApi();
-          window.__lfReadQuestionPresentation = readApplicationPresentation;
-          window.__lfPresentDocument = presentDocument;
-          const cards = [...document.querySelectorAll(
-            '.lf-fp-view[data-lf-route="on-list"] .lf-fp-on-item')];
-          window.__lfQuestionCards = new Map(cards.map(card => [card.dataset.lfKey, card]));
-          const honored = document.querySelector('#honored-decision');
-          document.querySelector('#live-question-decision').before(honored);
-          window.__lfQuestionCards.get('widget:sug-refill').focus();
-          await presentDocument();
-        }"""
+        """() => document.querySelector('#live-question-decision')
+          .before(document.querySelector('#honored-decision'))"""
     )
-    page.wait_for_function("__lfReadQuestionPresentation().pending.length === 0")
+    on_card(page, "widget:sug-refill").focus()
+    widgets_on_panel.present(page)
     assert cards.evaluate_all("items => items.map(item => item.dataset.lfKey)") == order
-    assert cards.evaluate_all(
-        "items => items.every(item => window.__lfQuestionCards.get(item.dataset.lfKey) === item)"
-    )
+    assert widgets_on_panel.kept_cards.all(cards)
     sug_refill = on_card(page, "widget:sug-refill")
     expect(sug_refill).to_be_focused()
 
     # Removing a presentation node does not rewrite the application inventory: the
     # keyed card stays, focus with it, and takes the walk's place for an item with no
     # place on the page, after the rest of the list, under the whole page's band.
-    page.evaluate(
-        """async () => {
-          document.querySelector('#sug-refill').remove();
-          await window.__lfPresentDocument();
-        }"""
-    )
-    page.wait_for_function("__lfReadQuestionPresentation().pending.length === 0")
+    page.evaluate("() => document.querySelector('#sug-refill').remove()")
+    widgets_on_panel.present(page)
     assert cards.evaluate_all("items => items.map(item => item.dataset.lfKey)") == [
         order[0],
         order[2],
@@ -301,9 +286,8 @@ def test_question_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
     ]
     expect(sug_refill).to_be_focused()
     expect(band_over(sug_refill).locator(".lf-row-main")).to_have_text("The whole page")
-    assert cards.evaluate_all(
-        """items => items.every(item => item.dataset.lfKey === 'widget:sug-refill'
-          || window.__lfQuestionCards.get(item.dataset.lfKey) === item)"""
+    assert widgets_on_panel.kept_cards.all(
+        page.locator(f"{ON_ME} .lf-fp-on-item:not([data-lf-key='widget:sug-refill'])")
     )
 
 
@@ -549,12 +533,7 @@ def test_on_agent_s_summary_waits_for_its_list(browser, serve):
         },
     )
     page = open_page(browser, url)
-    page.evaluate(
-        """async () => {
-          const {documentRuntime, agentLayout} = await window.__lfCheckApi();
-          documentRuntime.registry.set(agentLayout, 'summary');
-        }"""
-    )
+    widgets_on_panel.lay_out_on_agent_as(page, "summary")
     held = []
     page.route("**/api/state*", lambda route: held.append(route))
     page.reload(wait_until="load")
@@ -873,11 +852,9 @@ def test_on_me_follows_a_name_or_an_id_the_page_changes(browser, serve):
     expect(heads).to_have_text(["First part", "Second part"])
 
     page.evaluate(
-        """async () => {
-          document.querySelector('#inner').setAttribute('aria-label', 'Third part');
-          await (await window.__lfCheckApi()).presentDocument();
-        }"""
+        "() => document.querySelector('#inner').setAttribute('aria-label', 'Third part')"
     )
+    widgets_on_panel.present(page)
     expect(heads).to_have_text(["First part", "Second part", "Third part"])
 
     page.evaluate(
@@ -887,9 +864,9 @@ def test_on_me_follows_a_name_or_an_id_the_page_changes(browser, serve):
           first.id = 'ask-swap';
           last.id = 'ask-a';
           first.id = 'ask-c';
-          await (await window.__lfCheckApi()).presentDocument();
         }"""
     )
+    widgets_on_panel.present(page)
     expect(cards).to_have_count(3)
     page.wait_for_function(
         """() => [...document.querySelectorAll(
@@ -1552,14 +1529,8 @@ def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     page.route("**/api/event", lambda route: held.append(route))
     page.locator("#tl-land").click()
     holding(page, held, 1, "the held choice")
-    lists = """async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const lists = readApplication().effective.on_lists;
-      const rows = (list) => list.map((row) => [row.id, row.also]);
-      return {on_user: rows(lists.on_user), done: rows(lists.done)};
-    }"""
-    held_lists = page.evaluate(lists)
-    assert held_lists["on_user"] == [["widget:ship", []]]
+    held_lists = on_lists.on_lists(page)
+    assert held_lists["onUser"] == [["widget:ship", []]]
     assert ["widget:timeline", [f"message:{reply}"]] in held_lists["done"]
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("1")
     held[0].continue_()

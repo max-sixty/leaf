@@ -5,6 +5,7 @@ import hashlib
 import re
 
 import pytest
+from in_page import landing
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -827,14 +828,14 @@ def test_a_question_arrival_starts_with_the_context_that_frames_it(browser, serv
     # the walk could stand them on instead is the measurement that says the two cannot
     # both be.
     position = page.evaluate(
-        """async () => {
-          const box = document.activeElement.getBoundingClientRect();
-          const pick = document.querySelector('#storage-options lf-option .lf-pick')
-            .getBoundingClientRect();
-          const foot = (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom;
-          return {top: box.top, pick: pick.top, height: innerHeight - foot};
-        }"""
+        """() => ({
+          top: document.activeElement.getBoundingClientRect().top,
+          pick: document.querySelector('#storage-options lf-option .lf-pick')
+            .getBoundingClientRect().top,
+        })"""
     )
+    # The room the page lands things in ends above the panel's band.
+    position["height"] = landing.band(page)["bottom"]
     assert position["pick"] > position["height"], (
         f"the first pick is on screen at this size, so focusing it would have been no "
         f"worse than focusing the question and nothing below is evidence: {position}"
@@ -1253,18 +1254,24 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         # for under the row. The window is sized so the sentence fits in the window but not
         # above the panel's band: the arrival lands on the change alone, and the change
         # stays where the user can read it.
-        measure = """async () => {
-          const at = (id) => document.getElementById(id).getBoundingClientRect();
-          const style = getComputedStyle(document.scrollingElement);
-          return {
-            span: at('sc-sug').bottom - at('sc-api-why').top,
-            foot: at('sc-sug').bottom,
-            view: document.scrollingElement.clientHeight,
-            top: parseFloat(style.scrollPaddingTop),
-            bottom: (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom,
-          };
-        }"""
-        before = page.evaluate(measure)
+        def measure():
+            """The region's span and foot, the window's height, and the room the
+            landing band leaves above and below it."""
+            at = page.evaluate(
+                """() => {
+                  const at = (id) => document.getElementById(id).getBoundingClientRect();
+                  const style = getComputedStyle(document.scrollingElement);
+                  return {
+                    span: at('sc-sug').bottom - at('sc-api-why').top,
+                    foot: at('sc-sug').bottom,
+                    view: document.scrollingElement.clientHeight,
+                    top: parseFloat(style.scrollPaddingTop),
+                  };
+                }"""
+            )
+            return at | {"bottom": at["view"] - landing.band(page)["bottom"]}
+
+        before = measure()
         assert before["bottom"] > 0, "the fixture has no panel band to land clear of"
         # The region misses the room above the band by a few pixels; the change alone
         # fits.
@@ -1276,7 +1283,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
 
         walked_to(page, "m", "#sc-sug")
 
-        landed = page.evaluate(measure)
+        landed = measure()
         assert landed["span"] == pytest.approx(before["span"], abs=1), (
             "the resize reflowed the region, so the window no longer falls between the "
             "two readings of the room"

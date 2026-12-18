@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import shown_geometry
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, live_url, panel_comment
@@ -199,26 +200,32 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
     and hides nothing. In forced colors only the selected tab's name is marked."""
     page = open_page(browser, serve(ROOT_TABS_PAGE) + "#plan-tab")
     resized(page, 1280, 720)
-    READ = """async () => {
-      const geometry = await window.__lfCheckApi();
-      const strip = document
-        .querySelector('#root-tabs > .lf-tabstrip').getBoundingClientRect();
-      const behind = document.querySelector('#plan-stages h2');
-      return {
-        strip: {top: strip.top, bottom: strip.bottom},
-        behind: behind.getBoundingClientRect().toJSON(),
-        band: geometry.visibleBand(document.scrollingElement, behind).top,
-        shown: geometry.shownRect(behind, new Map())?.top,
-      };
-    }"""
+    behind = page.locator("#plan-stages h2").first
+
+    def read():
+        boxes = page.evaluate("""() => {
+          const strip = document
+            .querySelector('#root-tabs > .lf-tabstrip').getBoundingClientRect();
+          return {
+            strip: {top: strip.top, bottom: strip.bottom},
+            behind: document.querySelector('#plan-stages h2').getBoundingClientRect()
+              .toJSON(),
+          };
+        }""")
+        return {
+            **boxes,
+            "band": shown_geometry.visible_band_top(behind),
+            "shown": shown_geometry.shown_top(behind),
+        }
+
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
-    at_top = page.evaluate(READ)
+    at_top = read()
     assert at_top["shown"] == pytest.approx(at_top["behind"]["top"], abs=0.5), at_top
     # Stick the strip, then scroll the heading half under it.
     page.evaluate("scrollTo({top: 600, behavior: 'instant'})")
     scroll_settled(page)
-    at = page.evaluate(READ)
+    at = read()
     page.evaluate(
         "y => scrollTo({top: y, behavior: 'instant'})",
         page.evaluate("scrollY")
@@ -227,7 +234,7 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
         + at["behind"]["height"] / 2,
     )
     scroll_settled(page)
-    stuck = page.evaluate(READ)
+    stuck = read()
     # Stuck at the window's top, where no chrome stands above it.
     assert stuck["strip"]["top"] == pytest.approx(0, abs=0.5), stuck
     assert stuck["behind"]["top"] < stuck["strip"]["bottom"] < stuck["behind"]["bottom"]
@@ -332,7 +339,6 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
     page = _stacked_headers(browser, serve, flow)
     read = page.evaluate(
         """async () => {
-        const geometry = await window.__lfCheckApi();
         const box = (el) => el.getBoundingClientRect();
         const strip = document.querySelector('#tabs > .lf-tabstrip');
         const diff = document.querySelector('lf-diff');
@@ -353,9 +359,11 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
             strip: {top: box(strip).top, bottom: box(strip).bottom},
             head: {top: box(head).top, bottom: box(head).bottom},
             row: {top: box(row).top, bottom: box(row).bottom},
-            shown: geometry.shownRect(row, new Map())?.top,
         };
     }"""
+    )
+    read["shown"] = shown_geometry.shown_top(
+        page.locator("lf-diff").first.locator("[data-line]").nth(150)
     )
     assert read["head"]["top"] == pytest.approx(read["strip"]["bottom"], abs=0.5), read
     landed = read["landed"]

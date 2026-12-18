@@ -2,6 +2,7 @@
 offers."""
 
 import pytest
+from in_page import widgets_lifecycle_and_controls
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
@@ -387,13 +388,7 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
     )
     page = open_page(browser, live_url(url))
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    page.evaluate(
-        """async (words) => {
-          const { draft } = await window.__lfWidgetApi();
-          draft('notes', 'edit').save(words);
-        }""",
-        saved,
-    )
+    widgets_lifecycle_and_controls.save_draft(page, "notes", "edit", saved)
     page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
     page.reload()
     error = page.locator("#notes .lf-error")

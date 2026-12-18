@@ -994,13 +994,10 @@ def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, s
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
     assert "Point 2 of 12" in panel_says(page)
-    assert page.evaluate(
-        """async () => {
-          const walk = (await window.__lfCheckApi()).walkPosition();
-          const bars = document.querySelectorAll('#tall svg[role=img] g[data-lf-plot=bar] rect');
-          return walk?.target === bars[1];
-        }"""
-    ), "the walk stop stands somewhere other than the bar the step reached"
+    bar = tall.locator("svg[role=img] g[data-lf-plot=bar] rect").nth(1)
+    assert walk_words.stands_on(bar), (
+        "the walk stop stands somewhere other than the bar the step reached"
+    )
 
 
 def test_a_finger_on_a_chart_reads_no_point(browser, serve):

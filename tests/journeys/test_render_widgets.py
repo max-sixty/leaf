@@ -8,7 +8,7 @@ import pytest
 import turbohtml
 from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
-from in_page import focus
+from in_page import focus, reading_regions, render_widgets
 from interact_support import (
     _start,
     record_claim,
@@ -309,13 +309,8 @@ def test_an_ordinary_two_part_question_retains_document_flow(browser, serve):
         )
         != "0px"
     )
-    assert item.evaluate(
-        """async node => {
-          const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
-          return leaf.regionScrollBehavior(node) === 'flow'
-            && leaf.scrollerFor(node) === document.scrollingElement;
-        }"""
-    )
+    read = reading_regions.reading_of(item)
+    assert (read["behavior"], read["scroller"]) == ("flow", "page"), read
     page.close()
 
     held = source.replace("<h1>Session-store follow-ups</h1>\n", "").replace(
@@ -1923,34 +1918,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     assert values()["width"] == 4
     child.wait_for_function(back_in_sample)
     # Hold the child command until focus has moved to the parent's text field.
-    page.locator("script[data-lf-entry]").evaluate(
-        """entry => {
-          const port = entry.lfDocumentPort;
-          const post = port.postMessage;
-          port.postMessage = function (message, ...rest) {
-            if (message.method !== "restore-current-location")
-              return post.call(this, message, ...rest);
-            port.postMessage = post;
-            window.releaseRestore = () => {
-              const answered = ({data}) => {
-                if (data.type !== undefined || data.id !== message.id) return;
-                port.removeEventListener("message", answered);
-                window.restoreReply = data;
-              };
-              port.addEventListener("message", answered);
-              post.call(port, message, ...rest);
-            };
-          };
-        }"""
-    )
+    render_widgets.hold_restore(page)
     page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    page.wait_for_function("() => typeof window.releaseRestore === 'function'")
+    render_widgets.holds_restore.wait(page)
     note = page.get_by_role("textbox", name="Note")
     note.focus()
     expect(note).to_be_focused()
-    page.evaluate("window.releaseRestore()")
-    page.wait_for_function("() => window.restoreReply !== undefined")
-    assert page.evaluate("window.restoreReply.result") is False
+    render_widgets.release_restore(page)
+    render_widgets.restore_reply.wait(page)
+    assert render_widgets.restore_reply(page) == {"result": False}
     expect(note).to_be_focused()
     child_button.focus()
     playground.locator(".lf-playground-reset").click()

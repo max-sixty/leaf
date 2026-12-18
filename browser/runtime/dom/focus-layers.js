@@ -45,8 +45,9 @@ export const openerOf = (layer        ) => openers.get(layer) ?? null;
 // is the layer's own and no newer word to a hold. One the close hid them under and no
 // landing put right is a drop, as any is.
 //
-// A close inside another, as the card closing inside the close a press on a margin
-// control makes, is part of that act: it lands nobody and tells nobody. The outer
+// A close inside another, as the layer stack's close of About's dialog inside the close
+// its Show on page makes (panel/page-inspection.js), is part of that act: it lands
+// nobody and tells nobody. The outer
 // close's landing takes the user on, or where it names none, the first inner landing
 // does. A layer a view draws closes by its draw instead, and lands the user from the
 // update that closed it (records/dialog-opening.js, `handOn`).
@@ -159,13 +160,9 @@ let released = () => {};
 export function declareRelease(release               ) {
   released = release;
 }
-// Once: what the release ends may have let go already, as the thread card does when it
-// closes with the focus inside it, and a second let-go would land the user again.
-let letGoes = 0;
 export function release() {
-  const before = letGoes;
   released();
-  if (letGoes === before) letGo();
+  letGo();
 }
 // A landing on the page is the user going on to it, a `move`. It leaves them at nothing,
 // beside what they let go of rather than anywhere else, and each reader `onLetGo` names
@@ -178,7 +175,6 @@ export const onLetGo = (read                            ) => {
   return () => letGoReaders.delete(read);
 };
 export function letGo(from                 = focused(readAtom)) {
-  letGoes++;
   landAtReading(from);
   if (from && from !== document.body) for (const read of letGoReaders) read(from);
 }

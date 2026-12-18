@@ -620,3 +620,61 @@ def test_panel_trigger_omits_fold_menu_row_while_anchored(browser, serve):
     expect(fold_row).to_be_enabled()
     fold_row.click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+
+def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
+    """Clicking the seated leaf with nothing waiting opens Menu with `Comment on the
+    page` (`c`) leading; clicking it or choosing it from Menu search closes Menu, opens
+    the bare row above the seat, and focuses the page comment field cleanly, and while
+    Draw mode locks `c` the row advertises `g C` and exits Draw mode on click."""
+    page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    editor = page.locator('.lf-fp-field leaf-text[name="comment"]')
+    menu = page.locator(panel_view("menu"))
+    comment_row = menu.locator('.lf-fp-item[data-lf-row="command:comment.page"]')
+
+    leaf.click()
+    expect(menu).to_be_visible()
+    expect(menu.locator(".lf-fp-item").first).to_have_attribute(
+        "data-lf-row", "command:comment.page"
+    )
+    expect(comment_row.locator(".lf-fp-label")).to_have_text("Comment on the page")
+    expect(comment_row.locator("kbd.lf-key-badge")).to_have_text(["c"])
+
+    comment_row.click()
+    expect(panel).not_to_have_attribute("data-lf-open", re.compile("."))
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(editor).to_be_focused()
+    write(editor, "Draft from menu")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # Menu search ranks `Comment on the page` ahead of `About this page`, and Enter runs
+    # it without handing that same Enter to the newly focused editor (`prevented: "stays"`),
+    # which would otherwise send the restored draft immediately.
+    leaf.click()
+    expect(menu).to_be_visible()
+    page.get_by_role("combobox", name="Search menu").fill("page")
+    expect(menu.locator(".lf-fp-item").first).to_have_attribute(
+        "data-lf-row", "command:comment.page"
+    )
+    page.keyboard.press("Enter")
+    expect(panel).not_to_have_attribute("data-lf-open", re.compile("."))
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(editor).to_be_focused()
+    assert editor.evaluate("el => el.value") == "Draft from menu"
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # While Draw mode locks `c`, Menu shows `g C` and clicking exits Draw mode into the field.
+    page.locator("#pt-intro").click()
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    leaf.click()
+    expect(menu).to_be_visible()
+    expect(comment_row.locator("kbd.lf-key-badge")).to_have_text(["g", "C"])
+    comment_row.click()
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(panel).not_to_have_attribute("data-lf-open", re.compile("."))
+    expect(editor).to_be_focused()

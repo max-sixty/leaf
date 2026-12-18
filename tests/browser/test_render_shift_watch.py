@@ -3219,6 +3219,44 @@ def test_a_size_animation_carries_what_its_box_lays_out(browser, arm):
         consume_browser_errors(page, moved_within("span#words"))
 
 
+# A frame standing on its foot, sized by the card in it, with a mark pinned over its top
+# corner. A press begins a native animation of the card's height, paused at its start.
+FRAMED = """<!doctype html><body style="margin:0">
+<button id="start">Start</button>
+<div id="frame" style="position:fixed;bottom:0;left:40px;width:200px">
+  <div id="card" style="height:20px"></div>
+  <button id="mark" style="position:absolute;top:-10px;right:-10px">Mark</button>
+</div>
+<script>
+  start.addEventListener("pointerdown", () => {
+    window.effect = card.animate([{height: "20px"}, {height: "120px"}],
+      {duration: 400, fill: "forwards"});
+    effect.playbackRate = 0;
+    effect.currentTime = 0;
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    "script", ["", "mark.style.top = '-40px'"], ids=["edge", "off"]
+)
+def test_a_size_animation_carries_a_mark_pinned_to_its_frame(browser, script):
+    """A card a press's animation grows takes its frame's edge with it, and the mark
+    pinned to that edge, though the mark stands outside the card. A mark a script moves
+    off the edge in the same frame still fails."""
+    page = browser.new_page()
+    page.goto("data:text/html," + quote(FRAMED))
+    page.locator("#start").click()
+    assert page.evaluate("effect.playState") == "running"
+    paint(page)
+    page.evaluate("script => { effect.currentTime = 400; eval(script); }", script)
+    judge_watches()
+    if script:
+        consume_browser_errors(page, moved_within("button#mark"))
+    else:
+        assert take_browser_errors(page) == []
+
+
 @pytest.mark.parametrize(
     "motion,translation,retarget",
     [

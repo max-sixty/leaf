@@ -149,9 +149,10 @@ export interface Opening {
   arrived: boolean;
   landed: boolean;
   // The height the open view holds, a list's or a thread's, or null where it fits what
-  // it holds, and whether the caret in a rewrite holds it (`rewriting`).
+  // it holds, and whether the caret in a rewrite, or in a reply the view's growth would
+  // move, holds it (`writing`).
   room: number | null;
-  rewriting: boolean;
+  writing: boolean;
   // Settles once the opening's view stands, which its own mount says
   // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
   // (floating-panel.js, `getOpening`): what waits on the view to be drawn waits on
@@ -170,6 +171,6 @@ export function createOpening(id: string): Opening {
     arrived: false,
     landed: false,
     room: null,
-    rewriting: false,
+    writing: false,
   };
 }

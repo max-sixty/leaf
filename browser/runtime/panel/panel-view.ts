@@ -1,7 +1,7 @@
 /* The floating panel's view (panel/floating-panel.js), which the document's root draws
    (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
    whole shell — host state attributes, card,
-   opened head/stage/controls, row, peek and corner fold mark — and renders every panel view
+   opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `onListView`) and Threads' held-news notice inline as plain view functions.
 
@@ -1841,6 +1841,9 @@ export function panelLeafView<Msg>(
         {
           action: "menu",
           key: "leaf",
+          // The panel opens over or under its trigger, where the kit's own side would
+          // stand the tooltip on it.
+          side: seated && leaf.expanded ? "inline-end" : undefined,
           name: leaf.says?.name ?? "",
           face:
             leaf.says &&
@@ -2379,21 +2382,6 @@ export const FloatingPanelView = Html.component({
                   .key("row")
                   .class("lf-fp-row")
                   .children(
-                    actionPress(
-                      h,
-                      "symbol",
-                      "lf-fp-expand",
-                      roomLabel,
-                      {
-                        action: expanded ? "collapse" : "expand",
-                        key: "expand",
-                      },
-                      (press) =>
-                        press
-                          .attr("aria-pressed", expanded ? "true" : "false")
-                          .on("mousedown", () => undefined, keepsFocus)
-                          .on("click", emit(FloatingPanelEvents.ToggledExpand())),
-                    ),
                     h.div
                       .key("field")
                       .class("lf-fp-field")
@@ -2511,6 +2499,22 @@ export const FloatingPanelView = Html.component({
               .attr("data-lf-corner", "")
               .attr("tabindex", "-1")
               .on("click", emit(FloatingPanelEvents.PressedMinimize())),
+        ),
+        actionPress(
+          h,
+          "mark",
+          "lf-fp-expand",
+          roomLabel,
+          {
+            action: expanded ? "collapse" : "expand",
+            key: "expand",
+          },
+          (press) =>
+            press
+              .attr("data-lf-corner", "")
+              .attr("aria-pressed", expanded ? "true" : "false")
+              .on("mousedown", () => undefined, keepsFocus)
+              .on("click", emit(FloatingPanelEvents.ToggledExpand())),
         ),
         KeyScopeRows(h, {
           key: "keys:panel",

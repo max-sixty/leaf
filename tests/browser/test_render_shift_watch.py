@@ -25,7 +25,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import slow_cpu
+from leaf_dev.browser import chromium_alone, slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
 # field, or grows the field itself, as the page's `data-key` says.
@@ -4304,6 +4304,11 @@ def test_native_anchor_scroll_retains_local_motion_proof(
     name = "textarea#field.f" if classed else "textarea#field"
     shown = "field.showPopover({source: target})" if declared == "implicit" else ""
     page = browser.new_page()
+    if transform != "none":
+        # The field follows its anchor through the transform only where `anchor()`
+        # reads the transformed box (browser/browser-support.md, "An anchor's
+        # transforms in Firefox").
+        chromium_alone(page, "anchor() follows its anchor's transformed box")
     page.goto(
         "data:text/html,"
         + quote(f"""<!doctype html>{sheet}<body style="margin:0"><div style="{scope}">
@@ -4944,8 +4949,12 @@ motion.pause();motion.currentTime=150;
     ],
 )
 def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
-    browser, fault, guard
+    chromium_browser, fault, guard
 ):
+    """A box anchored to a box an owned animation translates follows it and is
+    credited that far, and an offset of its own still fails. Firefox's `anchor()`
+    leaves out its anchor's transforms (browser/browser-support.md, "An anchor's
+    transforms in Firefox"), so nothing follows there and the test runs in Chromium."""
     anchored = (
         "position:fixed;position-anchor:--source;left:anchor(left);top:anchor(bottom)"
     )
@@ -4976,7 +4985,7 @@ def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
           #tip.below { left:calc(anchor(left) + var(--x));
             top:calc(anchor(bottom) + var(--y)) }"""
     mover = "other" if guard == "reshown" else "source"
-    page = browser.new_page()
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote(f"""<!doctype html><style>{guards}</style><body style="margin:0">

@@ -2,7 +2,7 @@
 and a question's digits and thread."""
 
 import pytest
-from in_page import focus, navigation_question_walk
+from in_page import focus, leaf_commands, navigation_question_walk
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -24,7 +24,6 @@ from render_harness import (
     expect_questions_answered,
     gesture_writes,
     held_frames,
-    issue,
     leaf_page,
     open_page,
     open_threads,
@@ -767,7 +766,7 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     assert questions()[1]["answer"]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
-        issue(page, "Navigate", {"to": {"work": f"widget:{source}"}})
+        leaf_commands.go_to_work(page, f"widget:{source}")
         expect(page.locator(f"#{source}")).to_be_focused()
 
 

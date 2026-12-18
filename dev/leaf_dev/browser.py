@@ -586,8 +586,8 @@ def text_field(
 
 def contribute(page: Page, entries: dict[str, dict]) -> None:
     """Register a contribution on each element `entries` names by id, holding the one
-    entry given for it under the id as its key, as a widget's `Contribute` registers
-    its own, and wait until the margin draws each one."""
+    entry given for it under its own `key`, or else the id, as a widget's `Contribute`
+    registers its own, and wait until the margin draws each one."""
     contributions.contribute(page, entries)
     contributions.drawn.wait(page, list(entries))
 

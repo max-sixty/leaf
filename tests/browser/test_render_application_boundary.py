@@ -5,6 +5,7 @@ import re
 from itertools import pairwise
 
 import pytest
+from in_page import leaf_commands
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -22,7 +23,6 @@ from render_harness import (
     expect_questions_answered,
     holding,
     http_error_console,
-    issue,
     leaf_page,
     open_latest,
     open_page,
@@ -31,6 +31,7 @@ from render_harness import (
     panel_control,
     panel_menu,
     panel_settled,
+    press_visible,
     refuse,
     reported_browser_errors,
     round_trip,
@@ -1411,12 +1412,10 @@ def test_thread_question_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    issue(
-        page,
-        "Navigate",
-        {"to": {"work": "widget:channel"}},
-        pressing=page.get_by_role("heading", name="Selective message reader"),
-    )
+    heading = page.get_by_role("heading", name="Selective message reader")
+    leaf_commands.go_to_work_on_press(heading, "widget:channel")
+    press_visible(page, heading)
+    leaf_commands.press_ran(page)
     page.wait_for_function(
         "() => document.querySelector('#reader [data-message]')?.dataset.message === 'key-middle'"
     )
@@ -1525,12 +1524,10 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
         "() => api.readWork(api.readAtom).user"
         ".find(item => item.source.kind === 'widget').id"
     )
-    issue(
-        page,
-        "Navigate",
-        {"to": {"work": asked}},
-        pressing=page.get_by_role("heading", name="Package reader"),
-    )
+    heading = page.get_by_role("heading", name="Package reader")
+    leaf_commands.go_to_work_on_press(heading, asked)
+    press_visible(page, heading)
+    leaf_commands.press_ran(page)
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"
@@ -1820,25 +1817,14 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         events_model.read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
     )
     # Words to send are owed to reply, and an open thread has nothing to reopen.
-    empty = {"action": {"kind": "reply", "thread": "thread-action-root", "text": ""}}
-    assert issue(page, "ThreadAction", empty) == "unrecorded"
-    reopen = {
-        "action": {"kind": "resolve", "thread": "thread-action-root", "resolved": False}
-    }
-    assert issue(page, "ThreadAction", reopen) == "unrecorded"
+    assert leaf_commands.reply(page, "thread-action-root", "") == "unrecorded"
+    assert (
+        leaf_commands.resolve_thread(page, "thread-action-root", False) == "unrecorded"
+    )
     # A reply box's draft names its words' attempt, which the reply carries.
     with sending(page, "a package reply with its draft's attempt"):
-        replied = issue(
-            page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "reply",
-                    "thread": "thread-action-root",
-                    "text": "Drafted",
-                    "attempt": "drafted-reply-attempt",
-                }
-            },
+        replied = leaf_commands.reply(
+            page, "thread-action-root", "Drafted", "drafted-reply-attempt"
         )
     assert replied == "admitted"
     assert (
@@ -1879,19 +1865,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         "node => node.thread.msgs.find(message => message.author === 'agent').key"
     )
     assert (
-        issue(
-            page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "react",
-                    "thread": "thread-action-root",
-                    "message": agent,
-                    "emoji": "👍",
-                    "on": True,
-                }
-            },
-        )
+        leaf_commands.react(page, "thread-action-root", agent, "👍", True)
         == "unrecorded"
     )
     # The package's resolve moved the panel on from the thread; the user reads its
@@ -1976,33 +1950,21 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     }""")
     assert base_version is not None
     with sending(page, "a fresh edit through ThreadAction"):
-        fresh_edit = issue(
+        fresh_edit = leaf_commands.edit_message(
             page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "edit",
-                    "thread": "thread-action-root",
-                    "message": "thread-action-root",
-                    "text": "Updated approach.",
-                    "base": base_version,
-                }
-            },
+            "thread-action-root",
+            "thread-action-root",
+            "Updated approach.",
+            base_version,
         )
     assert fresh_edit == "admitted"
     round_trip(page)
-    stale_edit = issue(
+    stale_edit = leaf_commands.edit_message(
         page,
-        "ThreadAction",
-        {
-            "action": {
-                "kind": "edit",
-                "thread": "thread-action-root",
-                "message": "thread-action-root",
-                "text": "Stale overwrite.",
-                "base": base_version,
-            }
-        },
+        "thread-action-root",
+        "thread-action-root",
+        "Stale overwrite.",
+        base_version,
     )
     assert stale_edit == "refused"
     consume_browser_errors(page, http_error_console(400))
@@ -2105,18 +2067,12 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     }""")
     with sending(page, "an intervening edit from another tab"):
         assert (
-            issue(
+            leaf_commands.edit_message(
                 page,
-                "ThreadAction",
-                {
-                    "action": {
-                        "kind": "edit",
-                        "thread": "inbox-root",
-                        "message": "inbox-root-key",
-                        "text": "Newer words from another tab.",
-                        "base": base_version,
-                    }
-                },
+                "inbox-root",
+                "inbox-root-key",
+                "Newer words from another tab.",
+                base_version,
             )
             == "admitted"
         )
@@ -2141,18 +2097,12 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     }""")
     with sending(page, "a long passive edit while hovering a lower turn"):
         assert (
-            issue(
+            leaf_commands.edit_message(
                 page,
-                "ThreadAction",
-                {
-                    "action": {
-                        "kind": "edit",
-                        "thread": "inbox-root",
-                        "message": "inbox-root-key",
-                        "text": "Line 1\n\nLine 2\n\nLine 3\n\nLine 4",
-                        "base": current_version,
-                    }
-                },
+                "inbox-root",
+                "inbox-root-key",
+                "Line 1\n\nLine 2\n\nLine 3\n\nLine 4",
+                current_version,
             )
             == "admitted"
         )
@@ -2175,18 +2125,12 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     jump_btn.hover()
     with sending(page, "a second passive edit left held before replying"):
         assert (
-            issue(
+            leaf_commands.edit_message(
                 page,
-                "ThreadAction",
-                {
-                    "action": {
-                        "kind": "edit",
-                        "thread": "inbox-root",
-                        "message": "inbox-root-key",
-                        "text": "Held edit before user reply",
-                        "base": next_version,
-                    }
-                },
+                "inbox-root",
+                "inbox-root-key",
+                "Held edit before user reply",
+                next_version,
             )
             == "admitted"
         )

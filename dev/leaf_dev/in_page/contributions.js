@@ -6,15 +6,17 @@ import { registerContribution } from "/runtime/check-api.js";
 
 
 /** Register a contribution on each element `entries` names by id, holding the one
- *  entry given for it, keyed by the id. */
-export function contribute(entries                                    )       {
+ *  entry given for it, keyed by its own `key` or else by the id. */
+export function contribute(
+  entries                                                             ,
+)       {
   for (const [id, entry] of Object.entries(entries)) {
     const target = document.getElementById(id);
     if (!target) throw new Error(`no element #${id} to contribute to`);
     registerContribution({
       key: `entry-${id}`,
       target,
-      read: () => ({ entries: [{ key: id, ...entry }] }),
+      read: () => ({ entries: [{ ...entry, key: entry.key ?? id }] }),
       activate: () => {},
     });
   }

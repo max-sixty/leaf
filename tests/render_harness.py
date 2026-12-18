@@ -56,7 +56,6 @@ from in_page import (
     focus,
     keyboard,
     landing,
-    leaf_commands,
     question_counts,
     reader,
     rest,
@@ -2434,22 +2433,6 @@ def band_over(row):
     return row.locator(
         "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]"
     )
-
-
-def issue(page, service, args=None, *, pressing=None):
-    """Issue the Command `service` of Leaf's services (`effect-widget.js`) with `args`
-    on the page's body, as a widget's component issues it, and return what it succeeded
-    with: a delivery's word, or None for a Command that says nothing.
-
-    With `pressing`, a control in view, the Command runs from that control's click,
-    which this presses, as a widget issues one from the press that asks for it; what
-    the Command draws then follows that input, as the health watches judge it."""
-    request = {"service": service, "args": args or {}}
-    if pressing is None:
-        return leaf_commands.issue(page, request)
-    leaf_commands.issue_on_press(pressing, request)
-    press_visible(page, pressing)
-    return leaf_commands.issued_on_press(page)
 
 
 def expect_open_threads(page, count):

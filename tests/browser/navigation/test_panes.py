@@ -36,6 +36,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import chromium_alone
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -968,7 +969,11 @@ def test_a_wheel_in_a_box_is_no_choice_of_the_page_around_it(
     scroll_settled(page)
     rendered(page)
     if overscroll == "contain":
-        # At the box's end, one more turn of the wheel goes nowhere.
+        # At the box's end, one more turn of the wheel goes nowhere. Playwright's
+        # Firefox wheel reaches the page past a box that contains its overscroll,
+        # most likely since it skips the async scrolling that holds a user's wheel to
+        # the box, so only Chromium can say.
+        chromium_alone(page, "Playwright's Firefox wheel passes overscroll-behavior by")
         log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
         scroll_settled(page)
         rendered(page)

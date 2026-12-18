@@ -410,7 +410,7 @@
      to 61 of the message face's ems and unlocking full viewport headroom while keeping an
      empty reply box one line tall. With no view open, past three lines of a draft,
      `.lf-fp-expand` rides the box's top corner (below); pressed, the field stands at
-     least six lines tall and grows up to three quarters of
+     least six lines tall, or a fifth of a short window, and grows up to three quarters of
      the window. The measure is in the field's em rather than `ch`, the width of a 0,
      since the system sans sets a 0 a third wider than its average letter, so a width in
      `ch` holds about a third more characters than it names; in ems it follows the face,
@@ -426,7 +426,7 @@
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
-    min-height: calc(6lh + var(--lf-line) - 1lh);
+    min-height: min(6lh + var(--lf-line) - 1lh, 19dvh);
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the

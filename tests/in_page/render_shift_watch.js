@@ -13,7 +13,8 @@ import {
   shownRect,
 } from "/runtime/check-api.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { finish, prepare } from "./widget_preparation.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { finish, prepare, underWay } from "./widget_preparation.js";
 
 // ---------- a reader's return to the page ----------
 
@@ -78,22 +79,35 @@ const insideOf = (widget         ) => {
   return inside;
 };
 
-/** Have the next click of the element `press` say from inside `widget` that each work
- *  of `names` is under way (widget_preparation.ts, `prepare`), and with `retire` take
- *  the widget off the page in the same task. */
+/** Have the next click of the element `press` say from inside `widget` that the work
+ *  `name` is under way (widget_preparation.ts, `prepare`), and with `retire` take the
+ *  widget off the page in the same task. */
 export function prepareOnPress(
   widget         ,
   press        ,
-  names          ,
+  name        ,
   retire         ,
 )       {
-  const control = document.getElementById(press);
-  if (!control) throw new Error(`no #${press}`);
-  control.addEventListener(
+  byId(press).addEventListener(
     "click",
     () => {
-      for (const name of names) prepare(insideOf(widget), name);
+      prepare(insideOf(widget), name);
       if (retire) widget.remove();
+    },
+    { once: true },
+  );
+}
+
+/** Have the next click of the element `press` say from inside `widget` that two works
+ *  are under way, `first` and `second`, the second's landing growing the widget to
+ *  120px, as a widget whose second preparation draws more does. */
+export function prepareSiblingsOnPress(widget             , press        )       {
+  byId(press).addEventListener(
+    "click",
+    () => {
+      prepare(insideOf(widget), "first");
+      const grows = underWay("second").then(() => void (widget.style.height = "120px"));
+      insideOf(widget).dispatchEvent(new PendingTaskEvent(grows));
     },
     { once: true },
   );
@@ -134,12 +148,6 @@ export async function landThenMove(
   if (order === "resolve-remove") byId(widget).remove();
   await ended;
   control.style.marginTop = "40px";
-}
-
-/** Let the work `name` land, its landing growing `widget` to `height` pixels. */
-export function landGrowing(widget             , name        , height        )       {
-  widget.style.height = `${height}px`;
-  finish(name);
 }
 
 /** Have a request the page made before any press open the first file of `diff`, once

@@ -3,12 +3,12 @@
    applies their answers. */
 import {
   NOTICE_MS,
-  applicationPresented,
   dispatchWidget,
   readApplication,
   readApplicationPresentation,
   watchSemantic,
 } from "/runtime/check-api.js";
+import { applicationPresented, presentationPending } from "./widget_preparation.js";
 
 /** How long a notice stands before it goes (transport/notifications.ts). */
 export function noticeMs(): number {
@@ -28,11 +28,10 @@ export function watchRejection(): void {
     const count = root.effective.thread.collection.threads.length;
     if (previous > 0 && count === 0)
       queueMicrotask(() => {
-        const { sealed, pending } = readApplicationPresentation();
         rejection = {
-          sealed,
+          sealed: readApplicationPresentation().sealed,
           presented: applicationPresented(),
-          pending: [...pending],
+          pending: presentationPending(),
         };
       });
     previous = count;

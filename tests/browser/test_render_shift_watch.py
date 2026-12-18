@@ -1986,7 +1986,7 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
     )
     # Said from inside the widget, the work is the widget's preparation.
     render_shift_watch.prepare_on_press(
-        page.locator("#choice"), "press", ["late"], retired_at == "click"
+        page.locator("#choice"), "press", "late", retired_at == "click"
     )
     render_shift_watch.watch_preparation(page)
     page.locator("#press").click()
@@ -2025,7 +2025,7 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
     )
     # Said from inside the widget, each work is the widget's preparation.
     choice = page.locator("#choice")
-    render_shift_watch.prepare_on_press(choice, "press", ["first", "second"], False)
+    render_shift_watch.prepare_siblings_on_press(choice, "press")
     page.locator("#press").click()
     judge_watches()
     assert page.lf_errors == []
@@ -2034,7 +2034,7 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
         judge_watches()
         consume_browser_errors(page, "deliberate preparation failure")
     assert not widget_preparation.preparations_settled(page)
-    render_shift_watch.land_growing(choice, "second", 120)
+    widget_preparation.finish(page, "second")
     page.wait_for_function("document.querySelector('#choice').style.height === '120px'")
     judge_watches()
     assert page.lf_errors == []

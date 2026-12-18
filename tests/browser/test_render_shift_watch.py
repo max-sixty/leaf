@@ -1615,10 +1615,12 @@ CAPPED_METADATA = "".join(
         "moved_then_removed",
     ],
 )
-def test_metadata_at_the_source_cap_cannot_hide_a_control(browser, motion):
-    """Five receipt sources pass only when an omitted control also holds still."""
+def test_metadata_at_the_source_cap_cannot_hide_a_control(chromium_browser, motion):
+    """Five receipt sources pass only when an omitted control also holds still. The
+    cap is Chrome's: its layout-shift entries name at most five sources, and Firefox
+    reports no layout-shift entries, so the test runs in Chromium."""
     rows = CAPPED_METADATA
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    page = chromium_browser.new_page(viewport={"width": 1400, "height": 900})
     button = (
         '<button id="action" style="font-size:8px;padding:0;width:40px;height:12px;'
         + ("visibility:hidden;" if motion == "hidden" else "")
@@ -1738,10 +1740,12 @@ def test_metadata_at_the_source_cap_cannot_hide_a_control(browser, motion):
     [("open", ""), ("closed", ""), ("open", "reparent"), ("open", "remove")],
 )
 def test_nested_shadow_regions_keep_enclosing_guarantees_at_source_cap(
-    browser, outer_mode, shadow_mode, departure
+    chromium_browser, outer_mode, shadow_mode, departure
 ):
-    """Omitted shadow controls keep the region guarantees under which they painted."""
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    """Omitted shadow controls keep the region guarantees under which they painted,
+    at the five-source cap of Chrome's layout-shift entries, which Firefox doesn't
+    report, so the test runs in Chromium."""
+    page = chromium_browser.new_page(viewport={"width": 1400, "height": 900})
     page.goto(
         "data:text/html,"
         + quote(
@@ -2705,9 +2709,11 @@ def test_a_native_presentation_change_seals_typing_before_its_layout(
     consume_browser_errors(page, moved_within("textarea#field", by=[0, 40]))
 
 
-def test_a_resize_cannot_own_a_passive_shift_painted_before_dispatch(browser):
-    """Delayed health sampling cannot let a later resize excuse existing paint."""
-    page = field_page(browser)
+def test_a_resize_cannot_own_a_passive_shift_painted_before_dispatch(chromium_browser):
+    """Delayed health sampling cannot let a later resize excuse existing paint that
+    Chrome's layout-shift entry reports. Firefox reports no such entries, so the test
+    runs in Chromium."""
+    page = field_page(chromium_browser)
     page.set_viewport_size({"width": 900, "height": 600})
     page.locator("#field").fill("x")
     judge_watches()
@@ -2748,13 +2754,14 @@ addEventListener("resize", (event) => {
 });"""
 
 
-def test_a_resize_owns_its_layout_before_its_event_dispatches(browser):
+def test_a_resize_owns_its_layout_before_its_event_dispatches(chromium_browser):
     """Chrome lays out a resized viewport before it dispatches `resize`, and on a busy
     machine a layout-shift record can reach the observer in between, its fresh pose
     already at the new size. The size is the input; the event is late news of it.
     Holding both the event and the health frames puts the record in that gap: the
-    column's reflow gives Chrome a record, and the button it does not name is carried."""
-    context = browser.new_context(viewport={"width": 900, "height": 600})
+    column's reflow gives Chrome a record, and the button it does not name is carried.
+    Firefox reports no layout-shift records, so the test runs in Chromium."""
+    context = chromium_browser.new_context(viewport={"width": 900, "height": 600})
     context.add_init_script(HOLD_RESIZE)
     page = context.new_page()
     page.goto(

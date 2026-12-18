@@ -328,7 +328,10 @@ test("held news survives an incidental focus return, and shows on an arrival", a
       owner.querySelector(".lf-thread-news"),
       "the notice still says news waits",
     );
+    // The readers hear a script's last move, so the user going elsewhere and arriving
+    // back at the thread are two moves, each its own script.
     focusDestination(elsewhere, "move");
+    await turns();
     focusDestination(thread, "move");
     await turns();
     assert.ok(reply(), "arriving at the thread shows what it held");

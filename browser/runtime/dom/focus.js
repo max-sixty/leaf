@@ -466,11 +466,15 @@ export function withoutFocusIn   (run         )    {
 //   one to put them back is the owner of the change, so a reader of where they are
 //   lets it pass; what it tells is that the node holding focus is gone from the screen,
 //   which a reader painting focus answers.
-// The reading is synchronous, inside the `focus()` that moved
-// them and ahead of every listener below the document or the stage, so a reader that
-// redraws on it does so before the route that moved them measures its landing. A
-// reader that moves them itself starts a newer reading, and the older one goes to no
-// reader after it, so none hears the two out of order.
+// The readers hear a move once the script that made it has ended, at the microtask
+// checkpoint after it, and hear only that script's last move, told against where they
+// last heard the user. So focus a script passes through on its way elsewhere, as a
+// let-go's on the block where Tab will start, reaches no reader, and a reader that
+// keeps state from where the user stands needs no wait of its own. A reading through
+// `get` moves at once, inside the `focus()` that moved them, so code that focuses and
+// then reads `focused` in the same script finds where it put them. A reader that moves
+// them itself makes a newer move, which the readers hear next, so none hears the two
+// out of order.
 //
 // Focus that leaves a node for another and comes back to it is a new arrival there,
 // though the readers never heard it leave: the Threads list given focus hands it on to
@@ -754,17 +758,14 @@ function publish(node                , cause                      ) {
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
   else published = node && { node: new WeakRef(node), cause };
-  // A reading through `get` hears at once; the readers hear the script's last move once
-  // the script ends (`tellReaders`).
+  // A reading through `get` hears at once, and the readers once the script ends.
   if (!owed) queueMicrotask(tellReaders);
   owed = { node, cause };
   locationMoved();
 }
 
-// The move the readers have yet to hear, and the node they last heard. Each reader hears
-// a move once the script that made it has ended, and only the script's last move, so a
-// focus a script passes through on its way elsewhere, as a let-go's on the block where
-// Tab will start, tells no reader the user stood there.
+// The move the readers have yet to hear (`onCurrentLocation`), and the node they last
+// heard, which a drop leaves standing.
 let owed                                                               = null;
 let told                          = null;
 function tellReaders() {
@@ -773,7 +774,6 @@ function tellReaders() {
   if (!move) return;
   const { node, cause } = move;
   const left = told?.deref() ?? null;
-  // A drop leaves the place the readers last heard, so the next move is told against it.
   if (cause !== "drop") told = node && new WeakRef(node);
   if (node) placeInput = "focus";
   for (const read of readers) {

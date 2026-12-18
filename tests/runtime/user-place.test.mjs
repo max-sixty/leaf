@@ -273,7 +273,7 @@ test("the keep puts back the first place the change moved", () => {
   restOn(null);
 });
 
-test("a place the change left still keeps its scroller", () => {
+test("a place the change left still keeps its scroller", async () => {
   const { scroller, item, at, scrolled, scrollTo } = laidOut();
   const [above, below] = [item("above", 1150), item("below", 1300)];
   scroller.append(above, below);
@@ -284,6 +284,8 @@ test("a place the change left still keeps its scroller", () => {
   restOn(below);
   above.tabIndex = 0;
   above.focus();
+  // The focus is the user's latest place once the readers hear it, as the script ends.
+  await Promise.resolve();
   assert.equal(recentPlaceInput(), "focus");
   const keep = holdUserPlace();
   at.set(below, 1426);

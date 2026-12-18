@@ -160,8 +160,8 @@ def test_each_return_out_of_a_map_over_a_cluster_s_options_lands_once(
     return. Pressing a row whose act moves nobody closes the map the same way: nothing
     the map drew issues a landing of its own. Escape on the overflow folds the options
     onto their toggle, which the rail lands on once its draw puts the toggle up. Escape
-    there lets go: the readers hear the user pass through the block where Tab will
-    start and end at nothing (dom/focus-layers.js, `landAtReading`)."""
+    there lets go, the readers hearing only that the user is at nothing
+    (dom/focus-layers.js, `landAtReading`)."""
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     resized(page, 1440, 900)
     dialog, overflow, heard = _map_over_options(page)
@@ -195,9 +195,10 @@ def test_a_thread_row_in_a_map_over_options_lands_on_its_marker_then_its_thread(
 ):
     """A thread's row in the map closes the map and opens the thread. The map's close
     lands the user on the thread's marker, its place in the margin, and the opening
-    then takes them into the thread, so the readers hear the browser's return to the
-    overflow as the map's draw closes it, the close's landing on the marker, and the
-    thread's own move (panel/page-map-dialog.js, `PressMapItem`)."""
+    then takes them into the thread. The browser's return to the overflow as the map's
+    draw closes it and the close's landing on the marker come in one script, so the
+    readers hear the landing, then the thread's own move (panel/page-map-dialog.js,
+    `PressMapItem`)."""
     page = open_page(
         request.getfixturevalue(engine), serve(NOTED_PAGE, events=[THREAD_ON_P2])
     )
@@ -224,8 +225,7 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     returns them to as well. Where that control has gone while the map stood, as the
     overflow goes once the cluster's options fit, the browser has nowhere to return
     them, and the map's own landing lets them go to where they read
-    (dom/focus-layers.js, `handBack`): the readers hear the user pass through the block
-    where Tab will start and end at nothing."""
+    (dom/focus-layers.js, `handBack`)."""
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     resized(page, 1440, 900)
     dialog, overflow, heard = _map_over_options(page)

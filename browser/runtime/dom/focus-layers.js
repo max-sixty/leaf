@@ -198,13 +198,10 @@ export const onLanding = (read                          ) => {
 export function landAtReading(from                 = null) {
   const held = focused(readAtom)                      ;
   const block = readingBlock(from);
-  // Focus `block` so Tab starts there, then blur it. Both reach the readers as they
-  // happen, in this script: they hear the user arrive at the block and the landing
-  // leave them at nothing, each as a move, and every reading through `get` ends at
-  // nothing. A reader that keeps state from where the user stands reads it once the
-  // script ends (records/current-target.js). No platform call sets where Tab starts
-  // without a focus: a selection collapsed into the block moves it in Firefox alone, and
-  // drops the user's selection there.
+  // Focus `block` so Tab starts there, then blur it. The readers hear only the script's
+  // last move, the user at nothing (dom/focus.js, `onCurrentLocation`). No platform
+  // call sets where Tab starts without a focus: a selection collapsed into the block
+  // moves it in Firefox alone, and drops the user's selection there.
   let landedAt                 = null;
   try {
     const landed = block?.isConnected ? focusDestination(block, "move") : null;

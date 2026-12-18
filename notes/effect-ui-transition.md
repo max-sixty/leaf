@@ -383,15 +383,16 @@ Each document-pass stage goes in the PR that removes its last user.
     lands them on the thread's marker. The Page Map, the image viewer and the command
     reference land so. The `layer-returns` lint admits a hand-back in `handOn`'s `land`,
     since it can't tell a Command issued for a gesture from one issued for a reading or
-    a mount. A let-go mutes no focus event (#PRNUM): its passing focus on the block where
-    Tab will start reaches the readers as it happens, and the walk cursor reads where
-    the user stands once the script that moved them ends (`records/current-target.ts`),
-    so a parked `t` walk survives a look at Threads, `?` or the Page Map; no platform
-    call sets where Tab starts without a focus in Chromium. Tests:
+    a mount. Every reader of where the user is hears a move once the script that made it
+    ends, and only that script's last move (`dom/focus.ts`, `onCurrentLocation`, #PRNUM),
+    so a let-go's passing focus on the block where Tab will start reaches no reader
+    and needs no mute, and a reader keeps no wait of its own for a move to settle; a
+    reading through `get` still moves inside the `focus()`. No platform call sets where
+    Tab starts without a focus in Chromium. Tests:
     `journeys/margin/test_page_map.py` (the map over a cluster's unfolded options, a
     thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
     dialogs' `closeLayer` and `layerLanding`, and the let-go's `withoutFocusEvents`
-    with its counter. The margin's card-plus-map nesting gets
+    with its counter, the panel's and the margin's own waits for a move to settle. The margin's card-plus-map nesting gets
     its proof where D and F's rest cut it over.
   - **C. Drawing and Capture area: done (#10077).** `DrawingInk`
     (`annotations/composing/drawing-ink.ts`, the header is the contract), which

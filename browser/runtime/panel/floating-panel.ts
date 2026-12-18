@@ -1884,9 +1884,10 @@ export function createFloatingPanel({
     },
   });
   onCurrentLocation((node, _cause, left) => {
-    // Entering the page comment field while a non-thread view stands open closes that
-    // view so the bare `Comment…` field stands alone over the page (matching `g C`).
-    if (node && node === pageField() && getTrail().length > 0 && !modeHolds(readAtom)) {
+    // Entering the editable page comment field while a non-thread view stands open
+    // closes that view so bare `Comment…` stands alone over the page (matching `g C`).
+    const field = pageField();
+    if (node && node === field && !field.readOnly && getTrail().length > 0) {
       clearRow();
     }
     const inside = underPanel(node);

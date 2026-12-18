@@ -3,12 +3,15 @@
    `LAYOUT`), and `lf-margin-layout`, with which the margin says it has laid out its rows
    (annotation-overlay/margin-layout.ts). The module counts the margin's passes from its
    import, which the first call makes. */
+import type { MARGIN_LAYOUT } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // Say `element`'s layout changed, bubbling and composed, as a widget says it.
 export { layoutChanged };
 
-const PASS = "lf-margin-layout" satisfies keyof DocumentEventMap;
+// The margin's module loads its renderer, so this module takes the name's type alone,
+// which holds the name spelled here to the margin's.
+const PASS: typeof MARGIN_LAYOUT = "lf-margin-layout";
 
 let passes = 0;
 document.addEventListener(PASS, () => {

@@ -2,11 +2,12 @@
    (dom/keyboard/key-scopes.ts, `sayRan`), recorded from `record` on. Each reading takes
    what it returns, so the next one starts after it. */
 
-const INVOKED = "lf-command-invoked"                                 ;
+import { COMMAND_INVOKED } from "/runtime/check-api.js";
+
 
 
 let recorded                = null;
-document.addEventListener(INVOKED, ({ detail }) => recorded?.push(detail));
+document.addEventListener(COMMAND_INVOKED, ({ detail }) => recorded?.push(detail));
 
 /** Record each command the page says it ran from here on, forgetting any recorded. */
 export function record()       {

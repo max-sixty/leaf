@@ -117,8 +117,9 @@ type Listen = (
 const checkApi = (): Promise<typeof Checks> =>
   import(new URL("/runtime/check-api.js", document.baseURI).href);
 
-const COMMAND_RAN = "lf-command-invoked" satisfies keyof DocumentEventMap;
-const BEFORE_EDIT = "lf-before-edit" satisfies keyof DocumentEventMap;
+// A script that imports only types holds each name it spells to the runtime's own.
+const COMMAND_RAN: typeof Checks.COMMAND_INVOKED = "lf-command-invoked";
+const BEFORE_EDIT: typeof Checks.BEFORE_EDIT = "lf-before-edit";
 
 Object.assign(window, {
   lfWatchRuntime: {

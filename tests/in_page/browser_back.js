@@ -7,11 +7,13 @@
    in the same request as Leaf's, which goes nowhere in the browser. A step Leaf takes
    ends with its command's run (dom/keyboard/key-scopes.ts, `sayRan`).
 
-   It declares nothing outside its own scope and imports nothing, so it compiles to a
-   script a page runs before any module; `navigation_key_scopes.browserBacks` reads its
-   count. */
+   It imports only types, so it compiles to a script a page runs before any module;
+   `navigation_key_scopes.browserBacks` reads its count. */
+
+
 (() => {
-  const RAN = "lf-command-invoked"                                 ;
+  // Held to the runtime's name, which a script that imports only types can't import.
+  const RAN                         = "lf-command-invoked";
   const back = { taken: 0 };
   let stepped = false;
   document.addEventListener(RAN, () => {

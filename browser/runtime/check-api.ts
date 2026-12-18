@@ -151,6 +151,13 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
+// The events the runtime says that the suite listens for: a command's run ending, the
+// page's interface standing, and, as types only, since their owners load the overlay's
+// renderer and the text field, the margin's pass and a field's own edit.
+export { COMMAND_INVOKED } from "./dom/keyboard/key-scopes.js";
+export { PAGE_INTERFACE } from "./readings/presentation.js";
+export type { MARGIN_LAYOUT } from "./annotations/annotation-overlay/margin-layout.js";
+export type { BEFORE_EDIT } from "./annotations/composing/text-field.js";
 // What a copy control says once a copy settles.
 export { COPIED, COPY_FAILED } from "./transport/copy-control.js";
 // The ledger of the tab's trips the root carries (`data-lf-traffic`).

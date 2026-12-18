@@ -20,8 +20,8 @@ import { Component, Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-
 
 // What a copy control says from its button once a copy settles: that it copied, with
 // the words, or that it could not.
-export const COPIED = "lf-copy";
-export const COPY_FAILED = "lf-copy-error";
+export const COPIED = "lf-copy"                                 ;
+export const COPY_FAILED = "lf-copy-error"                                 ;
 
 // How long a symbol copy button shows its check or cross before returning to its rest
 // icon, matching Web Awesome's default feedback window.

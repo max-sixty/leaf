@@ -117,8 +117,9 @@ Object.defineProperty(HTMLScriptElement.prototype, PORT, {
 const checkApi = ()                         =>
   import(new URL("/runtime/check-api.js", document.baseURI).href);
 
-const COMMAND_RAN = "lf-command-invoked"                                 ;
-const BEFORE_EDIT = "lf-before-edit"                                 ;
+// A script that imports only types holds each name it spells to the runtime's own.
+const COMMAND_RAN                                = "lf-command-invoked";
+const BEFORE_EDIT                            = "lf-before-edit";
 
 Object.assign(window, {
   lfWatchRuntime: {

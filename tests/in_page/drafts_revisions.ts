@@ -1,12 +1,11 @@
 /* What tests/browser/drafts/test_revisions.py does inside the page. */
-import { readApplication } from "/runtime/check-api.js";
+import { PAGE_INTERFACE, readApplication } from "/runtime/check-api.js";
 
 /** Whether the application reads revision `revision` of the document. */
 export function readsRevision(revision: number): boolean {
   return readApplication().document.revision === revision;
 }
 
-const INTERFACE = "lf-page-interface" satisfies keyof DocumentEventMap;
 let caretFailed = false;
 
 /** Once the page next says its interface stands, make the caret of `#draft-root`'s
@@ -24,7 +23,7 @@ export function failCaretOnInterface(): void {
     return true;
   };
   document.addEventListener(
-    INTERFACE,
+    PAGE_INTERFACE,
     () => {
       if (install()) return;
       const observer = new MutationObserver(() => {

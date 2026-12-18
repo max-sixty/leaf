@@ -3,7 +3,11 @@
    edit of its own (annotations/composing/text-field.ts, `#beforeEdit`), which reads as
    "before-edit". */
 
-const BEFORE_EDIT = "lf-before-edit" satisfies keyof DocumentEventMap;
+import type { BEFORE_EDIT as FIELD_EDIT } from "/runtime/check-api.js";
+
+// The field's module defines the field, so this module takes the name's type alone,
+// which holds the name spelled here to the field's.
+const BEFORE_EDIT: typeof FIELD_EDIT = "lf-before-edit";
 
 let heard: string[] = [];
 const hear = (type: string) => () => {

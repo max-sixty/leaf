@@ -230,11 +230,17 @@ const PlaceChips = Mount.make(
         }),
         watchScrollEnds(again),
       ];
-      document.addEventListener("lf-margin-layout", again);
+      document.addEventListener(
+        "lf-margin-layout" satisfies keyof DocumentEventMap,
+        again,
+      );
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           for (const end of stop) end();
-          document.removeEventListener("lf-margin-layout", again);
+          document.removeEventListener(
+            "lf-margin-layout" satisfies keyof DocumentEventMap,
+            again,
+          );
           cancelRender(frame);
           homes.place(layer, []);
         }),

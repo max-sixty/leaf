@@ -50,7 +50,6 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
-from browser_sources import browser_function
 from click.testing import CliRunner
 from in_page import (
     clock,
@@ -60,6 +59,8 @@ from in_page import (
     landing,
     leaf_commands,
     question_counts,
+    reader,
+    rest,
     scrolling,
     tab_drafts,
     thread_counts,
@@ -4107,9 +4108,6 @@ def scroll_followers(writes, frames=None):
     return found
 
 
-_BROWSER_STATE = browser_function("harness.js", "browserState")
-
-
 def reader_state(page):
     """Accessible content, controls, and their rendered boxes, plus focus and caret.
 
@@ -4122,7 +4120,7 @@ def reader_state(page):
     Node/listener retention belongs to `live_counts`, not this reading.
     """
     focused = page.locator(":focus")
-    native = page.evaluate(_BROWSER_STATE)
+    native = reader.browser_state(page)
     return [
         *page.locator(":root").aria_snapshot(boxes=True).splitlines(),
         "focus: "
@@ -4207,12 +4205,6 @@ def left_alone(page):
     rendered(page)
 
 
-# Armed in each of the page's documents: its writes (`write_watch.js`), the frames it asks
-# for, counted where they are asked for, and each time the focus lands in it.
-_REST_ARM = browser_function("harness.js", "armRest")
-_REST_READ = browser_function("harness.js", "readRest")
-
-
 def at_rest(page):
     """What the page does while nobody touches it, as findings: each place it writes,
     each frame it asks for, each time it moves the focus, and each animation it runs
@@ -4224,27 +4216,30 @@ def at_rest(page):
     left_alone(page)
     frames = page.frames
     for frame in frames:
-        frame.evaluate(_REST_ARM)
+        rest.arm(frame)
     page.clock.run_for(REST_SECONDS * 1000)
     findings = []
     for frame in frames:
-        rest = frame.evaluate(_REST_READ)
+        reading = rest.read(frame)
         where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
         places = {
             f"{w['type']} {w['attribute'] or ''} on {placed(w['target'])}"
-            for w in rest["writes"]
+            for w in reading["writes"]
         }
         findings += [
             *(f"{place} written at rest{where}" for place in sorted(places)),
             *(
                 f"a frame asked for {site} ran {n} times at rest{where}"
-                for site, n in rest["frames"].items()
+                for site, n in reading["frames"].items()
             ),
             *(
-                [f"the focus moved {rest['focus']} times at rest{where}"]
-                if rest["focus"]
+                [f"the focus moved {reading['focus']} times at rest{where}"]
+                if reading["focus"]
                 else []
             ),
-            *(f"{animation} runs without end{where}" for animation in rest["endless"]),
+            *(
+                f"{animation} runs without end{where}"
+                for animation in reading["endless"]
+            ),
         ]
     return findings

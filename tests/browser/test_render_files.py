@@ -4,6 +4,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import aims
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -21,7 +22,7 @@ from render_harness import (
     wait_until_ready,
 )
 
-from browser.test_render_check import AIM_BOXES, aim_selectors
+from browser.test_render_check import aim_selectors
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
@@ -1158,8 +1159,8 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
 
     def short_aims(control):
         expect(widget.locator(control)).to_be_visible()
-        return widget.evaluate_all(
-            AIM_BOXES, {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS}
+        return aims.floored_aims.all(
+            widget, {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS}
         )["short"]
 
     def fail_write(route):

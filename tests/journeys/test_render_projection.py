@@ -1134,15 +1134,16 @@ def test_activity_held_targets_follow_the_current_document(browser, serve, fresh
     executable = '<script type="module">void 0;</script>' if fresh else ""
     if fresh:
         page.add_init_script("""
+          // Read every frame until the test reads the list: the test holds the
+          // runtime that draws the target, so no frame count bounds when it appears.
           window.activityTargetFrames = [];
-          let remaining = 180;
           function readTarget() {
             const target = document.querySelector('#feed a.lf-activity-target');
             if (target) window.activityTargetFrames.push({
               href: target.getAttribute('href'), label: target.textContent,
               parsed: document.readyState !== 'loading'
             });
-            if (--remaining) requestAnimationFrame(readTarget);
+            requestAnimationFrame(readTarget);
           }
           requestAnimationFrame(readTarget);
         """)

@@ -1,9 +1,5 @@
 /* What tests/journeys/startup/test_hosting.py reads inside the page. */
-import { readingReturn } from "/runtime/check-api.js";
 
-/** Whether the page has finished returning the user to their reading after the tab
- *  came back (base/reading-continuity.ts, `readingReturn`): no return stands under
- *  way. */
-export function readingReturned(): boolean {
-  return readingReturn() === null;
-}
+/** Whether the user's reading has stayed continuous, no return to it standing under
+ *  way since the tab came back (base/reading-continuity.ts). */
+export { readingIsContinuous } from "/runtime/check-api.js";

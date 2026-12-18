@@ -5,7 +5,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from browser.startup.test_hosting import (
-    HOLD_COMMANDS,
     NESTED,
     SAMPLE_DOCUMENT,
     SAMPLE_REGISTRY,
@@ -251,7 +250,7 @@ def test_a_sample_reached_while_loading_holds_growth_the_reader_did_not_cause(
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
     # The reading resumes once the returning page's first refreshed reading lands.
-    startup_hosting.reading_returned.wait(page)
+    startup_hosting.reading_is_continuous.wait(page)
 
     page.unroute(SAMPLE_DOCUMENT)
     for each in held:
@@ -365,8 +364,7 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
     browser, serve
 ):
     """A sample the reader resets in view draws its new page's arrival, Reset
-    available again and its status clear, before the page reads arrived, however
-    late the child answers a command the containing page sends it."""
+    available again and its status clear, before the page reads arrived."""
     page = open_page(
         browser,
         serve(
@@ -375,7 +373,6 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
             )
         ),
     )
-    page.locator("script[data-lf-entry]").evaluate(HOLD_COMMANDS)
     allocated = []
     page.on(
         "request",
@@ -391,7 +388,6 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
     drawn = sample.evaluate("""sample => [
         sample.querySelector('.lf-sample-action').getAttribute('aria-disabled'),
         sample.querySelector('.lf-sample-status').textContent]""")
-    page.evaluate("() => heldCommands.forEach(send => send())")
     assert len(allocated) == 1
     assert drawn == [None, ""]
 

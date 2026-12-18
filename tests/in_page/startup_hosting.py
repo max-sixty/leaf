@@ -3,4 +3,4 @@
 
 from leaf_dev.in_page import InPage
 
-reading_returned = InPage("tests/in_page/startup_hosting.js", "readingReturned")
+reading_is_continuous = InPage("tests/in_page/startup_hosting.js", "readingIsContinuous")

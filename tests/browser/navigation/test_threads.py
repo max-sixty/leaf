@@ -1021,35 +1021,53 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
     expect(card).to_be_hidden()
 
 
-def test_next_thread_stands_at_the_field_s_end_only_while_t_would_move_the_user(
+def test_next_thread_stands_during_a_multi_stop_walk_and_clears_while_typing(
     browser, serve
 ):
-    """With one thread on the page, the panel field's end offers Next thread while the
-    user is anywhere but in it, and nothing while they are, since `t` on the walk's only
-    stop leaves them where they are: after `t` opens it, and after a reply sent there
-    leaves them on it. Escape putting the card away takes them out, though the card's
-    reply still holds its caret as it fades."""
-    url = serve(LONG_PAGE, anchored=[("p3", "Paragraph 3.")])
+    """At idle rest on open threads with nothing On Me, the panel field's end offers no
+    Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next thread [t]
+    while between actions, hides it while typing in a card's reply box, restores it once
+    Send or Escape returns focus to the card, and clears it once leaving the parked walk."""
+    url = serve(
+        LONG_PAGE,
+        anchored=[("p1", "Paragraph 1."), ("p3", "Paragraph 3.")],
+    )
     page = open_page(browser, url)
     press = field_press(page)
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    expect(press.locator("kbd")).to_have_text("t")
+    expect(press).to_have_count(0)
 
     page.keyboard.press("t")
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     expect(thread).to_be_focused()
-    expect(press).to_have_count(0)
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    expect(press.locator("kbd")).to_have_text("t")
 
     page.keyboard.press("c")
-    write(thread.locator("leaf-text"), "Noted.")
+    box = thread.locator("leaf-text")
+    expect(box).to_be_focused()
+    expect(press).to_have_count(0)
+
+    write(box, "Noted.")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect(thread).to_be_focused()
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    expect(press.locator("kbd")).to_have_text("t")
+
+    page.keyboard.press("c")
+    expect(box).to_be_focused()
     expect(press).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    expect(press.locator("kbd")).to_have_text("t")
 
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    # Escape parks the walk beside the thread (`walkCursorHolds`); clicking elsewhere
+    # retires the walk and returns the idle field end to Comment… [c].
+    page.locator("h1").click()
+    expect(press).to_have_count(0)
 
 
 def test_an_inline_thread_rings_its_card_for_keyboard_focus(browser, serve):

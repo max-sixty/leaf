@@ -1,14 +1,16 @@
 /* Compiled from contributions.ts by build/typescript.mjs; edit that file. */ /* Contributions a test or a tool stands on a page's elements, as a widget's `Contribute`
    registers its own (features/contributions.ts), and the one place their bookkeeping
    lives: each stands by its key, and is updated, withdrawn and its presses read by that
-   key. A test file's own module builds the entries, typed by `Entry`, and stands them
-   here (`stand`); Python updates, withdraws and reads them by key. */
+   key. A test file's own module states a contribution's reading, typed by `Reading`,
+   with `stand`; Python updates, withdraws and reads it by key. */
 import { registerContribution } from "/runtime/check-api.js";
 
 
 /** What a contribution's reading declares (base/contribution-model.ts, `ReadingOptions`). */
 
 /** One entry of a reading (base/contribution-model.ts, `EntryInput`). */
+
+
 
 
 
@@ -23,37 +25,44 @@ const standingAt = (key        ) => {
   return held;
 };
 
-/** Stand a contribution keyed `key` on `target`, an element or the id of one, which the
- *  margin reads through `read` each time, so `update` republishes what it returns now.
- *  Each press of one of its entries is recorded, by its activation, for `presses`. One
- *  already standing under `key` is withdrawn first. */
-export function stand(
-  key        ,
-  target                  ,
-  read               ,
-)       {
-  if (standing.has(key)) withdraw(key);
+/** Stand `reading` as the contribution keyed `key` on `target`, an element or the id of
+ *  one, recording each press of one of its entries by its activation (`presses`). A
+ *  contribution already standing under `key` on the same element takes the new reading
+ *  and publishes it, as a contributor's update does; on another element it is withdrawn
+ *  first. The reading is a value rather than a callback, so `tsc` checks each literal
+ *  where the caller writes it. */
+export function stand(key        , target                  , reading         )       {
   const element = typeof target === "string" ? document.getElementById(target) : target;
   if (!element) throw new Error(`no element #${String(target)} to contribute to`);
-  const presses           = [];
-  const registration = registerContribution({
+  const held = standing.get(key);
+  if (held?.target === element) {
+    held.reading = reading;
+    held.registration?.update();
+    return;
+  }
+  if (held) withdraw(key);
+  // A registration reads its contribution as it registers, so the standing is whole
+  // before it.
+  const fresh           = { target: element, reading, presses: [], registration: null };
+  standing.set(key, fresh);
+  fresh.registration = registerContribution({
     key,
     target: element,
-    read,
-    activate: (activation) => void presses.push(activation),
+    read: () => fresh.reading,
+    activate: (activation) => void fresh.presses.push(activation),
   });
-  standing.set(key, { registration, presses });
 }
 
-/** Have the contribution under `key` read again, putting the user on the entry `focus`
- *  names where given, as a contributor hands the user on with its update. */
+/** Have the contribution under `key` publish its reading again, putting the user on the
+ *  entry `focus` names where given, as a contributor hands the user on with its
+ *  update. */
 export function update(key        , focus                = null)       {
-  standingAt(key).registration.update({ focus });
+  standingAt(key).registration?.update({ focus });
 }
 
 /** Withdraw the contribution under `key`. */
 export function withdraw(key        )       {
-  standingAt(key).registration.unregister();
+  standingAt(key).registration?.unregister();
   standing.delete(key);
 }
 
@@ -101,6 +110,6 @@ export function contributeControls(controls                    )       {
         : null,
     };
     if (control.count !== null) entry.count = control.count;
-    stand(`entry-${control.id}`, control.id, () => ({ entries: [entry] }));
+    stand(`entry-${control.id}`, control.id, { entries: [entry] });
   }
 }

@@ -10,7 +10,7 @@ const receipt = (fields: Partial<Receipt>) => fields as Receipt;
 
 /** Stand `entry` alone on the element `id`, keyed `entry-<id>`. */
 const contribute = (id: string, entry: Entry) =>
-  stand(`entry-${id}`, id, () => ({ entries: [entry] }));
+  stand(`entry-${id}`, id, { entries: [entry] });
 
 /** A disclosure on `#target` whose context and title add to its name. */
 export function contributeNamedControl(): void {

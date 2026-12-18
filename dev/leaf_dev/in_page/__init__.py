@@ -33,13 +33,15 @@ follows them, though the checks don't all hold them:
   built from the choices a catalogue makes (`contributions.contribute_controls`). An
   export whose parameter or result has an object type taken from the runtime's
   (`Parameters<…>`, `ReturnType<…>`) is the sign of a function to reshape.
-- `tsc` checks an object the module builds only where it reads the object against the
-  runtime's type. So an optional field is written as a property, with `undefined` for
-  none, or assigned to the typed object afterwards where its type takes no `undefined`
-  (`contributions.contributeControls`), rather than through a conditional spread; a
-  callback that returns an object
-  declares its return type (`margin_pins.seatRows`); and a field the runtime types
-  loosely, such as a record of unknown values, gets `satisfies` its declared type
+- `tsc` checks an object literal against the runtime's type only where the literal
+  meets that type directly: as an argument, an annotated variable or an annotated
+  return. A literal a callback returns, or one merged in through a conditional spread,
+  is inferred first and passes unchecked. So a module hands the runtime its objects as
+  values (`contributions.stand` takes the reading itself rather than a callback that
+  builds it), writes an optional field as a property with `undefined` for none, or
+  assigns it to the typed object afterwards where its type takes no `undefined`
+  (`contributions.contributeControls`), and gives a field the runtime types loosely,
+  such as a record of unknown values, `satisfies` its declared type
   (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for

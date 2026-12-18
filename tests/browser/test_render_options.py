@@ -2778,7 +2778,11 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     projects the claim away."""
     work_page = TWICE_PAGE.replace(
         '<lf-diff id="patch">',
-        '<lf-board id="shadow-work"><lf-column id="shadow-now" label="Now">\n'
+        # A board left at its own width is wider than the column, so its card's row
+        # would be a pin, which a status-only row never is; one within the column
+        # stands its row in the rail.
+        '<lf-board id="shadow-work" style="max-width: 20rem">'
+        '<lf-column id="shadow-now" label="Now">\n'
         '  <lf-card id="shadow-card" label="Check the shard"><strong>Check the shard</strong></lf-card>\n'
         "</lf-column></lf-board>\n"
         '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>\n'
@@ -2797,7 +2801,11 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     told(page)
     work_button = page.locator('[data-lf-margin-for="shadow-card"] > .lf-margin-marker')
     expect(work_button).to_have_attribute("data-lf-kinds", "activity")
-    display = work_button.evaluate("el => getComputedStyle(el).display")
+    expect(work_button).to_be_visible()
+    face = work_button.evaluate(
+        "el => [getComputedStyle(el).display, getComputedStyle(el).borderRadius,"
+        " getComputedStyle(el).height]"
+    )
 
     # The visual takes the card where it stood, and grows to show it rather than clip
     # its stage to its own drawing, so the card keeps its width and its row its place.
@@ -2812,10 +2820,11 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     )
     expect(work_button).to_have_count(1)
     with subtests.test("it keeps its button's face across the boundary"):
+        expect(work_button).to_be_visible()
+        display, radius, height = face
         expect(work_button).to_have_css("display", display)
-        # The page opens with pins (`pin=True`), so the marker wears the pin's face.
-        expect(work_button).to_have_css("border-radius", "6px 6px 6px 0px")
-        expect(work_button).to_have_css("height", "26px")
+        expect(work_button).to_have_css("border-radius", radius)
+        expect(work_button).to_have_css("height", height)
 
     with subtests.test("it leaves with its task"):
         end_work_on(d, "shadow-card")
@@ -3100,21 +3109,48 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
 def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     """A titled card's pick mark and the digit the question walk puts in its place share one
     seat in the card's corner, and a margin pin standing in that corner steps below the
-    controls it finds there. Finding the mark alone, once an answer brought the pin it
-    would stand over the lower edge of the first card's digit. The mark takes the
+    controls it finds there. Finding the mark alone, the pin would stand over the lower
+    edge of the first card's digit. The mark takes the
     digit's box, and every card wears its own digit. A chosen card is filled
     in the tint of an ok chip, so its "recommended" chip keeps a ground of its own there."""
     url = serve(named_source("alert-review"))
     record_claim(serve.page_dir)
+    # A thread on the first card brings a pin to its corner, where the seats are: the
+    # answer's own receipt is a status-only row, which never stands as a pin.
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Three probes in a row would still have caught the March outage.",
+            "anchor": {"element": "ar-canary-consecutive"},
+        },
+    )
     page = open_page(browser, url)
     resized(page, 1440, 900)
     page.keyboard.press("m")
     expect(page.locator("#ar-canary-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#ar-canary-suppress")).to_have_attribute("selected", "")
-    # The answer's pin stands in the first card's corner, where the seats are.
-    expect(page.locator('.lf-margin-entry[aria-label^="Queued for "]')).to_be_visible()
+    pin = page.locator('[data-lf-margin-for="ar-canary-consecutive"]')
+    expect(pin).to_have_attribute("data-lf-place", "pin")
+    expect(pin).to_be_visible()
     rendered(page)
+    clear = page.evaluate(
+        """() => {
+          const pin = document.querySelector(
+            '[data-lf-margin-for="ar-canary-consecutive"] .lf-margin-entry'
+          ).getBoundingClientRect();
+          const card = document.getElementById('ar-canary-consecutive');
+          return ['.lf-pick', '.lf-key-badge'].map((seat) => {
+            const box = card.querySelector(seat).getBoundingClientRect();
+            return pin.right <= box.left || box.right <= pin.left
+              || pin.bottom <= box.top || box.bottom <= pin.top;
+          });
+        }"""
+    )
+    assert clear == [True, True], "the pin stands over the first card's seat"
     seats = page.evaluate(
         """() => [...document.querySelectorAll('#ar-canary-choice lf-option')].map((o) => {
           const badge = o.querySelector('.lf-key-badge');

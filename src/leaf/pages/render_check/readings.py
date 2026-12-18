@@ -531,9 +531,10 @@ def shrunk_label_advice(readings) -> list[Finding]:
 
 
 def preview_shift_advice(page, *, registry: dict | None = None) -> list[Finding]:
-    """Advice naming each preview or comparison control bar whose controls shift their
-    bar, resize the pressed control, or move sibling controls or stage blocks when
-    switched at the desktop viewport (`render-probes/preview-shift.js`).
+    """Advice naming each preview or tuning control bar whose controls shift their bar,
+    resize the pressed control, move sibling candidate radios, or move sibling controls
+    or stage blocks inside a tuning host when switched at the desktop viewport
+    (`render-probes/preview-shift.js`).
 
     Holds non-error widget event posts pending during the sweep (`scheme.hold_presses`)
     so widgets show optimistic state without relying on refusal retention, and runs last

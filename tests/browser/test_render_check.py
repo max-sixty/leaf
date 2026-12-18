@@ -127,16 +127,18 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
-    """Advice names each preview or comparison control bar (`<form method="dialog">`,
-    `<aside>`, `<lf-playground-preset>`, authored `button[aria-pressed]`, or split radio
-    cards) whose controls shift its bar, resize the pressed control in either direction,
-    or move sibling controls or stage blocks (including replaced `[id]` rows, blocks
+    """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
+    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or stage toggles inside a tuning host) whose controls shift its bar, resize the
+    pressed control in either direction, move sibling candidate radios, or move sibling
+    controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
     inside the bar's own wrapper, blocks that both resize and translate, and controls
-    rebuilt with `replaceChildren()`) when switched, reports the moved axis in its
-    guidance, permits pure growth in place and downward growth past `hostScope`, permits
-    scroll-anchored growth, skips controls inside `<dialog>`, `visibility: hidden`
-    panels, ordinary submission `<form>`s, and unrelated registered widget views, and
-    stays quiet for CSS Grid-stacked states and fixed-height playground stages."""
+    rebuilt with `replaceChildren()`), reports the moved axis in its guidance, permits
+    downward growth below previews in ordinary sections (`browser/AGENTS.md`, "Controls
+    stay where the user aims") and scroll-anchored growth, skips controls inside
+    `<dialog>`, `visibility: hidden` panels, ordinary submission `<form>`s, and unrelated
+    registered widget views, and stays quiet for CSS Grid-stacked states and fixed-height
+    playground stages."""
     findings = []
     widget_clicked = []
     posted_events = []
@@ -292,12 +294,17 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     <label><input type="checkbox" id="show-more"> Show more rows</label>
   </form>
   <div id="filter-rows" style="block-size: 40px"></div>
+  <p id="filter-prose">Explanatory note below the preview in the same section.</p>
 </section>
 <section id="after-filter"><p>Content below filter.</p></section>
 <section id="stacked-section">
   <form method="dialog" id="stacked-form">
     <label id="stack-compact"><input type="radio" name="stack-state" value="compact" checked> Compact</label>
     <label id="stack-tall"><input type="radio" name="stack-state" value="tall"> Tall</label>
+    <fieldset id="hidden-stack-fs" class="hidden-panel">
+      <label><input type="radio" name="hidden-opt" value="a" checked> Hidden A</label>
+      <label><input type="radio" name="hidden-opt" value="b"> Hidden B</label>
+    </fieldset>
   </form>
   <article id="stack-cand-1">
     <label id="stack-cand-1-label"><input type="radio" name="stack-design" value="1" checked> Stacked 1</label>
@@ -305,10 +312,6 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
       <div id="stack-p-compact" style="block-size: 40px">Short</div>
       <div id="stack-p-tall" class="hidden-panel" style="block-size: 180px">Long</div>
     </div>
-    <fieldset id="hidden-stack-fs" class="hidden-panel">
-      <label><input type="radio" name="hidden-opt" value="a" checked> Hidden A</label>
-      <label><input type="radio" name="hidden-opt" value="b"> Hidden B</label>
-    </fieldset>
   </article>
   <article id="stack-cand-2">
     <label id="stack-cand-2-label"><input type="radio" name="stack-design" value="2"> Stacked 2</label>
@@ -366,66 +369,74 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     </lf-playground>
   </lf-group>
 </section>
-<section id="wrapped-section">
-  <div id="wrapped-shell">
-    <fieldset id="wrapped-fs">
-      <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
-      <label><input type="radio" name="wrapped-mode" value="b"> B</label>
-    </fieldset>
-    <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
-  </div>
+<section id="ordinary-prose-section">
+  <button id="ordinary-prose-toggle" aria-pressed="false">Show notes</button>
+  <div id="ordinary-prose-spacer" style="block-size: 20px"></div>
+  <p id="ordinary-prose">Downstream prose in the same section may move.</p>
 </section>
-<section id="rebuild-section">
-  <div id="rebuild-bar">
-    <label><input type="checkbox" id="rebuild-first"> First</label>
-    <label><input type="checkbox" id="rebuild-second"> Second</label>
-  </div>
-  <div id="rebuild-spacer" style="block-size: 20px"></div>
-  <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
-</section>
-<section id="split-cards-section">
-  <div id="split-cards">
-    <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
-    <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
-  </div>
-  <div id="split-spacer" style="block-size: 20px"></div>
-  <div id="split-card-stage" style="block-size: 30px">Split stage</div>
+<section id="ordinary-next-section">
+  <label><input type="radio" name="other-sec-radio" value="1" checked> Unrelated radio</label>
 </section>
 <section id="untyped-btn-section">
-  <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare</button></div>
-  <div id="untyped-spacer" style="block-size: 20px"></div>
-  <div id="untyped-stage" style="block-size: 30px">Untyped stage</div>
+  <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
 </section>
-<section id="subscribe-section">
-  <form id="subscribe-form" action="/subscribe">
-    <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
-  </form>
-  <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
-</section>
-<section id="collision-section">
-  <div id="idless-btn-group" role="group">
-    <button type="button" aria-pressed="true">One</button>
-    <button type="button" aria-pressed="false">Two</button>
-    <button type="button" aria-pressed="false">Three</button>
-  </div>
-  <div id="idless-btn-spacer" style="block-size: 20px"></div>
-  <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
-</section>
-<section id="same-name-cb-section">
-  <div id="same-name-cbs">
-    <label><input type="checkbox" name="flag"> Flag 1</label>
-    <label><input type="checkbox" name="flag"> Flag 2</label>
-  </div>
-  <div id="same-name-cb-spacer" style="block-size: 20px"></div>
-  <div id="same-name-cb-stage" style="block-size: 30px">Checkbox stage</div>
-</section>
-<section id="valueless-radio-section">
-  <fieldset id="valueless-radios">
-    <label><input type="radio" name="noval" checked> Choice 1</label>
-    <label><input type="radio" name="noval"> Choice 2</label>
-  </fieldset>
-  <div id="valueless-radio-spacer" style="block-size: 20px"></div>
-  <div id="valueless-radio-stage" style="block-size: 30px">Radio stage</div>
+<section id="tuning-edge-section">
+  <lf-playground id="wrapped-pg" explore>
+    <div id="wrapped-shell">
+      <fieldset id="wrapped-fs">
+        <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
+        <label><input type="radio" name="wrapped-mode" value="b"> B</label>
+      </fieldset>
+      <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
+    </div>
+  </lf-playground>
+  <lf-playground id="rebuild-pg" explore>
+    <div id="rebuild-bar">
+      <label><input type="checkbox" id="rebuild-first"> First</label>
+      <label><input type="checkbox" id="rebuild-second"> Second</label>
+    </div>
+    <div id="rebuild-spacer" style="block-size: 20px"></div>
+    <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
+  </lf-playground>
+  <lf-playground id="split-cards-pg" explore>
+    <div id="split-cards">
+      <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
+      <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
+    </div>
+    <div id="split-spacer" style="block-size: 20px"></div>
+    <div id="split-card-stage" style="block-size: 30px">Split stage</div>
+  </lf-playground>
+  <lf-playground id="subscribe-pg" explore>
+    <form id="subscribe-form" action="/subscribe">
+      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
+    </form>
+    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
+  </lf-playground>
+  <lf-playground id="collision-pg" explore>
+    <div id="idless-btn-group" role="group">
+      <button type="button" aria-pressed="true">One</button>
+      <button type="button" aria-pressed="false">Two</button>
+      <button type="button" aria-pressed="false">Three</button>
+    </div>
+    <div id="idless-btn-spacer" style="block-size: 20px"></div>
+    <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
+  </lf-playground>
+  <section id="same-name-cb-section">
+    <form method="dialog" id="same-name-cbs">
+      <label><input type="checkbox" name="flag"> Flag 1</label>
+      <label><input type="checkbox" name="flag"> Flag 2</label>
+    </form>
+    <div id="same-name-cb-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="same-name-cand" value="1" checked> Candidate</label>
+  </section>
+  <section id="valueless-radio-section">
+    <form method="dialog" id="valueless-radios">
+      <label><input type="radio" name="noval" checked> Choice 1</label>
+      <label><input type="radio" name="noval"> Choice 2</label>
+    </form>
+    <div id="valueless-radio-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="valueless-cand" value="1" checked> Candidate</label>
+  </section>
 </section>
 <dialog open id="modal-box">
   <form method="dialog" id="modal-form">
@@ -553,10 +564,15 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     document.getElementById("split-spacer").style.blockSize =
       event.target.value === "b" ? "65px" : "20px";
   });
+  document.getElementById("ordinary-prose-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("ordinary-prose-spacer").style.blockSize = next ? "80px" : "20px";
+  });
   document.getElementById("untyped-toggle").addEventListener("click", (event) => {
     const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
     event.currentTarget.setAttribute("aria-pressed", String(next));
-    document.getElementById("untyped-spacer").style.blockSize = next ? "55px" : "20px";
+    event.currentTarget.textContent = next ? "Stop" : "Compare states";
   });
   document.getElementById("subscribe-cb").addEventListener("change", () => {
     window.__subscribeClicked = true;
@@ -619,18 +635,17 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
         "<form id=grow-form>",
         "<form id=shrink-btn-form>",
         "<form id=grow-btn-form>",
-        "<div id=unwrapped-bar>",
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
         "<aside id=shifting-aside>",
         "<header> in <lf-playground id=preset-pg>",
         "<fieldset id=wrapped-fs>",
-        "<div id=rebuild-bar>",
-        "<div id=split-cards>",
+        "<lf-playground id=rebuild-pg>",
+        "<lf-playground id=split-cards-pg>",
         "<div id=untyped-bar>",
         "<div id=idless-btn-group>",
-        "<div id=same-name-cbs>",
-        "<fieldset id=valueless-radios>",
+        "<form id=same-name-cbs>",
+        "<form id=valueless-radios>",
     }, findings
 
     pg_shift = by_form["<aside id=shifting-aside>"]
@@ -655,28 +670,23 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert wrapped_shift.values["direction"] == "right"
     assert "hold the preview's width across states" in str(wrapped_shift)
 
-    rebuild_shift = by_form["<div id=rebuild-bar>"]
+    rebuild_shift = by_form["<lf-playground id=rebuild-pg>"]
     assert rebuild_shift.values["moved"] == "<div id=rebuild-stage>"
     assert rebuild_shift.values["px"] == 90
     assert rebuild_shift.values["direction"] == "down"
 
-    split_shift = by_form["<div id=split-cards>"]
+    split_shift = by_form["<lf-playground id=split-cards-pg>"]
     assert split_shift.values["moved"] == "<div id=split-card-stage>"
     assert split_shift.values["px"] == 45
 
     untyped_shift = by_form["<div id=untyped-bar>"]
-    assert untyped_shift.values["moved"] == "<div id=untyped-stage>"
-    assert untyped_shift.values["px"] == 35
+    assert untyped_shift.values["direction"] == "narrower"
+    assert untyped_shift.values["in_bar"] is True
+    assert untyped_shift.values["px"] >= 20
 
     assert by_form["<div id=idless-btn-group>"].values["px"] == 90
-    assert by_form["<div id=same-name-cbs>"].values["px"] == 90
-    assert by_form["<fieldset id=valueless-radios>"].values["px"] == 90
-
-    unwrapped_stage = by_form["<div id=unwrapped-bar>"]
-    assert unwrapped_stage.severity == "advice"
-    assert unwrapped_stage.values["px"] == 40
-    assert unwrapped_stage.values["direction"] == "down"
-    assert unwrapped_stage.values["in_bar"] is False
+    assert by_form["<form id=same-name-cbs>"].values["px"] == 90
+    assert by_form["<form id=valueless-radios>"].values["px"] == 90
 
     jump = by_form["<form id=jumping-form>"]
     assert jump.severity == "advice"

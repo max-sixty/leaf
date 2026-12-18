@@ -1,19 +1,22 @@
-/* Layout shift caused by switching page-local preview or comparison controls.
+/* Layout shift caused by switching page-local preview or tuning controls.
  *
- * Authored previews, playgrounds, and stage widgets switch between states using native
- * inputs (radios, checkboxes, selects outside authored submission forms) or toggle
- * buttons (`button[aria-pressed]`, including authored buttons, toggle buttons wrapping
- * authored elements such as playground presets, and page-widget toggles inside tuning
- * hosts). When states have different heights or widths, switching can move controls under
- * the user's aim, resize the pressed control in place, or shift sibling controls and
- * stage blocks being compared.
- *
- * The render check runs this probe last at the desktop viewport with non-error event
- * posts held pending (`scheme.hold_presses`), re-discovering live eligible actions on
- * each step so control rebuilds (`replaceChildren()`) never truncate the sweep. It holds
+ * Authored previews (`<form method="dialog">` and authored `button[aria-pressed]` bars)
+ * and tuning hosts (registered widgets whose registry entry declares an `unsent: true`
+ * verb, such as `lf-playground`) switch between states that can differ in height or
+ * width. The render check runs this probe last at the desktop viewport with non-error
+ * event posts held pending (`scheme.hold_presses`), re-discovering live eligible actions
+ * on each step so control rebuilds (`replaceChildren()`) never drop actions. It holds
  * window scroll constant and compares viewport boxes before and after each switch with
  * `carriedBy` (`runtime/lib/rect.js`), which separates pure growth in place from
- * translation on each axis, plus the pressed control's own size change. */
+ * translation on each axis, plus the pressed control's own size change.
+ *
+ * Direct rect diffing is used instead of `PerformanceObserver("layout-shift")` because
+ * Firefox and WebKit emit no `layout-shift` entries and Chromium marks shifts within
+ * 500ms of input as `hadRecentInput: true`. Content below a preview in an ordinary
+ * section may move, as `browser/AGENTS.md` ("Controls stay where the user aims") lets a
+ * press's growth move what lies past it. Candidate radios beside a preview, and stage
+ * blocks and sibling controls inside a tuning host, are held stiller than that rule asks,
+ * because the user switches states specifically to compare them. */
 import { authorWrote, inPage, pageDocument, readAtom } from "/runtime/check-api.js";
 import { carriedBy } from "/runtime/lib/rect.js";
 import { skipped } from "/runtime/lib/shadow-tree.js";
@@ -25,9 +28,9 @@ const MAX_ACTIONS_PER_BAR = 10;
 const MAX_ACTIONS_TOTAL = 40;
 const EXCLUDED = "dialog, .lf-chrome, [data-lf-runtime], [data-lf-exhibit]";
 const STAGE_SKIP = 'form[method="dialog" i], aside, script, style, template';
-const NON_SWITCH_BUTTON = ".lf-answer, .lf-commit, [data-lf-playground-choose]";
-const BAR_SELECTOR =
-  'header, [role="toolbar"], [role="group"]:not([data-lf-reading-role="group"]), [role="radiogroup"], fieldset';
+const NON_SWITCH_BUTTON = ".lf-answer, .lf-commit";
+const GROUP_SELECTOR =
+  'fieldset, [role="group"]:not([data-lf-reading-role="group"]), [role="radiogroup"], [role="toolbar"]';
 const VIS = { opacityProperty: true, visibilityProperty: true };
 
 /** @typedef {{
@@ -40,9 +43,8 @@ const VIS = { opacityProperty: true, visibilityProperty: true };
  *   kind: "button", element: HTMLButtonElement, label: string, bar: Element, key: string
  * }} ShiftAction */
 
-/** @typedef {"bar" | "candidate" | "stage"} TargetKind */
-/** @typedef {{ el: Element, kind: TargetKind }} WatchedTarget */
-/** @typedef {{ el: Element, id: string | null, kind: TargetKind, box: DOMRect }} WatchedSnapshot */
+/** @typedef {{ el: Element, inBar: boolean }} WatchedTarget */
+/** @typedef {{ el: Element, id: string | null, inBar: boolean, box: DOMRect }} WatchedSnapshot */
 
 /** @typedef {{
  *   bar: Element,
@@ -68,32 +70,41 @@ let active = null;
 /** @param {Element} el */
 const inLivePage = (el) => inPage(el) && !el.closest(EXCLUDED) && !skipped(el);
 
+/** Nearest registered tuning host ancestor (or `el` itself), if any.
+ * @param {Element} el */
+function tuningHost(el) {
+  if (!tuningTags.size) return null;
+  for (let a = /** @type {Element | null} */ (el); a; a = a.parentElement)
+    if (tuningTags.has(a.localName)) return a;
+  return null;
+}
+
 /** @param {Element} el */
-const inAuthoredSubmissionForm = (el) => {
+function dialogFormOf(el) {
+  const form = el.closest('form[method="dialog" i]');
+  return form && inLivePage(form) ? form : null;
+}
+
+/** @param {Element} el */
+function inAuthoredSubmissionForm(el) {
   const form = el.closest("form");
   return Boolean(
     form &&
     authorWrote(form) &&
     form.getAttribute("method")?.toLowerCase() !== "dialog",
   );
-};
+}
 
-/** @param {Element} el */
-const inTuningHost = (el) => {
-  if (!tuningTags.size) return false;
-  for (let a = el.parentElement; a; a = a.parentElement)
-    if (tuningTags.has(a.localName)) return true;
-  return false;
-};
-
-/** Whether `el` belongs to the page or a page-rendered stage widget inside a tuning host,
- *  rather than Leaf's own generated chrome.
- * @param {Element} el */
-const inTargetTree = (el) =>
+/** Whether `el` belongs to the page or a non-chrome stage widget inside `host`.
+ * @param {Element} el @param {Element | null} host */
+const inTargetTree = (el, host) =>
   authorWrote(el) ||
-  (inTuningHost(el) &&
-    !el.matches(".lf-ui, [data-lf-gen], [data-lf-offer]") &&
-    !el.closest(".lf-ui, [data-lf-gen]"));
+  Boolean(
+    host &&
+    host.contains(el) &&
+    !el.matches("[data-lf-offer]") &&
+    !el.closest(".lf-ui, [data-lf-gen]"),
+  );
 
 /** @param {Element} el */
 const controlVisible = (el) =>
@@ -124,71 +135,79 @@ function controlLabel(el) {
   return clean.length > 48 ? `${clean.slice(0, 47)}…` : clean;
 }
 
-/** @param {HTMLButtonElement} btn */
-const eligibleToggleButton = (btn) =>
-  !btn.disabled &&
-  btn.getAttribute("aria-disabled") !== "true" &&
+/** @param {HTMLInputElement | HTMLSelectElement} el */
+const eligibleNative = (el) =>
+  !el.disabled && inLivePage(el) && authorWrote(el) && controlVisible(el);
+
+/** Whether `btn` is a switchable toggle button (even if disabled while watched).
+ * @param {HTMLButtonElement} btn @param {Element | null} host */
+const isSwitchButton = (btn, host) =>
   !btn.matches(NON_SWITCH_BUTTON) &&
   !(btn.form && (btn.type === "submit" || btn.type === "reset")) &&
   inLivePage(btn) &&
-  !inAuthoredSubmissionForm(btn) &&
+  (inTargetTree(btn, host) ||
+    Boolean(host && btn.parentElement && authorWrote(btn.parentElement)));
+
+/** @param {HTMLButtonElement} btn @param {Element | null} host */
+const eligibleToggleButton = (btn, host) =>
+  !btn.disabled &&
+  btn.getAttribute("aria-disabled") !== "true" &&
   controlVisible(btn) &&
-  (inTargetTree(btn) || Boolean(btn.parentElement && authorWrote(btn.parentElement)));
+  isSwitchButton(btn, host);
 
-/** @param {Element[]} nodes */
-function lowestCommonAncestor(nodes) {
-  let lca = nodes[0]?.parentElement ?? null;
-  for (let i = 1; i < nodes.length && lca; i++) {
-    const node = nodes[i];
-    if (!node) continue;
-    while (lca && !lca.contains(node)) lca = lca.parentElement;
-  }
-  return lca;
+/** Authored `<aside>` grouping controls inside a tuning host.
+ * @param {Element} el @param {Element | null} host */
+function tuningAside(el, host) {
+  if (!host) return null;
+  const aside = el.closest("aside");
+  return aside && host.contains(aside) && inLivePage(aside) && authorWrote(aside)
+    ? aside
+    : null;
 }
 
-/** Nearest controls container grouping a single control.
- * @param {Element} control */
-function controlBar(control) {
-  const dialogForm = control.closest('form[method="dialog" i]');
-  if (dialogForm && inLivePage(dialogForm)) return dialogForm;
-  const aside = control.closest("aside");
-  if (aside && inLivePage(aside) && authorWrote(aside)) return aside;
-  let candidate = control.parentElement;
-  while (candidate) {
-    if (candidate.matches(BAR_SELECTOR)) {
-      const singleButtonWrapper =
-        control instanceof HTMLButtonElement &&
-        candidate === control.parentElement &&
-        candidate.querySelectorAll("button[aria-pressed]").length === 1 &&
-        Boolean(candidate.parentElement?.closest(BAR_SELECTOR));
-      if (!singleButtonWrapper) return candidate;
-    }
-    if (candidate.localName.includes("-") && candidate !== control.parentElement) break;
-    candidate = candidate.parentElement;
-  }
-  const parent = control.parentElement;
-  return parent?.localName === "label" ? (parent.parentElement ?? parent) : parent;
-}
-
-/** Shared controls container for a radio group (even when radios stand in separate cards).
- * @param {HTMLInputElement[]} group */
-function radioGroupBar(group) {
-  const first = group[0];
+/** Bar grouping one or more native inputs inside a dialog form or tuning host.
+ * @param {Element[]} controls @param {Element | null} host */
+function controlsBar(controls, host) {
+  const first = controls[0];
   if (!first) return null;
-  const dialogForm = first.closest('form[method="dialog" i]');
-  if (dialogForm && group.every((r) => dialogForm.contains(r))) return dialogForm;
-  const aside = first.closest("aside");
-  if (aside && authorWrote(aside) && group.every((r) => aside.contains(r)))
-    return aside;
-  const lca = lowestCommonAncestor(group);
-  if (!lca) return controlBar(first);
-  if (lca.matches(BAR_SELECTOR)) return lca;
-  const enclosing = lca.closest(BAR_SELECTOR);
-  if (enclosing && inLivePage(enclosing)) return enclosing;
-  return lca;
+  /** @param {Element} box */
+  const holdsAll = (box) => controls.every((el) => box.contains(el));
+  const dialogForm = dialogFormOf(first);
+  if (dialogForm && holdsAll(dialogForm)) return dialogForm;
+  if (!host || !holdsAll(host) || inAuthoredSubmissionForm(first)) return null;
+  const aside = tuningAside(first, host);
+  if (aside && holdsAll(aside)) return aside;
+  const fieldset = first.closest('fieldset, [role="radiogroup"]');
+  if (fieldset && host.contains(fieldset) && inLivePage(fieldset) && holdsAll(fieldset))
+    return fieldset;
+  return host;
 }
 
-/** Enclosing custom widget host, reading group, or section holding the preview stage.
+/** Peer container for a `button[aria-pressed]` (stepping out of a single-button
+ *  wrapper inside an enclosing group, such as a preset element in a presets bar).
+ * @param {HTMLButtonElement} btn */
+function buttonGroupHost(btn) {
+  const parent = btn.parentElement;
+  if (!parent) return null;
+  return parent.querySelectorAll("button[aria-pressed]").length === 1 &&
+    parent.parentElement?.closest(GROUP_SELECTOR)
+    ? parent.parentElement
+    : parent;
+}
+
+/** Bar grouping a `button[aria-pressed]`.
+ * @param {HTMLButtonElement} btn @param {Element} groupHost @param {Element | null} host */
+function buttonBar(btn, groupHost, host) {
+  const dialogForm = dialogFormOf(btn);
+  if (dialogForm) return dialogForm;
+  const aside = tuningAside(btn, host);
+  if (aside) return aside;
+  const group = groupHost.closest(GROUP_SELECTOR);
+  if (group && inLivePage(group) && (!host || host.contains(group))) return group;
+  return btn.parentElement;
+}
+
+/** Enclosing custom widget host, reading group, or section holding candidate radios.
  * @param {Element} bar */
 function hostScope(bar) {
   for (let a = /** @type {Element | null} */ (bar); a; a = a.parentElement)
@@ -200,7 +219,7 @@ function hostScope(bar) {
   return bar.parentElement;
 }
 
-/** Single live pass over eligible preview/comparison actions on the current page.
+/** Single live pass over eligible preview and tuning actions on the current page.
  * @param {Document | Element} page @returns {{ actions: ShiftAction[], buttonGroups: Map<HTMLButtonElement, HTMLButtonElement[]> }} */
 function discoverActions(page) {
   /** @type {ShiftAction[]} */
@@ -211,16 +230,10 @@ function discoverActions(page) {
   /** @type {Map<string, HTMLInputElement[]>} */
   const radioGroups = new Map();
   for (const node of page.querySelectorAll('input[type="radio"]')) {
-    if (
-      !(node instanceof HTMLInputElement) ||
-      node.disabled ||
-      !node.name ||
-      !inLivePage(node) ||
-      !authorWrote(node) ||
-      inAuthoredSubmissionForm(node) ||
-      !controlVisible(node)
-    )
+    if (!(node instanceof HTMLInputElement) || !node.name || !eligibleNative(node))
       continue;
+    const host = tuningHost(node);
+    if (!dialogFormOf(node) && (!host || inAuthoredSubmissionForm(node))) continue;
     const ownerKey = node.form ? placeKey(node.form) : "root";
     const groupKey = `${ownerKey}\0${node.name}`;
     const group = radioGroups.get(groupKey) ?? [];
@@ -228,8 +241,9 @@ function discoverActions(page) {
     radioGroups.set(groupKey, group);
   }
   for (const group of radioGroups.values()) {
-    if (group.length < 2) continue;
-    const bar = radioGroupBar(group);
+    const first = group[0];
+    if (group.length < 2 || !first) continue;
+    const bar = controlsBar(group, tuningHost(first));
     if (!bar) continue;
     for (const radio of group) {
       const key = placeKey(radio);
@@ -248,16 +262,8 @@ function discoverActions(page) {
   }
 
   for (const node of page.querySelectorAll("select:not([multiple])")) {
-    if (
-      !(node instanceof HTMLSelectElement) ||
-      node.disabled ||
-      !inLivePage(node) ||
-      !authorWrote(node) ||
-      inAuthoredSubmissionForm(node) ||
-      !controlVisible(node)
-    )
-      continue;
-    const bar = controlBar(node);
+    if (!(node instanceof HTMLSelectElement) || !eligibleNative(node)) continue;
+    const bar = controlsBar([node], tuningHost(node));
     if (!bar) continue;
     const selectKey = placeKey(node);
     for (let i = 0; i < node.options.length; i++) {
@@ -280,16 +286,8 @@ function discoverActions(page) {
   }
 
   for (const node of page.querySelectorAll('input[type="checkbox"]')) {
-    if (
-      !(node instanceof HTMLInputElement) ||
-      node.disabled ||
-      !inLivePage(node) ||
-      !authorWrote(node) ||
-      inAuthoredSubmissionForm(node) ||
-      !controlVisible(node)
-    )
-      continue;
-    const bar = controlBar(node);
+    if (!(node instanceof HTMLInputElement) || !eligibleNative(node)) continue;
+    const bar = controlsBar([node], tuningHost(node));
     if (!bar) continue;
     actions.push({
       kind: "checkbox",
@@ -303,19 +301,15 @@ function discoverActions(page) {
   /** @type {Map<Element, HTMLButtonElement[]>} */
   const buttonGroups = new Map();
   for (const node of page.querySelectorAll("button[aria-pressed]")) {
-    if (!(node instanceof HTMLButtonElement) || !eligibleToggleButton(node)) continue;
-    const parent = node.parentElement;
-    if (!parent) continue;
-    const groupHost =
-      parent.querySelectorAll("button[aria-pressed]").length === 1 &&
-      parent.parentElement
-        ? parent.parentElement
-        : parent;
+    if (!(node instanceof HTMLButtonElement)) continue;
+    if (!eligibleToggleButton(node, tuningHost(node))) continue;
+    const groupHost = buttonGroupHost(node);
+    if (!groupHost) continue;
     const group = buttonGroups.get(groupHost) ?? [];
     group.push(node);
     buttonGroups.set(groupHost, group);
   }
-  for (const group of buttonGroups.values()) {
+  for (const [groupHost, group] of buttonGroups) {
     const pressedCount = group.filter(
       (btn) => btn.getAttribute("aria-pressed") === "true",
     ).length;
@@ -323,7 +317,7 @@ function discoverActions(page) {
     for (const btn of group) {
       peerGroups.set(btn, group);
       if (exclusive && btn.getAttribute("aria-pressed") === "true") continue;
-      const bar = controlBar(btn);
+      const bar = buttonBar(btn, groupHost, tuningHost(btn));
       if (!bar) continue;
       actions.push({
         kind: "button",
@@ -338,72 +332,85 @@ function discoverActions(page) {
   return { actions, buttonGroups: peerGroups };
 }
 
-/** @param {Element} bar @param {Element | null} scope @returns {WatchedTarget[]} */
-function collectTargets(bar, scope) {
+/** @param {Element} bar @param {Element | null} host @returns {WatchedTarget[]} */
+function collectTargets(bar, host) {
   /** @type {Map<Element, WatchedTarget>} */
   const targets = new Map();
-  /** @param {Element} el @param {TargetKind} kind */
-  const add = (el, kind) => {
-    if (!targets.has(el)) targets.set(el, { el, kind });
+  /** @param {Element} el @param {boolean} inBar */
+  const add = (el, inBar) => {
+    if (!targets.has(el)) targets.set(el, { el, inBar });
   };
 
-  const barSelector =
-    bar === scope
-      ? "label, input, select, button[aria-pressed]"
-      : "fieldset, label, button, select, input";
-  for (const el of bar.querySelectorAll(barSelector)) {
-    if (el.matches(EXCLUDED)) continue;
-    if (
-      inTargetTree(el) ||
-      (el instanceof HTMLButtonElement && eligibleToggleButton(el))
-    )
-      add(el, "bar");
+  const isDialog = bar.matches('form[method="dialog" i]');
+  if (isDialog || host) {
+    const barSelector =
+      bar === host
+        ? "label, input, select, button[aria-pressed]"
+        : "fieldset, label, button, select, input";
+    for (const el of bar.querySelectorAll(barSelector)) {
+      if (!inLivePage(el)) continue;
+      if (
+        isDialog ||
+        inTargetTree(el, host) ||
+        (el instanceof HTMLButtonElement && isSwitchButton(el, host))
+      )
+        add(el, true);
+    }
+  } else {
+    for (const el of bar.querySelectorAll("button[aria-pressed]")) {
+      if (el instanceof HTMLButtonElement && isSwitchButton(el, null)) add(el, true);
+    }
   }
 
-  if (scope) {
-    for (const node of scope.querySelectorAll(
-      'input[type="radio"], input[type="checkbox"], input[type="range"], select, button[aria-pressed]',
-    )) {
-      if (bar !== scope && bar.contains(node)) continue;
-      if (node.matches(EXCLUDED) || !inLivePage(node)) continue;
-      if (node instanceof HTMLButtonElement) {
-        if (eligibleToggleButton(node)) add(node, "candidate");
-      } else if (inTargetTree(node)) {
-        add(
-          node instanceof HTMLInputElement ? (node.labels?.[0] ?? node) : node,
-          "candidate",
-        );
+  if (host) {
+    if (bar !== host) {
+      for (const node of host.querySelectorAll(
+        'input[type="radio"], input[type="checkbox"], input[type="range"], select, button[aria-pressed]',
+      )) {
+        if (bar.contains(node) || !inLivePage(node)) continue;
+        if (node instanceof HTMLButtonElement) {
+          if (isSwitchButton(node, host)) add(node, false);
+        } else if (inTargetTree(node, host)) {
+          add(
+            node instanceof HTMLInputElement ? (node.labels?.[0] ?? node) : node,
+            false,
+          );
+        }
       }
     }
+
+    /** @param {Element} el */
+    const stageTarget = (el) =>
+      inTargetTree(el, host) &&
+      !el.matches(EXCLUDED) &&
+      !el.closest('[aria-hidden="true"]');
 
     /** @param {Element} parent */
     const walkStage = (parent) => {
       for (const child of parent.children) {
         if (child === bar || child.matches(EXCLUDED) || child.matches(STAGE_SKIP))
           continue;
-        if (bar !== scope && child.contains(bar)) {
+        if (bar !== host && child.contains(bar)) {
           walkStage(child);
           continue;
         }
-        if (!inTargetTree(child) || child.closest('[aria-hidden="true"]')) continue;
-        add(child, "stage");
+        if (!stageTarget(child)) continue;
+        add(child, false);
         for (const el of child.querySelectorAll("[id]")) {
-          if (
-            !inTargetTree(el) ||
-            el.matches(EXCLUDED) ||
-            el.closest('[aria-hidden="true"]')
-          )
-            continue;
-          add(el, "stage");
+          if (stageTarget(el)) add(el, false);
         }
-        if (
-          child.localName.includes("-") &&
-          (inTuningHost(child) || tuningTags.has(scope.localName))
-        )
-          walkStage(child);
+        if (child.localName.includes("-")) walkStage(child);
       }
     };
-    walkStage(scope);
+    walkStage(host);
+  } else {
+    const scope = hostScope(bar);
+    if (scope) {
+      for (const node of scope.querySelectorAll('input[type="radio"]')) {
+        if (!(node instanceof HTMLInputElement) || bar.contains(node)) continue;
+        add(node.labels?.[0] ?? node, false);
+      }
+    }
   }
 
   return [...targets.values()];
@@ -419,11 +426,11 @@ const pressedBoxElement = (action) =>
 function snapshot(targets) {
   /** @type {WatchedSnapshot[]} */
   const out = [];
-  for (const { el, kind } of targets) {
+  for (const { el, inBar } of targets) {
     if (!el.isConnected) continue;
     const box = measurableBox(el);
     if (!box) continue;
-    out.push({ el, id: el.id || null, kind, box });
+    out.push({ el, id: el.id || null, inBar, box });
   }
   return out;
 }
@@ -462,7 +469,6 @@ export function previewShiftNext() {
     doneKeys.add(action.key);
     barCounts.set(barKey, used + 1);
     totalCount += 1;
-    const scope = hostScope(action.bar);
     const exclusivePeers =
       action.kind === "button"
         ? (buttonGroups.get(action.element) ?? [])
@@ -472,13 +478,14 @@ export function previewShiftNext() {
             )
             .map((peer) => ({ el: peer, key: placeKey(peer) }))
         : [];
+    const host = tuningHost(action.bar);
     active = {
       bar: action.bar,
       barAt: at(action.bar),
-      scope,
+      scope: host ?? hostScope(action.bar),
       action,
       exclusivePeers,
-      before: snapshot(collectTargets(action.bar, scope)),
+      before: snapshot(collectTargets(action.bar, host)),
       scrollX: window.scrollX,
       scrollY: window.scrollY,
     };
@@ -532,7 +539,7 @@ export function previewShiftMeasure() {
         : dx > 0
           ? "right"
           : "left";
-    worst = { el: afterEl, px, direction, inBar: item.kind === "bar" };
+    worst = { el: afterEl, px, direction, inBar: item.inBar };
   }
   // Check whether the pressed control itself changed size in either direction: a button
   // that narrows or widens in place (e.g. "Play loop" <-> "Pause") pulls away from the

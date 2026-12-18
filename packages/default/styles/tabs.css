@@ -359,11 +359,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-aim-floor));
       padding: 4px 8px;
       font: var(--lf-font-ui);
-      /* Full-width bar trigger: skip the word button's press scale so wide bars don't
-       * pull the label and trailing chevron sideways on pointerdown. */
-      &:active {
-        transform: none;
-      }
     }
     .lf-tabbar-icon,
     .lf-tabbar-chevron {

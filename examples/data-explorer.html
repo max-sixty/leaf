@@ -109,7 +109,14 @@
           flex: 1 1 auto;
           grid-template-columns: minmax(0, 1fr);
           min-width: 0;
-          --wa-form-control-padding-inline: var(--lf-sp-2);
+        }
+
+        .query-row > label input {
+          padding-inline: var(--lf-sp-2);
+        }
+
+        .query-row > label select {
+          padding-inline-start: var(--lf-sp-2);
         }
 
         .query-row > .query-value {

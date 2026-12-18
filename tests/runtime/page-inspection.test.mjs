@@ -22,7 +22,7 @@ import {
 import {
   CaptureOpening,
   CheckShowTarget,
-  CloseDialog,
+  DismissAbout,
   DressCode,
   PageInspectionEvents,
   PageInspectionMessage,
@@ -192,10 +192,15 @@ test("close and show-on-page route through commands and ChromeRoot error boundar
     const target = document.createElement("p");
     const intent = () => true;
     const closeStory = yield* openStory(intent);
+    // Dismissal closes the dialog by its draw and hands the user back once that draw
+    // has committed; the dialog's `close` then ends the opening.
     closeStory
       .send(PageInspectionMessage.Dismissed())
-      .expectExact(CloseDialog)
-      .resolve(CloseDialog, PageInspectionMessage.DialogClosed())
+      .expectExact(DismissAbout)
+      .resolve(DismissAbout, undefined);
+    assert.equal(closeStory.model.closing, true);
+    closeStory
+      .send(PageInspectionMessage.Closed())
       .emitted(PageInspectionEvents.RequestedClose());
 
     const observation = { at: "#target" };

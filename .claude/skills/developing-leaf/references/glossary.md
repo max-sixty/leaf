@@ -193,7 +193,7 @@ text into an agent's context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Agent session** | One harness session of the agent, the identity behind its events and claims | `session`, `agent` | `claim_session`, `session_name`, `session_alive` | | **Agent session** | |
-| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.tabs`, each view's `tab` | `page observations --tab`, each row's `tab` | **this tab** | *user session*, *browser session*, *diagnostic session*, *view session*, *session*, *--session* |
+| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | | `page observations --tab`, each row's `tab` | **this tab** | *user session*, *browser session*, *diagnostic session*, *view session*, *session*, *--session* |
 | **Claim** | A session's record that it holds a page | | `claim_session` | `page claim`, `page release`, `page close` | | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | | | `page list` | | *own* |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | | `activity.presence` | | **Away**, **Not on this page right now** | |
@@ -262,6 +262,7 @@ composition and the layer record.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Page directory** | The directory holding a page's source, revisions, selected layer, data, media and event history | | `page` | `PAGE` | | |
+| **Page listing** | The disposable record a serving page publishes in `<state-home>/page-listings/<page-key>.json` for neighbouring pages, `leaf page list`, and the Claude Code band (`base/page_listings.py`) | | `LivePage` (plus `url` in `/api/pages`) | `page list` | | *row*, for a serving page's published listing; *neighbor row* |
 | **Package** | One composable source directory of declarations and their payload. Its code runs in the page document beside every other script, so a package bounds reuse, not reach | | `layer.packages` | `leaf package`, `page init --package` | | |
 | **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | **Layer generation** | |
 | **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | a key of `page reference` not starting with `$` | | |

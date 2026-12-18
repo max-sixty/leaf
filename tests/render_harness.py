@@ -3343,12 +3343,12 @@ def live_page(tmp_path, monkeypatch):
             d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
         ).url
         served.append(d)
-        # The address is announced before the row producer starts. Callers can
-        # discover this neighbour only after that producer publishes its first row.
+        # The address is announced before the listing publisher starts. Callers can
+        # discover this neighbour only after it publishes its first page listing.
         wait_for(
             lambda: presence_model.live_pages({d.resolve()}),
-            lambda rows: len(rows) == 1,
-            failure=f"{name} never published its live neighbour row",
+            lambda pages: len(pages) == 1,
+            failure=f"{name} never published its page listing",
         )
         return url.split("?")[0].rstrip("/"), d
 

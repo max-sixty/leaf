@@ -22,6 +22,6 @@
       }
     },
     "example": "<lf-fleet id=\"fleet\"></lf-fleet>",
-    "instructions": "Place `<lf-fleet id=\"fleet\"></lf-fleet>` inside `<main class=\"layout-workspace\">` with `--package ui --package fleet`. Include an optional `<lf-panel-trigger>` child to seat Leaf’s panel trigger in the rail corner (and top ribbon when narrow or collapsed). To start or reuse a persistent Fleet page on this machine, run `leaf package run fleet start.py`."
+    "instructions": "Place `<lf-fleet id=\"fleet\"></lf-fleet>` inside `<main class=\"layout-workspace\">` with `--package ui --package fleet`. Include an optional `<lf-panel-trigger>` child to seat Leaf’s panel trigger flush in the top-left header corner. To start or reuse a persistent Fleet page on this machine, run `leaf package run fleet start.py`."
   }
 }

@@ -202,13 +202,13 @@ def served_answer(
     return sent
 
 
-def served_row(
+def served_page_listing(
     documents: dict[int, str] | str, events: tuple[dict, ...] | list[dict] = ()
 ) -> dict:
-    """The row the page's server publishes for its neighbours and Leaf's Claude Code
-    band (`PageStateService.activity_row`), from the inputs `served_reading` folds."""
+    """The listing the page's server publishes for its neighbours and Leaf's Claude Code
+    band (`PageStateService.page_listing`), from the inputs `served_reading` folds."""
     folded = _fold(documents, events)
-    return PageStateService(Path(), source=_FoldedPage(folded)).activity_row()[0]
+    return PageStateService(Path(), source=_FoldedPage(folded)).page_listing()[0]
 
 
 class _FoldedPage(LivePage):

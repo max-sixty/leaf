@@ -24,12 +24,11 @@
    - A gesture that names where the user goes, and whose own draw puts that control up,
      posts it (`landing`): More's press and a keyboard arrival at a folded toggle opening
      the options, the fold's Escape handing the user back to the toggle, the card carrying
-     its user to the control it now hangs from, and a surface that stood over the row
-     handing its user back to the control they left from, or to More where the draw
-     folded that control behind it. The row it names, and only
+     its user to the control it now hangs from, its own close handing them back to the
+     control it hung from, and a surface that stood over the row handing its user back
+     to the control they left from; to More where the draw folded that control behind it. The row it names, and only
      that row, reads it, and lands the user once its draw commits, while the gesture is
-     still their latest (`landed`). A close posts only the landing `closeLayer` runs, so
-     an outer close's landing still wins.
+     still their latest (`landed`).
    - A draw that takes away the control the user is on (`at`) puts them on what stands
      in its place: the same control where it moved, else the primary, else the first
      option or entry, or the marker where the row has no options left (`restore`). It
@@ -463,7 +462,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   );
 
   // Lands the user on the row's control the commit put up, as a posted landing asks
-  // (`landed`). A control the commit folded behind More hands them to More; first and
+  // (`landed`). A control the commit folded behind More, into the options or past them
+  // into the Page Map, hands them to More; first and
   // last take the first or last option standing, else that end of the whole row; the
   // toggle hands the user back to More, letting go where it is gone; the thread takes
   // them to the control the card hangs from.
@@ -488,7 +488,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           const control = id === null ? null : yield* drawnControl(id);
           const more = yield* found(MoreRef);
           if (control?.checkVisibility()) focusDestination(control, "return");
-          else if (control && more?.checkVisibility()) focusDestination(more, "return");
+          else if (more?.checkVisibility()) focusDestination(more, "return");
           return Component.noop;
         }
         if (to === "toggle") {

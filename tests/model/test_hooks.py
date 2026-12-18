@@ -78,7 +78,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
-from leaf.serving import server_rows as server_rows_model
+from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
 
@@ -127,7 +127,7 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
     once the session holds none."""
 
     serving(claimed, 1)
-    server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
+    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
 
     def release(_marks, _timeout):
         sessions_model.end_session("s1")
@@ -141,9 +141,9 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
 
 
 @pytest.mark.parametrize("preview", [False, True], ids=["page", "preview"])
-def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
-    """A page's row counts the asks On Me holds, which the session's name, its
-    Claude Code band and `leaf page list` read. A developer preview's row counts
+def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
+    """A page listing counts the asks On Me holds, which the session's name, its
+    Claude Code band and `leaf page list` read. A developer preview's listing counts
     none, since its asks are test material, while its own On Me still lists them."""
     stamp_version(claimed)
     append_carried_log_record(
@@ -169,9 +169,9 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
             },
         )
     serving(claimed, 1)
-    server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
-    [(_, row)] = presence_model.live_pages({claimed.resolve()})
-    assert [item["title"] for item in row["on_user_items"]] == (
+    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    [(_, listing)] = presence_model.live_pages({claimed.resolve()})
+    assert [item["title"] for item in listing["on_user_items"]] == (
         [] if preview else ["Runner image"]
     )
     assert len(page_state(claimed)["browser"]["views"]["1"]["on_lists"]["on_user"]) == 1
@@ -1227,7 +1227,7 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
-    server = server_rows_model.RowPublisher(claimed, "fixture-server")
+    server = publisher_model.PageListingPublisher(claimed, "fixture-server")
     server.refresh()
     assert nudged == []
 
@@ -3013,7 +3013,7 @@ def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
     logged_under_an_older_protocol(claimed)
     vendoring_model.renew_layer(claimed, harness_model.session_harness())
     told = f"{claimed}: Leaf can't read the page"
-    agent_queue_model.queue("s1", [told], wake=True)
+    wake_model.queue_waking("s1", [told])
     await_news = session_model.Watch.await_news
     waits = []
 

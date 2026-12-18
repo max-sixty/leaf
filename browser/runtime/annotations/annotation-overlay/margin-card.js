@@ -19,6 +19,13 @@
    (`setIntent`, `land`). A route that opens the card waits for its placement to stand it
    (`show`), which may wait for the margin to draw the row it hangs from.
 
+   The card closes by its draw, as Leaf's layers do (records/dialog-opening.js,
+   `handOn`). A close that lets go of the user the card holds records where with the
+   close (`close`, `Leaving`), and once the draw that closed the card has committed,
+   its view lets them go (`Leave`), unless a newer gesture or the close's own act has
+   placed them. Its own Close hands them back to the entry it hung from as the rail
+   draws it (margin-projection.js, `closePreview`; margin-rail.js, `landing`).
+
    The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
    one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
    nothing here places a card for a phone-width window.
@@ -181,6 +188,7 @@ import { labelWords } from "../../lib/words.js";
 import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
+import { Leave, LeavingSchema,              } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
@@ -326,6 +334,8 @@ const MarginCardProps = Schema.Struct({
   shown: ShownCard,
   // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
   opener: Schema.Boolean,
+  // Where the close that took the card away lets go of the user it held (`close`).
+  leaving: Schema.NullOr(LeavingSchema),
 });
 
 
@@ -341,6 +351,7 @@ const MarginCardMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closing: {
     snapshot: Schema.declare((value)                          => isObject(value)),
+    landing: Schema.NullOr(LeavingSchema),
   },
   FadeFinished: {},
   Stepped: { delta: Schema.Literals([-1, 1]) },
@@ -402,6 +413,7 @@ const CUT_EDGES = [
 const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
 
 // The card, its face and the list its thread stands in, as the view draws them.
+const CardRef = Html.ref("MarginCard.card", "aside");
 const cardElement = () => document.getElementById(THREAD_CARD);
 const faceOf = (card                ) =>
   card?.querySelector             (":scope > .lf-margin-preview-card") ?? null;
@@ -464,12 +476,21 @@ export function createMarginCard({
   // thread it was set for while the card draws it. Which thread the card shows is the
   // reading's (`drawn`); everything about its live entry, thread record, and opener
   // control derives from the inventory.
-  const cardPlace = createStateAtom                   (null, { equals: sameFields });
+  // A close that takes the card away records with it where it lets go of the user the
+  // card held (`close`), so the card standing again owes no one that landing.
+  const cardPlace = createStateAtom
+
+
+    (
+    { place: null, leaving: null },
+    { equals: (a, b) => a.leaving === b.leaving && sameFields(a.place, b.place) },
+  );
+  const ownPlace = () => cardPlace.peek().place;
   // The place the reading puts in the card: the card's place, for the thread the
   // reading draws there, whether or not the margin has drawn its row yet.
   const placed = (get          ) => {
     const at = drawn(get);
-    const place = get(cardPlace.atom);
+    const { place } = get(cardPlace.atom);
     return at?.at === "card" && place?.threadKey === at.key ? place : null;
   };
   const shownCardAtom                                 = Atom.make((get) => {
@@ -592,10 +613,12 @@ export function createMarginCard({
         },
       },
       opener: shown !== null && openerControl(get) !== null,
+      leaving: shown ? null : get(cardPlace.atom).leaving,
     };
   }).pipe(
     Atom.withEquality                 (
-      (a, b) => a.opener === b.opener && sameShown(a.shown, b.shown),
+      (a, b) =>
+        a.opener === b.opener && a.leaving === b.leaving && sameShown(a.shown, b.shown),
     ),
   );
   const CardProps = UiAtom.share(cardPropsAtom, { name: "MarginCardProps" });
@@ -1312,7 +1335,7 @@ export function createMarginCard({
                   }
                   return;
                 }
-                const intent = cardPlace.peek();
+                const intent = ownPlace();
                 if (!intent) return;
                 if (session?.threadKey !== thread) {
                   settle(thread, false);
@@ -1514,15 +1537,24 @@ export function createMarginCard({
     init: () => ({ fading: null, first: false }),
     onPropsChange: (props, previous) => {
       if (props.shown === null && previous.shown !== null)
-        return MarginCardMessage.Closing({ snapshot: previous.shown });
+        return MarginCardMessage.Closing({
+          snapshot: previous.shown,
+          landing: props.leaving,
+        });
       if (props.shown !== null && previous.shown === null)
         return MarginCardMessage.Opened();
       return undefined;
     },
     update: {
       Opened: ($) => $.evolve({ fading: null }),
-      Closing: ($, { snapshot }) =>
-        $.evolve({ fading: snapshot }).run(Act.make({ act: "left" })),
+      Closing: ($, { snapshot, landing }) => {
+        const closing = $.evolve({ fading: snapshot }).run(Act.make({ act: "left" }));
+        // The card's own fields stand inert as it fades, so the landing lets go of one
+        // still holding focus (records/dialog-opening.js, `Leave`).
+        return landing
+          ? closing.run(Leave.make({ leaving: landing, layer: CardRef }))
+          : closing;
+      },
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
           ? $.model
@@ -1550,6 +1582,7 @@ export function createMarginCard({
       const active = shown ?? model.fading;
       const fading = shown === null && model.fading !== null;
       return h.aside
+        .ref(CardRef)
         .attr("id", THREAD_CARD)
         .class("lf-ui lf-margin-preview")
         .attr("part", "card")
@@ -1705,7 +1738,7 @@ export function createMarginCard({
     );
     const selected = items[selectedIndex] ?? items[0];
     const selectedKey = selected.thread.key;
-    const prevIntent = cardPlace.peek();
+    const prevIntent = ownPlace();
     const beforeControl =
       openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
@@ -1726,13 +1759,13 @@ export function createMarginCard({
     try {
       Atom.batch(() => {
         if (reader !== undefined) opening.record(selectedKey, reader);
-        cardPlace.set(nextIntent);
+        cardPlace.set({ place: nextIntent, leaving: null });
       });
       preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
     } finally {
       preparing = false;
     }
-    if (cardPlace.peek()?.threadKey !== selectedKey) return null;
+    if (ownPlace()?.threadKey !== selectedKey) return null;
     // A control the margin has yet to show takes the user once it draws it (`prepare`).
     const liveControl = preparedControl ?? openerControl(readAtom);
     if (
@@ -1766,13 +1799,13 @@ export function createMarginCard({
   function setIntent(next            , land         ) {
     if (land) landing = next.threadKey;
     const shown = shownNow();
-    const before = cardPlace.peek();
+    const before = ownPlace();
     if (shown?.threadKey === next.threadKey) holdReading(next.threadKey);
     // A step to another thread at the passage moves the opening on to it.
     Atom.batch(() => {
       if (shown && shown.threadKey !== next.threadKey)
         opening.advance(shown.threadKey, next.threadKey);
-      cardPlace.set(next);
+      cardPlace.set({ place: next, leaving: null });
     });
     // A thread or a row of its own places as its draw commits (`CardMount`).
     if (before?.threadKey === next.threadKey && before.entryKey === next.entryKey)
@@ -1781,13 +1814,15 @@ export function createMarginCard({
 
   // The card closing lets the thread it shows go (records/thread/destination.js,
   // `release`); one the reading moved elsewhere, as the floating panel or a seat taking
-  // it, retires only the card's own place, as the card stops drawing it (`Left`).
-  function close() {
-    const closed = cardPlace.peek();
+  // it, retires only the card's own place, as the card stops drawing it (`Left`). A user
+  // the close holds is handed on as `landing` says once the draw that closed the card
+  // has committed (`Leave`).
+  function close(landing                 = null) {
+    const closed = ownPlace();
     if (!closed) return;
     const showing = previewOpen();
     Atom.batch(() => {
-      yieldPlace();
+      yieldPlace(landing);
       if (showing) opening.release(closed.threadKey);
     });
     onClose(closed);
@@ -1796,10 +1831,10 @@ export function createMarginCard({
   // holds a place the reading draws the thread there (`stands`), so a thread the card
   // can no longer stand beside its passage goes to a seat or the floating panel only
   // once the card lets go (margin-place.js, `decideCardTransition`'s yield).
-  function yieldPlace() {
+  function yieldPlace(leaving                 = null) {
     landing = null;
     settle(null, false);
-    cardPlace.set(null);
+    cardPlace.set({ place: null, leaving });
   }
 
   function focusTarget(name        , { part = null }                        = {}) {
@@ -1820,7 +1855,7 @@ export function createMarginCard({
     // row yet, which the margin's pass moves on as the inventory changes.
     intent: placedNow,
     // The thread the card holds a place for, read through `get`.
-    placeFor: (get          ) => get(cardPlace.atom)?.threadKey ?? null,
+    placeFor: (get          ) => get(cardPlace.atom).place?.threadKey ?? null,
     // The place the reading puts in the card, read through `get`.
     placedFor: (get          ) => get(placedAtom),
     preparing: () => preparing,

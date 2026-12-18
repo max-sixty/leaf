@@ -2954,10 +2954,10 @@ def test_staged_widget_controls_name_the_presses_their_owners_make(browser, serv
 def test_a_tab_inside_a_shadow_tree_no_stage_watches_still_reaches_current_location(
     browser, serve
 ):
-    """A component that makes its own shadow root, as a Web Awesome control does, moves
-    focus between its own controls with no event reaching any root dom/focus.js listens on.
-    The current location is still read once the key's task ends, so every reader of it
-    hears the move as the Tab it was."""
+    """A component that makes its own shadow root, as a page script's custom element
+    can, moves focus between its own controls with no event reaching any root
+    dom/focus.js listens on. The current location is still read once the key's task
+    ends, so every reader of it hears the move as the Tab it was."""
     page = open_page(browser, serve(DIFF_PAGE))
     page.evaluate(
         """async () => {

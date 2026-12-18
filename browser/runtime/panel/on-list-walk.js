@@ -50,9 +50,8 @@
 
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
-   (dom/keyboard/AGENTS.md, "Page grammar"); the reading that empties the list says it
-   unasked (host/semantic-news.js). The user asked for both, taking the
-   words over a flash of the panel's colour for now.
+   (dom/keyboard/AGENTS.md, "Page grammar"); the reading that empties the list announces it
+   to the live region and confirms on the leaf button (host/semantic-news.js).
 
    The walk opens what answers each item it reaches: a thread opens, and a widget's
    controls stand at its place. Everything on the user's list is answered there, by

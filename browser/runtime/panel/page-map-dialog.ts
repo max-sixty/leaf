@@ -283,14 +283,6 @@ export function openPageMap(
   });
 }
 
-/** End the map's opening, landing nobody: the caller that closes it says where the user
- *  goes. */
-export function leavePageMap() {
-  documentRuntime.registry.update(mapOpening, (current) =>
-    current?.ended ? current : null,
-  );
-}
-
 // The element the standing opening's entry is about.
 const openTargetAtom = Atom.make((get) => {
   const opening = get(mapOpening);

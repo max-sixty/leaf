@@ -102,7 +102,6 @@ import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
 import {
-  leavePageMap,
   openPageMap,
   pageMapDialogContains,
   pressMapItemLayer,
@@ -301,7 +300,7 @@ function createApplication({
     activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
-    syncReactLayout: () => reactions.syncReactLayout(),
+    reactArmed: () => reactions.isReactArmed(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
@@ -461,14 +460,10 @@ function createApplication({
   const onListActions = createOnListActions({
     arrive: (item) => onListWalk.arriveAtItem(item),
   });
-  // The box's target, which the comment box's surface sets as its box stands
-  // (annotations/composing/surface.js, `boxAnchor`) and the thread presenter, made
-  // before that surface, reads.
-  const boxTarget = (get          ) => get(boxAnchor.atom);
   // The anchor of an open box, not a box that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
-    get(anchoredCommentBoxOpen.atom) ? boxTarget(get) : null;
+    get(anchoredCommentBoxOpen.atom) ? boxAnchor(get) : null;
   const compositionSurface = {
     active: (get          ) => {
       const anchor = composingAnchor(get);
@@ -520,7 +515,6 @@ function createApplication({
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || captureStands(),
-    leavePageMap,
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
@@ -911,7 +905,6 @@ function createApplication({
       responseSurface,
       reactions,
       targets,
-      drawing,
       items,
       commandHints,
       writingResume,

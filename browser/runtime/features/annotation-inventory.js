@@ -201,7 +201,6 @@ const inProgressAtom = selectPart(
 
 
 
-
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
  * replies being written in them, by which a resolved one keeps its row, and those a
  * widget seats; the drafts, and those the user put away, which the margin marks; the

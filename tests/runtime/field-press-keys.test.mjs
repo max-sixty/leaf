@@ -7,6 +7,7 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createFieldController } from "/runtime/panel/field-controller.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -136,5 +137,88 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
   } finally {
     stop();
     host.remove();
+  }
+});
+
+test("window blur keeps a press between actions and keeps it cleared while the caret stays in a text box", async (t) => {
+  await hostKeyboard(t);
+  const originalHasFocus = document.hasFocus;
+  let windowFocused = true;
+  document.hasFocus = () => windowFocused;
+  window.dispatchEvent(new window.Event("focus"));
+  const withdraw = declareKeys(
+    Atom.make(() => [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "navigation.on-list.next",
+            title: "Next On Me",
+            keys: ["m"],
+            does: "runs",
+          },
+        ],
+      },
+    ]),
+    () => {},
+  );
+  const host = document.createElement("div");
+  const field = document.createElement("div");
+  const input = document.createElement("input");
+  host.append(field);
+  document.body.append(host, input);
+  const none = () => {};
+  const fields = createFieldController({
+    host,
+    field,
+    threadActions: {},
+    observeFeedback: () => () => {},
+    getStatus: () => ({ summaryParts: [] }),
+    getTop: () => undefined,
+    isFolded: () => false,
+    hasPointerAtom: Atom.make(false),
+    hasActiveSearch: () => false,
+    onMeLeads: () => true,
+    streamSend: none,
+    showThread: none,
+    openPageField: none,
+    writeOnPage: none,
+    whenCommitted: () => Promise.resolve(),
+    focusPageField: none,
+  });
+  const endWord = () => {
+    const end = fields.fieldReading(null, null).end;
+    return typeof end === "object" && end ? end.word : null;
+  };
+  try {
+    await settled();
+    assert.equal(endWord(), "Next On Me");
+
+    // Blurring the window while between actions keeps the press offered.
+    windowFocused = false;
+    window.dispatchEvent(new window.Event("blur"));
+    await settled();
+    assert.equal(endWord(), "Next On Me");
+
+    // Moving the caret into a text box clears the press, and switching windows while
+    // the caret stays there does not bring it back.
+    windowFocused = true;
+    window.dispatchEvent(new window.Event("focus"));
+    focusDestination(input, "move");
+    await settled();
+    assert.equal(endWord(), null);
+
+    windowFocused = false;
+    window.dispatchEvent(new window.Event("blur"));
+    await settled();
+    assert.equal(endWord(), null);
+  } finally {
+    withdraw();
+    document.hasFocus = originalHasFocus;
+    window.dispatchEvent(new window.Event("focus"));
+    host.remove();
+    input.remove();
   }
 });

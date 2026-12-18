@@ -197,7 +197,7 @@ const markReadingAtom = Atom.make((get)              => {
       : null;
   // The comment box's target, while no box is open on it: an element it names, which
   // takes a press.
-  const active = draft.open ? null : get(boxAnchor.atom);
+  const active = draft.open ? null : boxAnchor(get);
   if (active?.element) followId(get, active.element);
   const action = active && !active.quote ? resolveAnchor(active) : null;
   if (action) remember(action);

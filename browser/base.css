@@ -1,5 +1,3 @@
-/* Web Awesome's theme, its custom properties only: the tokens its components read. */
-@import "./styles/vendor/webawesome-theme.css" layer(lf-vendor);
 @import "./styles/tokens.css";
 
 /* Leaf's core sheet, composed into each page's layer and served at /theme.css with the
@@ -373,8 +371,9 @@ body {
  * lf-reset precede, so these declarations outrank every later layer, the page's and
  * Leaf's tiers above them, and every unlayered stylesheet declaration without reserving
  * a named layer custom CSS could append to. What ranks higher is what comes earlier: the
- * page's `reset`, lf-reset, markup's reading face (lf-theme.lf-reading-face, code-face.css and prose-face.css) and Web Awesome's
- * tokens (lf-theme.lf-vendor), which state nothing important; and inline importance.
+ * page's `reset`, lf-reset and markup's reading face (lf-theme.lf-reading-face,
+ * code-face.css and prose-face.css), which state nothing important; and inline
+ * importance.
  *
  * The same rank makes `hidden` hide whatever display another rule states for the
  * element, which the UA's own rule loses to, so no rule restores it per selector.

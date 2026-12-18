@@ -412,11 +412,11 @@ test("same-named button does not shadow a field, clearing instruction restores a
     assert.equal(pg.probe().values.tone, "loud");
     assert.equal(toneInput.value, "loud");
 
-    // An `<output for>` in the local form is the form's own: the playground writes no
-    // reading into it.
+    // An `<output for>` in the local form shows its field's value, as one anywhere in the
+    // playground does.
     assert.equal(
       pg.host.querySelector('form[method="dialog"] output[for="tone"]')?.textContent,
-      "stale",
+      "loud",
     );
 
     // #2: clicking a candidate's body selects its radio, a gloss on its name included.
@@ -460,6 +460,7 @@ test("direct <form method=dialog> stays unwrapped and sets playground field attr
     <form method="dialog" id="tl-form">
       <label><input type="radio" name="scene" value="a" checked> A</label>
       <label><input type="radio" name="scene" value="b"> B</label>
+      <output for="scene" id="tl-scene-shown"></output>
     </form>
     <aside id="tl-aside">
       <fieldset id="tl-opt"><legend>Tone</legend><label><input type="radio" name="tone" value="calm" checked> Calm</label></fieldset>
@@ -478,6 +479,7 @@ test("direct <form method=dialog> stays unwrapped and sets playground field attr
     );
     assert.equal(stage?.parentElement, pg.host);
     assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "a");
+    assert.equal(pg.host.querySelector("#tl-scene-shown")?.textContent, "a");
     assert.deepEqual(pg.probe().values, { tone: "calm" });
 
     const sceneB = /** @type {HTMLInputElement} */ (
@@ -487,6 +489,7 @@ test("direct <form method=dialog> stays unwrapped and sets playground field attr
     sceneB.dispatchEvent(new Event("input", { bubbles: true }));
     await drawSettled();
     assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "b");
+    assert.equal(pg.host.querySelector("#tl-scene-shown")?.textContent, "b");
     assert.deepEqual(pg.probe().values, { tone: "calm" });
   } finally {
     pg.close();

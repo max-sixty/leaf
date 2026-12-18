@@ -2071,8 +2071,6 @@ export function createMarginProjection({
     activateMarginEntry,
     pointedThread,
     inlineThreadView,
-    keyboardRung,
-    optionsRung,
     marginCard: {
       open: openInlineThread,
       focusTarget: card.focusTarget,

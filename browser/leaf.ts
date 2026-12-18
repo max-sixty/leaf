@@ -83,7 +83,6 @@ import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
-import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -330,7 +329,6 @@ async function boot() {
         reactions,
         targets,
         items,
-        commandHints,
         goToSequence,
         liveRepaintPainters,
       } = chrome;
@@ -342,11 +340,9 @@ async function boot() {
       aim.mount();
       pageGeometry.mount();
       items.mount();
-      commandHints.mount();
       app.overlay?.mount();
-      // Margin rows insert before the permanent foreground home, so these chips are laid
-      // out after every target they name.
-      chromeForeground.append(goToJumps, commandHintLayer);
+      // The page's jumps stand in the chrome's foreground before the chips that name them.
+      chromeForeground.append(goToJumps);
       app.mountRead();
       goToSequence.mountGoToSequence();
       declarePageMap();

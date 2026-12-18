@@ -667,6 +667,61 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     expect(chip).to_have_count(0)
 
 
+def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
+    """The `c` a thread stop's reply box says is withheld while something stands over it,
+    and a chip says `c` at its place instead; once nothing does, the box says it again
+    and the chip goes. A margin layout pass, which may move a pin over the key, has the
+    keys read again."""
+    url = serve(
+        leaf_page(
+            "a reply draft",
+            '<h1>A reply draft</h1><p id="said">The thread on this paragraph waits.</p>',
+        ),
+        anchored=[("said", "thread on this paragraph")],
+    )
+    page = open_page(browser, url)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    reply = card.locator("leaf-text")
+    key = card.locator(".lf-compose-field > .lf-compose-key")
+    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    page.keyboard.press("c")
+    write(reply, "Left unsent.")
+    page.keyboard.press("Escape")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    expect(key).to_have_text("c")
+    expect(chip).to_have_count(0)
+
+    laid_out = "() => document.dispatchEvent(new CustomEvent('lf-margin-layout'))"
+    page.evaluate(
+        """key => {
+          const at = key.getBoundingClientRect();
+          const cover = document.createElement('div');
+          cover.id = 'cover';
+          cover.style.cssText = `position: fixed; z-index: 2147483647; background: red;
+            left: ${at.left - 4}px; top: ${at.top - 4}px;
+            width: ${at.width + 8}px; height: ${at.height + 8}px`;
+          document.documentElement.append(cover);
+        }""",
+        key.element_handle(),
+    )
+    page.evaluate(laid_out)
+    expect(key).to_have_attribute("data-lf-withheld", "")
+    expect(chip).to_have_text("c")
+    at = key.bounding_box()
+    shown = chip.bounding_box()
+    assert at and shown
+    assert abs(at["x"] + at["width"] / 2 - (shown["x"] + shown["width"] / 2)) < 2
+    assert abs(at["y"] + at["height"] / 2 - (shown["y"] + shown["height"] / 2)) < 2
+
+    page.evaluate("() => document.getElementById('cover').remove()")
+    page.evaluate(laid_out)
+    expect(key).not_to_have_attribute("data-lf-withheld", "")
+    expect(chip).to_have_count(0)
+
+
 def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
     browser, serve
 ):

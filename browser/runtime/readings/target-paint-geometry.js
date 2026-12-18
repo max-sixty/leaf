@@ -9,8 +9,7 @@
  * Stand each box in the planes of what carries its target (`paintStand`), alone or in a
  * set; a set keeps which of its targets stand near enough to be shown. A view draws its
  * set's stands, frames and boxes itself and has host code only measure and position
- * them (`paintHomes`), as the margin's rail draws its rows' homes; an imperative owner
- * hands the set its nodes, which the set inserts, moves and removes (`paintSet`). */
+ * them (`paintHomes`), as the margin's rail draws its rows' homes. */
 
 import {
   anchorBox,
@@ -35,7 +34,7 @@ import { hasArea, intersect } from "../lib/rect.js";
 import { move } from "../dom/dom-move.js";
 import { objectIds } from "../base/ids.js";
 import { createStateAtom } from "../base/state-atom.js";
-import { keeps, layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/keeps.js";
 import {
   Component,
   Effect,
@@ -70,20 +69,7 @@ import {
 /** Where a box stands, in client coordinates: its corner, and its far edges where it
  *  takes a width or a height of the set's measuring rather than its own. */
 
-/** A box of a set over its target (`paintSet`, `paintHomes`), named by `node`. */
-
-
-
-
-
-
-
-
-
-
-
-
-
+/** A box of a set over its target (`paintHomes`), named by `node`. */
 
 
 
@@ -358,7 +344,7 @@ const keyOf = (
         }),
       ].join("|");
 
-// Where each of `items` stands for a set drawn in `root`, as `paintSet` describes, every
+// Where each of `items` stands for a set drawn in `root`, as `paintHomes` describes, every
 // box's geometry and anchor read before any write, each holder's once. Watches each
 // target's nearness through `near`, and stops watching those no item names.
 function readItems   (
@@ -446,143 +432,9 @@ function readItems   (
   return read;
 }
 // How a stand's boxes stand, which hides a box not cut once its target is scrolled out
-// of sight (`paintSet`).
+// of sight (`paintHomes`).
 const visibilityOf = (framed         ) =>
   framed ? "always" : "var(--lf-anchor-visible)";
-
-// A set of paint boxes, each over a target and standing in the frames that cut it
-// (`placement`), anchored to it where the anchor reaches (`anchoredBy`), the boxes the
-// same frames cut sharing a stand, so no scroll writes any of them. A box not `cut`, as
-// a chip hung off its target's corner wherever the room around it seats it, or ink
-// still being drawn past its target's edge, is cut by no scroller's edge where it is
-// anchored, and hides once its target is scrolled out of sight (`position-visibility:
-// var(--lf-anchor-visible)`, tokens.css); it still passes under the sticky headers declared over its target
-// (dom/geometry.js, `headerCuts`), as every box following scrolled content does. A box
-// with no target stands where the window holds it.
-//
-// Only a box whose target is near (dom/geometry.js, `nearWindow`) is in the document.
-// `onNear` hears where that changed, once the boxes come near are seated.
-//
-// `place` takes every box of the set, in paint order, each `{ node, target, rect }`:
-// `rect` in client coordinates, a point for a box that keeps its own size, or a
-// function of the target's placement, which is the default. `held` places paint over
-// what the target holds, cut by its own band too, `anchor` names what carries the box
-// where that is not the target's own anchor, `plane` the stacking its stand takes
-// (`data-lf-paint-plane`), the page's unless it says otherwise, and `cut: false` that
-// no frame cuts it. It reads every box's geometry and
-// anchor before it writes any, and the names those anchors need before it gives any,
-// since reading an author's name after a write forces the style that write
-// invalidated. It answers each box's placement, null where it stands nowhere.
-export function paintSet(
-  root         ,
-  { onNear = () => {} }                          = {},
-) {
-  const stands = new Map                    (); // key → stand
-  const entries = new Map                              (); // node → how it stands
-  const near = nearTargets((moved) => {
-    for (const stand of stands.values())
-      if (stand.members.some(({ target }) => moved.has(target))) seat(stand);
-    onNear();
-  });
-
-  // A stand's boxes in its carrier in order, those whose target is near, the rest out of
-  // the document. Each box seated here, every near one for a pass, is written.
-  function seat(stand            , all          = false) {
-    const { carrier, members } = stand;
-    const seating = new Set(
-      members.filter(
-        ({ node, target }) =>
-          near.near(target) && (all || node.parentElement !== carrier),
-      ),
-    );
-    const readings = [...seating].flatMap(({ entry }) =>
-      entry.anchor ? [anchorReading(entry.anchor)] : [],
-    );
-    for (const reading of readings) nameAnchor(reading);
-    let cursor = carrier.firstElementChild;
-    for (const member of members) {
-      const { node, target, entry } = member;
-      if (!near.near(target)) {
-        if (node.parentElement !== carrier) continue;
-        if (cursor === node) cursor = node.nextElementSibling;
-        node.remove();
-        continue;
-      }
-      if (cursor === node) cursor = node.nextElementSibling;
-      else move(carrier, node, cursor);
-      if (seating.has(member))
-        standBox(node, entry.rect, entry.stood, entry.anchor, entry.at);
-    }
-  }
-
-  function place(items                                 , clips            = new Map()) {
-    const read = readItems(items, root, near, clips);
-    // The writes: each stand's frames, in the order its first box comes, then each box
-    // in its stand.
-    const stood                                                 = new Map();
-    let previous                    = null;
-    for (const item of read) {
-      if (!item.placed) continue;
-      const { placed, key, anchor, plane, framed } = item;
-      if (stood.has(key)) continue;
-      const stand = stands.get(key) ?? { ...paintStand(), members: [] };
-      stands.set(key, stand);
-      keeps(stand.root, "data-lf-paint-plane", plane);
-      const next = previous ? previous.root.nextElementSibling : root.firstElementChild;
-      if (next !== stand.root) move(root, stand.root, next);
-      const how = standIn(stand, placed, Boolean(anchor));
-      stood.set(key, { stand, how: { ...how, visibility: visibilityOf(framed) } });
-      previous = stand;
-    }
-    for (const [key, stand] of stands)
-      if (!stood.has(key)) {
-        dropStand(stand);
-        stands.delete(key);
-      }
-    for (const stand of stands.values()) stand.members = [];
-    const placing = new Set();
-    for (const item of read) {
-      const { node, target } = item;
-      placing.add(node);
-      const standing = item.placed ? stood.get(item.key) : null;
-      if (!item.placed || !standing) {
-        node.remove();
-        entries.set(node, null);
-        continue;
-      }
-      const { stand, how } = standing;
-      const { rect, anchor, at } = item;
-      if (entries.get(node)?.stand !== stand) node.remove();
-      const entry = { stand, stood: how, rect, anchor, at };
-      entries.set(node, entry);
-      stand.members.push({ node, target, entry });
-    }
-    for (const node of entries.keys())
-      if (!placing.has(node)) {
-        node.remove();
-        entries.delete(node);
-      }
-    for (const stand of stands.values()) seat(stand, true);
-    return read.map(({ placed }) => placed);
-  }
-
-  function clear() {
-    for (const stand of stands.values()) dropStand(stand);
-    for (const node of entries.keys()) node.remove();
-    stands.clear();
-    entries.clear();
-    near.clear();
-  }
-
-  return {
-    place,
-    clear,
-    // Whether `target`'s boxes stand in the document, near enough to be shown.
-    near: near.near,
-    // Whether `node` stands in the set, near or not.
-    stands: (node           ) => Boolean(entries.get(node)?.stand),
-  };
-}
 
 /** A stand of a set a view draws (`paintHomes`): its key, the plane it stacks in
  *  (`data-lf-paint-plane`), the keys of the frames that cut it, outermost first, and the
@@ -594,22 +446,41 @@ export function paintSet(
 
 
 
-/** The set of paint boxes `paintSet` describes, which a view draws: each stand as
- *  `div.lf-paint-stand` (fixed, its plane in `data-lf-paint-plane`), holding its frames
- *  as nested `div.lf-paint-frame`s, outermost first, the innermost holding a
- *  `div.lf-paint-carrier` with the stand's boxes, from where the last pass stood each box
- *  (`atom`, `PaintHome`, drawn by `drawStands`). The view binds each box once and places
- *  it in its home, as the margin's rail places its rows (margin-rail.js), so a box moving
- *  between stands keeps its node. The set only measures and positions: it writes the
- *  style the last pass measured on each frame and box the view drew, by its key, as the
- *  view draws it (`Stand`, a Mount named after `name`, on each) and as each pass measures
- *  it, and never inserts, moves or removes a node.
+/** A set of paint boxes, each over a target and standing in the frames that cut it
+ *  (`placement`), anchored to it where the anchor reaches (`anchoredBy`), the boxes the
+ *  same frames cut sharing a stand, so no scroll writes any of them. A view draws the
+ *  set: each stand as `div.lf-paint-stand` (fixed, its plane in `data-lf-paint-plane`),
+ *  holding its frames as nested `div.lf-paint-frame`s, outermost first, the innermost
+ *  holding a `div.lf-paint-carrier` with the stand's boxes, from where the last pass
+ *  stood each box (`atom`, `PaintHome`, drawn by `drawStands`). The view binds each box
+ *  once and places it in its home, as the margin's rail places its rows
+ *  (margin-rail.js), so a box moving between stands keeps its node. The set only
+ *  measures and positions: it writes the style the last pass measured on each frame and
+ *  box the view drew, by its key, as the view draws it (`Stand`, a Mount named after
+ *  `name`, on each) and as each pass measures it, and never inserts, moves or removes a
+ *  node. `node` answers the node the view drew for a key, for a pass that measures a box
+ *  the view drew before it places it, as the key chips' passes do.
  *
- *  `place(root, items)` takes the set's boxes as `paintSet`'s `place` does, each named
- *  by its key, `root` being the element the view draws the stands in, and answers each
- *  box's placement. An item's `style` is the rest of what the pass read for its box,
- *  written with where it stands, as a mark's turn or the corners it rounds. Only a box
- *  whose target is near stands in a home, and a stand holding none is left out. */
+ *  `place(root, items)` takes every box of the set, in paint order, `root` being the
+ *  element the view draws the stands in, each `{ node, target, rect }`, named by its key
+ *  (`node`): `rect` in client coordinates, a point for a box that keeps its own size, or
+ *  a function of the target's placement, which is the default. `held` places paint over
+ *  what the target holds, cut by its own band too, `anchor` names what carries the box
+ *  where that is not the target's own anchor, `plane` the stacking its stand takes, the
+ *  page's unless it says otherwise, and `cut: false` that no frame cuts it: a box not
+ *  cut, as a chip hung off its target's corner wherever the room around it seats it, or
+ *  ink still being drawn past its target's edge, is cut by no scroller's edge where it is
+ *  anchored, and hides once its target is scrolled out of sight (`position-visibility:
+ *  var(--lf-anchor-visible)`, tokens.css); it still passes under the sticky headers
+ *  declared over its target (dom/geometry.js, `headerCuts`), as every box following
+ *  scrolled content does. A box with no target stands where the window holds it. An
+ *  item's `style` is the rest of what the pass read for its box, written with where it
+ *  stands, as a mark's turn or the corners it rounds. It reads every box's geometry and
+ *  anchor before it writes any, and the names those anchors need before it gives any,
+ *  since reading an author's name after a write forces the style that write
+ *  invalidated, and answers each box's placement, null where it stands nowhere. Only a
+ *  box whose target is near (dom/geometry.js, `nearWindow`) stands in a home, and a
+ *  stand holding none is left out. */
 export function paintHomes(name        ) {
   const homes = createStateAtom                      ([], { equals: Equal.equals });
   // The style of each frame and box, as the last pass measured it, by its key, and the
@@ -712,6 +583,7 @@ export function paintHomes(name        ) {
   return {
     atom: homes.atom,
     place,
+    node: (key        ) => drawn.get(key) ?? null,
     /** A frame or box the view draws, standing as its key's, whose style the set writes
      *  before the draw commits. */
     Stand: Mount.make(
@@ -755,17 +627,6 @@ export const drawStands =      (
       .style({ position: "fixed" })
       .children(inner);
   });
-
-// A stand whose box is put away keeps no frames, which would hold the scrollers they are
-// anchored to after a revision removed them.
-function dropStand(stand            ) {
-  stand.frames = cutFrames(
-    [],
-    stand.frames.map(({ frame }) => frame),
-    makeFrame,
-  );
-  stand.root.remove();
-}
 
 // Where a paint box stands over `surface`, and what cuts it, for paint stacked
 // `aboveSurfaces` (`data-lf-paint-plane`) or under them: `rect` is the surface's box,

@@ -119,7 +119,14 @@ import { leaveBox } from "./thread/landing.js";
 import { errorOver, Errors, errorsAtom } from "../transport/errors.js";
 
 import { Notifications, NOTICE_PRESS } from "../transport/notifications.js";
-import { BoxHint, CompositionFrame, HintWordsSchema, NEW_LINE } from "./field-frame.js";
+import {
+  BoxHint,
+  CompositionFrame,
+  HintWordsSchema,
+  NEW_LINE,
+  frameScopeOf,
+} from "./field-frame.js";
+import { lentFace } from "../readings/key-badges/command-hints.js";
 
 
 
@@ -182,6 +189,7 @@ const errorAt = Atom.family((draft        ) =>
   Atom.make((get) => errorOver(get, draft)?.message ?? null),
 );
 const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
+const LentFaces = UiAtom.family(lentFace, { name: "CommentField.lent" });
 
 // Whether the box's own state stops a send now: a picture still uploading in its
 // session, or an error standing over its words, which a send only lifts (`sending`).
@@ -1105,6 +1113,8 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
+    // The key its frame is lent to wear at its corner (readings/key-badges/command-hints.js).
+    lent: { provider: LentFaces, select: (model) => frameScopeOf(model.scope) },
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1401,6 +1411,7 @@ const CommentFieldNoDeps = Html.component({
               box: boxKeys(props, scope, h.reads.atStart),
               leaves: Boolean(props.inThread),
             },
+            lent: h.reads.lent,
             focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,
           },
           onEmit: {

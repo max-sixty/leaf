@@ -1106,8 +1106,13 @@ def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     tall = deck.bounding_box()
     page.keyboard.press("Shift+m")
     open_card(page, "store-ask")
-    assert deck.bounding_box()["height"] == tall["height"]
-    assert short_card.bounding_box()["height"] == short["height"]
+    # Within less than either engine's layout unit (1/64 or 1/60 px), since Firefox
+    # hands Playwright a box's edges in float32: the 290.6 px card reads 290.60001 at
+    # one scroll and 290.59999 at another.
+    assert deck.bounding_box()["height"] == pytest.approx(tall["height"], abs=0.01)
+    assert short_card.bounding_box()["height"] == pytest.approx(
+        short["height"], abs=0.01
+    )
 
 
 def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):

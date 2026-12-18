@@ -38,12 +38,14 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
     """A mark on words is the user's notice that somebody said something about them,
     and each state a gesture puts it in is the answer to that gesture: the words the
     pointer rests on, those of the thread the user opened, and those their draft is on.
+    A draft wears the open thread's paint, since writing a comment is standing in its
+    thread (marks.css).
 
     The wash alone can't be that notice: --lf-mark composites to 1.13:1 over the light
     paper, and no alpha of its hue reaches 1.5:1. So the words take the mark's ink, and
     each state's paint, read off the drawn page in both schemes, is seen against the
     words' own colour, keeps its words legible on its ground, and differs from every
-    other state's in its ground or its ink.
+    other state's in its ground or its ink, the draft and the open thread aside.
 
     Read from screenshots rather than computed styles, because what a highlight
     pseudo may carry is the browser's to decide, and a declaration that stopped
@@ -72,9 +74,12 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
         page.mouse.move(0, 0)
         page.wait_for_function("() => !CSS.highlights.get('lf-mark-hover')?.size")
         drawn["open thread"] = _drawn(page, PASSAGES["open thread"])
-        # Out of the thread to its passage, then off the passage, so the card stands
-        # over nothing the next gesture aims at.
+        # Out of the reply onto the thread, then off it, so the card stands over nothing
+        # the next gesture aims at. A key is read where the page last drew the user, so
+        # an Escape sent before the first one's move is drawn is read in the reply again
+        # (#5758); the second waits for the thread to hold the focus.
         page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
         page.keyboard.press("Escape")
         expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
@@ -103,6 +108,8 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
                 f"{_contrast(words, ground):.2f}:1: {drawn}"
             )
         for one, other in itertools.combinations(drawn, 2):
+            if (one, other) == ("open thread", "draft"):
+                continue
             assert (
                 max(
                     _apart(drawn[one][0], drawn[other][0]),

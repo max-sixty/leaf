@@ -2,15 +2,17 @@
    `resolveAnchor`) and the anchor it captures for a range. An anchor is the log's own
    record, which the server captures and stores, so it crosses whole, typed as the log
    types it. */
-import { anchorForRange, resolveAnchor, selectionAnchor } from "/runtime/check-api.js";
+import { anchorForRange, pageRange, resolveAnchor } from "/runtime/check-api.js";
 import type { Anchor } from "../../browser/types/domain.js";
 
-/** Where `anchor` stands: its status, whether it stands exactly, the datum the element
- *  it lands on draws (null where that element draws none, as the widget itself), and
- *  that element's words. Null where it stands nowhere on the page. */
+/** Where `anchor` stands: its status, whether it stands exactly, whether the element
+ *  it lands on is the one the anchor names (`named`), the datum that element draws
+ *  (null where it draws none), and that element's words. Null where it stands nowhere
+ *  on the page. */
 export function resolved(anchor: Anchor): {
   status: "exact" | "fallback" | "outdated";
   exact: boolean;
+  named: boolean;
   datum: string | null;
   words: string | null;
 } | null {
@@ -20,6 +22,7 @@ export function resolved(anchor: Anchor): {
   return {
     status: target.status,
     exact: target.exact,
+    named: Boolean(element && anchor.element && element.id === anchor.element),
     datum: element?.getAttribute("data-lf-datum") ?? null,
     words: element?.textContent.trim() ?? null,
   };
@@ -34,9 +37,11 @@ export function anchorForWords(target: Element): Anchor | null {
 }
 
 /** The anchor the page captures for the user's selection, as `c` takes it for a
- *  comment (annotations/composing/capture.ts, `selectionAnchor`), or null where it
- *  holds no words of the page. */
+ *  comment from the range the user drew (dom/native-selection.ts, `pageRange`), or null
+ *  where the selection is a caret or holds no words of the page. */
 export function selectedAnchor(): Anchor | null {
   const selection = getSelection();
-  return selection && selectionAnchor(selection);
+  if (!selection?.rangeCount) return null;
+  const range = pageRange(selection);
+  return range.collapsed ? null : anchorForRange(range);
 }

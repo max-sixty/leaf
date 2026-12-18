@@ -2,6 +2,7 @@
    do inside the page. */
 import { watchScrollEnds } from "/runtime/check-api.js";
 import { scrollerFor } from "/runtime/widget-api.js";
+import { shownBandTop, shownTop } from "./shown_geometry.js";
 
 /** Scroll `target`'s reading box to its end and measure it against the panel's row,
  *  which a page's end clears only by the end padding its Layout keeps. */
@@ -10,8 +11,7 @@ export function clearOfTheBottomChrome(target         )
 
 
   {
-  const scroller =
-    scrollerFor(target) ?? document.scrollingElement ?? document.documentElement;
+  const scroller = scrollerFor(target);
   scroller.scrollTop = scroller.scrollHeight;
   const panelRow = document.querySelector(".lf-fp-row");
   if (!panelRow) throw new Error("the panel draws no row");
@@ -47,4 +47,20 @@ export function refillOnWheel(log         )       {
 /** Whether the scroll of the wheel `refillOnWheel` waits on has ended. */
 export function wheelScrollEnded()          {
   return wheelEnded;
+}
+
+/** In one reading: the top of the band `body` shows of what it scrolls (`shownBand`),
+ *  the top of the element `cell` names, and the top of what of it the user sees
+ *  (`shownRect`). */
+export function cellUnderBand(
+  body         ,
+  cell        ,
+)                                                              {
+  const element = document.getElementById(cell);
+  if (!element) throw new Error(`no #${cell} on the page`);
+  return {
+    band: shownBandTop(body),
+    cell: element.getBoundingClientRect().top,
+    shown: shownTop(element),
+  };
 }

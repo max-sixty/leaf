@@ -1110,12 +1110,14 @@ def test_a_drawing_beside_a_document_out_of_view_stays_the_place(browser, serve)
     """The window's top edge cuts a tall chart whose section also holds a text document
     below the window. The section holds that document's words whether or not the
     window shows them, so the chart, not the section, is the place, and restoring it
-    after the document grows below keeps the chart where it was."""
+    after the heading above grows and the document grows below keeps the chart where
+    it was. The browser's own scroll anchoring is off, so only the restore holds it."""
     url = serve(
         leaf_page(
             "drawing beside a document",
             """
-<h1>Drawing beside a document</h1>
+<style>html { overflow-anchor: none; }</style>
+<h1 id="title">Drawing beside a document</h1>
 <p>A paragraph above the figure section, long enough to read as a place in the page.</p>
 <section id="fig">
 <svg id="chart" width="600" height="1200" viewBox="0 0 600 1200" role="img"
@@ -1130,7 +1132,7 @@ second line of the notes document, also long enough to quote as a place
         )
     )
     page = open_page(browser, url)
-    moved = projection_reading_position.place_through_growth_below(
-        page.locator("#chart"), "notes"
+    moved = projection_reading_position.place_through_growth(
+        page.locator("#chart"), "title", "notes"
     )
     assert moved == 0, f"restoring the place moved the chart {moved}px"

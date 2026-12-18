@@ -2546,12 +2546,12 @@ def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
     # Each trip to a line hidden in a gap waits on the line, which stands as the diff
     # answers with it, and the second keeps what the first drew.
     keys = ['["app.py","both",2,2]', '["app.py","both",40,40]']
-    drawn = []
-    for key in keys:
-        assert widget_trips.ask(page, "patch", key) == key
-        drawn.append(key)
-        for line in drawn:
-            assert page.locator(f"#patch [data-lf-datum='{line}']").count() == 1, line
+    for index, key in enumerate(keys):
+        asked = keys[: index + 1]
+        assert widget_trips.ask_drawing(page, "patch", key, asked) == {
+            "answered": key,
+            "drawn": asked,
+        }
 
 
 def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):

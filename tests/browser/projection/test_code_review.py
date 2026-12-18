@@ -525,7 +525,10 @@ def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
 
     def placed(key):
         at = anchors.resolved(page, {"element": "patch", "datum": key, **seen})
-        return at and {"status": at["status"], "on": at["datum"] or "diff"}
+        return at and {
+            "status": at["status"],
+            "on": "diff" if at["named"] else at["datum"],
+        }
 
     line = '["app.py","new",9]'
     expect(page.locator(f"#patch [data-lf-datum='{line}']")).to_have_count(0)
@@ -805,13 +808,14 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
 
     # Source navigation never replaces the projection's destination identity.
     def stands_on(key):
-        """The datum and words a comment on `key` stands on."""
+        """Where a comment on `key` stands (`anchors.resolved`)."""
         at = anchors.resolved(
             page, {"element": "patch", "datum": json.dumps(key, separators=(",", ":"))}
         )
-        return at and (at["datum"], at["words"])
+        assert at, key
+        return at
 
-    assert stands_on(["b.py", "old", 2])[1] == "removed_a()"
+    assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
 
     # The parser and manifest producer admit repeated preimages even though a real
     # Git comparison ordinarily has only one rename per source. Such navigation has
@@ -855,9 +859,8 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     expect(page.locator(".lf-live")).to_have_text(
         "a.py:2 is not present in the exact patch"
     )
-    # The diff itself draws no datum, so a comment standing on it reads none.
-    assert stands_on(["a.py", "source", "old", 2])[0] is None
-    assert stands_on(["c.py", "old", 2])[1] == "removed_b()"
+    assert stands_on(["a.py", "source", "old", 2])["named"]
+    assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
 
     # Copies share a preimage without owning its identity. A modified original and
     # two destinations cannot silently redirect an old-source link to the first copy.
@@ -884,8 +887,8 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         expect(page.locator(".lf-live")).to_have_text(
             "a.py:2 is not present in the exact patch"
         )
-        assert stands_on(["a.py", "source", "old", 2])[0] is None
-        assert stands_on(["b.py", "old", 2])[1] == "removed_a()"
+        assert stands_on(["a.py", "source", "old", 2])["named"]
+        assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
         expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
             "§ b.py · file"

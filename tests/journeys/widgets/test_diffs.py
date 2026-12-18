@@ -200,13 +200,8 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(seat).to_be_visible()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", "Still typing on line 25")
-    widget_trips.ask(fresh, "patch", '["app.py","both",2,2]')
-    assert (
-        fresh.locator(
-            '#patch [data-line][data-lf-datum=\'["app.py","both",2,2]\']'
-        ).count()
-        == 1
-    )
+    line = '["app.py","both",2,2]'
+    assert widget_trips.ask_drawing(fresh, "patch", line, [line])["drawn"] == [line]
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
     ).to_be_visible()

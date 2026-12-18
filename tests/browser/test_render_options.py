@@ -6,7 +6,7 @@ import re
 from io import BytesIO
 
 import pytest
-from in_page import drafts_revisions, motion_timing, walk_words, widget_preparation
+from in_page import motion_timing, walk_words, widget_preparation
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -491,7 +491,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
     page.route("**/api/event", lambda route: held.append(route))
     strict.click()
     holding(page, held, 1, "the choice whose delivery is held")
-    drafts_revisions.application_presented.wait(page)
+    widget_preparation.application_presented.wait(page)
     expect(mark).to_have_attribute("aria-checked", "true")
     expect(mark).to_have_text("selected")
     assert "widget:transport:render" not in widget_preparation.presentation_pending(
@@ -529,7 +529,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
           parent.insertBefore(optionGroup, next);
         }"""
     )
-    drafts_revisions.application_presented.wait(page)
+    widget_preparation.application_presented.wait(page)
     assert page.evaluate("authoredHeld()") is True
     expect(mark).to_have_attribute("aria-checked", "false")
     expect(strict).to_contain_text("Tighter, but a session")

@@ -6,6 +6,6 @@ from leaf_dev.in_page import InPage
 stuck_in = InPage("tests/in_page/projection_reading_position.js", "stuckIn")
 place_round_trip = InPage("tests/in_page/projection_reading_position.js", "placeRoundTrip")
 place_through_rewrap = InPage("tests/in_page/projection_reading_position.js", "placeThroughRewrap")
-place_through_growth_below = InPage("tests/in_page/projection_reading_position.js", "placeThroughGrowthBelow")
+place_through_growth = InPage("tests/in_page/projection_reading_position.js", "placeThroughGrowth")
 scroll_at_handover = InPage("tests/in_page/projection_reading_position.js", "scrollAtHandover")
 later_reading = InPage("tests/in_page/projection_reading_position.js", "laterReading")

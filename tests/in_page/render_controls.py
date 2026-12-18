@@ -11,7 +11,6 @@ mount_sample_frame = InPage("tests/in_page/render_controls.js", "mountSampleFram
 mount_sample_frames = InPage("tests/in_page/render_controls.js", "mountSampleFrames")
 samples_ready = InPage("tests/in_page/render_controls.js", "samplesReady")
 sample_outcomes = InPage("tests/in_page/render_controls.js", "sampleOutcomes")
-sample_settled = InPage("tests/in_page/render_controls.js", "sampleSettled")
 reset_twice = InPage("tests/in_page/render_controls.js", "resetTwice")
 former_window_closed = InPage("tests/in_page/render_controls.js", "formerWindowClosed")
 reset_failures = InPage("tests/in_page/render_controls.js", "resetFailures")

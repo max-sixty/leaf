@@ -62,9 +62,7 @@ def test_a_press_survives_a_frame_return_but_ends_when_its_document_loses_input(
   window.addEventListener('blur', () => nativeBlurs.push(document.hasFocus()));
   document.querySelector('#handoff').addEventListener('mousedown', event => {
     event.preventDefault();
-    const sample = document.querySelector('#preview');
-    focusDestination(sample.querySelector('iframe'), 'return');
-    sample.restoreLocation = new AbortController().signal;
+    focusDestination(document.querySelector('#preview iframe'), 'return');
   });
 </script>
 """,

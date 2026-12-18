@@ -53,13 +53,13 @@ export async function mountSampleByEffect(): Promise<void> {
 type SampleHost = Awaited<ReturnType<typeof mountSample>>;
 
 /** A sample this module mounted, by its number: its frame and host, the lifetime it
- *  was mounted under, how its first readiness came out (`ready`, an error's name, or
- *  null while pending), and what `resetTwice` and `destroySample` started. */
+ *  was mounted under, how its first readiness comes out (`ready`, or the name of the
+ *  error it fails with), and what `resetTwice` and `destroySamples` started. */
 type Hosted = {
   frame: HTMLIFrameElement;
   host: SampleHost;
   lifetime: AbortController;
-  outcome: string | null;
+  outcome: Promise<string>;
   former: Window | null;
   resets: Promise<PromiseSettledResult<unknown>[]> | null;
   destroying: Promise<unknown> | null;
@@ -83,20 +83,20 @@ export async function mountSampleFrame(into: number | null = null): Promise<numb
     template: "first-source",
     signal: lifetime.signal,
   });
-  const one: Hosted = {
-    frame,
-    host,
-    lifetime,
-    outcome: null,
-    former: null,
-    resets: null,
-    destroying: null,
-  };
-  host.ready.then(
-    () => void (one.outcome = "ready"),
-    (error: Error) => void (one.outcome = error.name),
+  return (
+    hosted.push({
+      frame,
+      host,
+      lifetime,
+      outcome: host.ready.then(
+        () => "ready",
+        (error: Error) => error.name,
+      ),
+      former: null,
+      resets: null,
+      destroying: null,
+    }) - 1
   );
-  return hosted.push(one) - 1;
 }
 
 /** Mount `count` samples at once, as `mountSampleFrame` does each. */
@@ -109,16 +109,10 @@ export async function samplesReady(indices: readonly number[]): Promise<void> {
   await Promise.all(indices.map((index) => sample(index).host.ready));
 }
 
-/** How the first readiness of each of `indices` came out: `ready`, the name of the
- *  error it failed with, or null while it is pending. */
-export function sampleOutcomes(indices: readonly number[]): (string | null)[] {
-  return indices.map((index) => sample(index).outcome);
-}
-
-/** Whether the first readiness of sample `index` has come out, as `sampleOutcomes`
- *  says how. */
-export function sampleSettled(index: number): boolean {
-  return sample(index).outcome !== null;
+/** How the first readiness of each of `indices` comes out, once it has: `ready`, or
+ *  the name of the error it failed with. */
+export function sampleOutcomes(indices: readonly number[]): Promise<string[]> {
+  return Promise.all(indices.map((index) => sample(index).outcome));
 }
 
 /** Reset sample `index` twice at once, answering whether the two resets are one. */
@@ -148,9 +142,9 @@ export async function resetFailures(index: number): Promise<(string | null)[]> {
   );
 }
 
-/** Reset sample `index`, without waiting for it. */
-export function resetSample(index: number): void {
-  void sample(index).host.reset();
+/** Reset sample `index`, and wait until its new page is ready. */
+export async function resetSample(index: number): Promise<void> {
+  await sample(index).host.reset();
 }
 
 /** Destroy each of `indices`, without waiting for it; `destroyed` waits. */

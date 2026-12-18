@@ -1,12 +1,8 @@
 /* Compiled from render_widgets.ts by build/typescript.mjs; edit that file. */ /* What tests/journeys/test_render_widgets.py does inside the page. */
+
+
 let release                      = null;
 let reply                             = null;
-
-/** A field of a message on the sample's port, if it has one. */
-const field = (message         , name        )          =>
-  typeof message === "object" && message !== null
-    ? Reflect.get(message, name)
-    : undefined;
 
 /** Hold the page's next request that its sample put the user back where they stood
  *  (`restore-current-location`, base/sample-protocol.ts), on the port the host
@@ -21,21 +17,16 @@ export function holdRestore()       {
   reply = null;
   // Either form of the port's `postMessage`, sent on as it came.
 
-  const send = (message         , options      ) =>
+  const send = (message               , options      ) =>
     void Reflect.apply(post, port, [message, options]);
-  port.postMessage = (message         , options       ) => {
-    if (field(message, "method") !== "restore-current-location")
-      return send(message, options);
+  port.postMessage = (message               , options       ) => {
+    if (message.method !== "restore-current-location") return send(message, options);
     port.postMessage = post;
     release = () => {
-      const answered = ({ data }                       ) => {
-        if (
-          field(data, "type") !== undefined ||
-          field(data, "id") !== field(message, "id")
-        )
-          return;
+      const answered = ({ data }                            ) => {
+        if (data.type !== undefined || data.id !== message.id) return;
         port.removeEventListener("message", answered);
-        reply = { result: field(data, "result") };
+        reply = { result: data.result };
       };
       port.addEventListener("message", answered);
       send(message, options);

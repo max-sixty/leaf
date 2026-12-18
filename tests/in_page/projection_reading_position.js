@@ -76,23 +76,26 @@ export async function placeThroughRewrap(
   return top().top - before;
 }
 
-/** Scroll `subject`'s top 100px above the window's, read the place there, grow the
- *  element `grows` below the window, restore the place, and say how far `subject`
- *  moved. */
-export async function placeThroughGrowthBelow(
+/** Scroll `subject`'s top 100px above the window's and read the place there; then
+ *  grow the element `above` by 120px over the window and the element `below` by
+ *  2000px under it, restore the place, and say how far `subject` moved. */
+export function placeThroughGrowth(
   subject         ,
-  grows        ,
-)                  {
-  const below = document.getElementById(grows);
-  if (!below) throw new Error(`no #${grows} on the page`);
+  above        ,
+  below        ,
+)         {
+  const grown = (id        ) => {
+    const element = document.getElementById(id);
+    if (!element) throw new Error(`no #${id} on the page`);
+    return element;
+  };
+  const [over, under] = [grown(above), grown(below)];
   scrollTo(0, subject.getBoundingClientRect().top + scrollY + 100);
-  await frames(2);
   const before = subject.getBoundingClientRect().top;
   const place = capturePlace(null);
-  below.style.paddingBottom = "2000px";
-  await frames(2);
+  over.style.paddingTop = "120px";
+  under.style.paddingBottom = "2000px";
   restorePlace(place, null);
-  await frames(2);
   return Math.round(subject.getBoundingClientRect().top - before);
 }
 

@@ -41,6 +41,8 @@ export { askWidget } from "./readings/widget-reveals.js";
 // and what a link's preview names a place.
 export { partOver } from "./records/thread/placement.js";
 export { readPlace } from "./annotations/place-preview.js";
+// The messages a sample's host and its page send each other on the sample's port.
+
 export {
   shownBand,
   shownBox,

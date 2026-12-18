@@ -4,3 +4,4 @@
 from leaf_dev.in_page import InPage
 
 ask = InPage("tests/in_page/widget_trips.js", "ask")
+ask_drawing = InPage("tests/in_page/widget_trips.js", "askDrawing")

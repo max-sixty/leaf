@@ -503,11 +503,7 @@ def test_a_table_at_a_pane_top_is_under_no_sticky_header(browser, serve):
         cell.evaluate("cell => cell.getBoundingClientRect().top") - band - 5,
     )
     rendered(page)
-    read = {
-        "band": shown_geometry.shown_band_top(body),
-        "cell": cell.evaluate("cell => cell.getBoundingClientRect().top"),
-        "shown": shown_geometry.shown_top(cell),
-    }
+    read = widgets_workspaces_and_bounds.cell_under_band(body, "c1")
     assert read["cell"] == pytest.approx(read["band"] + 5, abs=1), read
     assert read["shown"] == pytest.approx(read["cell"], abs=0.5), read
 

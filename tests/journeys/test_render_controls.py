@@ -1450,11 +1450,6 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                     # as undrawn for a control that paints it perfectly well. Ask the
                     # runtime's own disclosure route, so the surface a sample needs is
                     # derived from where it sits rather than from a page's tab order.
-                    # `reveal` takes the intent its caller's gesture retained, and
-                    # has no default (runtime/dom/user-intent.js). This arrangement is
-                    # not a user's delayed work that a later input may supersede —
-                    # it is the test saying what the page must show next — so the
-                    # intent it hands over is the one that always holds.
                     revealing.reveal_held(target)
                     rendered(page)
                     # A key press makes the focus that follows keyboard focus. Shift
@@ -2357,7 +2352,6 @@ def test_live_samples_release_pending_allocations(browser, serve):
     allocated = response.json()["url"]
     held[0].fulfill(response=response)
     render_controls.samples_destroyed(page, [pending])
-    render_controls.sample_settled.wait(page, pending)
     assert render_controls.sample_outcomes(page, [pending]) == ["AbortError"]
     allocated_url = page.evaluate("url => new URL(url, location.href).href", allocated)
     assert page.request.get(allocated_url + "api/state").status == 404
@@ -2370,7 +2364,6 @@ def test_live_samples_release_pending_allocations(browser, serve):
     held_release = []
     page.route("**/api/release", lambda route: held_release.append(route))
     render_controls.end_sample_lifetime(page, ended)
-    render_controls.sample_settled.wait(page, ended)
     assert render_controls.sample_outcomes(page, [ended]) == ["AbortError"]
     holding(page, held_release, 1, "the ended child's allocation release")
     assert page.request.get(held[0].request.url + "api/state").status == 200
@@ -2388,7 +2381,6 @@ def test_live_samples_release_pending_allocations(browser, serve):
     holding(page, held, 3, "three occupied sample admission slots")
     render_controls.destroy_samples(page, [queued[3]])
     render_controls.samples_destroyed(page, [queued[3]])
-    render_controls.sample_settled.wait(page, queued[3])
     assert render_controls.sample_outcomes(page, [queued[3]]) == ["AbortError"]
     assert len(held) == 3
     render_controls.destroy_samples(page, [queued[0]])

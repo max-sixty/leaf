@@ -22,7 +22,12 @@ export function paintSignatures(widget: Element): {
   marked: string;
   undecided: string;
 } {
-  const read = () => String(shallowSigs(document.body).get(widget.id));
+  const read = () => {
+    const signature: unknown = shallowSigs(document.body).get(widget.id);
+    if (typeof signature !== "string")
+      throw new Error(`#${widget.id} has no replay signature`);
+    return signature;
+  };
   const decided = read();
   widget.setAttribute("data-lf-user-override", "probe");
   const painted = read();

@@ -233,7 +233,7 @@ TOUCH_ONLY = UNLINKED | {
 TOUCH_ONLY_MODULE = """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-if (navigator.maxTouchPoints > 0) throw new Error('This module refuses touch');
+if (matchMedia('(pointer: coarse)').matches) throw new Error('This module refuses touch');
 const TouchOnly = Html.component({
   name: 'TouchOnly',
   props: Schema.Struct(widgetProps),

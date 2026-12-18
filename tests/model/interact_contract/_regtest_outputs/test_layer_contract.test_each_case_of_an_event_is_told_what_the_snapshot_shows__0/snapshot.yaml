@@ -89,8 +89,8 @@
 #              the change into the page as the Leaf skill's
 #              `references/extending-leaf.md` says, and note the package change on the
 #              stamp. A fix to Leaf itself is the user's to raise; offer to file it
-#              (SKILL.md, "Improve Leaf through use"). Your reply names the stamped
-#              version that carries the fix.
+#              (`references/defaults.md`, "Improve Leaf through use"). Your reply
+#              names the stamped version that carries the fix.
 #      clause 7, does not apply:
 #        when: {"required": ["unsent"]}
 #        text: The user wrote this while unsubmitted widget work stood on the page:
@@ -623,8 +623,8 @@ design comment:
         for a wider fix, change the package and take the change into the page as
         the Leaf skill's `references/extending-leaf.md` says, and note the package
         change on the stamp. A fix to Leaf itself is the user's to raise; offer
-        to file it (SKILL.md, "Improve Leaf through use"). Your reply names the
-        stamped version that carries the fix.
+        to file it (`references/defaults.md`, "Improve Leaf through use"). Your
+        reply names the stamped version that carries the fix.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
@@ -1429,10 +1429,10 @@ pick on the page:
         you end it with `leaf task status <page> <event-id> done`. Before starting
         the work it selects or unblocks, name it with `leaf task status <page> <event-id>
         running --text "<the work, in a line>"`; then do it. Update the page with
-        what came of it (`references/authoring-revisions.md`, "Keep the current
-        page current"), such as marking a decided `lf-options` `settled` while leaving
-        the pick in the log, and end it with `leaf task status <page> <event-id>
-        done` (pass `--text "<line>"` to note where the result is).
+        what came of it (`references/defaults.md`, "Keep the page current"), such
+        as marking a decided `lf-options` `settled` while leaving the pick in the
+        log, and end it with `leaf task status <page> <event-id> done` (pass `--text
+        "<line>"` to note where the result is).
 
 option the user added:
   event:
@@ -1484,10 +1484,10 @@ pick on a page with a held task:
         you end it with `leaf task status <page> <event-id> done`. Before starting
         the work it selects or unblocks, name it with `leaf task status <page> <event-id>
         running --text "<the work, in a line>"`; then do it. Update the page with
-        what came of it (`references/authoring-revisions.md`, "Keep the current
-        page current"), such as marking a decided `lf-options` `settled` while leaving
-        the pick in the log, and end it with `leaf task status <page> <event-id>
-        done` (pass `--text "<line>"` to note where the result is).
+        what came of it (`references/defaults.md`, "Keep the page current"), such
+        as marking a decided `lf-options` `settled` while leaving the pick in the
+        log, and end it with `leaf task status <page> <event-id> done` (pass `--text
+        "<line>"` to note where the result is).
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -1554,10 +1554,10 @@ pick a thread's open question is about:
         you end it with `leaf task status <page> <event-id> done`. Before starting
         the work it selects or unblocks, name it with `leaf task status <page> <event-id>
         running --text "<the work, in a line>"`; then do it. Update the page with
-        what came of it (`references/authoring-revisions.md`, "Keep the current
-        page current"), such as marking a decided `lf-options` `settled` while leaving
-        the pick in the log, and end it with `leaf task status <page> <event-id>
-        done` (pass `--text "<line>"` to note where the result is).
+        what came of it (`references/defaults.md`, "Keep the page current"), such
+        as marking a decided `lf-options` `settled` while leaving the pick in the
+        log, and end it with `leaf task status <page> <event-id> done` (pass `--text
+        "<line>"` to note where the result is).
 
 decided suggestion:
   event:
@@ -1585,10 +1585,10 @@ decided suggestion:
         you end it with `leaf task status <page> <event-id> done`. Before starting
         the work it selects or unblocks, name it with `leaf task status <page> <event-id>
         running --text "<the work, in a line>"`; then do it. Update the page with
-        what came of it (`references/authoring-revisions.md`, "Keep the current
-        page current"), such as marking a decided `lf-options` `settled` while leaving
-        the pick in the log, and end it with `leaf task status <page> <event-id>
-        done` (pass `--text "<line>"` to note where the result is).
+        what came of it (`references/defaults.md`, "Keep the page current"), such
+        as marking a decided `lf-options` `settled` while leaving the pick in the
+        log, and end it with `leaf task status <page> <event-id> done` (pass `--text
+        "<line>"` to note where the result is).
 
 pick inside a thread:
   event:

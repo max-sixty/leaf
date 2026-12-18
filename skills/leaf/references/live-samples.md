@@ -1,10 +1,10 @@
 # Live samples
 
-Show working widgets inline, beside a gutter, in a live sample, such as
-`<lf-sample interactive>`. Its contents belong to the surrounding page: choices and
-edits use that page's event log and Undo, and comments reach the same agent. Its widgets demonstrate
-rather than ask, so none of them goes on On Me. Give every widget its own page-wide
-id. This mode has no inner page, panel, Reset or Full view controls:
+A live sample, such as `<lf-sample interactive>`, shows working widgets inline, beside a
+gutter. Its contents belong to the surrounding page: choices and edits use that page's
+event log and Undo, and comments reach the same agent. Its widgets demonstrate rather
+than ask, so none of them goes on On Me. Give every widget its own page-wide id. This
+mode has no inner page, panel, Reset or Full view controls:
 
 ```html
 <lf-sample id="delivery-sample" interactive label="Delivery choices">

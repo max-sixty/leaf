@@ -1,5 +1,7 @@
 # Page layout
 
+`defaults.md`, "Layout", says which arrangement suits which page.
+
 ## Layouts
 
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
@@ -25,10 +27,8 @@ multi-column widgets fill their region. Where a whole region should stay narrowe
 its grid track; to widen or remove prose capping, set `--lf-measure` in page CSS.
 
 The page's CSS comes after the Layout, so ordinary rules can change a track share,
-gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
-your own grid, flex, sticky or scrolling rules, as on any page: a checklist that stays
-beside a log is a grid with a sticky `aside`. Without a Layout, Leaf sets no page
-geometry: the body keeps the browser's margin and its own background, nothing caps
+gap, or order. Without a Layout, you write your own rules as on any page, and Leaf sets no
+page geometry: the body keeps the browser's margin and its own background, nothing caps
 the prose or hands blocks room past `main`, and Leaf's floating panel starts folded in the
 bottom-right corner. Under a page tab strip, `--lf-top` is the
 height of the headers stuck at the window's top: add it to a sticky box's `top` and take
@@ -57,15 +57,12 @@ under `main`, and put each view's Layout class on a child inside its view:
 </main>
 ```
 
-Put the page's title in `<header>` (one row, pinned on desktop) directly before the view
-set, and the lede in the first view. Give each view its own heading.
-
-When every view is a reading column under a top bar, put a `flow` view holder (such as
-`lf-tabs flow="page"`) inside `<main class="layout-column">` so the title, tabs, and
-prose share one left edge. Where views hold `wide` or `available` blocks, use a
-Layout-less `<main>` as above so the title row and view bar span the window above them.
-See the view widget's registry entry for list orientation (such as a side list for long
-queues), entry summaries, grouping, and custom entry templates.
+With a Layout-less `<main>` as above, a `<header>` directly before the view set draws as
+one row, pinned on desktop, and that row and the view bar span the window above the
+views. A `flow` view holder (such as `lf-tabs flow="page"`) inside `<main
+class="layout-column">` gives the title, the tabs, and the prose of reading-column views
+one left edge. See the view widget's registry entry for list orientation (such as a side
+list for long queues), entry summaries, grouping, and custom entry templates.
 
 ## Document flow
 
@@ -101,8 +98,7 @@ reader works in its regions rather than scrolling the page. Below either thresho
 workspace flows with the document and its `header` sticks at `--lf-top`. Leaf's floating
 panel starts folded in the bottom-right corner and may sit over the regions' feet unless
 the page places an `<lf-panel-trigger>` seat. `header` and `footer` keep their content
-height and the single body fills the rest. Keep shared context concise enough to leave
-the working regions usable, placing region-specific explanation with its subject.
+height and the single body fills the rest.
 
 The body is one pane (such as `lf-pane`), a widget that lays out its own regions, or the
 page's own grid of panes. A container holding only authored panes draws one `1px` outer
@@ -133,29 +129,18 @@ frame with `1px` hairline seams instead of separate pane borders:
 }
 ```
 
-To add secondary material (such as a report or open-items list) beside the regions without
-splitting window height, make the body an unframed view holder (such as `lf-tabs flow="page"`)
-with the regions in its first view and the secondary material in another. When the body
-is an asking widget such as a playground, make its question's `reading-role: group`
-element (such as `lf-group`; `authoring-on-me.md`, "On the page") the body.
+When the body is an unframed view holder (such as `lf-tabs flow="page"`), put the
+regions in its first view and other material in another, so they don't split the
+window's height. When the body is an asking widget such as a playground, make its
+question's `reading-role: group` element (such as `lf-group`; `authoring-on-me.md`, "On
+the page") the body.
 
-Keep each region's primary evidence and active decision visible on a ~720px-tall laptop
-window (`authoring-on-me.md`, "On the page"). While the workspace is full-height, a
-workspace or pane `<footer>` stays pinned as long bodies scroll, a non-pane body scrolls
-as a whole (`overflow: auto`), stacked pane rows share the remaining height
-(`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. When the
-workspace flows, panes grow with content.
-
-For a queue of items decided one at a time, make the body a side-list view holder (such as
-`lf-tabs list="side"` with an `lf-tab` per item; see their registry entries for summaries
-and grouping) and place a tally widget (such as `lf-tally`) in the header so Leaf tracks
-open questions and remaining counts automatically. Where the user prefers taking one
-item at a time without a list, use a column page holding a card deck.
+While the workspace is full-height, a workspace or pane `<footer>` stays pinned as long
+bodies scroll, a non-pane body scrolls as a whole (`overflow: auto`), stacked pane rows
+share the remaining height (`grid-auto-rows: minmax(0, 1fr)`), and each pane's body
+scrolls independently. When the workspace flows, panes grow with content.
 
 ## Bounds and widths
-
-Share one page scroll by default; add bounded regions only when independent scroll
-positions help the task, preserving reading place and input as content grows.
 
 Give a scrolling box whose contents the user comments on, or that you revise,
 `data-bound` rather than plain CSS overflow. Leaf then keeps the reader's place in it
@@ -172,9 +157,8 @@ width and inline margins, so set neither in page CSS (even `inline-size: 100%` h
 to the column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
-  `--lf-wide` (good for an `lf-code` listing or 3 option cards).
-- `data-width="available"` spans both margins to the width chrome leaves free (good for
-  boards, large drawings, or playgrounds).
+  `--lf-wide`.
+- `data-width="available"` spans both margins to the width chrome leaves free.
 
 Leave `data-width` off a wrapping `<figure>`, `<section>`, `<article>`, or `<details>`
 around an `available`-width child, because `data-width="wide"` on the wrapper stops
@@ -191,14 +175,13 @@ A widget that takes `data-height` says in its instructions what the height sets.
 
 ## The rail and the margin
 
-Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),
-comment, suggestion, and change markers sit as pins on their blocks when content reaches
-the right edge, leaving the full viewport width to the page. On `layout-column`, margin
-rows — including `On Me` and delivery receipts — sit in the free right margin. A workspace
-or narrow viewport has no rail: it pins interactive rows on their blocks, and leaves
-question and delivery status to the floating panel and widgets.
+On a custom-layout `main` (no Layout class), comment, suggestion, and change markers sit
+as pins on their blocks when content reaches the right edge, leaving the full viewport
+width to the page. On `layout-column`, margin rows — including `On Me` and delivery
+receipts — sit in the free right margin. A workspace or narrow viewport has no rail: it
+pins interactive rows on their blocks, and leaves question and delivery status to the
+floating panel and widgets.
 
-Reserve `data-rail="right"` on `body` for custom-layout prose or review pages that
-intentionally give up ~120px of viewport width for a dedicated right margin strip. Set
-`data-rail="none"` on `body` to give a column page's right margin to the page's own
-content instead.
+`data-rail="right"` on `body` gives a custom-layout page a dedicated right margin strip,
+which takes ~120px of viewport width. Set `data-rail="none"` on `body` to give a column
+page's right margin to the page's own content instead.

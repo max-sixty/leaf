@@ -261,7 +261,7 @@ Usage: leaf thread resolve [OPTIONS] PAGE MESSAGE
 
   Resolve the thread MESSAGE is in, as the agent.
 
-  The user ordinarily resolves a thread; the Leaf skill's references/threads.md
+  The user ordinarily resolves a thread; the Leaf skill's references/defaults.md
   says when the agent does.
 
 Options:

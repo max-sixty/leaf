@@ -23,12 +23,12 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11465
+  delivery_clauses_distinct_total_chars: 11462
   typical_event_clause_chars:
     comment_untitled: 1697
     reply_titled: 1805
     reaction_on_reply: 2408
-    action_page_question: 864
+    action_page_question: 845
     action_in_thread: 1856
     resolve: 476
     edit_rewrite: 2102
@@ -47,7 +47,7 @@ budget_summary:
     turn_end_check_found_fixed: 256
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
-    turn_end_check_found_overtaken: 1184
+    turn_end_check_found_overtaken: 1069
     turn_end_check_told_new_thread: 406
     turn_end_check_told_again_widget: 436
     turn_end_check_unasked: 296
@@ -78,8 +78,8 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
-    summary_fork: 2484
-    turn_end_check_static_without_page_text: 7405
+    summary_fork: 2414
+    turn_end_check_static_without_page_text: 7439
 
 delivery_clauses_index:
   c01:
@@ -113,7 +113,7 @@ delivery_clauses_index:
       - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
     opening: A suggestion proposes exact replacement text. Apply it
   c06:
-    chars: 705
+    chars: 721
     applies_to: [handling.comment]
     when:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}
@@ -265,7 +265,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c33:
-    chars: 591
+    chars: 572
     applies_to: [answering.status]
     when: [always]
     opening: It answers a question on the page and opens a task on
@@ -338,20 +338,16 @@ lifecycle_notices:
     Leaf's turn-end check read your last turn and found a thread of yours the user would misread on <page>: Your reply in 'Rollout window' gives 12 hosts; the run you quoted counted 11.
     It rests on these words in this session's transcript (session s1):
     > The rollout reaches 12 hosts.
-    Your guidance for it (threads.md):
-    The user comes back to a thread to learn where its subject stands, so leave each of yours
-    ending there, with no answer standing that you have since found wrong. Edit a message
-    that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
-    reads right from the top. Write it as you would now; Leaf labels it `edited`, marks it
-    unread and keeps the old wording in the log. A correction posted as a reply leaves the
-    wrong words above it for the user to reconcile. Reply instead with news: work that moved
-    on after the message, which stays true of its time, or a correction that changes something
-    the user has already answered. Fold settled exchanges under a summary ("Summarize a long
+    Your guidance for it (defaults.md):
+    The user comes back to a thread to learn where its subject stands, so leave each of
+    yours ending there, with no answer standing that you have since found wrong. Edit a
+    message that was wrong when you wrote it, such as a miscount or a misquoted result
+    (`leaf thread edit <page> <message> --text "…"`), so the thread reads right from the
+    top; write it as you would now. A correction posted as a reply leaves the wrong words
+    above it for the user to reconcile. Reply instead with news: work that moved on after
+    the message, which stays true of its time, or a correction that changes something the
+    user has already answered. Fold settled exchanges under a summary ("Summarize a long
     discussion").
-
-    ```bash
-    leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
-    ```
     Leaf changed nothing for this; act on it if it still holds.
   turn_end_check_told_new_thread: |-
     From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
@@ -500,7 +496,7 @@ fork_prompts:
     > message that still asks the user something. Where a question no longer applies, retire it
     > (`authoring-on-me.md`) before folding its message. Include any earlier
     > summaries in the new range so it replaces them into one unified account rather than a row
-    > of summaries (`leaf thread summarize` notes when multiple active summaries remain).
+    > of summaries.
 
     The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
     > A summary is what the user reads in place of the messages it folds, opening originals only
@@ -546,10 +542,11 @@ fork_prompts:
     turn_end_check_md: 5644
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
-      'conversation-loop.md: For an action you take once the user agrees': 660
+      'conversation-loop.md: For an action you take once the user agrees': 434
+      'defaults.md: When only the user can take an action': 260
     answer_form: 573
-    writer_system: 8609
-    total_static_chars: 7405
+    writer_system: 8293
+    total_static_chars: 7439
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

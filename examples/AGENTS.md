@@ -10,8 +10,7 @@ A catalog page is a real user task, such as a board, a short proposal or a draft
 shows one distinct Leaf capability on the first visit; exhaustive coverage belongs in
 the feature gallery and the package pages. Its unique `<title>` and
 `<meta name="description">` make its link card and catalog caption, and it writes its
-own sentences around the gestures it shares with other pages
-(`skills/leaf/references/authoring-evidence.md`, "Interactive and visual evidence").
+own sentences around the gestures it shares with other pages.
 
 When a change adds or removes an example or changes its first screen, run
 `uv run --frozen leaf-dev site previews` once the examples are ready, and again after a

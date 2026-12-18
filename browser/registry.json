@@ -255,7 +255,7 @@
     "example": "<hgroup>\n  <p>design proposal</p>\n  <h1>Widgets</h1>\n</hgroup>"
   },
   "details": {
-    "description": "Native disclosure with a clickable <summary>; find-in-page reaches the collapsed content. `page-authoring.md`, \u2018Reading cost\u2019, owns when to use one.",
+    "description": "Native disclosure with a clickable <summary>; find-in-page reaches the collapsed content. `defaults.md`, \u2018Reading cost\u2019, owns when to use one.",
     "example": "<details>\n  <summary>Full diagnostic output</summary>\n  <pre>\u2026</pre>\n</details>"
   },
   "pre > code[class*=\"language-\"]": {

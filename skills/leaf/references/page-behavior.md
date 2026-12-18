@@ -21,14 +21,9 @@ resetting module memory).
 
 ## A page script
 
-For a list the reader can search and filter by fields, use a widget such as `lf-filter`.
-Controls that change what a preview shows, such as a state, a width or a scene to step
-through, belong in a playground, whose fields also record the pick when the preview
-compares a question's options (`authoring-on-me.md`, "What a question holds"). The script
-draws what those controls drive.
-
 A page script is ordinary JavaScript, and can add to and change the page as on any web
-page.
+page. Where a playground supplies the controls (`defaults.md`, "A widget for the job"),
+the script draws what they drive.
 
 Give what a script draws an element of its own that your markup leaves empty, such as a
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
@@ -102,16 +97,13 @@ before handoff"). Exercise narrow widths and custom gesture- or timer-triggered 
 yourself unless the task excludes them, to confirm controls and content don't shift.
 
 Override or extend declarations per page in `page/registry.json` and widget modules in
-`page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when
-reused across pages. External `http(s)://` assets work online only; copy static assets
-under `page/`. Keep values that change apart from the page, such as a running system's
-readings, in `data/` sources that a process outside the conversation replaces with
-`leaf data set`, so the values reach the page without passing through your context
-(`extending-leaf.md`, "State, data, and coordination"). Draw them with a selected
-package's widget where its data contract fits them, as the monitoring package's
-`lf-metric` draws a reading's number, bar or sparkline, and declare a contract or widget
-of your own only where no package's fits. Read typed data and media through Leaf or
-browser APIs without turning their contents into source code or markup.
+`page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only
+when reused across pages. External `http(s)://` assets work online only; copy static
+assets under `page/`. Keep values that change apart from the page, such as a running
+system's readings, in `data/` sources that a process outside the conversation replaces
+with `leaf data set`, so the values reach the page without passing through your context
+(`extending-leaf.md`, "State, data, and coordination"). Read typed data and media
+through Leaf or browser APIs without turning their contents into source code or markup.
 
 ## Follow widget state
 

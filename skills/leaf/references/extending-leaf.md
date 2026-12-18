@@ -15,19 +15,18 @@ Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 ## Interface goals
 
 Apply [SOUL.md](../SOUL.md) to widgets, package CSS, and page CSS adding controls or
-motion:
+motion (`defaults.md`, "Controls and motion", covers how they look):
 
 - **Hold still under aim**, **preserve typed words** until sent or discarded, and
   **show gesture results before paint**.
-- **Controls are few and quiet**: show only needed evidence and actions; omit unrequested
-  toolbar toggles. Reuse Leaf tokens, shared controls, `icon-paths.js`,
+- **Widgets share Leaf's parts**: reuse Leaf tokens, shared controls, `icon-paths.js`,
   `ThreadCards`/`ComposeThread`, and key badges.
 - **Pointing reads; pressing acts**: a resting pointer and Tab show the same tooltip
   without shifting layout. Touch screens have no hover, so keep task-critical information
   on the page. Never give an element both a Leaf tooltip and a `title` (including an SVG
   `<title>`).
-- **Visual treatment carries meaning**, **motion is brief and orienting**, and **scroll
-  regions behave like the document** (pass scroll on at edges and stay keyboard-reachable).
+- **Scroll regions behave like the document**: they pass scroll on at edges and stay
+  keyboard-reachable.
 
 ## Packages and declarations
 
@@ -360,10 +359,9 @@ option digits) work across the question, its thread, and its On Me card. Reuse
 `actionPress` buttons draw their own tooltip (name when icon-only, shortcuts, `detail`
 lines). Elsewhere, wrap a button or link in `tooltip` (`tooltip.js`), or for graphic
 parts (such as chart points), track the hovered part in Model and draw `placedTip` while
-it is set (`at`: selector or viewport box; `dismissed`: Escape message). Put full text of
-truncated labels in `title`. Because Effect UI dispatches clicks to the nearest handler — and tooltipped
-controls have their own — attach the press handler to the control itself, not an outer
-container.
+it is set (`at`: selector or viewport box; `dismissed`: Escape message). Because Effect
+UI dispatches clicks to the nearest handler — and tooltipped controls have their own —
+attach the press handler to the control itself, not an outer container.
 
 ### Focus, step landings, and popovers
 

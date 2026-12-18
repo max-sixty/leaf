@@ -18,9 +18,8 @@ the counts; `--lifetime persistent` omits them). Reconcile both On lists
 when `on_agent` is nonzero, when the page asks for something no widget records, or when
 handing over a review with proposals. Page availability puts nothing on On Me.
 
-Tell the user what they can do on the page. From the first handoff on, every turn's final
-response includes the exact page URL (progress messages omit it; exports give their file
-URL; harnesses with an embedded panel use their handoff link).
+`defaults.md`, "Hand over the page", says to open the page beside the chat at first
+handoff, and what your final response holds.
 
 Once the page is handed over, end your turn and do not run `leaf wait`. Your harness
 watches every page this session holds and delivers input mid-turn or by waking an idle
@@ -33,10 +32,8 @@ Antigravity and Pi use the shared steps above with no extra handoff tool call.
 
 ### Claude Code
 
-At first handoff, when Claude Desktop offers its built-in Browser pane (`preview_start`
-with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. Still include
-the URL in the final chat reply above, and if the pane is unavailable or the user declines
-access, move on with the chat link rather than retrying.
+Where Claude Desktop offers its built-in Browser pane, `preview_start` with `url`, or
+`browser_repl`, opens the keyed URL in a tab beside the chat.
 
 **Session list (`claude agents`)** files a session by the last line of its final chat
 message (`needs input:` under Needs input, `result:` under Completed; prose like "the page
@@ -47,8 +44,7 @@ outside a code block).
 
 ### Codex
 
-Applies to desktop, IDE, terminal, and hosted Codex. When Codex offers `open_in_codex`,
-open the keyed URL as a browser target beside the task (still send the final chat reply
-above; a host starting the task on the page has already handed it over).
-`leaf server start` connects delivery even when already running and restarts a stopped
-adapter; follow any refusal before handing over.
+Applies to desktop, IDE, terminal, and hosted Codex. Where Codex offers `open_in_codex`,
+it opens the keyed URL as a browser target beside the task. A host that starts the task
+on the page has already handed it over. `leaf server start` connects delivery even when
+already running and restarts a stopped adapter; follow any refusal before handing over.

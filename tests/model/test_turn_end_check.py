@@ -686,7 +686,7 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     assert "say only what the notes say" in system
     rules = instructions_model.guidance(turn_end_check_model.WRITING)
     assert all(paragraph in system for paragraph in rules)
-    (choice,) = (each for each in rules if each.startswith("When a message asks"))
+    (choice,) = (each for each in rules if each.startswith("An asking widget"))
     assert choice.endswith("</lf-options>\nEOF\n```")
     assert 'label="Keep the account store" recommended>' in choice
     assert request["prompt"].startswith(

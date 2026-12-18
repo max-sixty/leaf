@@ -110,7 +110,7 @@ Codex task offers Leaf no way to fork it.
 
 The fork can't author the page, so each ask is the agent's message in a thread, whose
 title and message the writer writes as the agent's guidance has it write one
-(`threads.md`), and Leaf
+(`defaults.md`, `threads.md`), and Leaf
 posts its text as the agent's `leaf thread` command does, drawing the HTML in it. Where the
 agent offered answers the user picks among, left them the go-ahead for an action it
 takes once they agree, such as a merge, or asked what a step only they can take
@@ -233,23 +233,26 @@ REFERENCE = Path(__file__).with_name("turn-end-check.md")
 GUIDANCE = (
     ("conversation-loop.md", "The user's **On Me** list holds"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
+    ("defaults.md", "When only the user can take an action"),
 )
 # The agent's own guidance the writer follows for an ask's thread (`writer`): what a
-# title names, which action asks for permission, what a question holds, how HTML in a
-# message draws, when it asks with a choice, how a message reads in a thread's narrow
-# card, and what it links. The writer opens no file, so what it needs is in these
+# title names, which action asks for permission and which is a step, what a question
+# holds, how HTML in a message draws, when it asks with a choice and how it writes one,
+# how a message reads in a thread's narrow card, and what it links. The writer opens no file, so what it needs is in these
 # paragraphs, or in the example right after one, which it gets with the paragraph and
 # which shows the markup, such as `recommended` on the option the agent advises.
 WRITING = (
     ("threads.md", "Threads lists each thread by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
-    ("authoring-on-me.md", "Make each question self-contained"),
-    ("authoring-on-me.md", "Each option is a result the user can pick"),
-    ("authoring-on-me.md", "Let the user judge each option by its result"),
+    ("defaults.md", "When only the user can take an action"),
+    ("defaults.md", "Make each question self-contained"),
+    ("defaults.md", "Each option is a result the user can pick"),
+    ("defaults.md", "Let the user judge each option by its result"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
-    ("threads.md", "When a message asks the user to choose among answers"),
-    ("threads.md", "A thread shows in a narrow card"),
-    ("page-authoring.md", "Link each pull request"),
+    ("defaults.md", "When a message asks the user to choose among answers"),
+    ("threads.md", "An asking widget in a message"),
+    ("defaults.md", "A thread shows in a narrow card"),
+    ("defaults.md", "Link each pull request"),
 )
 # The model that writes the asks' threads, whatever model the session runs. Its
 # request sets no effort, so it answers at the model's default.
@@ -1143,9 +1146,9 @@ def _found(
         else ""
     )
     how = (
-        "\nYour guidance for it (threads.md):\n"
+        "\nYour guidance for it (defaults.md):\n"
         + instructions.reference_paragraph(
-            "threads.md", "The user comes back to a thread"
+            "defaults.md", "The user comes back to a thread"
         )
         if item["kind"] == "overtaken"
         else ""

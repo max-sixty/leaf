@@ -1871,7 +1871,7 @@ def thread_resolve(page_dir: Path, message: str) -> dict:
     """Resolve the thread MESSAGE is in, as the agent.
 
     The user ordinarily resolves a thread; the Leaf skill's
-    references/threads.md says when the agent does.
+    references/defaults.md says when the agent does.
     """
     from leaf.agents.thread import cmd_resolve
 
@@ -1885,7 +1885,7 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     """Reopen the thread MESSAGE is in, as the agent.
 
     It brings a thread the user resolved back to their list; the Leaf skill's
-    references/threads.md says when to.
+    references/defaults.md says when to.
     """
     from leaf.agents.thread import cmd_reopen
 

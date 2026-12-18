@@ -958,7 +958,7 @@ _TEXT = {
         f" the {v['set']:g}px it was set at: the drawing is scaled to fit its box"
         " and its labels with it, so set them larger in the viewBox's units, draw"
         " the viewBox nearer the width it is shown at, or give it more room"
-        " (authoring-evidence.md, Interactive and visual evidence)"
+        " (authoring-evidence.md, Drawings)"
     ),
     # The page's own code, run once in the browser.
     "page-report": _fails(_WORKS, lambda at, v: v["text"]),

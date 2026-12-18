@@ -49,8 +49,7 @@ persistent or foreign page"), exiting `0` with input or `2` with a diagnostic.
 
 ## When to write
 
-When a comment asks for work, post a one-line progress message in its thread before any
-other command (even a read):
+Post progress on an update in its thread (`defaults.md`, "Progress messages", says when):
 
 ```bash
 leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>"
@@ -63,10 +62,6 @@ its command:
 ```bash
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
 ```
-
-Update the line whenever your phase changes (reading → editing → testing), naming the
-action and subject in plain user words ("checking the fix in Firefox") rather than generic
-filler ("Working on it"), task titles, commit hashes, ids, or CI mechanics.
 
 Open a task for work asked in chat or begun on your own that runs past the current turn
 (on its widget, element, or `page`; skip tasks for work finishing inside the turn and for
@@ -99,24 +94,20 @@ A future user step you can't ask yet starts as your `task` to get it done, then 
 question under it once asked. Rewrite the plan only when the breakdown changes, keeping
 existing steps by `item`.
 
-When input arrives:
-
-1. Post the progress message for each update asking for work; answer already-settled
-   questions immediately and make any related page revision after replying.
-2. If it interrupted other work, restart that item so panel status reflects what resumes.
+When input interrupts other work, restart that item as you resume it, so panel status
+reflects what resumes.
 
 ## Long-running work
 
 Follow `SKILL.md`, "Stay responsive", while workers run; review, integrate, update the
-page (`authoring-revisions.md`, "Keep the current page current"), and reply in the asking
+page (`defaults.md`, "Keep the page current"), and reply in the asking
 thread with links. Work needing its own user conversation belongs in its own session and
 page.
 
 Brief workers for the page shape you need: ask for backing evidence with each finding
-(`page-authoring.md`, "Show what a claim rests on"), and for user decisions ask for
+(`defaults.md`, "Show what a claim rests on"), and for user decisions ask for
 decision material (the question, options titled by concrete outcomes rather than generic
-verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "What a
-question holds").
+verbs like "Remove", and visual/behavioral results per `defaults.md`, "Ask the user").
 
 Start every active item (including workers') so its line appears in its thread, On
 <your name>, and panel status. A start stands, with its age beside it, until you answer
@@ -157,9 +148,7 @@ leaf task show <other-page> <other-id>
 ## Activity from several contributors
 
 When several workers report to one orchestrator, write a page-owned adapter that declares
-their report verbs and reads task and worker state from the public work projection. A page
-several people revisit, such as a working board or long review, can show recent changes in
-an activity feed (such as `lf-activity`).
+their report verbs and reads task and worker state from the public work projection.
 
 ## The On lists
 
@@ -187,11 +176,8 @@ resolving their thread.
 For an action you take once the user agrees, such as merging a ready pull request, ask
 their permission (even if they could run a command themselves) with options to take the
 action or hold off. An action only they can take (trying a build on their phone, running a
-command needing their login) is a step: state what to do, check its effect yourself
-wherever possible, and ask for an answer only for what only they can report or what blocks
-your next step. Offer a choice widget when outcomes are listable (`threads.md`, "Ask for a
-pick"); use `--question` when the answer needs words or returns an existing question.
-Progress and FYI messages ask no question.
+command needing their login) is a step rather than a permission (`defaults.md`, "When and
+where to ask", says how to put it). Progress and FYI messages ask no question.
 
 Question ids are `message:<id>` and `widget:<id>`, and a task's id is the id of the event
 that opened it. Any user reply in a thread clears prior conversational requests (listed in
@@ -219,7 +205,7 @@ omitted. `leaf page state` sets `source.error` whenever `index.html` is invalid 
 missing; check `source` before treating an empty list as clean.
 
 Before handing over a review, verify each proposal has its own scope choice
-(`authoring-on-me.md`, "Asking and retiring") rather than only a priority pick; assessing,
+(`defaults.md`, "When and where to ask") rather than only a priority pick; assessing,
 preparing, and verifying remain agent work. With decisions accounted for, an empty On Me
 means you need nothing now: finish authorized work without re-asking, ask about paused
 work only when resuming/dropping needs a decision, put blocked actions on the user only

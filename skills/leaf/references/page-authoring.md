@@ -1,61 +1,9 @@
 # Page authoring
 
-## Design
-
-What would make this page exceptionally useful to the person opening it?
-Someone choosing a typeface could try each face on their own words at the
-size they’ll print them. Someone checking a service all day needs to spot
-the one thing that changed without hunting for it each time.
-
-Give that experience the best space on the page. Keep titles, introductions,
-callouts, and navigation compact so the first screen on desktop shows the
-main finding, visual, comparison, or decision controls. Choose type,
-colour, spacing and tone that belong to the subject. A draft or screenshot can
-tell you exactly what the page must hold while leaving its whole design open.
-
-## Show the subject
-
-Give people the thing they came to judge. Let them try a proposed interaction,
-see a change on a real example, or read the exact words in question. A drawing
-can make a relationship apparent that would take paragraphs to explain. A few
-well-chosen words can make a drawing unnecessary.
-
-Arrange the page around the comparisons people make. What should they see
-together? What should hold still as they change one thing? Let them see the
-effect where they act, and make it clear which action sends you an answer.
-For a decision you need to receive, see `authoring-on-me.md`.
-A control for exploring the page can stay local.
-
-## Show what a claim rests on
-
-Let the reader check a claim on the spot. Show the decisive case or source
-lines beside it, in context. Keep the supporting material on the page, a
-disclosure away when long. When size or privacy prevents that, say how to
-reach the rest. Quote sources faithfully, distinguish illustrative material
-from observations, and check calculations and units against the inputs.
-Call out conflicts in the evidence.
-
-## Reading cost
-
-Give someone arriving now enough to act or understand the result, including
-any caveat that could change their mind. Let someone scanning the headings
-find the result they need. What would they have to remember across a
-scroll or a click? Weigh that cost against the attention a detail takes
-when it stays in view.
-
-Link each pull request, issue, commit, URL, and file or source line with a known
-destination in every section, decision and reply that names it. The user reaches each
-of those on its own, from the contents or On Me, and opens what it names from there to
-check it. A fragment link (`<a href="#decision">`) previews its target's name, first
-lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
-widget's addressed part when its instructions define a key.
+How to write a page's HTML and CSS so that Leaf's parts work in it. `defaults.md`, "Write
+the page" and "Choose the parts", covers what the page holds and which parts to use.
 
 ## Read the page reference
-
-Use the strengths of the web and of Leaf together. A widget can give the
-reader a place to comment on a single data point or a way to send you
-a decision. Use your own HTML and CSS where they suit the work better.
-For interactive behaviour see `page-behavior.md`.
 
 Look through the selected packages before building a part. Read their
 instructions, scan the available elements and classes, and read the
@@ -84,10 +32,9 @@ beginning with `$` describe the layer as a whole.
 ## Style the page
 
 Write a complete HTML document with a `<title>`, a meta description for link
-previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to a few
-words, about 24 characters, so a browser tab shows it whole, and put the full headline
-or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes. Close
-custom tags explicitly.
+previews, an explicit `<head>` and an explicit `<body>`. Leaf supplies the viewport,
+runtime and selected themes. Close custom tags explicitly. For interactive behaviour see
+`page-behavior.md`.
 
 Write CSS in `<style>`, or in `page/` linked from `<head>` as
 `<link rel="stylesheet" href="/page/styles.css">`. Linked `page/` stylesheets are
@@ -107,13 +54,8 @@ single-scheme palette so controls, status text and syntax colours match. The fon
 are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
 available tokens under `$public-styling`.
 
-For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
-On `main`, `layout-column` suits prose-led documents with a reading measure and
-room for wide figures; `layout-workspace` suits dashboards and tools with
-independently scrolling regions and a pinned header and footer. You can also
-omit a Layout and write your own wider layout, or stay on `layout-column` and
-give wide comparisons, charts, or diagrams `data-width="available"`
-(`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
+For a Leaf Layout (`layout-column` or `layout-workspace` on `main`) or page-level tabs,
+put `<main>` directly inside `<body>`. Leaf’s panel floats over the foot of
 the window and reserves no space. See `page-layout.md` for geometry, and
 `page-margins-and-layers.md` when adding cascade layers, a CSS reset or framework,
 or rules targeting Leaf’s controls.
@@ -130,7 +72,7 @@ prose, flex, and grid boxes (the `table` entry in the page reference covers cell
 
 For formulas use `<code class="language-math">`, inside `<pre id="…">` for
 display math. For source use `<pre><code class="language-…">` with a name from
-`$languages.names` or an alias such as `js`. Keep logs plain. For files and
+`$languages.names` or an alias such as `js`. For files and
 figures see `authoring-evidence.md`.
 
 Wrap wide fixed-width media or custom blocks (such as a wide SVG drawing, image, video,
@@ -153,3 +95,7 @@ reference data, such as a numeric lookup table.
 A heading gets a link from its own id, its `hgroup`’s id, or the id of
 the section or article it opens. Keep ids stable through revisions so
 comments, reading position and comparisons follow the work.
+
+A fragment link (`<a href="#decision">`) previews its target's name, first
+lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
+widget's addressed part when its instructions define a key.

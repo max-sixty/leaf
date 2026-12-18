@@ -19,7 +19,7 @@ $ARGUMENTS
 ### A good web page
 
 Make the best web page you can for this user. Its design is yours, and it follows from
-what the user came to see, decide or do (`references/page-authoring.md`).
+what the user came to see, decide or do (`references/defaults.md`, "Write the page").
 
 ### What Leaf gives you
 
@@ -41,9 +41,7 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
   page script").
 
-Choose the level for each part by what it gives the user and what it takes to build. Look
-first for a widget that does the job. Where none fits the design, your own HTML is better
-than a widget bent to it.
+`references/defaults.md`, "Choose the parts", says how to choose among them for each part.
 
 ### A conversation the user can rely on
 
@@ -61,29 +59,25 @@ For work that runs past the current turn (background work, external waits, or mu
 work that continues after the user answers), record it with tasks or a plan
 (`references/conversation-loop.md`, "When to write").
 
-Packages add themes and widgets. `leaf package list` prints each one this machine can
-select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, its theme first, as in
-`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
-(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
-diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
-omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
-the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps. When the user sets `instructions` in Leaf's config,
-`leaf page init`, `leaf page claim`, and `leaf server start` return it as
-`user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
-load any skill it names before continuing (tell the user if that skill is not installed
-here), and re-run `page init` if it changes the packages you picked.
+Read `references/defaults.md` and the applicable references under **Author a revision**
+below.
 
-Read the applicable references under **Author a revision** below. For substantial new
-material, including a new section or a full rewrite of a document shown on the page,
-start an author subagent, without this session's history where a brief can give it what
-it needs, so that it works from the material rather than from earlier drafts. Hand it
-the reader's question, the material behind each claim, the page's vocabulary,
-`references/page-authoring.md`, any `user_instructions` (and any skill they name), and a
-fresh output directory (`mktemp -d`). Say what the
-page is for and what it has to hold, and leave its design to the author. Keep the live
-page with you and integrate the returned files.
+Packages add themes and widgets. `leaf package list` prints each one this machine can
+select, bundled or installed by the user, with what it adds. Select the page's packages,
+its theme first, as in `leaf page init --package ui --package diagram <page>`. Running
+`page init` again with `--package` replaces the page's packages, so name every one it
+keeps. It returns the user's own instructions as `user_instructions`: follow them before
+you go on ("Follow the user's preferences"), and re-run `page init` if they change the
+packages you picked.
+
+For substantial new material, including a new section or a full rewrite of a document
+shown on the page, start an author subagent, without this session's history where a brief
+can give it what it needs, so that it works from the material rather than from earlier
+drafts. Hand it the reader's question, the material behind each claim, the page's
+vocabulary, `references/defaults.md`, `references/page-authoring.md`, any
+`user_instructions` (and any skill they name), and a fresh output directory (`mktemp -d`).
+Say what the page is for and what it has to hold, and leave its design to the author. Keep
+the live page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
 write `<page>/index.html`. Each valid save that changes the page becomes a live
@@ -118,24 +112,15 @@ Read `references/handoff.md` to serve and hand over the page.
 
 Read `references/conversation-loop.md` ("Delivered event batches"),
 `references/harnesses.md`, `references/handoff.md` (for the final chat reply if it is no
-longer in context), and, for user messages, `references/threads.md`. Answer every
-event as they say. Say what you are doing before you do it
-(`references/conversation-loop.md`, "When to write").
-Continue the existing page; it needs no new initialization or handoff.
+longer in context), `references/defaults.md` (all of it when the answer changes the
+page, and otherwise from "Ask the user" to its end), and, for user messages,
+`references/threads.md`. Answer every event as they say. Continue the existing page; it
+needs no new initialization or handoff.
 
-Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
-page and bring all of it up to date in that revision, rather than amending the
-sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
-its outcome out of the way.
-Keep open only the material a reader arriving now needs for the work as it now
-stands, however true the rest remains, and show each result on something that still
-exists. Material about something since removed goes, and earlier context the current
-work still rests on is collapsed (`references/authoring-revisions.md`, "Keep the
-current page current"). Stamp
-checkpoints and end the page as `references/page-checkpoints.md` says.
+Whenever the user returns, the page should be the one you would write today for the work
+as it now stands, so each time the work moves on, bring all of it up to date
+(`references/defaults.md`, "Keep the page current"). Stamp checkpoints and end the page
+as `references/page-checkpoints.md` says.
 
 ## Stay responsive
 
@@ -166,25 +151,33 @@ export or copy anything that must outlive the page directory.
 
 ## Follow the user's preferences
 
-Standing preferences that apply across every harness live under the `instructions`
-string key in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`).
-Keep long guides in a skill that `instructions` names, and use TOML literal strings
-(`'''...'''`) when the text spans multiple lines or contains backslashes. When the
-user states a preference meant for every page, suggest adding it to `instructions`
-(or to the skill `instructions` names), and write it there when they ask.
+What Leaf needs (its commands, markup and data), what it refuses, and what
+[SOUL.md](SOUL.md) promises are the same for every user. Everything else Leaf ships is a
+default, which holds except where the user's `instructions`, a request of theirs or a
+package they installed says otherwise: what a page and the conversation are like and
+which parts to pick (`references/defaults.md` and each package's instructions), and the
+ways of working written beside their steps.
 
-## Improve Leaf through use
-
-When Leaf blocks the work through friction, ambiguity or a missing capability,
-tell the user what you wanted to do and how the interface blocked it. Explain the
-improvement and how it would help other pages, and offer to file an issue in the
-Leaf repository.
+The user's `instructions`, which apply across every harness, live under that string key
+in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`). When they set
+it, `leaf page init`, `leaf page claim`, and `leaf server start` return it as
+`user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
+and load any skill it names before continuing (tell the user if that skill is not
+installed here). Keep long guides in a skill that `instructions` names, and use TOML
+literal strings (`'''...'''`) when the text spans multiple lines or contains
+backslashes. When the user states a preference meant for every page, suggest adding it
+to `instructions` (or to the skill `instructions` names), and write it there when they
+ask.
 
 ## Conditional references
 
 Read references from this skill directory. Read each one when its condition
 arises unless its text is still in your context: what you remember of it, or a
 summary from before a compaction, doesn't carry its rules.
+
+- `references/defaults.md`: all of it before choosing a page's packages, writing a page or
+  revising one; from "Ask the user" to its end before answering input, opening a thread or
+  writing a final chat reply; and "Improve Leaf through use" when Leaf gets in the way.
 
 ### Author a revision
 
@@ -203,12 +196,11 @@ summary from before a compaction, doesn't carry its rules.
 - `references/live-samples.md`: before letting the user operate a Leaf page inside a
   page or a thread message.
 - `references/authoring-on-me.md`: when the page or your reply leaves anything for
-  the user to decide or approve an action, before choosing its widgets.
+  the user to decide or approve an action, before writing its widgets.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.
-- `references/authoring-evidence.md`: for work updates or reviews, before drawing
-  a figure, or using measured facts, diagrams, charts, source files or text edits,
-  images, recordings, or before/after captures.
+- `references/authoring-evidence.md`: before drawing an SVG figure, or using measured
+  facts, source files, images, video, audio or recorded traces.
 
 ### Serving and handoff
 

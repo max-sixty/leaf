@@ -361,8 +361,9 @@ def _preview_shift(at: str, v: dict) -> str:
             f"{head}; place controls above the preview or hold the preview's"
             " height across states (page-margins-and-layers.md, Space for changing text)"
         )
+    axis = "width" if v["direction"] in ("left", "right") else "height"
     return (
-        f"{head}; hold the preview's height across states"
+        f"{head}; hold the preview's {axis} across states"
         " (page-margins-and-layers.md, Space for changing text)"
     )
 

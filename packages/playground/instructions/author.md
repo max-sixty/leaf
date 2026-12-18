@@ -17,7 +17,8 @@ For a change to an existing design, put today's version beside the
 candidates. Use the real component with its own assets and behaviour
 where possible. Hold the starting content, scale and state constant so
 differences mean what they appear to mean. Keep the controls and the
-parts being compared still as settings change. Whole pages can run in
+parts being compared still as settings change (`references/page-margins-and-layers.md`,
+"Space for changing text"). Whole pages can run in
 `<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
 play several animations in sync.
 

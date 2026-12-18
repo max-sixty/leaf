@@ -2,6 +2,7 @@
 and tallies."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from interact_support import append_carried_log_record
@@ -11,6 +12,7 @@ from render_cases_layout import token_colour
 from render_harness import (
     PANEL,
     PREVIEW,
+    clocked,
     expect_panel_says,
     expect_questions_answered,
     field_press,
@@ -436,10 +438,10 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     """While anything waits on the user, the panel field's end offers Next On Me with
     `m`, and still does once an answer leaves one item there, the send leaving the user
     on the thread, where `m` walks. With the caret back in the card's reply box, where
-    `m` is a letter typed, Next On Me stays clickable as a pointer control without its
-    key badge. On the one item waiting, where `m` would leave the user where they are,
-    the end offers Next thread instead, back to the one open thread, and the same holds
-    once nothing is On Me; once no thread stands open, it returns to Comment…"""
+    `m` is a letter typed, Next On Me clears until Escape returns focus to the card. On
+    the one item waiting, where `m` would leave the user where they are, and once nothing
+    waits On Me, the resting field end offers no external press (returning to Comment…
+    rather than falling through to Next thread)."""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir
     asked = append_carried_log_record(
@@ -494,43 +496,26 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     expect(press.locator("kbd")).to_have_text("m")
     page.keyboard.press("c")
     expect(box).to_be_focused()
+    # While typing in a card's reply box on focused desktop, `m` is a letter typed, so
+    # Next On Me clears; Escape returns focus to the thread card and restores Next On Me [m].
+    expect(press).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
-    expect(press.locator("kbd")).to_have_count(0)
-    # Clicking Next On Me even while focus sits inside a card's reply box still walks On Me,
-    # to the one item waiting, where only the thread walk would take the user elsewhere,
-    # which the end offers once the pointer leaves the panel it holds still.
+    expect(press.locator("kbd")).to_have_text("m")
     press.click()
     expect(page.locator("#channel-ask")).to_be_focused()
+    # On the sole remaining On Me item, `m` stays put and idle rest does not fall through
+    # to Next thread.
     page.mouse.move(0, 0)
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    expect(press.locator("kbd")).to_have_text("t")
+    expect(press).to_have_count(0)
 
     with sending(page, "the pick"):
         page.locator("#beta").click()
     expect_on_me(page, 0)
     round_trip(page)
-    # With On Me empty and an open thread remaining, the field end falls through to Next thread.
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    expect(press.locator("kbd")).to_have_text("t")
-    press.click()
-    expect(thread).to_be_focused()
-    # On the one open thread, where `t` would leave the user, the end offers nothing.
-    page.mouse.move(0, 0)
-    expect(press).to_have_count(0)
-    page.locator("h1").click()
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    # Once the last open thread resolves, the resting field end returns to Comment… [c].
-    append_carried_log_record(
-        d,
-        {
-            "kind": "resolve",
-            "author": "agent",
-            "agent": "Agent",
-            "thread": asked["id"],
-            "revision": 1,
-        },
-    )
-    told(page)
+    # With On Me empty and an open thread remaining, idle rest stays on Comment… [c]
+    # rather than offering Next thread.
     page.locator("h1").click()
     expect(press).to_have_count(0)
 
@@ -1135,8 +1120,7 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         '<lf-option id="first">First</lf-option>'
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     )
-    page = open_page(browser, serve(source))
-    # The sequence of motions the leaf's mark starts, each by the turn it reaches first.
+    page = open_page(clocked(browser, native_frames=True), serve(source))
     page.evaluate(
         """() => {
           window.__lfLeaf = [];
@@ -1161,12 +1145,37 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
 
     page.keyboard.press("Tab")
     expect(page.locator("#only .lf-pick").first).to_be_focused()
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("1")
+    holding(page, held, 1, "the option answer")
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.unroute("**/api/event")
+    for route in held:
+        route.continue_()
     round_trip(page)
-    expect_panel_says(page, "Nothing waiting on me")
+    # Emptying On Me signals on the leaf button (green check-pulse + twirl)
+    # rather than floating a peek pill or queueing a passing notice in the row.
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
+    expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
     assert gestures(3) == ["nod", "nod", "twirl"]
+    page.clock.run_for(1200)
+    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
+    expect(page.locator(".lf-fp-badge")).to_be_hidden()
+    # Advance past the answering-step hold (`NOTICE_MS = 4000`) so any queued
+    # background "Nothing waiting on me" notice would have surfaced in the row.
+    page.clock.run_for(4000)
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "data-lf-says", "notice"
+    )
+    expect_panel_says(page, "Nothing waiting on me", says=False)
+    page.clock.resume()
 
     page.keyboard.press("m")
+    expect_panel_says(page, "Nothing waiting on me")
     assert gestures(4) == ["nod", "nod", "twirl", "nod"]
 
     # The field says the selected words, then the notice's again once they go.
@@ -1178,6 +1187,63 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
     )
     assert gestures(4) == ["nod", "nod", "twirl", "nod"]
+
+
+def test_emptying_on_me_pulses_seated_leaf_without_peek_and_clears_on_undo(
+    browser, serve
+):
+    """On a page with a seated `<lf-panel-trigger>`, answering the last waiting item
+    shows the brief green check-pulse on the leaf without opening `.lf-fp-peek`, and
+    undoing removes the cleared check immediately so it never sits beside the count."""
+    source = leaf_page(
+        "Seated leaf",
+        '<header><lf-panel-trigger id="seat"></lf-panel-trigger></header>'
+        '<lf-group id="only-decision" label="Pick one">'
+        '<h2 id="only-decision-h">Pick one</h2>'
+        '<lf-options id="only" closed>'
+        '<lf-option id="first">First</lf-option>'
+        '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
+    )
+    page = open_page(clocked(browser, native_frames=True), serve(source))
+    leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]")
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("1")
+    page.evaluate(
+        """() => {
+          window.__lfSpoken = [];
+          const live = document.querySelector('.lf-live');
+          new MutationObserver(() => {
+            const text = live.textContent.trim();
+            if (text) window.__lfSpoken.push(text);
+          }).observe(live, { childList: true, subtree: true });
+        }"""
+    )
+
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
+    page.locator("#first").click()
+    holding(page, held, 1, "the option answer")
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell before Undo runs.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.unroute("**/api/event")
+    for route in held:
+        route.continue_()
+    round_trip(page)
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect(leaf).to_have_attribute("data-lf-cleared", "")
+    expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("")
+    page.clock.run_for(100)
+    page.wait_for_function("() => window.__lfSpoken.includes('Nothing waiting on me')")
+
+    # Undoing before the 1200 ms dwell expires brings the count back immediately and drops
+    # the cleared check so it never sits beside the count.
+    expect(leaf).to_have_attribute("data-lf-cleared", "")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("1")
+    expect(leaf).not_to_have_attribute("data-lf-cleared", "")
+    expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_have_count(0)
+    page.clock.resume()
 
 
 def test_m_lands_what_it_reaches_above_the_open_on_me_view(browser, serve):

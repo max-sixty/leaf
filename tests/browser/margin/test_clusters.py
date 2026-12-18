@@ -6,6 +6,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record, newest_move, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -15,7 +16,6 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     _traffic,
     _until,
     consume_browser_errors,
@@ -164,7 +164,7 @@ def test_suggestion_actions_stay_reachable_through_a_decision_and_its_undo(
     for width in MARGIN_PLACEMENT_WIDTHS:
         # Let go of the pin the last width left unfolded, so it folds back.
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         resized(page, width, 900)
         margins_laid_out(page)
         _decide_and_undo_each_suggestion(page)
@@ -298,7 +298,7 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
     expect(page.locator("body")).to_have_attribute("data-lf-applied", str(applied + 2))
     render_probes_model.wait_until_ready(page)
     page.mouse.move(0, 0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     news_leaves_the_pin("News after the undo.")
 
 

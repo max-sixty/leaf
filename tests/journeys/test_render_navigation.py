@@ -11,6 +11,7 @@ from browser.navigation import (
     READING_REGIONS_PAGE,
 )
 from browser.threads import open_panel_thread
+from in_page import focus, keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -30,8 +31,6 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     PANEL,
-    RELEASE_FOCUS,
-    TEST_KEYS,
     available_commands,
     expect_open_threads,
     expect_panel_says,
@@ -106,7 +105,7 @@ document.querySelector("#shortcut-focus-note").onclick = () => note.focus();
 def declare_sample_keys(page):
     """Give `QUICK_KEYS_PAGE`'s sample its command by 1, as an owner outside Effect UI
     does, once its page has loaded."""
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => window.__lfKeys(document.querySelector('#local-shortcuts'), {
           title: 'In the note sample',
@@ -905,25 +904,19 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
     page.mouse.wheel(0, sample.bounding_box()["y"] - 100)
     expect(sample).to_be_in_viewport()
     child = sample.frame_locator("iframe")
-    # The receipt reads Sent, and Waiting for delivery two minutes after the gallery
-    # opened, which a slow runner can reach by now; either pins the same way.
+    # Without a rail, status-only receipts stay omitted off-rail while the floating Leaf
+    # badge carries delivery status and the board keeps its width.
     status = child.locator(
         '.lf-margin-entry:is([data-lf-kinds="sent"], [data-lf-kinds="waiting"])'
     )
-    expect(status).to_be_visible()
-    expect(status.locator("..")).to_have_attribute("data-lf-place", "pin")
     expect(child.locator(".lf-fp-leaf")).to_be_visible()
+    expect(status).to_be_hidden()
     for width in (720, 390):
         resized(page, width, 900)
         sample.scroll_into_view_if_needed()
-        expect(status).to_be_visible()
-        assert status.evaluate(
-            """el => {
-              const r = el.getBoundingClientRect();
-              const board = document.querySelector('lf-board');
-              return r.left >= 0 && r.right <= innerWidth && r.top >= 0
-                && r.bottom <= innerHeight && board.scrollWidth <= board.clientWidth;
-            }"""
+        expect(status).to_be_hidden()
+        assert child.locator("lf-board").evaluate(
+            "board => board.scrollWidth <= board.clientWidth"
         )
 
 
@@ -983,7 +976,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
         "node => node.open"
     ):
         disclosure.click()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     invariant = navigation.get_by_role("link", name="Review invariants", exact=True)
     for _ in range(30):
         page.keyboard.press("Tab")
@@ -1511,7 +1504,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
     expect(thread).to_have_count(1)
     expect(markers).to_have_count(baseline)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(thread).to_be_focused()
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
@@ -1558,7 +1551,7 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     card = page.locator(".lf-margin-preview")
     # Whichever thread the walk reaches first; the page's order decides that.

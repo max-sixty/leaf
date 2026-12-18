@@ -390,7 +390,7 @@ button.lf-inline-action,
    (`--lf-reach-room` for a line-tall control) where something else takes presses, and
    both reaches between two such controls (`--lf-wrap-row-gap` in tokens.css for
    wrapped rows of buttons). The aim
-   sweeps (tests/page_scripts/aims.js) scroll each control into view and press its
+   sweeps (tests/in_page/aims.ts) scroll each control into view and press its
    reach's ends to find one cut short or lying over another control. Sideways these
    controls are floor-wide boxes, so a place keeps room by the box's width, not the
    face's. A native field, picker or range can draw no box, so it stands at the line;
@@ -422,13 +422,13 @@ button.lf-inline-action,
 :where(button.lf-inline-action)::after,
 :where(button.lf-mark-action)::after,
 :where(button.lf-answer)::after,
-:where(.lf-margin-marker)::after {
+:where(.lf-margin-entry)::after {
   content: "";
   position: absolute;
   inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
 }
-/* Only a compact touch marker paints inside a larger target (annotation-theme.css). */
-.lf-margin-marker::after {
+/* Only a compact touch pin entry paints inside a larger target (annotation-theme.css). */
+.lf-margin-entry::after {
   content: none;
 }
 /* A native summary retains its list marker and centers its content within the

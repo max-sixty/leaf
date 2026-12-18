@@ -44,8 +44,8 @@ import { getService, provideDocumentLayer } from "/runtime/base/document-context
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
+  announcementAtom,
   gestureAtom,
-  liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
@@ -271,7 +271,7 @@ function hintMap(t, names) {
     // The codes of the chips on screen, and the one the walk stands on.
     shown: () =>
       [...layer.querySelectorAll("[data-lf-hint-code]")]
-        .filter((chip) => chip.closest(".lf-chip-seat").style.visibility !== "hidden")
+        .filter(shows)
         .map((chip) => chip.dataset.lfHintCode),
     current: () => layer.querySelector(".lf-current")?.dataset.lfHintCode ?? null,
     // What the live region says once the keyboard has read what the case did and the
@@ -279,10 +279,18 @@ function hintMap(t, names) {
     heard: async () => {
       await afterTask();
       t.mock.timers.tick(30);
-      return liveEl.textContent;
+      return readAtom(announcementAtom)?.words ?? "";
     },
   };
 }
+
+// Whether `chip` shows: it is seated in a home, and neither its seat, which its placement
+// hides where it found no room, nor the chip, which the map hides where it doesn't
+// show, is hidden.
+const shows = (chip) =>
+  !chip.closest(".lf-chip-unplaced") &&
+  chip.style.visibility !== "hidden" &&
+  chip.closest(".lf-chip-seat").style.visibility !== "hidden";
 
 // A scroll lasts from its `scroll` event to its `scrollend`, which the case sends or
 // its end does. The page also ends a scroll that no `scrollend` closes once its clock
@@ -628,7 +636,7 @@ test("without character routes a walk shows each chip in the seat it stood in", 
   const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];
   assert.equal(seats.length, 3);
   const showing = () =>
-    seats.filter((seat) => seat.isConnected && seat.style.visibility !== "hidden");
+    seats.filter((seat) => seat.isConnected && shows(seat.firstElementChild));
   for (const shown of [0, 1, 2]) {
     map.tab();
     await map.paint();
@@ -868,9 +876,11 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   );
   assert.equal(played.at(-1)?.duration, 160);
 
-  // Finishing removes the afterimage cleanly.
+  // Finishing removes the afterimage cleanly: the afterimage tells the map's view it has
+  // faded, whose draw then takes it away.
   played.at(-1).finish();
-  await Promise.resolve();
+  await afterTask();
+  await afterTask();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 
   // A chip taken by its code as the map ends (`confirm`, then the map disarmed, as a
@@ -880,11 +890,12 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   const confirmed = async (code, withheld = false) => {
     await map.session.arm();
     await map.paint();
+    // Its placement hides a seat it found no room for.
     if (withheld)
       map.layer
         .querySelector(`[data-lf-hint-code="${code}"]`)
         ?.closest(".lf-chip-seat")
-        ?.setAttribute("data-lf-withheld", "");
+        ?.style.setProperty("visibility", "hidden");
     map.session.confirm(code);
     map.session.disarm();
     await afterTask();

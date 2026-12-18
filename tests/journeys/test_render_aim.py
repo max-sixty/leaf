@@ -40,7 +40,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.rings import NAMED
+from leaf_dev.in_page import control_name
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -193,7 +193,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             )
         )
         reached_paths.update(target_paths - {"suggestion control"})
-        label = target.evaluate(NAMED)
+        label = control_name.named(target)
         before = page.evaluate(PAGE_MARKUP)
         page.mouse.move(*point)
         resting = page.evaluate(AIM_CURSOR, point)["cursor"]

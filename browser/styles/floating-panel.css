@@ -271,9 +271,9 @@
   .lf-fp-leaf > svg[data-lf-icon="leaf"] {
     inline-size: 19px;
     block-size: 19px;
-    transition-property: rotate, scale;
-    transition-duration: var(--lf-motion-leaf-pose);
-    transition-timing-function: ease-in-out;
+    transition:
+      rotate var(--lf-motion-leaf-pose) ease-in-out,
+      scale var(--lf-motion-leaf-pose) ease-in-out;
   }
   /* While the agent is away the leaf droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
@@ -1083,6 +1083,9 @@
        when the moving surface hands back to the resting card. */
     .lf-fp-card {
       overflow: visible;
+      transition:
+        background-color var(--lf-motion-disclosure),
+        box-shadow var(--lf-motion-disclosure);
     }
     /* The card is the leaf's tile, and its badges stand on the tile's corners, as on an
        icon's (`.lf-badges`, controls.css). */
@@ -1095,6 +1098,12 @@
        tile's top edge. */
     .lf-fp-leaf > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
       margin-block-start: calc(-1 * var(--lf-badge-arc));
+    }
+    /* When folded, the card itself is the leaf's tile, so the brief cleared confirmation
+       washes the tile rather than drawing a second frame inside it. */
+    &[data-lf-cleared] .lf-fp-card {
+      background: var(--lf-ok-wash);
+      --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
       min-height: 0;
@@ -1133,10 +1142,18 @@
     display: none;
   }
   /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's
-     own marks"): the green's ink as its ground, with the paper's words on it. */
+     own marks"): the green's ink as its ground, with the paper's words on it. The
+     brief check shown when On Me empties reuses the same pill in the same corner. */
   .lf-fp-leaf > .lf-badges > .lf-fp-badge {
     background: var(--lf-ok-ink);
     color: var(--lf-paper);
+  }
+  .lf-fp-leaf[data-lf-cleared] > .lf-badges > .lf-fp-badge {
+    padding: 0;
+  }
+  .lf-fp-leaf[data-lf-cleared] > .lf-badges > .lf-fp-badge > svg {
+    inline-size: 11px;
+    block-size: 11px;
   }
   .lf-fp-leaf > .lf-badges > .lf-fp-news-dot[data-lf-shown],
   .lf-fp-leaf > .lf-badges > .lf-fp-badge[data-lf-shown] {
@@ -1224,7 +1241,7 @@
   }
   /* Under a finger the bars' icons are a press wide and the floor tall, with no
      sideways reach so neighbours' reaches never meet across the gap (maintainer choice;
-     credited in `offeredAims`, tests/page_scripts/aims.js). */
+     credited in `offeredAims`, tests/in_page/aims.ts). */
   :is(.lf-fp-head, .lf-fp-controls) .lf-icon-action {
     --lf-icon-action-hit: var(--lf-fp-press);
   }
@@ -1877,7 +1894,7 @@
       max-inline-size: none;
     }
   }
-  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
+  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
     margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
@@ -1895,7 +1912,7 @@
   }
   /* Discuss and Reply are words in the qualifying size, as Compare and Dismiss are,
      which stands them the line's height exactly (`--lf-line`, above). */
-  :is(.lf-fp-discuss, .lf-fp-reply) {
+  .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
   }
   /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
@@ -2242,6 +2259,10 @@
     min-block-size: 0;
     border-radius: inherit;
     color-scheme: inherit;
+    transition: background-color var(--lf-motion-disclosure);
+  }
+  :scope.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
+    background: var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated] {
     position: relative;
@@ -2253,6 +2274,9 @@
     color-scheme: inherit;
     --lf-ring-at: var(--lf-focus-ring-inset);
     transition: opacity var(--lf-motion-disclosure);
+  }
+  .lf-fp-leaf[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
+    box-shadow: 0 0 0 2px var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;
@@ -2355,16 +2379,6 @@
         }
         .lf-fp-controls {
           padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
-        }
-        &[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
-          border-start-start-radius: var(--lf-r-l);
-          border-end-start-radius: 0;
-        }
-        &[data-lf-open]
-          .lf-fp-row:not(:has(> .lf-fp-exit))
-          > .lf-fp-field:has(leaf-text:focus) {
-          border-start-end-radius: var(--lf-r-l);
-          border-end-end-radius: 0;
         }
       }
     }

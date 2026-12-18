@@ -282,16 +282,19 @@ function buildStateApplication({
           presentedNews.reading = newsReading;
           presentedNews.observed = reading.observed;
         } else presentedNews = { reading: newsReading, observed: reading.observed };
-        // The agent's new words are heard, not shown: the leaf's dot and each
-        // margin marker's already show unread news, so the seat keeps the agent's status.
-        // The user chose this over a line counting the messages.
+        // Agent messages and On Me emptying are heard, not shown as passing notices:
+        // unread dots and markers show new messages, and the leaf button's brief green
+        // check-pulse (`on-me-empty` moment) confirms On Me cleared without floating a
+        // peek pill over page content.
         if (reading.news.length)
           notifications.announce(semanticNewsNotice(reading.news));
         // The leaf answers news as it arrives, with the badge and dots, rather than when
         // a notice held behind the user's own command shows it.
         const moment = newsMoment(reading.news);
         if (moment) notifications.gesture(moment);
-        const shown = reading.news.filter((item) => item.kind !== "agent_content");
+        const shown = reading.news.filter(
+          (item) => item.kind !== "agent_content" && item.kind !== "on_me_empty",
+        );
         if (shown.length) {
           const format = newsFormat(presentedNews);
           notifications.notice(format(shown), {

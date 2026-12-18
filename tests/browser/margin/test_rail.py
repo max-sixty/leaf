@@ -2,11 +2,11 @@
 how the user reaches it."""
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url
 from render_harness import (
-    RELEASE_FOCUS,
     expect_open_threads,
     leaf_page,
     margins_laid_out,
@@ -830,7 +830,7 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
             finally:
                 page.evaluate("()=>window.newRail.unregister()")
                 put_card_away(page)
-                page.evaluate(RELEASE_FOCUS)
+                focus.release_focus(page)
                 margins_laid_out(page)
 
 
@@ -882,5 +882,5 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
                 assert page.evaluate("()=>window.placementActivated") == "pin"
             finally:
                 page.evaluate("()=>window.newPin.unregister()")
-                page.evaluate(RELEASE_FOCUS)
+                focus.release_focus(page)
                 margins_laid_out(page)

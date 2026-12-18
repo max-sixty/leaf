@@ -1,0 +1,28 @@
+/* Compiled from contributions.ts by build/typescript.mjs; edit that file. */ /* Margin entries a test or a tool contributes to the page's elements, as a widget's
+   `Contribute` registers its own (features/contributions.ts). */
+import { registerContribution } from "/runtime/check-api.js";
+
+
+
+
+/** Register a contribution on each element `entries` names by id, holding the one
+ *  entry given for it, keyed by the id. */
+export function contribute(entries                                    )       {
+  for (const [id, entry] of Object.entries(entries)) {
+    const target = document.getElementById(id);
+    if (!target) throw new Error(`no element #${id} to contribute to`);
+    registerContribution({
+      key: `entry-${id}`,
+      target,
+      read: () => ({ entries: [{ key: id, ...entry }] }),
+      activate: () => {},
+    });
+  }
+}
+
+/** Whether the margin draws an entry for each element `ids` names. */
+export function drawn(ids                   )          {
+  return ids.every((id) =>
+    document.querySelector(`[data-lf-margin-for="${id}"] .lf-margin-entry`),
+  );
+}

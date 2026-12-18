@@ -8,6 +8,7 @@ import sys
 from itertools import pairwise
 
 import pytest
+from in_page import focus, render_aim
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -55,7 +56,6 @@ from render_harness import (
     FOLLOWER_MARK,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     REPLAYED_PAGE,
     SUBJECT_MARK,
     assert_follows_in_every_frame,
@@ -1750,7 +1750,7 @@ def test_design_legend_tracks_a_height_only_page_reflow(browser, serve):
     resized(page, 1200, 900)
     target = page.locator("#p30")
     target.evaluate("node => node.scrollIntoView({block: 'center'})")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("l")
     expect_design_mode(page)
     legend = page.locator('.lf-legend-box[data-lf-for="p30"]')
@@ -1904,7 +1904,7 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         expect(
             page.locator(".lf-anchored-comment-box:not([data-lf-rest])")
         ).to_be_hidden()
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
 
     # Drawing a plain arrow over the whole page while ⌥ is held leaves the one
     # question the outline can't answer for a user who hasn't looked yet: would this click
@@ -2837,7 +2837,7 @@ def _back_in_design_mode(page):
         page.keyboard.press("Escape")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     if page.locator(DESIGN_LEGEND).count() == 0:
         page.keyboard.press("l")
     expect_design_mode(page)
@@ -4091,7 +4091,7 @@ def test_target_brackets_and_focus_share_the_visible_boundary(browser, serve, su
                 expect(node).to_have_css("outline-style", "dashed")
             else:
                 boundary(node, widths=(2,), brackets=False)
-            page.evaluate(RELEASE_FOCUS)
+            focus.release_focus(page)
             expect(node).not_to_have_attribute("data-lf-mark", re.compile(".*"))
             if target == "rounded":
                 expect(node).to_have_css("outline-style", "dashed")
@@ -4666,7 +4666,7 @@ DESIGN_PANE_PAGE = leaf_page(
 
 
 def _design_mode(page):
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("l")
     expect_design_mode(page)
 
@@ -4713,7 +4713,7 @@ def _drawn_on(section):
 
 
 def _paint_mode(page, mode):
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     if mode == "question":
         page.keyboard.press("m")
         expect(page.locator("#pane-ask")).to_be_focused()
@@ -4797,9 +4797,9 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
     writes, frames = gesture_writes(
         page,
         200,
-        scroller="document.querySelector('#design-pane > div')"
+        scroller=page.locator("#design-pane > div").first
         if scroller == "pane"
-        else "document.scrollingElement",
+        else None,
     )
     # A carrier may gain distinct boxes as targets enter the near-window inventory.
     # Count each box's membership, so those arrivals are legal while removing and
@@ -4837,21 +4837,11 @@ def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, ser
         "() => document.getElementById('outer').scrollIntoView({block: 'center'})"
     )
     rendered(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("s")
     chips = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
     expect(chips.first).to_be_visible()
-    _, _, samples = gesture_writes(
-        page,
-        60,
-        sample="""() => {
-          const foot = 40;
-          return Object.fromEntries([...document.querySelectorAll(
-              '.lf-select-mode-hint[data-lf-hint-code]')]
-            .map((chip) => [chip.dataset.lfHintCode, chip.getBoundingClientRect().top])
-            .filter(([, top]) => top > foot && top < innerHeight - 120));
-        }""",
-    )
+    _, _, samples = gesture_writes(page, 60, gesture=render_aim.chip_tops)
     first, last = samples[0], samples[-1]
     scrolled = last["scrolled"] - first["scrolled"]
     assert scrolled > 20, samples

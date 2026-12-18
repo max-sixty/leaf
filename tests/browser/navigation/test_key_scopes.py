@@ -2,6 +2,7 @@
 user."""
 
 import pytest
+from in_page import keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
@@ -21,7 +22,6 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
-    TEST_KEYS,
     available_commands,
     back_gesture,
     consume_browser_errors,
@@ -596,7 +596,7 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
     is a browser boundary, so an inert-ancestor heuristic cannot override it.
     """
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate("""() => {
       const region = document.createElement('section');
       region.inert = true;
@@ -820,9 +820,9 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     on its item, Escape would step the user off it to the document and Enter would
     press it again, reopening the menu. A tooltip that hears Escape on the window from
     the moment it shows, as Headless UI's dialog does, or on the document, as UI SDK's
-    and Web Awesome's popups do, puts itself away, and focus stays on its trigger:
-    letting go of a control is what Leaf does with an Escape nothing else took, read
-    after every listener the page has.
+    popups do, puts itself away, and focus stays on its trigger: letting go of a control
+    is what Leaf does with an Escape nothing else took, read after every listener the
+    page has.
 
     Every other key, printed letters included, Leaf reads on the document, as Effect UI
     hears a key: after a listener on any element, `body` among them. So a page widget
@@ -940,7 +940,7 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate("""() => {
       const stepper = document.createElement('section');
       stepper.id = 'stepper';
@@ -1098,7 +1098,7 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(browser, url)
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
 
     with subtests.test(control="text box"):
         page.evaluate(
@@ -1241,7 +1241,7 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(request.getfixturevalue(engine), url)
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
@@ -1397,7 +1397,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     key where only one of them is live, as a toggle's do (key-reading.ts,
     `checkedScope`)."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           window.ran = [];
@@ -1478,7 +1478,7 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     but a dead local Escape cannot strand a live unwind in an outer scope."""
     html = NOTED_PAGE.replace("</main>", '<div style="height: 2400px"></div></main>')
     page = open_page(browser, serve(html))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
 
     with subtests.test(case="a partly shadowed row keeps its other binding"):
         page.evaluate(
@@ -1970,7 +1970,7 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
     gesture is the browser's."""
     page = open_page(browser, serve(INLINE_PAGE))
     page.evaluate(BROWSER_BACK)
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
 
     with subtests.test(case="a step inside a modal before the modal"):
         open_threads(page)

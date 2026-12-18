@@ -25,7 +25,6 @@ from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
-from leaf_dev.rings import NAMED
 
 CUSTOM_WIDGET_PAGE = leaf_page(
     "custom widget",
@@ -244,8 +243,8 @@ WIDE_TABLE_PAGE = leaf_page(
 
 
 # Prose beside long identifiers in `<code>`, which is the table a plan or PR walkthrough
-# writes. The names run past ninety characters so they exceed any share of the measure
-# and must break inside their cells rather than scrolling the table.
+# writes. The names run past ninety characters so they exceed the column and scroll
+# inside the table rather than pushing the document past the viewport.
 IDENTIFIERS_IN_CODE_PAGE = leaf_page(
     "held",
     """
@@ -617,60 +616,6 @@ NEIGHBOUR = (
 # user's control and its press is a scroll, so it belongs to the set above and has
 # nothing here to disturb.
 PRESS = "[data-lf-offer], [role=tab], [role=button], .lf-btn, .lf-pick, button, summary"
-
-# The controls a press is aimed *past*: the ones sharing its row, standing on the same
-# line, and rendered at both ends of the gesture. A target margin entry's row is its cluster;
-# contribution and options wrappers do not split the visible row. The playground's action
-# group can wrap in a narrow rail, but its controls still share that group. Other controls
-# use their parent. Hold identity across the press and measure on the screen: moving
-# the containing row carries every neighbour out from under the user's aim too.
-#
-# Being rendered is the load-bearing half. A control inside a fold the press opens was nowhere
-# the user could aim, and one the press puts away — a suggestion's ✗ Reject, once ✓
-# Accept has settled the pair — is not a control that moved. Both are the press doing what
-# it was pressed for. `[hidden]` is asked separately because hidden="until-found", which is
-# what a fold wears, measures zero and still reports itself visible.
-RENDERED = "(n) => n.checkVisibility() && !n.closest('[hidden]') && n.offsetWidth > 0"
-NEIGHBOURHOOD = f"""(el, sel) => {{
-  const band = el.getBoundingClientRect();
-  const sameLine = (n) => {{
-    const r = n.getBoundingClientRect();
-    return Math.min(r.bottom, band.bottom) - Math.max(r.top, band.top) > 1;
-  }};
-  window.__lfRendered = {RENDERED};
-  const cluster = el.closest('.lf-margin-cluster, .lf-diff-file, .lf-playground-actions');
-  const candidates = cluster ? [...cluster.querySelectorAll(sel)]
-      : [...el.parentElement.children]
-          .filter((n) => n !== el && !n.contains(el))
-          .flatMap((n) => (n.matches(sel) ? [n] : [...n.querySelectorAll(sel)]));
-  window.__lfNeighbours = candidates
-      .filter((n) => n !== el && !n.contains(el) && !el.contains(n))
-      .filter((n) => window.__lfRendered(n) &&
-          (cluster?.matches('.lf-playground-actions') || sameLine(n)));
-  return {{ names: window.__lfNeighbours.map({NAMED}), boxes: window.__lfBoxes() }};
-}}"""
-# The same capture, of the floating panel rather than of one control's line: every
-# control the chrome is showing, held by identity so the news can rewrite their words
-# without changing who they are.
-CHROME_WATCH = f"""(sel) => {{
-  window.__lfRendered = {RENDERED};
-  window.__lfNeighbours = [...document.querySelector(".lf-floating-panel")
-      .querySelectorAll(sel)].filter(window.__lfRendered);
-  return {{ names: window.__lfNeighbours.map({NAMED}), boxes: window.__lfBoxes() }};
-}}"""
-# One reading, named once, so the rendered-frame wait and the assertion cannot measure
-# differently. The words ride along so `displaced` can tell a box whose own content
-# changed from one that was pushed. The edges stay fractional, so an edge that holds
-# still reads equal and one that moves by any amount reads moved. Read every edge from the screen rectangle;
-# ancestor movement and transforms are part of what the user sees, not an origin to
-# subtract. A rendered control carried beyond the viewport still moved.
-DEFINE_BOXES = """() => { window.__lfBoxes = () => window.__lfNeighbours.map(
-    (n) => {
-      if (!window.__lfRendered(n)) return null;
-      const box = n.getBoundingClientRect();
-      return [box.left, box.top, box.right, box.bottom,
-              (n.textContent || '').trim()];
-    }); }"""
 
 
 def unfolded_button(control):
@@ -1188,7 +1133,7 @@ WIDE_DIFF_PAGE = leaf_page(
     "wide diff",
     """
 <h1 id="t">A diff wider than the column</h1>
-<lf-diff id="wide-diff" overflow="scroll"><pre>
+<lf-diff id="wide-diff"><pre>
 diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 --- a/client/offline/merge.ts
 +++ b/client/offline/merge.ts
@@ -1205,8 +1150,8 @@ PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
     WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
     + len("</lf-diff>")
 ].replace(
-    '<lf-diff id="wide-diff" overflow="scroll"><pre>',
-    '<lf-diff id="rp-diff" overflow="scroll">\n<pre>',
+    '<lf-diff id="wide-diff"><pre>',
+    '<lf-diff id="rp-diff">\n<pre>',
 )
 
 

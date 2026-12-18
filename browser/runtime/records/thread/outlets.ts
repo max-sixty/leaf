@@ -30,6 +30,7 @@ import {
   Component,
   Effect,
   Html,
+  Mount,
   Schema,
   Stream,
   Subscription,
@@ -37,12 +38,19 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
+import {
+  createStateAtom,
+  followKeys,
+  invalidateKeys,
+  type AtomRead,
+} from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { outletOf, threadOutlet } from "../../state/thread/model.js";
-import { placedThread, pendingPlacement } from "./anchor-placement.js";
+import { draftAnchor } from "../drafts.js";
+import { putAwayDraftsAtom } from "../draft-editors.js";
+import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
-import type { AtomRead } from "../../base/state-atom.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadRecord } from "./workflow.js";
 
@@ -64,18 +72,31 @@ export const PartOffer = Schema.Struct({
   message: Schema.NullOr(Schema.String),
 });
 export type PartOffer = typeof PartOffer.Type;
-// What an outlet offers: threads about a widget's target, or a part of one thread.
-const ThreadOutlet = Schema.Union([SeatOffer, PartOffer]);
+/** What a widget's `<ThreadMark />` offers (threads.ts): the id its outlet wears.
+ *  Widget-level threads and put-away drafts stand on the mark instead of the margin rail,
+ *  opening Leaf's thread card from that button. */
+const MarkOffer = Schema.Struct({
+  kind: Schema.Literal("mark"),
+  outlet: Schema.String,
+});
+type MarkOffer = typeof MarkOffer.Type;
+// What an outlet offers: threads about a widget's target, a part of one thread, or a
+// widget mark that owns a target's thread indicator and opener.
+const ThreadOutlet = Schema.Union([SeatOffer, PartOffer, MarkOffer]);
 type ThreadOutlet = typeof ThreadOutlet.Type;
 type Offers = readonly ThreadOutlet[];
 const isPart = (offer: ThreadOutlet): offer is PartOffer => "part" in offer;
-const isSeat = (offer: ThreadOutlet): offer is SeatOffer => !isPart(offer);
+const isMark = (offer: ThreadOutlet): offer is MarkOffer =>
+  "kind" in offer && offer.kind === "mark";
+const isSeat = (offer: ThreadOutlet): offer is SeatOffer =>
+  !isPart(offer) && !isMark(offer);
 
 /** The outlets a view's subtree draws, which an outlet reports to: a page widget's seat
- *  (`SeatOutlets`). */
+ *  (`SeatOutlets`). Its shared value is the page widget's id (`""` when unnamed, `null`
+ *  for a widget in a thread message). */
 export const ThreadOutlets = Component.sharedKey({
   name: "ThreadOutlets",
-  schema: Schema.Null,
+  schema: Schema.NullOr(Schema.String),
   reports: ThreadOutlet,
 });
 
@@ -123,12 +144,17 @@ const byDatumAtom = Atom.family((widget: string) =>
 const partsAtom = Atom.family((widget: string) =>
   Atom.make((get): readonly PartOffer[] => get(outletsAtom(widget)).filter(isPart)),
 );
+const markAtom = Atom.family((widget: string) =>
+  Atom.make((get): MarkOffer | null => get(outletsAtom(widget)).find(isMark) ?? null),
+);
 /** The outlets the page widget with id `widget` offers for the threads about it now,
  *  each by its datum, null for the widget's own, read through `get`. */
 export const outletsOf = (get: AtomRead, widget: string) => get(byDatumAtom(widget));
 /** The outlets of parts of threads the page widget with id `widget` draws now, read
  *  through `get`, which its primary reader draws in. */
 export const partsOf = (get: AtomRead, widget: string) => get(partsAtom(widget));
+/** The `<ThreadMark />` outlet the page widget with id `widget` offers now, or null. */
+export const markOf = (get: AtomRead, widget: string) => get(markAtom(widget));
 
 const OutletsMessage = UiSchema.TaggedEnum({ Reported: {} });
 const OutletsEvents = UiSchema.TaggedEnum({
@@ -136,20 +162,23 @@ const OutletsEvents = UiSchema.TaggedEnum({
   Unnamed: {},
 });
 
-/** Collects the outlets a widget's view draws (`ThreadCards`, `ThreadPart`), and holds
- *  them under the widget's id while the seat stands: `widget` is the id of a page widget,
- *  null for a widget in a message, and "" for a page widget with none, which an outlet
- *  fails once. `seat` tells this seat from another under the same id. */
+/** Collects the outlets a widget's view draws (`ThreadCards`, `ThreadPart`, `ThreadMark`),
+ *  and holds them under the widget's id while the seat stands: `widget` is the id of a
+ *  page widget, null for a widget in a message, and "" for a page widget with none, which
+ *  an outlet fails once. `seat` tells this seat from another under the same id. */
 export const SeatOutlets = Html.component({
   name: "ThreadOutlets",
-  props: Schema.Struct({ widget: Schema.NullOr(Schema.String), seat: Schema.String }),
+  props: Schema.Struct({
+    widget: Schema.NullOr(Schema.String),
+    seat: Schema.String,
+  }),
   model: Schema.Struct({ unnamed: Schema.Boolean }),
   message: OutletsMessage,
   events: OutletsEvents,
   shares: {
     key: ThreadOutlets,
-    value: () => null,
-    schema: Schema.Null,
+    value: ({ props: { widget } }) => widget,
+    schema: Schema.NullOr(Schema.String),
     collects: { schema: ThreadOutlet, onChange: () => OutletsMessage.Reported() },
   },
 }).make({
@@ -186,11 +215,11 @@ export const SeatOutlets = Html.component({
   parts: () => ({}),
 });
 
-/** Reports an outlet a view draws beside it, by the id its element wears (`outlet`), and
- *  what it offers. It draws nothing. */
+/** Reports a thread part or `<ThreadMark />` outlet to the enclosing widget seat without
+ *  drawing a DOM node. */
 export const OutletReport = Html.component({
   name: "leaf/OutletReport",
-  props: PartOffer,
+  props: Schema.Union([PartOffer, MarkOffer]),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
@@ -261,3 +290,87 @@ export function anchoredCommentBoxOutlet(
     ? offer
     : null;
 }
+
+const sameMarks = (
+  a: ReadonlyMap<string, MarkOffer>,
+  b: ReadonlyMap<string, MarkOffer>,
+) => a.size === b.size && [...a].every(([id, offer]) => b.get(id) === offer);
+
+/** DOM id of Leaf's floating thread card, shared by margin rows and `<ThreadMark />`
+ *  so each disclosure opener names the same `aria-controls` target. */
+export const THREAD_CARD = "lf-margin-preview";
+
+/** The `<ThreadMark />` outlet owning each widget-marked thread, by thread id. */
+export const markedThreadsAtom = Atom.make((get) => {
+  const marked = new Map<string, MarkOffer>();
+  if (offlineInteractive) return marked as ReadonlyMap<string, MarkOffer>;
+  const seated = get(seatedThreadsAtom);
+  for (const thread of get(threadCollectionAtom).threads) {
+    if (seated.has(thread.id)) continue;
+    const anchor = thread.anchor;
+    const widget = anchor?.element;
+    if (!anchor || !widget || anchor.datum) continue;
+    const offer = markOf(get, widget);
+    if (offer && seatable(anchor, placedThread(get, thread.id), threadOutlet(thread)))
+      marked.set(thread.id, offer);
+  }
+  return marked as ReadonlyMap<string, MarkOffer>;
+}).pipe(Atom.withEquality(sameMarks));
+
+/** The `<ThreadMark />` outlet owning each put-away new-comment draft, by draft context. */
+export const markedDraftsAtom = Atom.make((get) => {
+  const marked = new Map<string, MarkOffer>();
+  if (offlineInteractive) return marked as ReadonlyMap<string, MarkOffer>;
+  for (const draft of get(putAwayDraftsAtom)) {
+    const anchor = draftAnchor(draft);
+    const widget = anchor?.element;
+    if (!anchor || !widget || anchor.datum) continue;
+    if (outletsOf(get, widget).has(null)) continue;
+    const offer = markOf(get, widget);
+    if (
+      offer &&
+      seatable(
+        anchor,
+        savedDraftPlace(get, draft.context),
+        outletOf({ anchor, about: null }),
+      )
+    )
+      marked.set(draft.context, offer);
+  }
+  return marked as ReadonlyMap<string, MarkOffer>;
+}).pipe(Atom.withEquality(sameMarks));
+
+// Live `<ThreadMark />` buttons, registered while mounted so the margin card hangs from
+// and hands focus back to the widget's mark rather than a duplicate margin row.
+const markControls = new Map<string, HTMLElement>();
+const markControlKey = (outlet: string) => `thread-mark:${outlet}`;
+const registerMarkControl = (outlet: string, node: HTMLElement, mounted: boolean) => {
+  if (mounted) markControls.set(outlet, node);
+  else if (markControls.get(outlet) === node) markControls.delete(outlet);
+  invalidateKeys([markControlKey(outlet)]);
+};
+export const markControl = (
+  get: AtomRead | null,
+  outlet: string,
+): HTMLElement | null => {
+  if (get) followKeys(get, [markControlKey(outlet)]);
+  const node = markControls.get(outlet);
+  return node?.isConnected ? node : null;
+};
+/** Registers a `<ThreadMark />` button with the live mark directory while mounted. */
+export const RegisterMark = Mount.make(
+  "ThreadMark.control",
+  { args: { outlet: Schema.String }, beforeCommit: true },
+  (node: HTMLButtonElement, { outlet }) => {
+    registerMarkControl(outlet, node, true);
+    return Effect.never.pipe(
+      Effect.ensuring(Effect.sync(() => registerMarkControl(outlet, node, false))),
+    );
+  },
+);
+
+// The `<ThreadMark />` outlet whose floating thread card currently stands open
+// (`aria-expanded`), updated by the margin projection as the card opens or moves.
+const openMarkOutlet = createStateAtom<string | null>(null);
+export const openMarkOutletAtom = openMarkOutlet.atom;
+export const setOpenMarkOutlet = (outlet: string | null) => openMarkOutlet.set(outlet);

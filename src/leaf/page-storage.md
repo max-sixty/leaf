@@ -105,8 +105,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   labels (`service.PREVIEW`, `service.is_preview`). Its presence exempts the page from
   the Stop hook's watcher guard, prompt reconnect and hook-driven protocol renewal,
   keeps it off the Claude Code band (`hooks.cmd_pages`), and keeps its On Me out of its
-  row (`PageStateService.activity_row`), so no session's name or `leaf page list`
-  counts it.
+  page listing (`PageStateService.page_listing`), so no session's name or
+  `leaf page list` counts it.
 
 - `service.json` — the desired server address, enabled state, lifetime, runtime
   provenance and current serving incarnation (`server_id`) (`server.SERVICE`). `hosting.py`
@@ -138,8 +138,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   module header owns what a request may do. `page init` on a fresh page removes every
   stored grant for the path across shapes.
 
-- `<state-home>/rows/<page-key>.json` — disposable output of a serving page's own
-  activity, for its neighbours (`server_rows.py`). No page's fold reads it.
+- `<state-home>/page-listings/<page-key>.json` — disposable output of a serving
+  page's own activity and counts, for its neighbours and `leaf page list`
+  (`page_listing_publisher.py`). No page's fold reads it.
 
 - `<state-home>/render-readings/<page-key>.json` — the page's latest render check
   (`render_reading.py`), for its server (`handover_pass.py`), for the

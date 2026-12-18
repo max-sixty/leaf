@@ -355,7 +355,7 @@ test("page questions come from the shown revision, not a waiting activation", ()
   assert.equal(selected.onMe, 1);
 });
 
-test("a reading that empties On Me says so while the list stays empty", () => {
+test("a reading that empties On Me stays current while the list stays empty", () => {
   // A list empty from the first reading is no news.
   const baseline = observeSemanticNews(null, reading());
   assert.deepEqual(baseline.news, []);
@@ -367,7 +367,7 @@ test("a reading that empties On Me says so while the list stays empty", () => {
   assert.deepEqual(kinds(emptied), ["on_me_empty"]);
   assert.equal(said(emptied.news), "Nothing waiting on me");
   assert.deepEqual(observeSemanticNews(emptied.observed, reading()).news, []);
-  // A list that fills again before the notice shows takes it back.
+  // A list that fills again drops the emptied fact.
   const refilled = reading({ pageQuestions: [item("next")], onMe: 1 });
   const again = observeSemanticNews(emptied.observed, refilled);
   const queued = combineSemanticNews(emptied.news, again.news);
@@ -584,7 +584,7 @@ test("held producer batches preserve interrupted news and merge later arrivals",
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { getService, provideDocumentLayer } =
     await import("/runtime/base/document-context.js");
-  const { Notifications, NOTICE_MS, noticeReadingAtom, liveEl } =
+  const { Notifications, NOTICE_MS, noticeReadingAtom, announcementAtom } =
     await import("/runtime/transport/notifications.js");
   t.after(
     provideDocumentLayer(
@@ -601,14 +601,13 @@ test("held producer batches preserve interrupted news and merge later arrivals",
   t.after(() => window.happyDOM.cancelAsync());
   const announcements = [];
   let delivered;
-  const observer = new MutationObserver(() => {
-    const words = liveEl.textContent;
-    if (!words) return;
-    announcements.push(words);
-    delivered?.resolve();
-  });
-  observer.observe(liveEl, { childList: true, subtree: true });
-  t.after(() => observer.disconnect());
+  t.after(
+    documentRuntime.registry.subscribe(announcementAtom, (said) => {
+      if (!said?.words) return;
+      announcements.push(said.words);
+      delivered?.resolve();
+    }),
+  );
   const news = ["a", "b", "a", "b"].map((thread, index) => ({
     kind: "agent_content",
     key: `content:queued-${index}`,

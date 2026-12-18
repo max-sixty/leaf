@@ -1393,11 +1393,12 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     )
     assert started.exit_code == 0, started.output
     told(page)
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"] .lf-margin-marker')
-    ).to_have_attribute(
-        "aria-description", re.compile("creating deployment-notification")
-    )
+    # The workspace leaves no rail, so the playground's activity row, a status-only
+    # row, is withheld rather than pinned over the configuration; the panel's leaf
+    # says what the agent is doing.
+    leaf = page.locator(".lf-fp-leaf")
+    creating = re.compile("creating deployment-notification")
+    expect(leaf).to_have_attribute("aria-label", creating)
 
     artifact = serve.page_dir / "deployment-notification.html"
     first_artifact = """<!doctype html>
@@ -1464,9 +1465,7 @@ body { font-family: system-ui, sans-serif; }
     )
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"]')
-    ).to_have_count(1)
+    expect(leaf).to_have_attribute("aria-label", creating)
     settled = CliRunner().invoke(
         cli_model.cli,
         ["task", "status", str(serve.page_dir), logged_action["id"], "done"],
@@ -1480,9 +1479,7 @@ body { font-family: system-ui, sans-serif; }
     expect(source_widget.locator("code")).to_contain_text(
         "<title>Checkout needs attention</title>"
     )
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"]')
-    ).to_have_count(0)
+    expect(leaf).not_to_have_attribute("aria-label", creating)
 
     configuration = page.locator("#notification-configuration")
     expect(configuration).to_have_attribute("open", "")

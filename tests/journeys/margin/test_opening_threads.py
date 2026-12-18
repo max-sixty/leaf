@@ -25,10 +25,19 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
 ):
     """One location groups its thread and engaged handoff without moving the page. Only
     a press opens its card: walking the Page Map never inserts an unrequested thread into
-    the Tab order."""
+    the Tab order.
+
+    The location is the bracket's group, where its single question's receipt stands
+    (records/questions/place.js). The group opens without its heading, since a group
+    opening with one carries its comments on its own Comment button rather than a
+    margin row."""
+    source = QUESTION_PAGE.replace(
+        '<h2 id="bracket-decision-h">Which bracket should we use?</h2>', ""
+    )
+    comment = {**COMMENT_ON_QUESTION, "anchor": {"element": "bracket-decision"}}
     page = open_page(
         browser,
-        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
+        serve(source, events=[ACTION_ON_QUESTION, comment]),
     )
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -60,7 +69,9 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     toggle.focus()
     expect(toggle).to_be_focused()
     expect(preview).to_be_hidden()
-    expect(page.locator("#bracket")).not_to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#bracket-decision")).not_to_have_attribute(
+        "data-lf-traced", ""
+    )
 
     marker.hover()
     expect(preview).to_be_hidden()
@@ -71,8 +82,10 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     expect(marker).to_have_attribute("aria-expanded", "true")
     expect(preview).to_be_visible()
     # The thread the user now stands in marks its element; no trace doubles it.
-    expect(page.locator('[data-lf-mark~="here"]')).to_have_id("bracket")
-    expect(page.locator("#bracket")).not_to_have_attribute("data-lf-traced", "")
+    expect(page.locator('[data-lf-mark~="here"]')).to_have_id("bracket-decision")
+    expect(page.locator("#bracket-decision")).not_to_have_attribute(
+        "data-lf-traced", ""
+    )
     preview_box = preview.bounding_box()
     assert preview_box["x"] >= page.evaluate(WORDS_RIGHT) + 7.5
     assert preview_box["x"] >= 0

@@ -616,6 +616,7 @@ def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
     assert (actual["element"], actual["quote"]) == ("review", quote), actual
     assert "detached" not in actual, actual
     page.reload()
+    wait_until_ready(page)
     held = thread_head(page, comment_ids(serve.page_dir)[-1])
     expect(held.locator(".lf-thread-quote")).to_have_text(quote)
     expect(held).not_to_have_attribute("data-lf-detached", "")

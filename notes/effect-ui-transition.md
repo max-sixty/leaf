@@ -438,7 +438,7 @@ Each document-pass stage goes in the PR that removes its last user.
     draws each one Leaf draws, on a generated page, for review beside a base, where the
     feature gallery kept a catalogue of faces painted by hand (#10076). That deleted
     `paintFace`, `presentContributionEntry` and its `widget-api.ts` export.
-  - **E. Reactions' margin form: done (#PRNUM).** The reactions `e` raises in the margin
+  - **E. Reactions' margin form: done (#10094).** The reactions `e` raises in the margin
     are state the reactions alone write (`marginReactions`,
     `annotations/composing/anchored-comment-box.ts`), and one reading says where they
     stand (`standingReactions`): while they stand, the margin's `openOptions` shows their
@@ -666,7 +666,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
-  drawing and Capture area (#10077), reactions' margin form (#PRNUM).
+  drawing and Capture area (#10077), reactions' margin form (#10094).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

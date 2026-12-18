@@ -16,7 +16,6 @@ from render_harness import (
     refuse,
     sending,
     stamp_page,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -28,6 +27,7 @@ from leaf.records import page_data as page_data_model
 from leaf.source.passages import page_passages
 from leaf.source.render_probes import wait_until_ready
 from leaf.source.structure import SourceDocument
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

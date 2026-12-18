@@ -4,3 +4,5 @@
 from leaf_dev.in_page import InPage
 
 walk_goes_on_from = InPage("tests/in_page/navigation_threads.js", "walkGoesOnFrom")
+return_before_landing = InPage("tests/in_page/navigation_threads.js", "returnBeforeLanding")
+return_subject = InPage("tests/in_page/navigation_threads.js", "returnSubject")

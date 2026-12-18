@@ -2531,8 +2531,8 @@ def test_trace_play_press_belongs_to_its_pointer_click(browser, serve):
 
 
 from browser.test_render_playwright_trace import (
-    LANDED_ROW,
     assert_row_shown,
+    landed_row,
     scrolled_closed_tree,
 )
 from render_harness import (
@@ -2596,7 +2596,7 @@ def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
         "button", name=re.compile("Saved element")
     )
     saved.click()
-    landed = user.evaluate(LANDED_ROW)
+    landed = landed_row(user)
     assert landed["open"]
     assert_row_shown(landed)
 
@@ -2610,7 +2610,7 @@ def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
     )
     rendered(user)
     saved.evaluate("button => button.click()")
-    landed = user.evaluate(LANDED_ROW)
+    landed = landed_row(user)
     user.context.close()
     assert_row_shown(landed)
 

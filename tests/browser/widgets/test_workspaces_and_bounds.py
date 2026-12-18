@@ -513,23 +513,6 @@ def test_a_table_at_a_pane_top_is_under_no_sticky_header(browser, serve):
     assert read["shown"] == pytest.approx(read["cell"], abs=0.5), read
 
 
-def clear_of_the_bottom_chrome(page, selector):
-    """Scroll the target's reading box to its end and measure it against the panel's
-    row, which a page's end clears only by the end padding its Layout keeps."""
-    return page.evaluate(
-        """async selector => {
-          const {scrollerFor} = await window.__lfWidgetApi();
-          const target = document.querySelector(selector);
-          const scroller = scrollerFor(target) ?? document.scrollingElement;
-          scroller.scrollTop = scroller.scrollHeight;
-          const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
-          const box = target.getBoundingClientRect();
-          return {bottom: box.bottom, row: row.top, clear: box.bottom <= row.top + 1};
-        }""",
-        selector,
-    )
-
-
 LONG_PANE = """<lf-pane id="workspace-pane" label="Long reading"><div>
   <p>Start</p><div style="height: 900px"></div><p id="pane-end">End</p>
 </div></lf-pane>"""

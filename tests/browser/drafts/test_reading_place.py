@@ -3,9 +3,9 @@ find-in-page scrolls to words or opens a fold, content settles or grows, and the
 pages through a landed section."""
 
 import pytest
+from in_page import landing
 from playwright.sync_api import expect
 from render_harness import (
-    LANDING_TOP,
     leaf_page,
     open_page,
     resized,
@@ -196,10 +196,13 @@ def test_a_page_read_from_its_top_stays_at_its_top_as_the_window_narrows(
     partway down still keeps the line it was read at across the same narrowing."""
     page = open_page(browser, serve(named_source("root-parts")))
     title = page.locator("main > header h1")
-    heading = (
-        "async () => document.querySelector('#part-plan-stages h2')"
-        f".getBoundingClientRect().top - {LANDING_TOP}"
-    )
+
+    def heading():
+        top = page.locator("#part-plan-stages h2").evaluate(
+            "heading => heading.getBoundingClientRect().top"
+        )
+        return top - landing.band(page)["top"]
+
     resized(page, 1200, 800)
     rendered(page)
     assert page.evaluate("document.scrollingElement.scrollTop") == 0
@@ -212,11 +215,11 @@ def test_a_page_read_from_its_top_stays_at_its_top_as_the_window_narrows(
     rendered(page)
     page.evaluate("location.hash = 'part-plan-stages'")
     rendered(page)
-    landed = page.evaluate(heading)
+    landed = heading()
     assert page.evaluate("document.scrollingElement.scrollTop") > 0
     resized(page, 440, 800)
     rendered(page)
-    assert page.evaluate(heading) == pytest.approx(landed, abs=2)
+    assert heading() == pytest.approx(landed, abs=2)
 
 
 @pytest.mark.parametrize("wheel", [False, True], ids=["landed", "wheel-over-pane"])
@@ -594,6 +597,14 @@ def edge_word(blocks):
     ).replace("BLOCKS", repr(blocks))
 
 
+def at_band(page, reading, step):
+    """What `reading`, a page expression `(step, band)`, reads on `step` against the
+    landing band's top."""
+    return page.evaluate(
+        f"([step, band]) => ({reading})(step, band)", [step, landing.band(page)["top"]]
+    )
+
+
 def test_words_found_in_a_closed_fold_become_the_readers_place(firefox_browser, serve):
     """Find-in-page opens the fold holding the words it finds and scrolls to them in one
     frame. Layout changed as the page moved, but the move is the reader's, so a width
@@ -694,13 +705,12 @@ def test_paging_down_from_a_landed_section_keeps_the_paged_passage(browser, serv
     page.wait_for_function("document.scrollingElement.scrollTop > 0")
     scroll_settled(page)
     rendered(page)
-    place = f"async (step) => ({edge_word('main p')})(step, {LANDING_TOP})"
-    read = page.evaluate(place, "take")
+    read = at_band(page, edge_word("main p"), "take")
     assert read["within"] > 0, "the page should stop partway into a paragraph"
     for width in (1200, 390):
         resized(page, width, 800)
         rendered(page)
-        assert page.evaluate(place, "read")["below"] == pytest.approx(
+        assert at_band(page, edge_word("main p"), "read")["below"] == pytest.approx(
             read["below"], abs=4
         ), width
 
@@ -754,9 +764,10 @@ NAV_BESIDE_TEXT = (
 
 
 def landed_at(target, below):
-    """A page expression for the scroll that puts `target`'s top `below` the band."""
-    return f"""async () => document.querySelector({target!r}).getBoundingClientRect().top
-      - ({LANDING_TOP}) - {below}"""
+    """A page expression `(band)` for the scroll that puts `target`'s top `below` the
+    band."""
+    return f"""(band) =>
+      document.querySelector({target!r}).getBoundingClientRect().top - band - {below}"""
 
 
 def top_below(target):
@@ -780,10 +791,10 @@ FIGURE_ABOVE_CAPTION = {
     + " ".join(f"c{i}" for i in range(30))
     + "</p>",
     "pointer": "#edge",
-    "distance": f"""async () => {{
+    "distance": """(band) => {
       const box = document.getElementById('edge').getBoundingClientRect();
-      return box.top - ({LANDING_TOP}) + 0.4 * box.height;
-    }}""",
+      return box.top - band + 0.4 * box.height;
+    }""",
     "reading": """(step, band) => {
       const box = document.getElementById('edge').getBoundingClientRect();
       return (band - box.top) / box.height;
@@ -807,10 +818,10 @@ EDGE_SHAPES = {
         )
         + "</svg>",
         "pointer": "#edge",
-        "distance": f"""async () => {{
+        "distance": """(band) => {
           const box = document.getElementById('edge').getBoundingClientRect();
-          return box.top - ({LANDING_TOP}) + 0.4 * box.height;
-        }}""",
+          return box.top - band + 0.4 * box.height;
+        }""",
         "reading": """(step, band) => {
           const box = document.getElementById('edge').getBoundingClientRect();
           return (band - box.top) / box.height;
@@ -941,7 +952,7 @@ def test_a_width_change_keeps_what_stands_at_the_landing_edge(browser, serve, sh
     rendered(page)
     if "setup" in case:
         page.evaluate(case["setup"])
-    distance = page.evaluate(case["distance"])
+    distance = page.evaluate(case["distance"], landing.band(page)["top"])
     if case["pointer"]:
         box = page.locator(case["pointer"]).bounding_box()
         page.mouse.move(box["x"] + 10, 400)
@@ -951,15 +962,12 @@ def test_a_width_change_keeps_what_stands_at_the_landing_edge(browser, serve, sh
     scroll_settled(page)
     rendered(page)
 
-    def now(step):
-        return page.evaluate(
-            f"async (step) => ({case['reading']})(step, {LANDING_TOP})", step
-        )
-
-    read = now("take")
+    read = at_band(page, case["reading"], "take")
     tolerance = case["tolerance"]
     assert isinstance(tolerance, (int, float))
     for width in (600, 1200, 800, 1200):
         resized(page, width, 800)
         rendered(page)
-        assert now("read") == pytest.approx(read, abs=tolerance), width
+        assert at_band(page, case["reading"], "read") == pytest.approx(
+            read, abs=tolerance
+        ), width

@@ -35,7 +35,7 @@ from leaf.source.render_probes import (
     wait_until_ready,
 )
 from leaf_dev import ROOT
-from leaf_dev.in_page import contributions
+from leaf_dev.in_page import clock
 
 
 @dataclass(frozen=True)
@@ -584,12 +584,12 @@ def text_field(
     )
 
 
-def contribute(page: Page, entries: dict[str, dict]) -> None:
-    """Register a contribution on each element `entries` names by id, holding the one
-    entry given for it under the id as its key, as a widget's `Contribute` registers
-    its own, and wait until the margin draws each one."""
-    contributions.contribute(page, entries)
-    contributions.drawn.wait(page, list(entries))
+def ticked(page: Page) -> None:
+    """Wait for the page's shared clock to tick (host/state-feed.js), and any deferred
+    projection the tick runs to finish. This is independent of network reads and does
+    not imply a state repaint."""
+    clock.await_tick(page)
+    clock.has_ticked.wait(page)
 
 
 def panel_tab(page: Page | FrameLocator, name: str):

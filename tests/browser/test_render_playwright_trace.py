@@ -1098,7 +1098,10 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
     wait_until_ready(user)
     after = shown()
     assert after["top"] == before["top"], (before, after)
-    assert [before["end"], after["end"]] == [before["foot"], after["foot"]]
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert [before["end"], after["end"]] == pytest.approx(
+        [before["foot"], after["foot"]], abs=0.01
+    )
 
     # A source switch after inspecting a moment must keep the chooser reachable
     # when its controls wrap. Moving its focused native radio into the other view

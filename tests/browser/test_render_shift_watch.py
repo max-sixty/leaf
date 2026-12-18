@@ -3053,10 +3053,14 @@ def test_a_control_drawn_out_of_skipped_content_is_watched(browser, holder):
             f'<div id="holder" hidden="until-found">{inside}</div>',
             "holder.hidden = false",
         ),
+        # Firefox scrolls a skipped box into view at the size it has skipped, none, and
+        # then draws it there, so at the window's edge its control would stand just
+        # outside the window; centred, with room after it, it stands inside.
         "auto": (
             '<div style="height:3000px"></div>'
-            f'<div id="holder" style="content-visibility:auto">{inside}</div>',
-            "holder.scrollIntoView()",
+            f'<div id="holder" style="content-visibility:auto">{inside}</div>'
+            '<div style="height:3000px"></div>',
+            "holder.scrollIntoView({block: 'center'})",
         ),
     }[holder]
     page = browser.new_page()

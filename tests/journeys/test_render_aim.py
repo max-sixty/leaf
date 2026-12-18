@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from in_page import render_aim
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -13,12 +14,10 @@ from render_cases_interaction import (
     live_url,
 )
 from render_cases_layout import (
-    AIM_CURSOR,
     AIM_POINT,
     AIMED,
     DRAFT_MARK,
     FOCUS_IN_PAGE,
-    PAGE_MARKUP,
     aim_targets,
 )
 from render_cases_widgets import (
@@ -194,16 +193,16 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
         )
         reached_paths.update(target_paths - {"suggestion control"})
         label = control_name.named(target)
-        before = page.evaluate(PAGE_MARKUP)
+        before = render_aim.page_markup(page)
         page.mouse.move(*point)
-        resting = page.evaluate(AIM_CURSOR, point)["cursor"]
+        resting = render_aim.cursor_at(page, *point)["cursor"]
         page.keyboard.down("Alt")
         promised = page.evaluate(AIMED)
         # The cursor is the other half of the same promise, and it is derived from the
         # same value the outline is: the hand where a press takes something, the arrow
         # where it takes nothing. A control keeps its own cursor whether or not the key
         # is down, or shows the armed arrow where it states none.
-        armed = page.evaluate(AIM_CURSOR, point)
+        armed = render_aim.cursor_at(page, *point)
         expected = (
             {resting, "default"}
             if armed["control"]
@@ -272,7 +271,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             page.evaluate("() => document.activeElement.blur()")
             rendered(page)
             aimed += 1
-        assert page.evaluate(PAGE_MARKUP) == before, (
+        assert render_aim.page_markup(page) == before, (
             f"⌥-clicking {label} in {case_name} changed the page, so a press the aim "
             "had taken reached a widget as well"
         )

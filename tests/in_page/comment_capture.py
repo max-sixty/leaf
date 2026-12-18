@@ -3,4 +3,4 @@
 
 from leaf_dev.in_page import InPage
 
-selected_anchor = InPage("tests/in_page/comment_capture.js", "selectedAnchor")
+selected_passage = InPage("tests/in_page/comment_capture.js", "selectedPassage")

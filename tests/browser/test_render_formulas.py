@@ -69,12 +69,12 @@ def test_a_formula_is_drawn_as_mathml_and_quoted_by_its_latex(browser, serve):
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (start["x"] + 1, start["y"]), (x, start["y"]))
-        anchor = comment_capture.selected_anchor(page)
+        anchor = comment_capture.selected_passage(page)
         assert anchor["quote"] == quote
 
     page.evaluate("getSelection().removeAllRanges()")
     page.mouse.click(formula["x"] + formula["width"] / 2, start["y"])
-    assert comment_capture.selected_anchor(page) is None
+    assert comment_capture.selected_passage(page) is None
 
 
 def test_travel_reaches_a_comment_on_a_formula_alone(browser, serve):

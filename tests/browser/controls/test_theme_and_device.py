@@ -2,6 +2,7 @@
 default width, elevation, coarse-pointer aims, safe areas, and phone-width wrapping."""
 
 import pytest
+from in_page import controls_theme_and_device
 from playwright.sync_api import expect
 from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
@@ -690,22 +691,6 @@ CONTRAST = """([selector, property]) => {
 }"""
 
 
-# A word press and a field Leaf builds by role, as a widget builds them (`offerAction`,
-# `offerAttributes`), into the page's `#controls`: Leaf's own controls, which wear their
-# faces with a theme or without one.
-LEAF_CONTROLS = """async () => {
-    const {offerAction, offerAttributes} = await import("/runtime/lib/controls.js");
-    const press = offerAction('word', '', 'Recompute');
-    press.id = 'press';
-    const field = document.createElement('input');
-    field.type = 'text';
-    for (const [name, value] of Object.entries(offerAttributes('input', '', {type: 'text'})))
-      field.setAttribute(name, value);
-    field.id = 'field';
-    field.setAttribute('aria-label', 'Volume');
-    document.getElementById('controls').append(press, ' ', field);
-}"""
-
 # What a control's face draws, as `getComputedStyle` names it.
 FACE = (
     "el => Object.fromEntries(['paddingTop', 'paddingLeft', 'height', 'borderTopWidth',"
@@ -751,7 +736,7 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
             reading=reading,
         ),
     )
-    page.evaluate(LEAF_CONTROLS)
+    controls_theme_and_device.add_leaf_controls(page)
     page.evaluate("""async () => {
       const {offerAction} = await import("/runtime/lib/controls.js");
       const commit = offerAction('commit', '', 'Commit');
@@ -886,7 +871,7 @@ def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading
             reading=reading,
         ),
     )
-    page.evaluate(LEAF_CONTROLS)
+    controls_theme_and_device.add_leaf_controls(page)
     assert (
         page.evaluate("getComputedStyle(document.documentElement).backgroundColor")
         == "rgb(16, 24, 40)"

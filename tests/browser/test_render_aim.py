@@ -8,7 +8,7 @@ import sys
 from itertools import pairwise
 
 import pytest
-from in_page import focus, render_aim
+from in_page import anchored_box, focus, render_aim
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -17,7 +17,6 @@ from interact_support import (
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HELD_EDGE,
     HOLD_MOTION,
     QUESTIONS_PAGE,
     live_url,
@@ -33,7 +32,6 @@ from render_cases_layout import (
     FOCUS_IN_PAGE,
     LEGEND_TRUE,
     MARK,
-    PAGE_MARKUP,
     assert_drawn_in,
     token_colour,
 )
@@ -166,7 +164,7 @@ SHOWN_TOP = """async () => (await window.__lfWidgetApi()).shownWindow().top"""
 
 def held_x(page, box):
     """Where the comment box's held inline edge stands, from its bounding box."""
-    edge = page.evaluate(HELD_EDGE)
+    edge = anchored_box.held_edge(page)
     return box["x"] if edge == "left" else box["x"] + box["width"]
 
 
@@ -2117,7 +2115,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     the page exactly as it was."""
     page = open_page(browser, serve(REPLAYED_PAGE))
     option = page.locator("#opt-shim")
-    before = page.evaluate(PAGE_MARKUP)
+    before = render_aim.page_markup(page)
     page.keyboard.press("l")
     expect_design_mode(page)
 
@@ -2166,7 +2164,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     # The press did nothing to the page: not a pick, not a focus, nothing in the markup
     # but the anchored comment box's own outline on the element it is about.
     expect(page.locator("#approach lf-option[selected]")).to_have_count(0)
-    assert page.evaluate(PAGE_MARKUP) == before
+    assert render_aim.page_markup(page) == before
     assert not page.evaluate(FOCUS_IN_PAGE)
     anchored_comment_box_input = page.locator(
         ".lf-anchored-comment-box-draft leaf-text"

@@ -30,7 +30,6 @@ from render_harness import (
     panel_settled,
     resized,
     stamp_page,
-    ticked,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -38,6 +37,7 @@ from render_harness import leaf_page as titled_page
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
+from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
 

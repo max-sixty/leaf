@@ -2450,9 +2450,7 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
         holding(page, held_icons, 1, "the arriving document's startup icon")
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
-        assert not page.evaluate(
-            "async () => (await window.__lfCheckApi()).anchoringIsReady()"
-        )
+        assert not startup_readiness.anchoring_is_ready(page)
 
     def answer_held(again):
         for route in held:

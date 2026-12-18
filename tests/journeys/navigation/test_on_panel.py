@@ -4,12 +4,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from browser.navigation.test_on_panel import expect_on_me
+from in_page import leaf_commands
 from playwright.sync_api import expect
 from render_harness import (
     clocked,
     expect_panel_says,
     holding,
-    issue,
     leaf_page,
     open_page,
     panel_settled,
@@ -132,5 +132,5 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     panel_settled(page, open=False)
 
     page.locator("h1").focus()
-    issue(page, "Navigate", {"to": {"work": "widget:only"}})
+    leaf_commands.go_to_work(page, "widget:only")
     expect(page.locator("#only-decision")).to_be_focused()

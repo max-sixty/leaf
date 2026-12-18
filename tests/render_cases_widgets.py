@@ -3,6 +3,7 @@
 import html
 import json
 
+from in_page import landing
 from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from render_harness import (
@@ -912,23 +913,29 @@ DIFF_PRESS = """() => {
                 : hit && (hit.localName + '.' + hit.className) };
 }"""
 
-# Where a press in a diff landed, beside the top of the page's landing band (check-api.js,
-# `landingBand`): below whatever chrome covers the window's top edge, which with the
-# floating panel at the foot is the window's own top.
-DIFF_LANDING = """async () => {
+# Where a press in a diff landed, beside the top of the page's landing band
+# (`landing.band`), which the caller hands it.
+_DIFF_LANDING = """(bandTop) => {
     const diff = document.querySelector('lf-diff');
     const at = diff.contains(document.activeElement) && document.activeElement !== diff
       ? document.activeElement : null;
     const file = (at && at.closest('details')) || diff.querySelector('details');
     const head = file && file.querySelector('summary');
-    const { landingBand } = await window.__lfCheckApi();
     return { stop: at && at.localName, line: at && at.dataset.line,
              path: head && head.querySelector('.lf-diff-path').textContent,
              top: at && Math.round(at.getBoundingClientRect().top),
              headTop: head && Math.round(head.getBoundingClientRect().top),
              headBottom: head && Math.round(head.getBoundingClientRect().bottom),
-             bandTop: Math.round(landingBand(document.scrollingElement).top) };
+             bandTop: Math.round(bandTop) };
 }"""
+
+
+def diff_landing(page):
+    """Where the press focus stands on in the page's diff landed: the stop and its line,
+    the file it is in and where that file's header stands, beside the top of the band
+    the page lands targets in, below whatever chrome covers the window's top edge."""
+    return page.evaluate(_DIFF_LANDING, landing.band(page)["top"])
+
 
 # main's content box, body's, the page's own box, and where each named element stands in
 # them. Read together in one pass because the whole subject is their relation: a width

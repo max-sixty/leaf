@@ -1,51 +1,93 @@
 /* Leaf's Commands (host/leaf-services.ts), issued on the page's body as a widget's
-   component issues them. */
+   component issues them, one function for each thing a test asks of them. */
 import { leafServices } from "/runtime/check-api.js";
 import { Navigate } from "/runtime/effect-widget.js";
 import { ThreadAction } from "/runtime/threads.js";
 import { Effect } from "/vendor/effect-ui.js";
 
-/** A Command a test issues, by name, with its arguments. */
-type Request =
-  | { service: "Navigate"; args: Parameters<typeof Navigate.make>[0] }
-  | { service: "ThreadAction"; args: Parameters<typeof ThreadAction.make>[0] };
+/** What became of a recorded gesture, in the words `ThreadAction` answers with. */
+type Delivery = "admitted" | "refused" | "unrecorded";
 
-const run = (request: Request): Promise<unknown> => {
-  const provided = leafServices(document.body);
-  switch (request.service) {
-    case "Navigate":
-      return Effect.runPromise(provided(Navigate.make(request.args).effect));
-    case "ThreadAction":
-      return Effect.runPromise(provided(ThreadAction.make(request.args).effect));
-    default: {
-      // Python names the service, so a name this module doesn't know arrives here.
-      const unknown: never = request;
-      throw new Error(`no Command ${JSON.stringify(unknown)}`);
-    }
-  }
-};
+type ThreadRequest = Parameters<typeof ThreadAction.make>[0]["action"];
 
-/** Issue `request` and return what it succeeded with: a delivery's word, or null for a
- *  Command that says nothing. */
-export async function issue(request: Request): Promise<string | null> {
-  const word = await run(request);
-  return typeof word === "string" ? word : null;
+const issue = (action: ThreadRequest): Promise<Delivery> =>
+  Effect.runPromise(leafServices(document.body)(ThreadAction.make({ action }).effect));
+
+/** Take the user to the work item `work` (`Navigate`), as a widget's link to it does. */
+export async function goToWork(work: string): Promise<void> {
+  await Effect.runPromise(
+    leafServices(document.body)(Navigate.make({ to: { work } }).effect),
+  );
 }
 
-let issued: Promise<string | null> | null = null;
+let pressed: Promise<void> | null = null;
 
-/** Issue `request` from `control`'s next click, as a widget issues a Command from the
- *  press that asks for it; `issuedOnPress` returns what it succeeded with. */
-export function issueOnPress(control: Element, request: Request): void {
-  issued = new Promise((resolve, reject) =>
-    control.addEventListener("click", () => void issue(request).then(resolve, reject), {
+/** Take the user to `work` from `control`'s next click, as a widget issues a Command
+ *  from the press that asks for it, so what the trip draws follows that input, as the
+ *  health watches judge it. `pressRan` waits for the trip. */
+export function goToWorkOnPress(control: Element, work: string): void {
+  pressed = new Promise((resolve, reject) =>
+    control.addEventListener("click", () => void goToWork(work).then(resolve, reject), {
       once: true,
     }),
   );
 }
 
-/** What the Command `issueOnPress` armed succeeded with, once its press has run it. */
-export function issuedOnPress(): Promise<string | null> {
-  if (!issued) throw new Error("no Command waits on a press");
-  return issued;
+/** Wait for the trip `goToWorkOnPress` armed, once its press has started it. */
+export function pressRan(): Promise<void> {
+  if (!pressed) throw new Error("no Command waits on a press");
+  return pressed;
+}
+
+/** Start a thread of `text` about the element `about`, or about the whole page. */
+export function startThread(
+  text: string,
+  about: string | null = null,
+): Promise<Delivery> {
+  return issue({
+    kind: "start",
+    text,
+    ...(about === null ? {} : { anchor: { element: about } }),
+  });
+}
+
+/** Reply `text` to `thread`, as the words of the draft generation `attempt` where
+ *  given. */
+export function reply(
+  thread: string,
+  text: string,
+  attempt: string | null = null,
+): Promise<Delivery> {
+  return issue({
+    kind: "reply",
+    thread,
+    text,
+    ...(attempt === null ? {} : { attempt }),
+  });
+}
+
+/** Rewrite `message` of `thread` to `text`, over the version `base` of its words
+ *  (`content_version`). */
+export function editMessage(
+  thread: string,
+  message: string,
+  text: string,
+  base: string,
+): Promise<Delivery> {
+  return issue({ kind: "edit", thread, message, text, base });
+}
+
+/** Resolve `thread`, or with `resolved` false reopen it. */
+export function resolveThread(thread: string, resolved: boolean): Promise<Delivery> {
+  return issue({ kind: "resolve", thread, resolved });
+}
+
+/** React to `message` of `thread` with `emoji`, or with `on` false take it back. */
+export function react(
+  thread: string,
+  message: string,
+  emoji: string,
+  on: boolean,
+): Promise<Delivery> {
+  return issue({ kind: "react", thread, message, emoji, on });
 }

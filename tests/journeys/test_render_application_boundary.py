@@ -13,6 +13,7 @@ from browser.test_render_application_boundary import (
     long_thread,
 )
 from browser.threads import open_panel_thread
+from in_page import render_application_boundary
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -24,7 +25,6 @@ from render_cases_interaction import (
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
     PANEL,
-    before_landing_frame,
     consume_browser_errors,
     expect_open_threads,
     holding,
@@ -194,13 +194,7 @@ def test_primary_arrival_records_a_return_place_only_when_travelling(
         # contextual card travels into the viewport and changes placement plane.
         slow_cpu(page, 6)
     if back_before_frame:
-        before_landing_frame(
-            page,
-            """() => {
-              window.backRequestedAt = scrollY;
-              queueMicrotask(() => history.back());
-            }""",
-        )
+        render_application_boundary.back_before_landing(page)
     entries = page.evaluate("history.length")
     assert page.evaluate(
         """async ({travel, primary}) => {
@@ -222,7 +216,7 @@ def test_primary_arrival_records_a_return_place_only_when_travelling(
     assert page.evaluate("history.length") == entries + int(travel)
     if travel:
         if back_before_frame:
-            assert page.evaluate("backRequestedAt") == source_top
+            assert render_application_boundary.back_requested_at(page) == source_top
         else:
             # Back is ordinary input as soon as arrival returns, during smooth placement.
             page.wait_for_function("top => scrollY !== top", arg=source_top)

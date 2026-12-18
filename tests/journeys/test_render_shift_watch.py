@@ -31,10 +31,10 @@ from render_harness import (
     refuse,
     resized,
     take_browser_errors,
-    ticked,
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import ticked
 
 
 def test_native_clipping_preserves_only_painted_carry(browser, serve):

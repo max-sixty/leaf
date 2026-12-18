@@ -3,7 +3,8 @@
 This is dated research for maintainers, not a live feature matrix or an adoption
 plan. The 2026-12-09 survey refreshes the 2026-10-23 one: what each compared
 project shipped since, which new projects launched in that window, and which of
-their mechanisms bear on Leaf. Sections outside that survey keep their read dates.
+their mechanisms bear on Leaf. A 2026-12-18 pass added projects and
+updated selected entries. Sections outside both keep their read dates.
 Evidence is primary: release notes, GitHub releases and commits, official
 documentation and announcement posts, with Wayback snapshots where a page has no
 changelog. No product was signed into, installed or run for this survey, so
@@ -36,10 +37,14 @@ already. Microsoft's Copilot
 Pages roadmap plans the same for December. The hosted products put a "Send to
 Claude" or "Send to ChatGPT" box on each comment, which separates a request to
 the agent from discussion between people. A comment loop alone no longer
-distinguishes Leaf. The combination still does: the page sits beside the
-working session with local evidence in reach, the author's widgets record
-decisions that stay in force through rewrites, and live revisions keep the
-reader's place and typed words. With the user's permission, an installed Claude
+distinguishes Leaf, and since December the combination distinguishes it less: the
+page sits beside the working session with local evidence in reach, the author's
+widgets record decisions that stay in force through rewrites, and live revisions
+keep the reader's place and typed words. Two local tools read on December 18,
+[Open Artifacts and Artideck](#open-artifacts-and-artideck), now do much of this for
+the same harnesses. Both offer specialized editors beside free-form HTML, where a
+Leaf agent combines widgets from independent packages on one HTML page, with one
+record of its comments and decisions. With the user's permission, an installed Claude
 artifact can now read local files and run programs.
 
 **The general layer.** On agent-made documents, apps and dashboards in
@@ -56,7 +61,9 @@ general layer.
 
 **Adoption.** Plannotator shows the clearest real use among the tools compared:
 from December 2 to 8 an average of 6,081 computers a day reported running it
-([daily totals](https://ping.plannotator.ai/totals), on since November 3), 3,432
+(daily totals, public from November 3 until
+[v0.29.30](https://github.com/backnotprop/plannotator/releases/tag/v0.29.30) removed
+them on December 14), 3,432
 of them its Inbox of decisions open across agent threads (a running Inbox server
 counts each day) and 1,036 ran its plan review. It
 [launched at the turn of the year](https://backnotprop.com/blog/plannotator/) as
@@ -72,7 +79,9 @@ from each one's first star (444 stars for [Hunk](https://github.com/modem-dev/hu
 viewer, and 395 for Sideshow, a general board for agent posts), then diverged to
 10.0k and 640; Hunk has since slowed (204 stars in the window, npm downloads
 down from 45k to 27k a month). The general page tools (lavish-axi 297 stars in
-the window, Sideshow 7, R3 5) are too few to rank. Workbench is hosted; its
+the window, Sideshow 7, R3 5) are too few to rank, but the local artifact tools
+are growing: on December 18 Open Artifacts, whose repository dates from November 17,
+had 1,706 stars, and Artideck, from October 19, had 1,274. Workbench is hosted; its
 optional MCP package had 43 npm downloads in the month to December 8.
 
 **What survives a rewrite.** Chopin, Nimbalyst, Crit and Sfora now each state
@@ -86,21 +95,39 @@ records a `reanchor` and names the move to the agent in `page check` and in the
 first reply on that revision (`moved_threads` in
 [authored_checks/source.py](../src/leaf/records/authored_checks/source.py)).
 PlanRelay takes the opposite rule: a decision is bound to a hash of the content,
-so any change asks again.
+so any change asks again. Read on December 18: Builder.io's hosted visual plans return each
+quote with its surrounding context, tell the agent to ask when a quote is ambiguous,
+and flag a comment `detached` when its text is gone
+([SKILL.md](https://github.com/BuilderIO/skills/blob/main/skills/visual-plan/SKILL.md)).
+Artideck's [document design](https://github.com/Innei/artideck/blob/main/docs/ryugi/specs/2026-10-19-document-design.md)
+keeps a comment on its passage by tracking the position through edits, so a reworded
+passage keeps its comment, and only a deleted one loses its place; whether the shipped
+code does this was not checked.
 
 **Attention across sessions.** VS Code, Paradev, Sfora, Chopin and Plannotator
 each added one list of what needs the user across agents or documents, and Agent
-Autoloop delivers questions as answerable cards in chat apps. Leaf's
-`readLivePages` API (backed by `GET /api/pages`) exposes every other page served on
-the machine for widgets to subscribe to, while On Me, the list of what waits on the
-user, covers one page.
+Autoloop delivers questions as answerable cards in chat apps. On December 18 the
+harnesses' own lists were the larger gap in these notes: Claude Code, Grok Build and
+VS Code each group a user's sessions by which need input
+([Session lists](#session-lists-across-agents)). Those lists read a session's
+state. Leaf's `fleet` package (December 17) lists this machine's live pages from
+`readLivePages` (`GET /api/pages`) and adds what the agent put on its page: On Me
+questions, unread threads, stalled work, and pages whose agent has left. The
+agent can keep working while a page question stands, or end its turn, so a list that
+sees only the session probably shows it as working or done; that was not tested.
 
 **Waking the agent.** MCP's Events extension
 ([SEP-3415](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3415)),
 merged on November 19 and in beta, lets a server deliver an event to the client
 that subscribed; whether the client queues it, adds it to the context or starts
-a turn is the client's choice. Its client matrix lists neither Claude Code nor
-Codex. Codex 0.166 added `codex queue --resume`;
+a turn is the client's choice. Claude Code v2.1.345 and later can subscribe, as a public
+beta behind `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`
+([docs](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server),
+read December 18). The user approves each subscription, and it needs a paid claude.ai
+sign-in and a local interactive terminal session with Code Mode off; it doesn't work
+under `bypassPermissions` or `dontAsk`. Leaf's Stop-hook watcher has none of these
+limits. The docs don't say whether a plugin's own server qualifies. The extension's
+client matrix lists no events support for Codex. Codex 0.166 added `codex queue --resume`;
 [#4736](https://github.com/max-sixty/leaf/issues/4736) weighed it for Leaf, whose
 adapter starts a turn in a Codex Desktop chat a window has opened, and otherwise
 falls back to the queue and a deep-link wake. Agent Autoloop lets the agent process exit while a question
@@ -146,9 +173,11 @@ Artifacts keep personal and shared data at 100 MB or 25,000 documents per
 artifact; the 20 MB text limit now applies only to legacy artifacts. Claude Code
 release notes v2.1.284–v2.1.336 mention database collections, access rules at
 `self` and `view` levels and a private `data/users/` subtree per viewer, with no
-public API reference. The contract still describes one self-contained page of
-at most 16 MiB, while v2.1.333 (November 30) allows 32 MiB asset uploads and
-v2.1.339 (December 7) mentions a page's other files.
+public API reference. The contract still describes one self-contained page. On
+December 18 it capped the rendered page at 23 MiB (over 16 MiB from v2.1.348), and
+[v2.1.352](https://github.com/anthropics/claude-code/releases/tag/v2.1.352) raises
+that to 32 MiB; v2.1.333 (November 30) allows 32 MiB asset uploads and v2.1.339
+(December 7) mentions a page's other files.
 
 [Install as an app](https://claude.com/blog/install-as-app) entered beta on
 November 24 for Mac and Windows; the help also lists Linux. An installed
@@ -176,9 +205,11 @@ comment wakes a Claude Code session is not public.
 Other Anthropic changes: Dashboards became Claude Data on November 10, generally
 available, with data stories, certified queries and live sharing in beta, and a
 version history in which a restore is its own entry. Sheets and Whiteboards
-entered beta on November 10, Meetings on November 12 and Explore on December 9.
-Standalone Design closes December 14. Duet is still a waitlist research preview
-and Motion a Team/Enterprise beta. Claude Code's VS Code extension again shows a
+entered beta on November 10, Meetings on November 12 and Explore on December 9. On
+December 17 Sheets, Whiteboards and Motion (on Team and Enterprise) became generally
+available, and Claude Data's certified queries and live sharing left beta
+([changelog](https://claude.com/changelog)). Standalone Design was due to close on
+December 14, and Duet was a waitlist research preview on December 9. Claude Code's VS Code extension again shows a
 plan tab with comments while a plan awaits approval (v2.1.336, December 3), and
 MCP elicitation, which lets a server pause a tool call to ask the user through a
 form, became generally available on November 24.
@@ -236,10 +267,22 @@ December general availability for comments that ask Copilot questions or request
 targeted edits. GitHub [issue artifacts](https://blog.github.com/changelog/2026-10-28-issue-artifacts-are-now-in-public-preview/)
 entered public preview on October 28: agents attach versioned HTML or Markdown
 to an issue with `gh issue artifact`, shown rendered or as source, with no
-comment loop described. VS Code [1.146](https://code.visualstudio.com/updates/v1_146)
+comment loop described. They became [generally available](https://blog.github.com/changelog/2026-12-10-issue-artifacts-ga/)
+on December 10, and [pull request artifacts](https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/),
+each tied to a commit if the author chooses, entered public preview on December 15;
+Copilot code review publishes its summary as one.
+[GitHub Noodles](https://docs.github.com/en/github-noodles/about-github-noodles), a
+waitlisted technical preview since December 15, is a workspace of documents,
+corkboards and HTML pages "built by an agent or pasted in", with comments and a list
+of settled decisions. A handoff sends a local agent the user's instructions with a
+link and an ID, and the agent reads the rest through GitHub's MCP server; no wake of
+an idle session is described. VS Code [1.146](https://code.visualstudio.com/updates/v1_146)
 adds an experimental Inbox mode in which sessions with questions, approvals,
 errors or failing checks can be acknowledged, held or snoozed; new activity
-clears an acknowledgement.
+clears an acknowledgement. In preview,
+[1.150](https://code.visualstudio.com/updates/v1_150) (December 9) has a Copilot
+model read a finished session's last message and flag a question asked in plain
+text.
 
 **Cursor** was [renamed Grok Build](https://grok.com/news/cursor-is-now-grok-build)
 on November 30, after SpaceX completed its acquisition in August. Its agent
@@ -283,9 +326,14 @@ the option, if the prototype is missing
 `Where`/`Before`/`After` lines draw a word-level diff per choice, and a
 `/picture-it` skill asks for one HTML page of pictures explaining a change
 ([v0.29.1](https://github.com/backnotprop/plannotator/releases/tag/v0.29.1)). An
-agent can still replace or withdraw an open question by identity: the old card
-links to its replacement, and a pick the user made on it shows as Not sent and
-cannot be submitted. Untouched questions stay open, with Skip explicit. When the
+agent can still replace or withdraw an open question by identity, and the old card
+links to its replacement. Since v0.29.38 (December 17) a resend that would drop the
+user's pick is refused: the agent is told who picked what, and can still replace the
+question on purpose
+([release](https://github.com/backnotprop/plannotator/releases/tag/v0.29.38)). An agent
+can also ask the user to approve a file; if the file changes after approval, its tile
+reads "Approved an earlier version"
+([v0.29.28](https://github.com/backnotprop/plannotator/releases/tag/v0.29.28)). Untouched questions stay open, with Skip explicit. When the
 session a reply was meant for has ended, the user can send it to another session
 of the project.
 
@@ -324,6 +372,43 @@ thread's decisions can be posted to its pull request
 Hosted [Spaces](https://plannotator.ai/workspaces) is still a waitlist opening in
 cohorts. An anonymous daily ping has been on by default since v0.28.48, usage
 totals since v0.29.15, and `DO_NOT_TRACK` no longer stops the ping.
+
+## Open Artifacts and Artideck
+
+Read on 2026-12-18 from their READMEs, guides and design specs. Both run beside the
+user's own harness, keep agent-written artifacts as plain files, and bring the user's
+comments back to the session that made them.
+[Open Artifacts](https://github.com/openartifactsai/open-artifacts) (Apache-2.0,
+formerly `baoyu-design`, v0.31.1 on December 18) has nine artifact types, such as
+slides, sheets, docs, whiteboards, dashboards and free HTML pages, each with its own
+editor, served by one local daemon. **Send to agent** goes to the session that owns
+the artifact: live where the harness is attached, otherwise to an inbox that its hooks
+hand over, with a nudge that starts a turn in an idle session (`codex queue` for Codex,
+`agentapi send-message` for Antigravity)
+([wake](https://github.com/openartifactsai/open-artifacts/blob/main/docs/integrating/wake.md)).
+A ledger shows the user where each request stands, and what waits moves with the
+artifact when another session takes it over. It offers MCP Events in beta, and shows
+read-only previews through MCP Apps in Claude Desktop, Codex Desktop and the GitHub
+Copilot app, which bears on the inline hosting Leaf postponed in
+[#4086](https://github.com/max-sixty/leaf/issues/4086).
+
+[Artideck](https://github.com/Innei/artideck) (formerly Ryugi, v1.166.0 on December 18;
+the CLI is proprietary and the skills are source-available) has nine formats, among them
+an artboard of options, a document, a table and a verify page that sets the built
+result beside the approved design. Claude Code, Codex and Antigravity pick up comments
+on their own; other harnesses read them when asked. Its artboard is the closest match
+to Leaf's options: the agent marks its recommendation, the user picks one per group
+and submits a round, an unpicked group takes the recommendation, and the submitted
+round locks but can be withdrawn until the next one appears
+([choices](https://github.com/Innei/artideck/blob/main/docs/ryugi/specs/2026-11-01-artboard-choices-design.tldr.md)).
+Agent updates keep an open viewer's page, camera and comment draft
+([CLI guide](https://github.com/Innei/artideck/blob/main/docs/artifacts-cli.md)), and
+the values set on an HTML bench's controls survive the agent's rewrite.
+
+Leaf covers the ledger and the round in its own way. Open Artifacts marks a request
+done when the turn that took it ends, while Leaf tracks whether the agent still owes
+a response. A Leaf playground submits several choices together. Leaf has no counterpart
+to the verify format that pairs a built result with the design it came from.
 
 ## lavish-axi
 
@@ -591,15 +676,78 @@ nothing new.
 
 ## herdr
 
-Read on 2026-12-09 from its [repository](https://github.com/herdrdev/herdr). Herdr
-is a terminal multiplexer whose background server owns workspaces, tabs and
+Read on 2026-12-09 from the terminal version's
+[repository](https://github.com/herdrdev/herdr), and on 2026-12-18 from the
+[desktop app](https://github.com/herdrdev/herdr-app) (Apache-2.0, 4.2k stars) and its
+[mod guide](https://github.com/herdrdev/herdr-app/blob/main/defaults/AGENTS.md). The
+terminal version is a multiplexer whose background server owns workspaces, tabs and
 layouts shared by TUI, CLI and socket API, with agent states rolled up in its
 sidebar. No stable release followed v0.9.5; a
 [December 5 preview](https://github.com/herdrdev/herdr/releases/tag/preview-2026-12-05-47171967debc)
-exists. On main, [#6349](https://github.com/herdrdev/herdr/pull/6349) lets an agent
-set its pane's status with an OSC 7501 terminal escape, ahead of hooks and
-screen detection; no specification for OSC 7501 was found. A terminal's status
-does not establish who owes a reply or whether promised work was delivered.
+exists.
+
+In the desktop app, [herdr-core](https://github.com/herdrdev/herdr-core) runs the
+terminals on each machine, reached over SSH, and one sidebar lists every machine's
+agents as Working, Blocked, Done or Idle. A [phone app](https://herdr.dev/mobile) lists
+which agents need the user and answers them in their terminal. The app's whole
+interface is files: layouts in JSON, and panels ("mods") in JavaScript that can run
+programs and send text to terminals. The user's own agent edits them, the window
+follows within a second, and an invalid file keeps the last good version. Mods draw
+native elements and can't use HTML. So an agent can reshape the app's agent view
+without building a replacement for it, though not with the HTML and CSS a Leaf page
+or a T3 frontend uses.
+
+The desktop app takes an agent's status only from OSC 7501, the
+[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status),
+and the terminal version's main branch reads it ahead of hooks and screen detection
+([#6349](https://github.com/herdrdev/herdr/pull/6349)). A program writes idle, working, done, blocked or error to its terminal, and blocked
+names a permission, a question or a sign-in. It crosses SSH with the rest of the
+terminal. Claude Code has sent it since v2.1.295, and since v2.1.326 a session waiting
+on background commands, monitors or MCP tasks reports working rather than done
+([changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)).
+Codex merged support on October 9 ([#52725](https://github.com/openai/codex/pull/52725)).
+A terminal's status does not establish who owes a reply or whether promised work was
+delivered.
+
+## Session lists across agents
+
+Read on 2026-12-18. These list a user's agent sessions and say which need them. Most
+run the agents too, so the user can answer or open a session from the list.
+
+**The harnesses' own.** Claude Code's
+[agent view](https://code.claude.com/docs/en/agent-view.md) (research preview) puts one
+machine's background sessions under Ready for review, Needs input, Working and
+Completed. The user replies from the list but must open the session to answer a
+permission prompt. [Remote Control](https://code.claude.com/docs/en/remote-control.md)
+lists sessions from the user's computers at claude.ai/code and on the phone, and
+[Claude Projects](https://code.claude.com/docs/en/claude-projects.md) lists a
+coordinator's threads that need attention under Waiting on you; the user opens one to
+answer its permission prompt. Grok Build's
+[dashboard](https://docs.grok.com/build/features/dashboard.md) also groups sessions by
+state, and the user answers questions and permission prompts inline.
+
+**Moves away from bands.** [OpenCode](https://github.com/anomalyco/opencode) (234k
+stars) added an experimental Inbox in October that grouped every connected server's
+sessions as Needs attention, Working and Recent
+([#55647](https://github.com/anomalyco/opencode/pull/55647)), and removed it in v2.6.0
+on December 17 ([#71934](https://github.com/anomalyco/opencode/pull/71934)); grouping
+by status remains in developer builds. [Orca](https://github.com/stablyai/orca) (194k
+stars, MIT), a desktop app that runs terminal agents locally, over SSH and on paired
+machines, stopped offering new users its experimental Agent Dashboard on November 26
+([#49474](https://github.com/stablyai/orca/pull/49474)) and on December 5 turned on for
+them a newest-first inbox of finished turns and waiting agents, where an item that
+needs input can't be cleared
+([#57617](https://github.com/stablyai/orca/pull/57617),
+[docs](https://orca.dev/docs/raw/activity)). Neither gives a product reason. Fleet
+uses bands like the harnesses' lists.
+
+**Across machines.** [Paseo](https://github.com/getpaseo/paseo) (28.4k stars) runs a
+daemon on each machine, and its clients connect over SSH, Tailscale or a relay. Since
+[v0.21.0](https://github.com/getpaseo/paseo/releases/tag/v0.21.0) (December 11) an agent
+whose turn is over while background work or another agent is pending shows Waiting,
+apart from running and done. [Multica](https://github.com/multica-ai/multica) (60.9k
+stars, source-available) is a shared issue board whose agents run on each person's
+computer, with an inbox of mentions, comments and failed runs.
 
 ## T3 Code custom frontends
 
@@ -610,16 +758,15 @@ Codex, the Claude Agent SDK for Claude Code, Pi's RPC mode, OpenCode's server, a
 ACP for Antigravity and others. It keeps every thread in an event-sourced SQLite
 store. Web, desktop and mobile clients reach it through Effect RPC over a WebSocket
 (`packages/contracts/src/rpc.ts`), and one client can connect to the servers on
-several machines. Agents can show sandboxed HTML visuals inline in a thread, which
-take no input back, and MCP Apps under a tool call, which post to the thread after
-the user confirms ([html-renders.md](https://github.com/pingdotgg/t3code/blob/main/docs/user/html-renders.md)).
+several machines. Agents can show sandboxed HTML visuals inline in a thread, and
+MCP Apps under a tool call ([html-renders.md](https://github.com/pingdotgg/t3code/blob/main/docs/user/html-renders.md)).
 
 [Custom frontends](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md)
 ([#51214](https://github.com/pingdotgg/t3code/pull/51214), stable in v0.1.16 on
 December 12) let the desktop app load the user's own build of its web app in place
-of the bundled one, with full desktop permissions. In practice a frontend is a fork of
-`apps/web`, and the documentation gives an agent prompt that rebases the fork after
-each release. Quoting [Theo's announcement](https://x.com/theo/status/2130385877222429003),
+of the bundled one, with full desktop permissions. The documentation recommends a fork
+of `apps/web`, with an agent prompt that rebases it after each release, and accepts any
+compatible web build. Quoting [Theo's announcement](https://x.com/theo/status/2130385877222429003),
 [Sawyer Hood wrote](https://x.com/sawyerhood/status/2130401396969333171) that bb shipped the same "UI forking" in June and withdrew it because keeping forks
 current was too painful for users, adding that better agents may make a fork easier
 to maintain. [t3-grid](https://github.com/Lxvi101/t3-grid)
@@ -629,6 +776,24 @@ internal names with regular expressions. Yash's
 his fork, lays threads out as cards on a canvas, regrouped by group, project, machine or
 status, and opens a thread's chat, a terminal, its Git changes or a web preview
 over the card.
+
+A custom frontend can change more than a Leaf page can, and costs more to keep. It
+replaces the desktop app's whole web interface and can call every server method, so it
+can start, approve and interrupt threads on any connected machine. The desktop app loads one frontend at a
+time, and the frontend has to stay compatible with desktop and server updates. T3's
+client libraries (`@t3tools/contracts` and `@t3tools/client-runtime`) are unpublished,
+which makes a fork the easy route. An agent can edit that fork and the user sees the
+change live.
+
+A Leaf page can run any script and can list and frame this machine's live pages, but
+it reaches the agent only through comments and widget answers. Leaf's own controls
+(comments, the panel, On Me, the keys) take a page's styles but keep their behavior.
+In exchange, an agent tailors a page to one task without maintaining a build of Leaf,
+and a package such as `fleet` builds on Leaf's public package interface. T3's
+per-task surfaces carry less back: an HTML visual can respond to input but has no way
+to send an answer to the thread, and an MCP App posts one only after the user confirms.
+[herdr](#herdr)'s desktop app sits between the two: its agent reshapes the whole app
+through files it edits live, but can't draw HTML.
 
 A thread needs the user in T3 when its run holds an approval or question, or when
 the agent marked background work as needing the user. Leaf's On Me also holds
@@ -692,7 +857,8 @@ defines host-rendered `ui://` resources and a server-tool return path.
 [v2.1.0](https://github.com/modelcontextprotocol/ext-apps/releases/tag/v2.1.0)
 (November 10) bridges app tools with WebMCP, and the draft spec no longer
 requires double iframes ([#717](https://github.com/modelcontextprotocol/ext-apps/pull/717)).
-Open proposals add host-stored state per view, `ui/set-view-state`
+[v2.2.0](https://github.com/modelcontextprotocol/ext-apps/releases/tag/v2.2.0)
+(December 16) added host-stored state per view, `ui/set-view-state`
 ([#844](https://github.com/modelcontextprotocol/ext-apps/pull/844)), modelled on
 OpenAI's `widgetState`, and `global` and `thread` entrypoints
 ([#847](https://github.com/modelcontextprotocol/ext-apps/pull/847)). The
@@ -825,7 +991,8 @@ scripted export, and open blockers prevent approval, and `check` exits 0 or 2 fo
 **Conductor and Paradev.** [Conductor](https://www.conductor.build/changelog/0.100.0-artifact-publishing-and-commenting)
 lets agents make artifacts (November 19), publishable by link with
 click-an-element comments that "go to the agent through the chat box" (November
-24); it announced joining Meta on November 4 and reversed the shutdown on
+24), and control of a paired Mac from its iPhone app left Experimental on
+[December 17](https://www.conductor.build/changelog/0.106.0-remote-control); it announced joining Meta on November 4 and reversed the shutdown on
 November 13. [Paradev](https://paradev.com/changelog), formerly Superset, derives
 a "Needs me" view from `PermissionRequest` hooks and sends diff, page and pull
 request comments to the agent through one path.
@@ -853,6 +1020,39 @@ one key per decision), the
 unrelated to CopilotKit's (it argues against the model writing executable HTML),
 and the [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb)
 catalogue of how agent-written UI goes wrong (1,145 HN points).
+
+Read on 2026-12-18 ([Open Artifacts and Artideck](#open-artifacts-and-artideck) and the
+[session lists](#session-lists-across-agents) have their own sections):
+
+**Impeccable Loop** ([cards](https://app.impeccable.style/docs/loop.md), v0.3.1 on
+December 16, in a paid plan). Agents post typed cards (choose, pick, walkthrough, ship,
+rate, ask, task, drop, recap) or a live HTML artifact with pinned comments to a Mac or
+browser inbox, and an answer wakes the waiting agent. It works like On Me across
+sessions, and adds a five-second undo, "Catch me up" on what changed since the agent
+asked, and sending an unanswered card to another agent.
+
+**Builder.io visual plans** ([skill](https://github.com/BuilderIO/skills/blob/main/skills/visual-plan/SKILL.md),
+announced June 24, 4.7k stars). The agent writes a plan with diagrams, wireframes,
+prototypes and open questions. For a hosted plan it reads comments by calling
+`get-plan-feedback`, and for a local one from files or chat; no wake was found. Comments are addressed to the agent or to a
+person, and being read is tracked apart from being resolved.
+
+**TasteLab** ([repository](https://github.com/PostHog/tastelab), PostHog, December 9, 495
+stars). The agent sends a round of HTML sketches, copy variants or questions to a local
+page through an MCP call that waits for the answer. The user can edit the copy in place
+or draw on a canvas.
+
+Further leads, not assessed: [Canvi](https://github.com/sybil-solutions/canvi) (artifacts
+on a Tailscale network, whose comments start the publishing T3 Code thread's next turn),
+[Artifact Server](https://github.com/plannotator/artifact-server) (Plannotator's
+self-hosted artifacts), [Whiteboard](https://github.com/devdotfast/whiteboard) (a
+desktop canvas where the agent draws to explain its work),
+[Open Design](https://github.com/nexu-io/open-design) (a desktop design workspace for
+agents, 112.7k stars), [Pinrail](https://github.com/forgeplane/pinrail) (agent output
+checked against a schema and reviewed on a web page), [Atlas](https://github.com/papapitufo/atlas)
+(a codebase map published as a Claude artifact) and
+[Rex](https://www.superlogical.com/updates/rex-available-to-everyone) (the terminal whose
+documentation holds the status protocol).
 
 ## Further comparisons
 

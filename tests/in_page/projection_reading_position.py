@@ -4,6 +4,7 @@
 from leaf_dev.in_page import InPage
 
 stuck_in = InPage("tests/in_page/projection_reading_position.js", "stuckIn")
+saved_place = InPage("tests/in_page/projection_reading_position.js", "savedPlace")
 place_round_trip = InPage("tests/in_page/projection_reading_position.js", "placeRoundTrip")
 place_through_rewrap = InPage("tests/in_page/projection_reading_position.js", "placeThroughRewrap")
 place_through_growth = InPage("tests/in_page/projection_reading_position.js", "placeThroughGrowth")

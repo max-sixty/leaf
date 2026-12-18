@@ -174,6 +174,9 @@ export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.
 export { pendingRestoration, reloadAt } from "./records/history.js";
+// What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
+
+
 // The hold of the user's place, over a reading region the suite stands itself.
 export { holdUserPlace } from "./readings/user-place.js";
 export { registerReadingRegion } from "./readings/reading-regions.js";

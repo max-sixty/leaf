@@ -1597,15 +1597,11 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     }""")
     select(page, *ends)
     assert "Updated document" in page.evaluate("getSelection().toString()")
-    captured = {
-        "anchor": anchors.selected_anchor(page),
-        "revision": widgets_code_and_documents.source_reading(page, "html-text")[
-            "revision"
-        ],
-    }
-    assert captured["anchor"]["source_revision"] == captured["revision"] == revision
-    assert captured["anchor"]["source"] == "html-text"
-    assert captured["anchor"]["datum"] == "source"
+    captured = anchors.selected_passage(page)
+    read = widgets_code_and_documents.source_reading(page, "html-text")
+    assert captured["revision"] == read["revision"] == revision
+    assert captured["source"] == "html-text"
+    assert captured["datum"] == "source"
     page.keyboard.press("c")
     anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(anchored_comment_box).to_be_focused()
@@ -2144,7 +2140,7 @@ only
         "        start -= 1;"
     )
     assert page.evaluate("getSelection().toString()") == excerpt
-    assert anchors.selected_anchor(page)["quote"] == " ".join(excerpt.split())
+    assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

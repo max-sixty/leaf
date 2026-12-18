@@ -7,7 +7,6 @@
  * `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
-/* #region editorial */
 /* A table keeps room under its content for an overlay scrollbar's track. */
 @media screen {
   table {
@@ -22,46 +21,41 @@
 table {
   display: block;
   overflow: auto hidden;
-  /* How far anything in a cell draws outside its box: a focus ring, or a capture's
-     frame, whose reach beside the image is its lift's blur. The table clips at its
-     own edges, so its outer cells keep this much room on their outer sides. */
-  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-}
-
-/* The editorial table is a block that scrolls its columns. One standing in the column
- * or a flow, whose box holds the prose's measure (`--lf-prose-measure`, layouts.css),
- * is as wide as its columns need up to the wide room, and keeps at least the reading
- * column, so its caption runs the column's width. Kept here beside `display: block` so
- * native tables on unthemed and `ui` pages are never spread. */
-@container not style(--lf-prose-measure: 0px) {
-  table {
-    min-inline-size: min(100%, var(--lf-col));
-  }
-}
-/* #endregion */
-
-table {
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
   margin: 18px 0;
   font-variant-numeric: tabular-nums;
 }
 
+/* A table standing in the column or a flow, whose box holds the prose's measure
+ * (`--lf-prose-measure`, layouts.css), is as wide as its columns need up to the wide
+ * room, and keeps at least the reading column, so its caption runs the column's width. */
+@container not style(--lf-prose-measure: 0px) {
+  table {
+    min-inline-size: min(100%, var(--lf-col));
+  }
+}
+
+/* #region editorial */
+table {
+  /* How far anything in a cell draws outside its box: a focus ring, or a capture's
+     frame, whose reach beside the image is its lift's blur. The table clips at its
+     own edges, so its outer cells keep this much room on their outer sides. */
+  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
+}
+/* #endregion */
+
 table > * {
   --lf-top: 0px;
 }
 
+/* A native caption joins a scrolling table's grid at the columns' full width; as a
+   sticky inline-block it stands in the scrollport's own line and stays on screen as
+   columns scroll. */
 caption {
   text-align: start;
   font-weight: 600;
   margin-bottom: 6px;
-}
-
-/* #region editorial */
-/* A native caption joins the table's grid at the columns' full width; as a sticky
-   inline-block it stands in the scrollport's own line and stays on screen as columns
-   scroll. */
-caption {
   display: inline-block;
   vertical-align: top;
   inline-size: 0;
@@ -70,7 +64,6 @@ caption {
   --lf-head-inset: 0px;
   inset-inline: 0;
 }
-/* #endregion */
 
 /* The marks of a row or a cell stand inside its own box so the scrolling table never
  * clips an outward ring on its edges. */
@@ -96,18 +89,6 @@ blockquote {
   background: none;
   font-size: 0.9em;
 }
-
-/* #region editorial */
-/* A row's heading keeps the name it holds whole up to a third of the reading column. No
- * other cell does, since each column could then claim a third of the table's width, and
- * CSS can't tell a cell that is only a name from a sentence holding one. */
-th[scope="row"] > :is(code, samp):only-child,
-th[scope="row"] > :only-child > :is(code, samp):only-child {
-  display: inline-block;
-  inline-size: max-content;
-  max-inline-size: min(var(--lf-col) / 3, 33cqi);
-}
-/* #endregion */
 
 th,
 td {
@@ -144,9 +125,8 @@ th[scope="row"] {
   font-weight: 600;
 }
 
-/* #region editorial */
-/* A table whose rows open with their names keeps that column in view as its other
-   columns scroll sideways, with a fade on the names' far edge while columns scroll
+/* A scrolling table whose rows open with their names keeps that column in view as its
+   other columns scroll sideways, with a fade on the names' far edge while columns scroll
    beneath them (cleared when focus enters the table via `--lf-names-focus`).
    Every row's first cell asks the table whether its rows open with names, and
    Chromium reads a `:has(> …)` afresh for each one that asks, so asked alone, the
@@ -173,11 +153,16 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
     --lf-names-focus: 1;
   }
   /* Pin the row-name column above positioned scrolling cells inside the table's own
-     stacking context so its z-index stays local. */
+     stacking context so its z-index stays local. Cap non-spanning first cells below half
+     the scrollport so a long unbroken identifier wraps instead of covering the other
+     columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
   & > * > tr > :where(th, td):first-child {
     position: sticky;
     inset-inline-start: 0;
     z-index: 1;
+  }
+  & > * > tr > :where(th, td):first-child:not([colspan]) {
+    max-inline-size: var(--lf-row-names-max, min(var(--lf-wide) / 2, 35cqi));
   }
   &[data-lf-more-before] > * > tr > :where(th, td):first-child {
     background: var(--lf-ground);
@@ -200,6 +185,8 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
     }
   }
 }
+
+/* #region editorial */
 
 /* Editorial figures wear Leaf's capture frame (1px ring + lowest lift). Narrowed to
    `figure > img` so bare inline badges, README logos, and editor spacer images never

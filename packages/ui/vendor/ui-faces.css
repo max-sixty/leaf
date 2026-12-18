@@ -345,16 +345,13 @@
  * echoed authored inline markup in chrome, tooltips, and generated widget UI). Each
  * consumer wraps these rules in `@layer lf-reading-face` and its own `@scope` boundary. */
 
-/* An identifier breaks where it must. A test name or a path is one word to the line
- * breaker, and a word a box cannot hold is either drawn past the box or holds the
- * box to its own width — in a table cell the latter: a column of long test names
- * beside a column of prose holds its column at most of the measure, the prose is
- * squeezed to a few words a line, and the table runs tall and scrolls sideways for
- * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
- * break when a box's minimum is measured. */
-code:where(:not([data-lf-formula])),
-samp,
-kbd:where(:not(.lf-key-badge)) {
+/* An identifier in prose, chrome, tooltips, or flex/grid items breaks where it must so
+ * a long path or symbol cannot hold an auto-sized container open. Table cells are
+ * excluded so automatic table layout measures code by its words instead of collapsing
+ * code columns to one character beside prose. */
+code:where(:not([data-lf-formula], :is(th, td) *)),
+samp:where(:not(:is(th, td) *)),
+kbd:where(:not(.lf-key-badge, :is(th, td) *)) {
   overflow-wrap: anywhere;
 }
 
@@ -441,24 +438,55 @@ a {
  * `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
+/* A table keeps room under its content for an overlay scrollbar's track. */
+@media screen {
+  table {
+    padding-block-end: var(--lf-text-scroll-clearance);
+  }
+}
 
+/* A table's columns hold what is in them, and the space between two of them is
+ * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
+ * takes the measure only when its content asks for it, wraps its cells when the content
+ * asks for more, and scrolls inside itself when even wrapping can't fit. */
 table {
+  display: block;
+  overflow: auto hidden;
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
   margin: 18px 0;
   font-variant-numeric: tabular-nums;
 }
 
+/* A table standing in the column or a flow, whose box holds the prose's measure
+ * (`--lf-prose-measure`, layouts.css), is as wide as its columns need up to the wide
+ * room, and keeps at least the reading column, so its caption runs the column's width. */
+@container not style(--lf-prose-measure: 0px) {
+  table {
+    min-inline-size: min(100%, var(--lf-col));
+  }
+}
+
+
 table > * {
   --lf-top: 0px;
 }
 
+/* A native caption joins a scrolling table's grid at the columns' full width; as a
+   sticky inline-block it stands in the scrollport's own line and stays on screen as
+   columns scroll. */
 caption {
   text-align: start;
   font-weight: 600;
   margin-bottom: 6px;
+  display: inline-block;
+  vertical-align: top;
+  inline-size: 0;
+  min-inline-size: 100%;
+  position: sticky;
+  --lf-head-inset: 0px;
+  inset-inline: 0;
 }
-
 
 /* The marks of a row or a cell stand inside its own box so the scrolling table never
  * clips an outward ring on its edges. */
@@ -485,7 +513,6 @@ blockquote {
   font-size: 0.9em;
 }
 
-
 th,
 td {
   padding: 8px var(--lf-cell-inset);
@@ -510,6 +537,67 @@ th:not([scope="row"]) {
 
 th[scope="row"] {
   font-weight: 600;
+}
+
+/* A scrolling table whose rows open with their names keeps that column in view as its
+   other columns scroll sideways, with a fade on the names' far edge while columns scroll
+   beneath them (cleared when focus enters the table via `--lf-names-focus`).
+   Every row's first cell asks the table whether its rows open with names, and
+   Chromium reads a `:has(> …)` afresh for each one that asks, so asked alone, the
+   exact question made a table's style grow with the square of its rows. It keeps a
+   `:has()` whose argument starts with a descendant combinator for the restyle, so the
+   rule asks that first, which a table without named rows fails once, and only then the
+   exact question, which keeps a table nested in a cell read for itself. An `@scope`
+   rooted on the table would also answer once, but a scope's root names a class, id or
+   attribute, never a type alone (`css-has-typed-subject`). The nested rules name
+   their cells' types in a `:where()` for the same lint. The fade asks the table whether
+   focus is in it by a style query on the container the table names, so a focus move
+   elsewhere on the page restyles none of the table
+   (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
+   `css-no-has-focus` says why). */
+table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
+  isolation: isolate;
+  --lf-more-fade-start: 0px;
+  --lf-names-clear-to: right;
+  container-name: lf-row-names;
+  &[data-lf-scroll-direction="rtl"] {
+    --lf-names-clear-to: left;
+  }
+  &:focus-within {
+    --lf-names-focus: 1;
+  }
+  /* Pin the row-name column above positioned scrolling cells inside the table's own
+     stacking context so its z-index stays local. Cap non-spanning first cells below half
+     the scrollport so a long unbroken identifier wraps instead of covering the other
+     columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
+  & > * > tr > :where(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+  }
+  & > * > tr > :where(th, td):first-child:not([colspan]) {
+    max-inline-size: var(--lf-row-names-max, min(var(--lf-wide) / 2, 35cqi));
+  }
+  &[data-lf-more-before] > * > tr > :where(th, td):first-child {
+    background: var(--lf-ground);
+  }
+  @media screen {
+    @container lf-row-names style(--lf-names-focus: 0) {
+      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 100%;
+        inline-size: var(--lf-more-fade, 24px);
+        background: linear-gradient(
+          to var(--lf-names-clear-to),
+          var(--lf-ground),
+          transparent
+        );
+        pointer-events: none;
+      }
+    }
+  }
 }
 
 
@@ -808,58 +896,11 @@ a {
   }
 }
 
-/* A table keeps room under its content for an overlay scrollbar's track. */
-@media screen {
-  table {
-    padding-block-end: var(--lf-text-scroll-clearance);
-  }
-}
-
-/* A table's columns hold what is in them, and the space between two of them is
- * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
- * takes the measure only when its content asks for it, wraps its cells when the content
- * asks for more, and scrolls inside itself when even wrapping can't fit. */
 table {
-  display: block;
-  overflow: auto hidden;
   /* How far anything in a cell draws outside its box: a focus ring, or a capture's
      frame, whose reach beside the image is its lift's blur. The table clips at its
      own edges, so its outer cells keep this much room on their outer sides. */
   --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-}
-
-/* The editorial table is a block that scrolls its columns. One standing in the column
- * or a flow, whose box holds the prose's measure (`--lf-prose-measure`, layouts.css),
- * is as wide as its columns need up to the wide room, and keeps at least the reading
- * column, so its caption runs the column's width. Kept here beside `display: block` so
- * native tables on unthemed and `ui` pages are never spread. */
-@container not style(--lf-prose-measure: 0px) {
-  table {
-    min-inline-size: min(100%, var(--lf-col));
-  }
-}
-
-/* A native caption joins the table's grid at the columns' full width; as a sticky
-   inline-block it stands in the scrollport's own line and stays on screen as columns
-   scroll. */
-caption {
-  display: inline-block;
-  vertical-align: top;
-  inline-size: 0;
-  min-inline-size: 100%;
-  position: sticky;
-  --lf-head-inset: 0px;
-  inset-inline: 0;
-}
-
-/* A row's heading keeps the name it holds whole up to a third of the reading column. No
- * other cell does, since each column could then claim a third of the table's width, and
- * CSS can't tell a cell that is only a name from a sentence holding one. */
-th[scope="row"] > :is(code, samp):only-child,
-th[scope="row"] > :only-child > :is(code, samp):only-child {
-  display: inline-block;
-  inline-size: max-content;
-  max-inline-size: min(var(--lf-col) / 3, 33cqi);
 }
 
 tr > :first-child {
@@ -868,62 +909,6 @@ tr > :first-child {
 
 tr > :last-child {
   padding-inline-end: var(--lf-table-edge);
-}
-
-/* A table whose rows open with their names keeps that column in view as its other
-   columns scroll sideways, with a fade on the names' far edge while columns scroll
-   beneath them (cleared when focus enters the table via `--lf-names-focus`).
-   Every row's first cell asks the table whether its rows open with names, and
-   Chromium reads a `:has(> …)` afresh for each one that asks, so asked alone, the
-   exact question made a table's style grow with the square of its rows. It keeps a
-   `:has()` whose argument starts with a descendant combinator for the restyle, so the
-   rule asks that first, which a table without named rows fails once, and only then the
-   exact question, which keeps a table nested in a cell read for itself. An `@scope`
-   rooted on the table would also answer once, but a scope's root names a class, id or
-   attribute, never a type alone (`css-has-typed-subject`). The nested rules name
-   their cells' types in a `:where()` for the same lint. The fade asks the table whether
-   focus is in it by a style query on the container the table names, so a focus move
-   elsewhere on the page restyles none of the table
-   (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
-   `css-no-has-focus` says why). */
-table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
-  isolation: isolate;
-  --lf-more-fade-start: 0px;
-  --lf-names-clear-to: right;
-  container-name: lf-row-names;
-  &[data-lf-scroll-direction="rtl"] {
-    --lf-names-clear-to: left;
-  }
-  &:focus-within {
-    --lf-names-focus: 1;
-  }
-  /* Pin the row-name column above positioned scrolling cells inside the table's own
-     stacking context so its z-index stays local. */
-  & > * > tr > :where(th, td):first-child {
-    position: sticky;
-    inset-inline-start: 0;
-    z-index: 1;
-  }
-  &[data-lf-more-before] > * > tr > :where(th, td):first-child {
-    background: var(--lf-ground);
-  }
-  @media screen {
-    @container lf-row-names style(--lf-names-focus: 0) {
-      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
-        content: "";
-        position: absolute;
-        inset-block: 0;
-        inset-inline-start: 100%;
-        inline-size: var(--lf-more-fade, 24px);
-        background: linear-gradient(
-          to var(--lf-names-clear-to),
-          var(--lf-ground),
-          transparent
-        );
-        pointer-events: none;
-      }
-    }
-  }
 }
 
 /* Editorial figures wear Leaf's capture frame (1px ring + lowest lift). Narrowed to

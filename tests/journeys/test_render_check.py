@@ -31,7 +31,7 @@ from browser.test_render_check import (
     unshown_key_findings,
     untouched_resize_findings,
 )
-from in_page import render_check
+from in_page import render_check, restore_cases
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -56,14 +56,12 @@ from render_cases_layout import (
     SPILLING_PAGE,
     UNMARKABLE_PAGE,
     WIDE_TABLE_PAGE,
-    apply_restore_case,
     arrival_findings,
     motions,
     moved_at,
     page_at_rest,
     resize_notice_after_last_probe,
     toggle_on_me,
-    user_view_restore_cases,
 )
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
@@ -1353,19 +1351,19 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     declared = browser.new_page()
     declared.goto(url, wait_until="load")
     wait_until_ready(declared)
-    restore_cases = user_view_restore_cases(declared)
+    cases = restore_cases.declared(declared)
     suggestion_state = declared.locator("#sug-rewrite").get_attribute("data-lf-state")
     fold_transition = declared.locator("#sug-rewrite lf-old").evaluate(
         "element => getComputedStyle(element).transitionProperty"
     )
     declared.close()
-    assert len(restore_cases) > 1, "the runtime declares nothing to arrive in"
+    assert len(cases) > 1, "the runtime declares nothing to arrive in"
     assert suggestion_state == "accept"
     assert fold_transition == "padding, margin"
 
     arrived = [f for f in arrival_findings(primed(browser.unwatched, prepare), url)]
     assert [f.split("]")[0].lstrip("[") for f in arrived] == [
-        a["name"] for a in restore_cases
+        case["name"] for case in cases
     ]
     # And each was the restore case it names rather than that one plus everything the
     # reloads before it left open — a difference no finding could show on its own,
@@ -1373,10 +1371,10 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
     # being true. Only the other restore cases' keys are held against an arrival: the
     # page writes its own reading position on the way out of every load, so a store
     # holding that too is a page that departed, not a restore case that leaked.
-    arranged = {a["key"] for a in restore_cases}
-    for finding, restore_case in zip(arrived, restore_cases, strict=True):
+    arranged = {case["key"] for case in cases}
+    for finding, case in zip(arrived, cases, strict=True):
         held = set(finding.split("returned holding ")[1].split()[0].split(","))
-        assert held & arranged == {restore_case["key"]}, finding
+        assert held & arranged == {case["key"]}, finding
 
 
 def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
@@ -1680,8 +1678,8 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
         page.unroute("**/api/state*")
         return moved()
 
-    restore_cases = user_view_restore_cases(page)
-    assert len(restore_cases) > 1, "the runtime declares nothing to arrive in"
+    cases = [case["name"] for case in restore_cases.declared(page)]
+    assert len(cases) > 1, "the runtime declares nothing to arrive in"
 
     # The control, and the whole reason the silences below say anything: opening On Me
     # by hand is the gesture whose motion the arrivals must not have. What it paints
@@ -1695,11 +1693,11 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
     first_visit = arrive()
 
-    for restore_case in restore_cases:
-        apply_restore_case(page, restore_case)
+    for restored in cases:
+        restore_cases.arrange(page, restored)
         extra = {k: v for k, v in arrive().items() if k not in first_visit}
         assert not extra, (
-            f"returning to {restore_case['name']} moved what a first visit does not: "
+            f"returning to {restored} moved what a first visit does not: "
             + "; ".join(f"{k} at {moved_at(cdp, node)}" for k, node in extra.items())
         )
     assert take_browser_errors(page) == []

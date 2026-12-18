@@ -4,6 +4,6 @@
 from leaf_dev.in_page import InPage
 
 aimed_section = InPage("tests/in_page/widgets_code_and_documents.js", "aimedSection")
+source_reading = InPage("tests/in_page/widgets_code_and_documents.js", "sourceReading")
 holds_run = InPage("tests/in_page/widgets_code_and_documents.js", "holdsRun")
-selected_source = InPage("tests/in_page/widgets_code_and_documents.js", "selectedSource")
 passage_lines = InPage("tests/in_page/widgets_code_and_documents.js", "passageLines")

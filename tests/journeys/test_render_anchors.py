@@ -112,6 +112,7 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
         read_page_registry(serve.page_dir).registry,
     )
     for passage in result["nonexact"]:
+        assert passage["quote"], passage
         found = anchor_capture_model.copies(
             passages, passage["quote"], passage["element"]
         )

@@ -6,4 +6,4 @@ from leaf_dev.in_page import InPage
 reading = InPage("tests/in_page/anchors.js", "reading")
 resolved = InPage("tests/in_page/anchors.js", "resolved")
 contents_reading = InPage("tests/in_page/anchors.js", "contentsReading")
-selected_anchor = InPage("tests/in_page/anchors.js", "selectedAnchor")
+selected_passage = InPage("tests/in_page/anchors.js", "selectedPassage")

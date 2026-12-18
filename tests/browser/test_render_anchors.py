@@ -11,7 +11,6 @@ from click.testing import CliRunner
 from in_page import (
     anchored_box,
     anchors,
-    comment_capture,
     current_location,
     focus,
     landing,
@@ -7380,7 +7379,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
         (listed["x"] + 1, listed["y"]),
     )
-    anchor = comment_capture.selected_passage(page)
+    anchor = anchors.selected_passage(page)
     assert anchor and anchor["quote"] == "listed here.", anchor
 
     passage = page.evaluate(WORD_AT, ["both", "passage"])
@@ -7390,7 +7389,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
-        anchor = comment_capture.selected_passage(page)
+        anchor = anchors.selected_passage(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor["detached"], anchor
 

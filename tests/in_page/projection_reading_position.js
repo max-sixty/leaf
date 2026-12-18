@@ -2,11 +2,10 @@
 import {
 
   capturePlace,
-  readAtom,
   restorePlace,
   seenRect,
   stuckBox,
-  tabValue,
+  tabEntryAt,
   watchReadingRegionTransitions,
 } from "/runtime/check-api.js";
 import { band } from "./landing.js";
@@ -26,9 +25,10 @@ export function stuckIn(target         )                                        
 }
 
 /** The words the page's place stood at and the element holding them, in the view the
- *  tab saved as the page left (features/version-continuity.ts, `CapturedView`). */
+ *  tab's storage holds of the page that left (features/version-continuity.ts). */
 export function savedPlace()                                                   {
-  const view = readAtom(tabValue("lf-view"))                                   ;
+  const kept = sessionStorage.getItem(tabEntryAt("lf-view").key) ?? "null";
+  const view = JSON.parse(kept)                       ;
   if (!view?.page) throw new Error("the tab saved no place on the page");
   const { element, quote } = view.page;
   return { element: element ?? null, quote: quote ?? null };

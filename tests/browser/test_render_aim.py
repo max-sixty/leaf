@@ -11,7 +11,6 @@ import pytest
 from in_page import (
     anchored_box,
     anchors,
-    comment_capture,
     focus,
     page_words,
     render_aim,
@@ -5016,9 +5015,10 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     errors = []
     collect_page_exceptions(page, errors)
     assert quotes.select_words(page, "#runs p:nth-of-type(2)", "passed") == "passed"
-    anchor = anchors.selected_anchor(page)
+    passage = anchors.selected_passage(page)
+    anchor = passage["anchor"]
     assert anchors.resolved(page, anchor) is None, "the fixture must stay ambiguous"
-    assert comment_capture.selected_passage(page)["detached"] is True
+    assert passage["detached"] is True
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
@@ -5324,10 +5324,9 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
     )
     field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
-    observed = anchors.selected_anchor(page)
-    passage = comment_capture.selected_passage(page)
-    assert passage["quote"] == "Before field Editor words After field."
-    assert passage["detached"] is True
+    observed = anchors.selected_passage(page)
+    assert observed["quote"] == "Before field Editor words After field."
+    assert observed["detached"] is True
     write(field, "Keep this entire selection in the comment.")
     with sending(page, "the native cross-cell quotation"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -5336,7 +5335,7 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
         for e in reversed(events_model.read_events(serve.page_dir))
         if e["kind"] == "comment"
     )
-    assert event["anchor"] == observed
+    assert event["anchor"] == observed["anchor"]
     assert event["text"] == "Keep this entire selection in the comment."
     assert anchors.resolved(page, event["anchor"]) is None
     expect(open_panel_thread(page, event["id"])).to_contain_text(

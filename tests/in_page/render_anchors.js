@@ -296,9 +296,9 @@ const selectionRendered = async () => {
 /** Drag across each join of two of the page's readable blocks, once per pair of block
  *  shapes, and across a block alone for a shape no join checked, as a mouse release
  *  does, and say of each drag whether the passage it captured resolves exactly and the
- *  mark it paints stands inside what was selected: the drags attempted, the anchor of
- *  each that resolves to no exact passage, and the words of each drag whose mark is
- *  missing, that raised no Comment field, or whose mark painted outside the
+ *  mark it paints stands inside what was selected: the drags attempted, what the anchor
+ *  names of each that resolves to no exact passage, and the words of each drag whose
+ *  mark is missing, that raised no Comment field, or whose mark painted outside the
  *  selection. */
 export async function dragEachJoin() {
   // The anchored comment box's field joins the page at its first open.

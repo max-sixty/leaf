@@ -396,7 +396,7 @@ def test_a_text_document_keeps_comments_on_their_lines_across_updates(serve, bro
     page = open_page(browser, url)
     for row in (128, 310):
         select_words(page, f"{LOG_ROWS} >> nth={row - 1}")
-        anchor = anchors.selected_anchor(page)
+        anchor = anchors.selected_passage(page)["anchor"]
         append_carried_log_record(
             serve.page_dir,
             {

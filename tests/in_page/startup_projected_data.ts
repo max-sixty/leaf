@@ -113,7 +113,7 @@ export async function servedSource(
 ): Promise<{ version: string; revision: string }> {
   const { data } = await servedState("/api/state");
   const source = data.sources?.[name];
-  if (!source) throw new Error(`the server serves no source ${name}`);
+  if (!source?.revision) throw new Error(`the server serves no source ${name}`);
   return { version: data.version, revision: source.revision };
 }
 

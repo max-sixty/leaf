@@ -864,10 +864,10 @@ export const keepInBand = (where             ) =>
   scrollIntoReadingBand(where, "nearest", "instant", { held: true });
 
 // A Tab's arrival (see the header) lands once the browser's own reveal has moved: at
-// the next render, or at the user's next key if that comes first. The let-go hears
-// each key first (panel/page-keys/controller.js), and it lands a waiting arrival before
-// it reads where the user is, so a key pressed before the frame finds the page as it
-// stands after the frame. A control Tab reached under the floating panel is brought
+// the next render, or at the user's next key if that comes first. The let-go
+// (panel/page-keys/controller.js) lands a waiting arrival before it reads where the
+// user is, so a key pressed before the frame finds the page as it stands after the
+// frame. A control Tab reached under the floating panel is brought
 // above it and is where the user is (user-place.js, `focusPlace`), so a Tab or Enter
 // pressed before the frame acts from the control rather than letting go of it. A
 // pointer press aims where things are drawn, so only a key lands an arrival early.

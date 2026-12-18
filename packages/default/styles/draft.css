@@ -170,16 +170,15 @@ lf-draft > pre {
      that clips at the draft's edge never cuts it, and neither does a mark the box
      draws on its edge, which clips the band it takes (element-marks.css); sticky
      positioning keeps Edit, Save and Discard in reach on tall drafts without adding row
-     height or script positioning. It covers the end of line 1 while it shows: a
-     pointer sees it while over the box or when focus is in it, and the open editor
-     and a required draft show it at rest until the user types. Typing puts it away at
-     once (`data-lf-typing`, lf-draft.js) so it never covers words while typing; the
-     pointer coming to it brings it back (`data-lf-pointed`) and arms presses once it
-     rests there (`lib/rest-arming.js`), and focus leaving the editor or a refused save
-     brings it back at once. Under a finger, the toolbar always shows on the bottom
-     border, where its finger-wide reach stays clear of words. The maintainer chose
-     this seat over the top border, which keeps line 1 clear but leaves the toolbar
-     to an edge mark's clip and apart from every other block's marks. */
+     height or script positioning. It covers the end of line 1 while it shows, so on a
+     pointer it stays hidden until the pointer hovers the box, focus enters the toolbar,
+     or a save fails. Typing puts it away at once (`data-lf-typing`, lf-draft.js) so it
+     never covers words while typing; it stays hidden until the pointer rests on the
+     corner (`lib/rest-arming.js`), focus enters the toolbar, or a save fails, so it never
+     appears before it takes presses. Under a finger, the toolbar always shows on the
+     bottom border, where its finger-wide reach stays clear of words. The maintainer chose
+     this seat over a top bar or border straddle to avoid adding box height, shifting
+     prose on open, or overhanging clip edges. */
   /* It stacks over the Copy of a code block that opens the draft's words, which takes
      the same corner (integration.css, `.lf-code-copy`, at z-index 1) and stands after
      the toolbar in the tree, so the draft's own marks take the corner's presses. */
@@ -250,22 +249,19 @@ lf-draft > pre {
     font: var(--lf-font-ui);
     white-space: nowrap;
   }
-  lf-draft:is(:hover, :focus-within, [required], :has(.lf-draft-edit))
-    .lf-draft-tools:not([data-lf-typing]),
-  .lf-draft-tools[data-lf-pointed],
+  lf-draft:hover .lf-draft-tools:not([data-lf-typing]),
   .lf-draft-tools:focus-within,
   .lf-draft-tools:has(> .lf-draft-status:not([hidden])) {
     opacity: 1;
   }
   @media (hover: hover) {
-    lf-draft:is(:hover, :focus-within, [required]) > .lf-draft-saved,
-    lf-draft:not(:hover, :focus-within, [required]) .lf-draft-tools > .lf-draft-saved {
+    lf-draft:hover > .lf-draft-saved,
+    .lf-draft-tools:focus-within + .lf-draft-saved,
+    lf-draft:not(:hover) .lf-draft-tools:not(:focus-within) > .lf-draft-saved {
       display: none;
     }
     .lf-draft-tools[data-lf-typing] {
       pointer-events: none;
-    }
-    .lf-draft-tools[data-lf-typing]:not([data-lf-pointed]) {
       transition: none;
     }
   }

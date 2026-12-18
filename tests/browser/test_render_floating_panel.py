@@ -8085,7 +8085,7 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
     comment_btn.click()
     editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
-    composing = thread_reading.composing_anchor(page)
+    composing = thread_reading.composing_about(page)
     assert composing and composing["element"] == "ship-q", composing
     editor.press("Escape")
 

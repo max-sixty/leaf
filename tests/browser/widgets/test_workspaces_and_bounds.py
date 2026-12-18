@@ -322,18 +322,14 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
     assert readings["frame"] == "1px", readings
     assert readings["holderEnd"] - readings["gridEnd"] < 24, readings
     # The render check's reading of how the workspace holds its panes finds the grid.
-    held = page.evaluate("async () => (await import('/probes/layout.js')).heldPanes()")
-    assert [(g["at"], g["held"], g["panes"], g["beside"]) for g in held] == [
-        ("<div id=review-regions>", True, 2, 2)
-    ], held
+    assert widgets_workspaces_and_bounds.pane_grids(page) == [
+        {"at": "<div id=review-regions>", "held": True, "panes": 2, "beside": 2}
+    ]
     # A tab the user leaves holds no grid on the screen.
     if opening.startswith("<lf-tabs"):
         page.get_by_role("tab", name="Open items").click()
         page.wait_for_function("() => document.getElementById('work').hidden !== false")
-        assert (
-            page.evaluate("async () => (await import('/probes/layout.js')).heldPanes()")
-            == []
-        )
+        assert widgets_workspaces_and_bounds.pane_grids(page) == []
 
 
 def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(

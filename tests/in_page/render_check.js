@@ -66,6 +66,61 @@ export function placeWords()         {
   return (place.textContent ?? "").trim().slice(0, 60);
 }
 
+/** What the reading of the user's view (`readViewChecks`, probes/view.js) says of the
+ *  page: each box that arranges its own items, by its opening tag, a selector that finds
+ *  it and its rows; how far the page runs past its scrollport and the regions that run
+ *  past theirs; and the size under which a label counts as shrunk, with each drawing
+ *  holding one, its shrunk labels, and the smallest of them by size and words. `unchanged`
+ *  says whether the reading left the page alone: its markup, focus, selection and
+ *  scroll, with no write even to the same value. */
+export function viewReading()
+
+
+
+
+
+
+
+
+
+
+
+  {
+  const scroller = document.scrollingElement ?? document.documentElement;
+  const standing = () => [
+    document.documentElement.outerHTML,
+    document.activeElement,
+    getSelection()?.toString(),
+    scroller.scrollLeft,
+    scroller.scrollTop,
+  ];
+  const before = standing();
+  const observer = new MutationObserver(() => {});
+  observer.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  const { layout, checks } = readViewChecks([]);
+  const mutations = observer.takeRecords().length;
+  observer.disconnect();
+  const after = standing();
+  return {
+    arrangements: layout.arrangement.map(({ at, path, rows }) => ({ at, path, rows })),
+    overflow: checks.horizontal_overflow_px,
+    overflowingRegions: checks.overflowing_regions.map(({ at }) => at),
+    threshold: checks.shrunk_labels.threshold_px,
+    drawings: checks.shrunk_labels.drawings.map(({ at, labels, drawn, words }) => ({
+      at,
+      labels,
+      drawn: drawn ?? null,
+      words: words ?? null,
+    })),
+    unchanged: mutations === 0 && before.every((was, i) => was === after[i]),
+  };
+}
+
 /** What the reading of the user's view (`readViewChecks`, probes/view.js) and the walk
  *  of what the page draws (`drawnElements`, lib/shadow-tree.ts) ask the browser of
  *  content it skips: whether each box `boxes` names skips drawing what it holds, the

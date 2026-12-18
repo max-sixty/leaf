@@ -527,7 +527,7 @@ def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
         at = anchors.resolved(page, {"element": "patch", "datum": key, **seen})
         return at and {
             "status": at["status"],
-            "on": "diff" if at["named"] else at["datum"],
+            "on": "diff" if at["element"] == "patch" else at["datum"],
         }
 
     line = '["app.py","new",9]'
@@ -859,7 +859,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     expect(page.locator(".lf-live")).to_have_text(
         "a.py:2 is not present in the exact patch"
     )
-    assert stands_on(["a.py", "source", "old", 2])["named"]
+    assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
     assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
 
     # Copies share a preimage without owning its identity. A modified original and
@@ -887,7 +887,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         expect(page.locator(".lf-live")).to_have_text(
             "a.py:2 is not present in the exact patch"
         )
-        assert stands_on(["a.py", "source", "old", 2])["named"]
+        assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
         assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
         expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(

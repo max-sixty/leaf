@@ -372,7 +372,7 @@ def test_a_page_mode_restyles_only_what_the_pointer_is_over(browser, serve):
     1.2 s in Firefox on a page of thirty 4 MB text documents, and the crosshair on
     every element 2.3 to 4.8 s for Draw mode. The box's veil, which inherited,
     restyled all the item held, 370 ms over one of those documents (base.css,
-    `--lf-aim-veil`). Counted in the browser's own restyled elements, against a
+    `--lf-band-gap`). Counted in the browser's own restyled elements, against a
     restyle of the whole page."""
     paragraphs = "".join(f"<p>Paragraph {i} of the section.</p>" for i in range(600))
     # Draw mode and Capture area each state a touch-action on the root (chrome.css), and
@@ -1048,9 +1048,9 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     )
     assert shown == editing >= 16, (shown, editing)
     page.keyboard.press("Escape")
-    # Close returns focus to the persistent Edit control. Complete that handoff
+    # Close returns focus to the draft itself. Complete that handoff
     # before installing the next native selection, which WebKit focus collapses.
-    expect(note.get_by_role("button", name="Edit", exact=True)).to_be_focused()
+    expect(note).to_be_focused()
 
     page.locator("#p6").evaluate("""paragraph => {
       const box = paragraph.getBoundingClientRect();

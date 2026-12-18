@@ -1018,25 +1018,28 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         "els => els.every(el => el.textContent === el.dataset.lfHintCode)"
     ), "an inline hint repeated the sequence context"
 
-    mixed = page.locator(
+    # The question waits in the margin; the group's thread stands on its own Comment
+    # mark, a control the threads filter keeps as it keeps a margin thread.
+    question = page.locator(
         f'{CHIPS}[data-lf-go-to-kind="Margin entry"]'
         '[data-lf-go-to-target="opts-decision"]'
+    )
+    mark = page.locator(
+        f'{CHIPS}[data-lf-go-to-kind="Control"]'
+        '[data-lf-go-to-target="lf-margin-preview"]'
     )
     expect(
         page.locator(f'{CHIPS}[data-lf-go-to-target="revealed-link"]')
     ).to_have_count(0)
-    expect(mixed).to_have_count(2)
-    mixed_codes = mixed.evaluate_all(
-        "els => Object.fromEntries(els.map(el => "
-        "[el.dataset.lfGoToMarginEntry, el.dataset.lfHintCode]))"
-    )
-    thread_code = mixed_codes["reading:threadList"]
-    question_key = next(key for key in mixed_codes if key != "reading:threadList")
+    expect(question).to_have_count(1)
+    expect(mark).to_have_count(1)
+    question_key = question.get_attribute("data-lf-go-to-margin-entry")
+    thread_code = mark.get_attribute("data-lf-hint-code")
 
     page.keyboard.press("m")
     filtered = page.locator(f"{CHIPS}:visible")
-    expect(filtered).to_have_count(2)
-    assert address_codes(page) == list(mixed_codes.values())
+    expect(filtered).to_have_count(1)
+    assert address_codes(page) == [question.get_attribute("data-lf-hint-code")]
     page.keyboard.press("Escape")
 
     page.keyboard.press("t")

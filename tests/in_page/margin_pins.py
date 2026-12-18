@@ -4,4 +4,3 @@
 from leaf_dev.in_page import InPage
 
 seat_rows = InPage("tests/in_page/margin_pins.js", "seatRows")
-withdraw_row = InPage("tests/in_page/margin_pins.js", "withdrawRow")

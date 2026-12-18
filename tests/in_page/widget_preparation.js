@@ -3,6 +3,8 @@
 import {
   readApplicationPresentation,
   renderingState,
+  whenApplicationPresented,
+  whenApplicationRegionsPresented,
   widgetRegion,
 } from "/runtime/check-api.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -16,10 +18,9 @@ const named = (name        )       => {
   return held;
 };
 
-/** Say from `element`, inside a widget, that the work `name` is under way, as the
- *  widget says of its own preparation: the page holds its presentation on it until
- *  `finish` or `fail` settles it. */
-export function prepare(element         , name        )       {
+/** The work `name`, under way until `finish` or `fail` settles it, for a widget that
+ *  says it has the work under way itself. */
+export function underWay(name        )                {
   const { promise, resolve, reject } = Promise.withResolvers      ();
   const held       = { finish: resolve, fail: reject, settled: false };
   const settle = () => {
@@ -27,7 +28,14 @@ export function prepare(element         , name        )       {
   };
   promise.then(settle, settle);
   work.set(name, held);
-  element.dispatchEvent(new PendingTaskEvent(promise));
+  return promise;
+}
+
+/** Say from `element`, inside a widget, that the work `name` is under way, as the
+ *  widget says of its own preparation: the page holds its presentation on it until
+ *  `finish` or `fail` settles it. */
+export function prepare(element         , name        )       {
+  element.dispatchEvent(new PendingTaskEvent(underWay(name)));
 }
 
 /** Let the work `name` land. */
@@ -64,4 +72,31 @@ export function drawingsPending(id        )         {
 export function renderingSettled()          {
   const { updatesSettled, preparationsSettled } = renderingState();
   return updatesSettled && preparationsSettled;
+}
+
+// Whether the page has stood presented since each watch began, by the region watched,
+// or null for every region.
+const presented = new Map                        ();
+
+/** Note when the page next stands presented: the region `region` painted, or every
+ *  region it holds where null (`whenApplicationPresented`). `presentedSince` reads it. */
+export function watchPresented(region               )       {
+  presented.set(region, false);
+  void (
+    region === null ? whenApplicationPresented() : whenApplicationRegionsPresented([region])
+  ).then(() => presented.set(region, true));
+}
+
+/** Whether the page has stood presented as `watchPresented(region)` asked since it
+ *  began. */
+export function presentedSince(region               )          {
+  const since = presented.get(region);
+  if (since === undefined) throw new Error(`nothing watches ${region ?? "the page"}`);
+  return since;
+}
+
+/** Whether no preparation is waiting, whatever updates are still queued: a reading
+ *  that a held preparation keeps false while the updates around it settle. */
+export function preparationsSettled()          {
+  return renderingState().preparationsSettled;
 }

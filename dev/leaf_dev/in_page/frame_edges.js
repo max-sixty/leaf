@@ -64,7 +64,7 @@ const slack = 0.5;
 
 /** The edge findings of the page as it stands, with `idioms` the `lf-` classes an
  *  author may write. */
-export function findings({ idioms }                               )            {
+export function findings(idioms                   )            {
   const authored = new Set(idioms);
 
   const ancestors = function* (el         ) {

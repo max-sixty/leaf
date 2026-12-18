@@ -22,17 +22,25 @@ test calls by `ty`. What crosses between Python and a module crosses untyped, so
 conventions below keep the runtime's names on the module's side of the call. A module
 follows them, though the checks don't all hold them:
 
-- A function takes the test's intent in the test's own terms, such as an id, words or
-  a flag, and returns what the test asserts on in the same terms. The module builds the
-  runtime's objects and reads its answers, so a renamed field fails `tsc` in the module
-  rather than passing `ty` in a Python dict: `leaf_commands.reply(page, thread, text)`
-  builds the `ThreadAction` a widget issues, and `comment_capture.selected_passage`
-  returns the quote and whether it is detached rather than the captured anchor. An
-  export whose parameter or result is typed from the runtime's (`Parameters<…>`,
-  `ReturnType<…>`) is the sign of a function to reshape. Where the fields of a declaration a package
-  writes are the test's subject, as a contribution's entry is for the margin's tests,
-  they are the test's terms and cross whole (`contributions.contribute`), and a stale
-  field fails only when the test runs.
+- A function takes the test's intent in the test's own terms, such as an id, words, a
+  flag or one of the runtime's values the test picks, such as a tone, and returns what
+  the test asserts on in the same terms. The module builds the runtime's objects and
+  reads its answers, so a renamed field fails `tsc` in the module rather than passing
+  `ty` in a Python dict. `leaf_commands.reply(page, thread, text)` builds the
+  `ThreadAction` a widget issues; `comment_capture.selected_passage` returns the quote
+  and whether it is detached rather than the captured anchor; and a test's
+  contributions are declared in its module (`margin_entries.contribute_faces`) or
+  built from the choices a catalogue makes (`contributions.contribute_controls`). An
+  export whose parameter or result has an object type taken from the runtime's
+  (`Parameters<…>`, `ReturnType<…>`) is the sign of a function to reshape.
+- `tsc` checks an object the module builds only where it reads the object against the
+  runtime's type. So an optional field is written as a property, with `undefined` for
+  none, or assigned to the typed object afterwards where its type takes no `undefined`
+  (`contributions.contributeControls`), rather than through a conditional spread; a
+  callback that returns an object
+  declares its return type (`margin_pins.seatRows`); and a field the runtime types
+  loosely, such as a record of unknown values, gets `satisfies` its declared type
+  (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
   `tests/browser/margin/test_status.py`, `render_aim` for

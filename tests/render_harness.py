@@ -4364,7 +4364,11 @@ def left_alone(page):
                 "() => !!document.querySelector('script[data-lf-entry]')?.lfReadiness"
             ):
                 wait_until_ready(frame)
-                rendered(frame)
+                # A frame its parent doesn't draw has no rendering update to wait for:
+                # Firefox runs none in a hidden tab's frame, Chromium none in a closed
+                # disclosure's.
+                if frame.frame_element().evaluate("frame => frame.checkVisibility()"):
+                    rendered(frame)
             prepare_children(frame)
 
     rendered(page)

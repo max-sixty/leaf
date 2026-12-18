@@ -322,6 +322,7 @@ const inPageRuntime = runtimeImportsBesides([
   "annotations/annotation-overlay/check-api.js",
   "transport/server-client.js",
 ]);
+const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
 
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
@@ -1525,6 +1526,14 @@ export default [
           message:
             "A test's page code uses the public API, the library or a diagnostic adapter.",
         },
+        {
+          selector: `ImportExpression[source.value=/${inPageRelativeRuntime.replaceAll("/", "\\x2F")}/]`,
+          message: "A test's page code imports the runtime by its served path.",
+        },
+        {
+          selector: 'ImportExpression[source.value="/leaf.js"]',
+          message: "Import Leaf capabilities from /runtime/widget-api.js.",
+        },
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe
       // does; every other owner stays private.
@@ -1544,7 +1553,7 @@ export default [
                 "A test's page code uses the public API, the library or a diagnostic adapter.",
             },
             {
-              regex: "^\\.{1,2}/(?:.*/)?runtime/",
+              regex: inPageRelativeRuntime,
               message: "A test's page code imports the runtime by its served path.",
             },
           ],

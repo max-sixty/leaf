@@ -23,7 +23,8 @@ let clicked: Click[] | null = null;
 export function hearNodeClicks(): void {
   const list: Click[] = (clicked = []);
   document.addEventListener(CLICK, (event) => {
-    if (!(event instanceof CustomEvent)) return;
+    if (!(event instanceof CustomEvent))
+      throw new Error(`${CLICK} came without its detail`);
     const { id }: NodeClicked = event.detail;
     list.push({ id, target: event.target instanceof Element ? event.target.id : null });
   });

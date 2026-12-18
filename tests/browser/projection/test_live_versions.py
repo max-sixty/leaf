@@ -292,7 +292,9 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("Keep these words")
     expect(general).to_have_js_property("value", "Keep these words")
 
-    with page.expect_navigation():
+    # The reload renames the entry first, a navigation of its own; the new document's
+    # load is what ends the reload.
+    with page.expect_event("load"):
         page.keyboard.press("Escape")
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != first_document
@@ -311,7 +313,7 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("note")
     expect(note).to_have_value("Author note")
 
-    with page.expect_navigation():
+    with page.expect_event("load"):
         page.locator("#done").click()
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != second_document

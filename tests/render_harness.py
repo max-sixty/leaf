@@ -1651,15 +1651,28 @@ _MODULE_LOAD_FAILED = re.compile(
 )
 
 
+# How Firefox words a request in CORS mode that got no usable answer, as every request
+# of an opaque frame such as a sample's is: an error for the request and, for a module,
+# a warning that the document may not run it.
+_CORS_LOAD_FAILED = re.compile(
+    r'\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at '
+    r'(\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: '
+    r"“([^”]+)”)"
+)
+
+
 def failed_load(problem):
     """The address a browser problem says failed to load, or None: Chromium's console
     error for a resource names it as its location, Firefox's warning for a module that
-    did not load names it in its words."""
+    did not load names it in its words, and so do both lines Firefox writes for a
+    request in CORS mode."""
     text = problem.values.get("text") or ""
     if text.startswith("Failed to load resource:"):
         return problem.values.get("url")
-    module = _MODULE_LOAD_FAILED.match(text)
-    return module and module[1]
+    if module := _MODULE_LOAD_FAILED.match(text):
+        return module[1]
+    cors = _CORS_LOAD_FAILED.match(text)
+    return cors and (cors[1] or cors[2])
 
 
 def _named_problems(captured):

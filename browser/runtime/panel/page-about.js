@@ -23,7 +23,6 @@ import {
 
 } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-
 import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 
@@ -127,7 +126,7 @@ registerPageControl({
   rank: PAGE_CONTROL_RANK.page,
   label: "page version",
   title:
-    "A revision is one save of the page. A version is a revision the agent stamped.",
+    "A revision is a change to the page that went live. A version is a revision the agent stamped.",
   group: "about",
   facts: (get) => {
     const revision = get(runtimeAtoms.revision);

@@ -243,16 +243,16 @@ changed since.
 ## Versions and identities
 
 A page has a version and a revision ("Page source and versions"), and on their own those
-words mean the page's. Leaf tells other states apart by the values below, each named with
-the thing it belongs to, as in *Leaf version* and *page protocol*. About this page shows
-the page's in one block and Leaf's in another.
+words mean the page's. Leaf tells other states apart by values such as those below, each
+named with the thing it belongs to, as in *Leaf version* and *page protocol*. About this
+page shows the page's in one block and Leaf's in another.
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Leaf version** | The commit a Leaf runs, with its date and whether it has uncommitted changes; an install whose commit is unknown has only the time it was installed (`layer.payload_provenance`) | | `layer.producer` | `leaf --version` | **Leaf version** | |
 | **Runtime** | A digest of the browser files a Leaf ships, its bundled packages' included; a tab whose own differs from an answer's reloads (`runtime_selection.ServingRuntime`) | | `Leaf-Runtime`, `data-lf-runtime-identity` | | **Runtime** | |
-| **Page protocol** | The number of the event log's schema, raised by hand; a Leaf serves only pages at its own (`src/leaf/layer-registry.md`, "Page protocol") | `$events.protocol`; `format` in `layer.json` | | | **Protocol** | *protocol version* |
-| **Record format** | The number of one kind of record's schema, for each record Leaf keeps beside a page's log (`state.Record`) | a record's `format` | | | | |
+| **Page protocol** | The number of the event log's schema, raised by hand in `$events.protocol`; a Leaf serves only pages whose `layer.json` names its own (`src/leaf/layer-registry.md`, "Page protocol") | | | | **Protocol** | *protocol version* |
+| **Record format** | The number of one kind of record's schema, in the `format` of each record Leaf keeps beside a page's log (`state.Record`) | | | | | |
 | **Event sequence** | An event's place in the page's log, counting from 1 | `seq` | `through_seq` | `page events --after` | | |
 | **Data version** | A digest of what the page's data sources hold, which spares a tab the data it has (`data.data_version`) | | `data.version`, `Leaf-Data-Version` | | | |
 | **Source revision** | A digest of one data source's value, which says whether a comment was made on the value it holds now (`data.value_revision`) | an anchor's `source_revision` | a source's `revision` | `data set` | | |

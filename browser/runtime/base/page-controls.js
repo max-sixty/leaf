@@ -92,15 +92,7 @@ export const PageControlFactKind = Schema.Literals([
 
 
 
-const read =
-
-
-
-
-
-
-
- (
+const read =                                                                    (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);

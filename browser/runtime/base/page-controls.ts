@@ -92,15 +92,7 @@ export type PageControlFact = {
 
 type PageControlField<T> = T | ((get: AtomRead) => T);
 
-const read = <
-  T extends
-    | string
-    | boolean
-    | readonly string[]
-    | readonly PageControlFact[]
-    | null
-    | undefined,
->(
+const read = <T extends string | boolean | readonly string[] | null | undefined>(
   value: PageControlField<T>,
   get: AtomRead,
 ): T => (typeof value === "function" ? value(get) : value);

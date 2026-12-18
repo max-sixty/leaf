@@ -151,22 +151,3 @@ export function offerApproval()       {
   approving = true;
   receiptProbe?.update();
 }
-
-/** A status entry on `#outer`, whose package draws it on a registered surface. */
-export function contributeShapeStatus()       {
-  registerContribution({
-    key: "shape-status",
-    target: byId("outer"),
-    read: () => ({
-      entries: [
-        {
-          key: "shape-status",
-          icon: "pickup",
-          label: "Delivered",
-          behavior: "status",
-        },
-      ],
-    }),
-    activate: () => {},
-  });
-}

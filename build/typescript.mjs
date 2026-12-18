@@ -52,7 +52,7 @@ export const sourceRoots = async (directory) => [
 ];
 
 /** The suite's code that runs in a page under test, which Python calls by name
- * (tests/in_page/__init__.py). A copy of the tree without the suite, such as a
+ * (tests/browser_sources.py). A copy of the tree without the suite, such as a
  * harness's plugin payload, has none. */
 const IN_PAGE = "tests/in_page";
 
@@ -134,12 +134,10 @@ export const compiledModule = (name, code) =>
  * first line names the TypeScript it was compiled from, once that source is gone. */
 export async function staleCompiledModules(outputs, directory = root) {
   const stale = [];
-  const written = [
-    ...(await modulesEndingWith(".js", directory)),
-    ...(await modulesEndingWith(".py", directory)).filter((name) =>
-      name.startsWith(`${IN_PAGE}/`),
-    ),
-  ];
+  const written = await modulesEndingWith(".js", directory);
+  if (existsSync(path.join(directory, IN_PAGE)))
+    for (const entry of await readdir(path.join(directory, IN_PAGE)))
+      if (entry.endsWith(".py")) written.push(`${IN_PAGE}/${entry}`);
   for (const name of written)
     if (
       !outputs.has(name) &&

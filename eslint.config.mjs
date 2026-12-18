@@ -1313,7 +1313,7 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    files: ["browser/**/*.ts", "packages/*/**/*.ts", "tests/in_page/*.ts"],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1539,6 +1539,32 @@ export default [
             {
               regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
               message: "Do not create a relative edge to the entry or public facade.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/in_page/*.ts"],
+    rules: {
+      // A test's page code reads the page through Leaf's public entries, as a probe
+      // does, and the overlay's diagnostic adapter; every other owner stays private.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "/leaf.js",
+              message: "Import Leaf capabilities from /runtime/widget-api.js.",
+            },
+          ],
+          patterns: [
+            {
+              regex:
+                "^/runtime/(?!widget-api\\.js$|effect-widget\\.js$|threads\\.js$|check-api\\.js$|annotations/annotation-overlay/check-api\\.js$|lib/[^/\\\\%]+$)",
+              message:
+                "A test's page code uses the public API, the library or a diagnostic adapter.",
             },
           ],
         },

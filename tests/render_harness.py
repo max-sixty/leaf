@@ -50,7 +50,7 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
-from browser_sources import browser_function
+from browser_sources import browser_function, unserved
 from click.testing import CliRunner
 from interact_support import (
     STATED_TIMEOUT,
@@ -3102,6 +3102,7 @@ def _disarming(self, *args, **kwargs):
     result = _unroute_all_page(self, *args, **kwargs)
     if hasattr(self, "lf_armed"):
         self.lf_armed = False
+    unserved(self)
     return result
 
 

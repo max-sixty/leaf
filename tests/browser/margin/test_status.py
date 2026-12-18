@@ -42,7 +42,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import contribute, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -921,7 +921,17 @@ def test_status_hover_trace_uses_a_registered_visual_surface(browser, serve):
     )
     page = open_page(browser, url)
     resized(page, 1280, 720)
-    margin_status.contribute_shape_status(page)
+    contribute(
+        page,
+        {
+            "outer": {
+                "key": "shape-status",
+                "icon": "pickup",
+                "label": "Delivered",
+                "behavior": "status",
+            }
+        },
+    )
     margins_laid_out(page)
 
     status = page.locator('[data-lf-margin-entry-key="shape-status"]')

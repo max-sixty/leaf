@@ -5,7 +5,9 @@ import { beforeLandingFrame } from "./landing.js";
 
 /** Whether the block the reader is on stands in a shadow tree. */
 export function readingInShadow(): boolean {
-  return readingBlock()?.getRootNode() instanceof ShadowRoot;
+  const block = readingBlock();
+  if (!block) throw new Error("the reader is on no block");
+  return block.getRootNode() instanceof ShadowRoot;
 }
 
 /** Whether the walk goes on from the place with `id`. */

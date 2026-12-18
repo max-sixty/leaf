@@ -16,10 +16,14 @@ const described = (item: Item) => ({
   answered: item.answered,
 });
 
-/** The question `id`, or null while the page's reading holds none. */
+/** The question `id`, with whether it still waits on its answer, or null while the
+ *  page's reading holds none. */
 export function question(id: string) {
-  const item = readWork(readAtom).byId.get(id);
-  return item ? described(item) : null;
+  const reading = readWork(readAtom);
+  const item = reading.byId.get(id);
+  return item
+    ? { ...described(item), unanswered: reading.unanswered.includes(item) }
+    : null;
 }
 
 /** Each question a widget on the page asks, in the page's order. */

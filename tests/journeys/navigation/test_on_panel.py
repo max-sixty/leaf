@@ -55,7 +55,11 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     holding(page, held, 1, "the option answer")
     pending = work_items.question(page, "widget:only")
     # The press answers the question in its own task, before the server's reading.
-    assert (pending["answer"], pending["state"]) == ({"value": ["first"]}, "ended")
+    assert (pending["answer"], pending["state"], pending["unanswered"]) == (
+        {"value": ["first"]},
+        "ended",
+        False,
+    )
     rendered(page)
     # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))

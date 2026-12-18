@@ -32,14 +32,9 @@ type OptionalAttempt<T> = T extends unknown
 export type PendingCommand = OptionalAttempt<Command>;
 /** One piece of news a reading carries (host/semantic-news.js). */
 export type SemanticNews =
-  | { kind: "agent_content"; thread: string; message: Message; version: string }
-  | { kind: "response_failure"; input: string; thread: string | null }
-  | {
-      kind: "user_question";
-      source: string;
-      thread: string | null;
-      message: string | null;
-    }
+  | { kind: "agent_content"; thread: string; message: Message }
+  | { kind: "response_failure" }
+  | { kind: "user_question"; message: string | null }
   | { kind: "on_me_empty" };
 /** A publication as `leaf.source.data.read_source` serves it, before widget delivery. */
 export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string];

@@ -503,7 +503,6 @@ async function boot() {
       if (arrival.showsUpdatedNotice(runtime.currentRevision))
         getService(Notifications).notice(`Updated to ${runtime.currentLabel}`, {
           background: true,
-          evident: true,
         });
     }
 

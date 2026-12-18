@@ -4,14 +4,13 @@
    module compares those readings after presentation. It remembers which source
    versions were observed, not a second account of what the page currently means.
 
-   News is heard, and the panel's leaf shows it: each kind changes one of the marks the
-   leaf goes on wearing, and the leaf answers it with a motion as it arrives
-   (`newsMoment`), so no notice repeats it (transport/notifications.js). An agent's
-   message is the leaf's dot and its margin marker's; something new on On Me is the
-   leaf's count, a failed answer included, since the update it failed waits on the user
-   there; and On Me emptying is the count's brief green check. The words go to the live
-   region alone (`semanticNewsWords`). The user chose this over a line counting the
-   messages and over a notice for each.
+   News is heard, and the panel's leaf shows it: the leaf answers it with a motion as it
+   arrives (`newsMoment`) and goes on wearing a mark for it, so no notice repeats it
+   (transport/notifications.js). An agent's message is the leaf's dot and its margin
+   marker's; something new on On Me is the leaf's count, a failed answer included, since
+   the update it failed waits on the user there; and On Me emptying is the count's brief
+   green check. The words go to the live region alone (`semanticNewsWords`). The user
+   chose this over a line counting the messages and over a notice for each.
 
    The agent's activity is no news here: the page's status says it in the panel's line,
    and panel/page-status.js announces a change of its kind. Rejected: "Claude active on
@@ -33,7 +32,7 @@
    tab, or a revision that took the last question away. The list is the one the panel's
    badge counts (state/on-list-api.js, `onUserCountAtom`), and its words are its empty
    view's. */
-import { announces, moved } from "../state/thread/model.js";
+import { announces } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NOTHING_ON_ME } from "../state/on-lists.js";
@@ -69,7 +68,7 @@ export function semanticNewsReading(root                                    ) {
   };
 }
 
-// Unread agent content in the threads that announce it, oldest first. A failure reply
+// Unread agent content in the threads that announce it. A failure reply
 // is unread content too, but its news is the failed response's, announced from its
 // workflow.
 function unreadContent(threadView                       ) {
@@ -81,40 +80,27 @@ function unreadContent(threadView                       ) {
         return version === undefined ? [] : [{ thread: thread.id, message, version }];
       }),
     )
-    .filter(({ message }) => !("failure" in message && message.failure))
-    .sort((a, b) => Number(moved(a.message).seq) - Number(moved(b.message).seq));
+    .filter(({ message }) => !("failure" in message && message.failure));
 }
 
-// What the page asks of the user, with the agent message that holds each, if any. An
-// update handed back to them is a task, news through its failed response
-// (`responseFailures`).
+// What the page asks of the user, each question by its key with the agent message that
+// holds it, if any. An update handed back to them is a task, news through its failed
+// response (`responseFailures`).
 function userQuestions(items                          ) {
-  const held                                                                = new Map();
-  for (const item of items) {
-    if (item.next_actor !== "user") continue;
-    const key =
-      item.thread === null ? ["page", item.id] : ["thread", item.thread, item.id];
-    held.set(JSON.stringify(key), {
-      kind: "user_question",
-      source: item.id,
-      thread: item.thread,
-      message: item.message,
-    });
-  }
+  const held                             = new Map();
+  for (const item of items)
+    if (item.next_actor === "user")
+      held.set(JSON.stringify([item.thread, item.id]), item.message);
   return held;
 }
 
-function responseFailures(workflows                          ) {
-  const failures
-
-
-    = new Map();
-  for (const { reason, failure, input, thread } of workflows) {
-    const key = reason === "handed_back" && failure && identity(failure);
-    if (key) failures.set(key, { kind: "response_failure", input, thread });
-  }
-  return failures;
-}
+const responseFailures = (workflows                          ) =>
+  new Set(
+    workflows.flatMap(
+      ({ reason, failure }) =>
+        (reason === "handed_back" && failure && identity(failure)) || [],
+    ),
+  );
 
 export function observeSemanticNews(prior                     , reading             ) {
   const content = unreadContent(reading.thread);
@@ -130,7 +116,7 @@ export function observeSemanticNews(prior                     , reading         
 
   for (const { thread, message, version } of content) {
     if (!observed.content.has(version))
-      news.push({ kind: "agent_content", thread, message, version });
+      news.push({ kind: "agent_content", thread, message });
     observed.content.add(version);
   }
   // What this tab has seen read: every other version a thread holds.
@@ -138,12 +124,13 @@ export function observeSemanticNews(prior                     , reading         
     for (const message of thread.msgs)
       if (message.content_version && !Object.hasOwn(thread.unread, message.id))
         observed.content.add(message.content_version);
-  for (const [key, failure] of failures) {
-    if (prior && !prior.failures.has(key)) news.push(failure);
+  for (const key of failures) {
+    if (prior && !prior.failures.has(key)) news.push({ kind: "response_failure" });
     observed.failures.add(key);
   }
-  for (const [key, question] of questions)
-    if (prior && !prior.questions.has(key)) news.push(question);
+  for (const [key, message] of questions)
+    if (prior && !prior.questions.has(key))
+      news.push({ kind: "user_question", message });
   if (prior && prior.onMe > 0 && reading.onMe === 0) news.push({ kind: "on_me_empty" });
   return { observed, news };
 }

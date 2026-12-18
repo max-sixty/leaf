@@ -27,30 +27,26 @@
    acts for anything else. Any notice stands no longer than what its words say holds
    (`stands`), shown or waiting: news that a comparison would show changes goes once a
    comparison stands, and "No changes marked" once one marks some, rather than saying
-   for the rest of its moment what the screen beside it contradicts. A notice of a change
-   to where the user stands names that fact (`about`), as "Annotations hidden" names
-   the annotations, so a surface whose words already say where the user stands, as the
-   page field's do (panel/field-controller.ts, `standing`), leaves it to them, unless it offers
-   a press, which those words don't, while the folded leaf's peek and a thread's field,
-   which say none, show it. Only the panel knows which
-   surface draws the seat, so such a notice holds it as any other does, unseen on the
-   page field for its moment, with news waiting behind it there too.
+   for the rest of its moment what the screen beside it contradicts.
 
    What already shows a piece of news decides which surfaces say it in words:
    - News the leaf goes on showing is no notice: an agent's message is the leaf's dot,
      and something new on On Me, a failed answer included, is its count
      (host/semantic-news.js).
-   - A result in front of the user as they act or read is a notice its producer marks
-     `evident`: a thread closes where they resolved it, and the blocks a page update
-     changed flash. The panel's line says it, since the line covers nothing and offers
-     the press that comes next. The folded leaf's peek leaves it out, since the peek
-     covers part of the page and offers no press.
-   - Anything else is a notice on both: why a press did nothing ("No open threads"), what
-     a press did out of sight ("Draft kept", "Link copied"), which gesture ⌘Z took back
-     ("Undone: Resolved “…”"), and what changed while the user was away ("3 changes
-     since v2").
+   - News a surface may already show names its fact (`about`), and each surface leaves out
+     the facts it shows (panel/field-controller.ts, `passingFacts`). The page field's
+     words say where the user stands, so it leaves "Annotations hidden" to them, unless
+     the notice offers a press, which those words don't. The folded leaf's peek covers
+     part of the page and offers no press, so it leaves out what the user watched
+     happen, as a thread closes where they resolved it.
+   - Anything else is a notice on every surface: why a press did nothing ("No open
+     threads"), what a press did out of sight ("Draft kept", "Link copied"), which
+     gesture ⌘Z took back, and what changed while the user was away ("3 changes since
+     v2").
    The live region hears all three. The user asked for this, so that the peek says
-   nothing they can already tell from the leaf.
+   nothing they can already tell from the leaf. Only the panel knows which surface draws
+   the seat, so a notice a surface leaves out still holds it for its moment, with news
+   waiting behind it.
 
    The user chose a notice's press, so a Resolve that moves the
    panel on leaves something there offering to take it back, over a notice of text
@@ -122,12 +118,10 @@ import { onUserInput } from "../dom/user-inputs.js";
 
 
 
-
 // How long a notice holds its seat before the seat's own words come back: long
 // enough to read a recorded acknowledgement, short enough that the state behind it is
 // never far away.
 export const NOTICE_MS = 4000;
-
 
 
 
@@ -152,7 +146,6 @@ const IDLE_NOTICE                = Object.freeze({
   visible: false,
   press: null                      ,
   about: null                 ,
-  evident: false,
   news: false,
 });
 const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
@@ -164,8 +157,8 @@ const announcementState = Atom.make                     (null);
 
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
-// can, as `{action, keys, run, stands}`; whether what it says is `evident` (the header);
-// and whether it is news, which answers no gesture of the user's. Errors are no notices: they go through errors.js, which
+// can, as `{action, keys, run, stands}`; what it is `about` (the header); and whether it
+// is news, which answers no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
 export const answeringStepAtom                     = Atom.make((get) =>
   get(steppingState),
@@ -235,8 +228,6 @@ export class Notifications extends Context.Service
       // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
       const presentNotice = (reading               ) =>
         setAtom(noticeState, Object.freeze(reading));
-      const hideNotice = () =>
-        presentNotice({ ...IDLE_NOTICE, message: registry.get(noticeState).message });
 
       const runSeatTimer = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
@@ -301,12 +292,12 @@ export class Notifications extends Context.Service
 
       function retireNotice() {
         leaveSeat(false);
-        if (!drainNews()) hideNotice();
+        if (!drainNews()) presentNotice(IDLE_NOTICE);
       }
 
       function yieldNotice() {
         leaveSeat(true);
-        hideNotice();
+        presentNotice(IDLE_NOTICE);
       }
 
       function showNotice(message       , options               ) {
@@ -315,7 +306,6 @@ export class Notifications extends Context.Service
           press = null,
           stands = null,
           about = null,
-          evident = false,
           holds = false,
         } = options;
         if (!premisesHold(readInRegistry, stands, press)) return false;
@@ -343,7 +333,6 @@ export class Notifications extends Context.Service
           visible: true,
           press,
           about,
-          evident,
           news: background,
         });
         if (!background) gestureInLayer("notice");

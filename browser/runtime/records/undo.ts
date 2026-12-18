@@ -1084,7 +1084,7 @@ export function createUndo({
       },
     ]);
     getService(Notifications).notice("Edit discarded", {
-      evident: true,
+      about: "edit",
       press: offerUndo(attempt),
     });
   }

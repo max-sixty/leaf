@@ -885,7 +885,7 @@ export function createVersionController({
             backgroundFlash(block);
           getService(Notifications).notice(`Updated to ${target.label}`, {
             background: true,
-            evident: true,
+            about: "update",
           });
           getService(Notifications).gesture("version");
         }),

@@ -4,6 +4,7 @@ import re
 
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
+from interact_support import record_claim
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -68,6 +69,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
         "and disappear while typing or after moving outside that scope. "
     )
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     root = panel_comment(
         serve.page_dir, "Opening turn. " + history, {"element": "how-store"}
     )
@@ -133,6 +135,7 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
         layout=None,
     )
     url = serve(source)
+    record_claim(serve.page_dir)
     root = panel_comment(
         serve.page_dir,
         "the keybinding hints look bad? and are always there even when not active?",

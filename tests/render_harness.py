@@ -1906,9 +1906,9 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     One script keeps them in the order they rely on: write tracking first, then cause
     tracking, then what the watches read of the runtime, which hands cause tracking
     the runtime's queued work and private ports, before the words and swap
-    subscribers, then the shift watch, which installs after write_watch.js. Playwright does not promise an order between
-    separately registered scripts, and each registration is a round trip to the
-    browser for every page a test makes. Each sensor runs in a block of its own, so
+    subscribers, then the shift watch, which installs after write_watch.js.
+    Playwright does not promise an order between separately registered scripts, and
+    each registration is a round trip to the browser for every page a test makes. Each sensor runs in a block of its own, so
     one that throws still reaches the page's error collector and the rest install,
     as they did as separate scripts. With `native_frames` the page takes the
     browser's own animation frames back from Playwright's clock before cause tracking
@@ -1927,28 +1927,6 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
             )
         ),
         *([shift_watch_source()] if shifts else []),
-        # Diagnostics join the captured graph through its compiled public entries.
-        # Tests cannot name a private source path or load a second runtime from the
-        # mutable layer.
-        """(() => {
-          const entry = path => {
-            const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-            return import(new URL(path, new URL(boot, location.href)).href);
-          };
-          window.__lfWidgetApi = () => entry('runtime/widget-api.js');
-          window.__lfThreadsApi = () => entry('runtime/threads.js');
-          window.__lfCheckApi = () => entry('runtime/check-api.js');
-          window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
-          window.__lfClientApi = async () => {
-            const [{ getService }, { ServerClient }] = await Promise.all([
-              entry('runtime/check-api.js'),
-              entry('runtime/transport/server-client.js'),
-            ]);
-            return getService(ServerClient);
-          };
-          window.__lfLibImport = name => entry(`runtime/lib/${name}`);
-          window.__lfVendorImport = name => entry(`vendor/${name}`);
-        })();""",
     ]
     return "\n".join(
         f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"

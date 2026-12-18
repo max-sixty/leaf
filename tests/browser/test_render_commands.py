@@ -44,6 +44,7 @@ from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
 from leaf.source import render_probes as render_probes_model
 from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import IN_PAGE_PATH, route_modules
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -174,15 +175,12 @@ const Unlinked = Html.component({
 export default defineWidget('lf-unlinked', Unlinked);
 """
 # The same module, imported only once a reader outside the page first asks how ready
-# it is (`lfReadiness`, which the render check's wait for the widget layer reads), so
-# the page declares it cannot start after the gate has seen the runtime start.
-LATE_MODULE = """
-const entry = document.querySelector('script[data-lf-entry]');
-const readiness = entry.lfReadiness;
-await new Promise((resolve) => {
-  entry.lfReadiness = (...asked) => (resolve(), readiness(...asked));
-});
-entry.lfReadiness = readiness;
+# it is (`render_commands.readiness_asked`), so the page declares it cannot start after
+# the gate has seen the runtime start. The page routes the in-page modules before it
+# navigates (`primed(browser, route_modules)`).
+LATE_MODULE = f"""
+await (await import(new URL({IN_PAGE_PATH + render_commands.readiness_asked.module!r},
+  location.href)))[{render_commands.readiness_asked.name!r}]();
 await import('./lf-unlinked-import.js');
 """
 
@@ -211,7 +209,7 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
         layer_registry={"lf-unlinked": UNLINKED},
         layer_widgets=widgets,
     )
-    gate = primed(browser.unwatched, lambda page: None)
+    gate = primed(browser.unwatched, route_modules)
     monkeypatch.setattr(
         render_command_model,
         "run_in_browser",

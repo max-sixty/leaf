@@ -17,6 +17,7 @@ reply_opened = InPage("tests/in_page/render_application_boundary.js", "replyOpen
 reply_focused = InPage("tests/in_page/render_application_boundary.js", "replyFocused")
 open_message = InPage("tests/in_page/render_application_boundary.js", "openMessage")
 holds_focus_in = InPage("tests/in_page/render_application_boundary.js", "holdsFocusIn")
+replace_slotted_editor = InPage("tests/in_page/render_application_boundary.js", "replaceSlottedEditor")
 compose_on = InPage("tests/in_page/render_application_boundary.js", "composeOn")
 threads_held_once = InPage("tests/in_page/render_application_boundary.js", "threadsHeldOnce")
 readings_held_apart = InPage("tests/in_page/render_application_boundary.js", "readingsHeldApart")

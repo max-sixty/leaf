@@ -1514,31 +1514,17 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
             const SlotListMount = Mount.make('test/KeyedSlotList', { args: {} }, (host) =>
               Effect.sync(() => {
                 const scope = document.createElement('section');
-                let row = document.createElement('div');
+                const row = document.createElement('div');
                 row.dataset.row = 'draft';
                 const slot = document.createElement('slot');
                 slot.name = 'editor';
                 row.append(slot);
                 scope.append(row);
-                let editor = document.createElement('input');
+                const editor = document.createElement('input');
                 editor.slot = 'editor';
                 editor.setAttribute('aria-label', 'Draft');
                 shadowStage(host, [scope]);
                 host.append(editor);
-                host.replaceEditor = async () => {
-                  const {holdFocus} = await window.__lfCheckApi();
-                  const restore = holdFocus(scope, {key: 'data-row'});
-                  const nextRow = row.cloneNode(true);
-                  const nextEditor = editor.cloneNode(true);
-                  nextRow.dataset.revision = '2';
-                  nextEditor.placeholder = 'Updated draft';
-                  nextEditor.value = editor.value;
-                  row.replaceWith(nextRow);
-                  editor.replaceWith(nextEditor);
-                  row = nextRow;
-                  editor = nextEditor;
-                  return restore();
-                };
                 return Component.noop;
               }),
             );
@@ -1561,7 +1547,7 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
     editor.fill("half a thought")
     editor.evaluate("node => node.setSelectionRange(4, 9, 'backward')")
     assert editor.evaluate("node => node.assignedSlot !== null")
-    assert page.evaluate("document.querySelector('#list').replaceEditor()")
+    assert render_application_boundary.replace_slotted_editor(page.locator("#list"))
     expect(editor).to_be_focused()
     expect(editor).to_have_value("half a thought")
     assert editor.evaluate(

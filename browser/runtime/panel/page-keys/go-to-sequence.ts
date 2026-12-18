@@ -610,21 +610,23 @@ export const GoToKeys = Html.component({
 // the page to, which the sequence stands while it does (`standPageJumps`). A jump drawn
 // stands out of sight until the sequence stands it.
 const drawnJumps = new Map<string, HTMLElement>();
-const drawJump = (command: string, jump: HTMLElement) => {
-  jump.style.display = "none";
-  drawnJumps.set(command, jump);
-  return () => {
-    if (drawnJumps.get(command) === jump) drawnJumps.delete(command);
-  };
-};
 const StandJump = Mount.make(
   "GoToJumps.stand",
   { args: { command: Schema.String }, beforeCommit: true },
+  // Stands for as long as the view draws the jump, and leaves the map as it goes. It
+  // asks for no Scope, which a Mount running before the commit can't take.
   (jump: HTMLElement, { command }) =>
-    Effect.never.pipe(
-      Effect.ensuring(Effect.sync(drawJump(command, jump))),
-      Effect.as(Component.noop),
-    ),
+    Effect.suspend(() => {
+      jump.style.display = "none";
+      drawnJumps.set(command, jump);
+      return Effect.never.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (drawnJumps.get(command) === jump) drawnJumps.delete(command);
+          }),
+        ),
+      );
+    }).pipe(Effect.as(Component.noop)),
 );
 const JumpsMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
 /** The page's jumps to its top and bottom, which the chrome draws before the chips

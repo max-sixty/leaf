@@ -876,7 +876,7 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     band = landing.band(page)
     page.wait_for_function(
         """({top, bottom}) => {
-          const range = [...(CSS.highlights.get('lf-mark-here') ?? [])][0];
+          const range = [...(CSS.highlights.get('lf-mark-lit') ?? [])][0];
           if (!range) return false;
           const rect = range.getBoundingClientRect();
           return Math.abs((rect.top + rect.bottom) / 2 - (top + bottom) / 2) < 2;

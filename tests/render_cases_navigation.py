@@ -416,9 +416,10 @@ def current_location_mark(page):
     """Which passage the page is painting as the comment the user is located in, and
     which elements wear the same fact as an outline. One reading, because the two are one
     paint over two kinds of anchor and a test that asked for only the text half would go
-    green on a page whose element marks had stopped answering."""
+    green on a page whose element marks had stopped answering. A pointer resting on
+    another comment's words lights those too, so a caller moves it off them first."""
     return {
-        "text": painted(page, "lf-mark-here"),
+        "text": painted(page, "lf-mark-lit"),
         "elements": page.evaluate(
             "() => [...document.querySelectorAll('[data-lf-mark~=here]')].map(e => e.id)"
         ),
@@ -426,7 +427,7 @@ def current_location_mark(page):
 
 
 CURRENT_LOCATION = """([text, ids]) => {
-    const h = CSS.highlights.get('lf-mark-here');
+    const h = CSS.highlights.get('lf-mark-lit');
     const said = (h ? [...h].map(r => r.toString()).join('') : '').split(/\\s+/)
         .filter(Boolean).join(' ');
     const on = [...document.querySelectorAll('[data-lf-mark~=here]')].map(e => e.id);

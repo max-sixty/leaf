@@ -38,15 +38,19 @@ def test_code_copy_on_plain_http_machine_name(browser, serve, gesture):
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello"
 
 
-def test_sample_code_copy_keeps_its_clipboard_boundary(browser, serve):
+def test_sample_code_copy_keeps_its_clipboard_boundary(chromium_browser, serve):
+    """A sample's frame delegates no clipboard permission, so the browser refuses its
+    writes and its Copy leaves the user's clipboard as it was (host/sample.js). Firefox
+    implements no permissions policy for the clipboard and lets the frame write on a
+    press, so this boundary holds in Chromium alone."""
     source = leaf_page(
         "Sample copy boundary",
         '<h1>Sample copy boundary</h1><lf-sample id="sample" label="Sample">'
         '<template id="sample-page" data-sample>'
         "<pre><code>private sample</code></pre></template></lf-sample>",
     )
-    context = allow_clipboard(browser.new_context())
-    page = open_page(browser, live_url(serve(source)), context=context)
+    context = allow_clipboard(chromium_browser.new_context())
+    page = open_page(chromium_browser, live_url(serve(source)), context=context)
     page.evaluate("navigator.clipboard.writeText('kept')")
     sample = page.frame_locator("#sample iframe")
     sample.locator("pre").hover()

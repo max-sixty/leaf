@@ -49,13 +49,10 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import {
-  handBack,
-  releaseFocus,
-  closeLayer,
-  openLayer,
-  openerOf,
-} from "../../dom/focus-layers.js";
+import { releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
+import { Leave, LeavingSchema, type Leaving } from "../../records/dialog-opening.js";
+import { sameFields } from "../../base/snapshot.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -155,13 +152,18 @@ const WORD = /[\p{L}\p{N}]/u;
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 // Whether Select mode stands, which the page's modes say (dom/page-modes.js), and what it
-// shows while it stands: its hints, or its search. Mode predicates feed tracked keyboard
-// controls, the shared panel and Design mode's legend, so mode changes publish themselves
-// even when accepting a match retains its list.
+// shows while it stands: its hints, or its search; and, once its way out has closed it,
+// where that hands the user back to the control they stood on as it opened, else onto
+// the page (records/dialog-opening.js, `Leaving`), which every showing clears. Mode
+// predicates feed tracked keyboard controls, the shared panel and Design mode's legend,
+// so mode changes publish themselves even when accepting a match retains its list.
 const selectModeOpen = (get: AtomRead) => pageModeStands(get, "select-mode");
-const pickerMode = createStateAtom<"hints" | "search">("hints");
+const pickerMode = createStateAtom<{
+  readonly shows: "hints" | "search";
+  readonly leaving: Leaving | null;
+}>({ shows: "hints", leaving: null }, { equals: sameFields });
 const pickerShows = (get: AtomRead) =>
-  selectModeOpen(get) ? get(pickerMode.atom) : null;
+  selectModeOpen(get) ? get(pickerMode.atom).shows : null;
 // Whether the picker's map stands: a direct slash opens the mode for search alone, and
 // the map stands while the mode shows the hints.
 export const choosingTarget = (get: AtomRead) => pickerShows(get) === "hints";
@@ -379,20 +381,36 @@ export const pickerLayer = (
         Effect.sync(() => picker().pressRow(command, binding, say));
     }),
   );
+// Where the way out that last closed Select mode hands the user back.
+const PickerLeaving = UiAtom.share(
+  Atom.make((get) => get(pickerMode.atom).leaving),
+  { name: "PickerLeaving", schema: Schema.NullOr(LeavingSchema) },
+);
 const PickerKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+  Left: {},
 });
 /** The keys of the picker and of search, reported while the chrome draws them
- *  (document-root.js). */
+ *  (document-root.js), and the user its way out hands back once its draw has committed. */
 export const PickerKeys = Html.component({
   name: "PickerKeys",
   model: Schema.Null,
   message: PickerKeysMessage,
-  reads: { scopes: PickerScopes },
+  reads: {
+    scopes: PickerScopes,
+    leaving: {
+      provider: PickerLeaving,
+      onChange: (landing) => (landing ? PickerKeysMessage.Left() : undefined),
+    },
+  },
 }).make({
   init: () => null,
   update: {
     Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
+    Left: ($) =>
+      // Its hints hold no focus and its search field is the panel's, so the landing
+      // names no layer to blur.
+      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
   },
   view: (h) =>
     contents(
@@ -540,7 +558,8 @@ export function createSelectMode({
   // it shows: handed the hints and then search in one task, it would draw the press the
   // hints' field offers and take it away again.
   // The picker's opener is the control the user was on as it opened (dom/focus-layers.js,
-  // `openLayer`); a close that restores hands them back to it as it closes.
+  // `openLayer`); a close that restores hands them back to it once its draw has
+  // committed (`PickerKeys`).
   // The picker stands after the modes it replaces exit and before the page yields to it
   // (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint
   // that already shows the picker's mode, rather than in one that draws the row
@@ -562,11 +581,19 @@ export function createSelectMode({
       });
       return;
     }
-    // An opener of nowhere hands back nothing, and `handBack` lets the user go.
-    const landing = restore && selectModeOpen(readAtom);
+    const back = restore && selectModeOpen(readAtom);
     leavePageMode("select-mode");
-    const opener = openerOf(pickerMode);
-    closeLayer(() => paintSelectMode(on, mode), landing && (() => handBack(opener)));
+    paintSelectMode(on, mode);
+    // The way out hands the user back once its draw has committed (`PickerKeys`).
+    if (back)
+      pickerMode.set({
+        ...pickerMode.peek(),
+        leaving: {
+          places: [openerOf(pickerMode)],
+          from: null,
+          intent: retainUserIntent(),
+        },
+      });
   }
   function paintSelectMode(on: boolean, mode: "hints" | "search") {
     if (on) clearMatches();
@@ -576,7 +603,7 @@ export function createSelectMode({
       setPageSearch(true);
       return;
     }
-    if (on) pickerMode.set("hints");
+    if (on) pickerMode.set({ shows: "hints", leaving: null });
     searchPanel.present();
     if (on) {
       hints.arm((found) =>
@@ -608,7 +635,7 @@ export function createSelectMode({
   const stillFinding = (at: number, direction: Step) =>
     pending.peek() !== null && direction < 0 && at === 0;
   function setPageSearch(on: boolean) {
-    pickerMode.set(on ? "search" : "hints");
+    pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
     searchPanel.present();
     if (on) {
       publishSearch();

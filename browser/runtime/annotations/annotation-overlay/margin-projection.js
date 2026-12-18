@@ -1116,7 +1116,7 @@ export function createMarginProjection({
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
     Atom.batch(() => {
-      card.close(held && !back ? { from, intent } : null);
+      card.close(held && !back ? { places: [], from, intent } : null);
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
@@ -2026,8 +2026,7 @@ export function createMarginProjection({
     });
     // A drop is the change's own to put right: the margin follows where the user is.
     onCurrentLocation((_node, cause) => {
-      if (cause === "drop") return;
-      queueMicrotask(followCurrentLocation);
+      if (cause !== "drop") followCurrentLocation();
     });
     // Ahead of the document, where a mode claims its presses before anyone else hears
     // them: whatever a press becomes, it is still the user's attention moving. A press
@@ -2072,8 +2071,6 @@ export function createMarginProjection({
     activateMarginEntry,
     pointedThread,
     inlineThreadView,
-    keyboardRung,
-    optionsRung,
     marginCard: {
       open: openInlineThread,
       focusTarget: card.focusTarget,

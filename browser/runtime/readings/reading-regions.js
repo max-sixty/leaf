@@ -340,8 +340,8 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
 onCurrentLocation((node) => {
   if (node) actedAt(node, true);
 });
-// A landing in the document, which publishes no current location (dom/focus-layers.js,
-// `landAtReading`), puts the user back in the region of the block it lands on.
+// A landing in the document, which leaves the user at nothing (dom/focus-layers.js,
+// `landAtReading`), puts them back in the region of the block it lands on.
 onLanding((at) => actedAt(at, true));
 export const recentReadingRegion = () => readingRegion(recentRegionId);
 // A region hidden from layout — a closed panel's list or a pane in a tab not shown —

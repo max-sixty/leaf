@@ -1007,6 +1007,29 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   assert.deepEqual(arrivedCaret, [12, 12]);
 });
 
+test("dropping the current writing place falls back past a whitespace-only draft", async (t) => {
+  await writesSettled();
+  const ctxWords = "reply:fallback-words";
+  const ctxSpace = "reply:fallback-space";
+  const ctxTop = "reply:fallback-top";
+  t.after(async () => {
+    for (const ctx of [ctxWords, ctxSpace, ctxTop]) clearDraft(ctx);
+    await writesSettled();
+  });
+
+  // Behind the current place stand a draft of words and, nearer, one of only spaces,
+  // which the drafts list doesn't show; Resume writing returns to the words.
+  saveDraft(ctxWords, "kept words");
+  rememberWriting(null, ctxWords);
+  saveDraft(ctxSpace, "   ");
+  rememberWriting(null, ctxSpace);
+  saveDraft(ctxTop, "temporary");
+  rememberWriting(null, ctxTop);
+  assert.equal(currentWritingPlace()?.context, ctxTop);
+  clearDraft(ctxTop);
+  assert.equal(currentWritingPlace()?.context, ctxWords);
+});
+
 test("writing places follow cross-tab storage events without clobbering newer tabs", async (t) => {
   await writesSettled();
   const key = `${PAGE_SCOPE}lf-writing-place`;

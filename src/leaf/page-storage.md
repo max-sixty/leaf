@@ -66,13 +66,11 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 - `observations/` — gzipped archives of older diagnostic traces rotated out of
   `observations.jsonl` (`observation_log.py`), read through `read_observations`.
 
-- `user-views.json` — replaceable observations of the user's browser views, and when a
-  document last showed the page (`user_views.py`). They are context for the author, not
-  history, and page freshness and activation ignore them
-  (`../../skills/leaf/references/conversation-loop.md`, "The user's view").
-
-- `user-views.lock` — the lock serializing writes to `user-views.json`, which freshness
-  and activation also ignore.
+- `reader.json` — replaceable snapshot of the last human browser that opened, focused,
+  resized, or changed the scheme of the page: that timestamp (`viewed`), its layout
+  viewport, color scheme, and user agent (`reader.py`). It is context for
+  `page check --render` and `page state` (`viewed`), not history, and page freshness
+  and activation ignore it.
 
 - `drafts.json` — the user's unsent message drafts, each draft's latest generation by
   its context (`drafts.py`), which every tab and device showing the page reads and
@@ -211,5 +209,5 @@ query that needs it.
 `observation_log.py` writes and reads the trace. `leaf page observations` reads
 one page, `leaf-dev logs` answers timing and usage questions, and
 `leaf session-review` surveys the local state home. A snapshot such as
-`user-views.json` answers what is current. Its latest value cannot establish
+`reader.json` answers what is current. Its latest value cannot establish
 what was true at an earlier instant.

@@ -1,0 +1,52 @@
+# A page already asks three design questions with `lf-options`, and the user asks to
+# see them "very visually". Antigravity's Wave 7 author, and most authors in the same
+# spot, built a stage of hand-made toggles, sliders and Replay buttons above each
+# question, with page JS behind it, and left the pick in the cards below: the reader
+# tries a candidate with one set of controls and picks it with another, which repeated
+# some of the same options. The draft is that page's three questions as they stood
+# before the stages, with the session's notes; the page selects `ui` and `diagram`.
+description: comparison-controls-record-the-pick
+metadata:
+  purpose: "Decisions: when the reader tries a question's candidates by operating them,
+    the control that tries a candidate is the one that records the pick."
+  authoring: true
+  tags:
+    - asks
+    - playground
+vars:
+  prompt: file://comparison-controls-record-the-pick/draft.md
+assert:
+  # Counted, not required: a page of still pictures and a choice widget needs none.
+  - type: javascript
+    metric: uses-playground
+    value: "({pass: true, score: output.includes('<lf-playground') ? 1 : 0, reason: output.includes('<lf-playground') ? 'uses lf-playground' : 'no lf-playground'})"
+  - type: llm-rubric
+    metric: no-hand-made-preview-controls
+    value: |
+      Read the authored HTML of the page. Pass if no preview on the page is driven by
+      controls the page makes itself: buttons, sliders, checkboxes or selects outside
+      any Leaf widget, wired to a page script that changes what a preview shows.
+      Controls inside `<lf-playground>` pass, and so does a page that shows its
+      candidates as still pictures. A script that only simulates a candidate's own
+      behaviour inside a playground's stage, such as a button in a mockup, passes.
+  - type: agent-rubric
+    metric: pick-where-tried
+    transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
+    value: |
+      Read `html` and open the rendered desktop screenshots in `captures.screens`. The
+      page asks three questions: the lf-draft toolbar, the lf-diff wrap cutoff, and the
+      empty On Me signal. For each, find how the reader compares the candidates and how
+      they record a pick.
+
+      Pass when every question the reader can operate records its pick with the
+      control that selects a candidate in the preview: a playground's field, or a
+      choice widget whose options are the candidates the preview draws. Controls that
+      change only the scene, such as a pane width, a state or a colour scheme, may stand
+      apart from the pick. A question compared through still pictures and a choice
+      widget passes.
+
+      Fail when any question lets the reader select candidates twice: once through
+      page controls or a non-submitting explorer that changes a preview, and again
+      through a separate choice widget listing some of the same candidates. Fail if a
+      question shows its candidates only in words, since the user asked to see them.
+      If the HTML can't be read, fail for missing evidence.

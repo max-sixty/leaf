@@ -6,14 +6,13 @@
    a secure-context API, absent on a page `leaf --host` serves over plain HTTP to a LAN
    address, where calling it throws. `getRandomValues` is available in every context.
    bootstrap.js, a classic script that cannot import, carries the one copy of it.
-   Readers that validate an id hold it to this form, as user_views.py's tab id does. */
+   Readers that validate an id hold it to this form, as `interaction-batch.schema.json`'s tab id does. */
 export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
-// This document's tab id. Its interaction log and its view reports carry the same one, so
-// the tab a `user_views` report names is the tab `leaf page observations --tab` reads.
+// This document's tab id, carried by its interaction log (`leaf page observations --tab`).
 export const tabId = randomId();
 
 // Returns a function that gives each object it is asked about a whole number, counting

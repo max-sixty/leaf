@@ -777,9 +777,15 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
   }
 }
 
-/* Exhibit mode: disable hover reveals */
-lf-fleet[data-lf-exhibit] .lf-fleet-more-slot {
+/* Inside an exhibit (the element around the fleet carries the mark): no hover reveals,
+   and the row keeps its age and subtitle rather than clearing room for the hidden slot. */
+[data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
   display: none;
+}
+
+[data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
+  --lf-fleet-age-opacity: 1;
+  --lf-fleet-sub-mask: none;
 }
 
 /* Definite-height host: fill viewport height and scroll the rail list in place. */

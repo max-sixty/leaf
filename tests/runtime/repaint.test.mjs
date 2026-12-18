@@ -42,7 +42,7 @@ test("mountRepaint([]) cancels an already-queued frame", async () => {
   assert.equal(ran, 0);
 });
 
-test("createPageGeometry coalesces floating chrome refresh on resize and honors syncReactLayout", async (t) => {
+test("createPageGeometry coalesces floating chrome refresh on resize and honors reactArmed", async (t) => {
   const counts = {
     preview: 0,
     box: 0,
@@ -60,7 +60,7 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
     activeActionAnchor: () => activeAnchor,
     refreshBox: () => counts.box++,
     scheduleMarginCardPosition: () => counts.preview++,
-    syncReactLayout: () => reactActive,
+    reactArmed: () => reactActive,
   });
   geometry.mount();
   t.after(() => geometry.destroy());

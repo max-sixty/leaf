@@ -28,7 +28,7 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.serving.user_views import USER_VIEWS
+from leaf.serving.reader import READER
 
 
 @pytest.fixture
@@ -122,7 +122,7 @@ def test_a_quiet_native_watch_discovers_claim_transfer_and_nested_source_edits(
         list(watch.tick())
         mark = watch.mark()
         cleanup_model.write_json(
-            USER_VIEWS.file(page_dir / "user-views.json"), {"diagnostic": True}
+            READER.file(page_dir / "reader.json"), {"diagnostic": True}
         )
         assert not watch.await_news(mark, timeout=DIAGNOSTIC_QUIET_WINDOW_S)
         source = page_dir / "page" / "nested"
@@ -149,8 +149,8 @@ def test_a_page_reading_moves_on_exactly_the_writes_its_watchers_wake_on(
     """The page's reading, which a tab polls, and its subscription, which its event
     followers wake on, derive from one declaration of its inputs. A bound file
     outside the page moves both, as does an authored edit or renaming the folder
-    that holds the bound file; `user-views.json`, which the server rewrites as a tab
-    reports its view, moves neither, and nor does reading an input, which inotify
+    that holds the bound file; `reader.json`, which the server rewrites as a tab
+    reports its snapshot, moves neither, and nor does reading an input, which inotify
     reports as the server serves it.
 
     Where the volume ignores letter case, the page and the file are named in a
@@ -195,7 +195,15 @@ def test_a_page_reading_moves_on_exactly_the_writes_its_watchers_wake_on(
         return changes.wait(mark, timeout), page_reading(page) != reading
 
     assert classified(
-        lambda: write_record(page_dir / "user-views.json", {"tabs": {}}),
+        lambda: write_record(
+            page_dir / "reader.json",
+            {
+                "viewport": {"width": 900, "height": 700},
+                "color_scheme": "light",
+                "user_agent": "Chrome",
+                "viewed": 1.0,
+            },
+        ),
         DIAGNOSTIC_QUIET_WINDOW_S,
     ) == (False, False)
     assert classified(settled.read_text, DIAGNOSTIC_QUIET_WINDOW_S) == (False, False)
@@ -381,7 +389,7 @@ def test_an_explicit_native_watch_follows_foreign_claim_and_lifecycle_publicatio
         )
         mark = watch.mark()
         cleanup_model.write_json(
-            USER_VIEWS.file(page_dir / "user-views.json"), {"diagnostic": True}
+            READER.file(page_dir / "reader.json"), {"diagnostic": True}
         )
         assert not watch.await_news(mark, timeout=DIAGNOSTIC_QUIET_WINDOW_S)
     finally:

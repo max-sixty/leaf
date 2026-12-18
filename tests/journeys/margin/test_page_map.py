@@ -195,9 +195,10 @@ def test_a_thread_row_in_a_map_over_options_lands_on_its_marker_then_its_thread(
 ):
     """A thread's row in the map closes the map and opens the thread. The map's close
     lands the user on the thread's marker, its place in the margin, and the opening
-    then takes them into the thread, so the readers hear the browser's return to the
-    overflow as the map's draw closes it, the close's landing on the marker, and the
-    thread's own move (panel/page-map-dialog.js, `PressMapItem`)."""
+    then takes them into the thread. The browser's return to the overflow as the map's
+    draw closes it and the close's landing on the marker come in one script, so the
+    readers hear the landing, then the thread's own move (panel/page-map-dialog.js,
+    `PressMapItem`)."""
     page = open_page(
         request.getfixturevalue(engine), serve(NOTED_PAGE, events=[THREAD_ON_P2])
     )
@@ -213,7 +214,7 @@ def test_a_thread_row_in_a_map_over_options_lands_on_its_marker_then_its_thread(
     thread = page.locator(".lf-margin-preview")
     expect(thread).to_be_visible()
     expect(thread.locator(":focus")).to_have_count(1)
-    assert heard() == [["overflow", "return"], ["marker", "return"], ["thread", "move"]]
+    assert heard() == [["marker", "return"], ["thread", "move"]]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

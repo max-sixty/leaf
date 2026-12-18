@@ -154,11 +154,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `place` key before serialization; `HISTORY_LIMIT` sets the default page
   size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
   `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits ended
-  questions and tasks and settled resolved threads. Both `leaf page inspect <page>`
-  and bare `leaf page state <page>` compact browser views (`views` and `user_views`)
-  with `user_views.compact_user_views`, recording dropped stale tabs under
-  `omitted.stale_user_views`; `leaf page state <page> --all` and `/api/inspect` keep
-  the full records. Unbounded today: `leaf page check` finding count
+  questions and tasks and settled resolved threads. Unbounded today: `leaf page check` finding count
   on a page with many distinct faults, `leaf page state <page>`
   (in active elements, open threads, open questions and tasks, and versions, plus
   settled history under `--all`), single-widget `leaf page state <page> <widget>`,
@@ -173,7 +169,6 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `src/leaf/pages/vendoring.py`, `src/leaf/pages/hosting.py`,
   `src/leaf/pages/packages.py`, `src/leaf/source/vocabulary.py`,
   `src/leaf/log/event_log.py`, `src/leaf/serving/page_inspection.py`,
-  `src/leaf/serving/user_views.py`,
   `src/leaf/log/observation_log.py`, `src/leaf/agents/presence.py`.
 
 ## Harness hook limits

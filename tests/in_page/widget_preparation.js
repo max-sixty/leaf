@@ -83,7 +83,9 @@ const presented = new Map                        ();
 export function watchPresented(region               )       {
   presented.set(region, false);
   void (
-    region === null ? whenApplicationPresented() : whenApplicationRegionsPresented([region])
+    region === null
+      ? whenApplicationPresented()
+      : whenApplicationRegionsPresented([region])
   ).then(() => presented.set(region, true));
 }
 

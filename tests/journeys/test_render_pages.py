@@ -779,7 +779,11 @@ def test_a_layout_on_a_child_of_main_arranges_it_as_it_would_main(browser, serve
     )
     _, in_child = measured(column_body, "column", 1400, head=bordered)
     left, right = in_child["inner"]
-    assert left - in_child["main"][0] == 140, in_child
+    # Each edge holds its border and its gutter: 40px where `::-webkit-scrollbar` sets
+    # the bar's width, and none in Firefox, whose bars there take no room.
+    gutter = (in_child["main"][1] - in_child["main"][0] - 200 - (right - left)) / 2
+    assert gutter in (0, 40), in_child
+    assert left - in_child["main"][0] == 100 + gutter, in_child
     for edges in (in_child["box"], in_child["room"][0]):
         assert left <= edges[0] and edges[1] <= right, in_child
 

@@ -98,17 +98,15 @@ test("Down in the search puts the user on the first row it shows", () =>
 test("the walk steps over the rows the search shows, passing a status by", () =>
   story((s) => {
     settleHtmlCommands(s);
-    // The landings each step issues, by the row they name and the search's words
-    // (`LandOnRow`), each settled.
+    // The rows the landings each step issues name (`LandOnRow`), each settled.
     const walk = (binding, from) => {
       s.shared(PageMapFocusedRow, from).send({ _tag: "Walked", binding });
       return [...s.pending].flatMap(({ command }) => {
         if (command.name !== "PageMap.walk") return [];
         s.resolve(command, Component.noop);
-        return [command.args];
+        return [command.args.key];
       });
     };
-    const at = (key, query = "") => [{ key, query }];
     // From no row, both arrows enter at the first; Home and End take the ends. Each
     // step is a landing of its own, a step onto the row the user stands on too, as a
     // second Home.
@@ -123,23 +121,14 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
         walk("Home", "thread"),
         walk("Home", "ask"),
       ],
-      [
-        at("ask"),
-        at("ask"),
-        at("thread"),
-        at("thread"),
-        at("ask"),
-        at("thread"),
-        at("ask"),
-        at("ask"),
-      ],
+      [["ask"], ["ask"], ["thread"], ["thread"], ["ask"], ["thread"], ["ask"], ["ask"]],
     );
     // ArrowUp on the first shown row returns focus to the search input instead of clamping.
     assert.deepEqual(walk("ArrowUp", "ask"), []);
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
-    // A landing reads the rows under the search's words.
+    // A step walks the rows under the search's words.
     s.send({ _tag: "Searched", query: " Plan " });
-    assert.deepEqual(walk("End", null), at("thread", "plan"));
+    assert.deepEqual(walk("End", null), ["thread"]);
     assert.deepEqual(walk("ArrowUp", "thread"), []);
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
   }));

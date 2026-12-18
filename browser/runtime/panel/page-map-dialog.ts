@@ -618,15 +618,12 @@ const KeepPlace = keepPlace("PageMap.place", mapOpening, {
 
 // Each step of the walk lands on the row it names, and the panel says where the user
 // stands among the rows the search shows for as long as the walk stands, as entries
-// arrive (records/walk-position.js, `landOn`). The position reads those rows from the
-// sheet under the words the step was made under (`query`), which stay the search's
-// while the walk stands: the user changes them only in the search, and the walk ends
-// once focus has left its rows, when the repaint that follows the move reads it
-// (dom/repaint.js).
+// arrive or the words in the search change (records/walk-position.js, `landOn`). The
+// position reads those rows from the sheet under the words the search field holds.
 const LandOnRow = UiCommand.make(
   "PageMap.walk",
-  { args: { key: Schema.String, query: Schema.String } },
-  ({ key, query }) =>
+  { args: { key: Schema.String } },
+  ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const { registry } = documentRuntime;
@@ -634,7 +631,9 @@ const LandOnRow = UiCommand.make(
         at === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(RowRef.at(at)), Option.getOrNull);
-      const stops = () => stopKeys(registry.get(sheetAtom).groups, query);
+      const search = Option.getOrNull(yield* refs.lookup(SearchRef));
+      const stops = () =>
+        stopKeys(registry.get(sheetAtom).groups, needle(search?.value ?? ""));
       const to = yield* row(key);
       if (!to) return Component.noop;
       const shown = stops();
@@ -906,12 +905,11 @@ export const PageMap = Html.component({
     },
     Walked: ($, { binding }) => {
       const from = $.reads.row;
-      const query = needle($.model.query);
-      const stops = stopKeys($.reads.sheet.groups, query);
+      const stops = stopKeys($.reads.sheet.groups, needle($.model.query));
       if (binding === "ArrowUp" && from !== null && from === stops[0])
         return $.run(HtmlCommand.focus(SearchRef, noop));
       const key = walkTarget(stops, from, binding);
-      return key === undefined ? $.model : $.run(LandOnRow.make({ key, query }));
+      return key === undefined ? $.model : $.run(LandOnRow.make({ key }));
     },
     Pressed: ($, { key }) => {
       if ($.model.closing) return $.model;

@@ -12,8 +12,9 @@
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
    `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`). Each step of the
-   list walk or across Versions' columns is a Command that lands on the stop it names
-   (`LandOnStop`), so a step onto the stop the user stands on lands them again.
+   list walk, and across Versions' columns, is a Command that lands on the stop it
+   names (`LandOnStop`, `HtmlCommand.focus`), so a step onto the stop the user stands on
+   lands them again.
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
@@ -1047,7 +1048,7 @@ export const PanelWalk = Mount.make(
   {
     args: {
       openingKey: Schema.NullOr(Schema.String),
-      stops: Schema.Array(Schema.String),
+      walkable: Schema.Boolean,
       rovingKeys: Schema.Array(Schema.String),
       defaultAtKey: Schema.NullOr(Schema.String),
       landingGen: Schema.Number,
@@ -1058,7 +1059,7 @@ export const PanelWalk = Mount.make(
     card: HTMLElement,
     args: {
       openingKey: string | null;
-      stops: readonly string[];
+      walkable: boolean;
       rovingKeys: readonly string[];
       defaultAtKey: string | null;
       landingGen: number;
@@ -1066,7 +1067,7 @@ export const PanelWalk = Mount.make(
     },
     changes: Stream.Stream<{
       openingKey: string | null;
-      stops: readonly string[];
+      walkable: boolean;
       rovingKeys: readonly string[];
       defaultAtKey: string | null;
       landingGen: number;
@@ -1075,7 +1076,7 @@ export const PanelWalk = Mount.make(
   ) =>
     Effect.gen(function* () {
       let stopKey: string | undefined;
-      let latestStops: readonly string[] = args.stops;
+      let walkable = args.walkable;
       const roveTo = (listed: readonly HTMLElement[], stop: HTMLElement) => {
         stopKey = stop.dataset.lfWalkKey;
         rove(listed, stop);
@@ -1096,13 +1097,12 @@ export const PanelWalk = Mount.make(
         return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
       };
       const syncRove = (
-        stops: readonly string[],
         landingKeys: readonly string[],
         defaultAtKey: string | null,
       ) => {
         const listed = roveElements();
         if (!listed.length) return;
-        if (!stops.length) {
+        if (!walkable) {
           stopKey = undefined;
           rove(listed, null);
           return;
@@ -1129,7 +1129,7 @@ export const PanelWalk = Mount.make(
       };
       const stopLocation = onCurrentLocation((node) => {
         if (
-          !latestStops.length ||
+          !walkable ||
           !isHTML(node) ||
           node.dataset.lfWalkKey === undefined ||
           !card.contains(node)
@@ -1140,35 +1140,31 @@ export const PanelWalk = Mount.make(
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => stopLocation()));
       let landedJoin = 0;
-      yield* Stream.runForEach(
-        changes,
-        ({ stops, defaultAtKey, landingGen, landingKeys }) =>
-          Effect.sync(() => {
-            latestStops = stops;
-            const joinKeys = landingGen !== landedJoin ? landingKeys : [];
-            landedJoin = landingGen;
-            syncRove(stops, joinKeys, defaultAtKey);
-          }),
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          walkable = next.walkable;
+          const joinKeys = next.landingGen !== landedJoin ? next.landingKeys : [];
+          landedJoin = next.landingGen;
+          syncRove(joinKeys, next.defaultAtKey);
+        }),
       );
       return Component.noop;
     }),
 );
 
-// A step of the list walk lands on the row it names, and a step across a Versions row's
-// columns on the control it names (`kind`); the stop roves to it as the user lands there
-// (`PanelWalk`). The panel's rows name their places to a screen reader themselves, so a
-// walk's landing says no position and ends any walk standing (records/walk-position.js,
-// `landOn`).
+// A step of the list walk lands on the row it names, and the stop roves to it as the
+// user lands there (`PanelWalk`). The panel's rows name their places to a screen reader
+// themselves, so the landing says no position and ends any walk standing
+// (records/walk-position.js, `landOn`).
 const LandOnStop = Command.make(
   "FloatingPanel.landOnStop",
-  { args: { key: Schema.String, kind: Schema.Literals(["walk", "column"]) } },
-  ({ key, kind }) =>
+  { args: { key: Schema.String } },
+  ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const stop = Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)));
-      if (stop && kind === "walk")
+      if (stop)
         landOn(stop, { id: "panel.floating.rows", noun: "Row", position: () => null });
-      else if (stop) focusDestination(stop, "move");
       return Component.noop;
     }),
 );
@@ -2064,7 +2060,7 @@ export const FloatingPanelView = Html.component({
       const current = from !== null ? (versionFor.get(from) ?? from) : null;
       const target = walkTarget(stops, current, binding);
       if (target === undefined) return $.model;
-      return $.run(LandOnStop.make({ key: target, kind: "walk" }));
+      return $.run(LandOnStop.make({ key: target }));
     },
     SwitchedVersionColumn: ($, { direction, from }) => {
       const { compareFor, versionFor } = panelWalkModel(
@@ -2074,7 +2070,7 @@ export const FloatingPanelView = Html.component({
       const target =
         direction === "forward" ? compareFor.get(from) : versionFor.get(from);
       if (target === undefined) return $.model;
-      return $.run(LandOnStop.make({ key: target, kind: "column" }));
+      return $.run(HtmlCommand.focus(PanelRowAnyRef.at(target), noop));
     },
     SteppedTab: ($, { direction, fromTab }) => {
       const tabs = $.props.controls?.tabs;
@@ -2324,7 +2320,7 @@ export const FloatingPanelView = Html.component({
           .onMount(
             PanelWalk({
               openingKey: stage?.openingKey ?? null,
-              stops: walkModel.stops,
+              walkable: walkModel.stops.length > 0,
               rovingKeys: walkModel.rovingKeys,
               defaultAtKey: walkModel.defaultAtKey,
               landingGen: stage?.landingGen ?? 0,

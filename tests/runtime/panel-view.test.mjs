@@ -104,7 +104,7 @@ const scene = (props, steps) =>
     s.expectMount(
       PanelWalk({
         openingKey: props.stage?.openingKey ?? null,
-        stops: walkModel.stops,
+        walkable: walkModel.stops.length > 0,
         rovingKeys: walkModel.rovingKeys,
         defaultAtKey: walkModel.defaultAtKey,
         landingKeys: props.stage?.landingKeys ?? [],
@@ -123,17 +123,16 @@ const story = (props, steps) =>
     return steps(yield* Story.make(FloatingPanelView, props));
   }).pipe(Effect.scoped, Effect.runSync);
 
-// The landings the steps sent so far issue (`LandOnStop`), each settled: the stop each
-// names and whether it is the list walk's or a step across a row's columns.
+// The stops the list walk's steps sent so far land on (`LandOnStop`), each settled.
 const landings = (s) =>
   [...s.pending].flatMap(({ command }) => {
     if (command.name !== "FloatingPanel.landOnStop") return [];
     s.resolve(command, Component.noop);
-    return [command.args];
+    return [command.args.key];
   });
 // The stop a step of the list walk lands on, or undefined where it lands nowhere.
 const walked = (s, binding, from) =>
-  landings(s.send({ _tag: "Walked", binding, from }))[0]?.key;
+  landings(s.send({ _tag: "Walked", binding, from }))[0];
 
 test("initial drawing renders the panel host, empty editor seat, and dock row", () =>
   scene(baseProps(), (s) => {
@@ -1114,24 +1113,19 @@ test("story: Versions walks normalize from Compare and Left/Right switch columns
     }),
     (s) => {
       const switched = (direction, from) =>
-        landings(s.send({ _tag: "SwitchedVersionColumn", direction, from }));
+        settleHtmlCommands(s.send({ _tag: "SwitchedVersionColumn", direction, from }));
       // Stepping forward from a comparable version moves to its Compare column.
       assert.deepEqual(switched("forward", "version:1"), [
-        { key: "compare:version:1", kind: "column" },
+        ["HtmlCommand.focus", "FloatingPanel.row[compare:version:1]"],
       ]);
       // Stepping back from Compare returns to its version row.
       assert.deepEqual(switched("back", "compare:version:1"), [
-        { key: "version:1", kind: "column" },
+        ["HtmlCommand.focus", "FloatingPanel.row[version:1]"],
       ]);
       // Non-comparable row is a no-op.
       assert.deepEqual(switched("forward", "version:2"), []);
       // Walking up from Compare normalizes to that version row first, landing on v2.
-      assert.deepEqual(
-        landings(
-          s.send({ _tag: "Walked", binding: "ArrowUp", from: "compare:version:1" }),
-        ),
-        [{ key: "version:2", kind: "walk" }],
-      );
+      assert.equal(walked(s, "ArrowUp", "compare:version:1"), "version:2");
     },
   ));
 

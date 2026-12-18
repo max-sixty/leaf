@@ -841,7 +841,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
 
 
 def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
-    browser, serve
+    browser, serve, request
 ):
     """A key's step on a chart whose rows run past the window says its place in Leaf's
     panel, "Point 2 of 12", for the step's moment. The pointer reaching another point
@@ -849,6 +849,16 @@ def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
     panel stops saying the place at once, where it would otherwise name a point the
     reader has left for the rest of the moment. The page's clock stands still from the
     step on, so the moment can't end the place here."""
+    # Firefox warns of a scroll-linked effect while the page scrolls under an open
+    # preview popup, which Effect UI places from its scroll listener (#10213). The
+    # mark is strict, so this fails again once an Effect release ends the warning.
+    if browser.browser_type.name == "firefox":
+        request.applymarker(
+            pytest.mark.xfail(
+                strict=True,
+                reason="Effect-TS/effect#12041: Effect UI places its popup during scroll",
+            )
+        )
     body = """{
   ariaLabel: "Deploys by month, over twelve months",
   marks: [

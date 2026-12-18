@@ -1,6 +1,7 @@
 "Control stability, browser shell, accessibility, and ring tests."
 
 import pytest
+from in_page import render_controls
 from journeys.test_render_controls import (
     LIVE_SAMPLE_PAGE,
 )
@@ -20,6 +21,7 @@ from render_harness import (
 
 from leaf.source.render_probes import PROBE_POLL_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import raised_errors
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -102,13 +104,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
 
     resized(page, 1440, 900)
     # Two errors, so one waits unseen in the menu while the row's field says the other.
-    page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          api.raiseError('Not saved');
-          api.raiseError('Not sent');
-        }"""
-    )
+    raised_errors.raise_all(page, ["Not saved", "Not sent"])
     leaf = page.locator(".lf-fp-leaf > .lf-badges")
     marks = [
         leaf.locator(name)
@@ -313,19 +309,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
         },
     ]
     page = open_page(browser, serve(source, events=events))
-    page.evaluate(
-        """async () => {
-          const { registerContribution } = await window.__lfCheckApi();
-          registerContribution({
-            key: 'counted-custom',
-            target: document.querySelector('#custom'),
-            read: () => ({
-              entries: [{ key: 'batch', glyph: 'B', label: 'Batch', count: 2 }],
-            }),
-            activate: () => {},
-          });
-        }"""
-    )
+    render_controls.contribute_counted_batch(page)
 
     leaf_count = page.locator(".lf-fp-leaf .lf-fp-badge")
     leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
@@ -455,39 +439,10 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     <div id="practice-popover" popover><input></div>
     <iframe title="Authored embedded page" srcdoc="<p>Embedded content is allowed</p>"></iframe>
     <script type="module">
-      import {{ focusDestination, scrollIntoView }} from '/runtime/widget-api.js';
-      const {{ closeNativeLayer, showNativeLayer }} = await window.__lfCheckApi();
-      window.leafNavigation = {{ closeNativeLayer, focusDestination, scrollIntoView, showNativeLayer }};
       for (const input of document.querySelectorAll('dialog input, [popover] input'))
         input.autofocus = true;
       window.leafFocusEvents = [];
       document.addEventListener('focusin', event => leafFocusEvents.push(event.target.id), true);
-      window.addEventListener('message', event => {{
-        if (event.data === 'close-child-modal') {{
-          closeNativeLayer(document.querySelector('#practice-inner-modal'));
-          closeNativeLayer(document.querySelector('#practice-modal'));
-          parent.postMessage({{type: 'closed-child-modal', focused: document.hasFocus()}}, '*');
-          return;
-        }}
-        if (event.data !== 'attempt-child-focus') return;
-        leafFocusEvents.length = 0;
-        document.dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}}));
-        scrollIntoView(document.querySelector('#deep-control'));
-        focusDestination(document.querySelector('#deep-control'), 'move');
-        focusDestination(document.querySelector('#svg-control'), 'move');
-        const dialog = document.querySelector('#practice-modal');
-        for (const modal of [true, false]) {{
-          showNativeLayer(dialog, {{modal}});
-          closeNativeLayer(dialog);
-        }}
-        const popover = document.querySelector('#practice-popover');
-        showNativeLayer(popover);
-        closeNativeLayer(popover);
-        parent.postMessage({{
-          type: 'attempted-child-focus', focused: document.hasFocus(),
-          activated: navigator.userActivation.hasBeenActive, focusEvents: leafFocusEvents,
-        }}, '*');
-      }});
     </script>
   </template>
 </lf-sample>
@@ -500,10 +455,12 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     )
     expect(sample.locator(".lf-sample-status")).to_have_text("")
     child = sample.locator("iframe").element_handle().content_frame()
-    # The practice script takes the runtime's layer calls after an await. The sample
-    # stands below the fold, and Chrome stops animation frames in an off-screen
-    # sandboxed frame, so the wait polls on a timer rather than on frames.
-    child.wait_for_function("() => window.leafNavigation", polling=PROBE_POLL_MS)
+    # The sample stands below the fold, and Chrome stops animation frames in an
+    # off-screen sandboxed frame, so the wait for the practice script polls on a timer
+    # rather than on frames. Leaf's moves the script makes come from the module the
+    # test runs in the sample's page (`answer_focus_attempts`).
+    child.wait_for_function("() => window.leafFocusEvents", polling=PROBE_POLL_MS)
+    render_controls.answer_focus_attempts(child)
     assert child.evaluate(
         """() => {
           try { parent.document; return false; }
@@ -547,20 +504,8 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
       for (const type of ['focusin', 'scroll'])
         document.addEventListener(type, event => outerTransitions.push(type), true);
     }""")
-    child.evaluate("""() => {
-      const {closeNativeLayer, focusDestination, scrollIntoView, showNativeLayer} = window.leafNavigation;
-      leafFocusEvents.length = 0;
-      focusDestination(document.querySelector('#child-control'), 'move');
-      scrollIntoView(document.querySelector('#deep-control'));
-      focusDestination(document.querySelector('#deep-control'), 'move');
-      focusDestination(document.querySelector('#svg-control'), 'move');
-      const dialog = document.querySelector('#practice-modal');
-      showNativeLayer(dialog);
-      closeNativeLayer(dialog);
-      const popover = document.querySelector('#practice-popover');
-      showNativeLayer(popover);
-      closeNativeLayer(popover);
-    }""")
+    child.evaluate("leafFocusEvents.length = 0")
+    render_controls.move_without_input(child)
     page.evaluate(
         "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
     )
@@ -619,14 +564,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     # reclaimed input. A return into another modal also escapes ancestor inertness.
     sample.scroll_into_view_if_needed()
     child.locator("#child-control").click()
-    child.evaluate("""() => {
-      const {focusDestination, showNativeLayer} = leafNavigation;
-      for (const id of ['practice-modal', 'practice-inner-modal']) {
-        const dialog = document.getElementById(id);
-        showNativeLayer(dialog);
-        focusDestination(dialog.querySelector('input'), 'move');
-      }
-    }""")
+    render_controls.open_nested_modals(child)
     expect(child.locator("#practice-inner-modal input")).to_be_focused()
     outer.click()
     scroll_settled(page)
@@ -659,24 +597,10 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     child.locator("#child-control").click()
     scroll_settled(page)
     before = page.evaluate("scrollY")
-    child.evaluate("""() => {
-      const {closeNativeLayer, focusDestination, showNativeLayer} = leafNavigation;
-      const popover = document.querySelector('#practice-popover');
-      showNativeLayer(popover);
-      focusDestination(popover.querySelector('input'), 'move');
-      closeNativeLayer(popover);
-    }""")
+    render_controls.close_own_popover(child, False)
     expect(child.locator("#child-control")).to_be_focused()
     assert page.evaluate("scrollY") == before
-    child.evaluate("""() => {
-      const {closeNativeLayer, focusDestination, showNativeLayer} = leafNavigation;
-      focusDestination(document.body, 'move');
-      document.body.blur();
-      const popover = document.querySelector('#practice-popover');
-      showNativeLayer(popover);
-      focusDestination(popover.querySelector('input'), 'move');
-      closeNativeLayer(popover);
-    }""")
+    render_controls.close_own_popover(child, True)
     assert child.evaluate("document.activeElement === document.body")
     assert page.evaluate("scrollY") == before
 

@@ -5,7 +5,7 @@ from html import escape
 from itertools import pairwise
 
 import pytest
-from in_page import render_diff_controls
+from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_harness import (
@@ -425,9 +425,9 @@ diff --git a/other.md b/other.md
     holding(page, held, 1, "the lazy Markdown grammar")
     try:
         one_frame(page)
-        assert not page.evaluate(
-            "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
-        ), "registered source preparation must keep rendering pending"
+        assert not widget_preparation.preparations_settled(page), (
+            "registered source preparation must keep rendering pending"
+        )
     finally:
         held[0].continue_()
     rendered(page)

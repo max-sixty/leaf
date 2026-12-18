@@ -9,7 +9,7 @@ from browser.controls import (
     SAMPLE_STARTUP_FAILURE,
 )
 from browser.threads import open_panel_thread
-from in_page import aims, displacement, focus, render_controls
+from in_page import aims, displacement, focus, render_controls, revealing
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -1455,12 +1455,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                     # not a user's delayed work that a later input may supersede —
                     # it is the test saying what the page must show next — so the
                     # intent it hands over is the one that always holds.
-                    target.evaluate(
-                        """async node => {
-                          const elements = await window.__lfCheckApi();
-                          await elements.reveal(node, () => true);
-                        }"""
-                    )
+                    revealing.reveal_held(target)
                     rendered(page)
                     # A key press makes the focus that follows keyboard focus. Shift
                     # moves nothing: a Tab could stand in the panel's field, whose
@@ -2069,10 +2064,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     )
     # The child's panel stands at the foot of its frame, which the host brings clear of
     # its own panel's row at the window's foot, as a landing of Leaf's does.
-    second.evaluate(
-        "async sample => (await window.__lfWidgetApi())"
-        ".scrollIntoView(sample, {block: 'end', behavior: 'instant'})"
-    )
+    render_controls.land_foot(second)
     write(page_comment(other), "Keep the other sample's draft.")
     reset.scroll_into_view_if_needed()
     reset_scroll = page.evaluate("scrollY")
@@ -2260,44 +2252,31 @@ def test_a_sample_a_mount_shows_once_the_page_has_presented_fits_its_page(
     rather than holding it while the reader reads."""
     page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
     wait_until_ready(page)
-    page.evaluate("""async () => {
-        const {mountSampleEffect} = await window.__lfWidgetApi();
-        const {Effect, Scope} = await import('/vendor/effect-ui.js');
-        window.effectFrame = document.createElement('iframe');
-        document.querySelector('main').prepend(effectFrame);
-        const host = await Effect.runPromise(
-          mountSampleEffect(effectFrame, {template: 'first-source'}).pipe(
-            Scope.provide(Scope.makeUnsafe())));
-        await host.ready;
-    }""")
+    render_controls.mount_sample_by_effect(page)
     wait_until_ready(page)
-    mounted = page.locator("main > iframe").first.content_frame
-    height = mounted.locator("body").evaluate(
+    frame = page.locator("main > iframe").first
+    height = frame.content_frame.locator("body").evaluate(
         "body => Math.ceil(body.getBoundingClientRect().height)"
     )
     assert height > 150
-    assert page.evaluate("effectFrame.clientHeight") == height
+    assert frame.evaluate("frame => frame.clientHeight") == height
 
 
 def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve):
     """A held replacement navigation cannot keep a released child alive."""
     page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.practiceFrame = document.createElement('iframe');
-        document.body.append(practiceFrame);
-        window.practiceHost = await mountSample(practiceFrame, {
-          template: 'first-source', signal: new AbortController().signal});
-        await practiceHost.ready;
-    }""")
+    practice = render_controls.mount_sample_frame(page)
+    render_controls.samples_ready(page, [practice])
+    practice_frame = page.locator("iframe").last
     # The host gives the frame its page's height; the module that mounted it sets none.
     wait_until_ready(page)
-    mounted = page.locator("iframe").last.content_frame
-    assert page.evaluate("practiceFrame.clientHeight") == mounted.locator(
-        "body"
-    ).evaluate("body => Math.ceil(body.getBoundingClientRect().height)")
-    previous = page.evaluate(
-        "new URL(practiceFrame.src).origin + new URL(practiceFrame.src).pathname"
+    assert practice_frame.evaluate(
+        "frame => frame.clientHeight"
+    ) == practice_frame.content_frame.locator("body").evaluate(
+        "body => Math.ceil(body.getBoundingClientRect().height)"
+    )
+    previous = practice_frame.evaluate(
+        "frame => new URL(frame.src).origin + new URL(frame.src).pathname"
     )
     held = []
     released = []
@@ -2310,23 +2289,19 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
             else None
         ),
     )
-    page.evaluate("""() => {
-        window.oldPracticeWindow = practiceFrame.contentWindow;
-        const first = practiceHost.reset();
-        const second = practiceHost.reset();
-        window.samePracticeReset = first === second;
-        window.practiceResult = Promise.allSettled([first, second]);
-    }""")
+    assert render_controls.reset_twice(page, practice)
     holding(page, held, 1, "the replacement sample document")
-    assert page.evaluate("samePracticeReset && oldPracticeWindow.closed")
+    assert render_controls.former_window_closed(page, practice)
     assert page.request.get(previous + "api/state").status == 404
     replacement = held[0].request.url
-    page.evaluate("practiceHost.destroy()")
-    assert page.evaluate(
-        "practiceResult.then(results => results.map(r => r.reason.name))"
-    ) == ["AbortError", "AbortError"]
-    assert page.evaluate(
-        "practiceFrame.isConnected && !practiceFrame.hasAttribute('src')"
+    render_controls.destroy_samples(page, [practice])
+    render_controls.samples_destroyed(page, [practice])
+    assert render_controls.reset_failures(page, practice) == [
+        "AbortError",
+        "AbortError",
+    ]
+    assert practice_frame.evaluate(
+        "frame => frame.isConnected && !frame.hasAttribute('src')"
     )
     assert page.request.get(replacement + "api/state").status == 404
     assert released.count(previous + "api/release") == 1
@@ -2340,26 +2315,15 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     # once `ready` has resolved: the owner follows `ready` through `loading`, as the
     # widget does.
     page.route(re.compile(r"/api/samples/[^/]+/$"), fail_sample_startup)
-    assert (
-        page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.practiceHost = await mountSample(practiceFrame, {
-          template: 'first-source', signal: new AbortController().signal});
-        const failure = () => practiceHost.ready.then(
-          () => new Promise(resolve => {
-            const stop = practiceHost.on('loading', () => { stop(); resolve(); });
-          }).then(failure),
-          error => error.message);
-        return failure();
-    }""")
-        == "Practice could not start"
-    )
-    assert page.evaluate("!practiceFrame.hasAttribute('src')")
+    failing = render_controls.mount_sample_frame(page, practice)
+    assert render_controls.startup_failure(page, failing) == "Practice could not start"
+    assert practice_frame.evaluate("frame => !frame.hasAttribute('src')")
     page.unroute(re.compile(r"/api/samples/[^/]+/$"))
-    page.evaluate("practiceHost.reset().then(() => {})")
+    render_controls.reset_sample(page, failing)
     replacement_frame = page.locator("iframe").last.element_handle().content_frame()
     expect(replacement_frame.locator("body[data-lf-presented]")).to_be_attached()
-    page.evaluate("practiceHost.destroy()")
+    render_controls.destroy_samples(page, [failing])
+    render_controls.samples_destroyed(page, [failing])
 
 
 def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
@@ -2370,20 +2334,13 @@ def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
         re.compile(r"/api/samples/[^/]+/api/state$"),
         lambda route: held.append(route),
     )
-    page.evaluate("""async () => {
-      const {mountSample} = await window.__lfWidgetApi();
-      window.practiceHosts = await Promise.all(Array.from({length: 4}, () => {
-        const frame = document.createElement('iframe');
-        document.body.append(frame);
-        return mountSample(frame, {
-          template: 'first-source', signal: new AbortController().signal});
-      }));
-    }""")
+    hosts = render_controls.mount_sample_frames(page, 4)
     holding(page, held, 4, "four sample state reads")
     for route in held:
         route.continue_()
-    page.evaluate("Promise.all(practiceHosts.map(host => host.ready))")
-    page.evaluate("Promise.all(practiceHosts.map(host => host.destroy()))")
+    render_controls.samples_ready(page, hosts)
+    render_controls.destroy_samples(page, hosts)
+    render_controls.samples_destroyed(page, hosts)
 
 
 def test_live_samples_release_pending_allocations(browser, serve):
@@ -2393,43 +2350,33 @@ def test_live_samples_release_pending_allocations(browser, serve):
 
     held = []
     page.route("**/api/samples", lambda route: held.append(route))
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.pendingFrame = document.createElement('iframe');
-        document.body.append(pendingFrame);
-        window.pendingHost = await mountSample(pendingFrame, {
-          template: 'first-source', signal: new AbortController().signal});
-        window.pendingResult = pendingHost.ready.catch(error => error.name);
-    }""")
+    pending = render_controls.mount_sample_frame(page)
     holding(page, held, 1, "the child allocation")
-    page.evaluate("() => { window.pendingDestroy = pendingHost.destroy(); }")
+    render_controls.destroy_samples(page, [pending])
     response = held[0].fetch()
     allocated = response.json()["url"]
     held[0].fulfill(response=response)
-    page.evaluate("pendingDestroy")
-    assert page.evaluate("pendingResult") == "AbortError"
+    render_controls.samples_destroyed(page, [pending])
+    render_controls.sample_settled.wait(page, pending)
+    assert render_controls.sample_outcomes(page, [pending]) == ["AbortError"]
     allocated_url = page.evaluate("url => new URL(url, location.href).href", allocated)
     assert page.request.get(allocated_url + "api/state").status == 404
     page.unroute("**/api/samples")
 
     held.clear()
     page.route(re.compile(r"/api/samples/[^/]+/$"), lambda route: held.append(route))
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.pendingLifetime = new AbortController();
-        window.pendingHost = await mountSample(pendingFrame, {
-          template: 'first-source', signal: pendingLifetime.signal});
-        window.pendingResult = pendingHost.ready.catch(error => error.name);
-    }""")
+    ended = render_controls.mount_sample_frame(page, pending)
     holding(page, held, 1, "a child whose lifetime ends before its document arrives")
     held_release = []
     page.route("**/api/release", lambda route: held_release.append(route))
-    page.evaluate("pendingLifetime.abort()")
-    assert page.evaluate("pendingResult") == "AbortError"
+    render_controls.end_sample_lifetime(page, ended)
+    render_controls.sample_settled.wait(page, ended)
+    assert render_controls.sample_outcomes(page, [ended]) == ["AbortError"]
     holding(page, held_release, 1, "the ended child's allocation release")
     assert page.request.get(held[0].request.url + "api/state").status == 200
     held_release[0].continue_()
-    page.evaluate("pendingHost.destroy()")
+    render_controls.destroy_samples(page, [ended])
+    render_controls.samples_destroyed(page, [ended])
     assert page.request.get(held[0].request.url + "api/state").status == 404
     held[0].abort()
     page.unroute("**/api/release")
@@ -2437,36 +2384,18 @@ def test_live_samples_release_pending_allocations(browser, serve):
     # A destroyed queue entry cannot wait for unrelated children to load. It is
     # removed without consuming the next slot a surviving queued child needs.
     held.clear()
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.pendingResults = [];
-        window.pendingHosts = await Promise.all(Array.from({length: 5}, async (_, index) => {
-            const frame = document.createElement('iframe');
-            document.body.append(frame);
-            const host = await mountSample(frame, {
-              template: 'first-source', signal: new AbortController().signal});
-            host.ready.then(
-                () => { pendingResults[index] = 'ready'; },
-                error => { pendingResults[index] = error.name; });
-            return host;
-        }));
-    }""")
+    queued = render_controls.mount_sample_frames(page, 5)
     holding(page, held, 3, "three occupied sample admission slots")
-    page.evaluate("""() => {
-        window.queuedDestroyDone = false;
-        pendingHosts[3].destroy().then(() => { queuedDestroyDone = true; });
-    }""")
-    page.wait_for_function("queuedDestroyDone && pendingResults[3] === 'AbortError'")
+    render_controls.destroy_samples(page, [queued[3]])
+    render_controls.samples_destroyed(page, [queued[3]])
+    render_controls.sample_settled.wait(page, queued[3])
+    assert render_controls.sample_outcomes(page, [queued[3]]) == ["AbortError"]
     assert len(held) == 3
-    page.evaluate("() => { void pendingHosts[0].destroy(); }")
+    render_controls.destroy_samples(page, [queued[0]])
     holding(page, held, 4, "the surviving queued sample's admission")
-    page.evaluate("""() => {
-        window.allPendingDestroyed = false;
-        Promise.all(pendingHosts.map(host => host.destroy()))
-            .then(() => { allPendingDestroyed = true; });
-    }""")
-    page.wait_for_function("allPendingDestroyed")
-    assert page.evaluate("pendingResults") == ["AbortError"] * 5
+    render_controls.destroy_samples(page, queued)
+    render_controls.samples_destroyed(page, queued)
+    assert render_controls.sample_outcomes(page, queued) == ["AbortError"] * 5
     for route in held:
         assert page.request.get(route.request.url + "api/state").status == 404
         route.abort()

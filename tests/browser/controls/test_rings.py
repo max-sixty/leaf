@@ -6,6 +6,7 @@ import re
 from html import escape
 
 import pytest
+from in_page import controls_rings
 from interact_support import append_carried_log_record, element_declaration
 from journeys.test_render_controls import seen_stop
 from PIL import Image
@@ -608,14 +609,7 @@ def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, 
         viewport={"width": 420, "height": 800}, forced_colors="active"
     )
     page = open_page(browser, serve(LONG_PAGE), context=context)
-    box = page_comment(page)
-    focus = box.evaluate(
-        """async el => {
-          const s = getComputedStyle(
-            (await window.__lfCheckApi()).ringBox(el), '::after');
-          return {style: s.outlineStyle, width: s.outlineWidth};
-        }"""
-    )
+    focus = controls_rings.ring_outline(page_comment(page))
     assert focus["style"] != "none" and focus["width"] != "0px", focus
 
 

@@ -1,6 +1,6 @@
 /* Compiled from aims.ts by build/typescript.mjs; edit that file. */ /* Aim readings: how large a target each control offers a pointer. Both sweeps read one
    control's aim the same way and differ only in which controls they stand in front of. */
-import { carriersOf, renderingState, stuckBox } from "/runtime/check-api.js";
+import { carriersOf, stuckBox } from "/runtime/check-api.js";
 import {
   closestAcross,
   composedParentNode,
@@ -10,6 +10,7 @@ import {
   shadowHost,
 } from "/runtime/lib/shadow-tree.js";
 import { landingInsets } from "/runtime/widget-api.js";
+import { renderingSettled } from "./widget_preparation.js";
 
 /** A control's aim: its box, and the width and height a press there lands on it, with
  *  what took the press where something else did. */
@@ -303,7 +304,7 @@ async function inView(
     await frame();
     await frame();
     const since = performance.now();
-    while (!Object.values(renderingState()).every(Boolean)) {
+    while (!renderingSettled()) {
       if (performance.now() - since > deadline)
         throw new Error(
           "the page's rendering never settled after the aim sweep scrolled",

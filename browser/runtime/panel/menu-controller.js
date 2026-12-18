@@ -156,10 +156,12 @@ export function createMenuController({
     all                             ,
     get          ,
   )                {
-    // Versions leads the page's rows, followed by the rest in rank order.
+    // Comment on the page leads, then Versions, followed by the rest in rank order.
+    const lead = (key        ) =>
+      key === "command:comment.page" ? 0 : key === "versions" ? 1 : 2;
     const page = all
       .filter((entry) => entry.group === "page" && listed(entry, get))
-      .sort((a, b) => (a.key === "versions" ? 0 : 1) - (b.key === "versions" ? 0 : 1));
+      .sort((a, b) => lead(a.key) - lead(b.key));
     const keyboard = all.find((entry) => entry.key === "keyboard");
     const fold = all.find((entry) => entry.key === `command:${FOLD}`);
     const groups = GROUPS.filter((group) =>

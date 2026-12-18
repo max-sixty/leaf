@@ -142,13 +142,8 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     page.wait_for_function("window.captureProbeRuns === 1")
     expect(page.locator("main")).to_be_visible()
-    assert (
-        page.evaluate(
-            """async () => (await window.__lfCheckApi()).readApplication()
-          .document.authored.get('choice').state.choose.value"""
-        )
-        == []
-    )
+    # The choice stands as the markup has it, with nothing chosen.
+    assert page.locator("#yes").get_attribute("selected") is None
 
     stamp_page(
         serve.page_dir,

@@ -773,14 +773,17 @@
     animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
   }
   /* A status that asks the user to act reads in its tone's ink, the leaf's colour made
-     legible as words, so a request stands apart from a report. It stays quiet, at the
-     words' own weight and short of full strength: the user found full-strength
-     medium-weight green bold for a line that stands at rest. */
+     legible as words, at full strength as the menu's line does, so a request stands
+     apart from a report. The theme sets each tone's ink to meet text contrast on its
+     ground (tokens.css, `--lf-warn-ink`), and a translucent mix of an ink meets it only
+     where the theme chose that ink darker than it needs. The words keep their own
+     weight: the user found full-strength medium-weight green bold for a line that
+     stands at rest. */
   .lf-floating-panel[data-lf-asks]
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-fp-asks) 84%, transparent);
+    color: var(--lf-fp-asks);
   }
   /* Where the user stands, before the status (panel/field-controller.ts, `fieldHint`), keeps
      the empty field's quiet face when the status wears an asks or blocked ink: the user's
@@ -1182,7 +1185,7 @@
      the name's part, so news arriving never sends the presses to that line. */
   .lf-fp-name {
     flex: 1 1 0;
-    min-width: max(var(--lf-icon-action-face), var(--lf-aim-floor));
+    min-width: var(--lf-fp-press);
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1205,7 +1208,7 @@
   .lf-fp-controls {
     --lf-line: var(--lf-fp-press);
     /* The room the line keeps for a press and Close after the tabs (below). */
-    --lf-fp-aux-room: calc(2 * max(var(--lf-fp-press), var(--lf-aim-floor)) + 2px);
+    --lf-fp-aux-room: calc(2 * var(--lf-fp-press) + 2px);
     --lf-fp-controls-gap: 4px;
     display: flex;
     align-items: center;
@@ -1213,6 +1216,15 @@
     min-height: 40px;
     padding: 3px var(--lf-thread-pad) var(--lf-reach-room) var(--lf-fp-text-edge);
     box-sizing: border-box;
+  }
+  /* Under a finger the bars' icons are a press wide and the floor tall, with no
+     sideways reach so neighbours' reaches never meet across the gap (maintainer choice;
+     credited in `offeredAims`, tests/page_scripts/aims.js). */
+  :is(.lf-fp-head, .lf-fp-controls) .lf-icon-action {
+    --lf-icon-action-hit: var(--lf-fp-press);
+  }
+  :is(.lf-fp-head, .lf-fp-controls) .lf-icon-action::after {
+    inset-inline: min(0px, (100% - var(--lf-icon-action-hit)) / 2);
   }
   .lf-fp-crumb {
     flex: 1 1 0;
@@ -1284,7 +1296,7 @@
      wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
      scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
      with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
-     9↔10 and Menu scrolling off-screen below ~406px for `On Claude`). Each tab's view
+     9↔10 and Menu scrolling off-screen below ~386px for `On Claude`). Each tab's view
      keeps room for one press before Close, Menu's none included, so turning between tabs
      keeps the strip width and Close fixed. */
   .lf-fp-controls > .lf-fp-crumb {
@@ -1349,7 +1361,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    min-width: max(var(--lf-fp-press), var(--lf-aim-floor));
+    min-width: var(--lf-fp-press);
     min-height: var(--lf-fp-press);
     border-radius: var(--lf-r);
     color: var(--lf-muted);
@@ -1363,7 +1375,7 @@
   }
   .lf-fp-chooser > select {
     position: absolute;
-    inset: 0;
+    inset: min(0px, (100% - var(--lf-aim-floor)) / 2) 0;
     opacity: 0;
     cursor: pointer;
   }
@@ -1817,7 +1829,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: max(6px, 2 * var(--lf-reach-room)) 6px;
-    margin-top: 9px;
+    margin-top: max(9px, 2 * var(--lf-reach-room));
     min-height: var(--lf-fp-press);
   }
   /* Keep the result beside the question. The card itself retains the height
@@ -1863,7 +1875,13 @@
   .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
-    margin-block: calc((1lh - var(--lf-fp-press)) / 2);
+    margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
+    /* Under a finger, stop the negative end margin from pushing the icon's reach
+       into `.lf-fp-answers` below a one-line question. */
+    margin-block-end: min(
+      0px,
+      calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
+    );
   }
   /* A commit among the answers, a group's Done (panel/floating-panel.js, `commits`), stands
      as tall as the answers beside it, inside its one-pixel contour. */

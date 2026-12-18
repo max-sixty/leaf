@@ -439,14 +439,26 @@ Each document-pass stage goes in the PR that removes its last user.
     draws each one Leaf draws, on a generated page, for review beside a base, where the
     feature gallery kept a catalogue of faces painted by hand (#10076). That deleted
     `paintFace`, `presentContributionEntry` and its `widget-api.ts` export.
-  - **E. Reactions' margin form** keeps its look and its underlying disclosure, and
-    becomes state: the temporary override (pressing `e` from an unfolded cluster replaces
-    the choices; Escape restores the fold and the covered control unless a newer gesture
-    stands) is derived, and the contribution's existence is not derived from a reading
-    that needs that contribution. It deletes `marginRaise` and the
-    `lf-margin-entry-options-closed` event, owns `reactions.ts`'s closers, and deletes the
-    annotations stage, its last user. Tests: `test_render_reactions.py`,
-    `controls/test_focus.py`.
+  - **E. Reactions' margin form: done (#10094).** The reactions `e` raises in the margin
+    are state the reactions alone write (`marginReactions`,
+    `annotations/composing/anchored-comment-box.ts`), and one reading says where they
+    stand (`standingReactions`): while they stand, the margin's `openOptions` shows their
+    choices in place of the cluster's, the box stands aside, and one host service holds
+    their contribution from that reading, never from the margin's, which reads the
+    contribution (`marginReactionsLayer`, `annotations/reactions.ts`, the header is the
+    contract). The fold the user left comes back as they go, with nothing to release.
+    Their keys are a view the chrome draws while they are raised (`MarginReactions`);
+    every close marks them closing, that draw takes the choices away and gives the fold
+    and the box back, and the view hands the user back through `handOn` once it has
+    committed (`handOn` takes a null layer for one another view draws). A user on a
+    control the reactions covered goes back to it as the row draws it again
+    (`returnToCovered`), after a press of a choice as after Escape, and a newer gesture
+    on the cluster's options puts them away with no way back (`yieldReactions`). It
+    deleted `marginRaise`, `openMarginEntryOptions` and its release, the
+    `lf-margin-entry-options-closed` event, the annotations stage with its
+    `DOCUMENT_STAGES` entry, `marginPainted` and `mountAnnotations`, `reactions.ts`'s
+    two `closeLayer` calls with their opener record and `mount()`, the list's
+    `declareKeys`, `setReact`'s repair branch and `pressControl`'s owner fold.
   - **F, the rest**: deletes `closeLayer`, `closing`, `landingLayer`, `deferredLanding`,
     `layerLanding` and `withoutFocusIn`, cutting over page inspection, the layer stack,
     Select mode, the composing surface and the rail's four closes onto the focus proof's
@@ -462,10 +474,6 @@ Each document-pass stage goes in the PR that removes its last user.
     its root.
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
-  - The anchored comment box's collapsed buttons still use the native `title`, not the kit
-    Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
-    would take the first Escape that two test files expect to close Other responses;
-    E settles which Escape closes what.
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. It checks a map of the
@@ -659,7 +667,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
-  drawing and Capture area (#10077).
+  drawing and Capture area (#10077), reactions' margin form (#10094).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

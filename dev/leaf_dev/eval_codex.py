@@ -153,6 +153,14 @@ def records_for(message: dict, session: str, final: str) -> list[dict]:
     return []
 
 
+_USAGE_KEYS = (
+    "inputTokens",
+    "cachedInputTokens",
+    "cacheWriteInputTokens",
+    "outputTokens",
+)
+
+
 class CodexChild:
     """A private App Server that remains reachable between user turns.
 
@@ -241,12 +249,12 @@ class CodexChild:
             total = params["tokenUsage"]["total"]
             if self.usage_baseline is None:
                 self.usage_baseline = {
-                    key: total[key] - last[key]
-                    for key in ("inputTokens", "outputTokens")
+                    key: (total.get(key) or 0) - (last.get(key) or 0)
+                    for key in _USAGE_KEYS
                 }
             self.usage = {
-                key: total[key] - self.usage_baseline[key]
-                for key in ("inputTokens", "outputTokens")
+                key: (total.get(key) or 0) - self.usage_baseline[key]
+                for key in _USAGE_KEYS
             }
         if message.get("method") == "item/completed":
             item = params["item"]
@@ -254,12 +262,22 @@ class CodexChild:
                 self.final = item["text"]
         for record in records_for(message, session, self.final):
             if record["type"] == "result":
+                record["model"] = self.model
                 record["num_turns"] = 1
                 record["duration_ms"] = int((time.monotonic() - self.started_at) * 1000)
                 if self.usage is not None:
+                    total_in = max(0, self.usage["inputTokens"])
+                    cached = min(max(0, self.usage["cachedInputTokens"]), total_in)
+                    cache_write = min(
+                        max(0, self.usage["cacheWriteInputTokens"]),
+                        total_in - cached,
+                    )
+                    output_tokens = max(0, self.usage["outputTokens"])
                     record["usage"] = {
-                        "input_tokens": self.usage["inputTokens"],
-                        "output_tokens": self.usage["outputTokens"],
+                        "input_tokens": total_in - cached - cache_write,
+                        "cache_read_input_tokens": cached,
+                        "cache_creation_input_tokens": cache_write,
+                        "output_tokens": output_tokens,
                     }
                 if self.schema is not None and not record["is_error"]:
                     record["structured_output"] = json.loads(self.final)

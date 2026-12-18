@@ -18,6 +18,7 @@ from render_cases_interaction import (
 )
 from render_cases_layout import solid_png
 from render_harness import (
+    PASTE_PNG,
     example_media,
     hold_routes,
     holding,
@@ -1506,17 +1507,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
     the shelf's gap clear of the ring the field wears."""
     page, preview, editor, transcript = long_thread_in_reply(browser, serve)
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    editor.evaluate(
-        """(box, encoded) => {
-          const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-          const transfer = new DataTransfer();
-          transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-          box.dispatchEvent(new ClipboardEvent('paste', {
-            bubbles: true, cancelable: true, clipboardData: transfer,
-          }));
-        }""",
-        base64.b64encode(pixels).decode(),
-    )
+    editor.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     image = preview.locator(".lf-compose-media img")
     expect(image).to_have_count(1)
     rendered(page)

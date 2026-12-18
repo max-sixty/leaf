@@ -31,6 +31,7 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
+    PASTE_PNG,
     PREVIEW,
     accessible_tree,
     allow_clipboard,
@@ -6861,18 +6862,12 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
         # heard the key, as the browser's paste comes after its listeners, so the
         # upload and the thumbnail are that key's rendering.
         page.evaluate(
-            """encoded => document.addEventListener('keydown', function paste(event) {
+            f"""encoded => document.addEventListener('keydown', function paste(event) {{
               if (event.key !== 'v') return;
               document.removeEventListener('keydown', paste, true);
               event.preventDefault();
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-              document.querySelector('.lf-fp-field leaf-text').dispatchEvent(
-                new ClipboardEvent('paste', {
-                  bubbles: true, cancelable: true, clipboardData: transfer,
-                }));
-            }, true)""",
+              ({PASTE_PNG})(document.querySelector('.lf-fp-field leaf-text'), {{encoded}});
+            }}, true)""",
             base64.b64encode(picture).decode(),
         )
         with page.expect_response(lambda response: response.url.endswith("/api/media")):

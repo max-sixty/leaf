@@ -1768,9 +1768,7 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
     )
     expect(second.locator("leaf-text")).to_be_focused()
     assert "Draft kept" not in panel_says(page)
-    # Chromium says so on the console; Firefox says nothing of a refused request.
-    if engine == "browser":
-        consume_browser_errors(page, http_error_console(400))
+    consume_browser_errors(page, http_error_console(400))
 
 
 COPIED_DRAFT = leaf_page(
@@ -1926,8 +1924,7 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     # The refusal is about the editor the words came back to, which no panel field
     # stands for, so its reason waits in the leaf's menu.
     expect_error_waits_in_menu(page, "Update not saved — refused first edit")
-    if engine == "browser":
-        consume_browser_errors(page, http_error_console(400))
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, serve):

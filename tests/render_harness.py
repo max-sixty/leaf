@@ -2144,12 +2144,20 @@ def take_browser_errors(page):
     return errors
 
 
+class ChromiumSays(str):
+    """Console text only Chromium writes, which a Firefox page has none of to consume
+    (`consume_browser_errors`)."""
+
+
 def http_error_console(status):
-    """Chrome's diagnostic prefix for an HTTP error a test arranges.
+    """Chrome's diagnostic prefix for an HTTP error a test arranges. Firefox writes
+    nothing on its console for a refused request.
 
     This names expected console text; response facts come from the response itself.
     """
-    return f"Failed to load resource: the server responded with a status of {status}"
+    return ChromiumSays(
+        f"Failed to load resource: the server responded with a status of {status}"
+    )
 
 
 def said(problem):
@@ -2255,8 +2263,15 @@ def consume_browser_errors(page, *expected):
     A problem can reach this process after what the page drew from it, such as a
     widget's failure box, so this waits for the first one rather than reading the list
     the moment the drawing shows (`reported_browser_errors` says why the wait is a
-    Playwright call)."""
+    Playwright call). Text only Chromium writes (`ChromiumSays`) is no expectation of
+    another engine's page."""
     assert expected, "expected browser problems cannot be empty"
+    if page.context.browser.browser_type.name != "chromium":
+        expected = [
+            wanted for wanted in expected if not isinstance(wanted, ChromiumSays)
+        ]
+        if not expected:
+            return []
     await_browser_errors(page, bool)
     errors = take_browser_errors(page)
     assert errors and all(
@@ -3214,6 +3229,15 @@ class WatchedContext:
         return self._context.__exit__(*exception)
 
 
+def _emulable(browser, options):
+    """Skip a test that asks Playwright's Firefox for a phone (`is_mobile`), which it
+    emulates unreliably: resizing such a page can wait without end, past every deadline
+    of Playwright's own, for a layout viewport that doesn't change. Phones are
+    Chromium's and WebKit's here (`iphone`)."""
+    if options.get("is_mobile") and browser.browser_type.name == "firefox":
+        pytest.skip("Playwright's Firefox emulates no phone")
+
+
 class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
@@ -3228,12 +3252,14 @@ class WatchedBrowser:
         self.unwatched = browser
 
     def new_context(self, **kwargs):
+        _emulable(self._browser, kwargs)
         return WatchedContext(
             self._browser.new_context(**kwargs),
             java_script_enabled=kwargs.get("java_script_enabled", True),
         )
 
     def new_page(self, **kwargs):
+        _emulable(self._browser, kwargs)
         return readable(
             self._browser.new_page(**kwargs),
             java_script_enabled=kwargs.get("java_script_enabled", True),
@@ -4008,6 +4034,21 @@ def tab_onto(target):
         if target.evaluate(on_target):
             break
     expect(target).to_be_focused()
+
+
+# A page function pasting `count` copies of a PNG, given base64-encoded, into `target`,
+# as `locator.evaluate(PASTE_PNG, {"encoded": ...})` calls it. Firefox's ClipboardEvent
+# constructor drops the `clipboardData` it is given, so the event carries the transfer
+# as a property of its own, which a paste handler reads the same way in every engine.
+PASTE_PNG = """(target, {encoded, count = 1}) => {
+  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+  const transfer = new DataTransfer();
+  for (let index = 0; index < count; index += 1)
+    transfer.items.add(new File([bytes], `pasted-${index}.png`, {type: 'image/png'}));
+  const paste = new ClipboardEvent('paste', {bubbles: true, cancelable: true});
+  Object.defineProperty(paste, 'clipboardData', {value: transfer});
+  target.dispatchEvent(paste);
+}"""
 
 
 def put_preview_away(page):

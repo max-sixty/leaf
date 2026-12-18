@@ -17,6 +17,7 @@ from render_cases_navigation import compose, pending_text
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    PASTE_PNG,
     allow_clipboard,
     available_commands,
     draft_control,
@@ -308,17 +309,7 @@ def _a_picture_uploading(browser, serve):
     compose(page, "#p3")
     box = page.locator(".lf-response-control")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    box.evaluate(
-        """(box, encoded) => {
-          const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-          const transfer = new DataTransfer();
-          transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-          box.dispatchEvent(new ClipboardEvent('paste', {
-            bubbles: true, cancelable: true, clipboardData: transfer,
-          }));
-        }""",
-        base64.b64encode(pixels).decode(),
-    )
+    box.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     holding(page, held, 1, "the pasted image")
     return page, box, held
 

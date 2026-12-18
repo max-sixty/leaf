@@ -17,6 +17,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import patch_value
 from render_harness import (
+    PASTE_PNG,
     allow_clipboard,
     leaf_page,
     open_page,
@@ -200,16 +201,7 @@ def paste_image(field, pixels, *, count=1):
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(
-        """(box, {encoded, count}) => {
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              for (let index = 0; index < count; index += 1)
-                transfer.items.add(new File([bytes], `rendering-${index}.png`, {type: 'image/png'}));
-              box.dispatchEvent(new ClipboardEvent('paste', {
-                bubbles: true, cancelable: true, clipboardData: transfer,
-              }));
-            }""",
-        {"encoded": base64.b64encode(pixels).decode(), "count": count},
+        PASTE_PNG, {"encoded": base64.b64encode(pixels).decode(), "count": count}
     )
 
 

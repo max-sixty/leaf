@@ -6339,6 +6339,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "</details>"
         ),
     }[defect]
+    # The extra drift must land in the same comparison as the folds' closing, on a
+    # machine of any speed. So that case's close lasts ten minutes, and the drift's
+    # task also takes the transition away, collapsing both folds at once.
+    close_time = "600s" if defect == "extra-drift" else "600ms"
     click_action = (
         "first.open = false; second.open = false;"
         if defect == "extra-drift"
@@ -6351,8 +6355,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "<!doctype html><style>body{margin:0}"
             "details{interpolate-size:allow-keywords}"
             "details::details-content{block-size:auto;overflow:clip;"
-            "transition:block-size 600ms linear,content-visibility 600ms allow-discrete}"
-            "details:not([open])::details-content{block-size:0}</style>"
+            f"transition:block-size {close_time} linear,"
+            f"content-visibility {close_time} allow-discrete}}"
+            "details:not([open])::details-content{block-size:0}"
+            "body.closed details::details-content{transition:none}</style>"
             '<button id="act" type="button">Collapse</button>'
             + markup
             + '<div id="after" style="position:relative">'
@@ -6365,7 +6371,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
     page.locator("#act").click()
     page.wait_for_function("() => !window.lfInputRenderingOpen()")
     if defect == "extra-drift":
-        page.evaluate("document.querySelector('#after').style.top = '20px'")
+        page.evaluate(
+            "document.querySelector('#after').style.top = '20px';"
+            " document.body.classList.add('closed')"
+        )
     else:
         page.evaluate("document.querySelector('#second').open = false")
     page.wait_for_function(

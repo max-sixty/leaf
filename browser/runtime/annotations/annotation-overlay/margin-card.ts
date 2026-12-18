@@ -41,10 +41,13 @@
    what stands over that line grows it up, and what stands under it grows it down. The line
    is the edge the card is attached by (`attachedEdge`): its foot above its subject, so it
    grows up over its transcript and leaves the words the thread is about in view, and its
-   top beside or below it. Beside its subject it also rises (`rises`; `size-rises` in
-   placement-rules.json): it may outgrow the room below its top, and the window's foot lifts
-   it, so an answer arriving stays in view with the turn it answers, and its top stays where
-   it stood, so a shorter thread brings it back down. While the user writes words in its
+   top beside or below it. Beside or above its subject it also rises (`rises`; `size-rises`
+   in placement-rules.json): it may outgrow the room on its line's side, and the window's
+   edge it meets holds it in. Beside, the window's foot lifts it, so an answer arriving stays
+   in view with the turn it answers, and its top stays where it stood, so a shorter thread
+   brings it back down. Above, the window's head holds it over its subject's top, as over a
+   screenshot that fills the window, so the answer shows whole rather than in a transcript
+   scrolling inside the room above the subject. While the user writes words in its
    reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
    top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
@@ -65,8 +68,9 @@
    card fills the room above those words, the draft takes its room from the transcript. A
    card that already covers those words, as where the window's head holds it over a section
    taller than the window, grows down as the user types instead (comment-placement.js,
-   `stood`). Its send gives back the lines the draft took, and its transcript scrolls to
-   the sent turn, where a card beside its subject grows down past the box. Nothing else
+   `stood`). Its send gives back the lines the draft took and leaves the box for the
+   thread, so the card rises, as beside its subject: it grows up from its foot until the
+   window's head holds it, then down past the box. Nothing else
    chooses the line, whatever the user pressed, and the card remembers no press or send
    (`keptLine`). News at the thread's end shows at once where that line keeps still what
    the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
@@ -1161,7 +1165,9 @@ export function createMarginCard({
                     if (!stillCurrent()) return null;
                     const kept = keptLine(card, side);
                     const line = seat.adopted ? attachedEdge(side) : kept.line;
-                    const rises = !seat.adopted && line === "top" && kept.beside;
+                    const rises =
+                      !seat.adopted &&
+                      (line === "top" ? kept.beside : line === "foot" && !kept.writing);
                     keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
                     const { reference, placement, middleware, plane } = seat.options(
                       ui,

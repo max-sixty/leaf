@@ -6,6 +6,7 @@ from leaf_dev.in_page import InPage
 contribute_tones = InPage("tests/in_page/margin_status.js", "contributeTones")
 set_tone_state = InPage("tests/in_page/margin_status.js", "setToneState")
 set_tone_receipt_stage = InPage("tests/in_page/margin_status.js", "setToneReceiptStage")
+contribute_shape_status = InPage("tests/in_page/margin_status.js", "contributeShapeStatus")
 contribute_carrier = InPage("tests/in_page/margin_status.js", "contributeCarrier")
 carry_running_receipt_on_cancel = InPage("tests/in_page/margin_status.js", "carryRunningReceiptOnCancel")
 withdraw_carrier = InPage("tests/in_page/margin_status.js", "withdrawCarrier")

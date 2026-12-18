@@ -37,9 +37,9 @@ export function pythonCallers(source, name, banner) {
     "",
     "from leaf_dev.in_page import InPage",
     "",
-    ...exported.map(
-      (exportName) =>
-        `${snake(exportName)} = InPage(${JSON.stringify(served)}, ${JSON.stringify(exportName)})`,
+    ...[...bound].map(
+      ([python, exportName]) =>
+        `${python} = InPage(${JSON.stringify(served)}, ${JSON.stringify(exportName)})`,
     ),
     "",
   ].join("\n");

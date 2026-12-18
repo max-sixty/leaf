@@ -264,24 +264,30 @@ STILL = """
 """
 STILL_TREE = f"async () => {{ {STILL} return tree.scrollTop; }}"
 _LANDED_ROW = (
-    "async (band) => {"
+    "async () => {"
     + STILL
     + """
   const rows = tree.querySelectorAll('.lf-trace-node');
   const row = rows[rows.length - 1].getBoundingClientRect();
   const box = tree.getBoundingClientRect();
-  const top = Math.max(band.top, box.top + tree.querySelector('summary').offsetHeight);
-  const bottom = Math.min(band.bottom, box.top + tree.clientTop + tree.clientHeight);
-  return {open: tree.open, row: [row.top, row.bottom], shown: [top, bottom]};
+  return {open: tree.open, row: [row.top, row.bottom],
+          inner: [box.top + tree.querySelector('summary').offsetHeight,
+                  box.top + tree.clientTop + tree.clientHeight]};
 }"""
 )
 
 
 def landed_row(page):
     """Where the trace tree's last row stands once every scroller has stood still, and
-    the part of the tree the reader sees: below its summary and inside the band the page
-    lands targets in (`landing.band`)."""
-    return page.evaluate(_LANDED_ROW, landing.band(page))
+    the part of the tree the reader sees then: below its summary and inside the band the
+    page lands targets in (`landing.band`), read after the stillness too."""
+    tree = page.evaluate(_LANDED_ROW)
+    band = landing.band(page)
+    top, bottom = tree.pop("inner")
+    return {
+        **tree,
+        "shown": [max(band["top"], top), min(band["bottom"], bottom)],
+    }
 
 
 def scrolled_closed_tree(browser, serve, motion):

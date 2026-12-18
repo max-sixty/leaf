@@ -39,7 +39,7 @@ import json
 import os
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -52,12 +52,12 @@ from leaf_dev import ROOT, gallery
 from leaf_dev.arms import Arm, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
     Window,
-    contribute,
     headless_shell,
     linux_font_environment,
     screenshot,
     settle,
 )
+from leaf_dev.in_page import contributions
 from leaf_dev.states import State, as_agent, watched
 from leaf_dev.visits import Visit, visits
 
@@ -78,12 +78,12 @@ BELOW = 12
 class Face:
     """A face, `says` naming what it shows: a thread or a receipt its `events` seed,
     the agent at work on the update `working` names, or a control a contribution
-    registers with `entry`."""
+    registers, as the `control` choices `contributions.contribute_controls` takes."""
 
     name: str
     says: str
     events: tuple[dict, ...] = ()
-    entry: dict = field(default_factory=dict)
+    control: dict | None = None
     working: str | None = None
 
 
@@ -218,25 +218,24 @@ def control(
     *,
     says: str | None = None,
     expanded: bool = False,
-    **entry,
+    glyph: str | None = None,
+    count: int | None = None,
 ) -> Face:
     """A contributed control's face: its entry, an open disclosure where `expanded`.
     It says its rank, tone and behavior unless `says` says more."""
     return Face(
         name,
         says or f"{rank} · {tone} · {behavior}",
-        entry={
+        control={
+            "id": name,
             "label": label,
+            "icon": icon,
+            "glyph": glyph,
             "behavior": behavior,
             "rank": rank,
             "tone": tone,
-            **({"icon": icon} if icon else {}),
-            **(
-                {"relation": {"kind": "element", "id": name, "expanded": True}}
-                if expanded
-                else {}
-            ),
-            **entry,
+            "expanded": expanded,
+            "count": count,
         },
     )
 
@@ -349,7 +348,8 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
     crops: dict[str, tuple[str, dict[str, Path]]] = {}
 
     def stage(page) -> None:
-        contribute(page, {face.name: face.entry for face in CONTRIBUTED})
+        contributions.contribute_controls(page, [face.control for face in CONTRIBUTED])
+        contributions.drawn.wait(page, [face.name for face in CONTRIBUTED])
         # The page held, as an agent session holds it, so the agent's start stands.
         client = watched()
         for update in WORKING:

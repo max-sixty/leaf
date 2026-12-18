@@ -3,5 +3,9 @@
 
 from leaf_dev.in_page import InPage
 
-contribute = InPage("dev/leaf_dev/in_page/contributions.js", "contribute")
+stand = InPage("dev/leaf_dev/in_page/contributions.js", "stand")
+update = InPage("dev/leaf_dev/in_page/contributions.js", "update")
+withdraw = InPage("dev/leaf_dev/in_page/contributions.js", "withdraw")
+presses = InPage("dev/leaf_dev/in_page/contributions.js", "presses")
 drawn = InPage("dev/leaf_dev/in_page/contributions.js", "drawn")
+contribute_controls = InPage("dev/leaf_dev/in_page/contributions.js", "contributeControls")

@@ -5,3 +5,4 @@ from leaf_dev.in_page import InPage
 
 lists = InPage("tests/in_page/navigation_keyboard_journey.js", "lists")
 lists_none = InPage("tests/in_page/navigation_keyboard_journey.js", "listsNone")
+picks_run = InPage("tests/in_page/navigation_keyboard_journey.js", "picksRun")

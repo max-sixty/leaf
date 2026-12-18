@@ -4,7 +4,7 @@ the links and new tabs they open."""
 import re
 
 import pytest
-from in_page import focus, thread_reading
+from in_page import focus, navigation_go_to, notices, thread_reading
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -54,12 +54,9 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     link = page.locator("#ext")
     expect(link).to_have_attribute("data-lf-external", "")
     expect(page.locator("#ext ~ *")).to_have_count(0)
-    page.evaluate(
-        """async () => {
-          const { setChildren } = await window.__lfCheckApi();
-          const link = document.getElementById('ext');
-          setChildren(link, [document.createTextNode('the source')]);
-        }"""
+    # A widget drawing the link's words anew replaces the text it holds.
+    link.evaluate(
+        "link => link.replaceChildren(document.createTextNode('the cited source'))"
     )
     rendered(page)
     expect(link).to_have_attribute("data-lf-external", "")
@@ -82,20 +79,12 @@ def test_a_stage_built_before_its_host_arrives_marks_its_links(browser, serve):
     page = open_page(
         browser, serve(leaf_page("staged", '<h1 id="t">Staged</h1><p>Before.</p>'))
     )
-    marked = page.evaluate(
-        """async () => {
-          const { shadowStage } = await window.__lfWidgetApi();
-          const host = document.createElement('div');
-          const link = Object.assign(document.createElement('a'), {
-            href: 'https://example.com/staged', textContent: 'staged source'});
-          shadowStage(host, [link]);
-          document.querySelector('main').append(host);
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-          return link.hasAttribute('data-lf-external');
-        }"""
+    navigation_go_to.stage_link_before_host(
+        page, "https://example.com/staged", "staged source"
     )
-    assert marked
+    expect(page.get_by_role("link", name="staged source")).to_have_attribute(
+        "data-lf-external", ""
+    )
 
 
 def test_a_link_hint_leaves_a_newer_gesture_where_it_is(browser, serve):
@@ -383,7 +372,7 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
     # The paint that can read a notice is the one taken while it shows, and only a
     # notice wide enough to reach under the hint could move it.
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Moved to Done.')")
+    notices.say(page, "Moved to Done.")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
@@ -1490,15 +1479,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     )
     # Named routes own their letters even when unavailable in this scene. Read the
     # declared grammar so a new destination cannot stale a copied alphabet or count.
-    reserved = page.evaluate(
-        """async () => {
-          const {keyReading, readAtom} = await window.__lfCheckApi();
-          const generated = 'navigation.target';
-          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go-to');
-          return [...new Set(scope.rows.filter(row => row.command !== generated)
-            .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
-        }"""
-    )
+    reserved = navigation_go_to.named_letters(page)
     assert reserved
     assert not set("".join(codes)) & set(reserved)
     single_letters = {code for code in codes if len(code) == 1}

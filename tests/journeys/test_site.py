@@ -1407,19 +1407,7 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     assert not stored_file(page_dir / "service.json").exists()
 
     # The page backend answers the exact projection path the runtime asks for.
-    answer = page.evaluate(
-        """async () => {
-              const state = await fetch('api/state').then(response => response.json());
-              const revision = state.active.revision;
-              const through = state.browser.basis.through_seq;
-              const response = await fetch(
-                `api/view?revision=${revision}&through_seq=${through}`,
-              );
-              return {status: response.status, through, body: await response.json()};
-            }"""
-    )
-    assert answer["status"] == 200
-    assert answer["body"]["document"]["revision"] == 1
+    assert site_page.view_answer(page) == {"status": 200, "revision": 1}
 
 
 def test_a_shipped_log_opens_its_example_on_its_thread(served_example, browser):

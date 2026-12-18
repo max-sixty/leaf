@@ -83,7 +83,9 @@ def test_an_editor_s_text_follows_typing_once_it_rests(browser, serve, tmp_path,
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.type("typed")
     page.clock.run_for(499)
-    assert not editor_text.holds(page, "notes", "typed")
+    # The text the editor published before the typing stands until the typing rests.
+    held = editor_text.text(page, "notes")
+    assert held is not None and "typed" not in held, held
     page.clock.run_for(1)
     assert editor_text.holds(page, "notes", "typed")
     page.clock.resume()

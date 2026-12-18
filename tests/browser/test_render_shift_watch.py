@@ -1985,21 +1985,17 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
         ),
     )
     # Said from inside the widget, the work is the widget's preparation.
-    choice = page.locator("#choice")
     render_shift_watch.prepare_on_press(
-        choice, "press", ["late"], retired_at == "click"
+        page.locator("#choice"), "press", ["late"], retired_at == "click"
     )
+    render_shift_watch.watch_preparation(page)
     page.locator("#press").click()
     rendered(page, facts=("updatesSettled",))
     judge_watches()
     assert page.lf_errors == []
-    if retired_at == "click":
-        widget_preparation.finish(page, "late")
-    else:
-        render_shift_watch.land_and_retire(choice, "late", retired_at)
-    # Once the preparation has ended with its owner, the move is passive.
-    widget_preparation.preparations_settled.wait(page)
-    page.locator("#control").evaluate("control => control.style.marginTop = '40px'")
+    render_shift_watch.land_then_move(
+        page.locator("#control"), "choice", "late", retired_at
+    )
     rendered(page)
     judge_watches()
     consume_browser_errors(page, moved_within("button#control"))
@@ -5757,7 +5753,7 @@ def test_real_floating_plane_retains_local_motion(
     paint(page)
     expect(page.locator("#field")).to_be_hidden()
     initial = "page" if destination == "window" else "window"
-    first = render_shift_watch.stand_in_plane(page, initial)
+    first = render_shift_watch.stand_in_plane(page, initial, fault)
     assert first["plane"] == initial
     field, holder = page.locator("#field"), page.locator("#holder")
     field.fill("Keep these words.")
@@ -5782,7 +5778,6 @@ def test_real_floating_plane_retains_local_motion(
           }).observe(holder,{attributes:true,attributeFilter:['data-lf-plane']});
         }"""
     )
-    render_shift_watch.fault_on_plane_change(page, fault)
     if guard_mode == "typing":
         render_shift_watch.move_to_plane_on_typing(field, destination)
         page.keyboard.insert_text("x")

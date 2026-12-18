@@ -42,7 +42,11 @@ export function slotMove(
   const staged = host.shadowRoot?.getElementById("sp");
   if (!staged) throw new Error("the stage holds no #sp");
   if (change === "add") staged.append(document.createElement("slot"));
-  else staged.querySelector("slot")?.remove();
+  else {
+    const slot = staged.querySelector("slot");
+    if (!slot) throw new Error("the first part holds no slot to take out");
+    slot.remove();
+  }
   const words = () =>
     readingParts().map((root) => pageText(root).raw.replaceAll("\u0000", "|"));
   const kept = words();

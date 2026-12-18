@@ -36,8 +36,6 @@ function capture(work: () => void): () => void {
   return () => void Reflect.apply(captured, undefined, []);
 }
 
-let done = { native: false, passive: false };
-
 /** Have `send`'s next click schedule, through `scheduler`, the removal of the field
  *  `#native`, and in the same task run work captured with no input that schedules the
  *  removal of `#passive` the same way, before the press's own job with `order`
@@ -47,12 +45,9 @@ export function coalesceOnSend(
   scheduler: Scheduler,
   order: "passive-first" | "input-first",
 ): void {
-  done = { native: false, passive: false };
   const schedule = scheduling(scheduler);
-  const remove = (id: "native" | "passive") => () => {
+  const remove = (id: "native" | "passive") => () =>
     document.getElementById(id)?.remove();
-    done[id] = true;
-  };
   const passive = capture(() => schedule(remove("passive")));
   send.addEventListener(
     "click",
@@ -65,19 +60,12 @@ export function coalesceOnSend(
   );
 }
 
-/** Whether both removals `coalesceOnSend` scheduled have run. */
-export function bothRemoved(): boolean {
-  return done.native && done.passive;
-}
-
 let finishTail: (() => void) | null = null;
-let tailDone = false;
 
 /** Have `send`'s next click schedule, through `scheduler`, a job that awaits a native
  *  promise, which `finishTail` settles, and only then removes the field `#field`. */
 export function tailOnSend(send: Element, scheduler: Scheduler): void {
   finishTail = null;
-  tailDone = false;
   const schedule = scheduling(scheduler);
   send.addEventListener(
     "click",
@@ -85,7 +73,6 @@ export function tailOnSend(send: Element, scheduler: Scheduler): void {
       schedule(async () => {
         await new Promise<void>((resolve) => (finishTail = resolve));
         document.getElementById("field")?.remove();
-        tailDone = true;
       }),
     { once: true },
   );
@@ -100,9 +87,4 @@ export function tailWaits(): boolean {
 export function finish(): void {
   if (!finishTail) throw new Error("no scheduled job awaits");
   finishTail();
-}
-
-/** Whether the job `tailOnSend` scheduled has removed its field. */
-export function tailRemoved(): boolean {
-  return tailDone;
 }

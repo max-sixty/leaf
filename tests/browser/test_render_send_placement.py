@@ -558,7 +558,7 @@ def test_a_right_edge_passage_reopens_a_usable_card_without_moving_typing(
     rendered(page)
     card = page.evaluate(RECT, ".lf-margin-preview")
     boundary = render_send_placement.comment_room(page)
-    minimum = render_send_placement.card_least(page)
+    minimum = render_send_placement.card_minimum(page)
     assert card["right"] - card["left"] >= min(minimum, boundary["width"]) - 1
     assert card["left"] >= boundary["left"] - 1
     assert card["right"] <= boundary["right"] + 1
@@ -589,7 +589,7 @@ def test_a_box_and_its_card_stay_slim_until_a_message_stands_taller_than_wide(
     page.keyboard.insert_text("Keep the runner fixed.")
     rendered(page)
     frame = page.evaluate(RECT, ".lf-anchored-comment-box")
-    minimum = render_send_placement.card_least(page)
+    minimum = render_send_placement.card_minimum(page)
     assert frame["right"] - frame["left"] == pytest.approx(minimum, abs=0.5), frame
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -682,7 +682,7 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
     rendered(page)
     sides = ("left", "right")
     sent = page.evaluate(RECT, ".lf-margin-preview")
-    minimum = render_send_placement.card_least(page)
+    minimum = render_send_placement.card_minimum(page)
     assert sent["right"] - sent["left"] == pytest.approx(minimum, abs=0.5), sent
     root = next(
         event
@@ -730,7 +730,7 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
-    minimum = render_send_placement.card_least(page)
+    minimum = render_send_placement.card_minimum(page)
     measure = page.evaluate(MEASURE)
 
     def typed():
@@ -821,7 +821,7 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
     )
     expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
     rendered(page)
-    minimum = render_send_placement.card_least(page)
+    minimum = render_send_placement.card_minimum(page)
     empty = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert empty["right"] - empty["left"] == pytest.approx(minimum, abs=0.5), empty
     edge = subject.bounding_box()
@@ -999,7 +999,7 @@ def test_short_lines_keep_the_box_slim_and_send_widens_a_tall_comment_s_card(
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
-    minimum = render_send_placement.card_least(page)
+    minimum = render_send_placement.card_minimum(page)
     page.keyboard.insert_text("\n".join(f"Line {n}" for n in range(1, 19)))
     rendered(page)
     frame = page.evaluate(RECT, ".lf-anchored-comment-box")
@@ -2127,7 +2127,7 @@ def test_a_floating_box_follows_words_alone_in_a_shadow_scroller(
     render_send_placement.stand_beside_shadow_words(page.locator("#host"))
     rendered(page)
     before = render_send_placement.shadow_words_offset(page)
-    render_send_placement.scroll_shadow_words(page, 20)
+    page.locator("#host pre").evaluate("scroller => { scroller.scrollTop = 20; }")
     rendered(page)
     after = render_send_placement.shadow_words_offset(page)
     assert after["plane"] == "page", after

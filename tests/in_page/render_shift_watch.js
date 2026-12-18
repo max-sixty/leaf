@@ -6,14 +6,18 @@ import {
   floatingSelections,
   floatingUi,
 } from "/runtime/annotations/annotation-overlay/check-api.js";
-import { completeReadingReturn, readingReturn, shownRect } from "/runtime/check-api.js";
+import {
+  completeReadingReturn,
+  observePreparations,
+  readingReturn,
+  shownRect,
+} from "/runtime/check-api.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { finish, prepare } from "./widget_preparation.js";
 
 // ---------- a reader's return to the page ----------
 
 let visibility                          = "visible";
-let faked = false;
 const setVisibility = (to                         ) => {
   visibility = to;
   document.dispatchEvent(new Event("visibilitychange"));
@@ -23,13 +27,10 @@ const setVisibility = (to                         ) => {
  *  does, which opens a return the runtime protects the resumed reading for, and in the
  *  same task grow `above` to `height` pixels. */
 export function returnAndGrow(above             , height        )       {
-  if (!faked) {
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      get: () => visibility,
-    });
-    faked = true;
-  }
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visibility,
+  });
   setVisibility("hidden");
   setVisibility("visible");
   above.style.height = `${height}px`;
@@ -98,17 +99,41 @@ export function prepareOnPress(
   );
 }
 
-/** Let the work `name` land, and in the same task take `widget` off the page: first
- *  with `order` `remove-resolve`, after with `resolve-remove`, so the landing's promise
- *  reaction runs before the removal's mutation record arrives. */
-export function landAndRetire(
-  widget         ,
+let ended                       = null;
+
+/** Watch for the next widget preparation to begin from now on, and for its end, which a
+ *  retirement with its owner brings as a landing does (base/rendering.ts,
+ *  `observePreparations`), for `landThenMove`. */
+export function watchPreparation()       {
+  let identity                = null;
+  ended = new Promise      ((resolve) => {
+    const stop = observePreparations((phase, preparation) => {
+      if (phase === "begin") identity ??= preparation;
+      else if (preparation === identity) {
+        resolve();
+        stop();
+      }
+    });
+  });
+}
+
+/** Let the work `name` land, taking the widget `widget` off the page in the same task,
+ *  first with `order` `remove-resolve` or after with `resolve-remove`, so the landing's
+ *  promise reaction runs before the removal's mutation record arrives; and once the
+ *  preparation `watchPreparation` watches has ended, push `control` 40px down in the
+ *  continuation of its end, as a move no input asked for. */
+export async function landThenMove(
+  control             ,
+  widget        ,
   name        ,
-  order                                     ,
-)       {
-  if (order === "remove-resolve") widget.remove();
+  order                                               ,
+)                {
+  if (!ended) throw new Error("watch the preparation before it begins");
+  if (order === "remove-resolve") byId(widget).remove();
   finish(name);
-  if (order === "resolve-remove") widget.remove();
+  if (order === "resolve-remove") byId(widget).remove();
+  await ended;
+  control.style.marginTop = "40px";
 }
 
 /** Let the work `name` land, its landing growing `widget` to `height` pixels. */
@@ -287,8 +312,13 @@ const planeControl = () => {
 
 /** Stand `#holder`, hidden until it stands, beside `#subject` in the plane `initial`:
  *  the page's beside the subject itself, the window's beside a fixed box at (410, 150).
- *  Where it stands (`planeReading`). */
-export async function standInPlane(initial       )                        {
+ *  Each later change of plane moves the box as `fault` names once it stands it
+ *  (`injectFault`), or not at all with none. Where it stands (`planeReading`). */
+export async function standInPlane(
+  initial       ,
+  named        ,
+)                        {
+  fault = named;
   const ui = await floatingUi();
   let plane = initial;
   const subject = byId("subject");
@@ -351,12 +381,6 @@ function injectFault() {
   }
 }
 
-/** Have the box `standInPlane` stood move as `fault` names once its next change of
- *  plane stands it, or not at all with none. */
-export function faultOnPlaneChange(named        )       {
-  fault = named;
-}
-
 /** Stand the box `standInPlane` stood in the plane `destination`. */
 export async function moveToPlane(destination       )                {
   await planeControl().to(destination);
@@ -382,11 +406,13 @@ export function planeIs(plane       )          {
   return planeControl().read().plane === plane;
 }
 
-let camera
-
-
-
-         = null;
+// The limiter `cameraRun` sets: an offset it adds to where the camera stands, or a top
+// it holds the camera at or above.
+const limits                                              = {
+  offset: 0,
+  clampTop: null,
+};
+let placeCamera                                  = null;
 const frames = (count        ) =>
   new Promise      ((done) => {
     const next = () => (--count ? requestAnimationFrame(next) : done());
@@ -398,11 +424,8 @@ const frames = (count        ) =>
 export async function standCamera()                {
   const ui = await floatingUi();
   const subject = byId("subject");
-  const limits = {
-    place: async () => null           ,
-    offset: 0,
-    clampTop: null                 ,
-  };
+  limits.offset = 0;
+  limits.clampTop = null;
   const clamp = {
     name: "clamp",
     fn: ({ x, y }                          ) => ({
@@ -416,8 +439,7 @@ export async function standCamera()                {
     () => subject,
     [clamp],
   );
-  limits.place = place;
-  camera = limits;
+  placeCamera = place;
   watch();
   await place();
   holder.style.removeProperty("visibility");
@@ -430,41 +452,41 @@ export async function standCamera()                {
  *  holding the camera still while a second scroll reverses (`limiter_return`); or a
  *  0.9px offset and a 0.9px shift of the field with no scroll (`zero_travel`). */
 export async function cameraRun(step        )                {
-  if (!camera) throw new Error("no camera stands");
-  const run = camera;
+  const place = placeCamera;
+  if (!place) throw new Error("no camera stands");
   const holder = byId("holder");
   if (step === "drift") {
     scrollBy(0, 20);
     await frames(2);
-    run.offset = 8;
-    await run.place();
+    limits.offset = 8;
+    await place();
     await frames(1);
   } else if (step === "early_limiter") {
-    run.offset = 8;
+    limits.offset = 8;
     scrollBy(0, 20);
-    await run.place();
+    await place();
     await frames(2);
   } else if (step === "late_limiter" || step === "growing_limiter") {
     scrollBy(0, 20);
     if (step === "growing_limiter") holder.style.height = "96px";
     await frames(1);
-    run.offset = 8;
-    await run.place();
+    limits.offset = 8;
+    await place();
     await frames(1);
   } else if (step === "limiter_return") {
     const targetTop = holder.getBoundingClientRect().top - 20;
     scrollBy(0, 20);
     await frames(2);
-    run.clampTop = targetTop;
+    limits.clampTop = targetTop;
     scrollBy(0, -10);
-    await run.place();
+    await place();
     await frames(1);
     scrollBy(0, -5);
-    await run.place();
+    await place();
     await frames(2);
   } else {
-    run.offset = 0.9;
-    await run.place();
+    limits.offset = 0.9;
+    await place();
     byId("field").style.marginTop = "0.9px";
   }
 }

@@ -154,4 +154,4 @@ def test_a_card_s_room_made_past_a_landing_holds_as_layout_moves_its_subject(
         page.evaluate("document.getElementById('down').style.display = ''")
         step(9)
     scroll_settled(page)
-    assert glides.room_left(page) == pytest.approx(0, abs=1)
+    assert glides.room_left(page.locator("#down")) == pytest.approx(0, abs=1)

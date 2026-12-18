@@ -1,4 +1,5 @@
 /* What tests/browser/test_plain_elements.py runs inside the page. */
+import { HOLD } from "/runtime/lib/widget-events.js";
 import { shadowStage } from "/runtime/widget-api.js";
 
 /** Dispatch an `lf-hold` with `options` from `widget`, or with `staged` from a part its
@@ -13,7 +14,8 @@ export function dispatchHold(
     origin = document.createElement("lf-part");
     shadowStage(widget, [origin]);
   }
-  origin.dispatchEvent(
-    Object.assign(new Event("lf-hold", options), { complete: Promise.resolve() }),
-  );
+  const hold: DocumentEventMap[typeof HOLD] = Object.assign(new Event(HOLD, options), {
+    complete: Promise.resolve(),
+  });
+  origin.dispatchEvent(hold);
 }

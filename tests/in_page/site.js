@@ -14,6 +14,7 @@ import {
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 
+
 const client = () => getService(ServerClient);
 
 /** Whether a workspace example's reading regions each scroll on their own: the page
@@ -151,4 +152,18 @@ export function containedStore()                                           {
   if (readAtom(kept) !== undefined)
     throw new Error("the tab store did not clear its retained state");
   return { liveRoot: readApplication().document.live === true, pageScope: PAGE_SCOPE };
+}
+
+/** The page's server's answer to the projection the runtime asks for, the view of the
+ *  active revision through the browser's basis: its status and the revision the view's
+ *  document draws. */
+export async function viewAnswer()                                                {
+  const state = (await (await fetch("api/state")).json())               ;
+  const revision = state.active?.revision;
+  const through = state.browser?.basis.through_seq;
+  if (revision === undefined || through === undefined)
+    throw new Error("the served state names no active revision or basis");
+  const response = await fetch(`api/view?revision=${revision}&through_seq=${through}`);
+  const view = (await response.json())                      ;
+  return { status: response.status, revision: view.document.revision };
 }

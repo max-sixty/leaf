@@ -5,7 +5,6 @@
 export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, registry } from "./state/registry.js";
 export { observePublishedOutputs, readWidgetOutput } from "./state/widget-output.js";
-export { PAGE_OUTPUT_SCOPE } from "./state/page-source.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
@@ -128,8 +127,10 @@ export {
 export { setChildren } from "./dom/dom-children.js";
 export { move } from "./dom/dom-move.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
+// The target a visual action's proxy stands for, as its view draws it.
+export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
-export { afterScript, renderingState } from "./base/rendering.js";
+export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { glideTo, pageScroller } from "./dom/scrolling.js";
 export { anchorName } from "./dom/css-anchors.js";
@@ -177,6 +178,8 @@ export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
+// What a live sample's private port carries each way.
+
 export { replayWidgets } from "./host/widget-seat.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";

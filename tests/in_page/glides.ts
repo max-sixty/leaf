@@ -45,11 +45,9 @@ export function instantLanding(
   return { at, still: scrollY };
 }
 
-// The card's height, the room it keeps about its subject, and the subject it stands
-// under, which `roomLeft` measures from.
+// The card's height, and the room it keeps about its subject.
 const CARD = 420;
 const ROOM = { left: 8, top: 8, right: 8, bottom: 8 };
-let subject: Element | null = null;
 // The whole window as the room the card may stand in: a partial `Boundary`, of which
 // `makeRoom` reads only the edges where no region of the page frames the card.
 const boundary = () =>
@@ -68,7 +66,6 @@ export function roomOnPress(
   style: string,
 ): void {
   const under = byId(id);
-  subject = under;
   press.addEventListener(
     "click",
     () => {
@@ -87,10 +84,9 @@ export function roomOnPress(
   );
 }
 
-/** How much room the window leaves under the card `roomOnPress` made room for, in
- *  pixels: none where the card fits under its subject exactly. */
-export function roomLeft(): number {
-  if (!subject) throw new Error("no press made room for a card");
+/** How much room the window leaves under a card 420px tall standing under `subject`, in
+ *  pixels: none where the card fits under it exactly. */
+export function roomLeft(subject: Element): number {
   const { bottom } = subject.getBoundingClientRect();
   return boundary().bottom - bottom - subjectGap(ROOM, "bottom") - CARD;
 }

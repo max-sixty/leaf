@@ -20,7 +20,7 @@ export function misplaced(
       const high = read();
       for (const to of [-50, 50]) {
         box.scrollTo({ [axis]: 0, behavior: "instant" });
-        setScroll(box, { [axis]: to });
+        setScroll(box, axis === "top" ? { top: to } : { left: to });
         const expected = Math.min(Math.max(to, low), high);
         if (read() !== expected)
           result[`${name} ${axis} ${to}`] = { landed: read(), expected };

@@ -29,10 +29,8 @@ export function commentRoom()
   return { top, bottom, left, right, height, width, gap: COMMENT_GAP };
 }
 
-/** The least width a thread card stands at (`--lf-thread-card-min`), in pixels. */
-export function cardLeast()         {
-  return cardMinimum();
-}
+// The least width a thread card stands at (`--lf-thread-card-min`), in pixels.
+export { cardMinimum };
 
 /** The gap a surface above `block` keeps from it, the room its marks take included
  *  (readings/mark-room.ts, `markRoom`). */
@@ -153,14 +151,18 @@ const chromeBox = (size        ) => {
   return box;
 };
 
-let placed                                            = null;
+// Stand the box `owner` places where the solver's `answer` puts it; a solve the owner
+// discarded gives none, which these fixtures never expect.
+const stand = (owner       , answer                                        ) => {
+  if (!answer) throw new Error("the placement gave no answer");
+  owner.stand(answer);
+};
+
+let placed                                                          = null;
 let solve
 
 
 
-
-         = null;
-let attachment
 
          = null;
 
@@ -202,17 +204,19 @@ export async function placeDuringWheel(
         : range.getBoundingClientRect(),
   };
   const owner = floatingPlacement({ floating: box, update: () => {} });
-  placed = { box, owner };
+  placed = { box, owner, range };
   if (existing) {
     owner.begin();
-    const answer = await owner.position(
-      ui.computePosition,
-      reference,
-      PLACEMENT,
-      () => "page",
-      quote,
+    stand(
+      owner,
+      await owner.position(
+        ui.computePosition,
+        reference,
+        PLACEMENT,
+        () => "page",
+        quote,
+      ),
     );
-    if (answer) owner.stand(answer);
   }
   const gate = Promise.withResolvers      ();
   const solving = {
@@ -238,21 +242,13 @@ export async function placeDuringWheel(
       () => "page",
       quote,
     )
-    .then((answer) => void (answer && owner.stand(answer)));
+    .then((answer) => stand(owner, answer));
   // A script may scroll in the turn that starts placement, before its dependency
   // continuation discovers the native overflow sources.
   if (read === "before-discovery") {
     if (source === "inner") quote.scrollTop = 20;
     else scrollTo(0, 20);
   }
-  attachment = () => {
-    const at = box.getBoundingClientRect();
-    return {
-      quote: rect(range.getBoundingClientRect()),
-      box: { ...rect(at), x: at.x, y: at.y },
-      plane: box.dataset.lfPlane ?? null,
-    };
-  };
 }
 
 /** Whether the solve `placeDuringWheel` started has `entered` the solver, or `read`
@@ -269,18 +265,24 @@ export async function releaseSolve()                {
   await solve.done;
 }
 
-/** Where the words `placeDuringWheel` placed beside stand, where its box stands, and the
- *  plane the box stands in. */
+/** Where the words `placeDuringWheel` placed beside stand, by their right and top,
+ *  where its box stands, and the plane the box stands in. */
 export function attached()
 
 
 
   {
-  if (!attachment) throw new Error("no box is placed");
-  return attachment();
+  if (!placed) throw new Error("no box is placed");
+  const { right, top } = placed.range.getBoundingClientRect();
+  const { x, y } = placed.box.getBoundingClientRect();
+  return {
+    quote: { right, top },
+    box: { x, y },
+    plane: placed.box.dataset.lfPlane ?? null,
+  };
 }
 
-let shadowWords                                                               = null;
+let shadowWords                                            = null;
 
 /** Draw a scroller in `host`'s shadow tree holding six lines of words alone, and stand a
  *  box beside its first word, as a floating surface stands beside a passage. */
@@ -304,15 +306,17 @@ export async function standBesideShadowWords(host         )                {
     contextElement: scroller,
     getBoundingClientRect: () => words.getBoundingClientRect(),
   };
-  const answer = await owner.position(
-    ui.computePosition,
-    reference,
-    PLACEMENT,
-    () => "page",
-    scroller,
+  stand(
+    owner,
+    await owner.position(
+      ui.computePosition,
+      reference,
+      PLACEMENT,
+      () => "page",
+      scroller,
+    ),
   );
-  if (answer) owner.stand(answer);
-  shadowWords = { scroller, box, words };
+  shadowWords = { box, words };
 }
 
 /** How far the box `standBesideShadowWords` stood stands below its words, and the plane
@@ -324,10 +328,4 @@ export function shadowWordsOffset()                                           {
     offset: box.getBoundingClientRect().top - words.getBoundingClientRect().top,
     plane: box.dataset.lfPlane ?? null,
   };
-}
-
-/** Scroll the shadow scroller `standBesideShadowWords` drew to `top`. */
-export function scrollShadowWords(top        )       {
-  if (!shadowWords) throw new Error("no box stands beside shadow words");
-  shadowWords.scroller.scrollTop = top;
 }

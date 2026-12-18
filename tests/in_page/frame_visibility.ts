@@ -6,6 +6,7 @@ import {
   onFrameVisibility,
   readSampleVisibility,
 } from "/runtime/check-api.js";
+import { renderingSettled } from "./widget_preparation.js";
 
 /** Whether the document reads as `visible` (false for hidden), where it reads as
  *  framed at all. */
@@ -38,4 +39,11 @@ export async function sampleReading(): Promise<
   if (!reading.visible) return { visible: false };
   const { left, top, right, bottom } = reading;
   return { visible: true, left, top, right, bottom };
+}
+
+/** Whether the document reads its rendering as settled in the task a resize asks it
+ *  for an update in, as a hidden document does, owing no paint. */
+export function settledThroughResize(): boolean {
+  dispatchEvent(new Event("resize"));
+  return renderingSettled();
 }

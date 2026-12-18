@@ -1277,12 +1277,10 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     expect(page.locator("#frame")).not_to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    anchors = page.locator(".lf-visual-action").evaluate_all(
-        "controls => controls.map(control => control.lfAnchor)"
-    )
+    anchors = render_reactions.targets.all(page.locator(".lf-visual-action"))
     assert sorted(anchors, key=json.dumps) == sorted(
         [
-            {"element": "flow"},
+            {"element": "flow", "part": None},
             {"element": "flow", "part": "node:S"},
             {"element": "flow", "part": "node:H"},
             {"element": "flow", "part": "node:U"},
@@ -1474,7 +1472,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    assert proxies.evaluate("node => node.lfAnchor") == {"element": "unlinked"}
+    assert render_reactions.target(proxies) == {"element": "unlinked", "part": None}
     # Each press moves focus to an element beside which the empty box may rest where
     # the margin has room, as it does beside the slider at this width; a raised bar is
     # one that is not resting.
@@ -1798,26 +1796,14 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
           visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
         }"""
     )
-    page.wait_for_function(
-        """() => JSON.stringify(
-          [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.element === 'flow')
-            .map(node => node.lfAnchor.part ?? null)
-        ) === JSON.stringify([null, 'html', 'inner', 'outer'])"""
-    )
-    order = page.evaluate(
-        """() => [...document.querySelectorAll('.lf-visual-action')]
-                .filter(node => node.lfAnchor.element === 'flow')
-                .map(node => node.lfAnchor.part ?? null)"""
-    )
-    assert order == [None, "html", "inner", "outer"]
+    render_reactions.parts_for_are.wait(page, "flow", [None, "html", "inner", "outer"])
     assert page.evaluate(
         """() => window.lfRetainedVisualControl.isConnected &&
-          document.activeElement === window.lfRetainedVisualControl &&
-          [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.element === 'flow').at(-1) ===
-              window.lfRetainedVisualControl"""
+          document.activeElement === window.lfRetainedVisualControl"""
     )
+    # The retained control is the one for the outer part, which now stands last.
+    retained = page.evaluate_handle("window.lfRetainedVisualControl").as_element()
+    assert render_reactions.target(retained) == {"element": "flow", "part": "outer"}
 
 
 def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(

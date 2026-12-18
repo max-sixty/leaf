@@ -93,11 +93,10 @@ export function moved(): Promise<(string | null)[]> {
 
 /** The reading the page has accepted from its server, and the one its document says
  *  it has committed (`data-lf-reading`). */
-export function readings(): { accepted: string | null; committed: string | null } {
-  return {
-    accepted: readApplication().authoritative?.reading ?? null,
-    committed: document.body.dataset.lfReading ?? null,
-  };
+export function readings(): { accepted: string; committed: string | null } {
+  const accepted = readApplication().authoritative?.reading;
+  if (accepted === undefined) throw new Error("the page has accepted no reading");
+  return { accepted, committed: document.body.dataset.lfReading ?? null };
 }
 
 let chosen: unknown[] | null = null;

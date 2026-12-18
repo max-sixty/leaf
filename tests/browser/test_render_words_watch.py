@@ -1407,7 +1407,7 @@ def test_coalesced_rendering_jobs_keep_their_own_input_source(
     page.locator("#native").fill("Words deliberately put away")
     page.locator("#passive").fill("Words lost without permission")
     page.locator("#send").click()
-    render_words_watch.both_removed.wait(page)
+    expect(page.locator("#native, #passive")).to_have_count(0)
     judge_watches()
     consume_browser_errors(
         page,
@@ -1433,7 +1433,7 @@ def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve, sche
     render_words_watch.tail_waits.wait(page)
     judge_watches()
     render_words_watch.finish(page)
-    render_words_watch.tail_removed.wait(page)
+    expect(page.locator("#field")).to_have_count(0)
     judge_watches()
     consume_browser_errors(
         page,

@@ -2,7 +2,7 @@
 (runtime/base/frame-visibility.js), whatever its own styles do, and places focus only once
 the user enters it (runtime/dom/focus-targets.js, `canPlaceFocus`)."""
 
-from in_page import frame_visibility, widget_preparation
+from in_page import frame_visibility
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
@@ -110,8 +110,7 @@ def test_a_same_origin_frame_reads_hidden_and_settled_off_screen(browser, serve)
 
     inner.evaluate("frame => frame.style.contentVisibility = 'hidden'")
     # A resize asks the runtime for a rendering update the hidden frame never gets.
-    embedded.evaluate("dispatchEvent(new Event('resize'))")
-    assert widget_preparation.rendering_settled(embedded)
+    assert frame_visibility.settled_through_resize(embedded)
 
 
 def test_a_framed_page_moves_nobody_until_the_user_enters_it(browser, serve):

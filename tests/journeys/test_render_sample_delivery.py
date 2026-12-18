@@ -78,21 +78,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     inner_box = page_comment(child)
     write(inner_box, "Child draft")
     page.keyboard.press("Escape")
-    child.evaluate("""() => {
-      // The child's end of the private port, which its bootstrap connected.
-      const port = [...document.scripts].find((script) => script.lfDocumentPort)
-        .lfDocumentPort;
-      let request;
-      port.addEventListener('message', ({data}) => {
-        if (data.method === 'thread') request = data.id;
-      });
-      const post = port.postMessage;
-      port.postMessage = function (message, ...rest) {
-        post.call(this, message, ...rest);
-        if (request && message.id === request) window.sampleRequestSettled = true;
-      };
-      window.sampleRequestReceived = () => Boolean(request);
-    }""")
+    render_sample_delivery.watch_thread_request(child)
     sample.evaluate(
         """(sample, surface) => sample.dispatchEvent(new CommandEvent('command', {
           command: '--show-thread',
@@ -101,8 +87,8 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         surface,
     )
     # The child has received this command before newer input supersedes it.
-    child.wait_for_function("window.sampleRequestReceived()")
-    assert child.evaluate("window.sampleRequestSettled") is None
+    render_sample_delivery.thread_request_is.wait(child, "received")
+    assert not render_sample_delivery.thread_request_is(child, "answered")
     child_words = "Child draft"
     if newer_input:
         inner_box = page_comment(child)
@@ -113,7 +99,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     page.unroute(route_pattern)
     for route in held:
         route.continue_()
-    child.wait_for_function("window.sampleRequestSettled")
+    render_sample_delivery.thread_request_is.wait(child, "answered")
     # The panel's view of a thread would stand its reply in the field the child's words
     # stand in, so it yields to them as it does to newer input; the page's card doesn't.
     shown = not newer_input and surface == "page"
@@ -301,15 +287,9 @@ document.querySelector('#popup').addEventListener('click', () => {
     ][-1]["page"]
     assert nested_identity == grandchild_page
     assert grandchild_page.startswith(child_page + "/api/samples/")
-    child.evaluate("""async () => {
-      const state = await (await fetch('api/state')).json();
-      const response = await fetch('api/event', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'Leaf-Layer': state.layer.generation},
-        body: JSON.stringify({kind: 'comment', revision: 1, text: 'Keep through reload', attempt: 'native-reload-comment'}),
-      });
-      if (!response.ok) throw new Error(await response.text());
-    }""")
+    render_sample_delivery.post_comment(
+        child, "Keep through reload", "native-reload-comment"
+    )
     # Reload again as soon as parsing finishes, before waiting for presentation.
     for _ in range(2):
         with child.expect_navigation(wait_until="domcontentloaded"):
@@ -319,10 +299,7 @@ document.querySelector('#popup').addEventListener('click', () => {
     child.wait_for_function("!!window.nativeXhr")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     assert child.evaluate("nativeXhr()")["status"] == 200
-    assert child.evaluate("""async () => {
-      const state = await (await fetch('api/state')).json();
-      return state.events.some(event => event.text === 'Keep through reload');
-    }""")
+    assert render_sample_delivery.served_holds(child, "Keep through reload")
     reloaded = sample_records(page, serve)
     documents = [row for row in reloaded if row["phase"] == "connected"]
     assert documents[0]["reloading"] is False

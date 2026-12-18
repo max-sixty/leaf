@@ -6,7 +6,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from in_page import navigation_threads
+from in_page import landing, navigation_threads
 from interact_support import append_carried_log_record, element_declaration
 from PIL import Image
 from playwright.sync_api import expect
@@ -427,16 +427,7 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     assert page.evaluate(
         "() => document.activeElement === document.body && getSelection().focusNode === null"
     )
-    assert (
-        page.evaluate(
-            """async () => {
-          const { readingBlock } = await window.__lfCheckApi();
-          return readingBlock().getRootNode() instanceof ShadowRoot;
-        }"""
-        )
-        == shadow
-    )
-
+    assert navigation_threads.reading_in_shadow(page) == shadow
     page.keyboard.press("t")
     expect(
         page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{roots[1]}"]')
@@ -879,24 +870,17 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     assert immediate["localXFits"], (
         f"the vertical scrollport also overflowed sideways: {immediate}"
     )
-    # The root's landing band at the window's foot, over the floating panel's cover.
-    foot = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).landingInsets("
-        "document.scrollingElement).bottom"
-    )
+    # The middle of the root's landing band, between the window's head and the
+    # floating panel's cover at its foot.
+    band = landing.band(page)
     page.wait_for_function(
-        """foot => {
+        """({top, bottom}) => {
           const range = [...(CSS.highlights.get('lf-mark-here') ?? [])][0];
           if (!range) return false;
           const rect = range.getBoundingClientRect();
-          // The middle of the room the page shows, between the window's head and the
-          // panel at its foot.
-          const style = getComputedStyle(document.scrollingElement);
-          const top = parseFloat(style.scrollPaddingTop);
-          const bottom = innerHeight - foot;
           return Math.abs((rect.top + rect.bottom) / 2 - (top + bottom) / 2) < 2;
         }""",
-        arg=foot,
+        arg=band,
     )
     trip = page.evaluate("() => window.lfPageTrip")
     assert trip and trip == sorted(trip), (

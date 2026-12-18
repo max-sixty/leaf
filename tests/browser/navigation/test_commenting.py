@@ -52,6 +52,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.in_page import raised_errors
 from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -818,11 +819,7 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
-    field.evaluate(
-        "async (box) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable',"
-        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
-    )
+    raised_errors.raise_about(field, "That writing place is unavailable")
     expect(page.locator(".lf-anchored-comment-box .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)

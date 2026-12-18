@@ -1,6 +1,9 @@
-/* Compiled from navigation_key_scopes.ts by build/typescript.mjs; edit that file. */ /* The keys tests/browser/navigation/test_key_scopes.py gives elements of its own
-   (keyboard.ts, `giveKeys`), and what their presses ran. A run of most commands here
+/* Compiled from navigation_key_scopes.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_key_scopes.py does inside the page: the keys it
+   gives elements of its own (keyboard.ts, `giveKeys`) and what their presses ran, the
+   native layers it opens, and where it hears the user go. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
+import { nativeLayers, onCurrentLocation, reveal } from "/runtime/check-api.js";
+import { retainUserIntent, shadowStage } from "/runtime/widget-api.js";
 import { giveKeys } from "./keyboard.js";
 
 const counted = (element             ) => () => {
@@ -143,4 +146,114 @@ export function giveTwoMeanings(
 /** What the commands `giveTwoMeanings` gave have run, in order. */
 export function ran()           {
   return recorded;
+}
+
+/** Reveal `view` as travel to it does while the user stays where they stand, which
+ *  leaves focus there. */
+export function revealUnfocused(view         )       {
+  reveal(view, retainUserIntent());
+}
+
+/** Move `host`'s children into a widget's shadow stage on it (`shadowStage`), which
+ *  hears the native layers that open in it. */
+export function stageChildren(host         )       {
+  shadowStage(host, [...host.childNodes]);
+}
+
+const topLayer = () => nativeLayers().at(-1)?.root ?? null;
+let ordered                      = [];
+
+/** Open a modal whose autofocused control opens a second modal as the browser's
+ *  focusing steps focus it, then open the first again: whether the second stands on
+ *  top after the nested opening (`nested`) and after the repeat (`idempotent`). The
+ *  modals stay open, for `closeOrderedModals` in a later task. */
+export function openModalFromFocus()                                           {
+  const first = document.createElement("dialog");
+  const second = document.createElement("dialog");
+  const focus = document.createElement("button");
+  focus.autofocus = true;
+  focus.textContent = "Focus opens the second modal";
+  first.append(focus);
+  document.body.append(first, second);
+  focus.addEventListener("focus", () => second.showModal(), { once: true });
+  first.showModal();
+  const nested = topLayer() === second;
+  first.showModal();
+  const idempotent = topLayer() === second;
+  ordered = [second, first];
+  return { nested, idempotent };
+}
+
+/** Close the modals `openModalFromFocus` opened, newest first. */
+export function closeOrderedModals()       {
+  for (const modal of ordered) modal.close();
+  ordered = [];
+}
+
+let nested                                                                = null;
+
+/** Open a modal and a second one over it, in one task. */
+export function openNestedModals()       {
+  const outer = document.createElement("dialog");
+  const inner = document.createElement("dialog");
+  document.body.append(outer, inner);
+  outer.showModal();
+  inner.showModal();
+  nested = { outer, inner };
+}
+
+/** Close the inner of the modals `openNestedModals` opened, in a later task than it
+ *  opened in, as a user closes it: whether the outer then stands on top. Both go. */
+export function closeInnerModal()          {
+  if (!nested) throw new Error("no nested modals are open");
+  const { outer, inner } = nested;
+  inner.close();
+  const restored = topLayer() === outer;
+  outer.close();
+  outer.remove();
+  inner.remove();
+  nested = null;
+  return restored;
+}
+
+/** Show a popover in a widget's stage, then hide and show it again in one task, with
+ *  no read in between: whether it stood on top once shown (`declared`), left the stack
+ *  once hidden (`retired`), and stood on top again as an entry of its own (`fresh`). */
+export function reopenStagedPopover()
+
+
+
+  {
+  const host = document.createElement("div");
+  const popover = document.createElement("div");
+  popover.popover = "auto";
+  popover.textContent = "Reopened popover";
+  shadowStage(host, [popover]);
+  document.body.append(host);
+  popover.showPopover();
+  const declared = topLayer() === popover;
+  popover.hidePopover();
+  const retired = nativeLayers().every((layer) => layer.root !== popover);
+  popover.showPopover();
+  const fresh = topLayer() === popover;
+  popover.hidePopover();
+  host.remove();
+  return { declared, retired, fresh };
+}
+
+let arrivals                                   = null;
+
+/** Start recording each change of where the user is (`onCurrentLocation`), as whether
+ *  it put them on a datum's line and what moved them there, for `arrivalsHeard`. */
+export function hearArrivals()       {
+  const heard                            = (arrivals = []);
+  onCurrentLocation((node, cause) =>
+    heard.push([node?.matches("[data-lf-datum]") ? "line" : null, cause]),
+  );
+}
+
+/** Each change `hearArrivals` has recorded, in order. */
+export function arrivalsHeard()                            {
+  if (!arrivals) throw new Error("hearArrivals before reading what it heard");
+  return arrivals;
 }

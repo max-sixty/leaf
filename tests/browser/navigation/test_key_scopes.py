@@ -2,7 +2,7 @@
 user."""
 
 import pytest
-from in_page import navigation_key_scopes
+from in_page import navigation_key_scopes, widget_preparation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
@@ -416,13 +416,7 @@ def test_a_widget_that_renames_its_role_keeps_the_press_offer_gave_it(browser, s
     def reveal_other():
         # Reveal the other panel without moving focus: each press must select a
         # different tab, rather than merely reaffirm the already selected one.
-        page.evaluate(
-            """async () => {
-              const {reveal} = await window.__lfCheckApi();
-              const {retainUserIntent} = await window.__lfWidgetApi();
-              reveal(document.querySelector('#tab-bath'), retainUserIntent());
-            }"""
-        )
+        navigation_key_scopes.reveal_unfocused(page.locator("#tab-bath"))
         rendered(page)
         expect(tabs.first).to_be_focused()
         expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
@@ -1197,16 +1191,12 @@ def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
     viewer = page.get_by_role("dialog", name="Image viewer", exact=True)
     expect(viewer).to_be_visible()
     expect(page.locator("#component-options")).to_be_hidden()
-    preparations_settled = (
-        "document.querySelector('script[data-lf-entry]')"
-        ".lfRenderingState().preparationsSettled"
-    )
     holding(page, held, 1, "PhotoSwipe")
-    assert not page.evaluate(preparations_settled)
+    assert not widget_preparation.preparations_settled(page)
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(page.locator("#component-options")).to_be_hidden()
-    assert page.evaluate(preparations_settled), (
+    assert widget_preparation.preparations_settled(page), (
         "the closed preview still holds rendering"
     )
     rendered(page)
@@ -1221,13 +1211,13 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(request.getfixturevalue(engine), url)
     page.evaluate(
-        """async () => {
-          const { shadowStage } = await window.__lfWidgetApi();
+        """() => {
           const host = document.createElement('section');
           host.id = 'around-native-layer';
           const dialog = document.createElement('dialog');
           dialog.id = 'nested-modal';
-          const shadowHost = document.createElement('div');
+          const stage = document.createElement('div');
+          stage.id = 'nested-stage';
           const trigger = document.createElement('button');
           trigger.textContent = 'Open nested popover';
           const popover = document.createElement('div');
@@ -1235,8 +1225,8 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
           popover.popover = 'auto';
           popover.textContent = 'Nested popover';
           trigger.popoverTargetElement = popover;
-          shadowStage(shadowHost, [trigger, popover]);
-          dialog.append(shadowHost);
+          stage.append(trigger, popover);
+          dialog.append(stage);
           host.append(dialog);
           document.querySelector('main').append(host);
           const opener = document.createElement('button');
@@ -1250,6 +1240,7 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
           host.prepend(opener);
         }"""
     )
+    navigation_key_scopes.stage_children(page.locator("#nested-stage"))
     around = page.locator("#around-native-layer")
     navigation_key_scopes.count_runs(around, ["Escape"])
     # The user opens the modal, whose first control opens the popover inside it.
@@ -1292,79 +1283,26 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     # opening before those steps preserves that order, while an idempotent call on the
     # older dialog does not move it back to the top. The modals close in a later task:
     # opened and closed in one, they would be a write that changes nothing.
-    assert page.evaluate(
-        """async () => {
-          const { nativeLayers } = await window.__lfCheckApi();
-          const first = document.createElement('dialog');
-          const second = document.createElement('dialog');
-          const focus = document.createElement('button');
-          focus.autofocus = true;
-          focus.textContent = 'Focus opens the second modal';
-          first.append(focus);
-          document.body.append(first, second);
-          focus.addEventListener('focus', () => second.showModal(), {once: true});
-          first.showModal();
-          const nested = nativeLayers().at(-1)?.root === second;
-          first.showModal();
-          const idempotent = nativeLayers().at(-1)?.root === second;
-          window.__lfOrderedModals = [second, first];
-          return nested && idempotent;
-        }"""
-    )
-    page.evaluate(
-        "() => { for (const modal of window.__lfOrderedModals) modal.close(); }"
-    )
+    assert navigation_key_scopes.open_modal_from_focus(page) == {
+        "nested": True,
+        "idempotent": True,
+    }
+    navigation_key_scopes.close_ordered_modals(page)
 
     # A closed inner layer is retired rather than mistaken for one covered by the older
     # modal now visible beneath it, so the outer layer is the top of the stack again. The
     # inner one closes in a later task than it opened in, as a user closes it.
-    page.evaluate(
-        """() => {
-          const outer = document.createElement('dialog');
-          const inner = document.createElement('dialog');
-          document.body.append(outer, inner);
-          outer.showModal();
-          inner.showModal();
-          window.__lfNestedModals = {outer, inner};
-        }"""
-    )
-    assert page.evaluate(
-        """async () => {
-          const { nativeLayers } = await window.__lfCheckApi();
-          const {outer, inner} = window.__lfNestedModals;
-          inner.close();
-          const restored = nativeLayers().at(-1)?.root === outer;
-          outer.close();
-          outer.remove();
-          inner.remove();
-          return restored;
-        }"""
-    )
+    navigation_key_scopes.open_nested_modals(page)
+    assert navigation_key_scopes.close_inner_modal(page)
 
     # A popover closed and reopened in one task, with no read in between, starts a fresh
     # entry rather than keeping its place. The popover sits in a widget's stage, which
     # hears the layers that open in it.
-    assert page.evaluate(
-        """async () => {
-          const { nativeLayers } = await window.__lfCheckApi();
-          const { shadowStage } = await window.__lfWidgetApi();
-          const host = document.createElement('div');
-          const popover = document.createElement('div');
-          popover.popover = 'auto';
-          popover.textContent = 'Reopened popover';
-          shadowStage(host, [popover]);
-          document.body.append(host);
-          popover.showPopover();
-          const declared = nativeLayers().at(-1)?.root === popover;
-          popover.hidePopover();
-          const retired = nativeLayers().every((layer) => layer.root !== popover);
-          popover.showPopover();
-          const fresh = nativeLayers().at(-1)?.root === popover;
-          popover.hidePopover();
-          host.remove();
-          return declared && retired && fresh;
-        }"""
-    )
+    assert navigation_key_scopes.reopen_staged_popover(page) == {
+        "declared": True,
+        "retired": True,
+        "fresh": True,
+    }
 
 
 def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
@@ -2451,19 +2389,12 @@ def test_comment_escape_from_a_widget_s_outlet_returns_to_its_line(browser, serv
     box = page.locator("lf-diff .lf-diff-thread-outlet .lf-response-control")
     expect(box).to_be_focused()
     write(box, "Rename this")
-    page.evaluate(
-        """async () => {
-          const { onCurrentLocation } = await window.__lfCheckApi();
-          window.heard = [];
-          onCurrentLocation((node, cause) =>
-            window.heard.push([node?.matches('[data-lf-datum]') ? 'line' : null, cause]));
-        }"""
-    )
+    navigation_key_scopes.hear_arrivals(page)
     page.keyboard.press("Escape")
     expect(line).to_be_focused()
     expect(box).to_have_count(0)
     rendered(page)
-    assert page.evaluate("() => window.heard") == [["line", "return"]]
+    assert navigation_key_scopes.arrivals_heard(page) == [["line", "return"]]
     comment()
     expect(box).to_have_js_property("value", "Rename this")
 

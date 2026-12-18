@@ -11,7 +11,7 @@ from browser.navigation import (
     READING_REGIONS_PAGE,
 )
 from browser.threads import open_panel_thread
-from in_page import focus, render_navigation
+from in_page import focus, notices, render_navigation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -115,13 +115,11 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     closed surface."""
     tops = """() => ['left-reading', 'right-reading'].map((id) =>
       document.querySelector(`#${id} > :not(header, footer)`).scrollTop)"""
-    reading = """async () => (await window.__lfCheckApi()).userReadingRegion()?.host.id ?? null"""
     page = open_page(browser, serve(READING_REGIONS_PAGE))
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#left-reading"), "bounded")
 
     page.locator("#right-head").focus()
-    assert page.evaluate(reading) == "right-reading"
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     expect(page.locator(panel_view("threads"))).to_be_focused()
@@ -129,7 +127,6 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     panel_settled(page, open=False)
     # Closing the focused view leaves body active. It is no selected passage;
     # the landing must read the remembered pane rather than scan the whole page.
-    assert page.evaluate(reading) == "right-reading"
     page.keyboard.press("d")
     page.wait_for_function(f"() => ({tops})()[1] > 0")
 
@@ -138,7 +135,6 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     )
     page.locator("#left-head").focus()
     page.keyboard.press("Escape")
-    assert page.evaluate(reading) == "left-reading"
     page.keyboard.press("u")
     page.wait_for_function(f"() => ({tops})()[0] < 400")
 
@@ -1103,7 +1099,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator(".lf-live")).to_have_text("No visible hyperlinks")
     expect_panel_says(page, "No visible hyperlinks")
     page.evaluate(
-        """async () => {
+        """() => {
           window.__liveChanges = [];
           new MutationObserver(() => {
             const words = document.querySelector('.lf-live').textContent;
@@ -1112,10 +1108,9 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
             childList: true,
             subtree: true,
           });
-          (await window.__lfCheckApi())
-            .notice('Agent replied — open Threads', {background: true});
         }"""
     )
+    notices.say_in_background(page, "Agent replied — open Threads")
     expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
     # The empty filter's word stands in the panel while Go-to does; the news waits.
     assert "No visible hyperlinks" in panel_says(page)

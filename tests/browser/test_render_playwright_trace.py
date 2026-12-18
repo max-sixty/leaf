@@ -14,6 +14,7 @@ from render_harness import (
     open_page,
     preview_text,
     resized,
+    tab_onto,
     told,
 )
 
@@ -1021,9 +1022,9 @@ def test_trace_pointer_annotation_stays_inside_the_panned_image_viewport(
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
     canvas = widget.locator(".lf-trace-image-viewport")
-    canvas.focus()
+    tab_onto(canvas)
     # Leave window above the capture, where the marker goes once panned out of it;
-    # focusing the canvas scrolls it to the window's top.
+    # arriving on the canvas scrolls it to the window's top.
     user.evaluate(
         "() => scrollBy(0, document.querySelector('lf-trace .lf-trace-image-viewport')"
         ".getBoundingClientRect().top - 160)"

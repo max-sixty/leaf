@@ -11,7 +11,9 @@
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
-   `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`).
+   `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`). Each step of the
+   list walk or across Versions' columns is a Command that lands on the stop it names
+   (`LandOnStop`), so a step onto the stop the user stands on lands them again.
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
@@ -453,13 +455,6 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
 });
 export type FloatingPanelEvents = (typeof FloatingPanelEvents)["Type"];
 
-const WalkStep = Schema.Struct({
-  key: Schema.String,
-  step: Schema.Number,
-  kind: Schema.Literals(["walk", "column"]),
-});
-type WalkStep = typeof WalkStep.Type;
-
 // Where the user is in the panel, as `update` reads it for the panel's keys: the walk key
 // of the row they are on, the tab they are on, whether they are on the open view itself,
 // and whether the words there run right to left, which swaps the arrows' back and ahead.
@@ -481,7 +476,6 @@ const SearchSelection = Schema.Struct({
 type SearchSelection = typeof SearchSelection.Type;
 
 const FloatingPanelModel = Schema.Struct({
-  walk: Schema.NullOr(WalkStep),
   searchSelection: Schema.NullOr(SearchSelection),
   focus: PanelFocusFacts,
 });
@@ -1043,8 +1037,8 @@ export const PresentView = Mount.make(
   },
 );
 
-// Owns the floating panel's roving `tabindex` (single writer across commits, focus moves,
-// and walk/column steps) and lands each list-walk or Versions column step via `PanelRowAnyRef`.
+// Owns the floating panel's roving `tabindex`, its one writer across commits and focus
+// moves, so a step's landing (`LandOnStop`) roves the stop as the user lands on it.
 // The stop is held by its walk key rather than its node, so a row drawn afresh under the
 // same key, as an On Me card that moves to another group is, keeps the stop before focus
 // follows it there.
@@ -1058,7 +1052,6 @@ export const PanelWalk = Mount.make(
       defaultAtKey: Schema.NullOr(Schema.String),
       landingGen: Schema.Number,
       landingKeys: Schema.Array(Schema.String),
-      walk: Schema.NullOr(WalkStep),
     },
   },
   (
@@ -1070,7 +1063,6 @@ export const PanelWalk = Mount.make(
       defaultAtKey: string | null;
       landingGen: number;
       landingKeys: readonly string[];
-      walk: WalkStep | null;
     },
     changes: Stream.Stream<{
       openingKey: string | null;
@@ -1079,15 +1071,9 @@ export const PanelWalk = Mount.make(
       defaultAtKey: string | null;
       landingGen: number;
       landingKeys: readonly string[];
-      walk: WalkStep | null;
     }>,
   ) =>
     Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const row = (key: string | undefined) =>
-        key === undefined
-          ? Effect.succeed(null)
-          : Effect.map(refs.lookup(PanelRowAnyRef.at(key)), Option.getOrNull);
       let stopKey: string | undefined;
       let latestStops: readonly string[] = args.stops;
       const roveTo = (listed: readonly HTMLElement[], stop: HTMLElement) => {
@@ -1153,41 +1139,36 @@ export const PanelWalk = Mount.make(
         if (listed.includes(node)) roveTo(listed, node);
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => stopLocation()));
-      let landed = args.walk?.step;
       let landedJoin = 0;
       yield* Stream.runForEach(
         changes,
-        ({ stops, defaultAtKey, landingGen, landingKeys, walk }) =>
-          Effect.gen(function* () {
+        ({ stops, defaultAtKey, landingGen, landingKeys }) =>
+          Effect.sync(() => {
             latestStops = stops;
             const joinKeys = landingGen !== landedJoin ? landingKeys : [];
             landedJoin = landingGen;
-            if (!walk || walk.step === landed) {
-              syncRove(stops, joinKeys, defaultAtKey);
-              return;
-            }
-            landed = walk.step;
-            const target = yield* row(walk.key);
-            if (!target) {
-              syncRove(stops, joinKeys, defaultAtKey);
-              return;
-            }
-            if (walk.kind === "walk") {
-              const first = yield* row(stops[0]);
-              const last = stops.length > 1 ? yield* row(stops.at(-1)) : first;
-              landOn(target, {
-                id: "panel.floating.rows",
-                noun: "Row",
-                position: () => null,
-                list: () => [first, last],
-                landed: (el) => roveTo(roveElements(), el),
-              });
-            } else {
-              focusDestination(target, "move");
-              roveTo(roveElements(), target);
-            }
+            syncRove(stops, joinKeys, defaultAtKey);
           }),
       );
+      return Component.noop;
+    }),
+);
+
+// A step of the list walk lands on the row it names, and a step across a Versions row's
+// columns on the control it names (`kind`); the stop roves to it as the user lands there
+// (`PanelWalk`). The panel's rows name their places to a screen reader themselves, so a
+// walk's landing says no position and ends any walk standing (records/walk-position.js,
+// `landOn`).
+const LandOnStop = Command.make(
+  "FloatingPanel.landOnStop",
+  { args: { key: Schema.String, kind: Schema.Literals(["walk", "column"]) } },
+  ({ key, kind }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const stop = Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)));
+      if (stop && kind === "walk")
+        landOn(stop, { id: "panel.floating.rows", noun: "Row", position: () => null });
+      else if (stop) focusDestination(stop, "move");
       return Component.noop;
     }),
 );
@@ -1942,7 +1923,7 @@ export const FloatingPanelView = Html.component({
     seat: PanelSeat,
   },
 }).make({
-  init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
+  init: () => ({ searchSelection: null, focus: NOWHERE }),
   subscriptions: () => [HearActs],
   // A list the user entered lands them as the draw that shows it commits (`entered`),
   // Threads' search opening where Threads stood lands them in its field (`Found`), and
@@ -2083,9 +2064,7 @@ export const FloatingPanelView = Html.component({
       const current = from !== null ? (versionFor.get(from) ?? from) : null;
       const target = walkTarget(stops, current, binding);
       if (target === undefined) return $.model;
-      return $.evolve({
-        walk: { key: target, step: ($.model.walk?.step ?? 0) + 1, kind: "walk" },
-      });
+      return $.run(LandOnStop.make({ key: target, kind: "walk" }));
     },
     SwitchedVersionColumn: ($, { direction, from }) => {
       const { compareFor, versionFor } = panelWalkModel(
@@ -2095,9 +2074,7 @@ export const FloatingPanelView = Html.component({
       const target =
         direction === "forward" ? compareFor.get(from) : versionFor.get(from);
       if (target === undefined) return $.model;
-      return $.evolve({
-        walk: { key: target, step: ($.model.walk?.step ?? 0) + 1, kind: "column" },
-      });
+      return $.run(LandOnStop.make({ key: target, kind: "column" }));
     },
     SteppedTab: ($, { direction, fromTab }) => {
       const tabs = $.props.controls?.tabs;
@@ -2352,7 +2329,6 @@ export const FloatingPanelView = Html.component({
               defaultAtKey: walkModel.defaultAtKey,
               landingGen: stage?.landingGen ?? 0,
               landingKeys: stage?.landingKeys ?? [],
-              walk: model.walk,
             }),
           )
           .children(

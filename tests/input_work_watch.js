@@ -10,7 +10,9 @@
 // Native edit starts identify their field through DOM capture or EditContext's
 // attachment; a watch confirms the value that field's input commits.
 // Parent input bridges belong to the child document. Pagehide releases them before
-// its realm goes away; a back-forward cache return reconnects the same bridges.
+// its realm goes away, and the next pageshow reconnects them where the realm stays:
+// on a back-forward cache return, and in a Firefox frame, whose first document keeps
+// the window of the initial about:blank the watch installed in.
 // Explicitly enrolled document ports carry the exact scheduling source between
 // instrumented browser realms, including opaque frames. A private channel between
 // documents, such as a live sample's `MessagePort`, is enrolled where each end sets
@@ -42,8 +44,8 @@
     for (const stop of stopParents) stop();
     stopParents.length = 0;
   });
-  listen(window, "pageshow", (event) => {
-    if (event.persisted)
+  listen(window, "pageshow", () => {
+    if (!stopParents.length)
       for (const connect of parentConnections) stopParents.push(connect());
   });
   let callbackSource = null;

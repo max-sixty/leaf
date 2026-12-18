@@ -52,6 +52,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import pytest
 from browser_sources import browser_function
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
@@ -3876,9 +3877,6 @@ WORDS_RECTS = (
 }"""
 )
 
-# Put the user nowhere, with the next Tab starting at the top of the document: the
-# runtime's own let-go (dom/focus-layers.js, `releaseFocus`). Body holds no stop of its own, so
-# `document.body.focus()` moves nothing on a page whose root does not scroll.
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """
   window.editorRoots = new Map();
@@ -3889,10 +3887,6 @@ EDITOR_ROOTS = """
     return root;
   };
 """
-
-
-RELEASE_FOCUS = """async () =>
-  (await window.__lfCheckApi()).releaseFocus()"""
 
 
 def regions_side_by_side(regions: str, columns: str = "1fr 1fr") -> str:
@@ -4561,7 +4555,7 @@ def left_alone(page):
 
     rendered(page)
     prepare_children(page.main_frame)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(2, 300)
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     # A passing notice stands in the panel's empty field or in the leaf's peek

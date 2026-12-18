@@ -11,6 +11,7 @@ from browser.controls import (
 )
 from browser.threads import open_panel_thread
 from browser_sources import browser_function
+from in_page import focus
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -38,7 +39,6 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     Traffic,
     any_draft_control,
     any_owner_entry,
@@ -587,11 +587,6 @@ def open_panel_thread_holding(page, selector):
     raise AssertionError(f"no thread's view holds {selector}")
 
 
-# Focus put back at the document's start. A blur retains the previous sequential
-# navigation position, which would make the opening key sequences depend on the last case.
-RING_FOCUS_START = RELEASE_FOCUS
-
-
 SEEN_STOP = ring_script("seenStop")
 
 
@@ -622,7 +617,7 @@ def _tab_walk(page, stem):
     of where the keyboard is, and every ring a stop leaves cut or covered
     (`ring_faults`). A ring that stays lit across stops is named once."""
     page.evaluate("() => { window.__lfSeen = new WeakSet(); }")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     unindicated, faults, faulted = [], [], set()
     empty = 0
     for _ in range(400):
@@ -651,7 +646,7 @@ def _tab_walk(page, stem):
         faults += ring_faults(drawn, f"tabbing through {stem}")
     else:
         raise AssertionError(f"Tab order never came round in {stem}")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     return unindicated, faults
 
 
@@ -1258,7 +1253,7 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
     """
     url = serve(LONG_PAGE, comments=2)
     page = open_page(browser, url)
-    page.evaluate(RING_FOCUS_START)
+    focus.release_focus(page)
     for _ in range(60):
         page.keyboard.press("Shift+Tab")
         if page.evaluate(
@@ -1450,7 +1445,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                 for source in page.locator("details:has(lf-text-document)").all():
                     if source.is_visible() and not source.get_attribute("open"):
                         source.locator(":scope > summary").click()
-            page.evaluate(RING_FOCUS_START)
+            focus.release_focus(page)
             if posture:
                 resized(page, posture, RING_VIEWPORT[1])
                 page_at_rest(page)

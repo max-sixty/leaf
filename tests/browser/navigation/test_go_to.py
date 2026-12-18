@@ -4,6 +4,7 @@ the links and new tabs they open."""
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -22,7 +23,6 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     held_frames,
     leaf_page,
     open_page,
@@ -1365,7 +1365,7 @@ def test_a_message_s_controls_wear_chips_only_while_they_show(browser, serve):
     )
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     react = view.locator(".lf-react-trigger")
     expect(react).to_have_css("opacity", "0")

@@ -6,9 +6,9 @@ import pytest
 from browser.widgets.test_contents_and_glosses import (
     contents_page,
 )
+from in_page import focus
 from playwright.sync_api import expect
 from render_harness import (
-    RELEASE_FOCUS,
     clocked,
     dwelt,
     leaf_page,
@@ -135,7 +135,7 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     expect(bubble).to_be_hidden()
 
     page.mouse.move(0, 0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")
     expect(mark).to_be_focused()
     expect(preview.locator(".lf-preview-detail")).to_have_text(words)
@@ -250,7 +250,7 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     assert preview_parts(toc.get_by_role("link", name="Third", exact=True)) == [
         "1 match"
     ]
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     # Stepping with Tab moves the active stretch onto First, stays on First for match 3,
     # and moves to Third on match 4.

@@ -2,6 +2,7 @@
 and a question's digits and thread."""
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -20,7 +21,6 @@ from render_cases_navigation import (
 )
 from render_harness import (
     LONG_PAGE,
-    RELEASE_FOCUS,
     expect_questions_answered,
     gesture_writes,
     held_frames,
@@ -675,7 +675,7 @@ def test_an_absent_walk_destination_returns_to_the_callers_fallback(browser, ser
     page.get_by_role("button", name="Close search").click()
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     fallback = page.evaluate(
         """async () => {
           const {beginWalk} = await window.__lfCheckApi();
@@ -912,7 +912,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
         return page.evaluate("scrollY")
 
     def from_the_top():
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
         scroll_settled(page)
 
@@ -941,7 +941,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     page.keyboard.press("k")
     page.keyboard.press("k")
     above = settled()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("j")
     page.keyboard.press("m")
     expect(first).to_be_focused()
@@ -1025,7 +1025,7 @@ def test_m_pressed_while_a_glide_carries_asks_past_steps_on_from_where_it_lands(
     )
     reached = []
     for landed in (False, True):
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.evaluate(
             "() => document.querySelector('#ask-40-h')"
             ".scrollIntoView({block: 'start', behavior: 'instant'})"
@@ -1087,7 +1087,7 @@ def test_m_pressed_while_the_page_glides_lands_an_ask_in_a_sticky_track_where_it
     expect(ask).to_be_focused()
     assert settled() == pytest.approx(paged, abs=2)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
     # `m` pressed before `d`'s glide has moved the page, on any host.
@@ -1161,7 +1161,7 @@ def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_do
     slowly = settled()
     assert foot_gap() >= 0
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.evaluate("() => scrollTo({top: 600, behavior: 'instant'})")
     settled()
     with held_frames(page) as step:

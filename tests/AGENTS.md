@@ -141,9 +141,9 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
 - Test focus with real clicks and keyboard arrivals, requiring `:focus` and comparing
   the paint, since current location and visible focus are separate (`dom/focus.js`,
   `shownFocus`). A keyboard test reaches its stop by `Tab` or its declared
-  command, not `element.focus()`, and `RELEASE_FOCUS`, not `blur()`, resets where Tab
-  starts. Read a ring through `rings_drawn` and `ring_faults`, since an ancestor may
-  draw it.
+  command, not `element.focus()`, and `focus.release_focus`, not `blur()`, resets
+  where Tab starts. Read a ring through `rings_drawn` and `ring_faults`, since an
+  ancestor may draw it.
 
 ## Fixtures
 

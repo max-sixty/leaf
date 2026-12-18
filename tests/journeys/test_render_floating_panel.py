@@ -240,7 +240,9 @@ def test_a_phone_gives_a_long_draft_its_room_without_a_press(browser, serve):
     context = browser.new_context(viewport={"width": 390, "height": 800})
     page = open_page(browser, serve(LONG_PAGE), context=context)
     field(page).click()
-    page.keyboard.type("A line of words long enough to wrap in the panel's field, " * 16)
+    page.keyboard.type(
+        "A line of words long enough to wrap in the panel's field, " * 16
+    )
     settled(page)
     expect(page.locator(".lf-fp-expand")).to_be_hidden()
     assert field(page).bounding_box()["height"] > 800 / 2

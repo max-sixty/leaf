@@ -1063,10 +1063,7 @@
     .lf-fp-expand {
       display: none;
     }
-    .lf-floating-panel:not([data-lf-open])
-      .lf-fp-field
-      .lf-compose-field
-      > leaf-text {
+    .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
       max-height: 75dvh;
     }
   }

@@ -164,6 +164,46 @@ test("a primitive reason stands for itself by its text", () => {
   );
 });
 
+test("a fault thrown again from one site reaches the log once, however its stack grows", async (t) => {
+  const posted = [];
+  const fetched = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const body = String(init?.body ?? "");
+    if (body.includes('"kind":"error"')) posted.push(JSON.parse(body).text);
+    return new Response(null, { status: 204 });
+  };
+  t.after(() => (globalThis.fetch = fetched));
+  serverClient.revealLayer();
+  // Firefox's stack carries the timer chain behind a repeating callback, one more
+  // link each tick, under the same throw site.
+  const tick = (links) =>
+    Object.assign(new Error("tick broke"), {
+      stack: [
+        "paint@https://leaf.test/clock.js:4:9",
+        ...Array.from(
+          { length: links },
+          () => "setTimeout handler*arm@https://leaf.test/clock.js:9:3",
+        ),
+      ].join("\n"),
+    });
+  const elsewhere = Object.assign(new Error("tick broke"), {
+    stack: "draw@https://leaf.test/clock.js:12:5",
+  });
+  const original = console.error;
+  console.error = () => {};
+  t.after(() => (console.error = original));
+  for (const links of [1, 2, 3])
+    serverClient.reportPageError(tick(links), "Clock failed");
+  serverClient.reportPageError(elsewhere, "Clock failed");
+  for (let turn = 0; turn < 20 && posted.length < 2; turn++) {
+    flushReports();
+    await setImmediate();
+  }
+  assert.equal(posted.length, 2);
+  assert.match(posted[0], /paint@/);
+  assert.match(posted[1], /draw@/);
+});
+
 test("a widget's failure reaches the agent named for its widget, in the page or out of it", () => {
   const widget = (id) => Object.assign(document.createElement("lf-probe"), { id });
   const shown = widget("shown");

@@ -29,6 +29,7 @@ from render_harness import (
     PASSAGE_SOURCES,
     RELEASE_FOCUS,
     WORDS_RANGE,
+    allow_clipboard,
     command_reference_rows,
     compare_with,
     consume_browser_errors,
@@ -329,7 +330,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     url = live_url(serve(document()))
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(
         page.locator("#draft .lf-draft-tools > :last-child")
@@ -517,11 +518,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     wait_for_revision(page, 5)
     copy("#plain", document_controls, plain)
 
-    touch_context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    touch_context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     touch = open_page(browser, url, context=touch_context)
     # A finger shows no intent before it lands, so the corner control stays hidden, and

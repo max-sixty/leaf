@@ -14,6 +14,7 @@ from render_harness import (
     CHROME_ROOT,
     DRAFT_BOXES,
     DRAWN_GLYPHS,
+    allow_clipboard,
     available_commands,
     caret_truthful_probe,
     compare_with,
@@ -1783,14 +1784,15 @@ def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
     """Copy pressed at once after typing takes every word typed, by whichever route the
     user reaches it: the pointer, Tab and then Enter or Space, or a finger."""
     finger = route == "finger"
-    context = browser.new_context(
-        permissions=["clipboard-read", "clipboard-write"],
-        **(
-            {"viewport": {"width": 390, "height": 844}, "has_touch": True}
-            | {"is_mobile": True}
-            if finger
-            else {}
-        ),
+    context = allow_clipboard(
+        browser.new_context(
+            **(
+                {"viewport": {"width": 390, "height": 844}, "has_touch": True}
+                | {"is_mobile": True}
+                if finger
+                else {}
+            ),
+        )
     )
     page = open_page(browser, serve(COPIED_DRAFT), context=context)
     draft_control(page, "edit", "note").click()
@@ -1825,7 +1827,7 @@ def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
     """Where Leaf returns the user to a draft after its save, Enter copies its Markdown,
     as Copy does, and Enter in its open editor still starts a new line."""
     page = open_page(browser, serve(COPIED_DRAFT))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     draft = page.locator("#note")
     draft_control(page, "edit", "note").click()
     editor = draft.locator("leaf-text")
@@ -1866,7 +1868,7 @@ def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     block = page.locator("#note .lf-draft-body pre")
     expect(block).to_have_attribute("tabindex", "0")
     block.focus()
@@ -1935,7 +1937,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     unchanged editor without saving, while Discard throws unsent edits away. The box's
     Copy control copies the Markdown source the box shows, the open editor's while it
     stands."""
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,
         serve(

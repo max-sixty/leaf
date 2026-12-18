@@ -17,6 +17,7 @@ from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -483,9 +484,10 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), SidecarHandler)
     with running_http_server(httpd):
         sidecar_port = httpd.server_address[1]
-        context = browser.new_context(
-            viewport={"width": 1200, "height": 900},
-            permissions=["clipboard-read", "clipboard-write"],
+        context = allow_clipboard(
+            browser.new_context(
+                viewport={"width": 1200, "height": 900},
+            )
         )
         page = context.new_page()
         watched(page)

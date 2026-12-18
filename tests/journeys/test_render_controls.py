@@ -40,6 +40,7 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     Traffic,
+    allow_clipboard,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
@@ -1051,7 +1052,7 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
     """The copied address opens the viewed version and passage in a fresh browser."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url + "&view=reading#p30")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     expect(page).not_to_have_url(re.compile(r"[?&]t="))
     page.reload()
     wait_until_ready(page)

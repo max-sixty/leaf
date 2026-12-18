@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_navigation import patch_value
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     heard_draft,
     hold_routes,
@@ -201,7 +202,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         if edit == "resize-paste":
             # The browser's Paste command reaches CodeMirror without keydown or
             # beforeinput, as a context-menu paste does. Preserve the OS clipboard.
-            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            allow_clipboard(page.context)
             page.evaluate("""async () => {
               window.previousReplyClipboard = await navigator.clipboard.read();
             }""")

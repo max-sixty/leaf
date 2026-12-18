@@ -8,6 +8,7 @@ from browser.test_render_code_reading import open_keyboard_shortcuts
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     leaf_page,
     open_page,
     scroll_settled,
@@ -71,11 +72,12 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
         f'<lf-code id="code" hi="2"><pre><code class="language-python">{escape(code)}</code></pre></lf-code>',
     )
     url = live_url(serve(source))
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     host = page.locator("#code")

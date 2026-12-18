@@ -13,6 +13,7 @@ from render_cases_widgets import LONG_LINE_DIFF_PAGE
 from render_harness import (
     ROOT,
     WORDS_RECTS,
+    allow_clipboard,
     holding,
     leaf_page,
     open_page,
@@ -1197,7 +1198,7 @@ def test_enter_on_a_text_document_copies_its_words(browser, serve):
     text = "first = 1\nsecond = 2\n"
     page_data_model.cmd_data_set(serve.page_dir, "doc-text", text)
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     listing = page.locator("#doc pre")
     listing.focus()
     expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
@@ -2360,11 +2361,12 @@ second line</pre></lf-text-document>
 """,
         ),
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 760},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 760},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     bar = page.locator("#walk .lf-code-bar")
@@ -2424,7 +2426,7 @@ def bracket(temp):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
 
     def copies(selector, expected):
         page.locator(selector).focus()
@@ -2501,7 +2503,7 @@ print("no notes")
     page.keyboard.press("n")
     expect(note).to_be_hidden()
     # Copy, the toolbar's last mark, copies the code without the note's words.
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#walk .lf-code-source").hover()
     bar.get_by_role("button", name="Copy").click()
     assert page.evaluate("navigator.clipboard.readText()") == (

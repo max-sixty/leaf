@@ -33,6 +33,7 @@ from render_harness import (
     LONG_PAGE,
     PREVIEW,
     accessible_tree,
+    allow_clipboard,
     clocked,
     close_panel_menu,
     consume_browser_errors,
@@ -1690,7 +1691,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     says what the link grants. The rows that copy which Leaf or session runs the page
     stand in About this page alone, so the menu stays short."""
     page = floating(browser, serve(LONG_PAGE))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="share"]')
     expect(row).to_have_text("Copy link")
@@ -4152,7 +4153,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     page, but never the page's link, which grants access."""
     url = serve(LONG_PAGE)
     page = floating(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate(
         """async () => {
           const api = await window.__lfCheckApi();

@@ -21,6 +21,7 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     _traffic,
+    allow_clipboard,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -82,9 +83,10 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     producer = {
         "commit": "26499ea1abcd",

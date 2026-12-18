@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
+    allow_clipboard,
     await_browser_errors,
     consume_browser_errors,
     hold_routes,
@@ -385,7 +386,7 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
         )
     )
     page = open_page(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate(
         """async (words) => {
           const { draft } = await window.__lfWidgetApi();

@@ -2810,6 +2810,15 @@ def open_views_holding(page, node) -> None:
         ).click()
 
 
+def allow_clipboard(context):
+    """Let `context`'s pages read and write the clipboard, and return it. Chromium asks
+    a permission for each; Playwright's Firefox lets a page do both unasked and refuses
+    the permissions' names."""
+    if context.browser.browser_type.name == "chromium":
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+    return context
+
+
 def let_window_focus_go(page):
     """Turn off the emulation that keeps `page` focused whatever has the window, so
     another page of its context brought to the front takes its focus, as a switch to
@@ -2906,7 +2915,7 @@ def over_plain_http(browser, local_url):
     The browser lower-cases a URL's host, so the route rewrites that spelling to
     loopback; the machine's name needn't resolve there, as on CI's macOS runner."""
     host = gethostname().lower()
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
 
     def fetch_from_loopback(route):
         response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
@@ -2917,13 +2926,14 @@ def over_plain_http(browser, local_url):
 
 
 def opened_tab(page, destination, press):
-    """Press once and return a controlled tab after Chromium opens `destination`.
+    """Press once and return a controlled tab after the browser opens `destination`.
 
-    Playwright can permanently lose the Page for a target Chromium opened. The browser's
-    CDP target list is the durable record of the platform action, so the helper waits there
-    for one new page at the expected URL. It closes that target and navigates a controlled
-    page in the same context for the arrival assertions. This keeps the product action
-    observable without repeating a user gesture or leaking the target.
+    The helper waits for the one tab the press opens, at the expected URL, closes it and
+    navigates a controlled page in the same context for the arrival assertions. This
+    keeps the product action observable without repeating a user gesture or leaking the
+    tab. Playwright hands over the Page for a tab Firefox opens, but can permanently
+    lose it for a target Chromium opened, so in Chromium the browser's CDP target list
+    is the durable record of the platform action (`_chromium_opened`).
 
     `page` must belong to an explicitly created context such as `one_user`. Playwright
     refuses `context.new_page()` on the owner context created by `browser.new_page()`,
@@ -2937,6 +2947,29 @@ def opened_tab(page, destination, press):
     keyless = parts._replace(
         query=urlencode([p for p in query if p[0] != "t"])
     ).geturl()
+    if page.context.browser.browser_type.name == "chromium":
+        _chromium_opened(page, destination, keyless, press)
+    else:
+        with page.context.expect_page() as opening:
+            press()
+        opened = opening.value
+        opened.wait_for_url(lambda url: url in (destination, keyless))
+        opened.close()
+
+    # `page.context` is Playwright's own context, not the `WatchedContext` the fixture
+    # handed over, so the tab this makes is readable only because it is made readable
+    # here — and before the navigation, which is the only side of it an init script
+    # reaches.
+    tab = readable(
+        page.context.new_page(), java_script_enabled=page.lf_java_script_enabled
+    )
+    tab.goto(destination)
+    return tab
+
+
+def _chromium_opened(page, destination, keyless, press):
+    """Press once, wait in Chromium's CDP target list for the one page target it opens
+    at `destination` or `keyless`, and close that target (`opened_tab`)."""
     browser_session = page.context.browser.new_browser_cdp_session()
 
     def page_targets():
@@ -3005,16 +3038,6 @@ def opened_tab(page, destination, press):
                     page.wait_for_timeout(20)
         finally:
             browser_session.detach()
-
-    # `page.context` is Playwright's own context, not the `WatchedContext` the fixture
-    # handed over, so the tab this makes is readable only because it is made readable
-    # here — and before the navigation, which is the only side of it an init script
-    # reaches.
-    tab = readable(
-        page.context.new_page(), java_script_enabled=page.lf_java_script_enabled
-    )
-    tab.goto(destination)
-    return tab
 
 
 # Chromium arms request interception the first time a page is routed at all, and
@@ -3952,28 +3975,37 @@ PREVIEW_LINES = f"{PREVIEW} :is(.lf-preview-word, .lf-preview-detail)"
 
 
 def tab_onto(target):
-    """Step onto `target` with the keyboard, as the user does: Shift+Tab off it and Tab
-    until it is back, since the stop before it can change as focus leaves it, as the
-    panel row's corner control does. Focus moved by Tab opens the target's tooltip
-    (runtime/lib/tooltip.js) and draws its ring in every engine, and a script's focus,
-    which a command's landing is, opens none and draws Firefox no ring.
+    """Step onto `target` with the keyboard, as the user does: off it to the stop beside
+    it, by Shift+Tab or, where that leaves the page, by Tab, and back until it is there
+    again. Where Tab comes back into the page from outside it is the browser's own
+    choice, which differs between engines in a modal, and the stop beside the target
+    can change as focus leaves it, as the panel row's corner control does. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js) and
+    draws its ring in every engine, and a script's focus, which a command's landing is,
+    opens none and draws Firefox no ring.
 
-    Shift+Tab steps off the target only where the user can see it: a key pressed while
+    The keys step off the target only where the user can see it: a key pressed while
     focus stands where the user can't see it lets go of that focus first
     (panel/page-keys/controller.js). A script's focus doesn't scroll a target the window
     already holds, which may stand under the floating panel's row at the window's foot,
     so the helper then brings the target clear of the panel with Leaf's own landing
     (readings/landing-scroll.js, `scrollIntoView`), as a Tab's arrival does. That landing moves
     nothing where the user already sees the target."""
+    page = target.page
+    on_target = "node => node.getRootNode().activeElement === node"
     target.focus()
     target.evaluate(
         "async node => (await window.__lfWidgetApi())"
         ".scrollIntoView(node, {block: 'nearest', behavior: 'instant'})"
     )
-    target.page.keyboard.press("Shift+Tab")
+    back = "Tab"
+    page.keyboard.press("Shift+Tab")
+    if page.evaluate("() => document.activeElement === document.body"):
+        target.focus()
+        back = "Shift+Tab"
+        page.keyboard.press("Tab")
     for _ in range(4):
-        target.page.keyboard.press("Tab")
-        if target.evaluate("node => node.getRootNode().activeElement === node"):
+        page.keyboard.press(back)
+        if target.evaluate(on_target):
             break
     expect(target).to_be_focused()
 

@@ -17,6 +17,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     LONG_PAGE,
+    allow_clipboard,
     example_media,
     holding,
     leaf_page,
@@ -217,7 +218,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     root = panel_comment(serve.page_dir, "Can it **wait**?", {"element": "lede"})
     source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away"
     append_agent_reply(serve.page_dir, root, source)
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     page.locator(".lf-margin-marker").first.click()
     card = page.locator(".lf-margin-preview .lf-page-thread")

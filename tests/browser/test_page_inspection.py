@@ -6,6 +6,7 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     holding,
     http_error_console,
@@ -32,7 +33,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         head="<style>#last { color: var(--lf-muted); }</style>",
     )
     page = open_page(browser, serve(source, packages=()))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     before = page.locator("main").evaluate(

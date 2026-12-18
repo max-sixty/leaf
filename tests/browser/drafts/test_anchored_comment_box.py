@@ -17,6 +17,7 @@ from render_cases_navigation import compose, pending_text
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    allow_clipboard,
     available_commands,
     draft_control,
     example_media,
@@ -226,7 +227,7 @@ def test_picture_paste_belongs_to_the_anchored_comment_box_not_the_shared_text_f
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     pixels = base64.b64encode(
         (example_media() / "051bee487bfb5d13.png").read_bytes()
     ).decode()

@@ -17,6 +17,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import patch_value
 from render_harness import (
+    allow_clipboard,
     leaf_page,
     open_page,
     open_threads,
@@ -521,7 +522,7 @@ def seated_page(serve, kind):
 def paste(page, text):
     """Paste `text` into the focused box through the clipboard, as a user's paste
     arrives: one edit, which CodeMirror scrolls its caret into view for."""
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate("text => navigator.clipboard.writeText(text)", text)
     page.keyboard.press("ControlOrMeta+v")
     rendered(page)

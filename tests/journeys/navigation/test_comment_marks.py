@@ -74,9 +74,12 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
         page.mouse.move(0, 0)
         page.wait_for_function("() => !CSS.highlights.get('lf-mark-hover')?.size")
         drawn["open thread"] = _drawn(page, PASSAGES["open thread"])
-        # Out of the thread to its passage, then off the passage, so the card stands
-        # over nothing the next gesture aims at.
+        # Out of the reply onto the thread, then off it, so the card stands over nothing
+        # the next gesture aims at. A key is read where the page last drew the user, so
+        # an Escape sent before the first one's move is drawn is read in the reply again
+        # (#5758); the second waits for the thread to hold the focus.
         page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
         page.keyboard.press("Escape")
         expect(page.locator(".lf-margin-preview")).to_be_hidden()
 

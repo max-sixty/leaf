@@ -597,24 +597,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
 
     # The interface event can precede the editor's paint. Observe until that editor
     # exists so the mechanical caret failure is installed before landing.
-    page.evaluate(
-        """() => document.addEventListener('lf-page-interface', () => {
-          const install = () => {
-            const editor = document.querySelector('#draft-root leaf-text');
-            if (!editor) return false;
-            editor.setSelectionRange = () => {
-              window.__mechanicalCaretFailure = true;
-              throw new Error('mechanical caret fixture failed');
-            };
-            return true;
-          };
-          if (install()) return;
-          const observer = new MutationObserver(() => {
-            if (install()) observer.disconnect();
-          });
-          observer.observe(document.body, { childList: true, subtree: true });
-        }, { once: true })"""
-    )
+    drafts_revisions.fail_caret_on_interface(page)
     before_reading = page.locator("body").get_attribute("data-lf-reading")
     page.route("**/api/state**", hold_later_readings)
     # The revision keeps the editor the user writes in, so nothing holds it back: the
@@ -658,10 +641,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
         assert first_reading != before_reading
         later_readings.remove(first)
         first.fulfill(response=answer)
-    page.wait_for_function(
-        "document.querySelector('meta[name=lf-revision][data-lf-runtime]')?.content==='2'"
-        " && window.__mechanicalCaretFailure"
-    )
+    drafts_revisions.caret_failed_at.wait(page, 2)
     expect(editor).to_have_js_property("value", before["value"])
     expect(page.locator("body")).to_have_attribute("data-lf-reading", first_reading)
     widget_preparation.application_presented.wait(page)

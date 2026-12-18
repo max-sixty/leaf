@@ -99,6 +99,7 @@ import {
   homesDrawn,
   layoutMarginRows,
   flushMarginLayout,
+  MARGIN_LAYOUT,
   marginColumn,
   marginHomesAtom,
   mountMarginLayer,
@@ -561,7 +562,7 @@ export function createMarginProjection({
   // the column are both read as the window draws them, so a zoom or transform on the
   // column scales the two alike, and the read costs two boxes however much the column
   // holds. It is read again once a layout pass may have moved it (`lf-margin-layout`).
-  const layoutPassed = eventInvalidation(document, "lf-margin-layout");
+  const layoutPassed = eventInvalidation(document, MARGIN_LAYOUT);
   const focusedMarkerKey = Atom.make((get) => {
     const marker = roving.focusedRow(get);
     const row = marker ? rowOf(marker) : null;
@@ -2134,7 +2135,7 @@ export function createMarginProjection({
         layoutMarginRows();
       return roving.focusForNavigation(control, cause);
     });
-    document.addEventListener("lf-margin-layout", () => {
+    document.addEventListener(MARGIN_LAYOUT, () => {
       roving.noteRowsChanged();
       accompanyShownRow();
       card.place();

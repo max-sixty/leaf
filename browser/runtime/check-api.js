@@ -79,7 +79,6 @@ export const onClockTick = (listener            ) =>
 export {
   readingRegions,
   shownRegionBounds,
-  userReadingRegion,
   readingRegionFor,
   effectiveScroller,
   readingRegion,
@@ -131,13 +130,7 @@ export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-box.js";
-export {
-  fieldCaret,
-  fieldMoved,
-  takesLetters,
-  tabStops,
-  typesText,
-} from "./dom/focus-targets.js";
+export { fieldCaret, takesLetters, tabStops, typesText } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
 // A query under a root and every shadow tree a stage declares beneath it.
 export { queryAllUnder } from "./dom/shadow.js";
@@ -158,6 +151,26 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
+// The events the runtime says that the suite listens for: a command's run ending, the
+// page's interface standing, and, as types only, since their owners load the overlay's
+// renderer and the text field, the margin's pass and a field's own edit.
+export { COMMAND_INVOKED } from "./dom/keyboard/key-scopes.js";
+export { PAGE_INTERFACE } from "./readings/presentation.js";
+
+
+// What a copy control says once a copy settles.
+export { COPIED, COPY_FAILED } from "./transport/copy-control.js";
+// The ledger of the tab's trips the root carries (`data-lf-traffic`).
+
+// The highlight names the comment marks and syntax colouring paint in.
+export {
+  MARK as COMMENT_MARK,
+  PENDING as PENDING_MARK,
+} from "./annotations/comment-marks.js";
+export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
+// Where the page serves a file of its `/media/` directory, as the published site's
+// verifier asks of a release (dev/leaf_dev/in_page/website.ts).
+export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.
 export { pendingRestoration, reloadAt } from "./records/history.js";
@@ -165,7 +178,7 @@ export { pendingRestoration, reloadAt } from "./records/history.js";
 export { holdUserPlace } from "./readings/user-place.js";
 export { registerReadingRegion } from "./readings/reading-regions.js";
 export { walkOrigin, heldQuestion, placeOf } from "./records/current-target.js";
-export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
+export { walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
 // conversations about a place.

@@ -43,7 +43,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
-from leaf_dev.in_page import threads_in_panel
+from leaf_dev.in_page import layout_passes, threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rule, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -669,7 +669,6 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     expect(chip).to_have_count(0)
 
     # A pure red box over the key, in the chrome's own paint, as a pin is.
-    laid_out = "() => document.dispatchEvent(new CustomEvent('lf-margin-layout'))"
     page.evaluate(
         """key => {
           const at = key.getBoundingClientRect();
@@ -682,7 +681,7 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
         }""",
         key.element_handle(),
     )
-    page.evaluate(laid_out)
+    layout_passes.say_pass(page)
     expect(key).to_have_css("opacity", "0")
     expect(chip).to_have_text("c")
     at = key.bounding_box()
@@ -694,7 +693,7 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     assert any(pixel != (255, 0, 0) for pixel in seen.get_flattened_data())
 
     page.evaluate("() => document.getElementById('cover').remove()")
-    page.evaluate(laid_out)
+    layout_passes.say_pass(page)
     expect(key).to_have_css("opacity", "1")
     expect(chip).to_have_count(0)
 

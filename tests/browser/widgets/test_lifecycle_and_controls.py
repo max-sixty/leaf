@@ -879,14 +879,8 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
     assert styles["darkStroke"] == "rgb(255, 255, 255)", styles
     assert styles["darkMarkerFill"] == "rgb(255, 255, 255)", styles
 
-    page.evaluate("""() => {
-      window.clickedNodes = [];
-      document.addEventListener('lf-node-click', event => {
-        window.clickedNodes.push({
-          id: event.detail.id,
-          targetId: event.target.id,
-        });
-      });
-    }""")
+    widgets_lifecycle_and_controls.hear_node_clicks(page)
     page.locator('#flow .pele-node[data-id="beta"]').click()
-    assert page.evaluate("window.clickedNodes") == [{"id": "beta", "targetId": "flow"}]
+    assert widgets_lifecycle_and_controls.node_clicks(page) == [
+        {"id": "beta", "target": "flow"}
+    ]

@@ -194,10 +194,7 @@ def test_a_drawing_uses_its_anonymous_svg_inside_its_semantic_figure(browser, se
     draw_over(page, second)
     start = native_ink_start(page, "#visuals svg:nth-of-type(2)")
     assert start == pytest.approx([108, 129.2], abs=0.03)
-    second.evaluate("""async svg => {
-      svg.setAttribute('viewBox', '50 50 400 160');
-      await svg.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }""")
+    render_drawing.pan_to(second, "50 50 400 160")
     # The ink stands again in the rendering pass the layout change asks for.
     rendered(page)
     assert native_ink_start(page, "#visuals svg:nth-of-type(2)") == pytest.approx(
@@ -1262,14 +1259,7 @@ def test_drawing_ink_follows_its_targets_transform(browser, serve, transform):
     transformed = (
         page.locator("#viewport") if transform.startswith("ancestor") else target
     )
-    transformed.evaluate(
-        """async (el, value) => {
-      el.style.transformOrigin = '0 0';
-      el.style.transform = value;
-      await el.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }""",
-        transform.removeprefix("ancestor "),
-    )
+    render_drawing.transform_to(transformed, transform.removeprefix("ancestor "))
     rendered(page)
     point = page.evaluate("""() => {
       const path = document.querySelector('.lf-drawing-pending path');
@@ -1302,10 +1292,7 @@ def test_a_drawing_captured_on_a_scaled_svg_keeps_its_local_feature(browser, ser
     drawing = events_model.read_events(serve.page_dir)[-1]["drawing"]
     assert drawing["box"] == pytest.approx([180, 100], abs=0.02)
     assert drawing["strokes"][0][0] == pytest.approx([180 * 0.22, 100 * 0.62], abs=0.02)
-    target.evaluate("""async el => {
-      el.style.transform = 'none';
-      await el.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }""")
+    render_drawing.transform_to(target, "none")
     rendered(page)
     box = target.bounding_box()
     point = page.evaluate("""() => {

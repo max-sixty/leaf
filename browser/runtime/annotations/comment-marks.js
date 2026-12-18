@@ -99,8 +99,9 @@ import {
 } from "../lib/effect-helpers.js";
 
 
-const MARK = "lf-mark";
-const PENDING = "lf-pending";
+// The highlights a comment's marked words paint in, and the draft's.
+export const MARK = "lf-mark";
+export const PENDING = "lf-pending";
 const HOVER = "lf-mark-hover";
 const HERE = "lf-mark-here";
 

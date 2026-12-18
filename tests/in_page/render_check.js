@@ -16,6 +16,7 @@ import {
 } from "/runtime/check-api.js";
 import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
+import { layoutChanged, nextPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
 import { availableCommands } from "./keyboard.js";
 
 const scrollers = () =>
@@ -141,21 +142,29 @@ export function deferArrival()       {
   );
 }
 
+/** Settle just after a wait outside the page next reads its readiness, the reading the
+ *  entry script hands such a wait (`lfReadiness`, leaf.ts), as the entry answers. */
+export function readinessAsked()                {
+  const entry = document.querySelector("script[data-lf-entry]");
+  if (!(entry instanceof HTMLScriptElement) || !entry.lfReadiness)
+    throw new Error("the page's entry hands out no readiness");
+  const readiness = entry.lfReadiness;
+  return new Promise((resolve) => {
+    entry.lfReadiness = (...asked) => {
+      entry.lfReadiness = readiness;
+      resolve();
+      return readiness(...asked);
+    };
+  });
+}
+
 /** Land the work `deferArrival` holds just after the next reading of the page's
- *  readiness, the reading the entry script hands a wait outside the page
- *  (`lfReadiness`, leaf.ts), so it lands only once such a wait has asked. */
+ *  readiness (`readinessAsked`), so it lands only once a wait outside has asked. */
 export function arriveOnReadinessRead()       {
-  const entry = document.querySelector                   ("script[data-lf-entry]");
-  const readiness = entry?.lfReadiness;
-  if (!entry || !readiness) throw new Error("the page's entry hands out no readiness");
-  entry.lfReadiness = (...asked) => {
-    entry.lfReadiness = readiness;
-    queueMicrotask(() => {
-      if (!arrive) throw new Error("no deferred work waits to land");
-      arrive();
-    });
-    return readiness(...asked);
-  };
+  void readinessAsked().then(() => {
+    if (!arrive) throw new Error("no deferred work waits to land");
+    arrive();
+  });
 }
 
 /** Defer work past presentation that, `delay` ms later, frames a document of `srcdoc`
@@ -274,4 +283,53 @@ export function declaredParts(visual             )           {
   const read = visual.lfParts?.read;
   if (!read) throw new Error(`#${visual.id} declares no parts`);
   return [...read()].map((part) => part.id);
+}
+
+
+let passes                                                                        =
+  null;
+
+/** Say the page's layout changed five times, each once the margin's pass over the one
+ *  before has ended, watching meanwhile where its rows stand and every write of which
+ *  of a row's entries stands first, for `passesMade`. */
+export async function passFiveTimes()                {
+  const rows = [...document.querySelectorAll(".lf-margin-cluster")];
+  const boxes = () =>
+    rows.map((row) => {
+      const { x, y, width, height } = row.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  // Collected from the callback rather than by `takeRecords` alone: letting a frame
+  // settle passes a microtask checkpoint, which delivers the records to the callback
+  // and empties the queue a bare `takeRecords` would read.
+  const seen                   = [];
+  const observer = new MutationObserver((list) => seen.push(...list));
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-lf-margin-entry-primary"],
+  });
+  passes = {
+    before: boxes(),
+    after: boxes,
+    mutations: () => {
+      const count = seen.length + observer.takeRecords().length;
+      observer.disconnect();
+      return count;
+    },
+  };
+  for (let i = 0; i < 5; i++) {
+    const laidOut = nextPass();
+    layoutChanged(document.body);
+    await laidOut;
+  }
+}
+
+/** Where the margin's rows stood before `passFiveTimes` and stand now, and how many
+ *  times their first entries were written since, ending the watch. */
+export function passesMade()                                                     {
+  if (!passes) throw new Error("no passes were made");
+  const { before, after, mutations } = passes;
+  passes = null;
+  return { before, after: after(), mutations: mutations() };
 }

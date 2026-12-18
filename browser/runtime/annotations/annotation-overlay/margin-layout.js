@@ -1558,4 +1558,6 @@ export function homesDrawn() {
   homesAwaited = false;
   laidOut();
 }
-const laidOut = () => document.dispatchEvent(new CustomEvent("lf-margin-layout"));
+/** The event with which the margin says it has laid out its rows. */
+export const MARGIN_LAYOUT = "lf-margin-layout"                                 ;
+const laidOut = () => document.dispatchEvent(new CustomEvent(MARGIN_LAYOUT));

@@ -61,7 +61,7 @@ from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
-from leaf_dev.in_page import threads_in_panel
+from leaf_dev.in_page import layout_passes, threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -693,12 +693,7 @@ diff --git a/README.md b/README.md
     input_.focus()
     write(input_, "Review the whole added line.")
     input_.evaluate("input => input.setSelectionRange(7, 16)")
-    page.evaluate(
-        """() => {
-          document.querySelector('#patch').dispatchEvent(
-            new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-        }"""
-    )
+    layout_passes.layout_changed(page.locator("#patch"))
     expect(input_).to_be_focused()
     assert input_.evaluate("input => [input.selectionStart, input.selectionEnd]") == [
         7,

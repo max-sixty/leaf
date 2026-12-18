@@ -12,7 +12,8 @@ import { parseSync } from "oxc-parser";
 const snake = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
 /** The Python module that binds each value `source`, the module at `name` (its path
- * from the checkout's root), exports. */
+ * from the checkout's root), exports, or null for a script that exports none, which a
+ * fixture installs before the page loads rather than a test calling it. */
 export function pythonCallers(source, name, banner) {
   const module = name.replace(/^.*\//, "").replace(/\.ts$/, "");
   const served = name.replace(/\.ts$/, ".js");
@@ -31,6 +32,7 @@ export function pythonCallers(source, name, banner) {
       );
     bound.set(python, exportName);
   }
+  if (!bound.size) return null;
   return [
     banner,
     `"""The functions ${module}.ts exports, run in a page."""`,

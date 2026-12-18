@@ -12,7 +12,7 @@ from browser.startup.test_hosting import (
     live_sample,
     readiness,
 )
-from in_page import startup_hosting
+from in_page import copy_outcomes, startup_hosting
 from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -523,12 +523,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         expect(copy).to_be_focused()
         assert copy.evaluate("(button, before) => button === before", focused_copy)
 
-        feedback = copy.evaluate_handle("""button => {
-          const labels = [];
-          for (const event of ["lf-copy", "lf-copy-error"])
-            button.addEventListener(event, () => labels.push(button.getAttribute("aria-label")));
-          return labels;
-        }""")
+        copy_outcomes.hear(copy)
         instruction = "Apply mode canary."
         if clipboard_allowed:
             page.keyboard.press("Enter")
@@ -543,8 +538,8 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             consume_browser_errors(
                 page, "Permissions policy violation: The Clipboard API"
             )
-        child.wait_for_function("labels => labels.length > 0", arg=feedback)
-        assert feedback.json_value() == [
+        copy_outcomes.count.wait(child)
+        assert copy_outcomes.labels(child) == [
             "Instruction copied" if clipboard_allowed else "Unable to copy instruction"
         ]
         assert child.evaluate("window.clipboardWrites") == [instruction]

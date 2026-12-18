@@ -14,17 +14,31 @@ and Playwright keeps no HTTP cache for a page with routes. A module that imports
 runtime runs only in a page Leaf serves; one that imports none also runs in a document
 `set_content` writes (`IN_PAGE_PATH`). A page whose own code imports a module as it
 loads, as a widget's module can, routes the modules before it navigates
-(`route_modules`, `package_workspace` in tests/render_cases_interaction.py).
+(`route_modules`) and calls the module through `InPage.on_load`.
+
+Code that must run before the page loads, as an init script does, is a module that
+imports only types and exports nothing, which compiles to a script with no import or
+export, so it gets no Python module and a fixture installs its `.js` itself
+(`watch_runtime`, which the health watches read the runtime through; `painted`;
+`website`). It reaches a runtime module through a loader that imports the module's
+address on the page, `new URL(path, document.baseURI).href`, since WebKit resolves a
+rooted path in such a script against the script's own address; the page's import map
+answers the address with the page's own instance. The loader's return type names the
+module through a type-only namespace import of the same path
+(`import type * as Checks`, `(): Promise<typeof Checks> => …`), which types what the
+script reads of it and lets knip see those reads.
 
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a
-test calls by `ty`. What crosses between Python and a module crosses untyped, so the
-conventions below keep the runtime's names on the module's side of the call. A module
-follows them, though the checks don't all hold them:
+test calls by `ty`; tests/model/test_suite_source.py refuses a page script in a Python
+string that names the runtime. What crosses between Python and a module crosses
+untyped, so the conventions below keep the runtime's names on the module's side of the
+call. A module follows them, though the checks don't all hold them:
 
 - A function takes the test's intent in the test's own terms, such as an id, words, a
-  flag or one of the runtime's values the test picks, such as a tone, and returns what
-  the test asserts on in the same terms. The module builds the runtime's objects and
+  flag or one of the runtime's values the test picks, such as a tone, and returns the
+  test's question answered, or what the test asserts on in the same terms, rather than
+  a runtime value for Python to compare. The module builds the runtime's objects and
   reads its answers, so a renamed field fails `tsc` in the module rather than passing
   `ty` in a Python dict. `leaf_commands.reply(page, thread, text)` builds the
   `ThreadAction` a widget issues; `comment_capture.selected_passage` returns the quote
@@ -36,13 +50,14 @@ follows them, though the checks don't all hold them:
 - `tsc` checks an object literal against the runtime's type only where the literal
   meets that type directly: as an argument, an annotated variable or an annotated
   return. A literal a callback returns, or one merged in through a conditional spread,
-  is inferred first and passes unchecked. So a module hands the runtime its objects as
-  values (`contributions.stand` takes the reading itself rather than a callback that
-  builds it), writes an optional field as a property with `undefined` for none, or
-  assigns it to the typed object afterwards where its type takes no `undefined`
-  (`contributions.contributeControls`), and gives a field the runtime types loosely,
-  such as a record of unknown values, `satisfies` its declared type
-  (`leaf_commands.startThread`).
+  is inferred first and passes unchecked, as does one the module types itself. So a
+  module passes a runtime record, such as an argument object, straight to the call
+  that takes it, hands the runtime its objects as values (`contributions.stand` takes
+  the reading itself rather than a callback that builds it), writes an optional field
+  as a property with `undefined` for none, or assigns it to the typed object afterwards
+  where its type takes no `undefined` (`contributions.contributeControls`), and gives a
+  field the runtime types loosely, such as a record of unknown values, `satisfies` its
+  declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
   `tests/browser/margin/test_status.py`, `render_aim` for
@@ -53,10 +68,13 @@ follows them, though the checks don't all hold them:
   `navigation_threads` imports `beforeLandingFrame` from `landing`.
 - A runtime-reaching script being converted becomes the cheapest proof of the same
   claim rather than a line-for-line port: an existing module call, a reading of the
-  DOM the user sees, or a test of the owning module in `tests/runtime/`. It keeps page
-  execution, in a module, where layout, ordering, identity or several owners working
-  together is the claim. `diff_landing` hands a DOM-only reading the band's top from
-  `landing.band`, and `left_alone` asks the product's own `render_probes.leaf_frame`.
+  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diff_landing`
+  hands a DOM-only reading the band's top from `landing.band`, and `left_alone` asks the
+  product's own `render_probes.leaf_frame`. Page execution stays, in a module, where
+  layout, ordering, identity or several owners working together is the claim. There
+  one call reads all that one assertion compares, and awaits each step the script
+  awaited, since two calls can see different frames and lose the order of the steps
+  between them (`margin_scrollers.scrollPasses`).
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`, `navigation_threads.returnSubject`). Where a module must
   write a window global that another script reads, such as an init script's record, it
@@ -82,6 +100,12 @@ follows them, though the checks don't all hold them:
   gets a re-export in `browser/runtime/check-api.ts`, the suite's diagnostic entry, as
   `RUNTIME_PAINT_ATTRIBUTE` does for `render_aim.pageMarkup`. Where running in the page
   adds no evidence, the pure function is tested beside its owning module instead.
+- A name a module matches or dispatches, such as a message type or an event, comes
+  from its owner rather than a string literal: imported (`LAYOUT`, through
+  `layout_passes.layoutChanged`), its type imported where loading the owner would
+  change the page (`SAMPLE_READY` from the `lf-sample` widget, in `sample_loads`),
+  or, for a name only `browser/types/runtime-globals.d.ts` declares, `satisfies` that
+  declaration (`commands_ran`), which also types the event's `detail`.
 """
 
 import re
@@ -194,6 +218,16 @@ class InPage:
         route_modules(target.page)
         return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
+        )
+
+    def on_load(self) -> str:
+        """A JavaScript expression with which a page's own code, such as an init script
+        or a widget's module, calls the function with no arguments as the page loads,
+        for a promise of what it returns. The page routes the modules before it
+        navigates (`route_modules`)."""
+        return (
+            f"import(new URL({IN_PAGE_PATH + self.module!r}, location.href))"
+            f".then((module) => module[{self.name!r}]())"
         )
 
     def wait(self, target: Page | Frame, *args: Any, **options: Any) -> JSHandle:

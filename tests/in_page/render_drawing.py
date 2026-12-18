@@ -4,3 +4,5 @@
 from leaf_dev.in_page import InPage
 
 frames = InPage("tests/in_page/render_drawing.js", "frames")
+pan_to = InPage("tests/in_page/render_drawing.js", "panTo")
+transform_to = InPage("tests/in_page/render_drawing.js", "transformTo")

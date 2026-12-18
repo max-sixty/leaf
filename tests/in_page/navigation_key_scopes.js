@@ -1,9 +1,11 @@
 /* Compiled from navigation_key_scopes.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_key_scopes.py does inside the page: the keys it
    gives elements of its own (keyboard.ts, `giveKeys`) and what their presses ran, the
-   native layers it opens, and where it hears the user go. A run of most commands here
-   counts in its element's `data-runs`, which the test reads with `expect`. */
+   native layers it opens, where it hears the user go, the keys the page's own listeners
+   answer, and the browser's own back. A run of most commands here counts in its
+   element's `data-runs`, which the test reads with `expect`. */
 import { nativeLayers, onCurrentLocation } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
+import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 
 const counted = (element             ) => () => {
@@ -250,4 +252,61 @@ export function hearArrivals()       {
 export function arrivalsHeard()                            {
   if (!arrivals) throw new Error("hearArrivals before reading what it heard");
   return arrivals;
+}
+
+let answered = 0;
+
+const answering = (element             , keys                   , then = () => {}) => {
+  answered = 0;
+  element.addEventListener("keydown", (event) => {
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    answered += 1;
+    then();
+  });
+};
+
+/** Have `element` answer each press of `keys` with a keydown listener of its own, as a
+ *  page widget or a chrome control does, declaring nothing to Leaf: it prevents the
+ *  press and counts it, from zero, for `answeredAndRan`. */
+export function answerKeys(element             , keys                   )       {
+  answering(element, keys);
+}
+
+/** Have `element` answer `key` as `answerKeys` does and draw itself anew as it
+ *  answers: a copy saying `words` takes its place and the focus. */
+export function answerKeyRedrawn(
+  element             ,
+  key        ,
+  words        ,
+)       {
+  answering(element, [key], () => {
+    const redrawn = element.cloneNode();
+    redrawn.textContent = words;
+    element.replaceWith(redrawn);
+    redrawn.focus();
+  });
+}
+
+/** How many presses the listeners `answerKeys` gave have answered, and the id of each
+ *  command the page said it ran since the last reading (`commands_ran.record`). */
+export function answeredAndRan()                     {
+  return [answered, ids()];
+}
+
+/** How many close requests the browser's own back has taken, which the test's init
+ *  script `browser_back` stands for and counts. */
+export function browserBacks()         {
+  const back          = Reflect.get(window, "lfBrowserBack");
+  const taken          =
+    back instanceof Object ? Reflect.get(back, "taken") : undefined;
+  if (typeof taken !== "number")
+    throw new Error("nothing stands for the browser's own back");
+  return taken;
+}
+
+/** Whether the page's selection is gone, or the browser's own back took the close
+ *  request that would have let go of it. */
+export function selectionGoneOrBack()          {
+  return !getSelection()?.toString() || browserBacks() > 0;
 }

@@ -472,18 +472,13 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     assert diff.evaluate(paints) == page_paint
 
     expect(press).to_have_accessible_name("Expand all files")
-    diff.evaluate(
-        """node => {
-          node.layouts = 0;
-          node.addEventListener('lf-layout', () => node.layouts++);
-        }"""
-    )
+    render_diff_controls.count_layouts(diff)
     press.click()
     for index in range(3):
         expect(folds.nth(index)).to_have_attribute("open", "")
     rendered(page)
     # One press asks for one thread pass, however many files it opens.
-    assert diff.evaluate("node => node.layouts") == 1
+    assert render_diff_controls.layouts_said(page) == 1
     expect(folds.locator("[data-line]")).to_have_count(6)
     expect(press).to_have_accessible_name("Collapse all files")
 

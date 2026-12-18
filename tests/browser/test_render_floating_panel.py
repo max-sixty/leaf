@@ -11,6 +11,7 @@ import re
 import pytest
 from click.testing import CliRunner
 from in_page import (
+    commands_ran,
     render_floating_panel,
     shown_window,
     thread_reading,
@@ -5040,15 +5041,12 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     expect(minimize).to_be_visible()
     # Clicking it from an open view folds straight to the leaf and runs the fold command,
     # as the menu's row does, so the press is announced and logged like any other.
-    page.evaluate(
-        """() => document.addEventListener('lf-command-invoked',
-            ({detail}) => { window.invoked = detail.id }, {once: true})"""
-    )
+    commands_ran.record(page)
     minimize.click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
     expect(minimize).to_be_hidden()
-    assert page.evaluate("window.invoked") == "panel.floating.fold"
+    assert commands_ran.ids(page) == ["panel.floating.fold"]
 
 
 def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serve):
@@ -5057,18 +5055,12 @@ def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serv
     command under Enter."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     panel_menu(page)
-    page.evaluate(
-        """() => {
-          window.said = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.said.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
+    commands_ran.record(page)
     page.keyboard.type("Capture area")
     rendered(page)
     page.keyboard.press("Enter")
     expect(page.locator("html")).to_have_attribute("data-lf-capture-area", "")
-    assert page.evaluate("window.said") == [["capture.area.open", "Enter"]]
+    assert commands_ran.said(page) == [["capture.area.open", "Enter"]]
     page.keyboard.press("Escape")
     expect(page.locator("html")).not_to_have_attribute("data-lf-capture-area", "")
 

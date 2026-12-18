@@ -1,4 +1,6 @@
-/* What tests/browser/test_render_reactions.py reads inside the page. */
+/* What tests/browser/test_render_reactions.py reads inside the page, and the changes
+   it makes to a visual, each said as its provider says its layout changed
+   (`layoutChanged`). */
 import { visualActionAnchor, visualParts } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { shownWindow } from "/runtime/widget-api.js";
@@ -76,4 +78,56 @@ export function focusedLastFor(control: Element, id: string): boolean {
     document.activeElement === control &&
     standing.at(-1) === control
   );
+}
+
+type FixturePart = { id: string; label: string };
+const isFixturePart = (part: unknown): part is FixturePart =>
+  typeof part === "object" && part !== null && "id" in part && "label" in part;
+
+/** The parts the visual fixture `visual` states, which it keeps as its own `parts`
+ *  (tests/fixtures/widgets/visual-fixture.js) and Leaf reads through its `lfParts`. */
+const fixtureParts = (visual: Element): unknown[] => {
+  const parts: unknown = Reflect.get(visual, "parts");
+  if (!Array.isArray(parts)) throw new Error(`${visual.id} is no visual fixture`);
+  return parts;
+};
+
+/** Label the part `id` of the visual fixture `visual` `label`, and say so as its
+ *  provider does. */
+export function relabelPart(visual: Element, id: string, label: string): void {
+  const part = fixtureParts(visual).find(
+    (one): one is FixturePart => isFixturePart(one) && one.id === id,
+  );
+  if (!part) throw new Error(`${visual.id} has no part ${id}`);
+  part.label = label;
+  layoutChanged(visual);
+}
+
+/** Reverse the order of the visual fixture `visual`'s parts, and say so as its
+ *  provider does. */
+export function reverseParts(visual: Element): void {
+  fixtureParts(visual).reverse();
+  layoutChanged(visual);
+}
+
+/** Give `element` the role `role`, or take its role away for null, and say so as a
+ *  widget does after changing what it holds. */
+export function takeRole(element: Element, role: string | null): void {
+  if (role) element.setAttribute("role", role);
+  else element.removeAttribute("role");
+  layoutChanged(element);
+}
+
+/** Stage an empty picture of each id of `ids` in `host`'s shadow tree, and say so as
+ *  the widget does. */
+export function stagePictures(host: Element, ids: readonly string[]): void {
+  const root = host.shadowRoot;
+  if (!root) throw new Error(`${host.localName} has no shadow tree`);
+  for (const id of ids) {
+    const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    picture.id = id;
+    picture.setAttribute("viewBox", "0 0 20 20");
+    root.append(picture);
+  }
+  layoutChanged(host);
 }

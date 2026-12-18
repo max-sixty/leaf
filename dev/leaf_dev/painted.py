@@ -13,4 +13,4 @@ its inputs this way.
 
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_suffix(".js")
+SCRIPT = Path(__file__).parent / "in_page" / "painted.js"

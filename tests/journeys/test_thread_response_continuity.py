@@ -1,6 +1,7 @@
 """Thread response geometry through delivery refusal and retry."""
 
 import pytest
+from in_page import thread_response_continuity
 from playwright.sync_api import expect
 from render_cases_navigation import patch_value
 from render_harness import (
@@ -188,14 +189,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         if platform == "android":
             # CodeMirror's EditContext input updates the renderer from a native
             # textupdate, without a DOM beforeinput or an already changed layout.
-            editor.evaluate("""box => {
-              window.androidReplyEvents = [];
-              for (const type of ['beforeinput', 'lf-before-edit', 'input'])
-                document.addEventListener(type, event => {
-                  if (event.composedPath().includes(box))
-                    window.androidReplyEvents.push(type);
-                }, {capture: true});
-            }""")
+            thread_response_continuity.hear_edits_through(editor)
         expected = draft + "!"
         if edit == "resize-paste":
             # The browser's Paste command reaches CodeMirror without keydown or
@@ -235,8 +229,8 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             page.keyboard.type("!")
         rendered(page)
         if platform == "android":
-            assert page.evaluate("window.androidReplyEvents") == [
-                "lf-before-edit",
+            assert thread_response_continuity.edits_heard(page) == [
+                "before-edit",
                 "input",
             ]
         now = editor.bounding_box()
@@ -258,11 +252,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         expect(editor).to_be_focused()
         return
     if edit.startswith("mirrored"):
-        editor.evaluate("""box => {
-          window.mirroredReplyEdits = [];
-          for (const type of ['lf-before-edit', 'input'])
-            box.addEventListener(type, () => window.mirroredReplyEdits.push(type));
-        }""")
+        thread_response_continuity.hear_edits_at(editor)
         other = open_page(browser, url, context=context)
         if edit == "mirrored-composing":
             page.bring_to_front()
@@ -274,7 +264,8 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             )
             expect(editor).to_have_js_property("value", "Composing")
             rendered(page)
-            page.evaluate("window.mirroredReplyEdits = []")
+            # The composition's own edits are this tab's; the check is of what follows.
+            thread_response_continuity.edits_heard(page)
         else:
             other.bring_to_front()
         resting = reply_editing_pose(editor)
@@ -291,7 +282,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         page.bring_to_front()
         editor.focus()
         rendered(page)
-        assert page.evaluate("window.mirroredReplyEdits") == []
+        assert thread_response_continuity.edits_heard(page) == []
         # Mirrored words size the field from its top as typing would, and the seat's
         # comment box below it moves with its foot, in whichever tab the words arrive
         # (browser/AGENTS.md, "The page holds still under the user's aim").

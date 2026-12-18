@@ -96,6 +96,7 @@ STYLE = """
 .pair-shots details img { margin-top: .5rem; }
 .sample-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .sample-table td { vertical-align: top; }
+.sample-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Keep metadata in its own formatting context: Chrome 156 crashes when this
    report reveals the table with ordinary block metadata; flow-root preserves it. */
 .sample-table small { display: flow-root; max-inline-size: 20rem; overflow-wrap: anywhere; }
@@ -195,18 +196,35 @@ def run_names(sample: dict) -> str:
 
 def measures(sample: dict) -> dict:
     """What a sample's author spent over its phases. The live judge owns correctness."""
-    recorded = sample["diagnostics"].get("phases", {})
-    comparison = sample["diagnostics"].get("comparison", {})
-    session = [
-        recorded.get(str(p), {}).get("trace", {})
-        for p in comparison.get("author_phases", [])
-    ]
-    initial = recorded.get("1", {}).get("trace", {})
+    recorded = sample["diagnostics"].get("phases")
+    comparison = sample["diagnostics"].get("comparison") or {}
+    if isinstance(recorded, dict):
+        session = [
+            recorded.get(str(p), {}).get("trace", {})
+            for p in comparison.get("author_phases", [])
+        ]
+        initial = recorded.get("1", {}).get("trace", {})
+    elif isinstance(recorded, list):
+        session = recorded
+        initial = recorded[0] if recorded else {}
+    else:
+        session = []
+        initial = {}
+    cost = observed_sum(p.get("cost_usd") for p in session)
+    if cost is None and not session:
+        cost = (sample["result"].get("response") or {}).get("cost")
     return {
         "initial_minutes": initial.get("minutes") if initial.get("completed") else None,
         "minutes": observed_sum(p.get("minutes") for p in session),
         "input_tokens": observed_sum(p.get("input_tokens") for p in session),
-        "cost": observed_sum(p.get("cost_usd") for p in session),
+        "cache_read_input_tokens": observed_sum(
+            p.get("cache_read_input_tokens") for p in session
+        ),
+        "cache_creation_input_tokens": observed_sum(
+            p.get("cache_creation_input_tokens") for p in session
+        ),
+        "output_tokens": observed_sum(p.get("output_tokens") for p in session),
+        "cost": cost,
         "turns": observed_sum(p.get("turns") for p in session),
     }
 
@@ -561,8 +579,33 @@ def outcome(subject: str, pairs: list[dict], labels: dict[str, str]) -> str:
     )
 
 
-def shown(value, form: str, unit: str = "") -> str:
-    return "unavailable" if value is None else unit + format(value, form)
+def shown_cost(value: float | None, *, missing: str = "—") -> str:
+    if value is None:
+        return missing
+    if 0 < value and round(value, 3) < 0.01:
+        return f"${value:.3f}"
+    return f"${value:.2f}"
+
+
+def shown_minutes(value: float | None) -> str:
+    return "unavailable" if value is None else f"{value:.1f} minutes"
+
+
+def shown_tokens(metrics: dict) -> str:
+    """Format observed token counts, showing the uncached/cached split when present."""
+    parts = []
+    if (
+        metrics["input_tokens"] is not None
+        and metrics["cache_read_input_tokens"] is not None
+    ):
+        uncached = metrics["input_tokens"] - metrics["cache_read_input_tokens"]
+        parts.append(f"{uncached:,} uncached")
+        parts.append(f"{metrics['cache_read_input_tokens']:,} cached")
+    elif metrics["input_tokens"] is not None:
+        parts.append(f"{metrics['input_tokens']:,} input")
+    if metrics["output_tokens"] is not None:
+        parts.append(f"{metrics['output_tokens']:,} output")
+    return " · ".join(parts) if parts else "unavailable"
 
 
 def sample_anchor(sample: dict) -> str:
@@ -802,19 +845,21 @@ def overview(found: dict) -> str:
         for column, members in columns.items():
             for sample in members:
                 anchor = sample_anchor(sample)
+                cost = shown_cost(measures(sample)["cost"])
                 rows.append(
                     f'<tr><td data-label="Task"><a href="#{task_anchor(subject)}">{escape(task_title(columns))}</a></td>'
                     f'<td data-label="Version">{escape(labels[column])}<small>Output {sample["attempt"]} · {escape(run_names(sample))}</small>'
                     f"<small>{escape(author_label(sample['execution_metadata']))}</small></td>"
                     f'<td data-label="Checks">{escape(check_summary(sample))}</td>'
                     f'<td data-label="Recorded reviews">{escape(grade_summary(sample))}</td>'
+                    f'<td data-label="Cost" class="sample-cost">{escape(cost)}</td>'
                     f'<td data-label="Output"><a href="#{anchor}">View output</a></td></tr>'
                 )
     return (
         '<table id="overview" class="sample-table" data-width="available"><thead><tr>'
         '<th scope="col">Task</th><th scope="col">Version</th>'
         '<th scope="col">Checks</th><th scope="col">Recorded reviews</th>'
-        '<th scope="col">Output</th></tr></thead><tbody>'
+        '<th scope="col">Cost</th><th scope="col">Output</th></tr></thead><tbody>'
         + "".join(rows)
         + "</tbody></table>"
     )
@@ -1019,9 +1064,9 @@ def sample_section(page: Path, sample: dict, label: str, output_url: str | None)
         f"<dl><dt>Case ID</dt><dd>{escape(sample['subject'])}</dd>"
         f"<dt>Result ID</dt><dd>{escape(sample['result_id'])}</dd>"
         f"<dt>Output ID</dt><dd>{escape(sample['sample'])}</dd>"
-        f"<dt>Author time</dt><dd>{shown(metrics['minutes'], '.1f')} minutes</dd>"
-        f"<dt>Input tokens</dt><dd>{shown(metrics['input_tokens'], ',.0f')}</dd>"
-        f"<dt>Cost</dt><dd>{shown(metrics['cost'], '.2f', '$')}</dd></dl><p>{evidence}</p>"
+        f"<dt>Cost</dt><dd>{escape(shown_cost(metrics['cost'], missing='unavailable'))}</dd>"
+        f"<dt>Author time</dt><dd>{escape(shown_minutes(metrics['minutes']))}</dd>"
+        f"<dt>Tokens</dt><dd>{escape(shown_tokens(metrics))}</dd></dl><p>{evidence}</p>"
         f'<pre id="{anchor}-request">{escape(comparison["brief"])}</pre><ul>'
         + "".join(f"<li>{trace}</li>" for trace in traces)
         + "</ul></details></section>"
@@ -1968,7 +2013,8 @@ def eval_report(
         "<p>Checks are execution assertions. Quality shows recorded live, visual or text rubric "
         "judgments; the grading reasons identify their scope. It is not the aggregate assertion score. "
         "Pairwise preferences and exploratory observations "
-        "are shown separately. Author time sums recorded phases; unavailable is not zero.</p></details></lf-tab>"
+        "are shown separately. Cost is API-equivalent author spend across recorded phases; "
+        "author time sums recorded phases; unavailable or — is not zero.</p></details></lf-tab>"
         + "".join(
             f'<lf-tab id="{task_anchor(subject)}-view" label="{escape(task_title(columns))}" group="Saved outputs">'
             + task_section(page, subject, columns, pairs, output_url)

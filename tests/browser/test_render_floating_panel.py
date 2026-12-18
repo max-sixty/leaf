@@ -1698,7 +1698,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     expect(row).to_have_text("Copy link")
     assert preview_parts(row)[-1].startswith("Grants access")
     expect(menu.locator('.lf-fp-item[data-lf-row="inspection"]')).to_have_count(1)
-    expect(menu.locator('.lf-fp-item[data-lf-row="layer"]')).to_have_count(0)
+    expect(menu.locator('.lf-fp-item[data-lf-row="leaf"]')).to_have_count(0)
     row.click()
     panel_settled(page, open=False)
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Link copied"))
@@ -4193,10 +4193,11 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
     assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
-    assert "\nrevision: 1\n" in raised
+    assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
-    layer = next(block for block in details if block.startswith("Leaf layer\n"))
-    assert "\nrevision: 2\n" in layer
+    shown = next(block for block in details if block.startswith("Page version\n"))
+    assert "\nrevision: r2\n" in shown
+    assert any(block.startswith("Leaf version\n") for block in details)
     assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
 
 

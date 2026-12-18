@@ -45,7 +45,6 @@ from leaf.serving.served_state.page import read_served_page
 from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.serving.served_state.tail import answer
 from leaf.source.data import data_version, value_revision
-from leaf.source.layer import served_layer
 from leaf.source.reading import SourceReading
 from leaf.source.structure import SourceDocument
 
@@ -329,9 +328,7 @@ def _fold(
         revisions=frozenset(parsed),
         revision=readings.__getitem__,
         registry=registry,
-        # The fixture selects no package, so no page directory resolves one.
-        stored_layer=lambda: served_layer(registry["$layer"], Path()),
-        serve_layer=lambda metadata: served_layer(metadata, Path()),
+        stored_layer=lambda: registry["$layer"],
         stored_data=lambda: data,
         bound_files=dict,
         versions=tuple(version_descriptors(log, parsed)),

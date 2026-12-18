@@ -24,6 +24,7 @@ from leaf.base.files import revision_labels
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
 from leaf.serving.served_state.context import PageRead
+from leaf.source.layer import running_leaf
 from leaf.source.registry.kernel import verb_writers
 
 
@@ -124,13 +125,13 @@ def tab_events(events: list[dict]) -> list[dict]:
 
 def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:
     """The identity of the layer the shown revision was read under, or the page's
-    before a revision exists, with the fingerprint of the layer this Leaf composes to
-    serve it (`layer.served_layer`). The serving route adds it to the
-    page's reading (`read_served_page`), because the fingerprint digests every file
-    the layer serves, and a reader of the page's state such as `leaf page state` has
-    no use for it."""
+    before a revision exists, and the Leaf that composes it to serve the page. The
+    serving route adds it to the page's reading (`read_served_page`), which a process
+    that serves nothing, such as `leaf page state`, reads too."""
     active = context.active
-    if active is None or view_revision in (None, active["revision"]):
-        return context.layer
-    shown = context.revision(view_revision).registry
-    return context.serve_layer(shown["$layer"])
+    layer = (
+        context.layer
+        if active is None or view_revision in (None, active["revision"])
+        else context.revision(view_revision).registry["$layer"]
+    )
+    return {**layer, "producer": running_leaf()}

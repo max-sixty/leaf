@@ -19,7 +19,7 @@ import {
   aimTargets,
   designPressAt,
 } from "../readings/anchor-resolution.js";
-import { leafSurface } from "../readings/passages.js";
+import { LEAF_SURFACE, leafSurface } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName, DESIGN_MODE_KEY } from "../base/design-readings.js";
@@ -288,7 +288,9 @@ const StandTag = Mount.make(
 // cursor's paint stand in attributes of their own (base/page-paint.js). A repaint that
 // heard either would never stop, and on a page with reactions it didn't, at thousands of
 // mutations a second. Naming the start of a scroller's words (`data-lf-content-start`)
-// or the elements holding marked words moves nothing either.
+// or the elements holding marked words moves nothing either, and nor do Leaf's own
+// nodes coming and going in `body`, the chrome and the probes that measure there
+// (dom/element-frame.js, dom/css-anchors.js), which take no room in the page.
 function legendPlacement(root             , pageShifted               ) {
 
 
@@ -331,8 +333,15 @@ function legendPlacement(root             , pageShifted               ) {
     markedWords,
     searchWords,
   ]);
+  const leafInBody = ({ type, target, addedNodes, removedNodes }                ) =>
+    type === "childList" &&
+    target === document.body &&
+    [...addedNodes, ...removedNodes].every(
+      (node) => node instanceof Element && node.matches(LEAF_SURFACE),
+    );
   const movesPage = (r                ) =>
     !inChrome(r.target) &&
+    !leafInBody(r) &&
     !unmoving.has(r.attributeName ?? "") &&
     !(
       r.attributeName === "class" &&

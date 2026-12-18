@@ -827,14 +827,23 @@ def test_two_fingers_pan_and_zoom_in_draw_mode_while_one_draws(browser, serve):
     # leaves is no stroke under way and the drawing as it was.
     expect(page.locator(".lf-drawing-active")).to_have_count(0)
     expect(page.locator(".lf-drawing-mark")).to_have_count(1)
-    # Two fingers spread apart: the page zooms.
-    page.locator(".lf-live").evaluate("live => live.replaceChildren()")
+    # Two fingers spread apart: the page zooms. What the live region says from here on
+    # is the zoom's.
+    page.locator(".lf-live").evaluate(
+        """live => {
+          window.__lfSaid = [];
+          new MutationObserver(() => window.__lfSaid.push(live.textContent))
+            .observe(live, {childList: true, characterData: true, subtree: true});
+        }"""
+    )
     fingers(
         [(180 - 12 * n, 500) for n in range(12)],
         [(210 + 12 * n, 500) for n in range(12)],
     )
     page.wait_for_function("visualViewport.scale > 1.5")
-    expect(page.locator(".lf-live")).to_contain_text("Stroke canceled")
+    page.wait_for_function(
+        "() => window.__lfSaid.some((said) => said.includes('Stroke canceled'))"
+    )
     expect(page.locator(".lf-drawing-mark")).to_have_count(1)
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
 

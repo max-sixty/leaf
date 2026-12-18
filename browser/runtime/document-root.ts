@@ -30,14 +30,16 @@
    once any other instance has one (`effect/src/ui/internal/headRun.ts`,
    `Folding.run`).
 
-   The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
-   rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
-   third-party library's element rides in a Mount. Each chrome surface ported to Effect
-   UI draws here as a child of `ChromeRoot`, the floating comment box and the margin's
-   thread card ahead of that node, where they stood among the imperative chrome, and the
-   floating panel after it (panel/panel-host.ts). The margin's chrome is a feature the
-   annotation overlay implements (annotations/margin-chrome.js), so the core draws it
-   without loading the overlay on a page that presents its own annotations. */
+   Every chrome surface draws here as a child of `ChromeRoot`, and their order is
+   deliberate: a CSS anchor positions a box only against a target laid out before it, so
+   a surface that anchors to another's boxes comes after it. The floating comment box
+   and the margin's thread card come first, the margin's bars and ink next, then the
+   live region, a live page's status and the page's jumps; the corner chips follow the
+   margin's rows and the comment box they name, and Go-to's chips, drawn among the keys'
+   views after the floating panel (panel/panel-host.ts) and the dialogs, follow the
+   jumps they name. The margin's chrome is a feature the annotation overlay implements
+   (annotations/margin-chrome.js), so the core draws it without loading the overlay on
+   a page that presents its own annotations. */
 import {
   AtomRegistry,
   Cause,
@@ -61,7 +63,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
-import { chromeRoot } from "./base/chrome.js";
 import { FloatingPanel } from "./panel/panel-host.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 import type { SampleAppearance, SampleConnection } from "./base/sample-protocol.js";
@@ -97,7 +98,7 @@ import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
-import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { GoToHints, GoToJumps, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
@@ -105,7 +106,7 @@ import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
 import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
-import { Adopt, mountRoot } from "./readings/effect-root.js";
+import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
@@ -115,7 +116,12 @@ import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
+import {
+  DocumentConfig,
+  annotationMode,
+  offlineInteractive,
+  runtime,
+} from "./state/context.js";
 import {
   AnchoredCommentBox,
   BoxLeaving,
@@ -157,7 +163,8 @@ import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
-import { Notifications } from "./transport/notifications.js";
+import { LiveRegion, Notifications } from "./transport/notifications.js";
+import { PageStatus, tellStatusLayer } from "./panel/page-status.js";
 import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
@@ -336,14 +343,13 @@ export const ChromeRoot = Html.component({
         // The comment box floats over the page beside its target while no widget's
         // outlet draws it (annotations/composing/anchored-comment-box.js); a page that draws its
         // own annotations stands it in the floating panel's row instead. It stands
-        // ahead of the imperative chrome, as the box Tab leaves for the page behind it
-        // and the panel after it.
+        // first, as the box Tab leaves for the page behind it and the panel after it.
         h.reads.comment === "floating"
           ? AnchoredCommentBox(h, { key: "comment", props: { surface: "floating" } })
           : null,
         // The margin's chrome, its thread card, which the overlay draws on a page whose
-        // annotations it presents (annotations/margin-chrome.js), ahead of the
-        // foreground it passes under.
+        // annotations it presents (annotations/margin-chrome.js), ahead of the chips and
+        // dialogs it passes under.
         annotationMode === "overlay"
           ? MarginChrome.render(h, {
               key: "margin",
@@ -352,19 +358,22 @@ export const ChromeRoot = Html.component({
             })
           : null,
         // The margin's bars, the comparison's card and the gaps' stand-ins
-        // (features/margin-bars.js), which every page draws, under the foreground.
+        // (features/margin-bars.js), which every page draws, under the chips.
         MarginBars(h, { key: "bars" }),
-        // The page's ink (annotations/composing/drawing-ink.js), under the foreground.
+        // The page's ink (annotations/composing/drawing-ink.js), under the chips.
         DrawingInk(h, { key: "ink" }),
-        h.div
-          .key("imperative")
-          .style({ display: "contents" })
-          .onMount(Adopt({ nodes: [chromeRoot] })),
+        // What the page says for a listener (transport/notifications.js).
+        LiveRegion(h, {}),
+        // A live page's status, which paints the tab (panel/page-status.js), and the
+        // page's jumps to its top and bottom, ahead of Go-to's chips, which name them
+        // (panel/page-keys/go-to-sequence.js). An export has neither.
+        offlineInteractive ? null : PageStatus(h, {}),
+        offlineInteractive ? null : GoToJumps(h, {}),
         // The corner chips of the keys the faces of the routes from where the user is
         // can't wear, after the margin's rows and the comment box they name, so their
         // anchors reach them (readings/key-badges/command-hints.js).
         CommandChips(h, {}),
-        // Capture area's way in and the capture standing, over the foreground
+        // Capture area's way in and the capture standing, over the chips
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),
         // The reactions `e` raised in the margin: their keys while they stand, and the
@@ -751,6 +760,7 @@ export async function mountDocument<A>(
       document,
       Layer.mergeAll(
         reportAboutErrorLayer,
+        tellStatusLayer,
         commandReferenceLayer,
         pageInputsLayer,
         hostedSampleLayer(connection?.port),

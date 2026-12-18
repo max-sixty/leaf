@@ -773,7 +773,16 @@ def test_an_eyebrow_and_heading_keep_one_title_rhythm_through_contents(browser, 
           }];
         }))"""
     )
-    assert rhythm == {
+    # Within less than either engine's layout unit (1/64 or 1/60 px): Firefox's
+    # boxes carry float32 edges, so its 48 px gap reads 47.99994.
+    assert {
+        level: {
+            **gaps,
+            "outer": round(gaps["outer"], 2),
+            "inner": round(gaps["inner"], 2),
+        }
+        for level, gaps in rhythm.items()
+    } == {
         "h2": {"outer": 48, "inner": 10, "between": []},
         "h3": {"outer": 32, "inner": 10, "between": []},
     }

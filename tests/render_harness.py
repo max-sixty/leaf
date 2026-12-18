@@ -1650,6 +1650,13 @@ _MODULE_LOAD_FAILED = re.compile(
     r'\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”'
 )
 
+# How Firefox words its refusal of a module for its type, where the answer came from
+# the network: a request a test's route answers draws no such error.
+_MODULE_TYPE_REFUSED = re.compile(
+    r'\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a '
+    r"disallowed MIME type"
+)
+
 
 # How Firefox words a request in CORS mode that got no usable answer, as every request
 # of an opaque frame such as a sample's is: an error for the request and, for a module,
@@ -1917,19 +1924,22 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     # (`_MODULE_LOAD_FAILED`): there its warning is the page's one report of a failure
     # Chromium reports too. It is no problem where the load was cut, by a navigation
     # (`NS_BINDING_ABORTED`) or the test's own `refuse` (`NS_ERROR_ABORT`), which
-    # Chromium doesn't report, or refused for its type (`NS_ERROR_CORRUPTED_CONTENT`),
-    # which Firefox reports in an error of its own, as Chromium does. Playwright's
-    # Firefox reports no request a `file://` document makes, so a module such a
-    # document failed to load, as an export's, stands as the warning says.
+    # Chromium doesn't report, or where a module with a good answer was refused for its
+    # type (`NS_ERROR_CORRUPTED_CONTENT`) in an error of Firefox's own
+    # (`_MODULE_TYPE_REFUSED`), as Chromium does. A route's answer of the wrong type, as
+    # a 404 in plain text, draws Firefox no such error and no response event, so there
+    # the warning is the one report. Playwright's Firefox reports no request a `file://`
+    # document makes, so a module such a document failed to load, as an export's,
+    # stands as the warning says.
     failed_loads = set()
-    not_network_failures = {
-        "NS_BINDING_ABORTED",
-        "NS_ERROR_ABORT",
-        "NS_ERROR_CORRUPTED_CONTENT",
-    }
+    wrong_type = set()
+    type_refused = set()
+    not_network_failures = {"NS_BINDING_ABORTED", "NS_ERROR_ABORT"}
 
     def request_failed(request):
-        if request.failure not in not_network_failures:
+        if request.failure == "NS_ERROR_CORRUPTED_CONTENT":
+            wrong_type.add(request.url)
+        elif request.failure not in not_network_failures:
             failed_loads.add(request.url)
 
     def responded(response):
@@ -1938,9 +1948,14 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
 
     def console_message(message):
         problem = render_check_model.console_finding(message)
+        if refused := _MODULE_TYPE_REFUSED.match(message.text):
+            type_refused.add(refused[1])
         cut = _MODULE_LOAD_FAILED.match(message.text)
         if problem is not None and (
-            cut is None or cut[1] in failed_loads or cut[1].startswith("file:")
+            cut is None
+            or cut[1] in failed_loads
+            or (cut[1] in wrong_type and cut[1] not in type_refused)
+            or cut[1].startswith("file:")
         ):
             errors.append(problem)
 

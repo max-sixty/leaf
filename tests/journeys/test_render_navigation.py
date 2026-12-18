@@ -1656,13 +1656,18 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.keyboard.press("c")
     expect(reply).to_be_focused()
     page.wait_for_function(shown)
-    # A field keeps its keys scrolled away, since typing brings its box back, so Tab
-    # moves on from the reply to the card's next control, which the browser reveals.
+    # Tab types nothing, so at a reply the user has scrolled away from, it lets go of the
+    # field and goes on from the page's foot, where they read. The next stop is the
+    # margin's rail, which the browser reveals. The card stands right after the rail,
+    # so the next Tab goes into it.
     page.evaluate("() => scrollTo(0, document.scrollingElement.scrollHeight)")
     rendered(page)
     assert not page.evaluate(shown)
     page.keyboard.press("Tab")
     expect(reply).not_to_be_focused()
+    expect(page.locator(".lf-margin-marker:focus")).to_be_in_viewport()
+    rendered(page)
+    page.keyboard.press("Tab")
     assert page.evaluate(
         "() => document.activeElement.closest('.lf-margin-preview') !== null"
     )

@@ -1985,10 +1985,10 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # Narrower than any layout of the flow, so the drawing laid out for it still
     # scrolls in its box. That drawing wraps the boxes' labels, and their controls keep
     # the words' spaces.
-    page.evaluate("() => { window.lfDrawn = document.querySelector('#flow svg'); }")
+    page.evaluate("() => { window.drawnFlow = document.querySelector('#flow svg'); }")
     diagram.evaluate("element => { element.style.width = '100px'; }")
     page.wait_for_function(
-        "() => document.querySelector('#flow svg') !== window.lfDrawn"
+        "() => document.querySelector('#flow svg') !== window.drawnFlow"
     )
     expect(start.locator("tspan")).to_have_count(2)
 
@@ -2057,10 +2057,12 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # replaces the part the field is about; the field keeps its draft and the user's
     # place in it (floating-response.js says where it stands).
     page.keyboard.type("Why here?")
-    page.evaluate("() => { window.lfDrawn = document.querySelector('#flow svg'); }")
+    page.evaluate("() => { window.drawnFlow = document.querySelector('#flow svg'); }")
     diagram.evaluate("element => { element.style.removeProperty('width'); }")
     rendered(page)
-    assert page.evaluate("() => document.querySelector('#flow svg') !== window.lfDrawn")
+    assert page.evaluate(
+        "() => document.querySelector('#flow svg') !== window.drawnFlow"
+    )
     expect(bar).to_be_visible()
     expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator(".lf-response-control")).to_have_js_property(

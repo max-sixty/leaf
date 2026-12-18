@@ -136,9 +136,9 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
         assert root + "/page/nested/theme.css" in loaded
         # A layer module named by its rooted path, from a document a directory below
         # the page root, is the revision's: the instance the runtime itself imported.
+        # The path is what the import map answers, so the test hands it in as data.
         assert page.evaluate(
-            """async root =>
-              (await import('/runtime/widget-api.js')) ===
-              (await import(`${root}/runtime/widget-api.js`))""",
-            root,
+            """async ([root, rooted]) =>
+              (await import(rooted)) === (await import(root + rooted))""",
+            [root, "/runtime/widget-api.js"],
         )

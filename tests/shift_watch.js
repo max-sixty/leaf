@@ -111,8 +111,9 @@
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
 // own box, such as the label a growing button centres, by an amount between the moves
-// of that box's two edges (`innerReflow`). Its continued lifetime never owns unrelated
-// page movement. A script re-times motion by cancelling
+// of that box's two edges (`innerReflow`). A mark pinned to a frame that the box sizes
+// is credited with the move of the edge it keeps its distance from (`frameOf`). Its
+// continued lifetime never owns unrelated page movement. A script re-times motion by cancelling
 // an effect and beginning another in its place in the same task. The new effect
 // continues that motion where it has the cancelled effect's target and moving
 // properties, ends at the same values in its last keyframe, and starts within a pixel
@@ -4077,6 +4078,44 @@
   // credited too. `boxes` keeps each
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.
+  //
+  // A frame sized by the animated box inside it moves what is pinned to its edges, as a
+  // panel's corner mark rides the edge its card grows (`frameOf`). A pinned box keeps its
+  // distance from one edge, so its move must match that edge's.
+  const frameOf = (target, element, axis, from, to) => {
+    const size = axis === "left" ? "width" : "height";
+    const change = (box) => {
+      const before = boxAt(box, from),
+        after = boxAt(box, to);
+      return before && after ? after[size] - before[size] : NaN;
+    };
+    const holding = ancestryAt(element, to);
+    const grown = change(target);
+    let box = target;
+    while (box && !holding.includes(box)) {
+      const parent = boxParent(box, to);
+      if (
+        !parent ||
+        !inFlow(box, from) ||
+        !inFlow(box, to) ||
+        parent !== boxParent(box, from) ||
+        !(Math.abs(change(parent) - grown) < 1)
+      )
+        return null;
+      box = parent;
+    }
+    const pinned = (at) => {
+      const path = ancestryAt(element, at);
+      const inside = path.slice(0, Math.max(0, path.indexOf(box)));
+      const outermost = inside.findLast(
+        (held) => paintAt(held, at).position !== "static",
+      );
+      return outermost && paintAt(outermost, at).position === "absolute";
+    };
+    return box && paintAt(box, to).position !== "static" && pinned(from) && pinned(to)
+      ? box
+      : null;
+  };
   const innerReflow = (motion, node, element, from, to, animations, boxes) => {
     const resizing = [...new Set(animations.map(continued))].filter(
       (animation) =>
@@ -4086,15 +4125,14 @@
     if (!resizing.length) return;
     const held = ancestryAt(element, from),
       holding = ancestryAt(element, to);
-    const holders = resizing.filter(
+    const sources = resizing.filter(
       ({ effect: { target } }) =>
         target !== node &&
-        held.includes(target) &&
-        holding.includes(target) &&
+        held.includes(target) === holding.includes(target) &&
         paintAt(target, from)?.display !== "contents" &&
         paintAt(target, to)?.display !== "contents",
     );
-    if (!holders.length) return;
+    if (!sources.length) return;
     const first = restingLayout(node, from),
       last = restingLayout(node, to);
     if (!first || !last) return;
@@ -4106,16 +4144,19 @@
     ]) {
       const moved = last[axis] - first[axis] - motion[axis];
       if (Math.abs(moved) < 1) continue;
-      for (const animation of holders) {
-        const target = animation.effect.target;
+      for (const animation of sources) {
+        const source = animation.effect.target;
         const inline =
-          (paintAt(target, to)?.writingMode === "horizontal-tb") === (axis === "left");
+          (paintAt(source, to)?.writingMode === "horizontal-tb") === (axis === "left");
         const sizes = [
           axis === "left" ? "width" : "height",
           inline ? "inlineSize" : "blockSize",
         ];
         const properties = effectProperties(animation);
         if (!properties.some((property) => sizes.includes(property))) continue;
+        const pinned = !holding.includes(source);
+        const target = pinned ? frameOf(source, element, axis, from, to) : source;
+        if (!target) continue;
         const before = layoutAt(target, from),
           after = layoutAt(target, to);
         if (!before || !after) continue;
@@ -4132,9 +4173,12 @@
         // `change` farther.
         const own = boxes.get(target)[axis];
         const head = after[axis] - before[axis] - own;
+        const rides = pinned
+          ? [head, head + change].some((edge) => Math.abs(moved - edge) < 1)
+          : between(moved, head, head + change);
         const rejection = !between(head, 0, -change)
           ? { reason: "source-carried" }
-          : !between(moved, head, head + change)
+          : !rides
             ? { reason: "receiver-movement-mismatch" }
             : unplacedBy(element, target, to, axis);
         if (rejection) {

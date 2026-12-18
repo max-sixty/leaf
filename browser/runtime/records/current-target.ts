@@ -58,9 +58,7 @@
    `records/walk-cursor.js`: while a walk's own arrival is still in flight, another
    press of that walk steps from its in-flight target instead of stale DOM focus, and
    any other user input retires the flight so the next press reads the user's settled
-   place afresh. The cursor reads where the user stands once the script that moved them
-   ends, since a move inside a script, as the let-go's passing focus on the block where
-   Tab will start (dom/focus-layers.js, `landAtReading`), is not where the user stands.
+   place afresh.
    `stepFrom` orders destinations by rendered
    position (`renderedOrder`, lib/shadow-tree.js), including positions within a widget's
    shadow tree rather than substituting its host. */
@@ -73,7 +71,6 @@ import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { repaint } from "../dom/repaint.js";
-import { afterScript } from "../base/rendering.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
@@ -396,18 +393,11 @@ onLetGo((node) => {
     });
   }
 });
-// Where the user stands once the script that moved them ends: the last place the
-// readers heard in it.
-let heardAt: Element | null = null;
-const readLocation = () => {
+onCurrentLocation((node) => {
   const hasTarget = Boolean(
-    heardAt && (placeOf(readAtom, heardAt) || closestAcross(heardAt, PLACELESS)),
+    node && (placeOf(readAtom, node) || closestAcross(node, PLACELESS)),
   );
   cursor = onLocationEvent(cursor, hasTarget);
-};
-onCurrentLocation((node) => {
-  heardAt = node;
-  afterScript(readLocation);
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls

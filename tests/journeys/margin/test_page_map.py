@@ -186,7 +186,7 @@ def test_each_return_out_of_a_map_over_a_cluster_s_options_lands_once(
 
     page.keyboard.press("Escape")
     expect(page.locator("body")).to_be_focused()
-    assert heard() == [["block", "move"], [None, "move"]]
+    assert heard() == [[None, "move"]]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -213,7 +213,7 @@ def test_a_thread_row_in_a_map_over_options_lands_on_its_marker_then_its_thread(
     thread = page.locator(".lf-margin-preview")
     expect(thread).to_be_visible()
     expect(thread.locator(":focus")).to_have_count(1)
-    assert heard() == [["overflow", "return"], ["marker", "return"], ["thread", "move"]]
+    assert heard() == [["marker", "return"], ["thread", "move"]]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -235,4 +235,4 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     expect(page.locator("body")).to_be_focused()
-    assert heard() == [["block", "move"], [None, "move"]]
+    assert heard() == [[None, "move"]]

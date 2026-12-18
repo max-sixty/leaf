@@ -750,16 +750,35 @@ function publish(node                , cause                      ) {
   if (readings !== reading) return;
   if (stillPublished(node)) return locationMoved();
   departed = false;
-  const left = published?.node.deref() ?? null;
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
   else published = node && { node: new WeakRef(node), cause };
-  if (node) placeInput = "focus";
-  // A reading through `get` hears first.
+  // A reading through `get` hears at once; the readers hear the script's last move once
+  // the script ends (`tellReaders`).
+  if (!owed) queueMicrotask(tellReaders);
+  owed = { node, cause };
   locationMoved();
+}
+
+// The move the readers have yet to hear, and the node they last heard. Each reader hears
+// a move once the script that made it has ended, and only the script's last move, so a
+// focus a script passes through on its way elsewhere, as a let-go's on the block where
+// Tab will start, tells no reader the user stood there.
+let owed                                                               = null;
+let told                          = null;
+function tellReaders() {
+  const move = owed;
+  owed = null;
+  if (!move) return;
+  const { node, cause } = move;
+  const left = told?.deref() ?? null;
+  // A drop leaves the place the readers last heard, so the next move is told against it.
+  if (cause !== "drop") told = node && new WeakRef(node);
+  if (node) placeInput = "focus";
   for (const read of readers) {
-    if (readings !== reading) return;
+    // A reader that moved the user said a newer word, which the readers hear next.
+    if (owed) return;
     tell(() => read(node, cause, left));
   }
 }
@@ -872,6 +891,7 @@ watchCurrentLocationAround(deepFocus());
   const at = deepFocus();
   if (at && at !== document.body) {
     published = { node: new WeakRef(at), cause: "move" };
+    told = new WeakRef(at);
     lastLocation = new WeakRef(at);
   }
 }

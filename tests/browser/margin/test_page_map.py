@@ -351,14 +351,14 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
 
     first.click()
     expect(dialog).to_be_hidden()
+    assert contributions.presses(page, "a:b") == ["c"]
+    assert contributions.presses(page, "a") == []
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     second.click()
     expect(dialog).to_be_hidden()
-    assert contributions.presses(page, "a:b") + contributions.presses(page, "a") == [
-        "c",
-        "b:c",
-    ]
+    assert contributions.presses(page, "a") == ["b:c"]
+    assert contributions.presses(page, "a:b") == ["c"]
 
 
 def test_enter_in_the_page_map_s_search_says_its_row_then_runs_the_action(

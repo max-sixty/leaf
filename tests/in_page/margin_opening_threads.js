@@ -1,7 +1,11 @@
 /* Compiled from margin_opening_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_opening_threads.py and its journeys namesake do
    inside the page: opening a thread by its route, and the contributions its rows hold
    beside the thread's marker. */
-import {             stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import {
+  details,
+
+  stand,
+} from "../../dev/leaf_dev/in_page/contributions.js";
 import { getService, readAtom, ThreadActions } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 
@@ -12,54 +16,39 @@ import { readThreads } from "/runtime/threads.js";
 
 
 /** Open the thread `id`, or the one about the element `id`, by `route`, and say whether
- *  it showed (records/thread/actions.ts, `open`), or "late" where the opening had not
- *  answered within five seconds. */
-export async function openThread(id        , route       )                            {
+ *  it showed (records/thread/actions.ts, `open`). */
+export async function openThread(id        , route       )                   {
   const { threads } = readThreads(readAtom);
   const thread =
     threads.find((one) => one.id === id) ??
     threads.find((one) => one.anchor?.element === id);
   if (!thread) throw new Error(`the page holds no thread ${id}, nor one about #${id}`);
   const { open } = getService(ThreadActions).threadActions;
-  const opening =
-    route === "travel"
-      ? open(thread.key, { part: "thread" })
-      : open(thread.key, {
-          focus: false,
-          travel: false,
-          scroll: route === "stay",
-        });
-  const late = new Promise        ((resolve) =>
-    setTimeout(() => resolve("late"), 5000),
-  );
-  const shown = await Promise.race([opening, late]);
-  return shown === "late" ? shown : Boolean(shown);
+  const shown = await (route === "travel"
+    ? open(thread.key, { part: "thread" })
+    : open(thread.key, {
+        focus: false,
+        travel: false,
+        scroll: route === "stay",
+      }));
+  return Boolean(shown);
 }
 
-let details = 0;
+let count = 0;
 
-/** On `#sug-refill`, `details` details, each ranked below its row's direct entries;
- *  `growDetails` adds one more. */
+/** On `#sug-refill`, `count` details; `growDetails` adds one more. */
 const standDetails = () =>
-  stand("details", "sug-refill", {
-    entries: Array.from({ length: details }, (_, index)        => ({
-      key: `detail-${index}`,
-      icon: "dot",
-      label: `Detail ${index}`,
-      rank: "secondary",
-    })),
-    state: "engaged",
-  });
+  stand("details", "sug-refill", { entries: details(count), state: "engaged" });
 
 /** A contribution on `#sug-refill` that holds no details yet. */
 export function offerDetails()       {
-  details = 0;
+  count = 0;
   standDetails();
 }
 
 /** One more detail in the contribution `offerDetails` stood. */
 export function growDetails()       {
-  details += 1;
+  count += 1;
   standDetails();
 }
 

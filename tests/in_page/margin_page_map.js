@@ -2,18 +2,14 @@
    page: the contributions the Page Map lists beside the margin (contributions.ts,
    `stand`), and what Leaf's readers of where the user is hear. */
 import {
+  byId,
+  details,
 
 
   stand,
   standAt,
 } from "../../dev/leaf_dev/in_page/contributions.js";
 import { onCurrentLocation } from "/runtime/check-api.js";
-
-const byId = (id        ) => {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`no element #${id}`);
-  return element;
-};
 
 
 let heard                                   = null;
@@ -47,27 +43,17 @@ export function heardSince(
  *  Map; `engaged` marks the contribution engaged. Standing again changes the count. */
 export function offerDetails(count        , engaged         )       {
   stand("details", "p1", {
-    entries: Array.from({ length: count }, (_, index)        => ({
-      key: `detail-${index}`,
-      icon: "dot",
-      label: `Detail ${index}`,
-      rank: "secondary",
-    })),
+    entries: details(count),
     state: engaged ? "engaged" : "idle",
   });
 }
 
-/** On `#p2`, a primary act and `details` details ranked below it. */
-export function offerActs(details        )       {
+/** On `#p2`, a primary act and `count` details ranked below it. */
+export function offerActs(count        )       {
   stand("acts", "p2", {
     entries: [
       { key: "first", icon: "check", label: "First act", rank: "primary" },
-      ...Array.from({ length: details }, (_, index)        => ({
-        key: `detail-${index}`,
-        icon: "dot",
-        label: `Detail ${index}`,
-        rank: "secondary",
-      })),
+      ...details(count),
     ],
   });
 }
@@ -125,14 +111,7 @@ const standInspector = (changes                     ) => {
 /** On `#how-cap`, an engaged, pressed disclosure of the reading rank, whose activation
  *  is "inspect-source", standing under "fixture". */
 export function offerInspector()       {
-  firstInspected = standInspector({
-    behavior: "disclosure",
-    state: "engaged",
-    expanded: true,
-    popup: "dialog",
-    pressed: true,
-    disabled: false,
-  }).entry("inspect");
+  firstInspected = standInspector({}).entry("inspect");
 }
 
 /** The inspector busy, shut, offering a menu and pressed neither way. */
@@ -245,13 +224,15 @@ export function offerProbe()       {
         { key: "apply", icon: "dot", label: "Apply probe", activation: "probe.apply" },
       ],
     },
-    (activation) =>
-      void applied.push([
-        activation,
-        document.querySelector                   ('dialog[aria-label="Page Map"]')
-          ?.open ?? false,
-        keyTaskEnded === keyTask ? "later task" : "same task",
-      ]),
+    {
+      pressed: (activation) =>
+        void applied.push([
+          activation,
+          document.querySelector                   ('dialog[aria-label="Page Map"]')
+            ?.open ?? false,
+          keyTaskEnded === keyTask ? "later task" : "same task",
+        ]),
+    },
   );
   // A message posted as the key goes down is heard once the key's task ends.
   addEventListener(
@@ -388,9 +369,11 @@ const standDisclosure = () =>
         { key: "child", label: "Revealed choice", icon: "dot", visible: expanded },
       ],
     },
-    () => {
-      expanded = true;
-      standDisclosure();
+    {
+      pressed: () => {
+        expanded = true;
+        standDisclosure();
+      },
     },
   );
 

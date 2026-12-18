@@ -35,6 +35,23 @@ const standingAt = (key: string) => {
   return held;
 };
 
+/** The element `id` names, which a contribution can stand on. */
+export function byId(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`no element #${id}`);
+  return element;
+}
+
+/** `count` details, "Detail 0" onwards, each ranked below its row's direct entries. */
+export function details(count: number): Entry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    key: `detail-${index}`,
+    icon: "dot",
+    label: `Detail ${index}`,
+    rank: "secondary",
+  }));
+}
+
 /** Stand `reading` as the contribution keyed `key` on `target`, an element or the id of
  *  one, recording each press of one of its entries by its activation (`presses`). A
  *  contribution already standing under `key` on the same element takes the new reading
@@ -42,21 +59,24 @@ const standingAt = (key: string) => {
  *  first. The reading is a value rather than a callback, so `tsc` checks each literal
  *  where the caller writes it. */
 export function stand(key: string, target: Element | string, reading: Reading): void {
-  const element = typeof target === "string" ? document.getElementById(target) : target;
-  if (!element) throw new Error(`no element #${String(target)} to contribute to`);
-  standAt(key, { target: element }, reading);
+  standAt(key, { target: typeof target === "string" ? byId(target) : target }, reading);
 }
 
+/** What else a contributor does with its contribution: `pressed` runs on each press
+ *  once it is recorded, as a contributor acts on its own presses, and `focus`, given to
+ *  a contribution already standing, names the entry the update publishing the new
+ *  reading puts the user on, as a contributor hands the user on with it. */
+type Acts = { pressed?: (activation: string) => void; focus?: string | null };
+
 /** Stand `reading` as `stand` does, at `place`, for a contribution whose element moves
- *  or that answers a widget's question, running `pressed`, where given, on each press
- *  once it is recorded, as a contributor acts on its own presses. Returns its
+ *  or that answers a widget's question, or that acts as `acts` says. Returns its
  *  registration, for a module that reads its controls or entries or asks for the user
  *  to be put on one. */
 export function standAt(
   key: string,
   place: Place,
   reading: Reading,
-  pressed: (activation: string) => void = () => {},
+  { pressed = () => {}, focus = null }: Acts = {},
 ): Registration {
   const held = standing.get(key);
   if (
@@ -66,9 +86,10 @@ export function standAt(
   ) {
     held.reading = reading;
     held.pressed = pressed;
-    held.registration.update();
+    held.registration.update({ focus });
     return held.registration;
   }
+  if (focus !== null) throw new Error(`nothing stands under ${key} to hand on from`);
   if (held) withdraw(key);
   // A registration reads its contribution as it registers, so the standing is whole
   // before it.

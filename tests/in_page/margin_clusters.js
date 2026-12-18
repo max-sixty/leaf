@@ -2,6 +2,7 @@
    entries and a thread's marker, and the changes it makes to them
    (contributions.ts, `stand`). */
 import {
+  byId,
 
 
   stand,
@@ -9,12 +10,6 @@ import {
   update,
   withdraw,
 } from "../../dev/leaf_dev/in_page/contributions.js";
-
-const byId = (id        ) => {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`no element #${id}`);
-  return element;
-};
 
 /** A disclosure on `#sug-refill`, ranked with the row's readings. */
 export function offerDetails()       {
@@ -93,8 +88,10 @@ const standProxies = () => {
         },
       ],
     },
-    () => {
-      if (handOn) update("fixture", handOn);
+    {
+      pressed: () => {
+        if (handOn) update("fixture", handOn);
+      },
     },
   );
 };
@@ -122,7 +119,6 @@ export function pressHandingOn(key         )       {
 }
 
 let engaged = true;
-let saving                              = "engaged";
 let busyOn                = null;
 
 /** On each of `#first` and `#second`, two contributions: an ordinary one, a primary
@@ -152,9 +148,11 @@ const standDense = (only                    = ["first", "second"]) => {
             })),
           ]),
         },
-        (activation) => {
-          if (activation.startsWith("detail-"))
-            target.dataset["lastAction"] = activation.slice("detail-".length);
+        {
+          pressed: (activation) => {
+            if (activation.startsWith("detail-"))
+              target.dataset["lastAction"] = activation.slice("detail-".length);
+          },
         },
       );
     const editor = () =>
@@ -177,7 +175,7 @@ const standDense = (only                    = ["first", "second"]) => {
               label: `Save ${id} with a longer explanation that must remain inside its tooltip`,
               rank: "complete",
               tone: "positive",
-              state: busyOn === id ? "busy" : saving,
+              state: busyOn === id ? "busy" : "engaged",
               visible: engaged,
             },
           ]),
@@ -191,7 +189,6 @@ const standDense = (only                    = ["first", "second"]) => {
 /** Stand the dense rows, engaged. */
 export function offerDense()       {
   engaged = true;
-  saving = "engaged";
   busyOn = null;
   standDense();
 }

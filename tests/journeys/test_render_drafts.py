@@ -3,7 +3,7 @@
 import pytest
 from browser.margin import leave_card
 from browser.threads import open_panel_thread, seated_reply
-from in_page import tab_drafts
+from in_page import posts, tab_drafts
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -296,20 +296,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     expect(draft.locator("leaf-text")).to_be_visible()
     expect(draft.locator("leaf-text")).to_have_js_property("value", "")
 
-    page.evaluate(
-        """() => {
-          window.lfActualFetch = window.fetch.bind(window);
-          window.lfFailDraft = true;
-          window.fetch = (input, init) => {
-            const event = String(input).endsWith('/api/event') && init?.body
-              ? JSON.parse(init.body) : null;
-            if (window.lfFailDraft &&
-                event?.kind === 'action' && event.verb === 'edit')
-              return Promise.resolve(new Response('offline', {status: 503}));
-            return window.lfActualFetch(input, init);
-          };
-        }"""
-    )
+    posts.fail_action(page, "edit")
     press_draft_control(page, "save", "draft-ops")
     # A 503 cannot say whether the server appended before its answer was lost. Keep
     # the one saved gesture visibly pending and its draft recoverable; reopening the
@@ -319,7 +306,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     expect(draft.locator(".lf-draft-body")).to_have_text("")
     assert stored_draft_text(page, "widget:edit:draft-ops") == ""
 
-    page.evaluate("window.lfFailDraft = false")
+    posts.stop_failing(page)
     wait_for_revision(page, 2)
     expect(page.locator("#draft-ops .lf-draft-body")).to_have_text("")
     until_draft_settled(page, "widget:edit:draft-ops")

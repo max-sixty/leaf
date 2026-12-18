@@ -5,7 +5,7 @@ import base64
 import re
 
 import pytest
-from in_page import drafts_anchored_comment_box, landing
+from in_page import drafts_anchored_comment_box
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -540,13 +540,7 @@ def test_resume_writing_reveals_page_editor_from_a_covering_panel_and_keeps_back
     page.keyboard.press("i")
     if hidden_tab:
         expect(page.locator("#writing-view")).to_be_visible()
-        first_view = page.locator("#editable").evaluate(
-            """(draft, band) => {
-          const rect = draft.getBoundingClientRect();
-          return {top: rect.top, bottom: rect.bottom, low: band.top, high: band.bottom};
-        }""",
-            landing.band(page),
-        )
+        first_view = drafts_anchored_comment_box.against_band(page.locator("#editable"))
         assert first_view["top"] >= first_view["low"], first_view
         assert first_view["bottom"] <= first_view["high"], first_view
     expect(edit).to_be_focused()

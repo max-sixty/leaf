@@ -486,13 +486,13 @@ def test_a_boxless_widget_in_a_reply_still_shows_the_parts_it_paints(browser, se
     resized(page, 1280, 900)
     open_panel_thread(page, "tv-decisioned")
     widget = page.locator(".lf-fp-view #tv-decision")
-    display = widget.evaluate("el => getComputedStyle(el).display")
-    assert widget.evaluate("el => el.getBoundingClientRect().height") == 0, (
-        f"the widget draws as {display!r}, so it has a box of its own and "
+    drawn = threads_targets.drawing(widget)
+    assert drawn["height"] == 0, (
+        f"the widget draws as {drawn['display']!r}, so it has a box of its own and "
         "the fallback below was never reached — the project layer's rule lost to one "
         "the shipped theme states at a weight a bare tag selector cannot reach"
     )
-    assert threads_targets.shown_part_names(widget), (
+    assert drawn["parts"], (
         "a widget an agent sent shows as nothing: no box of its own, and every part "
         "its contents paint read as the panel's apparatus"
     )

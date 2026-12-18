@@ -552,7 +552,6 @@ def test_a_focus_asked_as_a_target_moves_lands_where_it_asks(request, serve, eng
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
     open_movers(page, serve)
     margin_entries.offer_next(page)
-    margin_entries.move_mover(page, "page")
     margins_laid_out(page)
     on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
     on_page.focus()

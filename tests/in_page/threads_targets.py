@@ -3,5 +3,5 @@
 
 from leaf_dev.in_page import InPage
 
-shown_part_names = InPage("tests/in_page/threads_targets.js", "shownPartNames")
+drawing = InPage("tests/in_page/threads_targets.js", "drawing")
 anchor_reading = InPage("tests/in_page/threads_targets.js", "anchorReading")

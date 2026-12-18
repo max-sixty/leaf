@@ -1,6 +1,7 @@
 /* The contributed controls tests/browser/margin/test_entries.py stands on its page's
    elements (contributions.ts, `stand`), and the changes it makes to them. */
 import {
+  byId,
   type Entry,
   type Registration,
   presses,
@@ -81,11 +82,6 @@ export function contributeFaces(): void {
   });
 }
 
-const byId = (id: string) => {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`no element #${id}`);
-  return element;
-};
 const byQuery = (selector: string) => {
   const element = document.querySelector(selector);
   if (!element) throw new Error(`nothing matches ${selector}`);
@@ -327,9 +323,9 @@ export function keepStaying(keys: readonly string[]): void {
 let asker: Registration | null = null;
 
 /** On `#target`, one action for each of `keys`, named "Act <key>", standing under
- *  "asker". With `focus`, put the user on the entry it names once the actions are
- *  published, as a contributor that replaces the entries under the user asks for one
- *  of the new ones. */
+ *  "asker". With `focus`, the update that publishes the new actions puts the user on
+ *  the one it names, as a contributor that replaces the entries under the user asks for
+ *  one of the new ones. */
 export function ask(keys: readonly string[], focus: string | null = null): void {
   asker = standAt(
     "asker",
@@ -341,8 +337,8 @@ export function ask(keys: readonly string[], focus: string | null = null): void 
         label: `Act ${key}`,
       })),
     },
+    { focus },
   );
-  if (focus !== null) update("asker", focus);
 }
 
 /** Ask for the user to be put on an entry the asker doesn't hold. */

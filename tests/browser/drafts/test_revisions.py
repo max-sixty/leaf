@@ -2,7 +2,7 @@
 focus and session, and the revision a draft aims at."""
 
 import pytest
-from in_page import drafts_revisions, tab_drafts
+from in_page import drafts_revisions, tab_drafts, widget_preparation
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
@@ -664,7 +664,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
     )
     expect(editor).to_have_js_property("value", before["value"])
     expect(page.locator("body")).to_have_attribute("data-lf-reading", first_reading)
-    drafts_revisions.application_presented.wait(page)
+    widget_preparation.application_presented.wait(page)
     errors = consume_browser_errors(page, "mechanical caret fixture failed")
     assert len(errors) == 1, errors
     assert "Revision continuity failed" in errors[0].values["text"], errors

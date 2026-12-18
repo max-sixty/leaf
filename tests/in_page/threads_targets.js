@@ -2,10 +2,18 @@
 import { readAtom, resolveAnchor, shownParts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 
-/** Each part `element` shows through (dom/geometry.ts, `shownParts`), by its id or else
- *  its tag. */
-export function shownPartNames(element         )           {
-  return shownParts(element).map((part) => part.id || part.localName);
+/** How `element` draws, read at once: its height, its `display`, and each part it shows
+ *  through (dom/geometry.ts, `shownParts`), by its id or else its tag. */
+export function drawing(element         )
+
+
+
+  {
+  return {
+    height: element.getBoundingClientRect().height,
+    display: getComputedStyle(element).display,
+    parts: shownParts(element).map((part) => part.id || part.localName),
+  };
 }
 
 /** What the anchor of the thread `id` resolves to on the page now

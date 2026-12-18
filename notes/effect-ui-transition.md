@@ -490,9 +490,10 @@ Each document-pass stage goes in the PR that removes its last user.
       the picker shows, which its keys' view hands on once its draw has committed
       (`PickerKeys`, `annotations/composing/select-mode.ts`). It deleted the box's four
       `closeLayer` calls (`putAwayBox`, `letGoOfBox`, `takeDownBox`, `standDown`),
-      `landingFromBox` with its `layerLanding` wrap, Select mode's `closeLayer`, and
-      `application.ts`'s `boxTarget`. Nothing in `annotations/` calls `closeLayer` and
-      nothing calls `layerLanding`.
+      `landingFromBox` with its `layerLanding` wrap, Select mode's `closeLayer`, the
+      copies of the box's anchor (`application.ts`'s `boxTarget`, the surface's
+      `boxAnchorAt`) and the surface's unused `closeBox`. Nothing in `annotations/`
+      calls `closeLayer` and nothing calls `layerLanding`.
     - **Page inspection, the layer stack, and the deletion**: page inspection's two
       closes onto `handOn`, and the layer stack's close as the platform's own, its
       return inside a live sample admitted by `layer-returns`; then the deletion of

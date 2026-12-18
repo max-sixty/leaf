@@ -20,7 +20,8 @@
  *
  * It imports only types, so it compiles to a script a page runs before any module.
  */
-import type { readApplication } from "/runtime/check-api.js";
+import type * as Checks from "/runtime/check-api.js";
+import type * as ServerClient from "/runtime/transport/server-client.js";
 
 /** When each message came into view, each change of what a thread's notice in view
  *  says with when, and when the page's applied state first held each event. */
@@ -35,11 +36,10 @@ type Shown = {
   // rooted path against its own address in WebKit (`web-inspector://…`), so it imports
   // each by its address on the page, which the page's import map answers with the
   // page's own instance.
-  const checkApi = (): Promise<typeof import("/runtime/check-api.js")> =>
+  const checkApi = (): Promise<typeof Checks> =>
     import(new URL("/runtime/check-api.js", document.baseURI).href);
-  const serverClientModule = (): Promise<
-    typeof import("/runtime/transport/server-client.js")
-  > => import(new URL("/runtime/transport/server-client.js", document.baseURI).href);
+  const serverClientModule = (): Promise<typeof ServerClient> =>
+    import(new URL("/runtime/transport/server-client.js", document.baseURI).href);
   const startedKey = "leaf-visible-reply-started";
   const shownKey = "leaf-reply-shown";
   let activationCount = 0;
@@ -150,7 +150,7 @@ type Shown = {
     });
     // The page's applied state is the runtime's own reading, which a reply joins, as a
     // message of its thread, when the page has it, whether or not it draws it.
-    const apply = (reading: ReturnType<typeof readApplication>) => {
+    const apply = (reading: ReturnType<typeof Checks.readApplication>) => {
       const now = Date.now();
       for (const view of Object.values(reading.authoritative?.browser?.views ?? {}))
         for (const thread of view.thread.threads)
@@ -231,7 +231,10 @@ type Shown = {
         release: script.dataset.lfRelease,
       };
     },
-    async scopedMedia() {
+    async scopedMedia(): Promise<{
+      path: ReturnType<typeof Checks.scopedMediaUrl>;
+      root: string | undefined;
+    }> {
       const script = serverScript();
       const { scopedMediaUrl } = await checkApi();
       return {

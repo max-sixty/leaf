@@ -114,7 +114,7 @@ Object.defineProperty(HTMLScriptElement.prototype, PORT, {
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
 // its address on the page, which the page's import map answers with its own instance.
-const checkApi = ()                                                  =>
+const checkApi = ()                         =>
   import(new URL("/runtime/check-api.js", document.baseURI).href);
 
 const COMMAND_RAN = "lf-command-invoked"                                 ;
@@ -195,8 +195,8 @@ Object.assign(window, {
      *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
      *  anything else that fails rejects. */
     async followReading(
-      update                               ,
-    )                                   {
+      update                                                     ,
+    )                                          {
       const checks = await checkApi().catch(() => null);
       if (!checks) return null;
       if (!checks.readingIsContinuous()) update(false);

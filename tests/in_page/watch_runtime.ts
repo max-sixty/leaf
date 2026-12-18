@@ -7,7 +7,7 @@
    (render_harness.watch_sources).
 
    It imports only types, so it compiles to a script a page runs before any module. */
-import type { typesText } from "/runtime/check-api.js";
+import type * as Checks from "/runtime/check-api.js";
 
 const entry = () => {
   const script = document.querySelector("script[data-lf-entry]");
@@ -114,7 +114,7 @@ type Listen = (
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
 // its address on the page, which the page's import map answers with its own instance.
-const checkApi = (): Promise<typeof import("/runtime/check-api.js")> =>
+const checkApi = (): Promise<typeof Checks> =>
   import(new URL("/runtime/check-api.js", document.baseURI).href);
 
 const COMMAND_RAN = "lf-command-invoked" satisfies keyof DocumentEventMap;
@@ -195,8 +195,8 @@ Object.assign(window, {
      *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
      *  anything else that fails rejects. */
     async followReading(
-      update: (continuous: boolean) => void,
-    ): Promise<typeof typesText | null> {
+      update: Parameters<typeof Checks.watchReadingContinuity>[0],
+    ): Promise<typeof Checks.typesText | null> {
       const checks = await checkApi().catch(() => null);
       if (!checks) return null;
       if (!checks.readingIsContinuous()) update(false);

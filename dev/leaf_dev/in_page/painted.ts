@@ -26,7 +26,8 @@
  *
  * It imports only types, so it compiles to a script a page runs before any module.
  */
-import type { readApplication, TrafficLedger } from "/runtime/check-api.js";
+import type * as Checks from "/runtime/check-api.js";
+import type { TrafficLedger } from "/runtime/check-api.js";
 
 /** A goal as `painted.py` arms it, with when its first frame met it. */
 type Goal = { name: string; at: number | null; attempt?: string } & (
@@ -69,9 +70,9 @@ type Watch = { goals: Goal[]; document: string; ledger: TrafficLedger };
   // The page's check API. A script a page runs before its modules resolves a rooted path
   // against its own address in WebKit (`web-inspector://…`), so it imports the module by
   // its address on the page, which the page's import map answers with its own instance.
-  const checkApi = (): Promise<typeof import("/runtime/check-api.js")> =>
+  const checkApi = (): Promise<typeof Checks> =>
     import(new URL("/runtime/check-api.js", document.baseURI).href);
-  let semantic: typeof import("/runtime/check-api.js") | null = null;
+  let semantic: typeof Checks | null = null;
   let stopWatching: (() => unknown) | null = null;
   async function diagnostics() {
     semantic ??= await checkApi();
@@ -242,7 +243,7 @@ type Watch = { goals: Goal[]; document: string; ledger: TrafficLedger };
     return typeof method === "function" ? Reflect.apply(method, reader, []) : undefined;
   };
   // The attempt of each event the page still holds unresolved.
-  const unresolvedAttempts = (root: ReturnType<typeof readApplication>) =>
+  const unresolvedAttempts = (root: ReturnType<typeof Checks.readApplication>) =>
     root.unresolved.map((entry) => entry.event.attempt);
   Object.defineProperty(window, "__leafBench", {
     value: Object.freeze({

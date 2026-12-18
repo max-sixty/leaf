@@ -79,7 +79,6 @@ export const onClockTick = (listener: () => void) =>
 export {
   readingRegions,
   shownRegionBounds,
-  userReadingRegion,
   readingRegionFor,
   effectiveScroller,
   readingRegion,
@@ -131,13 +130,7 @@ export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-box.js";
-export {
-  fieldCaret,
-  fieldMoved,
-  takesLetters,
-  tabStops,
-  typesText,
-} from "./dom/focus-targets.js";
+export { fieldCaret, takesLetters, tabStops, typesText } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
 // A query under a root and every shadow tree a stage declares beneath it.
 export { queryAllUnder } from "./dom/shadow.js";
@@ -178,7 +171,7 @@ export { pendingRestoration, reloadAt } from "./records/history.js";
 export { holdUserPlace } from "./readings/user-place.js";
 export { registerReadingRegion } from "./readings/reading-regions.js";
 export { walkOrigin, heldQuestion, placeOf } from "./records/current-target.js";
-export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
+export { walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
 // conversations about a place.

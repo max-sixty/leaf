@@ -13,6 +13,7 @@ from browser.startup.test_hosting import (
     live_sample,
     readiness,
 )
+from in_page import startup_hosting
 from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -245,13 +246,12 @@ def test_a_sample_reached_while_loading_holds_growth_the_reader_did_not_cause(
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
     grows_to(child.locator("body").evaluate(body))
-    page.evaluate("""async () => {
-      window.continuity = await window.__lfCheckApi();
+    page.evaluate("""() => {
       delete document.visibilityState;
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
     # The reading resumes once the returning page's first refreshed reading lands.
-    page.wait_for_function("continuity.readingReturn() === null")
+    startup_hosting.reading_returned.wait(page)
 
     page.unroute(SAMPLE_DOCUMENT)
     for each in held:

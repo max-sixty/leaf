@@ -100,24 +100,10 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
         """,
     )
     expect(page.locator("main")).to_be_visible()
-    tab_store = page.evaluate(
-        """async () => {
-          const { tabValue, tabEntryAt, documentRuntime, readAtom } =
-            await window.__lfCheckApi();
-          const kept = tabValue('refused');
-          const before = readAtom(kept) ?? null;
-          documentRuntime.registry.set(kept, 1);
-          return {
-            before,
-            after: readAtom(kept),
-            where: tabEntryAt('refused'),
-            scope: document.documentElement.dataset.lfPageScope,
-          };
-        }"""
-    )
+    tab_store = startup_readiness.kept_for_the_tab(page, "refused")
     # A served page keeps its browser state under its own scope (`data-lf-page-scope`),
     # and a tab whose storage is refused keeps it for the page's life.
-    scope = tab_store.pop("scope")
+    scope = page.locator("html").get_attribute("data-lf-page-scope")
     assert tab_store == {
         "before": None,
         "after": 1,

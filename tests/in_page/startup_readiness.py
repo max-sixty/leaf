@@ -4,3 +4,4 @@
 from leaf_dev.in_page import InPage
 
 anchoring_is_ready = InPage("tests/in_page/startup_readiness.js", "anchoringIsReady")
+kept_for_the_tab = InPage("tests/in_page/startup_readiness.js", "keptForTheTab")

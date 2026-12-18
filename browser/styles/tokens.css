@@ -681,11 +681,12 @@
     color-mix(in oklab, var(--lf-paper), var(--lf-ink) 2.2%),
     oklab(from var(--lf-paper) calc(l - 0.012) a b)
   );
-  /* Raised neutral thumb shared by `.lf-radio-group` (controls.css) and
-     `fieldset.lf-radio-group` (idioms.css). Their recessed track is derived at the
+  /* Raised neutral thumb and hover slot wash shared by `.lf-radio-group` (controls.css)
+     and `fieldset.lf-radio-group` (idioms.css). Their recessed track is derived at the
      element from local `--lf-ground` so tinted surfaces (such as a playground Choice
      band) keep their own hue instead of freezing to `:root`'s `--lf-paper`. */
   --lf-radio-thumb: light-dark(var(--lf-card), var(--lf-chip));
+  --lf-radio-hover: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   /* What qualifies a line, in the page's prose and the interface alike: a caption, a
      row's end, a status, a group heading, a field's hint. On the reading theme's paper
      it holds 4.5:1 against every surface the layer paints, tints and washes included;

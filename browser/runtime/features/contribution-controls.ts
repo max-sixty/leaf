@@ -26,7 +26,7 @@
    margin reveals the pin a hidden annotation layer hides.
 
    A control a widget that asks the user contributes stands for the widget's question, so
-   it carries the question's name among its key scopes (state/questions/source.ts,
+   it carries the question's name among its key scopes (state/work/source.ts,
    `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconSvg } from "../lib/icon-paths.js";
@@ -47,7 +47,7 @@ import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
 import { declarationFor } from "../state/registry.js";
-import { questionScope } from "../state/questions/source.js";
+import { questionScope } from "../state/work/source.js";
 import { wordsText } from "../base/voice.js";
 import type { ContributionEntry, OwnedEntry } from "../base/contribution-model.js";
 import type {

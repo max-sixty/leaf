@@ -488,7 +488,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
                 running["state"],
                 running["detail"],
                 running["observed_kind"],
-                [promise["start"] for promise in running["promises"]],
+                [own_task["start"] for own_task in running["own_tasks"]],
             ) == ("running", "", "working", [None])
 
         sessions_model.close_session_turn("s1")
@@ -867,7 +867,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
         ),
     )
     runner = CliRunner()
-    promise = json.loads(
+    own_task = json.loads(
         runner.invoke(
             cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Ship"]
         ).stdout
@@ -879,7 +879,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
                 "task",
                 "status",
                 str(claimed),
-                promise["id"],
+                own_task["id"],
                 "running",
                 "--text",
                 "Going",

@@ -98,13 +98,13 @@ def _depths(steps: list[dict]) -> list[int]:
     return read
 
 
-def plan_error(event: dict, promises: list[dict], known: set[str]) -> Finding | None:
-    """Why the append door refuses a `plan` event, or None. `promises` are every task
+def plan_error(event: dict, own_tasks: list[dict], known: set[str]) -> Finding | None:
+    """Why the append door refuses a `plan` event, or None. `own_tasks` are every task
     the agent opened on the page and `known` the ids of every question and update's
     task a step may name, open or not (`WorkReading.plan_ids`)."""
     if event["kind"] != "plan":
         return None
-    known = known | {promise["id"] for promise in promises}
+    known = known | {task["id"] for task in own_tasks}
     for step in event["steps"]:
         if "item" in step and step["item"] not in known:
             return Finding("unknown-plan-item", values={"item": step["item"]})
@@ -139,7 +139,7 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
             # (`_settle`).
             return {"title": step["title"], "item": None}
         # A question whose source a later revision removed is gone from the
-        # inventory, so it reads as dropped. Only a promise carries a start and a wait.
+        # inventory, so it reads as dropped. Only an own task carries a start and a wait.
         item = by_id.get(step["item"]) or {}
         return {
             "title": item["prompt"]["text"] if item else None,

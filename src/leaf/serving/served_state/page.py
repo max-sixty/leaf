@@ -89,7 +89,7 @@ def read_served_page(
             **{
                 key: value
                 for key, value in work.activity.items()
-                if key not in {"workflows", "promises", "records", "answers"}
+                if key not in {"workflows", "own_tasks", "records", "answers"}
             },
             # The tasks whose update the agent owes an answer, by id; their
             # workflows are `workflows`, and the tasks each view's `tasks`.

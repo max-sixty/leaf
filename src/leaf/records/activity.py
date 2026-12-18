@@ -3,7 +3,7 @@
 The log says what is owed (`questions`, `workflows`, `tasks`). This module adds what
 only the claim, the turn and the harness can say, and is the one producer of `running`
 and `stalled` (`standing`): for each update's delivery, each update's task and each
-promise, and for the page.
+of the agent's own tasks, and for the page.
 
 The evidence, each dated by when it was written: the agent's newest `handover`
 event, which hands over saved source (`handover`); a start is the agent's word
@@ -199,7 +199,7 @@ def in_hand(owed: dict, state: dict) -> bool:
 
 def item_ids(item: dict) -> set[str]:
     """The ids the agent's work on a task is written under: its own, and for an
-    update's task each item a start on it names, as a promise over a widget does for
+    update's task each item a start on it names, as an own task over a widget does for
     the widget's actions (`workflows.handed_over`)."""
     if "input" in item:
         return {item["input"], *(start["item"] for start in item["started_by"])}
@@ -213,21 +213,21 @@ def answers_left(state: dict) -> list[dict]:
     return [item for item in turn_answers(state) if "ref" in item["answer"]]
 
 
-def due_promises(state: dict) -> list[dict]:
-    """Open promises that are ready or stalled (`waiting` or `stalled`: never started,
+def due_own_tasks(state: dict) -> list[dict]:
+    """Open own tasks that are ready or stalled (`waiting` or `stalled`: never started,
     or whose start no longer holds, `stopped`, or another session's went `quiet`),
     excluding `running` (including `terminal`), `later`, and `on_hold`."""
     return [
-        promise
-        for promise in state["activity"]["promises"]
-        if promise["state"] in {"waiting", "stalled"}
+        task
+        for task in state["activity"]["own_tasks"]
+        if task["state"] in {"waiting", "stalled"}
     ]
 
 
 def marked_running(state: dict) -> list[dict]:
     """The items the claimant's session has marked running and still holds
     (`start_holds`): each update's task a start of its holds (`holding_start`), and each
-    open promise one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
+    open own task one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
     the agent names it by, which that start names; the ids its work is written under
     (`item_ids`); the start's line and moment; and, for an update, the operation that
     answers it (`answer_command`).
@@ -247,14 +247,14 @@ def marked_running(state: dict) -> list[dict]:
                 "ts": start["ts"],
                 "answer": owed["answer"],
             }
-    for promise in state["activity"]["promises"]:
-        start = promise["start"]
-        if promise["state"] == "running" and start and start["session"] == session:
+    for task in state["activity"]["own_tasks"]:
+        start = task["start"]
+        if task["state"] == "running" and start and start["session"] == session:
             items.setdefault(
-                promise["id"],
+                task["id"],
                 {
-                    "id": promise["id"],
-                    "ids": {promise["id"]},
+                    "id": task["id"],
+                    "ids": {task["id"]},
                     "text": start["text"],
                     "ts": start["ts"],
                     "answer": None,
@@ -307,13 +307,13 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
     )
 
 
-def promise_choices(promises: list[dict], page_dir: Path) -> str:
-    """Name waiting promises on the page at `page_dir` that nothing has in hand, and what
-    the agent can do with each, as every reminder of one says it."""
-    named = "; ".join(f"{task['id']} ({task['prompt']['text']})" for task in promises)
+def own_task_choices(own_tasks: list[dict], page_dir: Path) -> str:
+    """Name waiting own tasks on the page at `page_dir` that nothing has in hand, and
+    what the agent can do with each, as every reminder of one says it."""
+    named = "; ".join(f"{task['id']} ({task['prompt']['text']})" for task in own_tasks)
     return (
-        f"Leaf sees no work of yours going on for {len(promises)} waiting "
-        f"task{'s' if len(promises) != 1 else ''}: {named}. Set each with "
+        f"Leaf sees no work of yours going on for {len(own_tasks)} waiting "
+        f"task{'s' if len(own_tasks) != 1 else ''}: {named}. Set each with "
         f"`leaf task status {page_dir} <id> ...`: "
         '`running --text "<what you are doing>"` if you go on with it; '
         '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; '
@@ -554,35 +554,35 @@ def _stand_workflows(
     return result, aging, sent
 
 
-def _stand_promises(
-    promises: list[dict],
+def _stand_own_tasks(
+    own_tasks: list[dict],
     present: dict,
     now: datetime,
     *,
     held: bool,
 ) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]]]:
-    """Say where each open promise stands as an update a start holds does, and return
-    beside them, for each promise a start ran on, that start and how quiet and whether
-    dropped it is. A promise nothing has started keeps its durable state (`waiting`,
-    `later`, or `on_hold`); one whose start went quiet or was dropped is `stalled` and
-    keeps the line it last said. Nobody holding the page has nothing in hand, so an
-    unheld page's promises keep their durable state with no start."""
+    """Say where each open own task stands as an update a start holds does, and
+    return beside them, for each own task a start ran on, that start and how quiet and
+    whether dropped it is. An own task nothing has started keeps its durable state
+    (`waiting`, `later`, or `on_hold`); one whose start went quiet or was dropped is
+    `stalled` and keeps the line it last said. Nobody holding the page has nothing in
+    hand, so an unheld page's own tasks keep their durable state with no start."""
     result = []
     aging = {}
-    for raw in promises:
-        promise = dict(raw)
-        start = promise["start"]
+    for raw in own_tasks:
+        task = dict(raw)
+        start = task["start"]
         if start is not None and held:
             quiet, dropped = _start_age(start, present, now)
-            aging[promise["id"]] = (start, quiet, dropped)
-            promise["state"], promise["reason"] = (
+            aging[task["id"]] = (start, quiet, dropped)
+            task["state"], task["reason"] = (
                 ("stalled", "stopped" if dropped else "quiet")
                 if quiet
                 else ("running", None)
             )
         else:
-            promise["start"] = None
-        result.append(promise)
+            task["start"] = None
+        result.append(task)
     return result, aging
 
 
@@ -622,9 +622,10 @@ def canonical_activity(
 
     `interaction_evidence` are the page's workflows and `updates` the tasks the
     user's updates open (`workflows.handed_over`), and `events` the log they were
-    read from, which holds the agent's open promises and the starts running on them
+    read from, which holds the agent's open own tasks and the starts running on them
     (`tasks.TaskReading`). Each comes back saying where it stands (`standing`):
-    `workflows`, `records` for the updates' tasks, and `promises` for the open promises.
+    `workflows`, `records` for the updates' tasks, and `own_tasks` for the open own
+    tasks.
 
     `answers` are the answers the agent owes: for each update's task whose next
     actor is the agent, the workflow of the input it names, carrying the task's id as
@@ -686,8 +687,8 @@ def canonical_activity(
         owed=owed,
         on_it=on_it or {},
     )
-    promises, promise_aging = _stand_promises(
-        log.open_promises, present, now, held=held
+    own_tasks, own_task_aging = _stand_own_tasks(
+        log.open_own_tasks, present, now, held=held
     )
     bindings = _answer_bindings(workflows, present)
 
@@ -698,22 +699,22 @@ def canonical_activity(
         }
 
     # The items in hand: each update a start holds, unless a harness failed it, and
-    # each promise a start runs on, each beside how quiet and whether dropped that start
+    # each own task a start runs on, each beside how quiet and whether dropped that start
     # is. Their newest start is the line the page's status shows.
     in_hand: list[tuple[dict, tuple[bool, bool]]] = [
         (aging[item["id"]][0], aging[item["id"]][1:])
         for item in workflows
         if item["id"] in aging
-    ] + [(start, (quiet, dropped)) for start, quiet, dropped in promise_aging.values()]
+    ] + [(start, (quiet, dropped)) for start, quiet, dropped in own_task_aging.values()]
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it, while the turn stays `running`.
     terminal = bool(observed and observed["kind"] == TERMINAL)
     if terminal:
-        for item in (*workflows, *promises):
-            start = (aging.get(item["id"]) or promise_aging.get(item["id"]) or (None,))[
-                0
-            ]
+        for item in (*workflows, *own_tasks):
+            start = (
+                aging.get(item["id"]) or own_task_aging.get(item["id"]) or (None,)
+            )[0]
             if (
                 item["state"] == "running"
                 and start is not None
@@ -770,7 +771,7 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = "waiting" if answers or promises else "done"
+    state = "waiting" if answers or own_tasks else "done"
     reason = None
     detail = ""
     detail_source = None
@@ -876,7 +877,7 @@ def canonical_activity(
         "ts": ts,
         "next_transition_at": min(deadlines).isoformat() if deadlines else None,
         "workflows": workflows,
-        "promises": promises,
+        "own_tasks": own_tasks,
         "records": _stand_records(updates["all"], workflows),
         "answers": served_answers,
     }

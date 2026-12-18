@@ -4,7 +4,7 @@ they select from.
 The reading uses one transaction and holds the two lists the active view serves
 (`served_state.on_lists`): On Me (`on_user`) holds the open questions on the user, and
 the tasks handed back to them; On <agent> (`on_agent`) holds the agent's open tasks,
-the updates' and its promises. `page_state` returns the complete inventory
+the updates' and its own. `page_state` returns the complete inventory
 (`questions` and `tasks`), finished ones included, each saying where it stands
 (`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
 (`cmd_page_state`) compact that projection by default unless `include_finished=True`

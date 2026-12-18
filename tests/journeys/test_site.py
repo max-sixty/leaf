@@ -1462,7 +1462,7 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     state = page.evaluate("() => fetch('api/state').then(r => r.json())")
     assert state["publication"] == {"agent": "Agent"}
     assert not any(
-        item["source"]["kind"] == "promise"
+        item["source"]["kind"] == "task"
         for view in state["browser"]["views"].values()
         for item in view["tasks"]
     )

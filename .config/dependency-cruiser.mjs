@@ -41,7 +41,7 @@ const applicationState = [
   "base/presentation.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
-  "state/questions/source.js",
+  "state/work/source.js",
   "state/pending/model.js",
   "state/projection/model.js",
   "state/thread/model.js",

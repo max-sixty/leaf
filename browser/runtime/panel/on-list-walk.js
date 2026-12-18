@@ -26,7 +26,7 @@
 
    Arrival belongs to the item's owner, so the walk adds no arrival of its own beside
    theirs: a question arrives through the question view's `arriveAtRecord`, at the
-   place records/questions/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
+   place records/work/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
    wherever that walk lands. Only what is no question the page places has no owner
    that arrives at it, a page widget action handed back to the user or an On <agent>
    card's task, so travel's `arrive` puts the user where its subject stands
@@ -60,7 +60,7 @@
    its own (`questions.py`).
 
    Page order is each question's place in the page as rendered: a question's own
-   element (records/questions/place.js), or its thread's passage for a question seated in
+   element (records/work/place.js), or its thread's passage for a question seated in
    a thread; a thread's passage; the widget an action was made on. An item with no place
    on the page, a general thread or one whose passage is gone, comes after every placed one in the list's own order, as the t/T walk reaches
    such threads from its list's ends. A step past either end comes round to the other.
@@ -69,7 +69,7 @@
 
    The walk can also step within one region of the page (`Navigate`, as an
    `lf-tally`'s Next On Me presses it): its stops are then the questions waiting on the user
-   that the region holds (`readWork(get, region)`, records/questions/place.js), stepped by the same current location and
+   that the region holds (`readWork(get, region)`, records/work/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
    one on the tally's own control above it, counts from the question the user last went to, if
    it is in the region: Tab and Shift+Tab pass over what they cross on the way to the
@@ -126,7 +126,7 @@ import {
   workAtom,
   readWork,
   subjectPlace,
-} from "../records/questions/place.js";
+} from "../records/work/place.js";
 import {                readAtom } from "../base/state-atom.js";
 import {
   onUserCountAtom,
@@ -141,10 +141,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 
 import { preference } from "../state/storage.js";
-import {
-  questionPlaceNames,
-
-} from "../state/questions/source.js";
+import { questionPlaceNames,                         } from "../state/work/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
   beginWalk,
@@ -204,8 +201,8 @@ const NOUNS = Object.freeze({
   subject: "Update",
 });
 // What a stop is called: a question by its widget's own word, else by where it is arrived
-// at, but the agent's promise is a Task rather than the Update a subject's stop otherwise
-// is.
+// at, but a task the agent opened itself is a Task rather than the Update a subject's
+// stop otherwise is.
 const nounOf = (item            , stop      ) =>
   asksQuestion(item)
     ? questionWord(item.record)
@@ -219,8 +216,8 @@ const nounOf = (item            , stop      ) =>
 // own id, but in a thread only a widget's answered by its controls, since a question
 // asked in words is arrived at, like anything else there, by the thread it stands in;
 // or else where its subject stands (`subjectPlace`), as an action
-// handed back is arrived at on the widget it was made on and the agent's promise at its
-// element.
+// handed back is arrived at on the widget it was made on and the agent's own task at
+// its element.
 const stopOf = (item            )       =>
   asksQuestion(item) && (item.thread === null || item.record.source.kind === "widget")
     ? {

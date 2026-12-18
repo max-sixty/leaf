@@ -7,7 +7,7 @@ import {
   strongestWorkflow,
   datedWords,
   threadLeading,
-  promiseSince,
+  ownTaskSince,
   workflowSince,
   workflowWord,
 } from "../../browser/runtime/records/thread/workflow.js";
@@ -236,7 +236,7 @@ test("an update the agent is at work on reads On it whether or not a turn took i
 
 // The agent's On it stands until it says otherwise, so every seat that says it gives
 // its age: since the start or progress message that dates the running workflow (its
-// served `ts`), or a running promise's start. No other word carries one.
+// served `ts`), or a running own task's start. No other word carries one.
 test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
   const at = "2026-12-12T10:00:00+00:00";
   assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
@@ -248,10 +248,10 @@ test("On it carries the age of the agent's last word on the item, and nothing el
   );
   assert.equal(workflowSince(null), null);
   const start = { ts: at };
-  assert.equal(promiseSince({ state: "running", reason: null, start }), at);
-  assert.equal(promiseSince({ state: "running", reason: "terminal", start }), null);
-  assert.equal(promiseSince({ state: "stalled", reason: "quiet", start }), null);
-  assert.equal(promiseSince({ state: "waiting", reason: null, start: null }), null);
+  assert.equal(ownTaskSince({ state: "running", reason: null, start }), at);
+  assert.equal(ownTaskSince({ state: "running", reason: "terminal", start }), null);
+  assert.equal(ownTaskSince({ state: "stalled", reason: "quiet", start }), null);
+  assert.equal(ownTaskSince({ state: "waiting", reason: null, start: null }), null);
   // The words a seat says it in: the word, then its age, where it has one.
   const onIt = { text: "On it", voice: "agent" };
   assert.deepEqual(datedWords(onIt, at), [onIt, { since: at }]);
@@ -324,9 +324,9 @@ test("a started update's status line says the agent's last word with its time", 
   ]);
 });
 
-// A promise whose start stopped keeps the line it last said (`activity.py`), which its
+// An own task whose start stopped keeps the line it last said (`activity.py`), which its
 // thread shows under the word for why, as it does the line of an update a turn left.
-test("a promise whose start stopped keeps its last line on the thread, no longer live", () => {
+test("an own task whose start stopped keeps its last line on the thread, no longer live", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -335,22 +335,22 @@ test("a promise whose start stopped keeps its last line on the thread, no longer
     ts: "2026-11-05T10:00:00Z",
   };
   const served = servedReading("on lists on both sides").browser.views["1"].tasks.find(
-    ({ source }) => source.kind === "promise",
+    ({ source }) => source.kind === "task",
   );
   const working = (standing) => {
-    const promise = {
+    const task = {
       ...served,
       thread: "root",
       source: { ...served.source, subject: { kind: "thread", id: "root" } },
       ...standing,
     };
     const [record] = readThreadRecords(
-      [servedThread([root], { leading: promise.id })],
+      [servedThread([root], { leading: task.id })],
       THREAD_BOARD,
       new Map(),
       [],
       [],
-      [promise],
+      [task],
     );
     return threadReading(record, "the agent").working;
   };
@@ -359,7 +359,7 @@ test("a promise whose start stopped keeps its last line on the thread, no longer
     [running.words, running.live, running.condition],
     [served.start.text, true, null],
   );
-  // The line is dated by its start, the agent's last word on the promise, so a
+  // The line is dated by its start, the agent's last word on the task, so a
   // restatement moves both the line and its time; the On it beside it says no age.
   assert.equal(running.timestamp, served.start.ts);
   const restated = {
@@ -397,10 +397,10 @@ test("the leading record gives an open question on the user precedence over agen
   });
 });
 
-test("a thread an open promise holds waits on the agent in the promise's words", () => {
-  // The server's reading once the reply settled the comment and the promise stood.
-  const promise = (changes) =>
-    record("promise", "agent", {
+test("a thread an open own task holds waits on the agent in the task's words", () => {
+  // The server's reading once the reply settled the comment and the task stood.
+  const ownTask = (changes) =>
+    record("task", "agent", {
       prompt: { text: "Rebuild the banner quieter" },
       ...changes,
     });
@@ -409,7 +409,7 @@ test("a thread an open promise holds waits on the agent in the promise's words",
       { resolved: null, workflows: [], tasks: [held], leading: held },
       "Claude",
     );
-  assert.deepEqual(leading(promise({ state: "waiting" })), {
+  assert.deepEqual(leading(ownTask({ state: "waiting" })), {
     turn: "agent",
     state: "waiting",
     word: { text: "Still to do", voice: "agent" },
@@ -417,39 +417,39 @@ test("a thread an open promise holds waits on the agent in the promise's words",
     workflow: null,
   });
   // One the agent deferred to Later says so until started or promoted.
-  assert.deepEqual(leading(promise({ state: "later" })).word, {
+  assert.deepEqual(leading(ownTask({ state: "later" })).word, {
     text: "Later",
     voice: "agent",
   });
   // One the agent named its work waiting on says so until a start takes it up.
   assert.deepEqual(
-    leading(promise({ state: "on_hold", waiting_on: "Whose Words" })).word,
+    leading(ownTask({ state: "on_hold", waiting_on: "Whose Words" })).word,
     {
       text: "Waiting on Whose Words",
       voice: "agent",
     },
   );
-  assert.deepEqual(leading(promise({ state: "running" })).word, {
+  assert.deepEqual(leading(ownTask({ state: "running" })).word, {
     text: "On it",
     voice: "agent",
   });
   // A running one's On it is dated by its start, for the age every seat gives it.
   const started = { ts: "2026-12-12T10:00:00+00:00", text: "Drafting it" };
   assert.equal(
-    leading(promise({ state: "running", start: started })).since,
+    leading(ownTask({ state: "running", start: started })).since,
     started.ts,
   );
   // A start that went quiet says so in Leaf's voice, as an update's does.
-  assert.deepEqual(leading(promise({ state: "stalled", reason: "quiet" })).word, {
+  assert.deepEqual(leading(ownTask({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",
     voice: "leaf",
   });
   // A terminal dialog or handed-back reason uses Leaf's reason word too.
-  assert.deepEqual(leading(promise({ state: "running", reason: "terminal" })).word, {
+  assert.deepEqual(leading(ownTask({ state: "running", reason: "terminal" })).word, {
     text: "Waiting in the terminal",
     voice: "leaf",
   });
-  assert.deepEqual(leading(promise({ state: "waiting", reason: "handed_back" })).word, {
+  assert.deepEqual(leading(ownTask({ state: "waiting", reason: "handed_back" })).word, {
     text: "Not answered",
     voice: "leaf",
   });

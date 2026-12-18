@@ -116,14 +116,12 @@ export const workflowSince = (workflow                             ) =>
   workflow.reason === null
     ? workflow.ts
     : null;
-export const promiseSince = (promise
+export const ownTaskSince = (task
 
 
 
  ) =>
-  promise.state === "running" && promise.reason === null
-    ? (promise.start?.ts ?? null)
-    : null;
+  task.state === "running" && task.reason === null ? (task.start?.ts ?? null) : null;
 
 // A word, and where it is the agent's On it, the age `since` dates it by.
 export const datedWords = (word      , since               )        =>
@@ -177,21 +175,21 @@ export const strongestWorkflow = (workflows                     ) =>
 // waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
 // stopped, went quiet, or waits on a terminal dialog says so in Leaf's voice, as an
 // update's does.
-export const promiseWord = (promise
+export const ownTaskWord = (task
 
 
 
  ) =>
-  promise.reason !== null
-    ? leafSays(REASON_WORDS[promise.reason])
-    : promise.state === "stalled"
+  task.reason !== null
+    ? leafSays(REASON_WORDS[task.reason])
+    : task.state === "stalled"
       ? leafSays(REASON_WORDS.quiet)
       : agentSays(
-          promise.state === "running"
+          task.state === "running"
             ? "On it"
-            : promise.state === "on_hold" && promise.waiting_on
-              ? `Waiting on ${promise.waiting_on}`
-              : promise.state === "later"
+            : task.state === "on_hold" && task.waiting_on
+              ? `Waiting on ${task.waiting_on}`
+              : task.state === "later"
                 ? "Later"
                 : "Still to do",
         );
@@ -235,15 +233,15 @@ export function threadLeading(thread              , agent        ) {
   return Object.freeze({
     turn: "agent"         ,
     state: record.state,
-    // A promise the agent made on the thread holds it after the update it answered
-    // has settled: the agent's own commitment, in its voice.
+    // A task the agent opened itself on the thread holds it after the update it
+    // answered has settled: the agent's own commitment, in its voice.
     word:
-      record.source.kind === "promise"
-        ? promiseWord(record)
+      record.source.kind === "task"
+        ? ownTaskWord(record)
         : (workflowWord(workflow, agent) ??
           leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
     since:
-      record.source.kind === "promise" ? promiseSince(record) : workflowSince(workflow),
+      record.source.kind === "task" ? ownTaskSince(record) : workflowSince(workflow),
     workflow,
   });
 }

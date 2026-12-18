@@ -4409,17 +4409,20 @@ def write(box, text):
     field's closed shadow root. This puts the user in the box through its own `focus()`,
     selects what it holds, and inserts the words as one input, which the field hears as
     the user's edit and announces with `input`. A native textarea takes it the same way.
-    Firefox's driver inserts them as an input method's composition, which the field
-    takes as two edits where the box held words: their removal, then the words, each
-    announced and saved as a draft of its own.
+    Firefox's driver inserts words as an input method's composition with no key, which
+    the field commits in two steps where it replaces words, the second after the
+    composition has ended, where no watch can tie it to the input. So in Firefox the
+    words the box holds go first, by Delete, and the new words go into the empty box as
+    one input: two edits, each saved as a draft of its own.
     Read the words back with `to_have_js_property("value", ...)`."""
     expect(box).to_be_visible()
     box.focus()
     box.evaluate("box => box.select()")
+    keyed = not text or box.page.context.browser.browser_type.name == "firefox"
+    if keyed and box.evaluate("box => box.value"):
+        box.page.keyboard.press("Delete")
     if text:
         box.page.keyboard.insert_text(text)
-    elif box.evaluate("box => box.value"):
-        box.page.keyboard.press("Delete")
 
 
 def compare_with(page, version=None):

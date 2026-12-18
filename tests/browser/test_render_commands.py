@@ -826,6 +826,9 @@ def test_a_tall_shot_scrolls_its_images_then_chains_to_its_container(
         )
     stage.evaluate("node => { node.scrollTop = node.scrollHeight; }")
     scroll_settled(page)
+    # A gesture of its own: Firefox keeps a wheel on the box the last one scrolled
+    # until the pointer leaves that box or 1.5 s pass (`mousewheel.transaction.timeout`).
+    page.mouse.move(0, 0)
     stage.hover()
     page.mouse.wheel(0, 350)
     page.wait_for_function(

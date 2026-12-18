@@ -8,6 +8,7 @@ from html import escape
 from urllib.parse import quote
 
 import pytest
+from in_page import render_shift_watch, widget_preparation
 from interact_support import STATED_TIMEOUT, running_http_server
 from playwright.sync_api import expect
 from render_harness import (
@@ -24,7 +25,7 @@ from render_harness import (
     take_browser_errors,
 )
 
-from leaf.source.render_probes import rendered
+from leaf.source.render_probes import OUTSTANDING, rendered
 from leaf_dev.browser import slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
@@ -336,33 +337,16 @@ def test_hidden_returns_protect_only_the_resumed_reading(browser, serve):
     )
     held = []
     page.route("**/api/news", lambda route: held.append(route))
-    page.evaluate("""async () => {
-      window.returnBoundary = await window.__lfCheckApi();
-      window.returnVisibility = 'visible';
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true, get: () => window.returnVisibility,
-      });
-      window.setReturnVisibility = value => {
-        window.returnVisibility = value;
-        document.dispatchEvent(new Event('visibilitychange'));
-      };
-      setReturnVisibility('hidden'); setReturnVisibility('visible');
-      document.getElementById('above').style.height = '40px';
-    }""")
+    render_shift_watch.return_and_grow(page.locator("#above"), 40)
     paint(page)
     judge_watches()
-    page.evaluate("""() => {
-      returnBoundary.completeReadingReturn(returnBoundary.readingReturn());
-      // Before its completion frames run, another absence opens another return.
-      setReturnVisibility('hidden'); setReturnVisibility('visible');
-    }""")
+    # Before its completion frames run, another absence opens another return.
+    render_shift_watch.complete_return(page, True)
     paint(page)
     page.evaluate("document.getElementById('above').style.height = '80px'")
     paint(page)
     judge_watches()
-    page.evaluate(
-        "returnBoundary.completeReadingReturn(returnBoundary.readingReturn())"
-    )
+    render_shift_watch.complete_return(page, False)
     paint(page)
     page.evaluate("document.getElementById('above').style.height = '120px'")
     paint(page)
@@ -1882,24 +1866,7 @@ def test_an_input_owns_its_counted_rendering_until_it_settles(browser, serve):
             )
         ),
     )
-    page.evaluate(
-        """async work => {
-      const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-      const above = document.querySelector('#above');
-      document.querySelector('#press').addEventListener('click', () => {
-        let turn = 0;
-        const move = () => {
-          // Real work delays native paint; counted completion remains outstanding.
-          const until = performance.now() + work;
-          while (performance.now() < until) {}
-          above.style.height = `${++turn * 20}px`;
-          if (turn < 4) nextFrame(move);
-        };
-        nextFrame(move);
-      }, {once:true});
-    }""",
-        work_ms,
-    )
+    render_shift_watch.counted_work_on_press(page.locator("#press"), "above", work_ms)
     control = page.locator("#control")
     before = control.bounding_box()["y"]
     page.locator("#press").click()
@@ -1918,9 +1885,7 @@ def test_an_input_owns_its_counted_rendering_until_it_settles(browser, serve):
 
 # The first readiness fact the page has yet to state, through presentation: `presented`
 # while a widget's drawing still holds it.
-PRESENTED = (
-    "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
-)
+PRESENTED = {"held": None, "through": "presented"}
 
 
 def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, serve):
@@ -1952,10 +1917,8 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
     first.locator(".lf-diff-head").click()
     holding(page, held, 1, "the markdown grammar")
     rendered(page, facts=("updatesSettled",))
-    assert not page.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
-    )
-    assert page.evaluate(PRESENTED) == "presented"
+    assert not widget_preparation.preparations_settled(page)
+    assert page.evaluate(OUTSTANDING, PRESENTED) == "presented"
     # While the preparation waits, the press owns no other movement on the page, since
     # its rendering closes without waiting for the preparation. The press still owns
     # the first frame that reads the loop settled, which can paint after `rendered`
@@ -2021,43 +1984,22 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
             )
         ),
     )
-    page.evaluate(
-        """async retiredAt => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          const widget = document.querySelector('#choice');
-          const gate = Promise.withResolvers();
-          window.release = gate.resolve;
-          const terminal = Promise.withResolvers();
-          window.terminal = terminal.promise;
-          document.querySelector('#press').addEventListener('click', () => {
-            let identity;
-            const stop = document.querySelector('script[data-lf-entry]').lfObserveWidgetPreparations((phase, preparation) => {
-              if (phase === 'begin') identity ??= preparation;
-              else if (preparation === identity) { terminal.resolve(); stop(); }
-            });
-            // Said from inside a widget, the work is that widget's preparation.
-            widget.querySelector('.lf-another')
-              .dispatchEvent(new PendingTaskEvent(gate.promise));
-            if (retiredAt === "click") widget.remove();
-          }, {once: true});
-        }""",
-        retired_at,
+    # Said from inside the widget, the work is the widget's preparation.
+    choice = page.locator("#choice")
+    render_shift_watch.prepare_on_press(
+        choice, "press", ["late"], retired_at == "click"
     )
     page.locator("#press").click()
     rendered(page, facts=("updatesSettled",))
     judge_watches()
     assert page.lf_errors == []
-    page.evaluate(
-        """async retiredAt => {
-          const widget = document.querySelector('#choice');
-          if (retiredAt === 'remove-resolve') widget.remove();
-          window.release();
-          if (retiredAt === 'resolve-remove') widget.remove();
-          await window.terminal;
-          document.querySelector('#control').style.marginTop = '40px';
-        }""",
-        retired_at,
-    )
+    if retired_at == "click":
+        widget_preparation.finish(page, "late")
+    else:
+        render_shift_watch.land_and_retire(choice, "late", retired_at)
+    # Once the preparation has ended with its owner, the move is passive.
+    widget_preparation.preparations_settled.wait(page)
+    page.locator("#control").evaluate("control => control.style.marginTop = '40px'")
     rendered(page)
     judge_watches()
     consume_browser_errors(page, moved_within("button#control"))
@@ -2085,43 +2027,24 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
             )
         ),
     )
-    page.evaluate("""async () => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      const widget = document.querySelector('#choice');
-      // Said from inside a widget, the work is that widget's preparation.
-      const prepare = promise =>
-        widget.querySelector('.lf-another').dispatchEvent(new PendingTaskEvent(promise));
-      const first = Promise.withResolvers();
-      const second = Promise.withResolvers();
-      window.rejectFirst = first.reject;
-      window.releaseFirst = first.resolve;
-      window.releaseSecond = second.resolve;
-      document.querySelector('#press').addEventListener('click', () => {
-        prepare(first.promise);
-        prepare(second.promise.then(() => {
-          widget.style.height = '120px';
-        }));
-      }, {once: true});
-    }""")
+    # Said from inside the widget, each work is the widget's preparation.
+    choice = page.locator("#choice")
+    render_shift_watch.prepare_on_press(choice, "press", ["first", "second"], False)
     page.locator("#press").click()
     judge_watches()
     assert page.lf_errors == []
     if first_outcome == "rejected":
-        page.evaluate("rejectFirst(new Error('deliberate preparation failure'))")
+        widget_preparation.fail(page, "first", "deliberate preparation failure")
         judge_watches()
         consume_browser_errors(page, "deliberate preparation failure")
-    assert not page.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
-    )
-    page.evaluate("releaseSecond()")
+    assert not widget_preparation.preparations_settled(page)
+    render_shift_watch.land_growing(choice, "second", 120)
     page.wait_for_function("document.querySelector('#choice').style.height === '120px'")
     judge_watches()
     assert page.lf_errors == []
     if first_outcome == "pending":
-        assert not page.evaluate(
-            "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
-        )
-        page.evaluate("releaseFirst()")
+        assert not widget_preparation.preparations_settled(page)
+        widget_preparation.finish(page, "first")
     rendered(page)
     judge_watches()
     assert page.lf_errors == []
@@ -2157,29 +2080,7 @@ def test_a_preparation_no_input_began_lands_passive(browser, serve, input_at):
     answer, grammar = [], []
     page.route("**/held-answer", lambda route: answer.append(route))
     page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
-    page.evaluate(
-        """async inputAt => {
-      const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-      const root = document.querySelector('#patch');
-      const details = root.querySelector('details');
-      const opens = () => {
-        if (inputAt === 'same-disclosure-attr-node')
-          details.setAttributeNode(document.createAttribute('open'));
-        else if (inputAt === 'same-disclosure') details.setAttribute('open', '');
-        else details.open = true;
-      };
-      fetch('/held-answer').then(opens, opens);
-      const press = inputAt === 'outside' ? document.querySelector('#press')
-        : root.querySelectorAll('.lf-diff-head')[inputAt === 'same-widget' ? 1 : 0];
-      press.addEventListener('click', event => {
-        if (inputAt.startsWith('same-disclosure')) event.preventDefault();
-        let after = 0;
-        const work = () => { if (!details.open || ++after < 3) nextFrame(work); };
-        nextFrame(work);
-      }, {once: true});
-    }""",
-        input_at,
-    )
+    render_shift_watch.open_late_with_work(page.locator("#patch"), input_at)
     holding(page, answer, 1, "the page's own request")
     if input_at == "outside":
         page.locator("#press").click()
@@ -5210,20 +5111,7 @@ def test_real_factory_invalidates_nonwindow_and_stopped_tenure(browser, serve, f
     )
     page = open_page(browser, serve(source))
     initial = page.locator("#holder").bounding_box()
-    state = page.evaluate("""async()=>{
-      const module=await window.__lfOverlayApi(); const ui=await module.floatingUi();const holder=document.querySelector('#holder'),subject=document.querySelector('#subject'),host=document.querySelector('#host'); let plane='page';
-      const selected=()=>module.floatingSelections().find(s=>s.floating===holder);
-      const owner=module.floatingPlacement({floating:holder,update:()=>void place()});
-      async function place(){owner.begin();const answer=await owner.position(ui.computePosition,subject,{placement:'right-start',middleware:[]},()=>plane,subject);if(answer)owner.stand(answer);}
-      owner.watch(subject,subject,ui.autoUpdate,ui.getOverflowAncestors);await place(); const first=selected();
-      if(!first||first.plane!=='page')throw Error('First placement was not supported page');
-      const original=holder.getBoundingClientRect();host.style.transform='translateX(0)';await place();const unsupported=selected();const nested=holder.getBoundingClientRect();const nativeNonwindow=holder.offsetParent===host;
-      host.style.removeProperty('transform');plane='window';await place();const second=selected();
-      if(!second)throw Error('Supported window placement missing');
-      owner.stop();const stopped=selected();owner.watch(subject,subject,ui.autoUpdate,ui.getOverflowAncestors);await place();const third=selected();
-      window.reviewOwner=owner;window.reviewPlace=place;
-      return {absentUnsupported:unsupported===undefined,unchanged:original.x===nested.x&&original.y===nested.y&&original.width===nested.width&&original.height===nested.height,nativeNonwindow,window:second.plane,newTenure:first.tenure!==second.tenure,sameSubject:first.subject===second.subject,sameAnchor:first.anchor===second.anchor,absentStopped:stopped===undefined,newStoppedTenure:second.tenure!==third.tenure,sameStoppedSubject:second.subject===third.subject};
-    }""")
+    state = render_shift_watch.place_through_tenures(page)
     assert state == {
         "absentUnsupported": True,
         "unchanged": True,
@@ -5869,43 +5757,7 @@ def test_real_floating_plane_retains_local_motion(
     paint(page)
     expect(page.locator("#field")).to_be_hidden()
     initial = "page" if destination == "window" else "window"
-    first = page.evaluate(
-        """async initial => {
-          const module = await window.__lfOverlayApi();
-          const ui = await module.floatingUi();
-          const holder = document.querySelector('#holder');
-          const subject = document.querySelector('#subject');
-          let plane = initial, answer;
-          const selection = () => module.floatingSelections().find(s => s.floating === holder);
-          const owner = module.floatingPlacement({floating:holder, update:()=>void place()});
-          async function place() {
-            owner.begin();
-            const reference = {
-              contextElement:subject,
-              getBoundingClientRect:()=>plane === 'page'
-                ? subject.getBoundingClientRect() : new DOMRect(410,150,80,30),
-            };
-            const placed = await owner.position(ui.computePosition, reference,
-              {placement:'right-start',middleware:[]}, ()=>plane, subject);
-            if (placed) {owner.stand(placed); answer = placed;}
-          }
-          owner.watch(subject, subject, ui.autoUpdate, ui.getOverflowAncestors);
-          await place();
-          holder.style.removeProperty('visibility');
-          const original = selection();
-          window.planeControl = {
-            to:async destination => {plane=destination; await place(); window.injectPlaneFault?.();},
-            read:() => {
-              const current = selection();
-              return {plane:current.plane, edge:current.edges.top, sameSubject:current.subject===original.subject,
-                sameAnchor:current.anchor===original.anchor, sameTenure:current.tenure===original.tenure,
-                expected:{x:answer.x,y:answer.y}};
-            },
-          };
-          return planeControl.read();
-        }""",
-        initial,
-    )
+    first = render_shift_watch.stand_in_plane(page, initial)
     assert first["plane"] == initial
     field, holder = page.locator("#field"), page.locator("#holder")
     field.fill("Keep these words.")
@@ -5919,7 +5771,7 @@ def test_real_floating_plane_retains_local_motion(
     before, holder_before = field.bounding_box(), holder.bounding_box()
     page.evaluate("window.beforeField=document.querySelector('#field')")
     page.evaluate(
-        """fault=>{
+        """() => {
           window.planeChanges=0;
           const holder=document.querySelector('#holder');
           let previous=holder.dataset.lfPlane;
@@ -5928,32 +5780,17 @@ def test_real_floating_plane_retains_local_motion(
             previous=holder.dataset.lfPlane;
             planeChanges++;
           }).observe(holder,{attributes:true,attributeFilter:['data-lf-plane']});
-          window.injectPlaneFault = () => {
-            if(fault==='holder_x') holder.style.transform='translateX(80px)';
-            if(fault==='holder_y') holder.style.transform='translateY(80px)';
-            if(fault==='child_x') document.querySelector('#field').style.transform='translateX(80px)';
-            if(fault==='child_y') document.querySelector('#field').style.transform='translateY(80px)';
-            if(fault==='inset_y') {
-              const edge=planeControl.read().edge;
-              holder.style[edge]=`calc(${edge==='top'?80:-80}px + ${holder.style[edge]})`;
-            }
-          };
-        }""",
-        fault,
+        }"""
     )
+    render_shift_watch.fault_on_plane_change(page, fault)
     if guard_mode == "typing":
-        field.evaluate(
-            "(node,destination)=>node.addEventListener('beforeinput',()=>void planeControl.to(destination),{once:true})",
-            destination,
-        )
+        render_shift_watch.move_to_plane_on_typing(field, destination)
         page.keyboard.insert_text("x")
     else:
-        page.evaluate("destination=>planeControl.to(destination)", destination)
-    page.wait_for_function(
-        "destination=>planeControl.read().plane===destination", arg=destination
-    )
+        render_shift_watch.move_to_plane(page, destination)
+    render_shift_watch.plane_is.wait(page, destination)
     paint(page)
-    state = page.evaluate("planeControl.read()")
+    state = render_shift_watch.plane_reading(page)
     assert state["sameSubject"] and state["sameAnchor"] and state["sameTenure"], state
     assert page.evaluate("planeChanges") == 1
     judge_watches()
@@ -6275,99 +6112,12 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     page = open_page(browser, serve(source))
     resized(page, 900, 600)
     paint(page)
-    page.evaluate(
-        """async () => {
-          const module = await window.__lfOverlayApi();
-          const ui = await module.floatingUi();
-          const holder = document.querySelector('#holder');
-          const subject = document.querySelector('#subject');
-          window.cameraOffset = 0;
-          window.cameraClampTop = null;
-          const owner = module.floatingPlacement({floating: holder, update: () => void place()});
-          async function place() {
-            owner.begin();
-            const clamp = {
-              name: 'clamp',
-              fn: ({x, y}) => ({
-                x,
-                y: window.cameraClampTop !== null
-                  ? Math.min(y, window.cameraClampTop)
-                  : y + window.cameraOffset,
-              }),
-            };
-            const placed = await owner.position(
-              ui.computePosition,
-              subject,
-              {placement: 'right-start', middleware: [clamp]},
-              () => 'page',
-              subject,
-            );
-            if (placed) owner.stand(placed);
-          }
-          window.cameraPlace = place;
-          owner.watch(subject, subject, ui.autoUpdate, ui.getOverflowAncestors);
-          await place();
-          holder.style.removeProperty('visibility');
-        }"""
-    )
+    render_shift_watch.stand_camera(page)
     paint(page)
     judge_watches()
     assert take_browser_errors(page) == []
     before = page.locator("#field").bounding_box()
-    if case == "drift":
-        page.evaluate(
-            """() => new Promise((done) => {
-              scrollBy(0, 20);
-              requestAnimationFrame(() => requestAnimationFrame(() => {
-                window.cameraOffset = 8;
-                cameraPlace().then(() => requestAnimationFrame(done));
-              }));
-            })"""
-        )
-    elif case == "early_limiter":
-        page.evaluate(
-            """() => new Promise((done) => {
-              window.cameraOffset = 8;
-              scrollBy(0, 20);
-              cameraPlace().then(() =>
-                requestAnimationFrame(() => requestAnimationFrame(done)));
-            })"""
-        )
-    elif case in ("late_limiter", "growing_limiter"):
-        page.evaluate(
-            """(grows) => new Promise((done) => {
-              scrollBy(0, 20);
-              if (grows) document.querySelector('#holder').style.height = '96px';
-              requestAnimationFrame(() => {
-                window.cameraOffset = 8;
-                cameraPlace().then(() => requestAnimationFrame(done));
-              });
-            })""",
-            case == "growing_limiter",
-        )
-    elif case == "limiter_return":
-        page.evaluate(
-            """() => new Promise((done) => {
-              const targetTop = document.querySelector('#holder').getBoundingClientRect().top - 20;
-              scrollBy(0, 20);
-              requestAnimationFrame(() => requestAnimationFrame(() => {
-                window.cameraClampTop = targetTop;
-                scrollBy(0, -10);
-                cameraPlace().then(() => requestAnimationFrame(() => {
-                  scrollBy(0, -5);
-                  cameraPlace().then(() => requestAnimationFrame(() => requestAnimationFrame(done)));
-                }));
-              }));
-            })"""
-        )
-    else:
-        page.evaluate(
-            """async () => {
-              window.cameraOffset = 0.9;
-              await cameraPlace();
-              document.querySelector('#field').style.marginTop = '0.9px';
-            }"""
-        )
+    render_shift_watch.camera_run(page, case)
     paint(page)
     after = page.locator("#field").bounding_box()
     judge_watches()

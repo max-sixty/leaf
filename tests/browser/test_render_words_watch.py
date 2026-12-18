@@ -6,6 +6,7 @@ from html import escape
 from urllib.parse import quote
 
 import pytest
+from in_page import render_words_watch
 from playwright.sync_api import expect
 from render_harness import (
     consume_browser_errors,
@@ -1402,33 +1403,11 @@ def test_coalesced_rendering_jobs_keep_their_own_input_source(
             )
         ),
     )
-    page.evaluate(
-        """async ({scheduler,order}) => {
-          const module={...await window.__lfLibImport('frame-pass.js'),...await window.__lfCheckApi()};
-          let schedule=module[scheduler];
-          if(scheduler==='presenter') {
-            const {bindQueuedWork}=await window.__lfLibImport('queued-work.js');
-            const {createDocumentPass}=await window.__lfCheckApi();
-            const presentations=createDocumentPass({bindJob:bindQueuedWork});
-            // This test observes scheduling, so a ticket that accepts the paint is enough.
-            const attach=()=>({present:()=>({resolve:()=>{},ready:Promise.resolve()})});
-            schedule=callback=>presentations.stage({attach,paint:callback}).claim(null);
-          }
-          const passive=lfInputWork.capture(()=>schedule(()=>{
-            document.getElementById('passive').remove();window.passiveDone=true;
-          }));
-          document.getElementById('send').onclick=()=>{
-            if(order==='passive-first')passive();
-            schedule(()=>{document.getElementById('native').remove();window.nativeDone=true;});
-            if(order==='input-first')passive();
-          };
-        }""",
-        {"scheduler": scheduler, "order": order},
-    )
+    render_words_watch.coalesce_on_send(page.locator("#send"), scheduler, order)
     page.locator("#native").fill("Words deliberately put away")
     page.locator("#passive").fill("Words lost without permission")
     page.locator("#send").click()
-    page.wait_for_function("window.nativeDone && window.passiveDone")
+    render_words_watch.both_removed.wait(page)
     judge_watches()
     consume_browser_errors(
         page,
@@ -1448,31 +1427,13 @@ def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve, sche
             )
         ),
     )
-    page.evaluate(
-        """async scheduler => {
-      const {nextRender}=await window.__lfLibImport('frame-pass.js');
-      let schedule=nextRender;
-      if(scheduler==='presenter') {
-        const {bindQueuedWork}=await window.__lfLibImport('queued-work.js');
-        const {createDocumentPass}=await window.__lfCheckApi();
-        const presentations=createDocumentPass({bindJob:bindQueuedWork});
-        // This test observes scheduling, so a ticket that accepts the paint is enough.
-        const attach=()=>({present:()=>({resolve:()=>{},ready:Promise.resolve()})});
-        schedule=callback=>presentations.stage({attach,paint:callback}).claim(null);
-      }
-      document.getElementById('send').onclick=()=>schedule(async()=>{
-        await new Promise(resolve=>window.finishTail=resolve);
-        document.getElementById('field').remove();window.done=true;
-      });
-    }""",
-        scheduler,
-    )
+    render_words_watch.tail_on_send(page.locator("#send"), scheduler)
     page.locator("#field").fill("This awaited work has no input owner")
     page.locator("#send").click()
-    page.wait_for_function("typeof window.finishTail === 'function'")
+    render_words_watch.tail_waits.wait(page)
     judge_watches()
-    page.evaluate("finishTail()")
-    page.wait_for_function("window.done === true")
+    render_words_watch.finish(page)
+    render_words_watch.tail_removed.wait(page)
     judge_watches()
     consume_browser_errors(
         page,

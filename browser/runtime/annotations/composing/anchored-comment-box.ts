@@ -582,7 +582,7 @@ const pressing = (press: typeof Press.Type, words = "") =>
 /** Whether the box stands for a target, which the chrome reads to hear a close put the
  *  box away (document-root.js, `ChromeRoot`). */
 export const BoxStands = UiAtom.share(
-  Atom.make((get) => get(boxSubject.atom).anchor !== null),
+  Atom.make((get) => boxAnchor(get) !== null),
   { name: "AnchoredCommentBox.stands", schema: Schema.Boolean },
 );
 /** Hands on the user whom the close that put the box away let go of, as the record of

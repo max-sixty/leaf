@@ -589,23 +589,15 @@ Each document-pass stage goes in the PR that removes its last user.
       `Joined` and `PanelWalk`'s `landedJoin`. It needs the settle to reach the view as
       an act (`PanelAct`, which `Acted` lands, as On's `ItemFolded` does) rather than a
       generation both remember.
-  - **The margin card's Close (1d F): done (#PR).** A close made beside the view that
-    draws a layer keeps where it hands the user on in host code alone, in its owner's
-    record (`Leaving`; `records/dialog-opening.ts`, the header is the contract): the
-    margin's card in its place (`cardPlace`), the comment box in what it stands for
-    (`boxSubject`) and Select mode in its mode (`pickerMode`). The view hears only that
-    the layer closed, from state it already reads (the card's `shown` going,
-    `BoxStands`, `PickerStands`), and issues its owner's Command (`leaveCommand`:
-    `LeaveCard`, `LeaveBox`, `LeavePicker`), which reads the record once the close's
-    draw has committed and lands as `handOn` does. Every write that stands a layer again
-    records no landing, so a reopening leaves the user where they are, and the close's
-    intent leaves a user a newer gesture placed where it put them. The rail's posted
-    landing stays its own owner, for the controls a row's draw puts up
-    (`margin-rail.ts`, `landing`). It deleted `LeavingSchema`, `Leave` with its live
-    `leaving` argument, the card's `leaving` prop with its projection and equality term
-    and `Closing`'s `landing`, and the two shares that carried a live landing to a view
-    (`BoxLeaving`, `PickerLeaving`). One live payload this step found and left, for
-    Gate 2 to weigh:
+  - **The margin card's Close (1d F): done (#PR).** The card's, the comment box's and
+    Select mode's closes keep their landing in host code alone, in the form 1d F's rest
+    describes above (`leaveCommand`; `records/dialog-opening.ts`, the header is the
+    contract). The rail's posted landing stays its own owner, for the controls a row's
+    draw puts up (`margin-rail.ts`, `landing`). It deleted `LeavingSchema`, `Leave`
+    with its live `leaving` argument, the card's `leaving` prop with its projection and
+    equality term and `Closing`'s `landing`, and the two shares that carried a live
+    landing to a view (`BoxLeaving`, `PickerLeaving`). One live payload this step found
+    and left, for Gate 2 to weigh:
     - About's Show on page (`panel/page-inspection.ts`, `ReadyToShow` and
       `RequestedShow`; `document-root.ts`, `ShowRequested` and `ShowOnPage`) carries the
       element to show and the press's intent through a message, an event, a message of

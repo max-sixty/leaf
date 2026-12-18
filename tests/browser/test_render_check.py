@@ -5249,14 +5249,14 @@ def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
         )
 
 
-def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_stay_native(
+def test_ui_tables_scroll_inside_themselves_in_column_flow_cards_and_workspaces(
     browser, serve
 ):
-    """In the `ui` theme, tables in document column flow (`layout-column` and flow
-    wrappers) scroll sideways inside their own box with a sticky caption and sticky
-    leading row-name column so wide tables never pan a narrow viewport. Tables inside
-    contained wrappers (`<div>`) or `layout-workspace` keep native `display: table` so
-    explicit `width: 100%` dashboard and card tables still fill their track."""
+    """In the `ui` theme, every table scrolls sideways inside its own box (`display: block`)
+    with a sticky caption and sticky leading row-name column — across column flow,
+    contained cards (`<div>`), and `layout-workspace` — so wide tables and long unbroken
+    `<code>` identifiers never widen the page. A page stretching a table to `width: 100%`
+    can opt into native `display: table` in its own CSS."""
     cols = "".join(f"<th>Col {i}</th>" for i in range(1, 8))
     cells = "".join(f"<td>value_{i}_data</td>" for i in range(1, 8))
     col_page = open_page(
@@ -5270,7 +5270,12 @@ def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_s
                 f"<thead><tr><th>Service</th>{cols}</tr></thead>"
                 f'<tbody><tr><th scope="row" id="flow-row">checkout-api</th>{cells}</tr></tbody>'
                 "</table></section>"
-                '<div id="framed-box"><table id="framed-tbl" style="width:100%">'
+                '<div id="card-box" style="max-width:360px"><table id="card-tbl">'
+                "<tbody><tr>"
+                "<td><code>test_every_table_the_theme_sets_honestly_passes_the_gate_and_more</code></td>"
+                "<td>Short note explaining what the card checks across viewports.</td>"
+                "</tr></tbody></table></div>"
+                '<div id="full-box"><table id="full-tbl" style="display:table;width:100%">'
                 "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
                 "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
             ),
@@ -5278,15 +5283,33 @@ def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_s
             reading=False,
         ),
     )
+    for width in (390, 1280):
+        resized(col_page, width, 844)
+        card_read = col_page.evaluate(
+            """() => {
+                const card = document.querySelector('#card-tbl');
+                const box = document.querySelector('#card-box');
+                return {
+                    display: getComputedStyle(card).display,
+                    scrolls: card.scrollWidth > card.clientWidth,
+                    fitsBox: card.getBoundingClientRect().width <= box.getBoundingClientRect().width + 1,
+                };
+            }"""
+        )
+        assert root_overflow(col_page) == 0, width
+        assert card_read == {"display": "block", "scrolls": True, "fitsBox": True}, (
+            width,
+            card_read,
+        )
     resized(col_page, 390, 844)
     col_read = col_page.evaluate(
         """() => {
             const flow = document.querySelector('#flow-tbl');
             const cap = document.querySelector('#flow-cap');
             const row = document.querySelector('#flow-row');
-            const framed = document.querySelector('#framed-tbl');
-            const framedBody = framed.querySelector('tbody');
-            const framedBox = document.querySelector('#framed-box');
+            const full = document.querySelector('#full-tbl');
+            const fullBody = full.querySelector('tbody');
+            const fullBox = document.querySelector('#full-box');
             flow.scrollLeft = flow.scrollWidth - flow.clientWidth;
             return {
                 flowDisplay: getComputedStyle(flow).display,
@@ -5294,20 +5317,19 @@ def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_s
                 capVisibleAfterScroll:
                     cap.getBoundingClientRect().left >= flow.getBoundingClientRect().left - 1,
                 rowPosition: getComputedStyle(row).position,
-                framedDisplay: getComputedStyle(framed).display,
-                framedFillsBox:
-                    Math.abs(framedBody.getBoundingClientRect().width - framedBox.getBoundingClientRect().width) <= 2,
+                fullDisplay: getComputedStyle(full).display,
+                fullFillsBox:
+                    Math.abs(fullBody.getBoundingClientRect().width - fullBox.getBoundingClientRect().width) <= 2,
             };
         }"""
     )
-    assert root_overflow(col_page) == 0
     assert col_read == {
         "flowDisplay": "block",
         "flowScrolls": True,
         "capVisibleAfterScroll": True,
         "rowPosition": "sticky",
-        "framedDisplay": "table",
-        "framedFillsBox": True,
+        "fullDisplay": "table",
+        "fullFillsBox": True,
     }, col_read
 
     ws_page = open_page(
@@ -5316,7 +5338,7 @@ def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_s
             leaf_page(
                 "UI workspace",
                 "<header><h1>Workspace</h1></header>"
-                '<div><table id="ws-tbl" style="width:100%">'
+                '<div><table id="ws-tbl">'
                 "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
                 "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
                 layout="workspace",
@@ -5327,7 +5349,7 @@ def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_s
     )
     assert (
         ws_page.locator("#ws-tbl").evaluate("(t) => getComputedStyle(t).display")
-        == "table"
+        == "block"
     )
 
 

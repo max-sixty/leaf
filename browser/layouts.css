@@ -311,8 +311,7 @@
     @container style(--lf-allocates-space: 1) {
       /* A table with a breakout is only as wide as its columns need, up to its room,
        * where a breakout's width would spread two short columns across the whole room.
-       * Scrolling tables in themed column flow supply their own column minimum in
-       * prose-face.css. */
+       * Themed tables supply their own column minimum in prose-face.css. */
       > table[data-lf-space] {
         contain: none;
         inline-size: max-content;

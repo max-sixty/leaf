@@ -1884,8 +1884,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
 def test_ui_and_unthemed_pages_scope_tables_and_code_highlighting(browser, serve):
     """Unthemed pages keep native tables, author-coloured code and comments without
     Leaf's code or prose faces. The `ui` theme applies the shared flow face (compact
-    headings, proportional `.lf-lede`, ruled tables that scroll sideways in column flow
-    and stay native `display: table` in workspaces and non-flow containers, and
+    headings, proportional `.lf-lede`, ruled scrolling `display: block` tables, and
     `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
     plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
     Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
@@ -1965,7 +1964,7 @@ def test_ui_and_unthemed_pages_scope_tables_and_code_highlighting(browser, serve
             '<table id="ui-table">'
             "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
             "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table>"
-            '<div><table id="ui-contained-table" style="width:100%">'
+            '<div><table id="ui-contained-table">'
             "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
             "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table></div>"
             '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
@@ -2016,7 +2015,7 @@ def test_ui_and_unthemed_pages_scope_tables_and_code_highlighting(browser, serve
     assert ui_styles["proseH2Size"] == ui_styles["h2Size"], ui_styles
     assert ui_styles["ledeSize"] < ui_styles["h1Size"], ui_styles
     assert ui_styles["tableDisplay"] == "block", ui_styles
-    assert ui_styles["containedTableDisplay"] == "table", ui_styles
+    assert ui_styles["containedTableDisplay"] == "block", ui_styles
     assert ui_styles["tableCollapse"] == "collapse", ui_styles
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles

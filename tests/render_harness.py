@@ -50,7 +50,7 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
-from browser_sources import browser_function, unserved
+from browser_sources import browser_function
 from click.testing import CliRunner
 from interact_support import (
     STATED_TIMEOUT,
@@ -106,6 +106,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
+from leaf_dev.in_page import unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,

@@ -140,6 +140,7 @@ extend-exclude = [
   "packages/**/vendor",
   # The callers build/typescript.mjs writes beside each in-page module.
   "tests/in_page/*.py",
+  "dev/leaf_dev/in_page/[!_]*.py",
 ]
 
 [tool.ruff.lint]

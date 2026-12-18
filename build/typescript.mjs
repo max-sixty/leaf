@@ -51,18 +51,19 @@ export const sourceRoots = async (directory) => [
     .sort(),
 ];
 
-/** The suite's code that runs in a page under test, which Python calls by name
- * (tests/browser_sources.py). A copy of the tree without the suite, such as a
+/** The code the suite and `leaf-dev` run in a page under test, which Python calls by
+ * name (dev/leaf_dev/in_page/__init__.py). A copy of the tree without them, such as a
  * harness's plugin payload, has none. */
-const IN_PAGE = "tests/in_page";
+const IN_PAGE = ["tests/in_page", "dev/leaf_dev/in_page"];
+const inPage = (name) => IN_PAGE.some((directory) => name.startsWith(`${directory}/`));
 
-/** Every module file with `suffix` under the layer, the packages and the suite's
+/** Every module file with `suffix` under the layer, the packages and the
  * in-page code, by its path from `directory`, sorted. The bundles in a root's
  * `vendor/` and the type check's `browser/types/` hold none. */
 async function modulesEndingWith(suffix, directory) {
   const modules = [];
-  const suite = existsSync(path.join(directory, IN_PAGE)) ? [IN_PAGE] : [];
-  for (const base of [...(await sourceRoots(directory)), ...suite])
+  const pageCode = IN_PAGE.filter((base) => existsSync(path.join(directory, base)));
+  for (const base of [...(await sourceRoots(directory)), ...pageCode])
     for (const entry of await readdir(path.join(directory, base), {
       recursive: true,
     })) {
@@ -86,7 +87,7 @@ export const compiledModules = async (directory = root) =>
   (await typescriptModules(directory)).map((name) => name.replace(/\.ts$/, ".js"));
 
 /** The first line of each output `build/typescript.mjs` writes for `source`, a `.js`
- * or, for the suite's in-page code, the `.py` that calls it. */
+ * or, for in-page code, the `.py` that calls it. */
 const banner = (source, extension = ".js") => {
   const words = `Compiled from ${path.posix.basename(source)} by build/typescript.mjs; edit that file.`;
   return extension === ".py" ? `# ${words}` : `/* ${words} */`;
@@ -116,7 +117,7 @@ export async function typescriptOutputs(directory = root) {
   for (const name of await typescriptModules(directory)) {
     const source = await readFile(path.join(directory, name), "utf8");
     outputs.set(name.replace(/\.ts$/, ".js"), Buffer.from(compile(source, name)));
-    if (name.startsWith(`${IN_PAGE}/`))
+    if (inPage(name))
       outputs.set(
         name.replace(/\.ts$/, ".py"),
         Buffer.from(pythonCallers(source, name, banner(name, ".py"))),
@@ -135,9 +136,10 @@ export const compiledModule = (name, code) =>
 export async function staleCompiledModules(outputs, directory = root) {
   const stale = [];
   const written = await modulesEndingWith(".js", directory);
-  if (existsSync(path.join(directory, IN_PAGE)))
-    for (const entry of await readdir(path.join(directory, IN_PAGE)))
-      if (entry.endsWith(".py")) written.push(`${IN_PAGE}/${entry}`);
+  for (const base of IN_PAGE)
+    if (existsSync(path.join(directory, base)))
+      for (const entry of await readdir(path.join(directory, base)))
+        if (entry.endsWith(".py")) written.push(`${base}/${entry}`);
   for (const name of written)
     if (
       !outputs.has(name) &&

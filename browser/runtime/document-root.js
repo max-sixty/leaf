@@ -116,6 +116,7 @@ import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
+import { PlaceThreads } from "./records/thread/anchor-placement.js";
 import {
   DocumentConfig,
   annotationMode,
@@ -563,6 +564,7 @@ const LeafDocument = Html.component({
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
     ShelfRelations,
+    PlaceThreads,
     ReadingPlace,
   ],
   // The tab's title is drawn from the first draw on, which writes nothing while it is

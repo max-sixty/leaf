@@ -88,7 +88,9 @@ const stage = (host) => shadowStage(host, [...host.childNodes]);
 const placementOver = (hear = () => {}) => {
   const close = provideDocumentLayer(
     document,
-    hearPlacements("test", hear).pipe(Layer.provideMerge(AnchorPlacement.layer)),
+    hearPlacements("test", hear).pipe(
+      Layer.provideMerge(AnchorPlacement.layer(() => ({ open: false, anchor: null }))),
+    ),
   );
   return { placement: getService(AnchorPlacement), close };
 };
@@ -483,6 +485,10 @@ test("placement tells a thread whose section moves or comes, wherever it then st
     });
     const a = /** @type {Element} */ (document.getElementById("a"));
     assert.equal(placement.placedAt(readAtom, "on-a")?.place, a);
+    // A reading tells what it placed, as a change does.
+    await told();
+    assert.deepEqual(heard, ["on-a"]);
+    heard.length = 0;
     document.getElementById("second")?.append(a);
     await told();
     assert.deepEqual(heard, ["on-a"]);
@@ -507,8 +513,10 @@ test("placement tells a thread whose section moves or comes, wherever it then st
 test("where a thread stands follows a suggestion's decision and its undoing", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { placeThreads, placedThread } =
+  const { AnchorPlacement, placedThread } =
     await import("/runtime/records/thread/anchor-placement.js");
+  const { getService } = await import("/runtime/base/document-context.js");
+  const placeThreads = (input) => getService(AnchorPlacement).read(input);
   const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
     "lf-suggestion": { inline: true },

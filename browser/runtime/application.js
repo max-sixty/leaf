@@ -542,8 +542,6 @@ function createApplication({
   threadPresenter = createThreadPresentation({
     surfaceView,
     pageGeometry,
-    readDraft: anchoredCommentBoxDraft,
-    read,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
   const stateApplicationLayer = StateApplication.layer({
@@ -924,7 +922,7 @@ function createApplication({
     Layer.mergeAll(
       commentMarks.pipe(Layer.provide(threadActionsLayer)),
       threadPresenter.layer,
-    ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
+    ).pipe(Layer.provideMerge(AnchorPlacement.layer(anchoredCommentBoxDraft))),
     threadDestinations.layer,
     endGoneReplies,
     stateFeedLayer,

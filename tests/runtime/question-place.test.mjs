@@ -9,7 +9,7 @@ import {
   readWork,
   subjectPlace,
 } from "/runtime/records/questions/place.js";
-import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
+import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
   placedThread,
@@ -27,6 +27,10 @@ import {
   questionPlaceNames,
 } from "/runtime/state/questions/source.js";
 import { servedOnListRow, servedState, servedThread } from "../served.mjs";
+import { getService } from "/runtime/base/document-context.js";
+
+// Every anchor placed as the page stands now (`AnchorPlacementService["read"]`).
+const placeThreads = (input) => getService(AnchorPlacement).read(input);
 
 // A list of questions with the indexes the page's inventory publishes.
 const indexed = (items) => ({

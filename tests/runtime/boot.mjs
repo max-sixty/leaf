@@ -22,7 +22,8 @@ provideDocumentLayer(
   document,
   Layer.mergeAll(
     createDataProjection({ invalidateDom: () => {}, refuse: refuseData }),
-    AnchorPlacement.layer,
+    // A comment box that stays shut, as no test drawing a widget opens one.
+    AnchorPlacement.layer(() => ({ open: false, anchor: null })),
     AgeElement,
     Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),

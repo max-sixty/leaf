@@ -60,8 +60,14 @@ const NoMargin = Html.component({
   model: Schema.Null,
   message: Schema.Never,
 }).make({ init: () => null, update: {}, view: (h) => h.span });
+// What the document's root reads beyond `layer`: the margin's chrome, and the page's
+// placement, which places every anchor once the root has drawn (anchor-placement.js,
+// `PlaceThreads`), here for a comment box that stays shut.
 const withMargin = (layer, margin = MarginChrome.toLayer(NoMargin)) =>
-  Layer.mergeAll(layer, margin);
+  Layer.mergeAll(
+    margin,
+    AnchorPlacement.layer(() => ({ open: false, anchor: null })),
+  ).pipe(Layer.provideMerge(layer));
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
@@ -69,6 +75,7 @@ const unframed = {
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { MarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
   Adopt,

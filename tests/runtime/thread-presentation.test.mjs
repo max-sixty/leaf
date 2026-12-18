@@ -30,6 +30,8 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { servedState } from "../served.mjs";
+import { getService } from "/runtime/base/document-context.js";
+import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 
 // A widget in a thread's message, which a test draws where it needs one.
 const SLOW = "slow-panel-widget";
@@ -73,33 +75,16 @@ const surfaceView = {
   reveal() {},
 };
 
-// The page's thread presenter with every capability but the ones a test watches
-// standing still: `passes` counts the passes that began.
-function threadPresenter({
-  readDraft = () => CLOSED_DRAFT,
-  pageShifted = () => {},
-} = {}) {
+// The page's thread presenter with every capability standing still: `passes` counts the
+// passes that painted, each of which tells the page's geometry once it has.
+function threadPresenter() {
   const counts = { passes: 0 };
   const presenter = createThreadPresentation({
     surfaceView,
-    pageGeometry: { pageShifted },
-    readDraft,
-    read: {
-      begin() {
-        counts.passes++;
-      },
-      present() {},
-      abort() {},
-    },
+    pageGeometry: { pageShifted: () => void counts.passes++ },
   });
   return { presenter, counts };
 }
-const CLOSED_DRAFT = Object.freeze({
-  open: false,
-  anchor: null,
-  about: null,
-  drawing: null,
-});
 
 // A page widget `id` whose view draws an outlet for the threads about it
 // (`ThreadCards`), mounted on the page once it offers that outlet.
@@ -247,14 +232,16 @@ test("a reply begun or put away claims no thread pass, and a resolved thread fol
 });
 
 // Placement places the saved comment drafts, so a reply's words, which are about no
-// place, claim no pass as they start being saved, and a comment's on a passage does.
-test("a reply's saved words claim no thread pass, a comment draft's do, and its drawing doesn't", async (t) => {
+// place, move nothing it places as they start being saved, and a comment's on a passage
+// does. Each step is a draw of the document's root (`drawn`), after which placement
+// places again only where what it follows moved.
+test("a reply's saved words move nothing placement places, a comment draft's do, and its drawing doesn't", async (t) => {
   applicationState.setPhase("ready");
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
-  const { presenter, counts } = threadPresenter();
+  const placement = getService(AnchorPlacement);
   const reply = replyContext(key);
   const comment = commentContext("saved-words");
   t.after(() => {
@@ -262,16 +249,14 @@ test("a reply's saved words claim no thread pass, a comment draft's do, and its 
     clearDraft(comment);
     page.end();
   });
-  await presenter.present();
-  await turns();
-  const passes = counts.passes;
+  placement.drawn();
   saveDraft(reply, "A reply being written");
   await turns();
-  assert.equal(counts.passes - passes, 0);
+  assert.equal(placement.drawn(), false, "a reply's words");
   const anchor = { element: page.owner.id };
   saveDraft(comment, "A comment being written", { anchor });
   await turns();
-  assert.equal(counts.passes - passes, 1);
+  assert.equal(placement.drawn(), true, "a comment's words on a passage");
   // The page's ink follows the comment's drawing itself (drawing-ink.js), so another
   // tab's stroke on it, or its removal, moves nothing placement reads.
   const stroke = (x) => ({
@@ -285,10 +270,10 @@ test("a reply's saved words claim no thread pass, a comment draft's do, and its 
   });
   saveDraft(comment, "A comment being written", { anchor, drawing: stroke(0) });
   await turns();
-  assert.equal(counts.passes - passes, 1);
+  assert.equal(placement.drawn(), false, "a stroke on the comment");
   saveDraft(comment, "A comment being written", { anchor, drawing: null });
   await turns();
-  assert.equal(counts.passes - passes, 1);
+  assert.equal(placement.drawn(), false, "the stroke taken off");
 });
 
 // A route to a message a seat holds back waits for the seat to draw it, which a failing

@@ -559,7 +559,32 @@ Each document-pass stage goes in the PR that removes its last user.
     `receipts`, `awaitsUser` and `agent` args, the Page Map's `presentRow` and its row
     Mount's subscription to the agent's name, and the writing beacon's write of its
     entry.
-  - The Page Map walk's step counter (1d F, Item 3).
+  - **The walks' step counters (1d F, Item 3): done (#10232).** Each step of the Page
+    Map's walk over its rows and of the panel's list walk is a Command its update
+    issues, which lands the user on the stop it names (`LandOnRow`,
+    `panel/page-map-dialog.ts`; `LandOnStop`, `panel/panel-view.ts`), and a step across
+    a Versions row's columns is `HtmlCommand.focus`. So a step onto the stop the user
+    stands on, as a second Home, lands them again. The Page Map's spoken position reads
+    its rows from the sheet under the words in its search for as long as the walk
+    stands, and the panel's roving stop follows the user onto the stop (`PanelWalk`).
+    It deleted the Page Map's `walk` counter with its `Walk` Mount, and the panel's
+    `walk` counter (`WalkStep`) with `PanelWalk`'s `walk` arg, its landing, its lookup
+    of the list's ends, which no position read, and its copy of the list's stops, of
+    which it reads only whether there are any. Two counters this step found and left,
+    for Gate 2 to weigh:
+    - The command reference's `walked`, which `PlaceWalk` remembers
+      (`panel/page-keys/command-reference.ts`). Its walk stands on the command ↑↓
+      chooses, which only the Model holds while focus stays in the search, and follows
+      the Model as the search narrows, so a step's Command can't read it later.
+      Either the walk's position becomes state the panel reads from the reference (a
+      report or an atom), which changes `records/walk-position.ts` for every walk, or
+      `PlaceWalk` takes the chosen command as its target, and ↑ or ↓ pressed at an end
+      no longer says the place again.
+    - The panel's `landingGen`, Threads' landing on the rows a join notice settled,
+      which `panel/floating-panel.ts` feeds (`threadsSettle.gen`) to the view's
+      `Joined` and `PanelWalk`'s `landedJoin`. It needs the settle to reach the view as
+      an act (`PanelAct`, which `Acted` lands, as On's `ItemFolded` does) rather than a
+      generation both remember.
   - The margin card's Close (1d F).
   - Design mode's aim label (1d C).
 

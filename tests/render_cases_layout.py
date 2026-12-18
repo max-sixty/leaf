@@ -42,19 +42,36 @@ RESIZE_LOOP_EVENT = """dispatchEvent(new ErrorEvent('error', {
 }));"""
 ARRIVAL_TRANSITIONS = """window.lfArrivalTransitions = [];
 const lfSeenTransitions = new Set();
-addEventListener("transitionrun", (event) => {
-  if (document.body?.hasAttribute("data-lf-presented")) return;
-  if (!(event.target instanceof Element) || !event.target.closest("main")) return;
-  const id = event.target.id ? `#${event.target.id}` : "";
-  const target = `${event.target.localName}${id}${event.pseudoElement ?? ""}`;
-  const key = `${target}:${event.propertyName}`;
+function lfArrivalTransition(target, pseudoElement, property) {
+  if (!(target instanceof Element) || !target.closest("main")) return;
+  const id = target.id ? `#${target.id}` : "";
+  const name = `${target.localName}${id}${pseudoElement ?? ""}`;
+  const key = `${name}:${property}`;
   if (lfSeenTransitions.has(key)) return;
   lfSeenTransitions.add(key);
-  window.lfArrivalTransitions.push({
-    target,
-    property: event.propertyName,
-  });
-}, true);"""
+  window.lfArrivalTransitions.push({ target: name, property });
+}
+addEventListener("transitionrun", (event) => {
+  if (document.body?.hasAttribute("data-lf-presented")) return;
+  lfArrivalTransition(event.target, event.pseudoElement, event.propertyName);
+}, true);
+// A transition's run event waits for the next frame, and the page can present before
+// one comes, so a transition still running at the stamp started during arrival too.
+new MutationObserver((_, observer) => {
+  if (!document.body?.hasAttribute("data-lf-presented")) return;
+  observer.disconnect();
+  for (const animation of document.getAnimations())
+    if (animation instanceof CSSTransition)
+      lfArrivalTransition(
+        animation.effect?.target,
+        animation.effect?.pseudoElement,
+        animation.transitionProperty,
+      );
+}).observe(document, {
+  attributes: true,
+  subtree: true,
+  attributeFilter: ["data-lf-presented"],
+});"""
 
 
 def resize_notice_after_last_probe(page):

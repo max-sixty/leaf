@@ -1449,13 +1449,14 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
     def start_transition(page):
         page.add_init_script(
             # The paragraph arrives when the runtime mounts the authored tree, after
-            # the document has parsed, so the transition starts once it stands.
+            # the document has parsed, so the transition starts once it stands: its
+            # resting colour is read, then changed before the page presents.
             """new MutationObserver((_, observer) => {
               const target = document.querySelector("#arrival");
               if (!target) return;
               observer.disconnect();
               getComputedStyle(target).color;
-              requestAnimationFrame(() => target.classList.add("lf-arrived"));
+              target.classList.add("lf-arrived");
             }).observe(document, { childList: true, subtree: true });"""
         )
 

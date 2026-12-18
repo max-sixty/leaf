@@ -16,14 +16,16 @@ from render_harness import (
     regions_side_by_side,
     resized,
     scroll_settled,
-    ticked,
     told,
     write,
 )
 
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import text_field
+from leaf_dev.browser import (
+    text_field,
+    ticked,
+)
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed

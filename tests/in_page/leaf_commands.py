@@ -3,6 +3,11 @@
 
 from leaf_dev.in_page import InPage
 
-issue = InPage("tests/in_page/leaf_commands.js", "issue")
-issue_on_press = InPage("tests/in_page/leaf_commands.js", "issueOnPress")
-issued_on_press = InPage("tests/in_page/leaf_commands.js", "issuedOnPress")
+go_to_work = InPage("tests/in_page/leaf_commands.js", "goToWork")
+go_to_work_on_press = InPage("tests/in_page/leaf_commands.js", "goToWorkOnPress")
+press_ran = InPage("tests/in_page/leaf_commands.js", "pressRan")
+start_thread = InPage("tests/in_page/leaf_commands.js", "startThread")
+reply = InPage("tests/in_page/leaf_commands.js", "reply")
+edit_message = InPage("tests/in_page/leaf_commands.js", "editMessage")
+resolve_thread = InPage("tests/in_page/leaf_commands.js", "resolveThread")
+react = InPage("tests/in_page/leaf_commands.js", "react")

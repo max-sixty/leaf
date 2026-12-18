@@ -2,7 +2,7 @@
 and a question's digits and thread."""
 
 import pytest
-from in_page import focus, navigation_question_walk
+from in_page import focus, leaf_commands, navigation_question_walk
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -24,7 +24,6 @@ from render_harness import (
     expect_questions_answered,
     gesture_writes,
     held_frames,
-    issue,
     leaf_page,
     open_page,
     open_threads,
@@ -389,7 +388,7 @@ def test_a_failed_question_reveal_does_not_register_an_arrival(browser, serve):
     page.evaluate("() => { rejectQuestionReveal(new Error('question reveal probe')); }")
     page.wait_for_function("window.questionRevealRejected === true")
     rendered(page)
-    assert walk_position(page)["text"] == "1 of 4 waiting on me"
+    assert walk_position(page) == "1 of 4 waiting on me"
     expect(page.locator("#live-question-decision")).to_be_focused()
     reported_browser_errors(page, "question reveal probe")
     round_trip(page)
@@ -428,8 +427,7 @@ def test_a_delayed_question_reveal_yields_to_programmatic_user_focus(browser, se
 
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
     # The user left the walk, so it says nothing more; it never says the next arrival.
-    position = walk_position(page)
-    assert (position or {}).get("text") in (None, "1 of 4 waiting on me")
+    assert walk_position(page) in (None, "1 of 4 waiting on me")
 
 
 def test_a_selected_tab_enters_the_question_it_controls(browser, serve):
@@ -767,7 +765,7 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     assert questions()[1]["answer"]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
-        issue(page, "Navigate", {"to": {"work": f"widget:{source}"}})
+        leaf_commands.go_to_work(page, f"widget:{source}")
         expect(page.locator(f"#{source}")).to_be_focused()
 
 

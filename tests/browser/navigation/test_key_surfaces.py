@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import keyboard
+from in_page import navigation_key_surfaces
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
@@ -125,7 +125,6 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
     expect(page.locator(".lf-command-reference")).to_contain_text("Caret browsing")
     page.keyboard.press("Escape")
 
-    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const owner = document.createElement('div');
@@ -134,26 +133,22 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
           // In view, where a key acts at the control it is pressed on.
           owner.style.cssText = 'position:fixed;top:0;left:0;width:20px;height:20px';
           document.body.append(owner);
-          window.native = {ran: 0, prevented: null};
-          window.__lfKeys(owner, { title: 'A native companion', rows: [
-            { command: 'test.native-companion', keys: ['F2'],
-              title: 'Run before the browser', native: true,
-              run: () => { window.native.ran += 1; } },
-          ] });
           owner.focus();
         }"""
     )
-    page.locator("#native-companion").evaluate(
+    owner = page.locator("#native-companion")
+    navigation_key_surfaces.give_native_companion(owner)
+    prevented = owner.evaluate(
         """owner => {
           const event = new KeyboardEvent(
             'keydown', {key: 'F2', bubbles: true, cancelable: true}
           );
           owner.dispatchEvent(event);
-          window.native.prevented = event.defaultPrevented;
+          return event.defaultPrevented;
         }"""
     )
-    page.wait_for_function("() => window.native.ran > 0")
-    assert page.evaluate("() => window.native") == {"ran": 1, "prevented": False}
+    navigation_key_surfaces.companion_runs.wait(page)
+    assert (navigation_key_surfaces.companion_runs(page), prevented) == (1, False)
 
 
 def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, serve):

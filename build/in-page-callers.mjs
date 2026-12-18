@@ -22,15 +22,24 @@ export function pythonCallers(source, name, banner) {
     .flatMap(({ entries }) => entries)
     .filter((entry) => !entry.isType && entry.exportName.kind === "Name")
     .map((entry) => entry.exportName.name);
+  const bound = new Map();
+  for (const exportName of exported) {
+    const python = snake(exportName);
+    if (bound.has(python))
+      throw new Error(
+        `${name}: ${bound.get(python)} and ${exportName} would both be ${python} in Python`,
+      );
+    bound.set(python, exportName);
+  }
   return [
     banner,
     `"""The functions ${module}.ts exports, run in a page."""`,
     "",
     "from leaf_dev.in_page import InPage",
     "",
-    ...exported.map(
-      (exportName) =>
-        `${snake(exportName)} = InPage(${JSON.stringify(served)}, ${JSON.stringify(exportName)})`,
+    ...[...bound].map(
+      ([python, exportName]) =>
+        `${python} = InPage(${JSON.stringify(served)}, ${JSON.stringify(exportName)})`,
     ),
     "",
   ].join("\n");

@@ -622,7 +622,6 @@ _RENDERED = """() => new Promise((settle) => {
   setTimeout(() => settle(false), 5000);
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => settle(true))));
 })"""
-_LEAF = "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadiness)"
 # How long a check waits for the page of a sample no scroll can show while that page
 # makes no progress. A page that waits on a rendering the browser never gives its
 # frame, as a chart sized by its first layout does (browser/browser-support.md, "A
@@ -631,6 +630,14 @@ _LEAF = "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadin
 # matches the one a block sample's host keeps for its height out of view (`SIZING_MS`,
 # host/sample.ts).
 UNSHOWN_STALL_MS = 20_000
+
+
+def leaf_frame(frame) -> bool:
+    """Whether Leaf's runtime has started in `frame`'s document, as its entry script
+    says by handing out its readiness reading (`STANDING`)."""
+    return frame.evaluate(
+        "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadiness)"
+    )
 
 
 def start_near_work(page, state: dict | None = None, **ready) -> None:
@@ -668,7 +675,7 @@ def start_near_work(page, state: dict | None = None, **ready) -> None:
                 if (
                     holder.parent_frame is not None
                     and holder.frame_element().evaluate(_SEEN)
-                    and holder.evaluate(_LEAF)
+                    and leaf_frame(holder)
                 ):
                     wait_until_ready(holder, timeout_ms=ready.get("timeout_ms"))
                 if frame.frame_element().evaluate(_UNSEEN):

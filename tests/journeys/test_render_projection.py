@@ -57,7 +57,6 @@ from render_harness import (
     round_trip,
     sending,
     stamp_page,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -77,7 +76,10 @@ from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.storage import layer_record
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    ticked,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

@@ -27,7 +27,7 @@ from urllib.parse import urljoin, urlsplit
 
 import pytest
 from in_page import site as site_page
-from in_page import thread_counts
+from in_page import thread_reading
 
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
@@ -109,9 +109,9 @@ ROOT = Path(__file__).parents[2]
 
 def open_count(page):
     """How many open threads the page's reading holds
-    (`thread_counts.open_thread_count`), once its saved inventory has arrived."""
+    (`thread_reading.open_thread_count`), once its saved inventory has arrived."""
     return wait_for(
-        lambda: thread_counts.open_thread_count(page),
+        lambda: thread_reading.open_thread_count(page),
         lambda held: held is not None,
         failure="the page's saved threads never arrived",
     )

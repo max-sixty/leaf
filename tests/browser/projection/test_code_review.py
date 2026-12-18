@@ -25,7 +25,6 @@ from render_harness import (
     selection_field,
     sending,
     suggestion_control,
-    ticked,
     told,
     write,
 )
@@ -37,7 +36,10 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import scroll_settled
+from leaf_dev.browser import (
+    scroll_settled,
+    ticked,
+)
 from leaf_dev.example_data import patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed

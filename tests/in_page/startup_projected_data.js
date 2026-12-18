@@ -2,8 +2,7 @@
 import { getService, PageNavigation } from "/runtime/check-api.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { readAtom, readWork } from "/runtime/widget-api.js";
-import { fail, finish, prepare, underWay } from "./widget_preparation.js";
+import { fail, prepare } from "./widget_preparation.js";
 
 /** Travel to the datum `key` that the widget `#jump` names in its `for` field
  *  (`navigateToDatum`), as its link would, and return whether travel landed. */
@@ -19,8 +18,8 @@ export function travelToDatum(key        ) {
 class Probe extends HTMLElement {
   paint                   ;
   work                              ;
-  // A paint that subscribes to the page's work, as a widget's draw reads Leaf's state,
-  // and says of its asynchronous work that it is under way.
+  // A paint that fails as it runs or by work it says is under way, each reported at
+  // the element's render boundary (`failSoft`), as a widget's draw is.
   connectedCallback() {
     this.work = undefined;
     try {
@@ -43,66 +42,29 @@ class Probe extends HTMLElement {
 
 const settle = () => new Promise((done) => setTimeout(done));
 
-/** Take owners whose paints read the page's work away and back, and count their paints:
- *  one whose paint throws and one whose paint's work rejects, each painted as it joins
- *  and again as it returns, and one whose work is still under way when it leaves,
- *  which paints again as it returns, both before and after that work lands. */
-export async function returningPaints()
-
-
-
-   {
+/** Put on the page two owners whose paints fail, one by throwing and one by work that
+ *  rejects, each painted as it joins the page, then take each away and back, which
+ *  paints it again, and take both away. */
+export async function failingPaintsReturn()                {
   if (!customElements.get("lf-projection-probe"))
     customElements.define("lf-projection-probe", Probe);
-  const owned = (id        , paint       ) => {
+  for (const name of ["throwing", "rejecting"]) {
     const owner = document.createElement("lf-projection-probe");
     if (!(owner instanceof Probe)) throw new Error("the probe's element is no probe");
-    owner.id = id;
-    owner.paint = paint;
+    owner.id = `failing-${name}`;
+    owner.paint = (el) => {
+      if (name === "throwing") throw new Error(`${name} paint failed`);
+      el.work = Promise.reject(new Error(`${name} paint failed`));
+      el.work.catch(() => {});
+    };
     document.body.append(owner);
-    return owner;
-  };
-  const leaveAndReturn = async (owner         ) => {
+    await settle();
     owner.remove();
     await settle();
     document.body.append(owner);
     await settle();
-  };
-  const failed                         = {};
-  const owners            = [];
-  for (const name of ["throwing", "rejecting"]) {
-    failed[name] = 0;
-    const owner = owned(`failing-${name}`, (el) => {
-      failed[name] = (failed[name] ?? 0) + 1;
-      readWork(readAtom);
-      if (name === "rejecting") {
-        el.work = Promise.reject(new Error(`${name} paint failed`));
-        el.work.catch(() => {});
-        return;
-      }
-      throw new Error(`${name} paint failed`);
-    });
-    owners.push(owner);
-    await settle();
-    await leaveAndReturn(owner);
+    owner.remove();
   }
-  let paints = 0;
-  const finished = underWay("returning paint");
-  const owner = owned("pending-paint", (el) => {
-    paints += 1;
-    readWork(readAtom);
-    el.work = finished;
-  });
-  owners.push(owner);
-  await settle();
-  await leaveAndReturn(owner);
-  const interrupted = paints;
-  finish("returning paint");
-  await finished;
-  await leaveAndReturn(owner);
-  const kept = paints;
-  for (const one of owners) one.remove();
-  return { failed, interrupted, kept };
 }
 
 

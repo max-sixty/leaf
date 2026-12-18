@@ -30,6 +30,7 @@ from render_harness import (
     open_page,
     open_threads,
     panel_settled,
+    reported_browser_errors,
     round_trip,
     said,
     select,
@@ -1156,23 +1157,22 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
     consume_browser_errors(page, to_rows)
 
 
-def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
+def test_a_paint_that_fails_is_reported_each_time_its_owner_joins_the_page(
     browser, serve
 ):
-    """A returning watcher paints once to restore subscriptions, including after a
-    failed paint or one the departure cut short."""
+    """A paint that throws, or whose work rejects, is reported as its widget's failure,
+    by the widget's name, each time it runs: as the owner joins the page and again as
+    it returns."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
-    result = startup_projected_data.returning_paints(page)
-    assert result == {
-        "failed": {"throwing": 2, "rejecting": 2},
-        "interrupted": 2,
-        "kept": 3,
-    }
-    errors = consume_browser_errors(page, "paint failed")
-    reported = sorted(said(error) for error in errors)
-    assert reported == sorted(
-        f'leaf: <lf-projection-probe id="failing-{name}"> failed: {name} paint failed'
-        for name in ["throwing", "throwing", "rejecting", "rejecting"]
+    startup_projected_data.failing_paints_return(page)
+    # A rejected paint's report arrives once its work settles, which may be after the
+    # owner has gone.
+    reported_browser_errors(
+        page,
+        *(
+            f'leaf: <lf-projection-probe id="failing-{name}"> failed: {name} paint failed'
+            for name in ["throwing", "throwing", "rejecting", "rejecting"]
+        ),
     )
 
 

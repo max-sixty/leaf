@@ -1131,7 +1131,9 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
         f"**{picture_path}" if late == "picture" else "**/api/files/notes",
         lambda route: held.append(route),
     )
-    page.goto(f"{live_url(url)}#arrival")
+    # In Firefox the held picture keeps the document's load event from firing, so the
+    # navigation ends at its commit and the test waits on the hold.
+    page.goto(f"{live_url(url)}#arrival", wait_until="commit")
     holding(page, held, 1, "the late file")
     # The page arrives, and lands the section, before what stands above it draws.
     wait_until_ready(page, through="presented")

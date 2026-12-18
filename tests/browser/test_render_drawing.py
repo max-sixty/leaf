@@ -4,6 +4,7 @@ import re
 from io import BytesIO
 
 import pytest
+from in_page import render_drawing
 from interact_support import append_carried_log_record, wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
@@ -329,34 +330,7 @@ def test_native_frames_resolve_css_positions_in_supported_engines(
             )
         ),
     )
-    results = page.evaluate("""async () => {
-      const {elementFrame} = await window.__lfCheckApi();
-      const image = document.querySelector('#pixels');
-      await image.decode();
-      const readings = [];
-      for (const fit of ['contain', 'cover']) {
-        for (const position of [
-          'right 10px bottom 20px',
-          'calc(100% - 10px) calc(100% - 20px)',
-          'min(100%, 30px) max(0px, calc(100% - 20px))',
-          'clamp(10px, 50%, 30px) clamp(-20px, 50%, 20px)',
-        ]) {
-          image.style.objectFit = fit;
-          image.style.objectPosition = position;
-          const observer = new MutationObserver(() => {});
-          observer.observe(document.body, {subtree:true, childList:true, attributes:true});
-          const frame = elementFrame(image);
-          observer.takeRecords();
-          elementFrame(image);
-          const repeatMutations = observer.takeRecords().length;
-          observer.disconnect();
-          readings.push({fit, position, repeatMutations,
-            origin:[frame.matrix.e-frame.box.left, frame.matrix.f-frame.box.top],
-            scale:[frame.matrix.a,frame.matrix.d], size:[frame.width,frame.height]});
-        }
-      }
-      return readings;
-    }""")
+    results = render_drawing.frames(page.locator("#pixels"))
     for result in results:
         cover = result["fit"] == "cover"
         free_x, free_y = (-500, 0) if cover else (0, 125)

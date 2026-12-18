@@ -377,10 +377,10 @@ function landLabelPress() {
 // readings of focus, which grow with the page. The changes it makes: a reading it
 // publishes, a press's `pointerdown` with any label press it starts, a press's release,
 // a label press landing or ended by a key, and a tab panel's press passing on. A change
-// it doesn't make it writes where the browser tells of
-// it, once the script that made the change ends: a focus move to nowhere at the
-// microtask after its `blur` (`blurred`), and a change to the tree that takes the
-// answer's node out of the document at the change's record (`treeChanged`). So a read
+// it doesn't make it writes where the browser tells of it, once the script that made
+// the change ends: a focus move to nowhere at the microtask after its `blur`
+// (`blurred`), and a change to the tree that takes the answer's node out of the
+// document at the change's record (`treeChanged`). So a read
 // in the script that took the node out still finds it, and a draw that takes the
 // user's node away and lands them on another tells no reader they were nowhere
 // between. A script that blurs a node and reads focus at once still finds the user on

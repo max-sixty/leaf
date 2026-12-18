@@ -85,7 +85,9 @@ def test_an_unchanged_compact_margin_keeps_the_user_at_the_document_end(browser,
         }"""
     )
 
-    assert position["before"]["y"] == position["before"]["end"]
+    # scrollHeight is a whole number while Firefox's scrollY keeps its fraction, so the
+    # document's end reads up to a pixel past where Firefox stops.
+    assert position["before"]["end"] - position["before"]["y"] < 1
     assert position["after"] == position["before"]
 
 

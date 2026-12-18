@@ -5,7 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import focus
+from in_page import focus, threads_seated_threads
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
@@ -285,39 +285,19 @@ def test_growth_is_seen_only_below_where_scroll_anchoring_holds(browser, serve):
     )
     page = open_page(browser, serve(leaf_page("anchoring gap", paragraphs)))
     resized(page, 1280, 800)
-    readings = page.evaluate(
-        """async () => {
-          const {growthAfterIsSeen} = await window.__lfCheckApi();
-          const landing = parseFloat(
-            getComputedStyle(document.documentElement).scrollPaddingTop);
-          const frame = () => new Promise(requestAnimationFrame);
-          const read = async (foot) => {
-            const grown = document.getElementById('p20');
-            const next = document.getElementById('p21');
-            scrollBy({top: grown.getBoundingClientRect().bottom - foot,
-              behavior: 'instant'});
-            await frame();
-            const seen = growthAfterIsSeen(grown);
-            const before = next.getBoundingClientRect().top;
-            grown.style.paddingBottom = '40px';
-            await frame();
-            const moved = next.getBoundingClientRect().top - before;
-            grown.style.paddingBottom = '';
-            await frame();
-            return {foot, seen, moved};
-          };
-          // No chrome stands over the page's head.
-          const head = 0;
-          return {head, landing,
-            gap: await read((head + landing) / 2),
-            band: await read(landing + 6)};
-        }"""
+    landing = page.evaluate(
+        "parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)"
     )
-    assert readings["head"] < readings["landing"], readings
-    assert readings["gap"] == {**readings["gap"], "seen": False}, readings
-    assert abs(readings["gap"]["moved"]) < 1, readings
-    assert readings["band"] == {**readings["band"], "seen": True}, readings
-    assert readings["band"]["moved"] > 30, readings
+    # No chrome stands over the page's head.
+    head = 0
+    assert head < landing, landing
+    grown = page.locator("#p20")
+    gap = threads_seated_threads.growth_at(grown, (head + landing) / 2)
+    assert gap["seen"] is False, gap
+    assert abs(gap["moved"]) < 1, gap
+    band = threads_seated_threads.growth_at(grown, landing + 6)
+    assert band["seen"] is True, band
+    assert band["moved"] > 30, band
 
 
 def test_an_agent_settling_a_diff_thread_above_the_screen_moves_nothing_below(
@@ -1949,16 +1929,9 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reor
     # Revealing a hidden case via `beforematch` hides the leaving case synchronously so
     # Leaf's travel observes `replacedView` immediately.
     second = RECORDS_RUN["cases"][1]["id"]
-    replaced = page.evaluate(
-        """async (id) => {
-          const { reveal } = await window.__lfCheckApi();
-          const target = document.querySelector(`#review .test-case[data-lf-datum="${id}"]`);
-          const result = reveal(target, () => true);
-          return result.replacedView;
-        }""",
-        second,
+    assert threads_seated_threads.reveal_replaces(
+        page.locator(f'#review .test-case[data-lf-datum="{second}"]')
     )
-    assert replaced is True
     expect(
         page.locator(f'#review .test-case[data-lf-datum="{second}"]')
     ).to_be_visible()

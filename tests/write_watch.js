@@ -279,8 +279,9 @@
     // last drawing of the body differs, and the module's painting is no part of that
     // drawing (runtime/records/leaf-root.js, `markdownBody`).
     (what, node) => what === "children" && is(node, "div.lf-markdown-body"),
-    // A repeated live announcement replaces its text node so assistive technology
-    // hears a fresh arrival even when the words match the previous announcement.
+    // The live region draws each announcement in a node of its own, so assistive
+    // technology hears a fresh arrival even when the words match the previous
+    // announcement (runtime/transport/notifications.js, `LiveRegion`).
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
     // A visual-action press is keyed by the target it stands for, so it keeps focus
     // while that target's label changes. A plan that swaps a target for another with

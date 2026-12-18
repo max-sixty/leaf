@@ -41,7 +41,7 @@ def read(page, *, upgraded: bool = True) -> list[dict]:
     settle, which never happens while their modules are held (`State.upgraded`)."""
     if not isinstance(page, Page):
         return []
-    findings = frame_edges.findings(page, {"idioms": IDIOMS})
+    findings = frame_edges.findings(page, IDIOMS)
     chromium = page.context.browser.browser_type.name == "chromium"
     for seen in rings_drawn(page) if upgraded and chromium else ():
         faults = seen["cuts"] + seen["covers"]

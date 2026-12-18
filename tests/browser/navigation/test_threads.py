@@ -6,7 +6,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from in_page import keyboard, navigation_threads
+from in_page import landing, navigation_threads
 from interact_support import append_carried_log_record, element_declaration
 from PIL import Image
 from playwright.sync_api import expect
@@ -17,7 +17,6 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     available_commands,
-    before_landing_frame,
     command_reference_rows,
     comment_note,
     field_press,
@@ -44,7 +43,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
-from leaf_dev.in_page import threads_in_panel
+from leaf_dev.in_page import layout_passes, threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rule, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -67,31 +66,12 @@ def test_a_thread_trip_takes_over_an_outgoing_trip_before_its_first_frame(
     card = page.locator(f'.lf-margin-preview [data-lf-thread="{nearby}"]')
     page.keyboard.press("t")
     expect(card).to_be_focused()
-    keyboard.lend_to_window(page)
-    before_landing_frame(
-        page,
-        """(() => {
-      const paragraph = document.querySelector('#p3');
-      const range = document.createRange();
-      range.selectNodeContents(paragraph);
-      const line = range.getClientRects()[0];
-      return route => {
-        window.returnSubject = paragraph.getBoundingClientRect().toJSON();
-        queueMicrotask(() => {
-          if (route === 'walk') window.__lfAsk('thread.previous');
-          else paragraph.dispatchEvent(new MouseEvent('click', {
-            bubbles: true, button: 0, clientX: line.left + 8, clientY: line.top + 8,
-          }));
-        });
-      };
-    })()""",
-        return_route,
-    )
+    navigation_threads.return_before_landing(page, return_route)
     page.keyboard.press("t")
-    page.wait_for_function("window.returnSubject !== undefined")
+    navigation_threads.return_subject.wait(page)
     expect(card).to_be_focused()
     scroll_settled(page)
-    before = page.evaluate("returnSubject")
+    before = navigation_threads.return_subject(page)
     assert 0 <= before["top"] < before["bottom"] <= page.viewport_size["height"]
     target = page.locator("#p3").bounding_box()
     assert (
@@ -447,16 +427,7 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     assert page.evaluate(
         "() => document.activeElement === document.body && getSelection().focusNode === null"
     )
-    assert (
-        page.evaluate(
-            """async () => {
-          const { readingBlock } = await window.__lfCheckApi();
-          return readingBlock().getRootNode() instanceof ShadowRoot;
-        }"""
-        )
-        == shadow
-    )
-
+    assert navigation_threads.reading_in_shadow(page) == shadow
     page.keyboard.press("t")
     expect(
         page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{roots[1]}"]')
@@ -698,7 +669,6 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     expect(chip).to_have_count(0)
 
     # A pure red box over the key, in the chrome's own paint, as a pin is.
-    laid_out = "() => document.dispatchEvent(new CustomEvent('lf-margin-layout'))"
     page.evaluate(
         """key => {
           const at = key.getBoundingClientRect();
@@ -711,7 +681,7 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
         }""",
         key.element_handle(),
     )
-    page.evaluate(laid_out)
+    layout_passes.say_pass(page)
     expect(key).to_have_css("opacity", "0")
     expect(chip).to_have_text("c")
     at = key.bounding_box()
@@ -723,7 +693,7 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     assert any(pixel != (255, 0, 0) for pixel in seen.get_flattened_data())
 
     page.evaluate("() => document.getElementById('cover').remove()")
-    page.evaluate(laid_out)
+    layout_passes.say_pass(page)
     expect(key).to_have_css("opacity", "1")
     expect(chip).to_have_count(0)
 
@@ -899,24 +869,17 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     assert immediate["localXFits"], (
         f"the vertical scrollport also overflowed sideways: {immediate}"
     )
-    # The root's landing band at the window's foot, over the floating panel's cover.
-    foot = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).landingInsets("
-        "document.scrollingElement).bottom"
-    )
+    # The middle of the root's landing band, between the window's head and the
+    # floating panel's cover at its foot.
+    band = landing.band(page)
     page.wait_for_function(
-        """foot => {
+        """({top, bottom}) => {
           const range = [...(CSS.highlights.get('lf-mark-here') ?? [])][0];
           if (!range) return false;
           const rect = range.getBoundingClientRect();
-          // The middle of the room the page shows, between the window's head and the
-          // panel at its foot.
-          const style = getComputedStyle(document.scrollingElement);
-          const top = parseFloat(style.scrollPaddingTop);
-          const bottom = innerHeight - foot;
           return Math.abs((rect.top + rect.bottom) / 2 - (top + bottom) / 2) < 2;
         }""",
-        arg=foot,
+        arg=band,
     )
     trip = page.evaluate("() => window.lfPageTrip")
     assert trip and trip == sorted(trip), (

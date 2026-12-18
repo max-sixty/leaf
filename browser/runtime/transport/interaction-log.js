@@ -436,7 +436,11 @@ export class InteractionLog extends Context.Service
         "fullscreenchange",
       ]         )
         window.addEventListener(type, onCapture, { capture: true, signal });
-      document.addEventListener("lf-command-invoked", onCommandInvoked, { signal });
+      document.addEventListener(
+        "lf-command-invoked"                                 ,
+        onCommandInvoked,
+        { signal },
+      );
       window.addEventListener("pagehide", onPageHide, { capture: true, signal });
 
       const observer = new window.PerformanceObserver((list) => {

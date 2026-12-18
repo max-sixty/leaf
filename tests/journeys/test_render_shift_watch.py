@@ -20,6 +20,7 @@ from browser.test_render_shift_watch import (
     paint,
     restyle_page,
 )
+from in_page import render_shift_watch
 from interact_support import record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
@@ -31,10 +32,10 @@ from render_harness import (
     refuse,
     resized,
     take_browser_errors,
-    ticked,
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import ticked
 
 
 def test_native_clipping_preserves_only_painted_carry(browser, serve):
@@ -59,13 +60,7 @@ def test_native_clipping_preserves_only_painted_carry(browser, serve):
         )
         paint(page)
         field = page.locator(f"#field-{name}")
-        state = field.evaluate("""async field=>{
-          const box=field.getBoundingClientRect();
-          const geometry=await window.__lfCheckApi();
-          return {hit:document.elementFromPoint(box.x+3,box.y+3)===field,
-            shown:!!geometry.shownRect(field,new Map()),
-            opacity:field.checkVisibility({checkOpacity:true})};
-        }""")
+        state = render_shift_watch.clipping(field)
         assert state == {
             "hit": hit,
             "shown": hit,

@@ -10,6 +10,14 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import (
+    commands_ran,
+    render_floating_panel,
+    shown_window,
+    thread_reading,
+    walk_words,
+    widget_preparation,
+)
 from interact_support import (
     append_carried_log_record,
     declare_work,
@@ -66,6 +74,7 @@ from render_harness import (
     watched,
     with_deck_keys,
     write,
+    write_draft_elsewhere,
 )
 from render_harness import leaf_page as titled_page
 
@@ -80,7 +89,7 @@ from leaf_dev.browser import (
     open_on_me,
     panel_tab,
 )
-from leaf_dev.in_page import threads_in_panel
+from leaf_dev.in_page import raised_errors, threads_in_panel
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -1074,12 +1083,7 @@ def test_clicking_into_the_field_moves_none_of_an_open_thread_s_controls(
     # The key that sends, and where Return sends, the one that makes a new line, each
     # as the register spells it on this platform (dom/keyboard/bindings.js, `spell`), which
     # writes Shift as ⇧ on a Mac and as Shift+ elsewhere.
-    send, line = page.evaluate(
-        """async () => {
-          const {spell} = await import('/runtime/dom/keyboard/bindings.js');
-          return [spell('Enter'), spell('Shift+Enter')];
-        }"""
-    )
+    send, line = render_floating_panel.spelled(page, ["Enter", "Shift+Enter"])
     expect(page.locator(".lf-preview kbd")).to_have_text([send, line])
     expect(page.locator(".lf-preview .lf-preview-detail")).to_have_text(
         f"New line {line}"
@@ -2221,7 +2225,9 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     the thread started last, on the earlier passage, leads, and the one started first,
     on the later passage, ends the list. The pointer on a thread's row lights the words
     it is about, as the pointer on those words does, and the pointer on those words, or
-    on their margin entry, marks the row. Neither moves anything or takes focus."""
+    on their margin entry, marks the row. The margin entry lights the words as the row
+    does, rather than tracing their block, and the keys on either handle light them as
+    the pointer does. The pointer moves nothing and takes no focus."""
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
@@ -2266,12 +2272,37 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
     page.wait_for_function(f"() => !({HOVER_LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
+
+    # The keys light a thread from either handle as the pointer does: its margin entry
+    # and its row in Threads.
+    marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
+    marker.focus()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(kickoff).to_have_class(MARKED_ROW)
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
+    rows.nth(1).focus()
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+
+    # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
+    # resting on the margin entry gives way to the keys moving on through Threads.
+    marker.hover()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.keyboard.press("ArrowUp")
+    expect(rows.nth(1)).to_be_focused()
+    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
@@ -2281,10 +2312,10 @@ def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
-    rows = threads_rows(page)
-    expect(rows).to_have_count(3)
     write(field(page), "Keep my page comment")
     editor = field(page).element_handle()
+    rows = threads_rows(page)
+    expect(rows).to_have_count(3)
     find = page.get_by_role("button", name="Find a thread or message")
     settled(page)
     stood = find.bounding_box()
@@ -2978,41 +3009,34 @@ def test_an_open_view_covers_the_page_beneath_it(browser, serve):
     view is open, though part of it stands beside the view, since the user sees it only
     in pieces there; and it reads whole again once the view is put away."""
     page = floating(browser, serve(LONG_PAGE, comments=12))
-    seen = """async () => {
-      const {seenRect} = await window.__lfCheckApi();
-      const view = document.querySelector('.lf-fp-view').getBoundingClientRect();
-      const under = [...document.querySelectorAll('main p')].find(p => {
-        const box = p.getBoundingClientRect();
-        return box.top > view.top + 20 && box.bottom < view.bottom - 20;
-      });
-      window.under = under;
-      const box = under.getBoundingClientRect();
-      return {view: {left: view.left, right: view.right},
-              under: {left: box.left, right: box.right},
-              shown: seenRect(under, new Map())};
-    }"""
     open_threads(page)
     expect(page.locator(".lf-fp-thread")).to_have_count(12)
     settled(page)
-    reading = page.evaluate(seen)
-    view, under = reading["view"], reading["under"]
+    # A paragraph standing well inside the band the view stands across.
+    reading = page.evaluate("""() => {
+      const view = document.querySelector('.lf-fp-view').getBoundingClientRect();
+      const paragraphs = [...document.querySelectorAll('main p')];
+      const under = paragraphs.findIndex(p => {
+        const box = p.getBoundingClientRect();
+        return box.top > view.top + 20 && box.bottom < view.bottom - 20;
+      });
+      const box = paragraphs[under].getBoundingClientRect();
+      return {view: {left: view.left, right: view.right}, under,
+              box: {left: box.left, right: box.right}};
+    }""")
+    view, under = reading["view"], reading["box"]
+    paragraph = page.locator("main p").nth(reading["under"])
     assert under["left"] < view["left"] or under["right"] > view["right"], reading
-    assert reading["shown"] is None, reading
+    assert render_floating_panel.seen(paragraph)["seen"] is None, reading
 
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
     # The box shrinks to the row after the view goes, and stands over the paragraph
     # for the start of that motion, so the paragraph reads whole once it rests.
     panel_settled(page, open=False)
-    whole = page.evaluate(
-        """async () => {
-          const {seenRect} = await window.__lfCheckApi();
-          const box = window.under.getBoundingClientRect();
-          const shown = seenRect(window.under, new Map());
-          return shown.right - shown.left >= box.width - 1;
-        }"""
-    )
-    assert whole
+    shown = render_floating_panel.seen(paragraph)
+    seen = shown["seen"]
+    assert seen and seen["right"] - seen["left"] >= shown["width"] - 1, shown
 
 
 def test_a_tab_into_a_popover_over_an_open_view_leaves_the_view_open(browser, serve):
@@ -3030,22 +3054,18 @@ def test_a_tab_into_a_popover_over_an_open_view_leaves_the_view_open(browser, se
     open_threads(page)
     expect(page.locator(".lf-fp-thread")).to_have_count(12)
     settled(page)
-    reading = page.evaluate(
-        """async () => {
-          const {seenRect} = await window.__lfCheckApi();
-          const {focusDestination} = await window.__lfWidgetApi();
-          document.querySelector('#pop').showPopover();
-          const button = document.querySelector('#in-pop');
-          const view = document.querySelector('.lf-fp-view').getBoundingClientRect();
-          const box = button.getBoundingClientRect();
-          focusDestination(button, 'step');
-          const seen = seenRect(button, new Map());
-          return {over: box.top < view.bottom && box.bottom > view.top
-                    && box.left < view.right && box.right > view.left,
-                  whole: Boolean(seen) && seen.bottom - seen.top >= box.height - 0.5};
-        }"""
-    )
-    assert reading == {"over": True, "whole": True}
+    button = page.locator("#in-pop")
+    over = page.evaluate("""() => {
+      document.querySelector('#pop').showPopover();
+      const view = document.querySelector('.lf-fp-view').getBoundingClientRect();
+      const box = document.querySelector('#in-pop').getBoundingClientRect();
+      return {over: box.top < view.bottom && box.bottom > view.top
+                && box.left < view.right && box.right > view.left};
+    }""")
+    shown = render_floating_panel.arrive_and_see(button)
+    seen = shown["seen"]
+    assert over["over"], over
+    assert seen and seen["bottom"] - seen["top"] >= shown["height"] - 0.5, shown
     expect(page.locator("#in-pop")).to_be_focused()
     rendered(page)
     expect(page.locator(".lf-fp-view")).to_have_count(1)
@@ -3083,13 +3103,7 @@ def test_an_arrival_the_opening_view_will_cover_puts_it_away(browser, serve):
     expect(page.locator(".lf-fp-view")).to_have_count(0)
     # Its motions last 3 s here, so wait for the panel to stand closed.
     panel_settled(page, open=False)
-    seen = page.evaluate(
-        """async () => {
-          const {seenRect} = await window.__lfCheckApi();
-          return Boolean(seenRect(document.querySelector('#foot'), new Map()));
-        }"""
-    )
-    assert seen
+    assert render_floating_panel.seen(page.locator("#foot"))["seen"]
 
 
 def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, serve):
@@ -3682,10 +3696,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     expect(leaf).to_be_focused()
     expect(peek).to_be_hidden()
     page.locator("body").click(position={"x": 5, "y": 5})
-    page.evaluate(
-        "async text => (await window.__lfCheckApi()).raiseError(text)",
-        "Draft not saved",
-    )
+    raised_errors.raise_all(page, ["Draft not saved"])
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     seat.hover()
     rendered(page)
@@ -3963,16 +3974,15 @@ def test_nothing_passing_interrupts_the_user_writing(browser, serve):
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
-    say = "async (text) => (await window.__lfCheckApi()).notice(text)"
     peek = page.locator(".lf-fp-peek")
-    page.evaluate(say, "Saved for later")
+    render_floating_panel.notice(page, "Saved for later")
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile(r"^Saved for later")
     )
     field(page).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile(r"^Comment… ⏎"))
     write(field(page), "Could the rollback cover the weekend?")
-    page.evaluate(say, "Saved for later")
+    render_floating_panel.notice(page, "Saved for later")
     page.mouse.click(5, 5)
     expect(field(page)).to_have_js_property(
         "value", "Could the rollback cover the weekend?"
@@ -3982,7 +3992,7 @@ def test_nothing_passing_interrupts_the_user_writing(browser, serve):
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     write(field(page), "And the weekend?")
-    page.evaluate(say, "2 agent messages in 2 threads")
+    render_floating_panel.notice(page, "2 agent messages in 2 threads")
     expect(peek).to_be_hidden()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
@@ -3991,7 +4001,7 @@ def test_nothing_passing_interrupts_the_user_writing(browser, serve):
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
-    page.evaluate(say, "Reconnected")
+    render_floating_panel.notice(page, "Reconnected")
     expect(peek).to_be_visible()
     expect(peek).to_have_text("Reconnected")
 
@@ -4015,22 +4025,17 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     there, goes straight to the list."""
     url = serve(LONG_PAGE)
     page = floating(browser, url)
-    raise_error = """async ([text, onField]) => {
-      const subject = onField
-        ? document.querySelector('.lf-fp-field leaf-text').closest('[data-lf-draft]')
-            .dataset.lfDraft
-        : null;
-      window.latestError = (await window.__lfCheckApi()).raiseError(text, { subject });
-    }"""
     panel = page.locator(".lf-floating-panel")
     cover = page.locator(".lf-fp-field .lf-compose-error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     value = "node => node.value"
-    page.evaluate(raise_error, ["v1 not loaded", False])
+    render_floating_panel.raise_error(page, "v1 not loaded", False)
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(dot).to_be_hidden()
     # A newer one takes the field, and the one it covers waits under the leaf's dot.
-    page.evaluate(raise_error, ["That reaction target is no longer available", False])
+    render_floating_panel.raise_error(
+        page, "That reaction target is no longer available", False
+    )
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile(r"^That reaction target is no longer available")
     )
@@ -4045,7 +4050,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
 
     # Over words its editor holds, an error covers them, and Enter only uncovers
     # them, sending nothing, with the caret at their end for the next key.
-    page.evaluate(raise_error, ["Image not added — disk full", True])
+    render_floating_panel.raise_error(page, "Image not added — disk full", True)
     expect(cover).to_have_text("Image not added — disk full")
     assert field(page).evaluate(value) == "Could"
     sent = len(events_model.read_events(serve.page_dir))
@@ -4055,15 +4060,16 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     page.keyboard.type(" it")
     assert field(page).evaluate(value) == "Could it"
     # A caret key uncovers them too, moving the caret as it would.
-    page.evaluate(raise_error, ["Image not added — disk full", True])
-    page.evaluate("() => { window.fieldError = window.latestError; }")
+    render_floating_panel.raise_error(page, "Image not added — disk full", True)
     expect(cover).to_be_visible()
     page.keyboard.press("ArrowLeft")
     expect(cover).to_be_hidden()
     assert field(page).evaluate("node => node.selectionStart") == len("Could i")
     assert len(events_model.read_events(serve.page_dir)) == sent
     # One about nothing while the user has words goes straight to the list.
-    page.evaluate(raise_error, ["Draw on or beside something on the page.", False])
+    render_floating_panel.raise_error(
+        page, "Draw on or beside something on the page.", False
+    )
     expect(cover).to_be_hidden()
     expect(field(page)).to_have_attribute("data-lf-says", "destination")
 
@@ -4085,7 +4091,9 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     reading = listed.first.get_by_role("button", name=DISMISS).element_handle()
     before = reading.bounding_box()
     one_frame(page)
-    page.evaluate(raise_error, ["Another image could not be attached", False])
+    render_floating_panel.raise_error(
+        page, "Another image could not be attached", False
+    )
     one_frame(page)
     assert reading.bounding_box() == before
     assert reading.evaluate("node => node === document.activeElement")
@@ -4104,7 +4112,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     reading = listed.nth(1).get_by_role("button", name=DISMISS).element_handle()
     reading.focus()
     before = reading.bounding_box()
-    page.evaluate("() => window.latestError.clear()")
+    render_floating_panel.clear_error(page, "Another image could not be attached")
     one_frame(page)
     expect(listed.first).to_be_hidden()
     assert reading.bounding_box() == before
@@ -4113,7 +4121,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     # live error's, on the button in the copy control's own tree, which keys press.
     copy = re.compile(r"^Copy with page")
     listed.nth(1).get_by_role("button", name=copy).focus()
-    page.evaluate("() => window.fieldError.clear()")
+    render_floating_panel.clear_error(page, "Image not added — disk full")
     expect(listed.nth(1)).to_be_hidden()
     expect(listed.nth(2).get_by_role("button", name=copy)).to_be_focused()
     listed.nth(2).get_by_role("button", name=DISMISS).click()
@@ -4129,7 +4137,9 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    page.evaluate(raise_error, ["That selected passage is unavailable", False])
+    render_floating_panel.raise_error(
+        page, "That selected passage is unavailable", False
+    )
     expect(dot).to_be_visible()
 
 
@@ -4141,13 +4151,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     url = serve(LONG_PAGE)
     page = floating(browser, live_url(url))
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          window.raisedFrom = () => api.raiseError('That writing place is unavailable');
-          window.raisedFrom();
-        }"""
-    )
+    render_floating_panel.raised_from(page)
     field(page).click()
     page.keyboard.type("x")
     stamp_page(
@@ -4181,12 +4185,8 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
     page = floating(browser, serve(QUESTION_PAGE.replace(heading, heading + tall)))
-    room = """async () => {
-      const shown = (await window.__lfWidgetApi()).shownWindow();
-      return {top: shown.top, bottom: shown.bottom};
-    }"""
     foot = page.locator(".lf-fp-row").bounding_box()["y"]
-    before = page.evaluate(room)
+    before = shown_window.bounds(page, 0)
     assert before["bottom"] == pytest.approx(foot, abs=1)
 
     page.locator("body").focus()
@@ -4194,7 +4194,7 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     pips = page.locator(".lf-fp-field .lf-stops")
     expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     expect(pips.locator(".lf-stop")).to_have_count(2)
-    assert page.evaluate(room) == before
+    assert shown_window.bounds(page, 0) == before
 
     # Once the landing's scroll has stopped, the question is the block being read.
     page.wait_for_function(
@@ -4237,9 +4237,7 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     expect(field(page)).to_have_attribute("data-lf-says", "status")
     expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
     rendered(page)
-    page.clock.run_for(
-        page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
-    )
+    page.clock.run_for(render_floating_panel.notice_ms(page))
     expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     page.keyboard.press("m")
     expect(pips).to_have_attribute("aria-label", "2 of 2 waiting on me")
@@ -4261,19 +4259,11 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     expect(pips).to_have_attribute("aria-label", re.compile(" of 3 waiting on me$"))
 
 
-# A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
-# among `total` stops (three unless given) whose first and last are the paragraphs
-# `ends` names by id. Each stands until the page goes, as a part some other widget
-# still applies would.
-SAY_PLACE = """async ([stop, position, ends, total = 3]) => {
-  const { Effect, Mount } = await import('/vendor/effect-ui.js');
-  const { WalkStop } = await import('/runtime/effect-widget.js');
-  Effect.runFork(Effect.scoped(Mount.run(WalkStop, {
-    node: document.getElementById(stop),
-    args: { noun: 'Stop', position, total, step: 1, list: ends },
-    send: () => Effect.void,
-  })));
-}"""
+def say_place(page, stop, position, ends, total=3):
+    """Stand a widget's step's walk stop on the paragraph `stop` of the long page, at
+    `position` of `total` stops whose first and last are the paragraphs `ends` names
+    by id (`render_floating_panel.say_place`)."""
+    render_floating_panel.say_place(page.locator(f"#{stop}"), position, ends, total)
 
 
 def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, serve):
@@ -4282,24 +4272,21 @@ def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, 
     next step that says none, its stops all standing in view, takes the last step's
     place with it rather than leaving it over a stop the user has left."""
     page = floating(clocked(browser), serve(LONG_PAGE))
-    walk = "async () => (await window.__lfCheckApi()).walkPosition()?.text ?? null"
     pips = page.locator(".lf-fp-field .lf-stops")
-    page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
+    say_place(page, "p0", 1, ["p0", "p59"])
     expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
     expect(pips.locator('.lf-stop[data-lf-stop="plain"]')).to_have_count(3)
-    page.evaluate(SAY_PLACE, ["p1", 2, ["p0", "p1"]])
+    say_place(page, "p1", 2, ["p0", "p1"])
     # Read at once: the first step's moment, which would also end its place, runs on.
-    assert page.evaluate(walk) is None
+    assert walk_words.position(page) is None
     expect(pips).to_have_count(0)
 
-    page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
+    say_place(page, "p0", 1, ["p0", "p59"])
     expect(pips).to_have_attribute("aria-label", "Stop 1 of 3")
     rendered(page)
-    page.clock.run_for(
-        page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
-    )
+    page.clock.run_for(render_floating_panel.notice_ms(page))
     expect(pips).to_have_count(0)
-    assert page.evaluate(walk) is None
+    assert walk_words.position(page) is None
 
 
 def test_a_walk_too_long_for_pips_draws_a_track_with_its_place_in_figures(
@@ -4311,7 +4298,7 @@ def test_a_walk_too_long_for_pips_draws_a_track_with_its_place_in_figures(
     ink of its own would void the track's whole fill, so the fill is read as drawn."""
     page = floating(clocked(browser), serve(LONG_PAGE))
     pips = page.locator(".lf-fp-field .lf-stops")
-    page.evaluate(SAY_PLACE, ["p0", 37, ["p0", "p59"], 240])
+    say_place(page, "p0", 37, ["p0", "p59"], 240)
     expect(pips).to_have_attribute("aria-label", "Stop 37 of 240")
     expect(pips.locator(".lf-stops-place")).to_have_text("37 of 240")
     track = pips.locator(".lf-stops-track")
@@ -4615,7 +4602,7 @@ def test_a_gesture_s_notice_with_a_press_stays_until_the_next_input(browser, ser
     offered = page.locator(
         ".lf-fp-field .lf-compose-press", has_text="Show annotations"
     )
-    moment = page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
+    moment = render_floating_panel.notice_ms(page)
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("Shift+H")
@@ -4712,9 +4699,7 @@ def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
     drew the row's posture at each step would take the dot away and put it back. The
     browser fixture fails the test on that restated write (write_watch.js)."""
     page = floating(browser, serve(LONG_PAGE))
-    page.evaluate(
-        "async () => (await window.__lfCheckApi()).raiseError('Link not copied')"
-    )
+    raised_errors.raise_all(page, ["Link not copied"])
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     expect(dot).to_be_hidden()
@@ -5056,15 +5041,12 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     expect(minimize).to_be_visible()
     # Clicking it from an open view folds straight to the leaf and runs the fold command,
     # as the menu's row does, so the press is announced and logged like any other.
-    page.evaluate(
-        """() => document.addEventListener('lf-command-invoked',
-            ({detail}) => { window.invoked = detail.id }, {once: true})"""
-    )
+    commands_ran.record(page)
     minimize.click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
     expect(minimize).to_be_hidden()
-    assert page.evaluate("window.invoked") == "panel.floating.fold"
+    assert commands_ran.ids(page) == ["panel.floating.fold"]
 
 
 def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serve):
@@ -5073,18 +5055,12 @@ def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serv
     command under Enter."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     panel_menu(page)
-    page.evaluate(
-        """() => {
-          window.said = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.said.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
+    commands_ran.record(page)
     page.keyboard.type("Capture area")
     rendered(page)
     page.keyboard.press("Enter")
     expect(page.locator("html")).to_have_attribute("data-lf-capture-area", "")
-    assert page.evaluate("window.said") == [["capture.area.open", "Enter"]]
+    assert commands_ran.said(page) == [["capture.area.open", "Enter"]]
     page.keyboard.press("Escape")
     expect(page.locator("html")).not_to_have_attribute("data-lf-capture-area", "")
 
@@ -6290,25 +6266,15 @@ def test_a_wheel_as_the_thread_gives_up_room_moves_it_as_far_as_without(
         settled(page)
         # The wheel's scroll ends once, the move the view owes made at that end.
         stood = view.evaluate(
-            """async (v, giving) => {
+            """(v, giving) => {
               if (giving) v.dataset.giving = '1';
-              const { watchScrollEnds } = await window.__lfCheckApi();
-              window.lfEnded = false;
-              window.lfHeard = 0;
-              const heard = () => { window.lfHeard += 1; };
-              v.addEventListener('scroll', heard, {passive: true});
-              const stop = watchScrollEnds((box) => {
-                if (box !== v) return;
-                stop();
-                v.removeEventListener('scroll', heard);
-                window.lfEnded = true;
-              });
               return v.scrollTop; }""",
             giving,
         )
+        render_floating_panel.watch_scroll_end(view)
         page.mouse.wheel(0, -200)
-        page.wait_for_function("() => window.lfEnded")
-        if not page.evaluate("() => window.lfHeard"):
+        render_floating_panel.scroll_ended.wait(page)
+        if not render_floating_panel.scrolls_heard(page):
             # The box's sequence ended with no scroll heard in it: the quiet spell ran
             # out before the browser applied the wheel, as a Firefox starved of CPU
             # does, and the move the view owed, made at that end, cancelled the wheel.
@@ -6951,14 +6917,8 @@ def test_words_written_elsewhere_under_a_thread_stop_the_dictation(browser, serv
     another tab's arriving, stand when the page's box comes back, and the dictation
     stops there rather than write what it hears next over them."""
     _url, page = dictating_under_a_thread(browser, serve)
-    page.evaluate(
-        """async () => {
-          const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-          const url = new URL('runtime/records/drafts.js', new URL(boot, location.href));
-          const {PAGE_DRAFT, saveDraft} = await import(url.href);
-          saveDraft(PAGE_DRAFT, 'Written elsewhere');
-        }"""
-    )
+    write_draft_elsewhere(page, "general", "Written elsewhere")
+    told(page)
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("thread"))).to_be_hidden()
     expect(field(page)).to_have_js_property("value", "Written elsewhere")
@@ -7680,11 +7640,7 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
         "\n".join(faults)
     )
 
-    field(page).evaluate(
-        "async (box) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable',"
-        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
-    )
+    raised_errors.raise_about(field(page), "That writing place is unavailable")
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)
     assert not (faults := ring_faults(rings_drawn(page), "under an error")), "\n".join(
@@ -7751,12 +7707,7 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     view = page.locator(panel_view("thread"))
     expect(view.locator(".lf-msg")).to_have_count(1)
     settled(page)
-    page.evaluate("""async () => {
-      const presentation = await window.__lfCheckApi();
-      window.readLeafPresentation = presentation.readApplicationPresentation;
-      const pending = new Promise(resolve => { window.releaseAnswer = resolve; });
-      window.__heldLocalPresentations = new Map([['thread-local', pending]]);
-    }""")
+    widget_preparation.prepare_on_mount(page, "thread-local", "the answer's widget")
     append_carried_log_record(
         serve.page_dir,
         {
@@ -7770,22 +7721,13 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
             '<lf-local id="thread-local" choice="idle"></lf-local>',
         },
     )
-    page.wait_for_function("""() => {
-      const pending = readLeafPresentation().pending;
-      return document.querySelector('.lf-floating-panel #thread-local') &&
-        pending.includes('thread') &&
-        pending.some(name => name === 'widget:thread-local:render' || name.startsWith('widget:thread-local:render:'));
-    }""")
+    render_floating_panel.answer_preparing.wait(page, "thread-local")
     # The answer is already drawn: its geometry must not wait on widget preparation.
     expect(view.locator(".lf-new-reply")).to_have_text("New reply")
     # The feed waits for presentation before reading again, but a local gesture
     # publishes immediately while this answer's widget is still preparing.
-    page.evaluate("""async () => {
-      const { getService, ThreadActions } = await window.__lfCheckApi();
-      const {create: postComment} = getService(ThreadActions).threadActions;
-      postComment({attempt: crypto.randomUUID(), text: 'Another question.'});
-    }""")
-    page.evaluate("releaseAnswer()")
+    render_floating_panel.post_comment(page, "Another question.")
+    widget_preparation.finish(page, "the answer's widget")
     told(page)
     press = view.locator(".lf-new-reply")
     expect(press).to_have_text("New reply")
@@ -8147,12 +8089,8 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
     comment_btn.click()
     editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
-    section = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).composing?.anchor?.element ?? null;
-    }""")
-    assert section == "ship-q"
+    composing = thread_reading.composing_anchor(page)
+    assert composing and composing["element"] == "ship-q", composing
     editor.press("Escape")
 
 

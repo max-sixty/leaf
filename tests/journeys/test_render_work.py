@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from browser.threads import open_panel_thread
 from click.testing import CliRunner
+from in_page import render_work
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import COMMAND_HUB_EXAMPLE, live_url
@@ -16,7 +17,6 @@ from render_harness import (
     refuse,
     sending,
     stamp_page,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -28,6 +28,7 @@ from leaf.records import page_data as page_data_model
 from leaf.source.passages import page_passages
 from leaf.source.render_probes import wait_until_ready
 from leaf.source.structure import SourceDocument
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -155,14 +156,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
             assert status not in page.locator("#goal .lf-quiet").inner_text()
         else:
             expect(page.locator("#goal .lf-quiet")).to_have_count(0)
-        captured = line.evaluate("""async el => {
-          const {readAtom, says} = await window.__lfWidgetApi();
-          const {anchorForRange, resolveAnchor} = await window.__lfCheckApi();
-          const range = document.createRange(); range.selectNodeContents(el);
-          const anchor = anchorForRange(range);
-          const resolved = resolveAnchor(anchor);
-          return {words: says(readAtom, el), anchor, kind: resolved?.kind, exact: resolved?.exact};
-        }""")
+        captured = render_work.status_reading(line)
         assert captured == {
             "words": status,
             "anchor": {"element": "goal", "quote": status, "prefix": "", "suffix": ""},
@@ -201,15 +195,8 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
 
     def check_thread_quotes(comments):
         # Resolve the admitted historical coordinates, not a newly recaptured range.
-        resolved = page.evaluate(
-            """async anchors => {
-          const {resolveAnchor} = await window.__lfCheckApi();
-          return anchors.map(anchor => {
-            const found = resolveAnchor(anchor);
-            return {quote: anchor.quote, exact: found?.exact ?? false};
-          });
-        }""",
-            [comment["anchor"] for comment in comments],
+        resolved = render_work.thread_quotes(
+            page, [comment["id"] for comment in comments]
         )
         assert resolved == [
             {

@@ -1,5 +1,5 @@
 /* Leaf runtime boot: document arrival, validation seams, optional overlay loading,
-   chrome DOM attachment, owner mounts, and page startup.
+   owner mounts, and page startup.
 
    Owner construction and application wiring live in runtime/application.ts. The
    maintainer approved keeping the `data-annotations="page"` opt-out allocation
@@ -16,7 +16,6 @@ import {
   annotationMode,
 } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
-import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
 import {
@@ -85,7 +84,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
-import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 import { panelTriggerLayer } from "./runtime/panel/panel-host.js";
@@ -93,7 +91,6 @@ import { definePanelTrigger } from "./runtime/panel/panel-trigger.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
-import { goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
@@ -107,7 +104,7 @@ import { focusDestination, focused } from "./runtime/dom/focus.js";
 import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
-import { liveEl, Notifications } from "./runtime/transport/notifications.js";
+import { Notifications } from "./runtime/transport/notifications.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
@@ -205,8 +202,10 @@ async function boot() {
       }
       annotationRenderer = overlayExit.value;
     }
-    if (validationEntry && annotationRenderer)
+    if (validationEntry && annotationRenderer) {
       validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
+      validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
+    }
 
     // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
     // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before
@@ -317,10 +316,6 @@ async function boot() {
     };
     if (!offlineInteractive) {
       definePanelTrigger();
-      // One permanent home for the chrome's foreground; none of these live descendants is
-      // reparented.
-      chromeForeground.append(liveEl);
-      chromeRoot.append(chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -334,7 +329,6 @@ async function boot() {
         liveRepaintPainters,
       } = chrome;
       version.mount();
-      mountPageStatus();
       floatingPanel.mount();
       responseSurface.mount();
       targets.mount();
@@ -342,8 +336,6 @@ async function boot() {
       pageGeometry.mount();
       items.mount();
       app.overlay?.mount();
-      // The page's jumps stand in the chrome's foreground before the chips that name them.
-      chromeForeground.append(goToJumps);
       app.mountRead();
       goToSequence.mountGoToSequence();
       declarePageMap();
@@ -521,24 +513,17 @@ async function boot() {
       // Measure any sticky page header before widget modules fetch so workspace views
       // fill the exact remaining viewport height from first paint.
       readDocumentHeaders();
-      const [upgraded] = await Promise.all([
-        upgradeWidgets({
-          initialDocument: captured,
-          buildReactBox: () =>
-            offlineInteractive
-              ? undefined
-              : reactions.buildReactBox({
-                  withdrawReaction: app.withdraw,
-                  postReaction: app.post,
-                }),
-          afterScripts: reapplyCarry,
-        }),
-        offlineInteractive
-          ? Promise.resolve()
-          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
-              serverClient.reportPageError(error, "tab icon failed to load"),
-            ),
-      ]);
+      const upgraded = await upgradeWidgets({
+        initialDocument: captured,
+        buildReactBox: () =>
+          offlineInteractive
+            ? undefined
+            : reactions.buildReactBox({
+                withdrawReaction: app.withdraw,
+                postReaction: app.post,
+              }),
+        afterScripts: reapplyCarry,
+      });
       if (!upgraded) return;
       // Read native document layout and subscribe annotations to its later changes.
       openDocumentLayout({

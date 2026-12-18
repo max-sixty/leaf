@@ -7,6 +7,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import threads_agent_replies
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -949,16 +950,7 @@ def test_a_bounded_log_in_an_agent_reply_follows_its_end_as_a_reading_region(
     log = card.locator(".lf-msg-body [data-lf-bound]")
     expect(log).to_be_visible()
     rendered(page)
-    held = log.evaluate(
-        """async log => {
-          const { scrollerFor } = await window.__lfWidgetApi();
-          return {
-            scroller: scrollerFor(log.querySelector('p')) === log,
-            atEnd: log.scrollHeight > log.clientHeight
-              && log.scrollHeight - log.scrollTop - log.clientHeight <= 2,
-          };
-        }"""
-    )
+    held = threads_agent_replies.scrolled_to_end(log)
     assert held == {"scroller": True, "atEnd": True}, held
 
 
@@ -1052,20 +1044,12 @@ def test_an_older_answer_keeps_newer_work_visible_without_its_progress_history(
         },
     )
     page = open_page(browser, url)
-    workflows = page.evaluate(
-        """async id => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads.find(thread => thread.id === id).workflows;
-        }""",
-        root,
-    )
-    assert any(workflow["state"] == "running" for workflow in workflows), workflows
     thread = open_panel_thread(page, root)
     expect(thread.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')).to_be_visible()
-    expect(thread.locator(".lf-thread-working")).to_contain_text(
-        "Checking the new task"
-    )
+    # The newer input's work still runs, so its working message is live.
+    working = thread.locator(".lf-thread-working")
+    expect(working).to_contain_text("Checking the new task")
+    expect(working).to_have_attribute("data-lf-live", "")
     expect(thread.locator(f'.lf-msg[data-lf-event="{progress["id"]}"]')).to_be_hidden()
     expect(
         thread.get_by_role("button", name=re.compile("progress message"))

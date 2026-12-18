@@ -6,7 +6,7 @@ import re
 import shutil
 
 import pytest
-from in_page import draft_drawing
+from in_page import copy_outcomes, draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -1899,9 +1899,7 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     write(draft.locator("leaf-text"), "Changed words.")
     # The open editor defers the draft's own drawing, which is no hold of the user's
     # on the page.
-    assert not page.evaluate(
-        "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
-    )
+    assert gestures.drag_is_released(page)
     before = page.locator("#following").bounding_box()
     held = []
     page.route("**/api/event", lambda route: held.append(route))
@@ -2450,10 +2448,7 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         copy = page.locator("#note .lf-draft-tools").get_by_role(
             "button", name="Copy Markdown"
         )
-        copy.evaluate(
-            """c => { window.draftCopy = c; c.presses = 0;
-            for (const t of ['lf-copy', 'lf-copy-error']) c.addEventListener(t, () => c.presses++); }"""
-        )
+        copy_outcomes.hear(copy)
         x, top, bottom = copy.evaluate(
             """c => { const b = c.getBoundingClientRect();
             return [b.left + b.width / 2, b.top, b.bottom]; }"""
@@ -2461,7 +2456,8 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         assert bottom - top < 44, "the face already meets a finger's floor"
         # A mouse press, which Chrome's touch adjustment doesn't move onto the button.
         page.mouse.click(x, top - 4)
-        page.wait_for_function("() => window.draftCopy.presses === 1")
+        copy_outcomes.count.wait(page)
+        assert copy_outcomes.count(page) == 1
         expect(page.locator("#note .lf-draft-edit")).to_have_count(0)
 
 

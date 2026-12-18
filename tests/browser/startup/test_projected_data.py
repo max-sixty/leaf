@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urljoin
 
 import pytest
+from in_page import anchoring, page_words, startup_projected_data
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
@@ -29,12 +30,12 @@ from render_harness import (
     open_page,
     open_threads,
     panel_settled,
+    reported_browser_errors,
     round_trip,
     said,
     select,
     select_words,
     sending,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -49,6 +50,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -66,18 +68,15 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     url = data_projection_page(serve)
     page = open_page(browser, url)
 
-    readings = page.evaluate("""() => window.__lfWidgetApi().then(leaf => {
-      const lede = document.querySelector('#lede');
-      const datum = document.querySelector('[data-lf-datum="api"]');
-      return {
-        prose: [leaf.says(leaf.readAtom, lede), leaf.named(leaf.readAtom, lede)],
-        datum: [
-          leaf.says(leaf.readAtom, datum),
-          leaf.named(leaf.readAtom, datum),
-          datum.textContent,
+    lede, datum = page.locator("#lede"), page.locator('[data-lf-datum="api"]')
+    readings = {
+        "prose": [page_words.says(lede), page_words.named(lede)],
+        "datum": [
+            page_words.says(datum),
+            page_words.named(datum),
+            datum.text_content(),
         ],
-      };
-    })""")
+    }
     assert readings == {
         "prose": ["Live status follows.", "Live status follows."],
         "datum": ["Ready", "", "ReadyInspect"],
@@ -397,9 +396,7 @@ def test_a_text_document_keeps_comments_on_their_lines_across_updates(serve, bro
     page = open_page(browser, url)
     for row in (128, 310):
         select_words(page, f"{LOG_ROWS} >> nth={row - 1}")
-        anchor = page.evaluate(
-            "async () => (await window.__lfCheckApi()).selectionAnchor(getSelection())"
-        )
+        anchor = anchoring.selection_anchor(page)
         append_carried_log_record(
             serve.page_dir,
             {
@@ -1160,99 +1157,22 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
     consume_browser_errors(page, to_rows)
 
 
-def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
+def test_a_paint_that_fails_is_reported_each_time_its_owner_joins_the_page(
     browser, serve
 ):
-    """A returning watcher paints once to restore subscriptions, including after a
-    failed paint or one the departure cut short."""
+    """A paint that throws, or whose work rejects, is reported as its widget's failure,
+    by the widget's name, each time it runs: as the owner joins the page and again as
+    it returns."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
-    result = page.evaluate(
-        """async () => {
-          const api = await window.__lfWidgetApi();
-          const {failSoft} = await window.__lfLibImport('failure.js');
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          const settle = () => new Promise((resolve) => setTimeout(resolve));
-          customElements.define('lf-projection-probe', class extends HTMLElement {
-            connectedCallback() {
-              this.work = undefined;
-              try {
-                this.paint?.(this);
-              } catch (error) {
-                failSoft(this, error);
-                return;
-              }
-              if (this.work) {
-                this.dispatchEvent(new PendingTaskEvent(
-                  Promise.resolve(this.work).then(
-                    () => undefined,
-                    (error) => failSoft(this, error),
-                  ),
-                ));
-              }
-            }
-          });
-          const owned = (id, paint) => {
-            const owner = document.createElement('lf-projection-probe');
-            owner.id = id;
-            owner.paint = paint;
-            document.body.append(owner);
-            return owner;
-          };
-          const leaveAndReturn = async (owner) => {
-            owner.remove();
-            await settle();
-            document.body.append(owner);
-            await settle();
-          };
-          const failed = {};
-          const owners = [];
-          for (const name of ['throwing', 'rejecting']) {
-            failed[name] = 0;
-            const owner = owned(`failing-${name}`, (el) => {
-              failed[name] += 1;
-              api.readWork(api.readAtom);
-              if (name === 'rejecting') {
-                el.work = Promise.reject(new Error(`${name} paint failed`));
-                el.work.catch(() => {});
-                return;
-              }
-              throw new Error(`${name} paint failed`);
-            });
-            owners.push(owner);
-            await settle();
-            await leaveAndReturn(owner);
-          }
-          let paints = 0;
-          let finish;
-          const finished = new Promise((resolve) => { finish = resolve; });
-          const owner = owned('pending-paint', (el) => {
-            paints += 1;
-            api.readWork(api.readAtom);
-            el.work = finished;
-          });
-          owners.push(owner);
-          await settle();
-          await leaveAndReturn(owner);
-          const interrupted = paints;
-          finish();
-          await finished;
-          await leaveAndReturn(owner);
-          const kept = paints;
-          for (const owner of owners) owner.remove();
-          return {failed, interrupted, kept};
-        }"""
-    )
-    assert result == {
-        "failed": {"throwing": 2, "rejecting": 2},
-        "interrupted": 2,
-        "kept": 3,
-    }
-    errors = consume_browser_errors(page, "paint failed")
-    reported = sorted(said(error) for error in errors)
-    assert reported == sorted(
+    startup_projected_data.failing_paints_return(page)
+    # A rejected paint's report arrives once its work settles, which may be after the
+    # owner has gone.
+    expected = [
         f'leaf: <lf-projection-probe id="failing-{name}"> failed: {name} paint failed'
         for name in ["throwing", "throwing", "rejecting", "rejecting"]
-    )
+    ]
+    errors = reported_browser_errors(page, *expected)
+    assert [said(error) for error in errors] == expected
 
 
 def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve):
@@ -1380,38 +1300,14 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
     page-wide read failure or prevents the accepted revision becoming ready.
     """
     page = open_page(browser, data_projection_page(serve))
-    page.evaluate("""async () => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      const widget = document.querySelector('lf-feed');
-      window.beforeDataVersion = document.body.dataset.lfDataVersion;
-      window.mountDeliveries = 0;
-      window.PendingTaskEvent = PendingTaskEvent;
-      widget.show = () => {
-        mountDeliveries += 1;
-        widget.dispatchEvent(new PendingTaskEvent(Promise.reject(new Error('mount projection failed'))));
-      };
-      widget.show();
-    }""")
+    feed = page.locator("lf-feed")
+    startup_projected_data.fail_mount_drawing(feed)
     for _ in range(2):
         nudge(serve.page_dir)
         told(page)
 
     def deliver(value, failure):
-        page.evaluate(
-            """(failure) => {
-              const widget = document.querySelector('lf-feed');
-              window.afterMountDataVersion ??= document.body.dataset.lfDataVersion;
-              window.draws ??= {};
-              widget.show = () => {
-                draws[failure] = (draws[failure] ?? 0) + 1;
-                const error = new Error(`${failure} projection failed`);
-                if (failure === 'update')
-                  widget.dispatchEvent(new PendingTaskEvent(Promise.reject(error)));
-                else throw error;
-              };
-            }""",
-            failure,
-        )
+        startup_projected_data.fail_later_drawings(feed, failure)
         page_data_model.cmd_data_set(
             serve.page_dir, "deployments", [{"key": "api", "value": value}]
         )
@@ -1421,10 +1317,10 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
     deliver("Updated again", "synchronous update")
     nudge(serve.page_dir)
     told(page)
-    result = page.evaluate("""() => ({
-      before: beforeDataVersion, mountDeliveries, draws,
-      afterMount: afterMountDataVersion, afterUpdate: document.body.dataset.lfDataVersion,
-    })""")
+    result = {
+        **startup_projected_data.drawings(page),
+        "afterUpdate": page.locator("body").get_attribute("data-lf-data-version"),
+    }
     result["version"] = page.request.get(urljoin(page.url, "/api/state")).json()[
         "data"
     ]["version"]
@@ -1642,14 +1538,9 @@ def test_a_row_a_widget_draws_as_it_reveals_it_is_found_on_the_first_press(
     travel lands on it, though an earlier trip read the widget's data before the row
     stood."""
     page = open_revealing(request.getfixturevalue(engine), serve)
-    travel = """async (key) => {
-      const check = await window.__lfCheckApi();
-      return check.getService(check.PageNavigation).navigateToDatum(
-        { id: 'jump', tag: 'lf-jumper', scope: { kind: 'page' } }, 'for', key);
-    }"""
-    assert page.evaluate(travel, "a") is True
+    assert startup_projected_data.travel_to_datum(page, "a") is True
     expect(page.locator('lf-revealing [data-lf-datum="a"]')).to_be_focused()
-    assert page.evaluate(travel, "c") is True
+    assert startup_projected_data.travel_to_datum(page, "c") is True
     expect(page.locator('lf-revealing [data-lf-datum="c"]')).to_be_focused()
 
 

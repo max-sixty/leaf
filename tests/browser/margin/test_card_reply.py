@@ -36,7 +36,6 @@ from render_harness import (
 )
 
 from browser.margin import (
-    CARD_AND_REPLY,
     CARD_AT_REST,
     CARD_OUTLINE,
     COMMENT_ON_QUESTION,
@@ -49,6 +48,7 @@ from browser.margin import (
     PANE_PIN_PAGE,
     _comment_on,
     _focused_editor_caret,
+    card_and_reply,
     drafting_in_a_short_card,
     open_long_thread,
     send_anchored_comment,
@@ -57,7 +57,7 @@ from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
-from leaf_dev.in_page import control_name
+from leaf_dev.in_page import control_name, layout_passes
 from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1340,10 +1340,10 @@ def test_a_block_pasted_into_a_margin_reply_keeps_the_last_turn_above_it(
     transcript.evaluate("list => list.scrollTop = list.scrollHeight")
     editor.type("first")
     rendered(page)
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     page.keyboard.insert_text("\n" + "\n".join(f"pasted {n}" for n in range(30)))
     rendered(page)
-    after = page.evaluate(CARD_AND_REPLY)
+    after = card_and_reply(page)
     for edge in ("cardTop", "cardBottom"):
         assert after[edge] == pytest.approx(before[edge], abs=0.5), (before, after)
     before_height = before["editorBottom"] - before["editorTop"]
@@ -1979,13 +1979,13 @@ def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser,
     resized(page, 1920, 1400)
     expect(preview).to_have_attribute("data-lf-thread-placement", "right")
     rendered(page)
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     assert before["cardBottom"] < before["foot"] - 40, before
     editor.press("End")
     editor.press("Shift+Enter")
     expect(editor).to_have_js_property("value", "First line\n")
     rendered(page)
-    after = page.evaluate(CARD_AND_REPLY)
+    after = card_and_reply(page)
     assert after["editorBottom"] > before["editorBottom"] + 10, (before, after)
     for edge in ("cardTop", "turn", "editorTop"):
         assert after[edge] == pytest.approx(before[edge], abs=0.5), (
@@ -2013,7 +2013,7 @@ def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser,
     expect(preview).to_contain_text("An agent answer arriving while the user types.")
     expect(preview.locator(".lf-thread-news")).to_have_count(0)
     rendered(page)
-    answered = page.evaluate(CARD_AND_REPLY)
+    answered = card_and_reply(page)
     assert answered["cardTop"] < after["cardTop"] - 20, (after, answered)
     for edge in ("editorTop", "editorBottom"):
         assert answered[edge] == pytest.approx(after[edge], abs=0.5), (
@@ -2056,7 +2056,7 @@ def test_a_growing_draft_beside_its_words_holds_the_editor_s_top(browser, serve)
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "pageScroll": page.evaluate("scrollY"),
             "transcript": preview.locator(".lf-thread-transcript").evaluate(
                 "list => list.scrollTop"
@@ -2123,7 +2123,7 @@ def test_a_growing_draft_in_a_card_the_window_s_head_holds_grows_it_down(
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "transcript": preview.locator(".lf-thread-transcript").evaluate(
                 "list => list.scrollTop"
             ),
@@ -2200,7 +2200,7 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "fromEnd": transcript.evaluate(
                 "list => list.scrollHeight - list.clientHeight - list.scrollTop"
             ),
@@ -2252,12 +2252,12 @@ def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve):
     reply shares the card's height with the transcript and further lines scroll inside
     the editor. No keystroke carries its first line along the boundary."""
     page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, 600)
-    held = page.evaluate(CARD_AND_REPLY)
+    held = card_and_reply(page)
     readings = [held]
     for _ in range(30):
         editor.press("Shift+Enter")
         rendered(page)
-        readings.append(page.evaluate(CARD_AND_REPLY))
+        readings.append(card_and_reply(page))
     cap = next(
         (
             i
@@ -2305,7 +2305,7 @@ def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
     expect(editor).to_be_focused()
     rendered(page)
 
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     assert before["cardBottom"] == pytest.approx(before["foot"], abs=0.5), before
     before_height = before["editorBottom"] - before["editorTop"]
 
@@ -2314,7 +2314,7 @@ def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
     editor.type("Second line of reply")
     rendered(page)
 
-    two_lines = page.evaluate(CARD_AND_REPLY)
+    two_lines = card_and_reply(page)
     assert two_lines["placement"] == "below", two_lines
     assert two_lines["cardTop"] == pytest.approx(before["cardTop"], abs=0.5), (
         before,
@@ -2331,7 +2331,7 @@ def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
 
     page.keyboard.insert_text("\n" + "\n".join(f"line {n}" for n in range(3, 30)))
     rendered(page)
-    long_draft = page.evaluate(CARD_AND_REPLY)
+    long_draft = card_and_reply(page)
     assert long_draft["editorBottom"] - long_draft["editorTop"] > two_line_height, (
         two_lines,
         long_draft,
@@ -2351,12 +2351,12 @@ def test_a_growing_draft_over_its_words_holds_the_reply_s_foot(browser, serve):
     then further lines scroll inside the editor (the user's decision).
     Kept at its top, the draft would grow down over those words."""
     page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, 520)
-    held = page.evaluate(CARD_AND_REPLY)
+    held = card_and_reply(page)
     readings = [held]
     for _ in range(30):
         editor.press("Shift+Enter")
         rendered(page)
-        readings.append(page.evaluate(CARD_AND_REPLY))
+        readings.append(card_and_reply(page))
     for now in readings:
         assert now["placement"] == held["placement"] == "above", (held, now)
         assert now["cardTop"] >= now["head"] - 0.5, now
@@ -2413,7 +2413,7 @@ def test_a_card_the_window_s_head_holds_over_its_section_grows_down_as_it_is_wri
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "transcript": transcript.evaluate("list => list.scrollTop"),
             "section": section.evaluate("node => node.getBoundingClientRect().top"),
         }
@@ -3121,15 +3121,7 @@ def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
     transcript.evaluate("list => list.scrollBy(0, -40)")
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     stood = transcript.evaluate("list => [list.scrollTop, list.clientHeight]")
-    passes = page.evaluate(
-        """() => new Promise((done) => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          document.dispatchEvent(new CustomEvent('lf-margin-layout'));
-          requestAnimationFrame(() => requestAnimationFrame(() => done(passes)));
-        })"""
-    )
-    assert passes >= 1
+    layout_passes.say_pass(page)
     rendered(page)
     assert transcript.evaluate("list => [list.scrollTop, list.clientHeight]") == stood
     expect(press).to_have_text("New reply")

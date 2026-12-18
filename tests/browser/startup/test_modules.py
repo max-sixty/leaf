@@ -32,7 +32,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import OUTSTANDING, wait_until_ready
 from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
@@ -239,12 +239,7 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
         field = page.locator(".lf-response-control")
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "the response placement module")
-        assert (
-            page.evaluate(
-                "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-            )
-            == "arrived"
-        )
+        assert page.evaluate(OUTSTANDING, {"held": None, "through": None}) == "arrived"
         box = page.locator("#p10").bounding_box()
         select(
             page,
@@ -287,12 +282,7 @@ def test_words_typed_while_the_editor_loads_are_its_first_words(engine, request,
         field = page.locator('.lf-fp-field leaf-text[name="comment"]')
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "CodeMirror")
-        assert (
-            page.evaluate(
-                "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-            )
-            == "arrived"
-        )
+        assert page.evaluate(OUTSTANDING, {"held": None, "through": None}) == "arrived"
         page.keyboard.press("c")
         expect(field).to_be_focused()
         page.keyboard.type("Typed early")
@@ -549,7 +539,7 @@ def test_the_public_widget_api_can_load_before_boot_registers_page_keys(browser,
         "**/leaf.js",
         lambda route: route.fulfill(
             content_type="text/javascript",
-            body="await window.__lfWidgetApi();\n"
+            body="import './runtime/widget-api.js';\n"
             "window.apiImportedBeforeBoot = true;\n"
             "await import('./leaf-boot.js');",
         ),

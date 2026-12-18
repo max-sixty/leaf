@@ -207,14 +207,16 @@
      Leaf's own marks wear the theme's roles rather than tokens of their own, so a
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
-     them, and what they chose or gave: focus, pending comment drafts, the
-     contents' current section, a thread in their turn, an unread dot on what waits on
+     them, and what they chose or gave: focus, the contents' current section, a thread in their turn, an unread dot on what waits on
      them, what is On me with its count, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
      for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
      interface's own state: a thread's marker, the agent at work on the leaf, the bar
      beside a block, a plan's progress, an unread dot for other agent news, and active
-     UI toggles and current rows (with --lf-accent-tint for their ground). Ink records
+     UI toggles and current rows (with --lf-accent-tint for their ground). Violet
+     (--lf-mark-ink, below) is a comment's, from the Alt aim that previews it through
+     its draft to its thread, so a comment keeps one colour while it is written and
+     sent. Ink records
      what changed or is archived: what changed since the version compared wears
      --lf-muted, and a resolved thread's Reopen disc wears --lf-ink-2 on --lf-chip.
      Trouble wears --lf-warn and --lf-danger.
@@ -530,8 +532,8 @@
        (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
        and declarative `data-lf-focus-face` boxes).
      - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
-       (violet `--lf-mark-ink` for posted/hovered/active element comments and Alt-aim,
-       matching inline passage marks; `--lf-ok` for a pending draft; muted
+       (violet `--lf-mark-ink` for a comment's element, from the Alt aim through its
+       draft to its thread, matching inline passage marks; muted
        `--lf-target-trace-ink` for margin traces and action targets).
      - Chosen (tier 3): interior-only state (fill, check, stripe, underline; no `outline`).
      - Elsewhere (tier 4): margin-lane bars 14px left of blocks.
@@ -847,16 +849,6 @@
     oklab(from var(--lf-paper) l 0 0) 70%,
     light-dark(oklch(0.95 0.207 101), oklch(0.51 0.122 94))
   );
-  /* The words a draft passage highlight covers (marks.css), in the user's ink (--lf-ok),
-     deepened in light so its words keep their contrast on its green wash and lifted in
-     dark toward the dark paper's ink. */
-  --lf-mark-pending-text: light-dark(
-    color-mix(in srgb, var(--lf-ok) 70%, var(--lf-ink)),
-    color-mix(in srgb, var(--lf-ok) 60%, var(--lf-ink))
-  );
-  /* The draft's wash, in the user's ink as a draft on a box is, relative to it so one
-     definition serves both schemes; the passage highlight (marks.css) reads it. */
-  --lf-mark-pending: color-mix(in srgb, var(--lf-ok) 20%, transparent);
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
   /* A forced palette replaces the ring's colour with its own ink for every outline, so the
      ring would read as one more edge. Naming the platform's Highlight here gives every

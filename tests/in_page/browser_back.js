@@ -1,0 +1,27 @@
+/* Compiled from browser_back.ts by build/typescript.mjs; edit that file. */ /* The browser's own back, for tests/browser/navigation/test_key_scopes.py: a close
+   watcher standing before any of the page's, counting each close request in which
+   Leaf took no step, which the test installs as an init script so that it stands
+   before the page makes a watcher of its own. Chromium puts a watcher made with no
+   user interaction since the last close request into the group before it, as Leaf's
+   can be after a back gesture, and closes a whole group at once, so this one can close
+   in the same request as Leaf's, which goes nowhere in the browser. A step Leaf takes
+   ends with its command's run (dom/keyboard/key-scopes.ts, `sayRan`).
+
+   It imports only types, so it compiles to a script a page runs before any module;
+   `navigation_key_scopes.browserBacks` reads its count. */
+
+
+(() => {
+  // Held to the runtime's name, which a script that imports only types can't import.
+  const RAN                         = "lf-command-invoked";
+  const back = { taken: 0 };
+  let stepped = false;
+  document.addEventListener(RAN, () => {
+    stepped = true;
+    setTimeout(() => (stepped = false));
+  });
+  new CloseWatcher().addEventListener("close", () => {
+    if (!stepped) back.taken += 1;
+  });
+  Object.assign(window, { lfBrowserBack: back });
+})();

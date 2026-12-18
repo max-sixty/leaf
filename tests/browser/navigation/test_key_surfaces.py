@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import keyboard
+from in_page import keyboard, navigation_key_surfaces, notices, thread_reading
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
@@ -34,32 +34,10 @@ def test_overlapping_identical_live_announcements_are_fresh_changes(browser, ser
     """Even overlapping identical words give the polite region two arrivals."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.locator(".lf-fp-leaf").focus()
-    page.evaluate(
-        """async () => {
-          window.__lfLiveNode = document.querySelector('.lf-live');
-          window.__lfLiveFocus = document.activeElement;
-          window.__lfRepeatedAnnouncements = [];
-          new MutationObserver(() => {
-            const words = document.querySelector('.lf-live').textContent;
-            if (words) window.__lfRepeatedAnnouncements.push(words);
-          }).observe(document.querySelector('.lf-live'), {
-            childList: true,
-            subtree: true,
-          });
-          const announce = (words) =>
-            window.dispatchEvent(new CustomEvent('lf-announce', {detail: words}));
-          announce('Same update');
-          announce('Same update');
-        }"""
-    )
-    page.wait_for_function(
-        "() => window.__lfRepeatedAnnouncements.filter("
-        "words => words === 'Same update').length === 2"
-    )
-    assert page.evaluate(
-        """() => document.querySelector('.lf-live') === window.__lfLiveNode
-          && document.activeElement === window.__lfLiveFocus"""
-    )
+    navigation_key_surfaces.hear_live_region(page)
+    navigation_key_surfaces.announce(page, "Same update", 2)
+    navigation_key_surfaces.arrived.wait(page, "Same update", 2)
+    assert navigation_key_surfaces.region_and_focus_kept(page)
 
 
 def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve):
@@ -125,7 +103,6 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
     expect(page.locator(".lf-command-reference")).to_contain_text("Caret browsing")
     page.keyboard.press("Escape")
 
-    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const owner = document.createElement('div');
@@ -134,26 +111,22 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
           // In view, where a key acts at the control it is pressed on.
           owner.style.cssText = 'position:fixed;top:0;left:0;width:20px;height:20px';
           document.body.append(owner);
-          window.native = {ran: 0, prevented: null};
-          window.__lfKeys(owner, { title: 'A native companion', rows: [
-            { command: 'test.native-companion', keys: ['F2'],
-              title: 'Run before the browser', native: true,
-              run: () => { window.native.ran += 1; } },
-          ] });
           owner.focus();
         }"""
     )
-    page.locator("#native-companion").evaluate(
+    owner = page.locator("#native-companion")
+    navigation_key_surfaces.give_native_companion(owner)
+    prevented = owner.evaluate(
         """owner => {
           const event = new KeyboardEvent(
             'keydown', {key: 'F2', bubbles: true, cancelable: true}
           );
           owner.dispatchEvent(event);
-          window.native.prevented = event.defaultPrevented;
+          return event.defaultPrevented;
         }"""
     )
-    page.wait_for_function("() => window.native.ran > 0")
-    assert page.evaluate("() => window.native") == {"ran": 1, "prevented": False}
+    navigation_key_surfaces.companion_runs.wait(page)
+    assert (navigation_key_surfaces.companion_runs(page), prevented) == (1, False)
 
 
 def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, serve):
@@ -175,12 +148,8 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     badge = page.locator(".lf-fp-field .lf-key-badge:visible")
     expect(badge).to_have_count(0)
 
-    page.evaluate(
-        """async () => {
-              (await window.__lfCheckApi()).notice('Saved');
-              dispatchEvent(new Event('resize'));
-            }"""
-    )
+    notices.say(page, "Saved")
+    page.evaluate("() => dispatchEvent(new Event('resize'))")
     # The notice's words stay, and the field's end keeps its clickable external control
     # without a key badge; a mode's duplicate Close [esc] hint still stays hidden.
     expect(panel_field(page)).to_have_attribute("placeholder", "Saved · Next On Me")
@@ -214,14 +183,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
 
     expect(page_comment(page)).not_to_have_attribute("placeholder", re.compile(r" c$"))
     expect(badge).to_have_count(0)
-    thread = page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads[0].id;
-        }"""
-    )
-    open_panel_thread(page, thread)
+    open_panel_thread(page, thread_reading.thread_ids(page)[0])
     reply = panel_field(page)
     expect(reply).to_have_attribute("name", "reply")
     expect(reply).not_to_have_attribute("placeholder", re.compile(r" c$"))
@@ -374,14 +336,7 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
 
     # Open panel thread reply box keeps its "Reply…" prompt on blur without `[c]`,
     # and restores `[c]` when focus returns.
-    thread_id = leaf.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads[0].id;
-        }"""
-    )
-    open_panel_thread(leaf, thread_id)
+    open_panel_thread(leaf, thread_reading.thread_ids(leaf)[0])
     page.keyboard.press("Escape")
     panel_reply = frame.locator('.lf-fp-field leaf-text[name="reply"]')
     expect(panel_reply).to_have_attribute("placeholder", re.compile(r"Reply… c$"))
@@ -459,24 +414,18 @@ def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, se
     )
 
 
-# What the keyboard's reading says runs where the user is (check-api.js, `keyReading`),
-# read before `?` opens, since the reference is a scope that claims every key once
-# open: `runs`, the commands a key runs; `runs_any`, those and the commands `?` would
-# run with no key, a command whose printed key the user turned off included.
-KEYS_HERE = """async () => {
-    const {keyReading, readAtom} = await window.__lfCheckApi();
-    const reading = keyReading(readAtom)?.reading;
-    const runs = new Set((reading?.bindings ?? []).map(({to}) => to.command));
-    const runsAny = new Set([...runs, ...(reading?.commands ?? [])
-        .filter(({runs}) => runs).map(({at}) => at.command)]);
-    return {runs: [...runs], runs_any: [...runsAny]};
-}"""
-
-
 def shown_commands(page):
-    """What the keyboard's reading says runs, and the command ids the command reference
-    names, read in that order and through the reference's `?` route."""
-    register = page.evaluate(KEYS_HERE)
+    """What the keyboard's reading says runs where the user is
+    (`keyboard.available_commands`), and the command ids the command reference names,
+    read in that order and through the reference's `?` route. The reading comes first,
+    since the reference is a scope that claims every key once open: `runs`, the commands
+    a key runs; `runs_any`, those and the commands `?` would run with no key, a command
+    whose printed key the user turned off included."""
+    available = keyboard.available_commands(page)
+    register = {
+        "runs": {command for command, keys in available.items() if keys},
+        "runs_any": set(available),
+    }
     help_el = page.locator(".lf-command-reference")
     page.keyboard.press("?")
     expect(help_el).to_be_visible()
@@ -489,7 +438,7 @@ def shown_commands(page):
     page.keyboard.press("Escape")
     expect(help_el).to_be_hidden()
     return (
-        {key: set(ids) for key, ids in register.items()},
+        register,
         set(reference),
         set(runnable),
     )
@@ -557,13 +506,7 @@ def test_a_key_on_screen_is_a_key_that_works(browser, serve):
 
     # With every thread resolved and a resolved one open, the reference still names
     # only what runs.
-    threads = page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads.map(t => t.id);
-        }"""
-    )
+    threads = thread_reading.thread_ids(page)
     for n, thread in enumerate(threads, start=1):
         open_panel_thread(page, thread)
         page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()

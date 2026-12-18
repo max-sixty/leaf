@@ -2,6 +2,7 @@
 default width, elevation, coarse-pointer aims, safe areas, and phone-width wrapping."""
 
 import pytest
+from in_page import controls_theme_and_device, landing, motion_timing, shown_geometry
 from playwright.sync_api import expect
 from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
@@ -226,9 +227,7 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     )
     context = browser.new_context(reduced_motion="no-preference")
     page = open_page(browser, serve(source), context=context)
-    result = page.evaluate("""async () => {
-      const {backgroundFlash} = await window.__lfWidgetApi();
-      const {motionTime} = await import('/runtime/lib/motion-timing.js');
+    css = page.evaluate("""() => {
       const chrome = document.querySelector('.lf-chrome');
       const arrival = document.createElement('button');
       arrival.className = 'lf-margin-face';
@@ -238,20 +237,13 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
       // The fold may carry several properties; every one takes the theme's fold time.
       const cssFold = [...new Set(getComputedStyle(document.querySelector('lf-old'))
         .transitionDuration.split(', '))].join(', ');
-      const animation = backgroundFlash(document.querySelector('#subject'));
-      const played = animation.effect.getTiming().duration;
-      animation.finish();
       arrival.remove();
-      return {cssArrival, cssFold, played, fold: motionTime('--lf-motion-fold'),
-        agent: motionTime('--lf-motion-agent-arrival')};
+      return {cssArrival, cssFold};
     }""")
-    assert result == {
-        "cssArrival": "0.91s",
-        "cssFold": "0.17s",
-        "played": 730,
-        "fold": 170,
-        "agent": 910,
-    }
+    assert css == {"cssArrival": "0.91s", "cssFold": "0.17s"}
+    assert controls_theme_and_device.flash_duration(page.locator("#subject")) == 730
+    assert motion_timing.motion_time(page, "--lf-motion-fold") == 170
+    assert motion_timing.motion_time(page, "--lf-motion-agent-arrival") == 910
     # Under reduced motion, state.css collapses durations to 0.01ms without setting
     # `animation: none` (so `animationend` cleanup still fires) and preserves anti-flicker
     # delays such as `[aria-busy="true"]`'s 200ms grace period.
@@ -298,11 +290,12 @@ def test_motion_preference_changes_are_heard_without_reloading(browser, serve):
     ), "the page loaded under reduced motion, so the change below is none"
 
     page.emulate_media(reduced_motion="reduce")
-    step = page.evaluate(
-        "async () => { const s = getComputedStyle(document.scrollingElement); return ("
-        " document.scrollingElement.clientHeight - parseFloat(s.scrollPaddingTop)"
-        " - (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom) * 0.6; }"
+    # A step is 0.6 of the band a landing clears, from the scroller's top padding to
+    # the chrome at its foot.
+    padding = page.evaluate(
+        "() => parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"
     )
+    step = (landing.band(page)["bottom"] - padding) * 0.6
     page.evaluate(
         "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
     )
@@ -569,20 +562,11 @@ and on</mark> {long}</pre>
     ), "a tab-indented line should start where a space-indented one does"
     narrow = page.locator("#narrow-tabs [data-lf-pre-line]").evaluate(read)
     assert narrow["hang"] == pytest.approx(6, abs=0.1), narrow
-    assert page.evaluate(
-        """async () => {
-              const {dressCode} = await window.__lfWidgetApi();
-              const pre = document.createElement('pre');
-              pre.textContent = 'first line\\nsecond line\\n';
-              document.querySelector('#code').after(pre);
-              const text = pre.firstChild;
-              getSelection().setBaseAndExtent(text, 6, text, 17);
-              const before = getSelection().toString();
-              await dressCode(pre);
-              return [before, getSelection().toString(),
-                pre.querySelectorAll('[data-lf-pre-line]').length];
-            }"""
-    ) == ["line\nsecond", "line\nsecond", 2]
+    assert controls_theme_and_device.dress_selected_block(page.locator("#code")) == {
+        "before": "line\nsecond",
+        "after": "line\nsecond",
+        "lines": 2,
+    }
     expect(page.locator("#beside > code")).to_have_attribute("data-lf-syntax", "python")
     expect(page.locator("#beside [data-lf-pre-line]")).to_have_count(0)
     crossed = page.locator("#crossed")
@@ -690,22 +674,6 @@ CONTRAST = """([selector, property]) => {
 }"""
 
 
-# A word press and a field Leaf builds by role, as a widget builds them (`offerAction`,
-# `offerAttributes`), into the page's `#controls`: Leaf's own controls, which wear their
-# faces with a theme or without one.
-LEAF_CONTROLS = """async () => {
-    const {offerAction, offerAttributes} = await import("/runtime/lib/controls.js");
-    const press = offerAction('word', '', 'Recompute');
-    press.id = 'press';
-    const field = document.createElement('input');
-    field.type = 'text';
-    for (const [name, value] of Object.entries(offerAttributes('input', '', {type: 'text'})))
-      field.setAttribute(name, value);
-    field.id = 'field';
-    field.setAttribute('aria-label', 'Volume');
-    document.getElementById('controls').append(press, ' ', field);
-}"""
-
 # What a control's face draws, as `getComputedStyle` names it.
 FACE = (
     "el => Object.fromEntries(['paddingTop', 'paddingLeft', 'height', 'borderTopWidth',"
@@ -751,16 +719,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
             reading=reading,
         ),
     )
-    page.evaluate(LEAF_CONTROLS)
-    page.evaluate("""async () => {
-      const {offerAction} = await import("/runtime/lib/controls.js");
-      const commit = offerAction('commit', '', 'Commit');
-      commit.id = 'commit';
-      const done = offerAction('commit', '', 'Done');
-      done.id = 'done';
-      done.setAttribute('aria-pressed', 'true');
-      document.getElementById('controls').append(commit, done);
-    }""")
+    controls_theme_and_device.add_leaf_controls(page)
+    controls_theme_and_device.add_leaf_commits(page)
     pairs = {
         "#own": "#press",
         "#own-submit": "#commit",
@@ -886,7 +846,7 @@ def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading
             reading=reading,
         ),
     )
-    page.evaluate(LEAF_CONTROLS)
+    controls_theme_and_device.add_leaf_controls(page)
     assert (
         page.evaluate("getComputedStyle(document.documentElement).backgroundColor")
         == "rgb(16, 24, 40)"
@@ -961,17 +921,14 @@ def test_body_padding_reset_preserves_safe_area_head_room_without_overflow(
         ),
     )
     resized(sticky_page, 1000, 600)
-    sticky = sticky_page.evaluate("""async () => {
-      const { visibleBand } = await window.__lfCheckApi();
-      window.scrollTo(0, 400);
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      return {
-        headTop: Math.round(document.getElementById('head').getBoundingClientRect().top),
-        bandTop: Math.round(
-          visibleBand(document.scrollingElement, document.getElementById('target')).top,
+    sticky_page.evaluate("window.scrollTo(0, 400)")
+    rendered(sticky_page)
+    sticky = {
+        "headTop": round(sticky_page.locator("#head").bounding_box()["y"]),
+        "bandTop": round(
+            shown_geometry.visible_band_top(sticky_page.locator("#target"))
         ),
-      };
-    }""")
+    }
     assert sticky == {"headTop": 40, "bandTop": 76}, sticky
 
 

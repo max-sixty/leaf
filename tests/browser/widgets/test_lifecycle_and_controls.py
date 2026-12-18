@@ -2,6 +2,7 @@
 offers."""
 
 import pytest
+from in_page import widgets_lifecycle_and_controls
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
@@ -387,13 +388,7 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
     )
     page = open_page(browser, live_url(url))
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    page.evaluate(
-        """async (words) => {
-          const { draft } = await window.__lfWidgetApi();
-          draft('notes', 'edit').save(words);
-        }""",
-        saved,
-    )
+    widgets_lifecycle_and_controls.save_draft(page, "notes", "edit", saved)
     page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
     page.reload()
     error = page.locator("#notes .lf-error")
@@ -884,14 +879,8 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
     assert styles["darkStroke"] == "rgb(255, 255, 255)", styles
     assert styles["darkMarkerFill"] == "rgb(255, 255, 255)", styles
 
-    page.evaluate("""() => {
-      window.clickedNodes = [];
-      document.addEventListener('lf-node-click', event => {
-        window.clickedNodes.push({
-          id: event.detail.id,
-          targetId: event.target.id,
-        });
-      });
-    }""")
+    widgets_lifecycle_and_controls.hear_node_clicks(page)
     page.locator('#flow .pele-node[data-id="beta"]').click()
-    assert page.evaluate("window.clickedNodes") == [{"id": "beta", "targetId": "flow"}]
+    assert widgets_lifecycle_and_controls.node_clicks(page) == [
+        {"id": "beta", "target": "flow"}
+    ]

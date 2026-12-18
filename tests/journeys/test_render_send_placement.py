@@ -41,6 +41,7 @@ from browser.test_render_send_placement import (
     sent,
 )
 from browser.threads import append_agent_reply
+from in_page import landing, render_send_placement
 from interact_support import wait_for, yaml_document
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -98,12 +99,9 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         # landing brings it, so the answer grows the card beside it past the window's
         # foot.
         shot.evaluate(
-            """async shot => {
-              const band = (await window.__lfWidgetApi()).landingInsets(
-                document.scrollingElement).bottom;
-              scrollBy({top: shot.getBoundingClientRect().bottom - (innerHeight - band),
-                behavior: 'instant'});
-            }"""
+            """(shot, foot) => scrollBy({
+              top: shot.getBoundingClientRect().bottom - foot, behavior: 'instant'})""",
+            landing.band(page)["bottom"],
         )
         if subject == "shot-fit-at-foot":
             shot.evaluate(
@@ -457,18 +455,7 @@ def test_send_grows_thread_around_the_words(
             rendered(page)
             page.keyboard.press("Enter")
             rendered(page)
-            opening = card.evaluate(
-                """async (card, selector) => {
-              const {commentBoundary, COMMENT_GAP, markRoom, subjectGap} =
-                await window.__lfOverlayApi();
-              const block = document.querySelector(selector);
-              const room = markRoom(block, block.getBoundingClientRect(), COMMENT_GAP);
-              const box = card.getBoundingClientRect();
-              return {top:box.top, bottom:box.bottom,
-                boundary:commentBoundary().top, gap:subjectGap(room, 'top')};
-            }""",
-                on.block,
-            )
+            opening = render_send_placement.opening_above(card, on.block)
             assert opening["top"] == pytest.approx(opening["boundary"], abs=1), opening
             assert on.line(page)["top"] - opening["bottom"] == pytest.approx(
                 opening["gap"], abs=1

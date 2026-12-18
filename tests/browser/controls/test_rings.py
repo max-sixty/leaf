@@ -6,6 +6,7 @@ import re
 from html import escape
 
 import pytest
+from in_page import controls_rings
 from interact_support import append_carried_log_record, element_declaration
 from journeys.test_render_controls import seen_stop
 from PIL import Image
@@ -608,14 +609,7 @@ def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, 
         viewport={"width": 420, "height": 800}, forced_colors="active"
     )
     page = open_page(browser, serve(LONG_PAGE), context=context)
-    box = page_comment(page)
-    focus = box.evaluate(
-        """async el => {
-          const s = getComputedStyle(
-            (await window.__lfCheckApi()).ringBox(el), '::after');
-          return {style: s.outlineStyle, width: s.outlineWidth};
-        }"""
-    )
+    focus = controls_rings.ring_outline(page_comment(page))
     assert focus["style"] != "none" and focus["width"] != "0px", focus
 
 
@@ -1476,10 +1470,10 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
 
-    aim_ink = tuple(
+    # The aim and the draft it becomes both wear the comment's violet.
+    comment_ink = tuple(
         int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-mark-ink"))
     )
-    ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     room = deck.evaluate(
         "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'))"
     )
@@ -1491,7 +1485,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(deck).to_have_attribute("data-lf-aimed", "")
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
-    aimed_edges = mark_edges(page, "deck", aim_ink, {"left": room, "right": room})
+    aimed_edges = mark_edges(page, "deck", comment_ink, {"left": room, "right": room})
     assert min(aimed_edges["left"]) >= 1 and min(aimed_edges["right"]) >= 1, aimed_edges
 
     page.mouse.click(*at)
@@ -1500,7 +1494,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
-    pending_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
+    pending_edges = mark_edges(page, "deck", comment_ink, {"left": room, "right": room})
     assert min(pending_edges["left"]) >= 1 and min(pending_edges["right"]) >= 1, (
         pending_edges
     )

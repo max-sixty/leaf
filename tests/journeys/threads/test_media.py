@@ -5,6 +5,7 @@ import re
 import pytest
 from browser.threads import capture_page, open_capture_area
 from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
+from in_page import widget_preparation
 from PIL import Image
 from playwright.sync_api import expect
 from render_harness import (
@@ -65,10 +66,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         ).to_be_disabled()
         # A reader outside the page waits for the image, not the empty viewer.
         rendered(page, facts=("updatesSettled",))
-        assert not page.evaluate(
-            "document.querySelector('script[data-lf-entry]')"
-            ".lfRenderingState().preparationsSettled"
-        )
+        assert not widget_preparation.preparations_settled(page)
         held.pop().continue_()
         fitted = viewer.locator("img.pswp__img")
         expect(fitted).to_be_visible()

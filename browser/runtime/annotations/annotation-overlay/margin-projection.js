@@ -99,6 +99,7 @@ import {
   homesDrawn,
   layoutMarginRows,
   flushMarginLayout,
+  MARGIN_LAYOUT,
   marginColumn,
   marginHomesAtom,
   mountMarginLayer,
@@ -118,7 +119,9 @@ import {
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
+  markedOutletOf,
   primaryReading,
+  railOnlyRow,
   threadReading,
   entryHasMarginHost,
   canFold,
@@ -174,7 +177,13 @@ import {
 } from "../../base/state-atom.js";
 import { AtomRegistry, Atom, Effect, Equal, Layer, Option } from "/vendor/effect-ui.js";
 
-import { seatedThreadsAtom } from "../../records/thread/outlets.js";
+import {
+  markControl,
+  markedThreadsAtom,
+  markOf,
+  seatedThreadsAtom,
+  setOpenMarkOutlet,
+} from "../../records/thread/outlets.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 
 import { agentAtom } from "../../state/semantic-state.js";
@@ -288,6 +297,7 @@ export function createMarginProjection({
     const element = closestAcross(node ?? null, ".lf-margin-cluster");
     return (element && rowsByElement.get(element)) || null;
   };
+  const threadIdOf = (choice              ) => choice.items[0].thread.id;
   // The rows in the inventory's order, which the walk and the rail's way in read.
   const rowsInOrder = () => railNow().keys.flatMap((key) => rows.get(key) ?? []);
   // Whether the layout stands the row for `key` folded (`foldedRowsAtom`).
@@ -384,11 +394,16 @@ export function createMarginProjection({
     const reading = readAtom(rowReading(entry.key));
     return reading ? rowFaces(reading) : null;
   };
+  // The `<ThreadMark />` outlet owning `entry`'s threads, when a widget mark stands for
+  // them instead of a margin rail entry.
+  const entryMarkOutlet = (entry       ) => markedOutletOf(threadReading(entry));
 
   // The control the card hangs from for `entry`, through `get`, as the rail draws it.
   // A card that accompanies the user hangs from the thread's own entry where it shows,
   // else from the marker of the cluster folded over it, else from the thread's entry
   // where the layout withholds the row; one asked for hangs from the thread's entry.
+  // Where a widget's `<ThreadMark />` owns the target's threads, the card hangs from that
+  // button instead.
   // It reads which control that is from the row's reading, and the control itself from
   // the Mount that draws it.
   function openerControlFor(
@@ -396,6 +411,11 @@ export function createMarginProjection({
     entry       ,
     { accompanies }                          ,
   ) {
+    const outlet = entryMarkOutlet(entry);
+    if (outlet) {
+      const node = markControl(get, outlet);
+      return !accompanies || node?.checkVisibility() ? node : null;
+    }
     const reading = get(rowReading(entry.key));
     if (!reading) return null;
     const thread = threadControl(entry, rowFaces(reading));
@@ -437,6 +457,7 @@ export function createMarginProjection({
   let hoveredControl                 = null;
   let highlighted                 = null;
   let highlightedSurface                 = null;
+  let highlightedComment = false;
   let highlightFrame = 0;
   // A native layer over the page (a modal, or a popover) or a contextual thread surface
   // temporarily owns focus without ending the document interaction beneath it. Preserve
@@ -445,8 +466,11 @@ export function createMarginProjection({
   const inRetainedContext = (node                    ) =>
     node instanceof Element &&
     (Boolean(nativeLayerHolding(node)) || under(node, preview()));
-  // The control of `entry`'s row its threads open from (margin-rail.js, `threadControl`).
+  // The control of `entry`'s row its threads open from (margin-rail.js, `threadControl`),
+  // or the widget's `<ThreadMark />` button when that mark owns them.
   function threadMarginEntry(entry       ) {
+    const outlet = entryMarkOutlet(entry);
+    if (outlet) return markControl(null, outlet);
     const faces = facesOf(entry);
     const id = faces && threadControl(entry, faces);
     return id ? (controls.get(`${entry.key}|${id}`) ?? null) : null;
@@ -473,6 +497,7 @@ export function createMarginProjection({
       point: () => entryPoint(row.entry),
       passage: () => entryPassage(row.entry),
       order: railNow().order.get(row.key) ?? 0,
+      railOnly: railOnlyRow(row.entry),
       fold: {
         able: () =>
           canFold(row.entry, {
@@ -537,7 +562,7 @@ export function createMarginProjection({
   // the column are both read as the window draws them, so a zoom or transform on the
   // column scales the two alike, and the read costs two boxes however much the column
   // holds. It is read again once a layout pass may have moved it (`lf-margin-layout`).
-  const layoutPassed = eventInvalidation(document, "lf-margin-layout");
+  const layoutPassed = eventInvalidation(document, MARGIN_LAYOUT);
   const focusedMarkerKey = Atom.make((get) => {
     const marker = roving.focusedRow(get);
     const row = marker ? rowOf(marker) : null;
@@ -831,17 +856,19 @@ export function createMarginProjection({
   }
 
   // A generated reading control has one exact meaning even when its target holds other
-  // readings behind More. Contributed action controls have no core reading kind.
-  function marginEntryKind(control         ) {
+  // readings behind More: its marker's primary reading, or its option's own.
+  // Contributed action controls stand for no reading.
+  function marginEntryReading(control                ) {
     const row = rowOf(control);
-    if (!row) return null;
+    if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
     if (!key.startsWith("reading:")) return null;
-    const choice = row.entry.choices.find(
-      (candidate) => `reading:${candidate.key}` === key,
+    return (
+      row.entry.choices.find((candidate) => `reading:${candidate.key}` === key) ?? null
     );
-    return choice?.kind ?? null;
   }
+  const marginEntryKind = (control         ) =>
+    marginEntryReading(control)?.kind ?? null;
 
   function activateMarginEntry(control         ) {
     const target = entryPlace(rowOf(control)?.entry);
@@ -880,12 +907,32 @@ export function createMarginProjection({
   let awaitingRow                 = null;
   // The opener the card hung from as the card was last moved or followed its thread
   // (`followCard`), and whether the user stood on it, which the next move reads.
-  let lastOpener                                              = null;
-  const openerNow = (get          ) => {
+
+
+
+  let lastOpener                   = null;
+  const openerNow = (get          )                   => {
     const shown = card.selection(get);
-    return shown
-      ? { entry: shown.entry.key, id: get(rowReading(shown.entry.key))?.opener ?? null }
-      : null;
+    if (!shown) return null;
+    const outlet = entryMarkOutlet(shown.entry);
+    return outlet
+      ? { entry: shown.entry.key, outlet }
+      : {
+          entry: shown.entry.key,
+          id: get(rowReading(shown.entry.key))?.opener ?? null,
+        };
+  };
+  const openerNode = (ref                  ) =>
+    !ref
+      ? null
+      : ref.outlet !== undefined
+        ? markControl(null, ref.outlet)
+        : ref.id !== null
+          ? (controls.get(`${ref.entry}|${ref.id}`) ?? null)
+          : null;
+  const syncOpener = () => {
+    lastOpener = openerNow(readAtom);
+    setOpenMarkOutlet(lastOpener?.outlet ?? null);
   };
 
   function unfoldOpenThreadOwner(entry       , carry         ) {
@@ -902,10 +949,20 @@ export function createMarginProjection({
   // resolved to (features/annotation-inventory.js, `entryPart`); a target that is itself a part
   // a visual lists, as a contribution's on a diagram's node is, takes the surface the
   // visual lists for it (state/visual-parts.js).
-  function highlight(target                , surface                 = null) {
-    if (highlighted === target && highlightedSurface === surface) return;
+  function highlight(
+    target                ,
+    surface                ,
+    comment         ,
+  ) {
+    if (
+      highlighted === target &&
+      highlightedSurface === surface &&
+      highlightedComment === comment
+    )
+      return;
     highlighted = target;
     highlightedSurface = surface;
+    highlightedComment = comment;
     highlightFrame ||= nextRender(() => {
       highlightFrame = 0;
       const part =
@@ -916,6 +973,7 @@ export function createMarginProjection({
         highlighted,
         highlightedSurface ??
           (part?.element === highlighted ? part.surface : highlighted),
+        highlightedComment,
       );
     });
   }
@@ -933,12 +991,11 @@ export function createMarginProjection({
       previewOpen() && active && active === targetFor(card.selection(readAtom)?.entry);
     const marker = pointerRow ?? focusedRow;
     const selected = card.selection(readAtom);
-    const source =
-      marker ??
-      (selected && (renderedUnder(active, preview()) || previewOpen()) && !onTarget
-        ? rows.get(selected.entry.key)
-        : null);
-    const entry = source ? entryNamed(source.key) : undefined;
+    const entry = marker
+      ? entryNamed(marker.key)
+      : selected && (renderedUnder(active, preview()) || previewOpen()) && !onTarget
+        ? entryNamed(selected.entry.key)
+        : undefined;
     // A drawing already marks this target on the page. When every item at the location
     // is a drawing comment, focusing its marker or thread needs no second target box.
     const drawingOnly =
@@ -952,7 +1009,8 @@ export function createMarginProjection({
     // it stays open, into the floating panel or with a press on the block, keeps the
     // trace as its only mark, as does one on a thread the comment marks leave unmarked, such
     // as a resolved thread whose reply is still being written. A marker under the
-    // pointer or the keyboard still traces its block.
+    // pointer or the keyboard still traces its block, unless the comment marks light
+    // the thread it opens (below).
     const currentLocation = currentLocationThreadId();
     const currentLocationShown =
       !marker &&
@@ -968,22 +1026,31 @@ export function createMarginProjection({
     // its card stands open over the change. A reading names its own change, as each of
     // two gaps beside one block does.
     const control = pointerRow ? hoveredControl : active;
-    const option = marker ? closestAcross(control, ".lf-margin-reading-option") : null;
-    const choice = option
-      ? marker .entry.choices.find(
-          (candidate) =>
-            contributionEntryRecord(option).key === `reading:${candidate.key}`,
-        )
-      : null;
+    const reading = marker ? marginEntryReading(control) : null;
+    const choice = closestAcross(control, ".lf-margin-reading-option") ? reading : null;
+    // A control under the pointer or the keyboard that stands for a thread, its option
+    // or a marker whose press opens it, has the comment marks light the thread's words
+    // or bracket its element, as its row in Threads does (`marginThread`). An action
+    // beside it stands for none, and the thread the user is in already wears its deeper
+    // mark.
+    const opened = reading?.kind === "comment" ? threadIdOf(reading) : null;
+    const markerThread = opened === currentLocation ? null : opened;
+    const pointedShown = marksFor(markerThread).length > 0;
     const changeItem = marker
       ? (choice?.items ?? entry?.items ?? []).find((item) => item.act.kind === "change")
       : null;
     const change = changeItem ? inventory.changeFor(changeItem) : null;
     outlineChange(change && !disclosedChange(changeItem) ? change : null);
-    const marked = !(changeItem || drawingOnly || currentLocationShown);
+    const marked = !(changeItem || drawingOnly || currentLocationShown || pointedShown);
+    // The trace of a thread's or a draft's control, or of the card a thread shows,
+    // wears the comment's violet, as the marks of the thread and its draft do.
+    const comment = marker
+      ? reading?.kind === "comment" || reading?.kind === "draft"
+      : Boolean(entry);
     highlight(
       marked ? (part?.element ?? target) : null,
       marked ? (part?.surface ?? null) : null,
+      marked && comment,
     );
   }
   // Whether a Change reading's item discloses its card, open (features/version.js).
@@ -993,7 +1060,7 @@ export function createMarginProjection({
   // The card opened, closed or moved: the trace and the opener it read follow it.
   function previewChanged() {
     refreshHighlight();
-    lastOpener = openerNow(readAtom);
+    syncOpener();
   }
 
   // A route to the card itself (`card`, records/thread/destination.js) opens it under either
@@ -1023,10 +1090,12 @@ export function createMarginProjection({
     )
       return null;
     const previous = card.intent();
+    const markOwned = entryMarkOutlet(entry) !== null;
     const hidden = !control?.checkVisibility();
     const disclosed =
-      (previous?.disclosed && previous.entryKey === entry.key) ||
-      (forced && hidden && openKey() !== entry.key);
+      !markOwned &&
+      ((previous?.disclosed && previous.entryKey === entry.key) ||
+        (forced && hidden && openKey() !== entry.key));
     const positioned = card.show({
       entry,
       choice,
@@ -1046,7 +1115,8 @@ export function createMarginProjection({
             preservePreview: true,
             focusOption: carry ? "thread" : null,
           });
-        else if (forced && hidden && carry) postLanding(entry.key, "thread");
+        else if (!markOwned && forced && hidden && carry)
+          postLanding(entry.key, "thread");
         return accompanies ? control : threadMarginEntry(entry);
       },
     });
@@ -1112,14 +1182,22 @@ export function createMarginProjection({
   ) {
     const held = always || currentLocationIn(readAtom, preview());
     const intent = retainUserIntent();
-    // A row the rail hasn't drawn has no control to hand back to.
+    // A row the rail hasn't drawn has no control to hand back to; a ThreadMark owns its
+    // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
+    const markBack =
+      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : null;
     Atom.batch(() => {
-      card.close(held && !back ? { places: [], from, intent } : null);
+      card.close(
+        held && !back ? { places: markBack ? [markBack] : [], from, intent } : null,
+      );
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
+    // `card.close` notifies `onClose` inside this batch while `shownCardAtom` still reads
+    // the pre-close selection; refresh the highlight and open-mark state once committed.
+    previewChanged();
   }
   function retirePreviewDisclosure(
     previous                   ,
@@ -1203,8 +1281,10 @@ export function createMarginProjection({
       const active = focused(get);
       const nowhere = !active || active === document.body;
       const cluster = rows.get(selected.entry.key)?.keyScope;
+      const onOpener = active !== null && active === card.opener(get);
       if (
         !nowhere &&
+        !onOpener &&
         !userIn(get, CARD_SCOPE) &&
         !(cluster !== undefined && userIn(get, cluster))
       )
@@ -1347,6 +1427,8 @@ export function createMarginProjection({
     if (card.placeFor(get) === key) return true;
     const found = findThreadEntry(get(inventory.atom).entries, key);
     if (!found) return false;
+    const outlet = entryMarkOutlet(found.entry);
+    if (outlet && !markControl(get, outlet)) return false;
     // Whether its passage shows is geometry, read again as the margin's layout passes,
     // as a layout shows or hides the passage at a width.
     get(layoutPassed);
@@ -1425,23 +1507,31 @@ export function createMarginProjection({
   // Arrival through the keyboard shows the card, as arrival through Tab unfolds a
   // cluster; a pointer that lands on a control in a commented block asked for that
   // control, and the mark and the marker are its way to the thread.
-  const threadIdOf = (choice              ) => choice.items[0].thread.id;
   // The thread a margin entry stands for, the one its card shows first, or null.
   const entryThread = (node                ) => {
     if (under(node, preview()) && previewOpen()) {
       const selected = card.selection(readAtom);
       if (selected) return selected.threadId;
     }
+    const mark = closestAcross(node, "[data-lf-thread-mark]");
+    if (mark) {
+      const outlet = mark.getAttribute("data-lf-thread-mark");
+      const entry = outlet
+        ? pageInventory().find((candidate) => entryMarkOutlet(candidate) === outlet)
+        : undefined;
+      const choice = entry && threadReading(entry);
+      if (choice) return threadIdOf(choice);
+    }
     const control = closestAcross(node, ".lf-margin-entry");
     const entry = control ? rowOf(control)?.entry : undefined;
     const choice = entry && threadReading(entry);
     return choice ? threadIdOf(choice) : null;
   };
-  // The thread whose margin entry the pointer is on, the one its card shows first, or null.
-  const pointedThread = () => {
-    const entry = hoveredRow?.element.isConnected ? hoveredRow.entry : null;
-    const choice = entry && threadReading(entry);
-    return choice ? threadIdOf(choice) : null;
+  // The thread the margin control holding `node` opens, its option's or the one its
+  // marker's press opens, or null: none for an action beside it.
+  const marginThread = (node                ) => {
+    const reading = marginEntryReading(closestAcross(node, ".lf-margin-entry"));
+    return reading?.kind === "comment" ? threadIdOf(reading) : null;
   };
   // Only a widget's own placement takes the thread's page position. The same card DOM
   // drawn in the margin or by a primary reader leaves that position and its margin
@@ -1567,6 +1657,13 @@ export function createMarginProjection({
       if (previewOpen() && row.key !== selected?.entry.key) closePreview();
       return;
     }
+    const mark = closestAcross(active, "[data-lf-thread-mark]");
+    if (mark) {
+      const outlet = mark.getAttribute("data-lf-thread-mark");
+      const openMark = selected && entryMarkOutlet(selected.entry);
+      if (previewOpen() && outlet !== openMark) closePreview();
+      return;
+    }
     const entry = arrivalOf(readAtom, active) && threadEntryAt(active);
     if (!entry) {
       if (previewOpen() && !inChrome(active)) closePreview();
@@ -1592,8 +1689,9 @@ export function createMarginProjection({
       ? [preview()]
       : [
           preview(),
+          selected ? threadMarginEntry(selected.entry) : null,
           selected ? rows.get(selected.entry.key)?.element : null,
-          targetFor(card.selection(readAtom)?.entry),
+          targetFor(selected?.entry),
         ];
     if (currentTargets.some((node) => node && path.includes(node))) return false;
     return !path.some(inRetainedContext);
@@ -1848,7 +1946,7 @@ export function createMarginProjection({
         const nextInventory = pageInventory();
         if (!prevIntent || card.preparing()) {
           cardInventory.set(nextInventory);
-          lastOpener = openerNow(readAtom);
+          syncOpener();
           return;
         }
         const prevShown = card.selection(readAtom);
@@ -1856,10 +1954,7 @@ export function createMarginProjection({
           (prevShown ? targetFor(prevShown.entry) : null) ??
           rows.get(prevIntent.entryKey)?.target ??
           null;
-        const prevControl =
-          lastOpener?.id != null
-            ? (controls.get(`${lastOpener.entry}|${lastOpener.id}`) ?? null)
-            : null;
+        const prevControl = openerNode(lastOpener);
         const prevPosture               = currentLocationIn(readAtom, preview())
           ? "in-card"
           : prevControl !== null && focused(readAtom) === prevControl
@@ -1872,6 +1967,16 @@ export function createMarginProjection({
           entry       ,
           options                                           ,
         )                                            => {
+          const outlet = entryMarkOutlet(entry);
+          if (outlet) {
+            const node = markControl(null, outlet);
+            const changed =
+              lastOpener?.entry !== entry.key || lastOpener.outlet !== outlet;
+            const ready = Boolean(
+              node && (!options.accompanies || node.checkVisibility()),
+            );
+            return { state: ready ? "ready" : "unavailable", changed };
+          }
           const faces = facesOf(entry);
           const thread = faces ? threadControl(entry, faces) : null;
           const row = rows.get(entry.key);
@@ -1879,7 +1984,7 @@ export function createMarginProjection({
           const visible = (id               ) =>
             id !== null && Boolean(faces) && shows(faces , id) && !withheld;
           const changed = (id               ) =>
-            id !== (lastOpener?.entry === entry.key ? lastOpener.id : null);
+            lastOpener?.entry !== entry.key || lastOpener.id !== id;
           if (options.accompanies) {
             const control = visible(thread)
               ? thread
@@ -1934,6 +2039,8 @@ export function createMarginProjection({
             editing: replyIsEditing(readAtom, prevIntent.threadKey),
             room,
             accompaniesOnMove: (entry) => {
+              if (entryMarkOutlet(entry))
+                return !threadMarginEntry(entry)?.checkVisibility();
               const faces = facesOf(entry);
               const thread = faces ? threadControl(entry, faces) : null;
               const row = rows.get(entry.key);
@@ -1977,15 +2084,22 @@ export function createMarginProjection({
               postBatch = () => {
                 if (decision.moved)
                   retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
-                if (decision.landing === "opener")
-                  postLanding(decision.intent.entryKey, "thread");
+                if (decision.landing === "opener") {
+                  const nextEntry = entryNamed(decision.intent.entryKey);
+                  if (nextEntry && entryMarkOutlet(nextEntry)) {
+                    const button = threadMarginEntry(nextEntry);
+                    if (button) focusDestination(button, "return");
+                  } else {
+                    postLanding(decision.intent.entryKey, "thread");
+                  }
+                }
                 previewChanged();
               };
               return;
           }
         });
         if (postBatch) (postBatch              )();
-        lastOpener = openerNow(readAtom);
+        syncOpener();
       }
 
       // What the card's place follows: the inventory, the room the window leaves,
@@ -1995,12 +2109,14 @@ export function createMarginProjection({
         get(inventory.atom),
         windowHoldsCardWith(get),
         get(seatedThreadsAtom),
+        get(markedThreadsAtom),
         get(threadStateAtom),
         get(openOptions),
         get(foldedRowsAtom),
       ]);
       yield* Effect.acquireRelease(
         Effect.sync(() => [
+          () => setOpenMarkOutlet(null),
           registry.subscribe(cardFollows, followCard, { immediate: true }),
           registry.subscribe(annotationsHiddenAtom, annotationsHide),
         ]),
@@ -2019,7 +2135,7 @@ export function createMarginProjection({
         layoutMarginRows();
       return roving.focusForNavigation(control, cause);
     });
-    document.addEventListener("lf-margin-layout", () => {
+    document.addEventListener(MARGIN_LAYOUT, () => {
       roving.noteRowsChanged();
       accompanyShownRow();
       card.place();
@@ -2069,10 +2185,34 @@ export function createMarginProjection({
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,
-    pointedThread,
+    marginThread,
     inlineThreadView,
     marginCard: {
       open: openInlineThread,
+      pressMark(widgetId        ) {
+        const outlet = markOf(readAtom, widgetId)?.outlet;
+        if (!outlet) return false;
+        const entries = pageInventory();
+        const threadOwner = entries.find(
+          (candidate) => entryMarkOutlet(candidate) === outlet,
+        );
+        if (threadOwner) {
+          const button = markControl(null, outlet);
+          if (!button) return false;
+          openThreadChoice(threadOwner, button);
+          return true;
+        }
+        for (const candidate of entries) {
+          const draft = candidate.items.find(
+            (item) => item.kind === "draft" && item.markOutlet === outlet,
+          );
+          if (draft) {
+            activate(draft, candidate);
+            return true;
+          }
+        }
+        return false;
+      },
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,
       stands: standsCard,

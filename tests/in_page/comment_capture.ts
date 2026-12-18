@@ -1,11 +1,10 @@
 /* What the page's comment capture reads of the user's selection. */
-import { anchorForRange, pageRange } from "/runtime/check-api.js";
+import { selectedAnchor } from "./anchors.js";
 
-/** The anchor the capture would quote (dom/native-selection.ts, `pageRange`), or null
- *  where the selection is a caret. */
-export function selectedAnchor(): ReturnType<typeof anchorForRange> | null {
-  const selection = getSelection();
-  if (!selection) return null;
-  const range = pageRange(selection);
-  return range.collapsed ? null : anchorForRange(range);
+/** The passage the capture would quote (`selectedAnchor`): its words, or null where it
+ *  names an element without quoting, and whether it stands detached from the element
+ *  that holds it. Null where the selection is a caret or holds no words. */
+export function selectedPassage(): { quote: string | null; detached: boolean } | null {
+  const anchor = selectedAnchor();
+  return anchor && { quote: anchor.quote ?? null, detached: anchor.detached ?? false };
 }

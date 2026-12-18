@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from in_page import aims, thread_counts
+from in_page import aims, render_check, thread_reading, widget_preparation
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -127,16 +127,23 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
-    """Advice names each `<form method="dialog">` or authored `button[aria-pressed]` bar
-    whose controls shift its bar, resize the pressed control in either direction, or move
-    sibling candidate controls when toggled (including a toggle that scrolls its own pane
-    under the control), permits downward growth below controls, stage buttons inside a
-    custom preview, and scroll-anchored growth that keeps the control still on screen,
-    skips `<form method="dialog">` inside `<dialog>` and buttons drawn by a registered
-    widget's own view, and stays quiet for CSS Grid-stacked states."""
+    """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
+    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or stage toggles inside a tuning host) whose controls shift its bar, resize the
+    pressed control in either direction, move sibling candidate radios, or move sibling
+    controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
+    inside the bar's own wrapper, blocks that both resize and translate, and controls
+    rebuilt with `replaceChildren()`), reports the moved axis in its guidance, permits
+    downward growth below previews in ordinary sections (`browser/AGENTS.md`, "Controls
+    stay where the user aims") and scroll-anchored growth, skips controls inside
+    `<dialog>`, `visibility: hidden` panels, ordinary submission `<form>`s, and unrelated
+    registered widget views, and stays quiet for CSS Grid-stacked states and fixed-height
+    playground stages."""
     findings = []
     widget_clicked = []
     posted_events = []
+    subscribe_clicked = []
+    hidden_clicked = []
     widget_source = """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
@@ -168,19 +175,23 @@ const ToggleWidget = Html.component({
 export default defineWidget('lf-widget-toggle', ToggleWidget);
 """
 
-    def check_page(page, _):
-        page.on(
-            "request",
-            lambda r: (
-                posted_events.append(r.url)
-                if r.method == "POST" and r.url.endswith("/api/event")
-                else None
-            ),
+    def check_page(page, registry):
+        def record_post(request):
+            if request.method == "POST" and request.url.endswith("/api/event"):
+                payload = request.post_data_json or {}
+                posted_events.append((payload.get("widget"), payload.get("verb")))
+
+        page.on("request", record_post)
+        findings.extend(
+            render_check_readings.preview_shift_advice(page, registry=registry)
         )
-        findings.extend(render_check_readings.preview_shift_advice(page))
         widget_clicked.append(
             page.evaluate("() => Boolean(window.__widgetToggleClicked)")
         )
+        subscribe_clicked.append(
+            page.evaluate("() => Boolean(window.__subscribeClicked)")
+        )
+        hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
     _, _, completed = render_check_model._render_page(
         browser,
@@ -283,12 +294,17 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     <label><input type="checkbox" id="show-more"> Show more rows</label>
   </form>
   <div id="filter-rows" style="block-size: 40px"></div>
+  <p id="filter-prose">Explanatory note below the preview in the same section.</p>
 </section>
 <section id="after-filter"><p>Content below filter.</p></section>
 <section id="stacked-section">
   <form method="dialog" id="stacked-form">
     <label id="stack-compact"><input type="radio" name="stack-state" value="compact" checked> Compact</label>
     <label id="stack-tall"><input type="radio" name="stack-state" value="tall"> Tall</label>
+    <fieldset id="hidden-stack-fs" class="hidden-panel">
+      <label><input type="radio" name="hidden-opt" value="a" checked> Hidden A</label>
+      <label><input type="radio" name="hidden-opt" value="b"> Hidden B</label>
+    </fieldset>
   </form>
   <article id="stack-cand-1">
     <label id="stack-cand-1-label"><input type="radio" name="stack-design" value="1" checked> Stacked 1</label>
@@ -300,6 +316,127 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
   <article id="stack-cand-2">
     <label id="stack-cand-2-label"><input type="radio" name="stack-design" value="2"> Stacked 2</label>
   </article>
+</section>
+<section id="playground-shift-section">
+  <lf-group id="shifting-pg-group" label="Pick a policy">
+    <lf-playground id="shifting-pg" submit-label="Use policy">
+      <aside id="shifting-aside">
+        <fieldset>
+          <legend>Policy</legend>
+          <label id="pg-short"><input type="radio" name="policy" value="short" checked> Short</label>
+          <label id="pg-long"><input type="radio" name="policy" value="long"> Long</label>
+        </fieldset>
+      </aside>
+      <div id="pg-rows">
+        <div id="pg-summary" style="block-size: 30px">Summary</div>
+        <div id="pg-row-1" style="block-size: 32px">Row 1</div>
+      </div>
+      <lf-playground-output>Apply <output for="policy"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+  <lf-group id="preset-pg-group" label="Pick a preset">
+    <lf-playground id="preset-pg" submit-label="Use preset">
+      <aside id="preset-aside">
+        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
+      </aside>
+      <lf-playground-preset id="preset-base" label="Base">
+        <lf-playground-setting for="scale" value="1"></lf-playground-setting>
+      </lf-playground-preset>
+      <lf-playground-preset id="preset-tall" label="Tall">
+        <lf-playground-setting for="scale" value="3"></lf-playground-setting>
+      </lf-playground-preset>
+      <div id="preset-stage">
+        <div id="preset-summary" style="block-size: 20px">Base summary</div>
+        <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
+      </div>
+      <lf-playground-output>Use scale <output for="scale"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+  <lf-group id="steady-pg-group" label="Pick a steady mode">
+    <lf-playground id="steady-pg" submit-label="Use steady">
+      <aside id="steady-aside">
+        <fieldset>
+          <legend>Mode</legend>
+          <label id="steady-a"><input type="radio" name="mode" value="a" checked> A</label>
+          <label id="steady-b"><input type="radio" name="mode" value="b"> B</label>
+        </fieldset>
+      </aside>
+      <div id="steady-stage">
+        <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
+        <div id="steady-row" style="block-size: 32px">Steady row</div>
+      </div>
+      <lf-playground-output>Apply <output for="mode"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+</section>
+<section id="ordinary-prose-section">
+  <button id="ordinary-prose-toggle" aria-pressed="false">Show notes</button>
+  <div id="ordinary-prose-spacer" style="block-size: 20px"></div>
+  <p id="ordinary-prose">Downstream prose in the same section may move.</p>
+</section>
+<section id="ordinary-next-section">
+  <label><input type="radio" name="other-sec-radio" value="1" checked> Unrelated radio</label>
+</section>
+<section id="untyped-btn-section">
+  <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
+</section>
+<section id="tuning-edge-section">
+  <lf-playground id="wrapped-pg" explore>
+    <div id="wrapped-shell">
+      <fieldset id="wrapped-fs">
+        <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
+        <label><input type="radio" name="wrapped-mode" value="b"> B</label>
+      </fieldset>
+      <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
+    </div>
+  </lf-playground>
+  <lf-playground id="rebuild-pg" explore>
+    <div id="rebuild-bar">
+      <label><input type="checkbox" id="rebuild-first"> First</label>
+      <label><input type="checkbox" id="rebuild-second"> Second</label>
+    </div>
+    <div id="rebuild-spacer" style="block-size: 20px"></div>
+    <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
+  </lf-playground>
+  <lf-playground id="split-cards-pg" explore>
+    <div id="split-cards">
+      <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
+      <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
+    </div>
+    <div id="split-spacer" style="block-size: 20px"></div>
+    <div id="split-card-stage" style="block-size: 30px">Split stage</div>
+  </lf-playground>
+  <lf-playground id="subscribe-pg" explore>
+    <form id="subscribe-form" action="/subscribe">
+      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
+    </form>
+    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
+  </lf-playground>
+  <lf-playground id="collision-pg" explore>
+    <div id="idless-btn-group" role="group">
+      <button type="button" aria-pressed="true">One</button>
+      <button type="button" aria-pressed="false">Two</button>
+      <button type="button" aria-pressed="false">Three</button>
+    </div>
+    <div id="idless-btn-spacer" style="block-size: 20px"></div>
+    <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
+  </lf-playground>
+  <section id="same-name-cb-section">
+    <form method="dialog" id="same-name-cbs">
+      <label><input type="checkbox" name="flag"> Flag 1</label>
+      <label><input type="checkbox" name="flag"> Flag 2</label>
+    </form>
+    <div id="same-name-cb-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="same-name-cand" value="1" checked> Candidate</label>
+  </section>
+  <section id="valueless-radio-section">
+    <form method="dialog" id="valueless-radios">
+      <label><input type="radio" name="noval" checked> Choice 1</label>
+      <label><input type="radio" name="noval"> Choice 2</label>
+    </form>
+    <div id="valueless-radio-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="valueless-cand" value="1" checked> Candidate</label>
+  </section>
 </section>
 <dialog open id="modal-box">
   <form method="dialog" id="modal-form">
@@ -377,6 +514,87 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     document.getElementById("stack-p-compact").classList.toggle("hidden-panel", tall);
     document.getElementById("stack-p-tall").classList.toggle("hidden-panel", !tall);
   });
+  document.getElementById("shifting-aside").addEventListener("change", (event) => {
+    const long = event.target.value === "long";
+    const summary = document.createElement("div");
+    summary.id = "pg-summary";
+    summary.style.blockSize = long ? "90px" : "30px";
+    summary.textContent = "Summary";
+    const row = document.createElement("div");
+    row.id = "pg-row-1";
+    row.style.blockSize = "32px";
+    row.textContent = long ? "Row 1 (long)" : "Row 1";
+    document.getElementById("pg-rows").replaceChildren(summary, row);
+  });
+  const presetPg = document.getElementById("preset-pg");
+  const syncPresetStage = () => {
+    const tall = presetPg.getAttribute("data-lf-playground-field-scale") === "3";
+    document.getElementById("preset-summary").style.blockSize = tall ? "75px" : "20px";
+  };
+  new MutationObserver(syncPresetStage).observe(presetPg, {
+    attributes: true,
+    attributeFilter: ["data-lf-playground-field-scale"],
+  });
+  document.getElementById("wrapped-fs").addEventListener("change", (event) => {
+    const out = document.getElementById("wrapped-out");
+    const moved = event.target.value === "b";
+    out.style.blockSize = moved ? "60px" : "30px";
+    out.style.marginTop = moved ? "60px" : "0px";
+    out.style.marginLeft = moved ? "80px" : "0px";
+  });
+  const bindRebuild = () => {
+    const first = document.getElementById("rebuild-first");
+    const second = document.getElementById("rebuild-second");
+    first.addEventListener("change", () => {
+      const checked = first.checked;
+      const bar = document.getElementById("rebuild-bar");
+      bar.innerHTML =
+        `<label><input type="checkbox" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
+        `<label><input type="checkbox" id="rebuild-second"> Second</label>`;
+      bindRebuild();
+    });
+    second.addEventListener("change", () => {
+      document.getElementById("rebuild-spacer").style.blockSize = second.checked
+        ? "110px"
+        : "20px";
+    });
+  };
+  bindRebuild();
+  document.getElementById("split-cards").addEventListener("change", (event) => {
+    document.getElementById("split-spacer").style.blockSize =
+      event.target.value === "b" ? "65px" : "20px";
+  });
+  document.getElementById("ordinary-prose-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("ordinary-prose-spacer").style.blockSize = next ? "80px" : "20px";
+  });
+  document.getElementById("untyped-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.textContent = next ? "Stop" : "Compare states";
+  });
+  document.getElementById("subscribe-cb").addEventListener("change", () => {
+    window.__subscribeClicked = true;
+  });
+  document.getElementById("hidden-stack-fs").addEventListener("change", () => {
+    window.__hiddenClicked = true;
+  });
+  document.querySelectorAll("#idless-btn-group button").forEach((btn, idx, all) => {
+    btn.addEventListener("click", () => {
+      all.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      document.getElementById("idless-btn-spacer").style.blockSize =
+        idx === 2 ? "110px" : "20px";
+    });
+  });
+  document.querySelectorAll("#same-name-cbs input")[1].addEventListener("change", (e) => {
+    document.getElementById("same-name-cb-spacer").style.blockSize = e.target.checked
+      ? "110px"
+      : "20px";
+  });
+  document.querySelectorAll("#valueless-radios input")[1].addEventListener("change", () => {
+    document.getElementById("valueless-radio-spacer").style.blockSize = "110px";
+  });
 </script>
 """,
                 head="<style>"
@@ -399,7 +617,15 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     )
     assert completed, findings
     assert widget_clicked == [False]
-    assert posted_events == [], posted_events
+    assert subscribe_clicked == [False]
+    assert hidden_clicked == [False]
+    # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
+    # registered widget views never post or get clicked.
+    assert set(posted_events) <= {
+        ("shifting-pg", "tune"),
+        ("preset-pg", "tune"),
+        ("steady-pg", "tune"),
+    }, posted_events
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
@@ -411,7 +637,56 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
         "<form id=grow-btn-form>",
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
+        "<aside id=shifting-aside>",
+        "<header> in <lf-playground id=preset-pg>",
+        "<fieldset id=wrapped-fs>",
+        "<lf-playground id=rebuild-pg>",
+        "<lf-playground id=split-cards-pg>",
+        "<div id=untyped-bar>",
+        "<div id=idless-btn-group>",
+        "<form id=same-name-cbs>",
+        "<form id=valueless-radios>",
     }, findings
+
+    pg_shift = by_form["<aside id=shifting-aside>"]
+    assert pg_shift.severity == "advice"
+    assert pg_shift.values["moved"] == "<div id=pg-row-1>"
+    assert pg_shift.values["px"] == 60
+    assert pg_shift.values["direction"] == "down"
+    assert pg_shift.values["in_bar"] is False
+    assert "culprit" not in pg_shift.values
+
+    preset_shift = by_form["<header> in <lf-playground id=preset-pg>"]
+    assert preset_shift.severity == "advice"
+    assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
+    assert preset_shift.values["px"] == 55
+    assert preset_shift.values["direction"] == "down"
+    assert preset_shift.values["in_bar"] is False
+
+    wrapped_shift = by_form["<fieldset id=wrapped-fs>"]
+    assert wrapped_shift.severity == "advice"
+    assert wrapped_shift.values["moved"] == "<div id=wrapped-out>"
+    assert wrapped_shift.values["px"] == 80
+    assert wrapped_shift.values["direction"] == "right"
+    assert "hold the preview's width across states" in str(wrapped_shift)
+
+    rebuild_shift = by_form["<lf-playground id=rebuild-pg>"]
+    assert rebuild_shift.values["moved"] == "<div id=rebuild-stage>"
+    assert rebuild_shift.values["px"] == 90
+    assert rebuild_shift.values["direction"] == "down"
+
+    split_shift = by_form["<lf-playground id=split-cards-pg>"]
+    assert split_shift.values["moved"] == "<div id=split-card-stage>"
+    assert split_shift.values["px"] == 45
+
+    untyped_shift = by_form["<div id=untyped-bar>"]
+    assert untyped_shift.values["direction"] == "narrower"
+    assert untyped_shift.values["in_bar"] is True
+    assert untyped_shift.values["px"] >= 20
+
+    assert by_form["<div id=idless-btn-group>"].values["px"] == 90
+    assert by_form["<form id=same-name-cbs>"].values["px"] == 90
+    assert by_form["<form id=valueless-radios>"].values["px"] == 90
 
     jump = by_form["<form id=jumping-form>"]
     assert jump.severity == "advice"
@@ -477,6 +752,33 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert nested.values["direction"] == "up"
     assert nested.values["px"] == 30
     assert nested.values["in_bar"] is True
+
+
+def test_preview_switch_exception_is_reported_through_render_revision(browser, serve):
+    """Running preview-shift last via `after` still collects page exceptions thrown
+    by a preview switch's handler in `render_revision`."""
+    source = leaf_page(
+        "Throwing preview switch",
+        """
+<section id="throw-sec">
+  <form method="dialog" id="throw-form">
+    <label><input type="checkbox" id="throw-cb"> Crash preview</label>
+  </form>
+  <div id="throw-stage">Stage</div>
+</section>
+<script type="module">
+  document.getElementById("throw-cb").addEventListener("change", () => {
+    throw new Error("preview switch boom");
+  });
+</script>
+""",
+    )
+    reading = render_check_model.render_revision(browser.unwatched, serve(source))
+    assert any(
+        f.code in ("page-exception", "console-error")
+        and "preview switch boom" in str(f)
+        for f in reading.failures
+    ), reading.failures
 
 
 # A module that draws an attribute of its own on its element.
@@ -682,39 +984,7 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
         f'<div id="away" style="content-visibility: auto; margin-top: 4000px">{held}</div>',
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate(
-        """async () => {
-          const {readViewChecks} = await import('/probes/view.js');
-          const {drawnElements} = await import('/runtime/lib/shadow-tree.js');
-          const boxes = ['folded', 'shut', 'away'].map(id => document.getElementById(id));
-          const skipped = boxes.every(box =>
-            !box.querySelector('p').checkVisibility({contentVisibilityAuto: true}));
-          const asked = new Set();
-          const watch = (owner, name, subject) => {
-            const original = owner[name];
-            owner[name] = function (...args) {
-              asked.add(subject(this, args));
-              return original.apply(this, args);
-            };
-            return () => { owner[name] = original; };
-          };
-          const restores = [
-            ...['checkVisibility', 'getBoundingClientRect', 'getClientRects'].map(name =>
-              watch(Element.prototype, name, (self) => self)),
-            watch(window, 'getComputedStyle', (_, [element]) => element),
-          ];
-          let inside, flat;
-          try {
-            readViewChecks([]);
-            inside = boxes.flatMap(box =>
-              [...box.querySelectorAll(':scope > * *')].some(el => asked.has(el)) ? [box.id] : []);
-            asked.clear();
-            drawnElements(document.body);
-            flat = [...document.getElementById('flat').children].filter(el => asked.has(el)).length;
-          } finally { restores.forEach(restore => restore()); }
-          return {skipped, inside, flat};
-        }"""
-    )
+    reading = render_check.asked_of_skipped(page, ["folded", "shut", "away"], "flat")
     assert reading["skipped"], "a box drew what it holds, so the reading proves nothing"
     assert reading["inside"] == [], reading
     assert reading["flat"] == 1, reading
@@ -954,7 +1224,6 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
     The pure coordinator tests cover ticket supersession. This browser case protects
     its integration with captured widgets, native removal, and the readiness facade.
     """
-    readiness = "() => document.querySelector('script[data-lf-entry]').lfReadiness()"
     page = open_page(
         browser,
         serve(
@@ -964,26 +1233,23 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
             )
         ),
     )
-    assert page.evaluate(readiness) is None
-    page.evaluate(
-        """async () => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          window.probeOlderSettled = false;
-          const work = new Promise(resolve => { window.releaseProbeOlder = resolve; });
-          window.probeOlder = work.then(() => { probeOlderSettled = true; });
-          // Said from inside the widget, the work is its preparation.
-          document.querySelector('#readiness lf-new')
-            .dispatchEvent(new PendingTaskEvent(work));
-        }"""
-    )
+
+    def readiness():
+        # The first stage the page has yet to state, as the render check reads it.
+        return page.evaluate(
+            render_probes_model.OUTSTANDING, {"held": None, "through": None}
+        )
+
+    assert readiness() == "ready"
+    # Said from inside the widget, the work is its preparation.
+    widget_preparation.prepare(page.locator("#readiness lf-new"), "older")
     assert page.locator("body").get_attribute("data-lf-presented") == "1"
-    assert page.evaluate(readiness) == "presented"
+    assert readiness() == "presented"
     page.locator("#readiness").evaluate("node => node.remove()")
     wait_until_ready(page)
-    assert page.evaluate("() => probeOlderSettled") is False
-    page.evaluate("() => releaseProbeOlder()")
-    page.evaluate("() => probeOlder")
-    assert page.evaluate(readiness) != "presented"
+    assert widget_preparation.settled(page, "older") is False
+    widget_preparation.finish(page, "older")
+    assert readiness() != "presented"
 
 
 def test_an_async_reading_probe_leaves_the_page_unread_instead_of_awaited(
@@ -1085,18 +1351,7 @@ def test_a_rendering_turn_ends_after_its_intersection_observer_deliveries(
     `rendered` read the page before those callbacks ran."""
     page = open_page(browser, serve(LONG_PAGE))
     rendered(page)
-    marked_first = page.evaluate(
-        """() => new Promise(resolve => {
-          const driver = globalThis.__leafRenderDriver;
-          const turn = driver.requestFrame();
-          const observer = new IntersectionObserver(() => {
-            observer.disconnect();
-            resolve(driver.framePresented(turn));
-          });
-          observer.observe(document.body);
-        })"""
-    )
-    assert marked_first is False
+    assert render_check.turn_presented_at_observer(page) is False
 
 
 def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch):
@@ -1194,13 +1449,14 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
     def start_transition(page):
         page.add_init_script(
             # The paragraph arrives when the runtime mounts the authored tree, after
-            # the document has parsed, so the transition starts once it stands.
+            # the document has parsed, so the transition starts once it stands: its
+            # resting colour is read, then changed before the page presents.
             """new MutationObserver((_, observer) => {
               const target = document.querySelector("#arrival");
               if (!target) return;
               observer.disconnect();
               getComputedStyle(target).color;
-              requestAnimationFrame(() => target.classList.add("lf-arrived"));
+              target.classList.add("lf-arrived");
             }).observe(document, { childList: true, subtree: true });"""
         )
 
@@ -1459,17 +1715,13 @@ flowchart TD
     )
     expect(page.locator("#life svg")).to_contain_text("Preparing order")
     expect(page.locator("#exchange svg")).to_contain_text("Order handshake")
-    assert set(
-        page.locator("#life").evaluate("e => e.lfParts.read().map(part => part.id)")
-    ) == {
+    assert set(render_check.declared_parts(page.locator("#life"))) == {
         "node:A",
         "node:B",
         "node:Fetch",
         "node:Build",
     }
-    assert page.locator("#exchange").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#exchange")) == [
         "node:User",
         "node:Server",
     ]
@@ -1511,9 +1763,7 @@ flowchart TD
         assert all(p["contrast"] >= 4.5 for p in paint), (scheme, paint)
         assert svg.evaluate("e => e === document.querySelector('#exchange svg')")
 
-    assert page.locator("#identities").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#identities")) == [
         "node:123",
         "node:%CE%A9",
     ]
@@ -1957,37 +2207,16 @@ def test_rest_waits_for_contained_arrival_before_arming(browser, serve):
     page = still_page(browser, serve(source))
     child = page.frames[1]
     wait_until_ready(child)
-    child.evaluate(
-        """async () => {
-            const {afterPresentation} = await window.__lfWidgetApi();
-            const entry = document.querySelector('script[data-lf-entry]');
-            afterPresentation(() => new Promise(resolve => {
-                entry.releaseArrival = () => {
-                    document.body.setAttribute('data-arrived', 'yes');
-                    resolve();
-                };
-            }));
-        }"""
-    )
+    render_check.defer_arrival(child)
 
     page.clock.run_for(1100)
     assert (
-        child.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-        )
+        child.evaluate(render_probes_model.OUTSTANDING, {"held": None, "through": None})
         == "arrived"
     )
-    child.evaluate(
-        """() => {
-            const entry = document.querySelector('script[data-lf-entry]');
-            const readiness = entry.lfReadiness;
-            entry.lfReadiness = (...args) => {
-                entry.lfReadiness = readiness;
-                queueMicrotask(entry.releaseArrival);
-                return readiness(...args);
-            };
-        }"""
-    )
+    # The arrival lands once a wait asks the sample's readiness, so it lands before rest
+    # arms only where rest waits on the sample.
+    render_check.arrive_on_readiness_read(child)
     assert at_rest(page) == []
     assert child.locator("body").get_attribute("data-arrived") == "yes"
 
@@ -2242,27 +2471,9 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(thread_counts.open_thread_count(page))
+    return bool(thread_reading.open_thread_count(page))
 
 
-# Where the focus stands in a thread, by the runtime's own selectors
-# (records/thread/selectors.js): "reply" in that thread's reply field, "card" elsewhere in it,
-# or null outside every thread or where the user sees none of the focused node. Seeing
-# it takes both what the browser draws, which `checkVisibility` reads through every
-# ancestor's display, visibility and opacity, and where it is drawn, which `seenRect`
-# (dom/geometry.js) holds to the viewport, every clip and the chrome, as
-# readings/anchor-resolution.js composes the two for a passage.
-IN_THREAD = """async () => {
-  const {THREAD, SAY_BOX} = await window.__lfCheckApi();
-  const {focused, readAtom} = await window.__lfCheckApi();
-  const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-  const {seenRect} = await window.__lfCheckApi();
-  const at = focused(readAtom);
-  const thread = at && closestAcross(at, THREAD);
-  const drawn = at?.checkVisibility({opacityProperty: true, visibilityProperty: true});
-  if (!thread || !drawn || !seenRect(at, new Map())) return null;
-  return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? 'reply' : 'card';
-}"""
 SURFACES = {
     "anchored comment box": (["c"], None),
     "select mode": (["s"], None),
@@ -2279,7 +2490,7 @@ SURFACES = {
 }
 # A surface whose keys change the page even where it fails to open, as `t` announces
 # its walk, is open only where this reading finds it.
-SHOWN = {"thread card": lambda page: page.evaluate(IN_THREAD) is not None}
+SHOWN = {"thread card": lambda page: render_check.focus_in_thread(page) is not None}
 UNWIND = 3
 # Round trips after the first that a leak reading takes, since the first may build what
 # the surface keeps for next time: three, so a count that climbs on each of them is a
@@ -2399,24 +2610,9 @@ def resize_findings(page, path):
     def at_width(width):
         resized(page, width, 900)
         rendered(page)
-        page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const boxes = new Set([document.scrollingElement, ...readingRegions().map(region => region.body)]);
-            for (const box of boxes) box.scrollTo({left: 0, top: 0, behavior: 'instant'});
-        }"""
-        )
+        render_check.scroll_to_start(page)
         rendered(page)
-        positions = page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const position = box => [box.scrollLeft, box.scrollTop];
-            return Object.fromEntries([
-                ['$page', position(document.scrollingElement)],
-                ...readingRegions().map(region => [region.id, position(region.body)]),
-            ]);
-        }"""
-        )
+        positions = render_check.scroll_positions(page)
         return [
             *reader_state(page),
             "scroll positions: " + json.dumps(positions, sort_keys=True),
@@ -2450,25 +2646,13 @@ def untouched_resize_findings(page):
     own, since every other journey scrolls the page it reads."""
     assert page.viewport_size["width"] == RESIZE_PATH[0]
     rendered(page)
-    landmark = page.evaluate_handle(
-        "async () => { const api = await window.__lfCheckApi();"
-        " return api.placeNode(api.capturePlace()); }"
-    )
-    if not landmark.evaluate("node => Boolean(node)"):
+    if not render_check.note_place(page):
         return []
     resized(page, RESIZE_PATH[-1], 900)
     rendered(page)
-    shown = landmark.evaluate(
-        """node => {
-        const range = document.createRange();
-        range.selectNode(node);
-        const {top, bottom} = range.getBoundingClientRect();
-        return bottom > 0 && top < innerHeight;
-    }"""
-    )
-    if shown:
+    if render_check.place_shown(page):
         return []
-    said = landmark.evaluate("node => node.textContent.trim().slice(0, 60)")
+    said = render_check.place_words(page)
     scrolled = page.evaluate("() => document.scrollingElement.scrollTop")
     return [
         (
@@ -2529,14 +2713,7 @@ def into_the_page(page):
     for _ in range(12):
         page.keyboard.press("Tab")
         rendered(page)
-        if page.evaluate("""async () => {
-            const {focused, keyReading, readAtom} = await window.__lfCheckApi();
-            const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-            const at = focused(readAtom);
-            if (!at || !closestAcross(at, 'main')) return false;
-            return (keyReading(readAtom)?.reading.bindings ?? []).some(
-              ({binding, to}) => binding === 'c' && to.command === 'comment.create');
-        }"""):
+        if render_check.comments_on_item_here(page):
             return True
     return False
 
@@ -2553,7 +2730,9 @@ TYPED_BOXES = {
 }
 # A box another box's keys could reach instead, as `c` outside a thread opens the page's
 # comment, is reached only where this reading finds the focus in it.
-IN_BOX = {"thread card reply": lambda page: page.evaluate(IN_THREAD) == "reply"}
+IN_BOX = {
+    "thread card reply": lambda page: render_check.focus_in_thread(page) == "reply"
+}
 
 
 def typed_box_findings(page):

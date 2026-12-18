@@ -35,7 +35,6 @@ const publicRuntimeModules = publicRuntimeEntries
 // but import no owner, which the rule naming them below holds.
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
-  "base/chrome.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
   "dom/dom-children.js",
@@ -314,6 +313,29 @@ const publicRuntimeSyntax = [
 const diagnosticEntries = ["widget-api.js", "threads.js", "check-api.js"];
 const runtimeImportsBesides = (entries) =>
   `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
+// What a test's page code imports of the runtime, statically or by a literal
+// `import()`: the public entries, the library, the overlay's diagnostic adapter and the
+// client that speaks to the page's server; every other owner stays private.
+const inPageRuntime = runtimeImportsBesides([
+  ...diagnosticEntries,
+  "effect-widget.js",
+  "annotations/annotation-overlay/check-api.js",
+  "transport/server-client.js",
+]);
+const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
+// The one dynamic import in-page code makes: a module by its address on the page,
+// `new URL(path, document.baseURI).href`, with the path spelled out, as the body of a
+// loader whose return type names the module (`(): Promise<typeof Checks> => …`), which
+// is what holds the reads of what it loads to the module's declarations.
+const pageAddressed =
+  "ArrowFunctionExpression[returnType] > ImportExpression.body" +
+  '[source.type="MemberExpression"][source.property.name="href"]' +
+  '[source.object.type="NewExpression"][source.object.callee.name="URL"]' +
+  '[source.object.arguments.0.type="Literal"]' +
+  '[source.object.arguments.1.object.name="document"]' +
+  '[source.object.arguments.1.property.name="baseURI"]';
+// esquery's regex takes no `/`, which `\x2F` spells.
+const esqueryRegex = (regex) => `/${regex.replaceAll("/", "\\x2F")}/`;
 
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
@@ -1431,22 +1453,8 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    files: ["dev/leaf_dev/startup.js", "dev/leaf_dev/painted.js"],
+    files: ["dev/leaf_dev/startup.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
-  },
-  {
-    // Browser diagnostics resolve published runtime entries from the page under
-    // test. Those scoped URLs are data rather than static dependency edges.
-    files: ["dev/leaf_dev/website.js", "dev/leaf_dev/painted.js"],
-    languageOptions: { globals: browserGlobals, sourceType: "script" },
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...publicRuntimeSyntax.filter(
-          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
-        ),
-      ],
-    },
   },
   {
     files: ["src/leaf/source/render-probes/*.js"],
@@ -1521,13 +1529,29 @@ export default [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
         {
-          selector: "ImportExpression",
-          message: "Import statically, so the type check reads what the import names.",
+          // A script a page runs before its modules can't import a module by its
+          // rooted path, which WebKit resolves against the script's own address, so it
+          // imports the page's address of a path it spells out (`pageAddressed`).
+          selector: `ImportExpression:not(${pageAddressed})`,
+          message:
+            "Import statically, or before the page's modules through a typed loader of new URL(path, document.baseURI).href (dev/leaf_dev/in_page/__init__.py).",
+        },
+        {
+          selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRuntime)}]`,
+          message:
+            "A test's page code uses the public API, the library or a diagnostic adapter.",
+        },
+        {
+          selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRelativeRuntime)}]`,
+          message: "A test's page code imports the runtime by its served path.",
+        },
+        {
+          selector: 'ImportExpression[source.object.arguments.0.value="/leaf.js"]',
+          message: "Import Leaf capabilities from /runtime/widget-api.js.",
         },
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe
-      // does, the overlay's diagnostic adapter and the client that speaks to the
-      // page's server; every other owner stays private.
+      // does; every other owner stays private.
       "no-restricted-imports": [
         "error",
         {
@@ -1539,17 +1563,12 @@ export default [
           ],
           patterns: [
             {
-              regex: runtimeImportsBesides([
-                ...diagnosticEntries,
-                "effect-widget.js",
-                "annotations/annotation-overlay/check-api.js",
-                "transport/server-client.js",
-              ]),
+              regex: inPageRuntime,
               message:
                 "A test's page code uses the public API, the library or a diagnostic adapter.",
             },
             {
-              regex: "^\\.{1,2}/(?:.*/)?runtime/",
+              regex: inPageRelativeRuntime,
               message: "A test's page code imports the runtime by its served path.",
             },
           ],

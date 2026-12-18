@@ -10,6 +10,8 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import open_page
 
+from leaf_dev.browser import ticked
+
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -41,15 +43,5 @@ def test_a_thread_in_the_panel_says_how_long_ago_as_time_passes(browser, serve):
     page.wait_for_function(
         "(minute) => Date.now() > minute", arg=(at.timestamp() + 46) * 1000
     )
-    page.evaluate(
-        """async () => {
-          const { onClockTick } = await window.__lfCheckApi();
-          await new Promise((heard) => {
-            const stop = onClockTick(() => {
-              stop();
-              heard();
-            });
-          });
-        }"""
-    )
+    ticked(page)
     expect(said).to_have_text(re.compile(r"^\d+m ago$"))

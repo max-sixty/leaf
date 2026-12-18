@@ -96,14 +96,14 @@ const command = (s, name) => {
 test("an edit is recorded once input pauses, as one tune of the whole configuration", () =>
   story(verbs(), (s) => {
     s.send(Message.Edited({ name: "title", value: "Ridge note" }));
-    assert.deepEqual(s.model.unsent, ["title"]);
+    assert.deepEqual(s.model.retained, { title: true });
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
       verb: "tune",
       detail: { values: { title: "Ridge note", tone: "quiet" } },
       says: "Changed the playground's settings",
     });
-    assert.deepEqual(s.model.unsent, []);
+    assert.deepEqual(s.model.retained, { title: false });
   }));
 
 test("a tune from elsewhere replaces only the fields this tab has no unrecorded edit in", () =>
@@ -116,7 +116,7 @@ test("a tune from elsewhere replaces only the fields this tab has no unrecorded 
     }));
     s.send(Message.ReadTune());
     assert.deepEqual(s.model.values, { title: "Typing", tone: "bold" });
-    assert.deepEqual(s.model.unsent, ["title"]);
+    assert.deepEqual(s.model.retained, { title: true });
   }));
 
 test("an edit made while no tune can be recorded is recorded once one can", () =>
@@ -124,7 +124,7 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     s.send(Message.Edited({ name: "tone", value: "bold" }));
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.ok(!names(s).includes("leaf/RecordAction"));
-    assert.deepEqual(s.model.unsent, ["tone"]);
+    assert.deepEqual(s.model.retained, { tone: true });
     settleKept(s);
     s.props((current) => ({ ...current, state: verbs() }));
     s.send(Message.ReadTune());
@@ -349,7 +349,7 @@ test("adopting another copy's kept edit updates values without starting a second
     s.props((current) => ({ ...current, kept: { unsent: { title: "Other copy" } } }));
     s.send(Message.ReadTune());
     assert.equal(s.model.values.title, "Other copy");
-    assert.deepEqual(s.model.unsent, ["title"]);
+    assert.deepEqual(s.model.retained, { title: true });
     assert.ok(!names(s).includes("PlaygroundPause"));
   }));
 
@@ -367,7 +367,7 @@ test("Revert restores the recorded choice without a redundant tune when the edit
       settleKept(s);
       s.send(Message.Revert());
       assert.deepEqual(s.model.values, recorded);
-      assert.deepEqual(s.model.unsent, []);
+      assert.deepEqual(s.model.retained, {});
       assert.ok(!names(s).includes("leaf/RecordAction"));
       assert.ok(names(s).includes("PlaygroundFocusSubmit"));
     },
@@ -416,7 +416,7 @@ test("authored output drift and added fields relabel Submit to Update choice wit
   driftScene
     .expect(Locator.className("lf-playground-submit"))
     .toHaveText("Update choice");
-  driftScene.expect(Locator.className("lf-playground-edited")).toHaveCount(0);
+  driftScene.expect(Locator.className("lf-playground-revert")).toHaveCount(0);
   story(outputDrift, (s) => {
     s.send(Message.Revert());
     assert.equal(s.model.authoredInstruction, "Build it.");
@@ -444,8 +444,69 @@ test("authored output drift and added fields relabel Submit to Update choice wit
   addedScene
     .expect(Locator.className("lf-playground-submit"))
     .toHaveText("Update choice");
-  addedScene.expect(Locator.className("lf-playground-edited")).toHaveCount(0);
+  addedScene.expect(Locator.className("lf-playground-revert")).toHaveCount(0);
 });
+
+test("a refused tune keeps edited values across intervening clicks and consecutive edits without retry loops, and clears Kept once admitted", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, props(verbs()));
+    // First edit commits; optimistic pending tune arrives before server answers.
+    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    const kept1 = command(s, "leaf/Kept.set").args.value;
+    assert.deepEqual(kept1, { tone: "bold" });
+    settleKept(s);
+    s.props((current) => ({ ...current, kept: { unsent: kept1 } }));
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+    const tune1 = command(s, "leaf/RecordAction");
+    s.keepPending(tune1);
+    assert.deepEqual(s.model.retained, { tone: false });
+
+    // Optimistic pending tune and an intervening click (e.g. Show instruction) must not
+    // clear retained edits or Kept while RecordAction is in flight.
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: { title: "Field note", tone: "bold" } }),
+    }));
+    s.send(Message.ReadTune());
+    s.send(Message.Ended());
+    assert.deepEqual(s.model.retained, { tone: false });
+    assert.ok(!names(s).includes("leaf/Kept.set"));
+
+    // Refusal drops the optimistic tune from state: values stay edited, and later clicks
+    // do not retry the unchanged tune or schedule a Pause loop.
+    s.props((current) => ({ ...current, state: verbs() }));
+    s.send(Message.ReadTune());
+    s.resolve(tune1, "refused");
+    assert.deepEqual(s.model.values, { title: "Field note", tone: "bold" });
+    assert.deepEqual(s.model.retained, { tone: false });
+    s.send(Message.Ended());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+    assert.ok(!names(s).includes("PlaygroundPause"));
+
+    // A second edit keeps the first refused edit in Kept and in the next tune payload.
+    s.send(Message.Edited({ name: "title", value: "Ridge note" }));
+    const kept2 = command(s, "leaf/Kept.set").args.value;
+    assert.deepEqual(kept2, { tone: "bold", title: "Ridge note" });
+    settleKept(s);
+    s.props((current) => ({ ...current, kept: { unsent: kept2 } }));
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+    const tune2 = command(s, "leaf/RecordAction");
+    s.keepPending(tune2);
+    assert.deepEqual(tune2.args.detail, {
+      values: { title: "Ridge note", tone: "bold" },
+    });
+
+    // Once admitted, retained and Kept clear cleanly.
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: { title: "Ridge note", tone: "bold" } }),
+    }));
+    s.send(Message.ReadTune());
+    s.resolve(tune2, "admitted");
+    assert.deepEqual(s.model.retained, {});
+    assert.equal(command(s, "leaf/Kept.set").args.value, undefined);
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
 
 test("required submitted fields disable submission until filled, while dialog fields do not", () => {
   const requiredChildren = parseChildren(`
@@ -545,7 +606,7 @@ test("revising authored field defaults refreshes untouched values while keeping 
     s.send(Message.ReadTune());
     assert.deepEqual(s.model.defaults, { title: "Updated note", tone: "bold" });
     assert.deepEqual(s.model.values, { title: "Typing", tone: "bold" });
-    assert.deepEqual(s.model.unsent, ["title"]);
+    assert.deepEqual(s.model.retained, { title: true });
   });
   // A recorded tune stays standing while defaults refresh for added fields, removed fields,
   // slice preservation, and Reset.

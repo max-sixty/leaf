@@ -57,15 +57,36 @@ export async function read(anchors                   ) {
     first - innerHeight / 2,
   );
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  // Every run of words the case draws, a formula's in its shadow root included.
+  // Every run of words the case draws, a formula's in its shadow root included, and
+  // apart from them each outside list bullet (`markers`), so a case can accept a pin
+  // over words where no seat is clear and still refuse one over a bullet.
   const words        = [];
+  const markers        = [];
   const readWords = (root      ) => {
     const walk = document.createTreeWalker(
       root,
       NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     );
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      if (node instanceof Element && node.shadowRoot) readWords(node.shadowRoot);
+      if (node instanceof Element) {
+        if (node.shadowRoot) readWords(node.shadowRoot);
+        if (node.tagName === "LI" && node.checkVisibility()) {
+          const style = getComputedStyle(node);
+          if (style.listStyleType !== "none" && style.listStylePosition === "outside") {
+            const rect = node.getBoundingClientRect();
+            const line =
+              parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || 18;
+            const bullet = clipped(node.parentElement ?? node, {
+              left: rect.left - 16,
+              right: rect.left - 4,
+              top: rect.top,
+              bottom: rect.top + Math.min(line, rect.height),
+            });
+            if (bullet) markers.push(bullet);
+          }
+        }
+        continue;
+      }
       if (node.nodeType !== Node.TEXT_NODE || !node.nodeValue?.trim()) continue;
       const tree = node.getRootNode();
       const holder =
@@ -129,6 +150,7 @@ export async function read(anchors                   ) {
     height: innerHeight,
     box: edges(box.getBoundingClientRect()),
     words,
+    markers,
     // A box the keyboard reaches only to scroll it takes no press a pin could miss.
     controls: all(
       "button, a[href], input, select, textarea, summary, [role=button], audio[controls]",

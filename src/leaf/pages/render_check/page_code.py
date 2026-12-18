@@ -27,7 +27,8 @@ page-code failure remain nonfatal. A pass is narrower than `--render`: nothing h
 reads layout, color schemes, print, or replay, and code that throws only after a
 gesture or a timer is not reached. `package check --render` presses each control in a
 package's worked examples and reads these same reports after each press
-(`widget_quality`, `press-threw`); no check presses a page's own controls.
+(`widget_quality`, `press-threw`); `page check --render` also toggles authored preview
+controls (`preview-shift`), while plain `page check` presses nothing.
 """
 
 from urllib.parse import parse_qsl, quote_plus, urlsplit, urlunsplit

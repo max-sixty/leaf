@@ -3860,10 +3860,23 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     assert alpha < 0.7, f"the resting status reads at {alpha:.0%} of ink"
     page.emulate_media(reduced_motion="no-preference")
     sheen(True)
-    # Forced colours drop the mask but keep the animation, so the words stay whole.
+    # Forced colours drop the mask but keep the animation, so the words stay whole. The
+    # page opens under them, as a user's does: Firefox keeps a running animation's
+    # keyframes when a change of media changes which `@keyframes` apply, so a sheen
+    # already running takes the forced face only when it next starts.
     page.emulate_media(forced_colors="active")
-    sheen(False)
+    page.reload()
+    wait_until_ready(page)
+    page.wait_for_function(
+        """() => document
+          .querySelector('.lf-fp-field .lf-compose-placeholder-words')
+          ?.getAnimations()
+          .some((a) => a.animationName === 'lf-sheen' && a.playState === 'running')"""
+    )
+    assert words.evaluate("node => getComputedStyle(node).maskImage") == "none"
     page.emulate_media(forced_colors="none")
+    page.reload()
+    wait_until_ready(page)
     sheen(True)
     # The running sheen takes the new scheme's ink as the scheme changes: Chromium
     # resolved a keyframe's `light-dark()` ink once, leaving dark words on the dark panel.

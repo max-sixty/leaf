@@ -542,12 +542,6 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     assert "document-root.js:view" not in many
 
 
-def lists(page, prefix):
-    """Whether `?` would list a command whose id starts with `prefix` from where the user
-    is now."""
-    return navigation_keyboard_journey.lists.wait(page, prefix)
-
-
 def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp_path):
     """On a row of a file tree, `?` lists the press a row answers and the tree's arrows;
     in its search, where a letter typed on a row takes the user, it lists neither."""
@@ -564,8 +558,8 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
     page = open_page(browser, live_url(url))
     tree = page.locator("lf-file-tree")
     tree.get_by_role("treeitem", name="values.yaml").focus()
-    lists(page, "files.open")
-    lists(page, "files.walk")
+    navigation_keyboard_journey.lists.wait(page, "files.open")
+    navigation_keyboard_journey.lists.wait(page, "files.walk")
     # The browser and Trees answer them, so `?` lists them for their keys alone.
     assert page.evaluate(
         """async () => {

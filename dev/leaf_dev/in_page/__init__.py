@@ -22,9 +22,9 @@ A module follows these conventions, which the checks don't all hold:
   `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
   `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
-  `drafts`), which a file's own module imports by relative path. What a test's own
-  script still reaches through the window (`keyboard.lendToWindow`, render_harness's
-  `LANDING_TOP`) goes with the last such script, once its module imports the export.
+  `drafts`), which a file's own module imports by relative path. What render_harness
+  still lends a test's own script (`keyboard.lendToWindow`, the `LANDING_TOP`
+  fragment) goes with the last script that uses it.
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`). Where a module must write a window global that another
   script reads, such as an init script's record, it writes with `Object.assign`; where
@@ -35,8 +35,10 @@ A module follows these conventions, which the checks don't all hold:
   reaches it as one list through `.all` (`aims.flooredAims`).
 - No `any` and no `as unknown as`, which eslint refuses. A cast builds only a partial
   fixture of a type the runtime declares, as `receipt` in `margin_status.ts` does.
-- A module imports Leaf's public entries by their served path (`/runtime/check-api.js`;
-  `eslint.config.mjs` lists them) and a vendor bundle by its own (`/vendor/…`).
+- A module imports Leaf's public entries statically by their served path
+  (`/runtime/check-api.js`; `eslint.config.mjs` lists them) and a vendor bundle by its
+  own (`/vendor/…`). A name the runtime keeps private that a test reads gets a
+  re-export in `browser/runtime/check-api.ts`, the suite's diagnostic entry.
 """
 
 import re

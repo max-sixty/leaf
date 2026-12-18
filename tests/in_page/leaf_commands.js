@@ -12,9 +12,17 @@ import { Effect } from "/vendor/effect-ui.js";
 
 const run = (request         )                   => {
   const provided = leafServices(document.body);
-  return request.service === "Navigate"
-    ? Effect.runPromise(provided(Navigate.make(request.args).effect))
-    : Effect.runPromise(provided(ThreadAction.make(request.args).effect));
+  switch (request.service) {
+    case "Navigate":
+      return Effect.runPromise(provided(Navigate.make(request.args).effect));
+    case "ThreadAction":
+      return Effect.runPromise(provided(ThreadAction.make(request.args).effect));
+    default: {
+      // Python names the service, so a name this module doesn't know arrives here.
+      const unknown        = request;
+      throw new Error(`no Command ${JSON.stringify(unknown)}`);
+    }
+  }
 };
 
 /** Issue `request` and return what it succeeded with: a delivery's word, or null for a

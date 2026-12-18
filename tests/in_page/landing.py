@@ -3,5 +3,4 @@
 
 from leaf_dev.in_page import InPage
 
-landing_top = InPage("tests/in_page/landing.js", "landingTop")
 land_on = InPage("tests/in_page/landing.js", "landOn")

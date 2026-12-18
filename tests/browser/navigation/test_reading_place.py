@@ -4,13 +4,12 @@ and restoring a remembered selection."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import diff_holds, focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
 from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
-from render_cases_widgets import HOLD_DIFF_RENDER
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -2779,7 +2778,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection
     # travel needs after the new closed file has been presented.
-    page.evaluate(HOLD_DIFF_RENDER, None)
+    diff_holds.hold_diffs(page, None)
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2798,14 +2797,14 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     before = page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
     page.keyboard.press("g")
     page.keyboard.press("v")
-    page.wait_for_function("window.__leafDiffHeld.length > 0")
+    diff_holds.holds.wait(page, None)
     assert (
         page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
         == before
     )
     if cancel:
         page.keyboard.press("Escape")
-    page.evaluate("window.__leafReleaseDiffs()")
+    diff_holds.release_diffs(page)
     expect(line).to_contain_text("violet")
     if not cancel:
         # The page's field wears `c` once the key has let go of the line scrolled away.

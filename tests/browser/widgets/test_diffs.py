@@ -6,6 +6,7 @@ import json
 import re
 
 import pytest
+from in_page import diff_holds
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
@@ -15,7 +16,6 @@ from render_cases_widgets import (
     DIFF_PRESS,
     DIFF_ROW_FILL,
     DIFF_ROW_PLACEMENT,
-    HOLD_DIFF_RENDER,
     LONG_LINE_DIFF_PAGE,
     MANIFEST_DIFF_PAGE,
     MULTI_HUNK_PATCH,
@@ -1283,14 +1283,14 @@ def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     page = open_page(browser, url)
     heads = page.locator("lf-diff summary")
     expect(heads).to_have_count(2)
-    page.evaluate(HOLD_DIFF_RENDER, ["a.py"])
+    diff_holds.hold_diffs(page, ["a.py"])
     heads.first.focus()
     page.keyboard.press("]")
-    page.wait_for_function("window.__leafDiffHeld.length > 0")
+    diff_holds.holds.wait(page, None)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py"))
     told(page)
     expect(heads).to_have_count(1)
-    page.evaluate("window.__leafReleaseDiffs()")
+    diff_holds.release_diffs(page)
     rendered(page)
     page.evaluate("""() => {
         const title = document.getElementById('t');
@@ -1682,12 +1682,12 @@ def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser,
     )
     # Hold the newer revision's drawing of the open file, and open the closed one
     # while it is held.
-    page.evaluate(HOLD_DIFF_RENDER, None)
+    diff_holds.hold_diffs(page, None)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", value("latest"))
-    page.wait_for_function("window.__leafDiffHeld.some(({ name }) => name === 'a.py')")
+    diff_holds.holds.wait(page, "a.py")
     b.click()
-    page.wait_for_function("window.__leafDiffHeld.some(({ name }) => name === 'b.py')")
-    page.evaluate("window.__leafReleaseDiffs()")
+    diff_holds.holds.wait(page, "b.py")
+    diff_holds.release_diffs(page)
     expect(page.locator('lf-diff [data-lf-datum=\'["b.py","new",1]\']')).to_have_text(
         "latest"
     )
@@ -2776,17 +2776,14 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
             "collapsed-note",
         ),
     ):
-        page.evaluate(HOLD_DIFF_RENDER, [path])
+        diff_holds.hold_diffs(page, [path])
         page.locator(f"#{link_id}").click()
-        page.wait_for_function(
-            "(path) => window.__leafDiffHeld.some(({ name }) => name === path)",
-            arg=path,
-        )
+        diff_holds.holds.wait(page, path)
         # While Pierre is held, the note has not prematurely landed at line 1.
         assert page.evaluate(
             "(noteId) => document.activeElement?.id !== noteId", note_id
         ), (link_id, "travel landed prematurely before Pierre rendered")
-        page.evaluate("window.__leafReleaseDiffs()")
+        diff_holds.release_diffs(page)
         line_48 = page.locator(f'#{diff_id} [data-lf-datum=\'["{path}","new",48]\']')
         expect(line_48).to_be_visible()
         rendered(page)

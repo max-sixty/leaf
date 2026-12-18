@@ -272,10 +272,10 @@ measurements in commit messages. Other files neither repeat this file's rules no
 their reader back to them, though they may point to a detail it holds. A call the
 maintainer makes that will come up again goes into the guidance its next case will read,
 in the change that carries it out; a note in one agent's memory reaches no other agent.
-How they like their own pages is a user's preference instead
-(`.claude/skills/developing-leaf/references/instruction-changes.md`, "Tell shipped
-guidance from one user's preference"). Text in the tree says what holds now, never how
-it came to be, and points to code lists rather than copying them into prose.
+How they like their own pages ships as a default, unless it suits only them
+(`.claude/skills/developing-leaf/references/instruction-changes.md`, "Tell a fault, a
+default and one user's preference apart"). Text in the tree says what holds now, never
+how it came to be, and points to code lists rather than copying them into prose.
 
 In shipped text and agent instructions, a review reports these defects:
 

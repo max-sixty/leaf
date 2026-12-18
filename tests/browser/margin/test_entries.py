@@ -5,6 +5,7 @@ an entry wears is reviewed with `uv run leaf-dev margin-entries`."""
 import re
 
 import pytest
+from in_page import margin_entries
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import Page, expect
 from render_cases_interaction import PANEL_PAGE, SUGGESTION_PAGE, live_url
@@ -31,7 +32,8 @@ from browser.margin import (
 from browser.threads import append_agent_reply, open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, contribute
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -148,18 +150,8 @@ def test_a_contributed_control_says_its_name_and_what_its_context_and_title_add(
     page = open_page(
         browser, serve(leaf_page("Entry names", '<p id="target">Read it.</p>'))
     )
-    contribute(
-        page,
-        {
-            "target": {
-                "icon": "dot",
-                "label": "Read inline name",
-                "context": "Patch ready",
-                "title": "Reads at once",
-                "behavior": "disclosure",
-            }
-        },
-    )
+    margin_entries.contribute_named_control(page)
+    contributions.drawn.wait(page, ["target"])
     control = page.get_by_role("button", name="Read inline name", exact=True)
     expect(control).to_have_attribute(
         "title", "Read inline name · Patch ready · Reads at once"
@@ -173,9 +165,8 @@ def test_a_refresh_restates_nothing_on_a_status_entry(browser, serve):
         browser, serve(leaf_page("A status", '<p id="target">Recorded.</p>'))
     )
     resized(page, 1440, 900)
-    contribute(
-        page, {"target": {"icon": "sent", "label": "Sent", "behavior": "status"}}
-    )
+    margin_entries.contribute_status(page)
+    contributions.drawn.wait(page, ["target"])
     status = page.locator('.lf-margin-entry[data-lf-behavior="status"]')
     expect(status).to_have_attribute("role", "status")
     margins_laid_out(page)
@@ -206,32 +197,8 @@ def test_a_face_wears_what_its_entry_and_the_user_s_place_say(browser, serve):
     it had, with no shadow."""
     page = open_page(browser, serve(FACES_PAGE))
     resized(page, 1440, 900)
-    contribute(
-        page,
-        {
-            "open": {
-                "icon": "inbox",
-                "label": "Open",
-                "behavior": "disclosure",
-                "relation": {"kind": "element", "id": "open", "expanded": True},
-            },
-            "shut": {"icon": "comment", "label": "Shut", "behavior": "disclosure"},
-            "glyph": {"glyph": "🤔", "label": "Thinking", "behavior": "disclosure"},
-            "held": {"icon": "check", "label": "Held", "disabled": True},
-            "delivered": {
-                "icon": "comment",
-                "label": "Delivered",
-                "behavior": "disclosure",
-                "workflowReceipt": {
-                    "id": "delivered",
-                    "subject": {"kind": "widget", "id": "delivered"},
-                    "state": "waiting",
-                    "reason": None,
-                    "taken_in": True,
-                },
-            },
-        },
-    )
+    margin_entries.contribute_faces(page)
+    contributions.drawn.wait(page, ["open", "shut", "glyph", "held", "delivered"])
     accent = token_colour(page, "--lf-accent")
     opened = page.get_by_role("button", name="Open", exact=True)
     expect(opened).to_have_attribute("aria-expanded", "true")

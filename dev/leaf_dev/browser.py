@@ -35,7 +35,7 @@ from leaf.source.render_probes import (
     wait_until_ready,
 )
 from leaf_dev import ROOT
-from leaf_dev.in_page import clock, contributions
+from leaf_dev.in_page import clock
 
 
 @dataclass(frozen=True)
@@ -582,14 +582,6 @@ def text_field(
     return scope.get_by_role("group", name=name, exact=exact).and_(
         scope.locator("leaf-text")
     )
-
-
-def contribute(page: Page, entries: dict[str, dict]) -> None:
-    """Register a contribution on each element `entries` names by id, holding the one
-    entry given for it under its own `key`, or else the id, as a widget's `Contribute`
-    registers its own, and wait until the margin draws each one."""
-    contributions.contribute(page, entries)
-    contributions.drawn.wait(page, list(entries))
 
 
 def ticked(page: Page) -> None:

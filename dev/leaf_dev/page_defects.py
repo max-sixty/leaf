@@ -132,14 +132,13 @@ def get_assert(output: str, context: dict) -> dict:
         defect | {"checks": by_index[index]}
         for index, defect in enumerate(verdict["defects"])
     ]
+    tokens = token_usage([judged["metadata"]["trace"], matching], include_total=True)
     passed = not defects
     return {
         "pass": passed,
         "score": float(passed),
         "reason": f"{verdict['status']}: {verdict['reason']}",
-        "tokensUsed": token_usage(
-            [judged["metadata"]["trace"], matching], include_total=True
-        ),
+        **({"tokensUsed": tokens} if tokens else {}),
         "metadata": {
             "page_defects": {
                 "status": verdict["status"],

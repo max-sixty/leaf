@@ -114,7 +114,7 @@ for (const [writer, waitingRegion, writes] of [
     "a later stage in the same pass",
     "thread",
     (/** @type {any} */ x) => ({
-      region: "annotations",
+      region: "probe-later",
       paint: () => {
         if (x.peek() === "old") x.set("new");
       },
@@ -122,7 +122,7 @@ for (const [writer, waitingRegion, writes] of [
   ],
   [
     "a microtask an earlier stage queued",
-    "annotations",
+    "probe-later",
     (/** @type {any} */ x) => ({
       region: "thread",
       paint: () => {
@@ -224,7 +224,7 @@ for (const when of ["before", "after"])
     );
   });
 
-test("document stages run in their fixed order whichever is claimed first", async () => {
+test("a stage off the ordered list runs after the listed ones whichever is claimed first", async () => {
   const seen = [];
   const thread = documentStage({
     region: "thread",
@@ -233,19 +233,19 @@ test("document stages run in their fixed order whichever is claimed first", asyn
       seen.push("thread");
     },
   });
-  const annotations = documentStage({
-    region: "annotations",
+  const later = documentStage({
+    region: "probe-later",
     reading: () => ({}),
     paint: () => {
-      seen.push("annotations");
+      seen.push("probe-later");
     },
   });
   // Claim downstream before upstream.
-  void annotations.present();
+  void later.present();
   await thread.present();
   thread.disconnect();
-  annotations.disconnect();
-  assert.deepEqual(seen, ["thread", "annotations"]);
+  later.disconnect();
+  assert.deepEqual(seen, ["thread", "probe-later"]);
 });
 
 test("a reading that trades one field for another is a new reading, though both are undefined", async () => {

@@ -239,9 +239,10 @@ are ordinal, not numerical quality scores or independent author replications. On
 pairs identified by their saved output metadata as one Leaf and one Plain HTML output
 appear on the format axis; other pairs remain in the exact-outcome table. The
 **Visual pairs** view beside it lists each matched Leaf and Plain HTML pair in one
-table with its primary final-phase capture side by side, ordered by verdict when pair
-judgments are present. Saved-output views lead with the page and its saved copy, with
-earlier phases and other captured sizes beneath it.
+table with its primary final-phase captures side by side and each output's
+API-equivalent cost under the task title, ordered by verdict when pair judgments are
+present. Saved-output views lead with the page and its saved copy, with earlier phases
+and other captured sizes beneath it.
 
 To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 `--review FILE` (starting with an `<h1>` and optional `<lf-tabs>`). Inside that file,
@@ -461,7 +462,10 @@ directory of staged inputs. Codex authors run with web search and account connec
 defaults to serial provider calls and assertions for browser load. The decision round's
 user agent drives the page with the pinned Playwright CLI from development dependencies.
 `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user
-pins; `JUDGE_MODELS` owns quality judges independently. Native Codex author turns
+pins; `JUDGE_MODELS` owns quality judges independently; `MODEL_PRICES` holds list
+rates ($/1M tokens) used to compute API-equivalent dollar cost on harnesses that do
+not report `total_cost_usd` directly (Codex and Antigravity), keeping unpriced models
+or missing usage unknown (`None`). Native Codex author turns
 use `MODELS["codex"]`, with medium reasoning effort for author, live and pair turns.
 Antigravity runs isolate `HOME` (sharing only the host's Keychain login) under macOS
 `authoring_sandbox` with host plugin and rule paths denied; authors use

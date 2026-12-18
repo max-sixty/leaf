@@ -24,8 +24,9 @@
  *   into the user message. When `images` is non-empty, each PNG is copied into a fresh
  *   temporary directory under `realpath(tmpdir())` with a generic name (`image.png`, or
  *   `image-1.png`, ...), so `read_file` never sees sibling files or the original
- *   filename; the directory is removed once the call finishes. Antigravity reports no
- *   dollar `cost`, so `cost` is omitted.
+ *   filename; the directory is removed once the call finishes. `cost` is priced from
+ *   `agy`'s reported token usage at the model's list rates (`MODEL_PRICES` in
+ *   `arms.py`), or omitted when the model has no rates or usage is absent.
  */
 import { copyFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

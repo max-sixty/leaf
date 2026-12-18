@@ -127,7 +127,6 @@ type IdleSeat = { kind: "idle" };
 type NoticeSeat = {
   kind: "notice";
   news: Notice | null;
-  holding: boolean;
   stopWatching: (() => void) | null;
 };
 type StepSeat = { kind: "step" };
@@ -139,6 +138,7 @@ type NoticeReading = Readonly<{
   press: NoticePress | null;
   about: string | null;
   news: boolean;
+  held: boolean;
 }>;
 
 const IDLE_NOTICE: NoticeReading = Object.freeze({
@@ -147,6 +147,7 @@ const IDLE_NOTICE: NoticeReading = Object.freeze({
   press: null as NoticePress | null,
   about: null as string | null,
   news: false,
+  held: false,
 });
 const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
 
@@ -157,8 +158,9 @@ const announcementState = Atom.make<Announcement | null>(null);
 
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
-// can, as `{action, keys, run, stands}`; what it is `about` (the header); and whether it
-// is news, which answers no gesture of the user's. Errors are no notices: they go through errors.js, which
+// can, as `{action, keys, run, stands}`; what it is `about` (the header); whether it is
+// news, which answers no gesture of the user's; and whether it is past its time, held
+// until the user's next input (`showNotice`). Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
 export const answeringStepAtom: Atom.Atom<boolean> = Atom.make((get) =>
   get(steppingState),
@@ -198,9 +200,11 @@ function premisesHold(
 // time. One answering the user's own gesture with a press, or one its caller holds
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
-// from under a hand on its way there. The user's inputs within its time leave it
-// standing, so the Escape that takes the caret out of a reply box, where the field shows
-// no press, shows a discard's Undo rather than ending its notice. News passes on its time,
+// from under a hand on its way there. The folded leaf's peek draws no press, so it drops
+// the notice on its time (`held`; panel/field-controller.ts, `passingFacts`). The user's
+// inputs within its time leave it standing, so the Escape that takes the caret out of a
+// reply box, where the field shows no press, shows a discard's Undo rather than ending
+// its notice. News passes on its time,
 // its press with it, since it answers nothing the user did: the user chose that news
 // never hold the seat until they act (host/since-seen.js). A press stands no longer than it
 // can act: a gesture the log refused, or one taken back by any route, takes its notice
@@ -314,27 +318,21 @@ export class Notifications extends Context.Service<
         const current: NoticeSeat = {
           kind: "notice",
           news: background ? { message, options } : null,
-          holding: false,
           stopWatching: null,
         };
         seat = current;
+        const reading = { message, visible: true, press, about, news: background };
         runSeatTimer(
           Effect.sleep(NOTICE_MS).pipe(
             Effect.andThen(
               Effect.sync(() => {
-                if (stays) current.holding = true;
+                if (stays) presentNotice({ ...reading, held: true });
                 else retireNotice();
               }),
             ),
           ),
         );
-        presentNotice({
-          message,
-          visible: true,
-          press,
-          about,
-          news: background,
-        });
+        presentNotice({ ...reading, held: false });
         if (!background) gestureInLayer("notice");
         const premises = [stands, press?.stands].filter((premise) => premise != null);
         if (seat === current && premises.length) {
@@ -398,7 +396,7 @@ export class Notifications extends Context.Service<
         announceInLayer(detail);
       addEventListener(ANNOUNCE, onAnnounce);
       const stopUserInput = onUserInput((event) => {
-        if (seat.kind !== "notice" || !seat.holding) return;
+        if (!registry.get(noticeState).held) return;
         const path = event.composedPath();
         if (
           path.some(

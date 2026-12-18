@@ -189,8 +189,9 @@ function activeWalk(get: AtomRead) {
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
 // the folded leaf shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows; the leaf's peek draws no press (`pressless`).
-// A walk over its list says its place alone.
+// as on desktop, so the notice then shows. The leaf's peek draws no press (`pressless`),
+// so nothing there keeps a notice past its time (`held`). A walk over its list says its
+// place alone.
 function passingFacts(
   says: ReadonlySet<string>,
   get: AtomRead,
@@ -201,8 +202,9 @@ function passingFacts(
   const walk = activeWalk(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
+  const over = pressless && notice.held;
   return {
-    notice: notice.visible && !said ? notice : null,
+    notice: notice.visible && !said && !over ? notice : null,
     goTo,
     step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
   };

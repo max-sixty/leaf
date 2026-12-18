@@ -6,7 +6,7 @@ page script beyond [page-behavior.md](page-behavior.md).
 Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 
 - **Widget SDK (`defineWidget`, Commands, Mounts, Atoms)**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
-- **Threads (`ThreadCards`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
+- **Threads (`ThreadCards`, `ThreadMark`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
 - **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`)
 - **Shared web code**: `browser/runtime/lib/` (`controls.js`, `effect-helpers.js`, `icon-paths.js`, `inline.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
 - **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`), `browser/styles/tokens.css`
@@ -430,11 +430,15 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 
 ## Threads, visual parts, and margin contributions
 
-Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
+Import `ThreadCards`, `ThreadMark`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
 Draw `ThreadCards(h, { key, props: { datum } })` beside each row whose threads the widget
 shows (one per datum): Leaf draws the row's threads there while the widget draws that
-row, otherwise Leaf draws them in the margin. `ComposeThread.make({ datum })` opens
-Leaf's comment box without needing a registry key. Style resolved disclosures via
+row, otherwise Leaf draws them in the margin. Draw `ThreadMark(h, { key, props: { role?,
+class? } })` where a widget offers a Comment control that also shows the widget's thread
+badge and opens its thread card instead of a separate margin row.
+`ComposeThread.make({ datum })` opens Leaf's comment box without needing a registry key.
+When the widget draws `ThreadMark` and already has a thread or put-away draft,
+`ComposeThread.make({})` toggles that thread card or resumes the draft instead. Style resolved disclosures via
 `.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
 margin entries, and declare `visual` parts for movable elements.
 

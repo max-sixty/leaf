@@ -771,7 +771,18 @@ def test_unit_claim_arrivals_share_one_window_with_the_open_page_map(browser, se
     The visible Page Map joins those same arrivals; reopening it later or repainting
     the two units cannot restart either pulse.
     """
-    page = open_page(browser, live_url(serve(BOARD_PAGE)))
+    # Keep the board inside the column so its cards' On it entries sit in the right rail
+    # beside the Page Map arrivals rather than being omitted off-rail.
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                BOARD_PAGE.replace(
+                    '<lf-board id="sprint">', '<div><lf-board id="sprint">'
+                ).replace("</lf-board>", "</lf-board></div>")
+            )
+        ),
+    )
     resized(page, 1440, 900)
     # A receipt-only move owes no agent work. First reorder a card and open a task on
     # the board, so the two later moves change work already in hand and are delivered.

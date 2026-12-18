@@ -447,6 +447,18 @@ CASES = (
         + "</div>",
         ({"element": "keypad-d"},),
     ),
+    Case(
+        "nested-list-marker",
+        "A full-width nested list item between full lines; its pin clears both words and"
+        " the CSS list marker bullet.",
+        '<ul style="margin:0;padding-left:44px">'
+        f"<li>{WORDS} {MORE}"
+        '<ul style="margin:0;padding-left:28px">'
+        f'<li id="nested-list-marker-li">{WORDS} {MORE}</li>'
+        f"<li>{MORE} {WORDS}</li>"
+        "</ul></li></ul>",
+        ({"element": "nested-list-marker-li"},),
+    ),
 )
 
 
@@ -522,13 +534,31 @@ READING = """async (anchors) => {
     first - innerHeight / 2,
   );
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  // Every run of words the case draws, a formula's in its shadow root included.
+  // Every run of words the case draws (a formula's in its shadow root and outside list
+  // markers included).
   const words = [];
   const read = (root) => {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      if (node.shadowRoot) read(node.shadowRoot);
-      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (node.shadowRoot) read(node.shadowRoot);
+        if (node.tagName === 'LI' && node.checkVisibility()) {
+          const style = getComputedStyle(node);
+          if (style.listStyleType !== 'none' && style.listStylePosition === 'outside') {
+            const rect = node.getBoundingClientRect();
+            const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || 18;
+            const bullet = clipped(node.parentElement ?? node, {
+              left: rect.left - 16,
+              right: rect.left - 4,
+              top: rect.top,
+              bottom: rect.top + Math.min(line, rect.height),
+            });
+            if (bullet) words.push(bullet);
+          }
+        }
+        continue;
+      }
+      if (!node.data.trim()) continue;
       const holder = node.parentElement ?? node.getRootNode().host;
       if (!holder.checkVisibility()) continue;
       const range = document.createRange();

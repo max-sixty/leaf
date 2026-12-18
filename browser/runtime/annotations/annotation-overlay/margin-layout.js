@@ -6,6 +6,12 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
    drawings, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
+   The maintainer chose rail-only display for status-only rows (`On Me`, `Queued`,
+   `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
+   open desktop right rail and are withheld whenever a row would fall back to a pin
+   (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
+   suggestions, changes, and package contributions while the floating panel, option state,
+   and deck strips carry question and delivery status.
    Hiding annotations reveals what a pin covers. User-held controls retain their seat.
    The stylesheet places each row from what this pass writes on it
    (annotation-theme.css, at .lf-margin-cluster): its posture as `data-lf-place`, and
@@ -64,6 +70,7 @@
    `display: contents` while its rendered descendants remain usable, and a collapsed
    target has no rendered part to offer. */
 import { createStateAtom } from "../../base/state-atom.js";
+import { THREAD_CARD } from "../../records/thread/outlets.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
@@ -248,6 +255,7 @@ import {
 
 
 
+
 const shownRead = (read      )                    => read.shown;
 
 const rows = new Map                         ();
@@ -297,8 +305,8 @@ function watchGeometry(geometry              , layer       ) {
 }
 
 const onSurface = (node      ) => Boolean(closestAcross(node, SURFACES));
-// The id of the thread card a margin row opens (margin-card.js).
-export const THREAD_CARD = "lf-margin-preview";
+// The id of the thread card a margin row opens (records/thread/outlets.js).
+export { THREAD_CARD };
 // A row the user holds, which packing seats before every other (`packRow`): one under
 // the pointer, with focus in it, with its options open, or whose entry has the thread
 // card open, as that entry's disclosure relation says (margin-rail.js, `relation`). Opening options can move focus before the next layout pass;
@@ -590,9 +598,10 @@ export function mountMarginLayer(root             , projection             ) {
   // and the column's watch with the page's first paint, as the first row's registration
   // would (`registerMarginRow`).
   if (rows.size) watchFirstGeometry(layer);
-  // A window resize can change the posture and bounds of every row.
+  // A window resize can change the posture, target positions and bounds of every row.
   window.addEventListener("resize", () => {
     seatings.clear();
+    pushes.clear();
     scheduleMarginLayout();
   });
   faces.observe(projection, {
@@ -939,6 +948,7 @@ export function registerMarginRow(row             , options            ) {
     point: options.point(),
     passage: options.passage(),
     order: options.order,
+    railOnly: Boolean(options.railOnly),
   };
   const was = registered.get(row);
   if (was?.order !== named.order) rowsInOrder = false;
@@ -955,6 +965,7 @@ export function registerMarginRow(row             , options            ) {
     was &&
     was.target === named.target &&
     was.point === named.point &&
+    was.railOnly === named.railOnly &&
     samePassages(was.passage, named.passage)
   ) {
     // A new place in the order moves the row among its lane's children, not its seat.
@@ -971,6 +982,7 @@ function watchFirstGeometry(layer       ) {
 }
 // What each row named when it was last registered (`registerMarginRow`).
 const registered = new WeakMap
+
 
 
 
@@ -1062,10 +1074,14 @@ function createPassContext(layer       )              {
   // A row the user holds is read afresh, so it is seated from where it stands.
   const holding = heldRows(layer);
   heldAtPass = holding;
-  const documentScrolls = !/^(hidden|clip)$/.test(
-    getComputedStyle(pageScroller).overflowY,
-  );
   const main = marginColumn();
+  // A full-height workspace (`--lf-full-height: 1` on `main`) fills the viewport without
+  // scrolling the document, so its pins stay inside the viewport rather than causing
+  // document overflow below a workspace footer.
+  const documentScrolls =
+    !/^(hidden|clip)$/.test(getComputedStyle(pageScroller).overflowY) &&
+    !/^(hidden|clip)$/.test(getComputedStyle(document.body).overflowY) &&
+    getComputedStyle(main).getPropertyValue("--lf-full-height").trim() !== "1";
   const columnRect = proseRect(main);
   const shell = shellRight();
   const stands = railStands(main);
@@ -1285,6 +1301,18 @@ function readRows(layer       , context             ) {
       railInner,
       half: size / 2,
     });
+    if (place === "pin" && options.railOnly) {
+      const at = stoodAt(row);
+      reads.push({
+        row,
+        options,
+        lane: at?.lane ?? ROOT_LANE,
+        container: at?.container,
+        home: at?.home,
+        shown: false,
+      });
+      continue;
+    }
     const shown = Boolean(extent && visibleTargetParts(target).length);
     reads.push({
       row,
@@ -1373,6 +1401,7 @@ function solveSeating(
     }
     const box = read.row.getBoundingClientRect();
     seatedFaces.set(read.row, { width: box.width, height: box.height });
+    const { width, height } = box;
     // Keep a seat the user is holding. Focus moving into a carried row could hold
     // its stale seat before the pass has checked it.
     const held =
@@ -1380,12 +1409,10 @@ function solveSeating(
     return {
       key: read.row,
       rect: {
-        left:
-          read.place === "pin" ? read.extent.right - pinInset - box.width : railInner,
-        right:
-          read.place === "pin" ? read.extent.right - pinInset : railInner + box.width,
+        left: read.place === "pin" ? read.extent.right - pinInset - width : railInner,
+        right: read.place === "pin" ? read.extent.right - pinInset : railInner + width,
         top: read.top,
-        bottom: read.top + box.height,
+        bottom: read.top + height,
       },
       held,
       ...(read.place === "pin" && held ? { holding: box } : {}),

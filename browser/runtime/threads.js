@@ -13,6 +13,11 @@
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
      widget or its `datum` and the comment box written on them, and draws them.
+   - `ThreadMark`: a widget's unified Comment + thread button. At rest (no standing threads
+     or put-away drafts on the widget) it draws a neutral Comment press that opens Leaf's
+     comment box; once a thread or put-away draft stands there it owns that target's thread
+     mark (accent/user-turn color, unread/draft dot, count pill) and opens Leaf's thread
+     card from that button, leaving no duplicate thread pin in the margin.
    - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
    - `ThreadPart`: an outlet in the widget's view for a `"thread"`, `"message"`, or
@@ -28,6 +33,7 @@
    thread's words as live Ranges or a key that puts a package widget on every page,
    until someone builds a package that draws a fuller margin. */
 import {
+  Atom,
   AtomRegistry,
   Component,
   Effect,
@@ -39,8 +45,11 @@ import {
   Schema,
 
   Stream,
+  UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 
+import { countedKind, KINDS } from "./base/contribution-model.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
 import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
@@ -50,14 +59,33 @@ import {
 
 } from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
-import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
+import {
+  openMarkOutletAtom,
+  OutletReport,
+  partsOf,
+  RegisterMark,
+  THREAD_CARD,
+  ThreadOutlets,
+} from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
 import {
   AnchoredCommentBox,
   CommentSeat,
 } from "./annotations/composing/anchored-comment-box.js";
+import { annotationInventory } from "./features/annotation-inventory.js";
+import {
+  awaitingUser,
+  hasDrafts,
+  markedOutletOf,
+  spokenContext,
+  unreadIn,
+  unreadOnUser,
+
+} from "./features/margin-model.js";
+import { actionPress } from "./lib/controls.js";
 import { contents } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
+import { progressFace } from "./records/thread/workflow.js";
 
 
 
@@ -152,6 +180,215 @@ const ThreadCardsNoDeps = Html.component({
 // reading draws in, where the root runs them on its own (readings/effect-root.ts).
 export const ThreadCards = Component.provide(
   ThreadCardsNoDeps,
+  Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+);
+
+
+
+
+
+
+const NO_MARKED                                    = new Map();
+const sameMarked = (
+  a                                   ,
+  b                                   ,
+) =>
+  a.size === b.size &&
+  [...a].every(([outlet, entry]) => {
+    const other = b.get(outlet);
+    return (
+      other !== undefined &&
+      entry.threads === other.threads &&
+      entry.putAwayDraft === other.putAwayDraft &&
+      entry.workflow === other.workflow
+    );
+  });
+
+const markedOutletsAtom = Atom.make((get) => {
+  const { entries } = get(annotationInventory.atom);
+  let byOutlet
+
+
+           = null;
+  for (const entry of entries) {
+    for (const choice of entry.choices) {
+      if (choice.kind !== "comment") continue;
+      const outlet = markedOutletOf(choice);
+      if (!outlet) continue;
+      byOutlet ??= new Map();
+      const held = byOutlet.get(outlet) ?? { threads: null, putAwayDraft: false };
+      held.threads = choice;
+      byOutlet.set(outlet, held);
+    }
+    for (const item of entry.items) {
+      if (item.kind !== "draft" || !item.markOutlet) continue;
+      byOutlet ??= new Map();
+      const held = byOutlet.get(item.markOutlet) ?? {
+        threads: null,
+        putAwayDraft: false,
+      };
+      held.putAwayDraft = true;
+      byOutlet.set(item.markOutlet, held);
+    }
+  }
+  if (!byOutlet) return NO_MARKED;
+  const result = new Map                      ();
+  for (const [outlet, { threads, putAwayDraft }] of byOutlet) {
+    result.set(
+      outlet,
+      Object.freeze({
+        threads,
+        putAwayDraft,
+        workflow: threads
+          ? progressFace(annotationInventory.workflowReceipt(get, threads.items))
+          : null,
+      }),
+    );
+  }
+  return result                                     ;
+}).pipe(Atom.withEquality(sameMarked), Atom.keepAlive);
+
+const WidgetCommentable = UiAtom.family(
+  Atom.family((id        )                     =>
+    Atom.make((get) => readThreads(get, id).commentable),
+  ),
+  { name: "ThreadMark.commentable" },
+);
+const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
+const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
+const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
+
+const ThreadMarkControl = Html.component({
+  name: "leaf/ThreadMarkControl",
+  props: Schema.Struct({
+    widget: Schema.String,
+    role: Schema.optional(Schema.Literals(["mark", "symbol"])),
+    class: Schema.optional(Schema.String),
+  }),
+  model: Schema.Null,
+  message: MarkMessage,
+  reads: {
+    commentable: {
+      provider: WidgetCommentable,
+      select: (_model, { widget }) => widget,
+    },
+    marks: MarkedOutlets,
+    openOutlet: OpenMarkOutlet,
+  },
+}).make({
+  init: () => null,
+  update: {
+    Pressed: ($) => $.run(ComposeThread.make({})),
+  },
+  view: (h) => {
+    if (!h.reads.commentable) return contents(h, []);
+    const outlet = h.id("outlet");
+    const reading = h.reads.marks.get(outlet);
+    const choice = reading?.threads ?? null;
+    const items = choice?.items ?? NO_THREADS;
+    const count = items.length;
+    const hasThreads = count > 0;
+    const unread = hasThreads ? unreadIn(items) : 0;
+    const draft = (hasThreads && hasDrafts(items)) || Boolean(reading?.putAwayDraft);
+    const dotted = unread > 0 || draft;
+    const counted = count > 1;
+    const open = hasThreads && h.reads.openOutlet === outlet;
+    const role = h.props.role ?? "mark";
+    const classes = ["lf-thread-mark", h.props.class].filter(Boolean).join(" ");
+    const name = hasThreads ? countedKind(KINDS.comment, count) : "Comment";
+    const context = choice
+      ? spokenContext(choice)
+      : reading?.putAwayDraft
+        ? "Draft"
+        : null;
+    const label = context ? `${name}, ${context}` : name;
+    const detail = context ? [context] : undefined;
+    return contents(h, [
+      actionPress(
+        h,
+        role,
+        classes,
+        label,
+        { key: "comment", action: "comment", name, detail },
+        (press) => {
+          const wired = press
+            .onMount(RegisterMark({ outlet }))
+            .attrs({
+              "data-lf-thread-mark": outlet,
+              "data-lf-has-threads": hasThreads ? "" : undefined,
+              "data-lf-turn": hasThreads && awaitingUser(items) ? "user" : undefined,
+              "data-lf-agent-workflow":
+                hasThreads && reading?.workflow ? reading.workflow : undefined,
+              "aria-controls": hasThreads ? THREAD_CARD : undefined,
+              "aria-expanded": hasThreads ? (open ? "true" : "false") : undefined,
+            })
+            .on("click", MarkMessage.Pressed());
+          return dotted || counted
+            ? wired.children(
+                h.span
+                  .class("lf-badges")
+                  .attr("aria-hidden", "true")
+                  .children(
+                    dotted
+                      ? h.span
+                          .class("lf-unread-dot")
+                          .attr(
+                            "data-lf-turn",
+                            unread > 0 && unreadOnUser(items) ? "user" : undefined,
+                          )
+                          .attr("data-lf-drafts", !unread && draft ? "" : undefined)
+                      : null,
+                    counted
+                      ? h.span.class("lf-badge-count").children(String(count))
+                      : null,
+                  ),
+              )
+            : wired;
+        },
+      ),
+      OutletReport(h, {
+        key: "report",
+        props: { kind: "mark", outlet },
+      }),
+    ]);
+  },
+});
+
+/** Unified Comment + thread mark button in a widget's view:
+ *  `ThreadMark(h, { key, props: { role?, class? } })`.
+ *  Renders nothing when the widget seat is not commentable (unnamed, offline, or in a
+ *  thread message). At rest it draws a neutral Comment press that opens Leaf's comment
+ *  box; when standing threads or a put-away draft belong to the widget it takes
+ *  ownership of their indicator and opens Leaf's thread card from this button,
+ *  suppressing any duplicate margin pin. */
+const ThreadMarkNoDeps = Html.component({
+  name: "leaf/ThreadMark",
+  props: Schema.Struct({
+    role: Schema.optional(Schema.Literals(["mark", "symbol"])),
+    class: Schema.optional(Schema.String),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    widget: { provider: ThreadOutlets, optional: true },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.reads.widget
+      ? ThreadMarkControl(h, {
+          key: "control",
+          props: {
+            widget: h.reads.widget,
+            role: h.props.role,
+            class: h.props.class,
+          },
+        })
+      : contents(h, []),
+});
+export const ThreadMark = Component.provide(
+  ThreadMarkNoDeps,
   Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
 );
 

@@ -97,7 +97,8 @@ where a package answers with the browser's own call instead.
 | Whether the page shows a node at all, and what it shows of a sample it holds                          | `dom/geometry.js` `presented`, `frameView`, `watchRoom`                                |
 | Whether a box placed against a target belongs in layout yet                                           | `dom/geometry.js` `nearWindow`, `nearObserver`                                         |
 | Where an element or Range destination is, and how much of it survives clipping                        | `dom/geometry.js` `placeBox`, `clippedPlace`                                           |
-| What a target draws, its list marker included, where the marks round it stand, and what draws them    | `dom/geometry.js` `inkedBox`, `markedBox`, `markedParts`                               |
+| What a target draws, its list marker included, where the marks round it stand, and what draws them    | `dom/geometry.js` `inkedBox`, `markedBox`, `markedParts`, `markerReach`                |
+| Declared sticky header/footer insets and whether a sticky element is currently stuck                  | `dom/geometry.js` `headerInset`, `footerInset`, `sticks`                               |
 | Paint over the page's targets, carried by scrolls                                                     | `readings/target-paint-geometry.js` `paintHomes`, `paintSet`                           |
 | The room the marks round a target take beside it, a named box's round it included                     | `readings/mark-room.js` `markRoom`                                                     |
 | Which box supplies each edge of what the page shows of an element: its own, a clip's, or the window's | `dom/geometry.js` `shownRectHeld`                                                      |
@@ -187,6 +188,7 @@ where a package answers with the browser's own call instead.
 | A draft's editing session: its caret and history between fields, its upload, dictation and engagement | `records/editor-sessions.js` `EditorSessions`, `engagedAtom`                           |
 | The editing session a box or its Send belongs to                                                      | `records/editor-sessions.js` `sessionAt`                                               |
 | Whether a thread stands on the page (margin entry, walk stop, current location)                       | `records/thread/replies.js` `standsOnPage`                                             |
+| Which threads and put-away drafts a widget's `<ThreadMark />` owns instead of the margin rail         | `records/thread/outlets.js` `markedThreadsAtom`, `markedDraftsAtom`, `markControl`     |
 | The draft a thread holds: its reply box or a rewrite                                                  | `records/drafts.js` `replyContext`, `rewriteContext`, `threadDraft`                    |
 | The draft a widget's verb keeps the user's words in                                                   | `records/drafts.js` `widgetDraft`                                                      |
 | Which of an action's detail fields holds the words the user wrote                                     | `state/registry-contract.js` `declaredWords`                                           |

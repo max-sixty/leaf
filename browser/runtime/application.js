@@ -727,8 +727,16 @@ function createApplication({
       },
     })                               ;
   }
-  const composeThread = (caller                , datum         ) =>
-    composeThreadAt(caller, datum, threadSurfaceCommands);
+  const composeThread = (caller                , datum         ) => {
+    if (
+      datum === undefined &&
+      caller.scope.kind === "page" &&
+      caller.id &&
+      overlay?.marginCard.pressMark(caller.id)
+    )
+      return true;
+    return composeThreadAt(caller, datum, threadSurfaceCommands);
+  };
 
   // Goes to a question or task by its id, which is also its row's on an On list: a
   // task at its row's arrival, a question asked in words at its message, and any other

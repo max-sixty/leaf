@@ -20,7 +20,7 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
-import { outletsOf } from "/runtime/records/thread/outlets.js";
+import { markControl, markOf, outletsOf } from "/runtime/records/thread/outlets.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
@@ -30,6 +30,7 @@ import {
   PrimaryReader,
   ThreadAction,
   ThreadCards,
+  ThreadMark,
   ThreadPart,
 } from "/runtime/threads.js";
 import { settled } from "./keyboard-host.mjs";
@@ -425,6 +426,7 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
                 .attr("data-opened", "")
                 .children(model.opened ?? ""),
               ThreadCards(h, { key: "seat", props: { datum: "d1" } }),
+              ThreadMark(h, { key: "mark", props: {} }),
               h.section
                 .key("reader")
                 .onMount(
@@ -458,6 +460,59 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
       .expectNone();
     assert.equal(Locator.textOf(scene.get(Locator.attr("data-opened", ""))), "t1");
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("ThreadMark draws a Comment button when commentable, issues ComposeThread at rest, and registers its mark outlet", async () => {
+  const calls = [];
+  const tag = nextTag();
+  const Comp = Html.component({
+    name: "MarkHost",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(
+          ThreadMark(h, { key: "comment", props: { class: "host-comment" } }),
+        ),
+      ),
+  });
+  await withMounted(
+    {
+      readThreads: (_get, id) => ({ commentable: Boolean(id) }),
+      composeThread: (caller, datum) => {
+        calls.push([caller.id, datum ?? null]);
+      },
+    },
+    async () => {
+      const named = mountWidget(tag, "mark-widget", Comp);
+      try {
+        await settled();
+        const offer = markOf(readAtom, "mark-widget");
+        assert.ok(offer);
+        const button = named.el().querySelector(".host-comment");
+        assert.ok(button instanceof HTMLButtonElement);
+        assert.equal(markControl(null, offer.outlet), button);
+        button.click();
+        await settled();
+        assert.deepEqual(calls, [["mark-widget", null]]);
+      } finally {
+        named.close();
+      }
+      assert.equal(markOf(readAtom, "mark-widget"), null);
+
+      const unnamed = mountWidget(tag, "", Comp);
+      try {
+        await settled();
+        assert.equal(unnamed.el().querySelector(".host-comment"), null);
+      } finally {
+        unnamed.close();
+      }
+    },
+  );
+});
 
 test("PrimaryReader waits for ready token and emits edited threads", async () => {
   const tag = nextTag();

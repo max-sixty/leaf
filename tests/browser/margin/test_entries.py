@@ -955,7 +955,8 @@ def test_a_margin_row_leaves_with_its_target_before_the_next_paint(
 
 
 def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
-    """The pin face marks placement; status, actions and disclosures keep their meanings."""
+    """The pin face marks placement; status-only receipts stay omitted off-rail while
+    actions and disclosures keep their meanings."""
     source = leaf_page(
         "Pin controls",
         """
@@ -1014,7 +1015,9 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
         page.emulate_media(color_scheme=scheme)
         page.mouse.move(0, 0)
         margins_laid_out(page)
-        controls = (status, accept, thread, more)
+        # Status-only receipts stay rail-only and are omitted without a rail.
+        expect(status).to_be_hidden()
+        controls = (accept, thread, more)
         faces = []
         for control in controls:
             expect(control).to_be_visible()
@@ -1029,14 +1032,10 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
         assert faces[0]["border"] == ["1px", token_colour(page, "--lf-border")]
         # The glyphs keep what they say on the rail: Accept's tone, a thread's blue.
         assert inks == [
-            token_colour(page, "--lf-ink-2"),
             token_colour(page, "--lf-ok-ink"),
             token_colour(page, "--lf-accent"),
             token_colour(page, "--lf-ink-2"),
         ], inks
-        status.hover()
-        assert status.evaluate(read_face) == {**faces[0], "ink": inks[0]}
-        page.mouse.move(0, 0)
 
         more.click()
         reject = cluster.locator("[data-lf-margin-entry-key=reject]")
@@ -1048,15 +1047,6 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
             "ink": token_colour(page, "--lf-danger-ink"),
         }
         page.keyboard.press("Escape")
-
-    expect(status).to_have_attribute("data-lf-behavior", "status")
-    assert status.evaluate(
-        "control => control.localName === 'span' && control.tabIndex < 0"
-    )
-    expect(status).to_have_css("cursor", "default")
-    before = events_model.read_events(serve.page_dir)
-    status.click()
-    assert events_model.read_events(serve.page_dir) == before
 
     thread.focus()
     thread.press("Enter")

@@ -4,21 +4,21 @@
    assembles protocol events, or imports state application. It is an epoch presenter of
    the primary reader: the publication claims its region, and the pass paints the reader
    once Effect UI has drawn the reading, then has placement place every anchor again,
-   since what the reader drew can hold an element an anchor names (anchor-placement.js,
-   `placeAgain`). Placement follows the rest of what it places itself, and places it once
-   the root has drawn it. Its presentation ticket stands until the widgets of the
-   messages that reader drew are presented, which no surface's drawing waits for. Which
-   outlet draws each thread is state (outlets.js), and each outlet draws the threads
-   placement seats in it (inline.js). The region's reading holds everything of Leaf's the
-   paint draws from (`readRegion`), so a change to any of it claims the region, and the
-   paint, before and after it waits for preparation, draws from that reading alone. When
-   each message was said its drawing follows itself (transcript.js, `SaidTime`). A caller
-   that must wait for a paint before it places a thread claims it through `present`.
+   since what the reader drew can hold an element an anchor names, and a claim of the
+   pass may come from a draw no reading carries, as a widget's draw of its data
+   (anchor-placement.js, `placeAgain`). Placement follows what it places itself. Its
+   presentation ticket stands until the widgets of the messages that reader drew are
+   presented, which no surface's drawing waits for. Which outlet draws each thread is
+   state (outlets.js), and each outlet draws the threads placement seats in it
+   (inline.js). The region's reading holds everything of Leaf's the paint draws from
+   (`readRegion`), so a change to any of it claims the region, and the paint, before and
+   after it waits for preparation, draws from that reading alone. When each message was
+   said its drawing follows itself (transcript.js, `SaidTime`). A caller that must wait
+   for a paint before it places a thread claims it through `present`.
    The pass paints no other owner's region: what placement decides about a thread
    reaches the margin as readings the margin's paint follows (anchor-placement.js
-   `placedAt`, outlets.js `seatedThreadsAtom`). The page's geometry hears every move
-   placement makes (`pageShifted`), as the targets it paints and aims at stand where
-   placement puts them.
+   `placedAt`, outlets.js `seatedThreadsAtom`), and the page's geometry hears each move
+   (anchor-placement.js, `placed`).
    A user in a thread the pass moves, and the reply they write there, go on where it
    stands, as the reading of where threads are drawn moves them, not this pass
    (records/thread/destination.js, `carry`). */
@@ -38,7 +38,7 @@ import { runtimeAtoms } from "../../state/context.js";
 import { authoredScope, pageDocument } from "../../readings/passages.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { hearPlacements, placeAgain } from "./anchor-placement.js";
+import { placeAgain } from "./anchor-placement.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
@@ -135,13 +135,10 @@ export function createThreadPresentation({
     if (inChrome(target) && authoredScope(target) === pageDocument()) return;
     void present();
   };
-  const layer = Layer.mergeAll(
-    hearPlacements("thread presentation", () => pageGeometry.pageShifted()),
-    Layer.effectDiscard(
-      Effect.acquireRelease(
-        Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
-        () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
-      ),
+  const layer = Layer.effectDiscard(
+    Effect.acquireRelease(
+      Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
+      () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
     ),
   );
 

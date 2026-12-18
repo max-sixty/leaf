@@ -30,8 +30,10 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { servedState } from "../served.mjs";
-import { getService } from "/runtime/base/document-context.js";
-import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
+import {
+  placedThread,
+  savedDraftPlace,
+} from "/runtime/records/thread/anchor-placement.js";
 
 // A widget in a thread's message, which a test draws where it needs one.
 const SLOW = "slow-panel-widget";
@@ -232,16 +234,15 @@ test("a reply begun or put away claims no thread pass, and a resolved thread fol
 });
 
 // Placement places the saved comment drafts, so a reply's words, which are about no
-// place, move nothing it places as they start being saved, and a comment's on a passage
-// does. Each step is a draw of the document's root (`drawn`), after which placement
-// places again only where what it follows moved.
-test("a reply's saved words move nothing placement places, a comment draft's do, and its drawing doesn't", async (t) => {
+// place, place nothing again as they start being saved, and a comment's on a passage
+// places it, in the task that saved it, as one from another tab does. Each placement
+// stands each anchor anew, so a placement standing as it was is one nothing placed again.
+test("a reply's saved words place nothing again, a comment draft's are placed, and its drawing places nothing", async (t) => {
   applicationState.setPhase("ready");
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
-  const placement = getService(AnchorPlacement);
   const reply = replyContext(key);
   const comment = commentContext("saved-words");
   t.after(() => {
@@ -249,14 +250,17 @@ test("a reply's saved words move nothing placement places, a comment draft's do,
     clearDraft(comment);
     page.end();
   });
-  placement.drawn();
+  await turns();
+  const thread = placedThread(readAtom, root.id);
+  assert.ok(thread, "the thread is placed");
   saveDraft(reply, "A reply being written");
   await turns();
-  assert.equal(placement.drawn(), false, "a reply's words");
+  assert.equal(placedThread(readAtom, root.id), thread, "a reply's words");
   const anchor = { element: page.owner.id };
   saveDraft(comment, "A comment being written", { anchor });
-  await turns();
-  assert.equal(placement.drawn(), true, "a comment's words on a passage");
+  await Promise.resolve();
+  const saved = savedDraftPlace(readAtom, comment);
+  assert.equal(saved?.place, page.owner, "a comment's words on a passage");
   // The page's ink follows the comment's drawing itself (drawing-ink.js), so another
   // tab's stroke on it, or its removal, moves nothing placement reads.
   const stroke = (x) => ({
@@ -270,10 +274,10 @@ test("a reply's saved words move nothing placement places, a comment draft's do,
   });
   saveDraft(comment, "A comment being written", { anchor, drawing: stroke(0) });
   await turns();
-  assert.equal(placement.drawn(), false, "a stroke on the comment");
+  assert.equal(savedDraftPlace(readAtom, comment), saved, "a stroke on the comment");
   saveDraft(comment, "A comment being written", { anchor, drawing: null });
   await turns();
-  assert.equal(placement.drawn(), false, "the stroke taken off");
+  assert.equal(savedDraftPlace(readAtom, comment), saved, "the stroke taken off");
 });
 
 // A route to a message a seat holds back waits for the seat to draw it, which a failing

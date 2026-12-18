@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { placeThreads } from "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -9,7 +9,6 @@ import {
   readWork,
   subjectPlace,
 } from "/runtime/records/questions/place.js";
-import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
   placedThread,
@@ -27,10 +26,6 @@ import {
   questionPlaceNames,
 } from "/runtime/state/questions/source.js";
 import { servedOnListRow, servedState, servedThread } from "../served.mjs";
-import { getService } from "/runtime/base/document-context.js";
-
-// Every anchor placed as the page stands now (`AnchorPlacementService["read"]`).
-const placeThreads = (input) => getService(AnchorPlacement).read(input);
 
 // A list of questions with the indexes the page's inventory publishes.
 const indexed = (items) => ({

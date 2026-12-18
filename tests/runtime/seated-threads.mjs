@@ -17,14 +17,11 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
-import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
+import { placeThreads } from "./boot.mjs";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { mountTree } from "./mount-tree.mjs";
 import { servedState, servedThread } from "../served.mjs";
-
-// Every anchor placed as the page stands now (`AnchorPlacementService["read"]`).
-const placeThreads = (input) => getService(AnchorPlacement).read(input);
 
 let count = 0;
 const modules = {};

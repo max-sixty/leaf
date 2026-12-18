@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { placeThreads } from "./boot.mjs";
 import {
   boxesOnScreen,
   mountSeat,
@@ -20,7 +20,6 @@ import {
   widgetOutletsAtom,
   seatedIn,
 } from "/runtime/records/thread/outlets.js";
-import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
@@ -32,9 +31,6 @@ import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-
-// Every anchor placed as the page stands now (`AnchorPlacementService["read"]`).
-const placeThreads = (input) => getService(AnchorPlacement).read(input);
 
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.

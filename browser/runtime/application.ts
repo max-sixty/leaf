@@ -922,7 +922,15 @@ function createApplication({
     Layer.mergeAll(
       commentMarks.pipe(Layer.provide(threadActionsLayer)),
       threadPresenter.layer,
-    ).pipe(Layer.provideMerge(AnchorPlacement.layer(anchoredCommentBoxDraft))),
+    ).pipe(
+      Layer.provideMerge(
+        AnchorPlacement.layer({
+          boxDraft: anchoredCommentBoxDraft,
+          // The paint and aim that stand on the targets placement moves.
+          placed: () => pageGeometry.pageShifted(),
+        }),
+      ),
+    ),
     threadDestinations.layer,
     endGoneReplies,
     stateFeedLayer,

@@ -122,6 +122,27 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     expect(notice).to_have_count(0)
 
 
+def test_a_comment_another_tab_puts_away_stands_in_this_tab_s_margin(
+    browser, serve, one_user
+):
+    """A comment written on a passage in another tab and put away stands in this tab's
+    margin too, by the passage it is about, though nothing on this page draws the draft
+    until placement has placed it (records/thread/anchor-placement.js, `followed`)."""
+    url = serve(LONG_PAGE)
+    first = open_page(browser, url, context=one_user)
+    second = open_page(browser, url, context=one_user)
+    for tab in (first, second):
+        resized(tab, 1440, 900)
+    entry = first.locator('[data-lf-margin-for="p3"] .lf-margin-marker')
+    expect(entry).to_have_count(0)
+
+    choose_comment_target(second, "#p3")
+    write(second.locator(".lf-response-control"), "About the third.")
+    second.keyboard.press("Escape")
+    expect(second.locator('[data-lf-margin-for="p3"] .lf-margin-marker')).to_have_count(1)
+    expect(entry).to_have_count(1)
+
+
 def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, serve):
     """Another tab's save of the shared edit closes this tab's open editor, and the user
     who was writing in it finds themselves on the draft, on its Edit, as they come back,

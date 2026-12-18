@@ -6,6 +6,7 @@ import re
 import shutil
 
 import pytest
+from in_page import draft_drawing
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -13,7 +14,6 @@ from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
     DRAFT_BOXES,
-    DRAWN_GLYPHS,
     available_commands,
     caret_truthful_probe,
     compare_with,
@@ -723,7 +723,7 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
             "images => Promise.all(images.map(image => image.decode()))"
         )
         rendered(page)
-        drawn = draft.evaluate(DRAWN_GLYPHS)
+        drawn = draft_drawing.drawn_glyphs(draft)
         saved_boxes = draft.evaluate(DRAFT_BOXES)
 
         draft.hover()
@@ -736,11 +736,11 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
             arg=draft.element_handle(),
         )
         rendered(page)
-        reopened_end = draft.evaluate(DRAWN_GLYPHS)
+        reopened_end = draft_drawing.drawn_glyphs(draft)
         opened_boxes = draft.evaluate(DRAFT_BOXES)
         editor.evaluate("field => field.setSelectionRange(0, 0)")
         rendered(page)
-        reopened_start = draft.evaluate(DRAWN_GLYPHS)
+        reopened_start = draft_drawing.drawn_glyphs(draft)
 
         assert drawn["glyphs"]
         assert moved_glyphs(drawn, reopened_end, reopened_start) == []

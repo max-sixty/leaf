@@ -239,12 +239,9 @@ CONTROL_ARCHETYPES = (
 )
 
 
-# The layer's focus floor (surfaces.css), which rings every box holding visible focus
-# where no carrier wears the ring for it: the panel's own controls and rows among them.
-FLOOR_RING = (
-    ":is(:focus-visible, leaf-text:focus)"
-    ':not(body, [data-lf-projected-mark], [data-lf-focus-face="control"], [data-lf-focus-face="over"])'
-)
+# The layer's focus floor (element-marks.css), which rings every box holding visible focus
+# unless an explicit suppression or carrier replaces it: the panel's own controls and rows among them.
+FLOOR_RING = ":where(:focus-visible)"
 FACE_RING = '[data-lf-focus-face=""]'
 OVER_RING = '[data-lf-focus-face="over"]'
 

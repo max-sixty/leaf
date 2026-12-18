@@ -724,6 +724,12 @@ export default defineWidget('lf-capture-art', CaptureArt);
     )
     page.locator("#capture-target").scroll_into_view_if_needed()
     scroll_settled(page)
+    # Firefox scrolls to fractions of a pixel, and at a scale of 2 it then paints a
+    # fixed layer, as the capture area is, off the page by up to that fraction. At a
+    # whole pixel, as Chromium always stands, a crop at the area's box reads the
+    # pixels the area shows.
+    page.evaluate("scrollTo(0, Math.round(scrollY))")
+    scroll_settled(page)
     assert page.evaluate("scrollY") > 0
     return page
 

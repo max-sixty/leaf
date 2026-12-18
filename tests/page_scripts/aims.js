@@ -465,7 +465,7 @@
     await readPage();
     const controls = [];
     for (const el of document.querySelectorAll(
-      '[data-lf-offer], .lf-chrome button, .lf-chrome [role="button"],' +
+      '[data-lf-offer], .lf-chrome button, .lf-chrome select, .lf-chrome [role="button"],' +
         ' .lf-chrome [role="checkbox"], .lf-chrome [role="tab"], .lf-chrome .lf-btn',
     )) {
       const style = getComputedStyle(el);
@@ -473,7 +473,10 @@
         continue;
       // A box that takes no press is not an aim, however its cursor reads.
       if (style.pointerEvents === "none") continue;
-      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      // An overlaid native select (such as `.lf-fp-chooser > select`) sits transparent
+      // over its visible icon, so check its parent's visibility and opacity.
+      const shown = el.localName === "select" ? el.parentElement : el;
+      if (!shown?.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
         continue;
       if (style.display === "inline") continue;
       // The option mark is the one control held out, and it is a handover rather than an
@@ -491,10 +494,20 @@
       (el) => {
         const { box, w, h, by } = aim(el, floor);
         if (!box.width || !box.height) return;
+        // Panel bar icons keep the vertical floor and take `--lf-fp-press` wide
+        // (floating-panel.css).
+        const widthFloor = el.matches(
+          ":is(.lf-fp-head, .lf-fp-controls) .lf-icon-action, .lf-fp-chooser > select",
+        )
+          ? Math.min(
+              floor,
+              parseFloat(getComputedStyle(el).getPropertyValue("--lf-fp-press")),
+            )
+          : floor;
         const name =
           (el.className || el.tagName).toString().trim().split(/\s+/)[0] +
           ` ${JSON.stringify((el.textContent || "").trim().slice(0, 32))}`;
-        if (Math.min(w, h) < floor - 0.5)
+        if (w < widthFloor - 0.5 || h < floor - 0.5)
           found.push(
             `${name} at ${w.toFixed(1)}x${h.toFixed(1)}${by ? ` under ${by}` : ""}`,
           );

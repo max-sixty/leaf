@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from interact_support import PLUGIN_ROOT, append_carried_log_record
+from interact_support import PLUGIN_ROOT, append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -391,6 +391,7 @@ def test_a_head_s_words_take_its_controls_room_while_they_hide(
     "Me ju… · Que…", and each gives all it can before the head reaches nothing. The
     user's queued message holds each part."""
     url = serve(PANEL_PAGE)
+    record_claim(serve.page_dir)
     # A comment that stands taller than it is wide widens the card from its least
     # width, and the margin at this width caps it short of the head's words and
     # controls: written days ago, its head names its day and time.

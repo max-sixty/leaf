@@ -4,7 +4,7 @@ what the diff marks, and the decision a thread follows."""
 import re
 
 import pytest
-from interact_support import append_command
+from interact_support import append_command, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import (
@@ -75,6 +75,7 @@ def test_restating_a_widget_is_how_a_version_takes_the_pen_back(browser, serve):
     saying out loud."""
     url = serve(JOURNEY_V1)
     d = serve.page_dir
+    record_claim(d)
     append_command(
         d,
         {
@@ -293,7 +294,7 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
     resolved = page.evaluate(
         """async () => {
           const {resolveAnchor} = await window.__lfCheckApi();
-          return resolveAnchor({section: "card-x", quote: "session delete One line"})?.kind;
+          return resolveAnchor({element: "card-x", quote: "session delete One line"})?.kind;
         }"""
     )
     assert resolved == "passage", resolved

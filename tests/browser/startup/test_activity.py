@@ -20,9 +20,13 @@ from render_harness import (
     nudge,
     open_page,
     open_threads,
+    panel_field,
     panel_settled,
+    panel_view,
+    sending,
     shown,
     told,
+    write,
 )
 
 from leaf.source import render_probes as render_probes_model
@@ -179,3 +183,46 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
     )
     drawn = page.evaluate("() => globalThis.__lfTabMarkWidth")
     assert drawn > 0, "the tab's mark is not an image the browser can decode"
+
+
+def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, serve):
+    """An unheld local page starts calm, then raises the leaf to amber with `asks` and
+    labels unpicked updates `No session holding page` once the user sends an update.
+    Claiming the page switches the receipt to `Queued for Claude` and clears the unheld
+    request."""
+    page = open_page(browser, serve(LONG_PAGE))
+    d = serve.page_dir
+    panel = page.locator("leaf-floating-panel")
+    leaf = page.locator(LEAF)
+    composer = panel_field(page)
+
+    expect(composer).to_have_attribute(
+        "placeholder", re.compile(r"^Not on this page right now\b")
+    )
+    expect(panel).not_to_have_attribute("data-lf-asks", "")
+    expect(leaf).not_to_have_attribute("data-lf-tone", re.compile(r".+"))
+
+    write(composer, "Anyone listening?")
+    with sending(page, "the unheld comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+
+    expect(panel).to_have_attribute("data-lf-asks", "")
+    expect(panel).to_have_attribute("data-lf-tone", "away")
+    expect(leaf).to_have_attribute("data-lf-tone", "away")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
+        "No session holding page"
+    )
+    open_threads(page)
+    expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text(
+        "No session holding page"
+    )
+
+    # Claiming the page transitions both the panel status and the receipt in place.
+    record_claim(d, id="s", pid=os.getpid(), agent="Claude")
+    told(page)
+    expect(panel).not_to_have_attribute("data-lf-asks", "")
+    expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text("Queued for Claude")
+    page.locator(".lf-fp-thread").first.click()
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
+        "Queued for Claude"
+    )

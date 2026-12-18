@@ -53,8 +53,7 @@ pnpm run eval:view
   `--judge-harness codex` to cross-check with `JUDGE_MODELS["codex"]`). The
   hill-climbing playbook owns judge selection. `--model MODEL` overrides the author model
   (or the judge model when passed with `--from`), for example
-  `--harness claude-code --model claude-fable-5-2` or
-  `--from RUN --judge discovery --model gpt-6.2-sol`.
+  `--harness claude-code --model claude-fable-5-2`.
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
@@ -175,11 +174,17 @@ goes under `judgments/` in the new run, so judging the same samples again adds a
 comparison rather than replacing one. Render the report from the judging run and
 the runs it judged.
 
-Single-turn `pair` judgments (`pair_single`) hide Leaf's floating panel (and any
-`<lf-panel-trigger>` seat) in the judge's browser context so the judge focuses on each page's presentation and
-in-page controls rather than live agent chrome. This is an eval-only aberration:
-production Leaf and every other judge (multi-turn or decision-task `pair`,
-`authoring`, `discovery`, and `page_defects`) keep it visible.
+Single-turn `pair` judgments (`pair_single`, used for `prompts/*`) hide Leaf's session
+and commenting chrome in the judge's browser context (`HIDE_SESSION_CHROME_SCRIPT` in
+`dev/leaf_dev/eval_pages.py`) while leaving authored markup, themes, and in-page widgets
+intact, so the judge compares presentation and in-page controls against plain HTML with
+no live agent session behind the page. Multi-turn `arrangement_eval` tasks keep full Leaf
+chrome visible and default to `--condition leaf` (with `--condition both` and
+`--judge pair` available for multi-turn HTML comparisons); Leaf-only workflow suites
+(`usability_eval`, `delivery_eval`, `website_eval`, `fork_eval`) run without HTML pairs.
+Hiding session chrome is eval-only and applies only to `pair_single`: production Leaf
+and every other judge (multi-turn or decision-task `pair`, `authoring`, `discovery`, and
+`page_defects`) keep all Leaf chrome visible.
 
 ### Explore a saved sample
 
@@ -456,7 +461,10 @@ directory of staged inputs. Codex authors run with web search and account connec
 defaults to serial provider calls and assertions for browser load. The decision round's
 user agent drives the page with the pinned Playwright CLI from development dependencies.
 `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user
-pins; `JUDGE_MODELS` owns quality judges independently. Native Codex author turns
+pins; `JUDGE_MODELS` owns quality judges independently; `MODEL_PRICES` holds list
+rates ($/1M tokens) used to compute API-equivalent dollar cost on harnesses that do
+not report `total_cost_usd` directly (Codex and Antigravity), keeping unpriced models
+or missing usage unknown (`None`). Native Codex author turns
 use `MODELS["codex"]`, with medium reasoning effort for author, live and pair turns.
 Antigravity runs isolate `HOME` (sharing only the host's Keychain login) under macOS
 `authoring_sandbox` with host plugin and rule paths denied; authors use
@@ -492,8 +500,9 @@ static screenshot rubrics, live authoring judges, and `--judge pair|discovery`),
 starting with the `dashboard/reader-*` calibration, on the original authored
 pages and runtimes. When an Antigravity-only run defaults `--judge pair` to `antigravity`, re-run Leaf
 losses with `--judge-harness codex` before acting on them. Because the pair rubrics in
-`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome, a second model
-family separates shared defects from how one judge weighs floating chrome against
+`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome (including Leaf's
+chrome in multi-turn `pair` and authored bars in `pair_single`), a second model
+family separates shared defects from how one judge weighs fixed chrome against
 layout and reload persistence, spending Codex quota only on the re-checked pairs.
 Both live and pair judges receive each author's recorded decision handover alongside
 the common task: the actual page events or copied/typed message can differ from the

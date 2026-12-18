@@ -1299,13 +1299,13 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
     )
 
 
-@pytest.mark.parametrize("width", [300, 402])
+@pytest.mark.parametrize("width", [260, 402])
 def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     browser, serve, width
 ):
     """On a phone, a thread's head stays on one line whenever its presses fit beside ‹
     (402 px), expanding the title into Next unread's collapsed space without moving the
-    presses once read; where the presses alone exceed the line beside ‹ (300 px), they
+    presses once read; where the presses alone exceed the line beside ‹ (260 px), they
     wrap together under the name, unobstructed above the transcript."""
     url = serve(LONG_PAGE)
     root = panel_comment(
@@ -1375,7 +1375,9 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
           return hit !== null && close.contains(hit);
         }"""
     )
-    if width == 300:
+    for icon in (back, *presses[1:]):
+        assert icon["width"] == pytest.approx(34, abs=0.5), icon
+    if width == 260:
         assert presses[0]["y"] >= back["y"] + back["height"] - 1, (back, presses)
         return
     back_mid = back["y"] + back["height"] / 2
@@ -1395,7 +1397,13 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     settled(page)
     assert unread.evaluate("el => getComputedStyle(el).display") == "none"
     after_w = title.evaluate("el => el.clientWidth")
-    assert after_w >= 180 and after_w - before_w >= 100, (before_w, after_w)
+    after_clipped = title.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert after_w >= 180 and after_w > before_w, (before_w, after_w)
+    assert after_w - before_w >= 100 or not after_clipped, (
+        before_w,
+        after_w,
+        after_clipped,
+    )
     for sel, before_box in zip(selectors, (back, *presses), strict=True):
         if sel == ".lf-next-unread":
             continue
@@ -1461,6 +1469,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 assert stood in (None, now), (tab, stood, now)
                 stood = now
                 box = close.bounding_box()
+                assert box["width"] == pytest.approx(34, abs=0.5), box
                 assert closed in (None, box), (tab, closed, box)
                 closed = box
                 line = strip.bounding_box()
@@ -1516,6 +1525,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 # preceding tabs on both macOS and Linux fonts).
                 threads_before = panel_tab(page, "Threads").bounding_box()
                 aux_before = page.locator(".lf-fp-controls .lf-fp-aux").bounding_box()
+                assert aux_before["width"] == pytest.approx(70, abs=0.5), aux_before
                 assert (
                     threads_before["x"] + threads_before["width"]
                     > line["x"] + line["width"]

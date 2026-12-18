@@ -84,6 +84,7 @@ import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import { CaptureArea } from "./annotations/composing/capture-area.js";
+import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
 
 import {                 VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -285,6 +286,7 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
+    reactions: RaisedReactions,
   },
 }).make({
   init: () => null,
@@ -346,6 +348,14 @@ export const ChromeRoot = Html.component({
         // Capture area's way in and the capture standing, over the foreground
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),
+        // The reactions `e` raised in the margin: their keys while they stand, and the
+        // user handed back as they go (annotations/reactions.js).
+        h.reads.reactions
+          ? MarginReactions(h, {
+              key: `reactions:${h.reads.reactions.key}`,
+              props: h.reads.reactions,
+            })
+          : null,
         FloatingPanel(h, { key: "panel" }),
         h.reads.about
           ? AboutView(h, {

@@ -251,8 +251,10 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     single = QUESTION_PAGE.replace(
         '<lf-options id="jobs" multiple>', '<lf-options id="jobs">'
     )
-    page = open_page(browser, live_url(serve(single)))
+    url = live_url(serve(single))
     page_dir = serve.page_dir
+    record_claim(page_dir)
+    page = open_page(browser, url)
     resized(page, 1440, 900)
     marker = page.locator('[data-lf-margin-for="jobs"] > .lf-margin-marker')
 

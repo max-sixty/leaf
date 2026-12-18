@@ -13,10 +13,10 @@
  *   origin (never `"*"`).
  * - Accepts `{ type: "leaf-embed", kind: "return" }` only from a pooled iframe's
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
- * - Tracks Fleet vs framed-page focus from bubble-phase `window` `blur` (when
- *   `document.activeElement` is a pooled iframe) and `focus`. */
+ * - Reports `"page"` via `onFocus` while focus is on a pooled frame, otherwise `"hub"`. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
-import { focusDestination } from "/runtime/widget-api.js";
+import { keeps } from "/runtime/lib/keeps.js";
+import { focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
 import { buildPageTargetUrl } from "./model.js";
 
 const MAX_WARM_FRAMES = 4;
@@ -89,7 +89,7 @@ export function makeStageMount<Msg>(callbacks: {
             if (args.pageKey === null || !args.url) {
               activeKey = null;
               for (const entry of entries.values()) {
-                delete entry.iframe.dataset.lfActive;
+                keeps(entry.iframe, "data-lf-active", null);
               }
               return;
             }
@@ -161,8 +161,7 @@ export function makeStageMount<Msg>(callbacks: {
             }
 
             for (const [entryKey, item] of entries) {
-              if (entryKey === key) item.iframe.dataset.lfActive = "1";
-              else delete item.iframe.dataset.lfActive;
+              keeps(item.iframe, "data-lf-active", entryKey === key ? "1" : null);
             }
 
             if (entries.size > MAX_WARM_FRAMES) {
@@ -183,9 +182,9 @@ export function makeStageMount<Msg>(callbacks: {
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
               const active = activeKey ? entries.get(activeKey) : undefined;
-              if (active) {
-                focusDestination(active.iframe, "move");
-                send(callbacks.onFocus("page"));
+              // Firefox ignores cross-origin `iframe.focus()` during a keydown task.
+              if (active && !focusDestination(active.iframe, "move")) {
+                setTimeout(() => focusDestination(active.iframe, "move"));
               }
             }
           };
@@ -206,27 +205,9 @@ export function makeStageMount<Msg>(callbacks: {
             { signal },
           );
 
-          window.addEventListener(
-            "blur",
-            () => {
-              const active = document.activeElement;
-              for (const entry of entries.values()) {
-                if (entry.iframe === active) {
-                  send(callbacks.onFocus("page"));
-                  return;
-                }
-              }
-            },
-            { signal },
-          );
-
-          window.addEventListener(
-            "focus",
-            () => {
-              send(callbacks.onFocus("hub"));
-            },
-            { signal },
-          );
+          const stopLocation = onCurrentLocation((node) => {
+            send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
+          });
 
           sync(initial);
 
@@ -236,6 +217,7 @@ export function makeStageMount<Msg>(callbacks: {
 
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
+              stopLocation();
               controller.abort();
               for (const entry of entries.values()) entry.iframe.remove();
               entries.clear();

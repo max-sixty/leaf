@@ -97,11 +97,16 @@ export function watchFrame(frame         , callback               ) {
   };
 }
 
-// A cross-origin ancestor's frame element reads null and ends the walk.
+// A cross-origin ancestor's frame element reads null and ends the walk; checking
+// `location.ancestorOrigins` first avoids WebKit's cross-origin console error.
 const owners                                  = [];
-let containingView         = window;
 if (!inSample)
-  for (; containingView.frameElement; containingView = containingView.parent)
+  for (
+    let containingView         = window, depth = 0;
+    location.ancestorOrigins?.[depth] === globalThis.origin &&
+    containingView.frameElement;
+    containingView = containingView.parent, depth += 1
+  )
     owners.push(watchFrame(containingView.frameElement, publish));
 
 /** Null in a top-level document; otherwise whether its frame shows. */

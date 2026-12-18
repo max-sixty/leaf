@@ -1756,6 +1756,9 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
         ),
         context=context,
     )
+    # The touch held beside the mouse's press is Chromium's input protocol, and
+    # Playwright's Firefox tap on these words gives no click, as a real tap does.
+    cdp = devtools(page)
     phrase = page.locator("#term")
     card = phrase.locator("[popover]")
     phrase.tap(position={"x": 15, "y": 8})
@@ -1763,7 +1766,6 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
     box = phrase.bounding_box()
     assert box is not None
     x, y = box["x"] + 15, box["y"] + 8
-    cdp = devtools(page)
     page.mouse.move(x, y)
     page.mouse.down()
     cdp.send(

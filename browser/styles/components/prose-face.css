@@ -170,12 +170,17 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
     --lf-names-focus: 1;
   }
   /* Pin the row-name column above positioned scrolling cells inside the table's own
-     stacking context so its z-index stays local. */
+     stacking context so its z-index stays local. Cap non-spanning first cells below half
+     the scrollport so a long unbroken identifier wraps instead of covering the other
+     columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
   @container lf-row-names style(--lf-scrolling-table: 1) {
     & > * > tr > :where(th, td):first-child {
       position: sticky;
       inset-inline-start: 0;
       z-index: 1;
+    }
+    & > * > tr > :where(th, td):first-child:not([colspan]) {
+      max-inline-size: var(--lf-row-names-max, min(var(--lf-wide) / 2, 35cqi));
     }
     &[data-lf-more-before] > * > tr > :where(th, td):first-child {
       background: var(--lf-ground);

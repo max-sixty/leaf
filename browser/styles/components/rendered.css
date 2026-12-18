@@ -127,6 +127,14 @@ leaf-text.lf-response-control,
 .lf-msg-body :is(th, td) {
   overflow-wrap: normal;
 }
+/* Cap a sticky row-name column to half the narrowest thread card and allow it to break
+   a long unbroken identifier so it never covers the scrolling value columns beside it. */
+.lf-msg-body {
+  --lf-row-names-max: calc(var(--lf-thread-card-min) / 2);
+}
+.lf-msg-body th[scope="row"] {
+  overflow-wrap: break-word;
+}
 .lf-msg-body :is(h1, h2, h3, h4, h5, h6) {
   margin: 8px 0 4px;
   font-size: inherit;

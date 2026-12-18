@@ -5175,6 +5175,11 @@ def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
         f"<td>{prose}</td></tr>"
         '<tr><th scope="row"><code>output</code></th><td><code>lf-ask</code></td>'
         f"<td>{prose}</td></tr></tbody></table>"
+        '<table id="long-sticky"><thead><tr>'
+        "<th>Test</th><th>Status</th><th>Notes</th></tr></thead><tbody>"
+        '<tr><th scope="row" id="sticky-long-th">'
+        "<code>test_every_table_the_theme_sets_honestly_passes_the_gate_and_more_0</code></th>"
+        f'<td id="sticky-long-val">ok</td><td>{prose}</td></tr></tbody></table>'
     )
     lines = """(c) => {
         const range = document.createRange();
@@ -5221,6 +5226,27 @@ def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
                 })"""
             )
             assert opt_lines == [1, 1], (packages, width, opt_lines)
+        resized(page, 390, 844)
+        sticky_read = page.evaluate(
+            """() => {
+                const t = document.querySelector('#long-sticky');
+                t.scrollLeft = t.scrollWidth;
+                const tr = t.getBoundingClientRect();
+                const th = document.querySelector('#sticky-long-th').getBoundingClientRect();
+                const td = document.querySelector('#sticky-long-val').getBoundingClientRect();
+                return {
+                    clientW: t.clientWidth,
+                    thW: Math.round(th.width),
+                    thRight: Math.round(th.right - tr.left),
+                    tdLeft: Math.round(td.left - tr.left),
+                };
+            }"""
+        )
+        assert sticky_read["thW"] < sticky_read["clientW"] / 2, (packages, sticky_read)
+        assert sticky_read["tdLeft"] >= sticky_read["thRight"] - 1, (
+            packages,
+            sticky_read,
+        )
 
 
 def test_ui_column_flow_tables_scroll_inside_themselves_while_contained_tables_stay_native(

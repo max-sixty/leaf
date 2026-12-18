@@ -24,7 +24,11 @@ import { messageReading, type MessageReading } from "./messages.js";
 import { threadLeading } from "./workflow.js";
 import { ALONE, ThreadMessage } from "./transcript.js";
 import { REPLY_HINT } from "../../base/voice.js";
-import { ReplyBox } from "./reply-box.js";
+import { ReplyBox, SendFootSchema } from "./reply-box.js";
+import { landSend, type SendFoot } from "./reply-landing.js";
+import { whenDocumentPresented } from "../../state/semantic-state.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
+import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps } from "../../lib/keeps.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -95,8 +99,8 @@ const OWN_PLACES = Object.freeze([READER, PARTS]);
    floating panel declares its field. A message part holds no box of its own and
    declares that one as its reply, so where the reader draws the thread's reply box,
    Enter or `c` on a message part a walk or a rewrite's Save left the user on writes in
-   it, as on a card. A reply part takes the presentation's words for its box and its own
-   landing of a send (reply-box.js, `ReplyBox`). It stands in a resolved thread too,
+   it, as on a card. A reply part takes the presentation's words for its box and lands
+   its own sends (`landPartSend`). It stands in a resolved thread too,
    where a reply reopens the thread, as a card's reply row does.
    The reader's card of a thread and its parts of it are each a place of the thread
    (held-news.ts, `READER` and `PARTS`), which holds back news that would move what the
@@ -227,10 +231,12 @@ const WholeThread = Html.component({
 // A reply part's view: the thread's reply box, which takes the presentation's words,
 // and after it, in room the part keeps for it (surfaces.css, `.lf-primary-news`), the
 // notice of what the parts hold (`PartNews`). It tells the reader of a change to the
-// box's words and of ↑ asking to rewrite the user's last message (replies.js).
+// box's words, of ↑ asking to rewrite the user's last message (replies.js), and of a
+// send, from where the box stood (`landPartSend`).
 const ReplyPartEvents = UiSchema.TaggedEnum({
   Changed: {},
   EditLast: { id: Schema.String },
+  Sent: { foot: SendFootSchema },
 });
 const ReplyPartView = Html.component({
   name: "leaf/PrimaryReply",
@@ -253,7 +259,7 @@ const ReplyPartView = Html.component({
         onEmit: {
           Changed: () => ReplyPartEvents.Changed(),
           EditLast: ({ id }) => ReplyPartEvents.EditLast({ id }),
-          Sent: () => undefined,
+          Sent: ({ foot }) => ReplyPartEvents.Sent({ foot }),
           PressedRest: () => undefined,
           PressedStop: () => undefined,
         },
@@ -262,6 +268,19 @@ const ReplyPartView = Html.component({
     ]);
   },
 });
+// A send from a reply part's box: its turn is a message part of its own, which the
+// reader paints in the document pass (`partFor`), so the send lands once that pass has
+// drawn, while the send's gesture is still the user's latest (reply-landing.js,
+// `landSend`).
+const landPartSend = (node: HTMLElement, foot: SendFoot | null) => {
+  const mayLand = retainUserIntent({ available: () => node.isConnected });
+  void whenDocumentPresented()
+    .then(() => {
+      const input = node.querySelector(TEXT_FIELD);
+      if (input && mayLand()) landSend(input, foot);
+    })
+    .catch(() => {});
+};
 // The box a part stands in, which Leaf generates and draws.
 const partBox = (className: string) => {
   const node = document.createElement("div");
@@ -599,6 +618,7 @@ export function createPrimaryReader(
       // user's last message where a message part of the reader draws it.
       const reply = partView(ReplyPartView, node, (event) => {
         if (event._tag === "Changed") void update().catch(() => {});
+        else if (event._tag === "Sent") landPartSend(node, event.foot);
         else
           openWalkedRewrite(
             partsOf(item.key, "message")

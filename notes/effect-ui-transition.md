@@ -536,55 +536,148 @@ Each document-pass stage goes in the PR that removes its last user.
     stays near the viewport; margin bars follow their block as it scrolls.
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
-zoomed-out review below; work continues unless it finds drift. It checks a map of the
-`whenDocumentPresented` consumers that remain, which 2a takes apart. The map records:
-whole-app waits include unrelated busy widgets and custom tasks (`base/presentation.ts`,
-`host/pending-tasks.ts`); a revision's landing and the place restored after its data
-stay separate (`host/state-application.ts`); undo needs the changed drawing even without
-travel (`records/undo.ts`); settlement waits precede a route's start
-(`records/thread/folding.ts`); a reply's scroll needs the sending box's committed
-geometry (`records/thread/reply-landing.ts`); read tracking waits through reader
-widgets (`base/presentation.ts`); and since-seen also runs on refocus (`since-seen.ts`).
+zoomed-out review below; work continues unless it finds drift. 2a takes apart the
+document pass's consumers, each by what it needs. Of the pass's three operations
+(`state/semantic-state.ts`), `presentDocument` claims every stage,
+`whenDocumentPresented` observes the pass already claimed once an atom batch drains,
+and `whenApplicationPresented` waits for the whole publication, unrelated busy widgets
+and custom tasks included (`base/presentation.ts`, `host/pending-tasks.ts`), so it never
+stands in for `whenDocumentPresented` where an ordinary interaction waits. The
+consumers left on `whenDocumentPresented`:
+
+- `host/state-application.ts`, two waits on every state application: the first before
+  a revision's landing, the second after data delivery and before place restoration,
+  applied-state publication, pending accounting and news. A revision's landing and the
+  place restored after its data stay separate.
+- `records/undo.ts`: undo needs the withdrawal's drawing even where it doesn't travel.
+- `records/thread/folding.ts`, two waits: the gesture's presentation before a
+  resolution's landing starts, which waits for the log's answer where that came first,
+  and the refusal's presentation before the way back to the thread.
+- `records/thread/read.ts` with `records/thread/presentation.ts`: `read.present()`
+  starts its deferred wait inside the pass, before reader widgets finish, so awaiting
+  that pass inline would deadlock.
+- `records/thread/primary-reader.ts`: a package reader's reply part lands its send once
+  the reader has painted the sent turn as a message part of its own.
+- `check-api.ts`, which hands the wait to checks (`tests/browser/test_render_anchors.py`,
+  `tests/runtime/document-stage.test.mjs`).
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
-- **2a. Item 12 (Stage scheduler & orphaned glue):** Starts once Milestone 1 is done
-  and Gate 1 has passed. Its first PR takes the thread stage out of the document pass:
-  placement (`placeThreads`), the primary reader's prepare and paint, and read
-  tracking; no 1d step owns them. Then retire the stage scheduler
-  (`base/presentation.ts:222+`), `state/semantic-state.ts`'s stages and whole-page waits
-  (keeping region attachment at `semantic-state.ts:88–89`),
-  `readings/anchor-resolution.ts`'s `anchoringReady`,
-  `host/state-application.ts`'s document-stage place hold, `dom/repaint.ts`,
-  `readings/presentation.ts`'s orphaned waits, `afterDraw`/`afterScript` callers outside
-  `partView`, and `browser/leaf.ts`'s imperative boot runners. Keep region and rendering
-  completion (`base/presentation.ts:1–203`, `host/presentation-claims.ts:32–91` consumed
-  by `host/widget-seat.ts:506–548`, `host/pending-tasks.ts`), root `ReadingPlace`, and
-  an explicit owner for `records/leaf-root.ts:153–168`'s wait before authored scripts
-  run. The `data-version` mark and `shift_watch` take the `Busy` report directly rather
-  than reading `aria-busy` back off the DOM. Do not run a blanket `getService` sweep
-  across runtime modules unrelated to these surfaces.
-  - _Callers left:_ the annotations stage (`application.ts`, `mountAnnotations`), and
-    the thread stage (`records/thread/presentation.ts`, `present`), which a route asks
-    before it lands in a primary reader (`destination.ts`, `taken`), a package's reader
-    asks as it draws (`threads.ts`, `PrimaryReader`), the primary reader asks as its
-    parts' news or reply change (`primary-reader.ts`), placement after a script and an
-    `lf-layout` ask (`asksForPass`), a reader's registering and leaving ask, and
-    version continuity, anchor travel and the comment box ask through `refreshThread`
+- **2a. Item 12 (Stage scheduler & orphaned glue):** Retires the stage scheduler
+  (`base/presentation.ts`, `createDocumentPass`), `state/semantic-state.ts`'s stages
+  and whole-page waits (keeping region attachment, `attachApplicationPresentation`),
+  `readings/anchor-resolution.ts`'s `anchoringReady`, `host/state-application.ts`'s
+  document-stage place hold, `dom/repaint.ts`, `readings/presentation.ts`'s orphaned
+  waits, `afterDraw`/`afterScript` callers outside `partView`, and `browser/leaf.ts`'s
+  imperative boot runners. Keep region and rendering completion
+  (`base/presentation.ts`, `createPresentationCoordinator`; `host/presentation-claims.ts`
+  consumed by `host/widget-seat.ts`; `host/pending-tasks.ts`) and root `ReadingPlace`.
+  Do not run a blanket `getService` sweep across runtime modules unrelated to these
+  surfaces. Its steps run in order, since a wait still on the pass when its last stage
+  goes resolves before what it waits for has drawn:
+  1. **Each independent wait moves onto the committed element or reading it needs.**
+     _Done (#PR):_ each surface lands its own send once it has drawn the sent turn.
+     The reply box reports where it stood as the user sent (`ReplyBox`, `Sent`;
+     `records/thread/reply-landing.ts`, `readSendFoot`), and the thread's card keeps
+     that landing in its Model and lands it in the run of its Mount that draws the
+     reading it sent into (`records/thread/card.ts`, `CardWork`), where the floating
+     panel's view already lands the panel's (`drawn`). The card draws a sent turn a
+     flush after the send's commit, once its update has shown the reading
+     (`Measured`), so only its own run knows the turn stands. The panel lets go of the
+     room a press held as it hears the send (`ReplySent`), before the draw its landing
+     scrolls in. The since-seen count waits for whole-app presentation
+     (`whenApplicationPresented`), as a load does before it marks the page presented
+     (`browser/leaf.ts`, `presentPage`). It deleted the reply box's own landing with
+     its `lands` mode, the card and seat sends' wait for the document pass, and the
+     panel's queued room release.
+  2. **The thread stage goes with every consumer still on it.** The stage is
+     placement (`placeThreads`), the primary reader's prepare and paint, and read
+     tracking; no 1d step owns them. These consumers move with it, onto what replaces
+     it:
+     - `host/state-application.ts`'s two waits. Seats and margin entries draw from
+       placement, which only the stage hands the application's state
+       (`records/thread/anchor-placement.ts`, header; `records/thread/outlets.ts`,
+       `seatedIn`), and a package's reader paints in the stage. They also carry the
+       pass's failure: `passed()` rejects with the first paint failure, which
+       `applyState` reports before it accounts the reading. A coordinator region wait
+       never rejects, so on it a failed paint would leave `applyState` waiting inside
+       its admission semaphore.
+     - `records/undo.ts`. What ⌘Z shows and tints is drawn by whichever surface draws
+       its place (a widget, a seat, a margin card, the panel, a package's reader), none
+       of them the issuer (`UndoKeys`), so the issuer holds no Ref to land on; a
+       package's reader draws in a root of its own, and a card draws a changed reading
+       a flush after the commit that changed it, once its update has shown it
+       (`records/thread/card.ts`, `Measured`).
+     - `records/thread/folding.ts`'s two waits. Three surfaces hand in their landings
+       as closures taken at the press: a card, the panel's head line, and the field
+       end's Reopen, pressed outside any view. So no one view's update issues them, and
+       the refusal's way back waits for the pass `settleRejected` claims. Once the
+       views draw the gesture with no stage after them, that draw runs before any
+       answer can arrive, so the landing can follow the surface's draw and then the
+       answer, without `landGesture`'s two queued continuations.
+     - A package reader's reply part (`records/thread/primary-reader.ts`,
+       `landPartSend`). The part holds only the box; its sent turn is a message part
+       the reader paints inside the stage, so its landing waits for the pass.
+     - `records/thread/read.ts` with `presentation.ts`, `check-api.ts` with its test
+       users, the scheduler's double microtask (`createDocumentPass`, `enqueue`), and
+       the document-stage place hold (`holdsPasses`, `invalidateDom`).
+
+     Preserve the order of `renderReading` (`records/thread/presentation.ts`): place
+     the targets, prepare and paint the reader, place again since the reader can
+     create anchors, then complete reader widgets and publish read readiness. Preserve
+     cancellation, current-generation checks, failure propagation and publication
+     sealing (`state/semantic-state.ts`, `documentPassAtom`; `base/presentation.ts`,
+     `stage`).
+  3. **Boot and readiness.** Keep an explicit owner for the wait before authored
+     scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
+     lazy rendering and region completion.
+  - _Callers left:_ the whole pass (`presentDocument`) by widget startup and
+    delivery's acceptance or refusal (`application.ts`, `invalidateDom`, called by
+    `settleRejected` and `settlementChanged`), data projection
+    (`records/projection/data.ts`), offline or unchanged state recovery
+    (`host/state-feed.ts`), lazy widget completion (`host/widget-seat.ts`), a
+    revision's installation (`features/version.ts`, its `draw`), and newly enrolled
+    shadow content (`readings/passages.ts`). The thread stage alone
+    (`records/thread/presentation.ts`, `present`) by a route before it lands in a
+    primary reader (`destination.ts`, `taken`), a package's reader as it draws
+    (`threads.ts`, `PrimaryReader`), the primary reader as its parts' news or reply
+    change (`primary-reader.ts`), placement after a script and an `lf-layout`
+    (`asksForPass`), a reader registering and leaving (`attachPresentation`), startup
+    and a saved draft's placement (`browser/leaf.ts`, `presentThread`), and version
+    continuity, anchor travel and the comment box through `refreshThread`
     (`application.ts`). The floating panel asks for none.
+  - _Handoffs the later steps take:_ the four `afterScript` callbacks in
+    `features/contribution-controls.ts` each hand the user onto a contributed control
+    once some surface stands it. Which surface's control that is (the margin's, Page
+    Map's or an inline group's, whichever shows) only the contribution's registration
+    knows, so landing them means the margin rail, Page Map and the inline group read
+    the focus request as state. `requestControlFocus` needs the control a surface
+    stands for the asked entry; `trackContributionControl` needs, for a request still
+    standing, the control a surface has just drawn, and for a user another control
+    dropped, the control standing for the same entry once its surface has placed it;
+    `untrackContributionControl` needs the control standing for the entry where its
+    target now is.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.
-- **2b. Remaining Item 13/14 glue:** Move version comparison (`features/version.ts`,
-  `features/version-comparison.ts`, `panel/change-walk.ts`) onto one `Command.Service`
-  (`mode: "switch"`) with fetches (including `dom/shadow.ts`) over `HttpClient`; move
-  revision admission (`annotations/composing/engagement.ts`) onto `draftAtom`/reply-draft
-  atoms and `UserInputs.edited` so heartbeat rechecks and `whenNotTyping` retire; build
-  the `Faults` queue in the runtime Layer (`base/effect-runtime.ts`) once `reportFault`
-  has no non-Effect caller. Move `reading-regions.ts` listeners to a root provider, and
-  retire `watchReadingContinuity` and `dom/reach.ts`'s `watchArrivals` once unused
-  (`dom/scrolling.ts`'s `watchLayout` keeps its `watchOwner` release so any scrolled box
-  is tracked without a view owning it).
+- **2b. Remaining Item 13/14 glue:** Each change here deletes an owner or fixes a
+  continuity defect; a conversion that deletes neither stays out.
+  - Version comparison already switches with `Atom.fn` and interruption
+    (`features/version.ts`, `comparisonLoad`). A `Command.Service` in `mode: "switch"`
+    switches per issuing component, so it replaces that owner only once the menu,
+    refocus and a revision share one issuer; otherwise the owner stays. The comparison
+    stays pending across a revision's installation (below).
+  - Revision admission already reads `UserInputs.edited`
+    (`annotations/composing/engagement.ts`). Its heartbeat rechecks and `whenNotTyping`
+    retire only once selection, dragging, reply holds, pending delivery and IME release
+    each reach admission another way.
+  - The `Faults` queue joins the runtime Layer (`base/effect-runtime.ts`) once
+    `reportFault` has no synchronous caller.
+  - `dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and
+    `watchReadingContinuity` serve widget and authored-content lifetimes; they retire
+    with those consumers or a shown replacement (`dom/scrolling.ts`'s `watchLayout`
+    keeps its `watchOwner` release so any scrolled box is tracked without a view owning
+    it).
   - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.

@@ -793,7 +793,6 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                     closed: reply.closed,
                     cornerAtRest: false,
                     marks: reply.marks,
-                    lands: true,
                     ring: "surface",
                   },
                   onEmit: {

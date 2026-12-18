@@ -551,11 +551,12 @@ export function createFloatingPanel({
         jumpWalkStop(event.index);
         return;
       case "ReplySent":
-        // The user's turn lets go of the height a press held (`pressAt`).
+        // The user's turn lets go of the height a press held (`pressAt`), before the
+        // draw of the sent turn that the view's landing scrolls to (`setReplyLanding`).
         getOpening().room = null;
         getOpening().rewriting = false;
+        syncRoom(openView());
         setReplyLanding(event.thread);
-        queueMicrotask(() => syncRoom(openView()));
         return;
       case "ReplyEditLast":
         openWalkedRewrite(openView()?.querySelector(messageWithId(event.id)) ?? null);

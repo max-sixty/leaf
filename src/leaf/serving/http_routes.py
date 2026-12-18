@@ -5,6 +5,7 @@ boundary; this module owns what each page route reads and mutates once a request
 passes that boundary, and the ordered gates each POST route runs before its handler.
 """
 
+import functools
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -14,7 +15,7 @@ from typing import Any, Protocol
 from starlette.requests import Request
 from starlette.responses import Response
 
-from leaf.agents.presence import pages_reading
+from leaf.agents.presence import PRESENCE_CACHE_S, pages_reading
 from leaf.base.files import (
     missing_revision,
     revision_num,
@@ -24,7 +25,10 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
+from leaf.base.page_listings import PAGE_LISTINGS_DIR
 from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
+from leaf.base.state import state_home
+from leaf.log.file_changes import FileChanges
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
@@ -205,6 +209,24 @@ def _other_pages(endpoint: RouteEndpoint) -> list[dict]:
     return [] if endpoint.parent is not None else endpoint.source.other_pages()
 
 
+@functools.cache
+def _listing_changes() -> FileChanges:
+    """This server's one watch of the folder every page's listing is written to."""
+    return FileChanges({state_home() / PAGE_LISTINGS_DIR: False}, lambda _path: True)
+
+
+def changed_pages(read: Callable[[], list[dict]], after: str) -> list[dict]:
+    """The other pages, once their reading is no longer `after`: at once when a
+    listing is written, and within the lease check's interval when a server ends."""
+    changes = _listing_changes()
+    while True:
+        mark = changes.mark()
+        pages = read()
+        if pages_reading(pages) != after:
+            return pages
+        changes.wait(mark, PRESENCE_CACHE_S)
+
+
 def news_route(endpoint: RouteEndpoint) -> Response:
     """A finite reading of what a visible page is watching: the page's own files
     and presence (`reading`), and the machine's other live pages (`pages`).
@@ -346,7 +368,12 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         return news_route(endpoint)
     if path == "/api/pages":
         endpoint.housekeeping = True
-        return endpoint.json_body(_other_pages(endpoint))
+        if "after" not in endpoint.query:
+            return endpoint.json_body(_other_pages(endpoint))
+        pages = changed_pages(
+            lambda: _other_pages(endpoint), endpoint.query["after"][0]
+        )
+        return endpoint.json_body({"reading": pages_reading(pages), "pages": pages})
     if path == "/api/drafts":
         return endpoint.json_body(endpoint.source.drafts())
     if path == "/api/events":

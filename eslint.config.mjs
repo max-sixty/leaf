@@ -1468,12 +1468,6 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    // Python executes these test expressions and modules inside the browser. Their
-    // source is linted here rather than hidden inside Python string literals.
-    files: ["dev/leaf_dev/geometry.js"],
-    languageOptions: { globals: browserGlobals },
-  },
-  {
     files: ["dev/leaf_dev/startup.js", "dev/leaf_dev/painted.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },

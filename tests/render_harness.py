@@ -108,7 +108,6 @@ from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
-    PANEL_SAYS,
     chromium_metrics,
     on_tab,
     open_menu,
@@ -119,7 +118,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import InPage, clock, served_route, unserved
+from leaf_dev.in_page import InPage, clock, panel_seat, served_route, unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -2575,18 +2574,15 @@ def page_comment(page):
 
 
 def panel_says(page) -> str:
-    """What the panel's seat for passing words says now (`PANEL_SAYS`)."""
-    return page.evaluate(PANEL_SAYS)
+    """What the panel's seat for passing words says now (`panel_seat.ts`)."""
+    return panel_seat.panel_says(page)
 
 
 def expect_panel_says(page, words, *, says=True):
     """Wait until the panel's seat for passing words says `words`, among others, or,
     with `says` false, until it no longer does."""
     try:
-        page.wait_for_function(
-            f"([words, says]) => ({PANEL_SAYS})().includes(words) === says",
-            arg=[words, says],
-        )
+        panel_seat.says.wait(page, words, says)
     except PlaywrightTimeout:
         said = page.locator(".lf-live").text_content()
         raise AssertionError(

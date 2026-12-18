@@ -31,9 +31,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.browser import (
-    CHECK_API,
     PANEL,
-    QUOTE_RANGE,
     WINDOWS,
     Window,
     go_to_threads,
@@ -46,7 +44,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.corpus import sources as corpus_sources
-from leaf_dev.in_page import threads_in_panel
+from leaf_dev.in_page import clock, raised_errors, state_drives, threads_in_panel
 from leaf_dev.serving import PageClient, served_page
 
 # A thread the user opens stands where the window has room for it: a margin card beside
@@ -79,31 +77,14 @@ def printed_exhibit(page: Page) -> None:
 
 def failed_widget(page: Page) -> None:
     """A failed full-width exhibit beside the document's prose."""
-    page.evaluate("""async () => {
-        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const {failSoft} = await import(new URL('runtime/lib/failure.js', new URL(boot, location.href)));
-        const host = document.createElement('div');
-        host.id = 'failed-exhibit';
-        host.dataset.lfSpace = 'available';
-        document.querySelector('main').prepend(host);
-        failSoft(host, new Error('The exhibit could not render its source.'),
-            'source row: ' + 'unbroken_source_value_'.repeat(12));
-    }""")
+    state_drives.fail_exhibit(page)
     expect(page.locator("#failed-exhibit > .lf-error")).to_be_visible()
 
 
 def failed_widget_draft(page: Page) -> None:
     """A widget whose module fails to load while it holds the user's unsent edit: a
     long paragraph and a short line, which its failure view shows beneath the failure."""
-    page.evaluate("""async () => {
-        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const {draft} = await import(new URL('runtime/widget-api.js', new URL(boot, location.href)));
-        draft('ed-opening', 'edit').save(
-            'Last quarter our CI cache hit rate held steady at 94%, yet median build '
-            + 'time climbed from 2m 50s to 4m 36s, because hit rate only counts whether '
-            + 'a runner found an archive, not what moving that archive cost.\\n\\n'
-            + 'Split the archive before the next release.');
-    }""")
+    state_drives.save_opening_edit(page)
     page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
@@ -563,15 +544,7 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The leaf's menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    page.evaluate("""async () => {
-        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const [{getService}, {Errors}] = await Promise.all([
-            import(new URL('runtime/check-api.js', new URL(boot, location.href))),
-            import(new URL('runtime/transport/errors.js', new URL(boot, location.href))),
-        ]);
-        const {raiseError, passErrors} = getService(Errors);
-        passErrors([raiseError('That writing place is unavailable').id]);
-    }""")
+    raised_errors.raise_passed(page, "That writing place is unavailable")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
@@ -924,15 +897,7 @@ def rest_past_dwell(page: Page) -> None:
 def word_lines(page: Page, words: str) -> list[dict]:
     """The boxes of the first `words` the page's text holds, one for each line they
     lie on, with the element their first word is in scrolled to the window's middle."""
-    return page.evaluate(
-        f"""(words) => {{
-          const range = ({QUOTE_RANGE})(document.querySelector('main'), words);
-          range.startContainer.parentElement.scrollIntoView(
-            {{block: 'center', behavior: 'instant'}});
-          return [...range.getClientRects()].map((box) => box.toJSON());
-        }}""",
-        words,
-    )
+    return state_drives.word_lines(page, words)
 
 
 STOP_PASSAGE = "The trusted supervisor owns shutdown."
@@ -1447,15 +1412,8 @@ def clock_at(page: Page, now: datetime) -> None:
 
     page.route("**/api/state*", aged_state)
     page.clock.set_fixed_time(now)
-    page.evaluate(f"""async () => {{
-      window.__lfStillTicked = false;
-      const {{ onClockTick }} = await {CHECK_API};
-      const stop = onClockTick(() => {{
-        stop();
-        window.__lfStillTicked = true;
-      }});
-    }}""")
-    page.wait_for_function("() => window.__lfStillTicked")
+    clock.await_tick(page)
+    clock.has_ticked.wait(page)
     settle(page)
 
 
@@ -2660,16 +2618,9 @@ def page_comment_send_shown(page: Page) -> None:
 def error_about(page: Page, box: str) -> None:
     """An error about the anchored comment box `box` names, standing over its words: an error about
     the draft its field writes."""
-    page.locator(f"{box} leaf-text").evaluate("""async (field) => {
-        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-        const [{getService}, {Errors}] = await Promise.all([
-            import(new URL('runtime/check-api.js', new URL(boot, location.href))),
-            import(new URL('runtime/transport/errors.js', new URL(boot, location.href))),
-        ]);
-        // A base whose boxes predate drafts' own errors names the field.
-        const subject = field.closest('[data-lf-draft]')?.dataset.lfDraft ?? field;
-        getService(Errors).raiseError('That writing place is unavailable', {subject});
-    }""")
+    raised_errors.raise_about(
+        page.locator(f"{box} leaf-text"), "That writing place is unavailable"
+    )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
 
@@ -3677,19 +3628,12 @@ def draft_long_edit(page: Page) -> None:
     expect(page.locator("#rn-cli .lf-draft-edit")).to_have_count(0)
     body = page.locator("#rn-cli .lf-draft-body")
     expect(body).to_contain_text("Line 59:")
-    word = f"""el => {{
-      const range = ({QUOTE_RANGE})(el, 'Line 30:');
-      range.setStart(range.startContainer, range.startOffset + 3);
-      range.setEnd(range.startContainer, range.startOffset + 1);
-      const box = range.getBoundingClientRect();
-      return [box.x + box.width / 2, box.y + box.height / 2];
-    }}"""
-    point = body.evaluate(word)
+    point = state_drives.char_middle(body, "Line 30:", 3)
     page.evaluate("y => window.scrollBy(0, y - 350)", point[1])
     scroll_settled(page)
     page.keyboard.down("ControlOrMeta")
     try:
-        page.mouse.click(*body.evaluate(word))
+        page.mouse.click(*state_drives.char_middle(body, "Line 30:", 3))
     finally:
         page.keyboard.up("ControlOrMeta")
     expect(page.locator("#rn-cli .lf-draft-edit")).to_be_focused()

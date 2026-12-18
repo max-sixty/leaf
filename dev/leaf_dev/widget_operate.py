@@ -13,7 +13,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.log.event_log import read_events
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import CHECK_API, settle
+from leaf_dev.browser import settle
+from leaf_dev.in_page import key_routes
 from leaf_dev.serving import PageClient, ServedPage
 
 CONTROL_SELECTOR = "button, [role='button'], [role='radio'], input[type='radio']"
@@ -61,14 +62,6 @@ SNAPSHOT_JS = f"""(el) => {{
     text,
     inExhibit: el.matches("[data-lf-exhibit] *"),
   }};
-}}"""
-
-INSTALL_UNDO_CHECK_JS = f"""async () => {{
-  const {{ keyReading, readAtom }} = await {CHECK_API};
-  globalThis.__lfCanUndo = () =>
-    (keyReading(readAtom)?.reading.bindings ?? []).some(
-      ({{ to }}) => to.command === "history.undo",
-    );
 }}"""
 
 
@@ -173,11 +166,8 @@ def verify_action_reload_undo(
         )
 
     view.evaluate("() => document.activeElement?.blur()")
-    view.evaluate(INSTALL_UNDO_CHECK_JS)
     try:
-        view.wait_for_function(
-            "() => globalThis.__lfCanUndo()", timeout=EVENT_TIMEOUT_MS
-        )
+        key_routes.undo_offered.wait(view, timeout=EVENT_TIMEOUT_MS)
     except PlaywrightTimeout:
         return {"action": admitted}, (
             f"history.undo was not available after acting on <{tag} id={widget_id}>"

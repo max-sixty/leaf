@@ -31,8 +31,10 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
+    PASTE_PNG,
     PREVIEW,
     accessible_tree,
+    allow_clipboard,
     clocked,
     close_panel_menu,
     consume_browser_errors,
@@ -76,7 +78,7 @@ from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
-from leaf_dev.browser import choose_threads_in_panel, open_on_me, panel_tab
+from leaf_dev.browser import choose_threads_in_panel, devtools, open_on_me, panel_tab
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -106,7 +108,7 @@ def hold_page_motion(page):
     """Hold every animation on the page where it starts, so a test that seeks the
     panel's fold reads the motion at the progress it sets however slow the host is.
     Returns the CDP session, which must stay alive for the hold to last."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Animation.enable")
     session.send("Animation.setPlaybackRate", {"playbackRate": 0})
     return session
@@ -1690,7 +1692,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     says what the link grants. The rows that copy which Leaf or session runs the page
     stand in About this page alone, so the menu stays short."""
     page = floating(browser, serve(LONG_PAGE))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="share"]')
     expect(row).to_have_text("Copy link")
@@ -4152,7 +4154,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     page, but never the page's link, which grants access."""
     url = serve(LONG_PAGE)
     page = floating(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate(
         """async () => {
           const api = await window.__lfCheckApi();
@@ -6860,18 +6862,12 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
         # heard the key, as the browser's paste comes after its listeners, so the
         # upload and the thumbnail are that key's rendering.
         page.evaluate(
-            """encoded => document.addEventListener('keydown', function paste(event) {
+            f"""encoded => document.addEventListener('keydown', function paste(event) {{
               if (event.key !== 'v') return;
               document.removeEventListener('keydown', paste, true);
               event.preventDefault();
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-              document.querySelector('.lf-fp-field leaf-text').dispatchEvent(
-                new ClipboardEvent('paste', {
-                  bubbles: true, cancelable: true, clipboardData: transfer,
-                }));
-            }, true)""",
+              ({PASTE_PNG})(document.querySelector('.lf-fp-field leaf-text'), {{encoded}});
+            }}, true)""",
             base64.b64encode(picture).decode(),
         )
         with page.expect_response(lambda response: response.url.endswith("/api/media")):

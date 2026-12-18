@@ -5,7 +5,8 @@ and `leaf-dev stills` share, so a ring a change newly cuts reads the same in bot
 `ringCandidates`), asks Chromium's DevTools protocol which rule drew each, and then
 measures each ring against the clips around it and the boxes in front of it
 (`ringsDrawn`), confirming covers against a screenshot. It reads Chromium only, as
-the protocol does. `ring_faults` puts a reading's faults in a failure's words.
+the protocol does, so a test reading it in Firefox is skipped there (`devtools`).
+`ring_faults` puts a reading's faults in a failure's words.
 """
 
 import io
@@ -18,7 +19,7 @@ import tinycss2
 from PIL import Image
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import CHECK_API, page_function, screenshot
+from leaf_dev.browser import CHECK_API, devtools, page_function, screenshot
 
 HERE = Path(__file__).parent
 CONTROL_NAME = (HERE / "control_name.js").read_text()
@@ -75,7 +76,7 @@ _ring_sessions = WeakKeyDictionary()
 def _ring_session(page):
     cdp = _ring_sessions.get(page)
     if cdp is None:
-        cdp = _ring_sessions[page] = page.context.new_cdp_session(page)
+        cdp = _ring_sessions[page] = devtools(page)
         cdp.send("DOM.enable")
         cdp.send("CSS.enable")
     return cdp

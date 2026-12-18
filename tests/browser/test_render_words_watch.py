@@ -8,6 +8,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     example_media,
     judge_watches,
@@ -15,6 +16,8 @@ from render_harness import (
     open_page,
     write,
 )
+
+from leaf_dev.browser import devtools
 
 # A box holding a field, on a page long enough to scroll. What the page does to the box
 # when the user scrolls, presses Escape, or presses elsewhere is the page's `data-on`.
@@ -151,7 +154,7 @@ def test_words_a_native_paste_observes_only_its_actual_editor_edit(browser, serv
     """The closed editor's paste is an edit; unused paste cannot hide later loss. Each
     operation pastes into its own field, in turn on one page."""
     page = open_page(browser, serve(leaf_page("Paste", "<h1>Paste a reply</h1>")))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     pixels = base64.b64encode(
         (example_media() / "051bee487bfb5d13.png").read_bytes()
     ).decode()
@@ -239,7 +242,7 @@ def test_words_native_editor_commands_commit_only_their_actual_edit(browser, ser
         event.dataTransfer.setData('text/plain', 'Dropped words'));
       document.body.append(source);
     }""")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate(
         "async () => window.clipboardBeforeCommandTest = await navigator.clipboard.read()"
     )
@@ -265,7 +268,7 @@ def command_commits_only_its_edit(page, field, command):
     def perform():
         if command == "cut":
             field.evaluate("field => field.setSelectionRange(5, field.value.length)")
-            page.context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.dispatchKeyEvent",
                 {"type": "char", "key": "Unidentified", "commands": ["Cut"]},
             )

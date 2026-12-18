@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
+    allow_clipboard,
     await_browser_errors,
     consume_browser_errors,
     hold_routes,
@@ -17,6 +18,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.rings import rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -335,9 +337,7 @@ export default defineWidget('lf-broken-view', BrokenView);
     # What the browser gives a screen reader, which an inert subtree it ignores.
     exposed = {
         (node["role"]["value"], node.get("name", {}).get("value"))
-        for node in page.context.new_cdp_session(page).send(
-            "Accessibility.getFullAXTree"
-        )["nodes"]
+        for node in devtools(page).send("Accessibility.getFullAXTree")["nodes"]
         if not node.get("ignored") and "role" in node
     }
     assert {
@@ -386,7 +386,7 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
         )
     )
     page = open_page(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate(
         """async (words) => {
           const { draft } = await window.__lfWidgetApi();
@@ -637,9 +637,7 @@ def test_a_widget_inside_a_widget_whose_input_failed_stays_live(browser, serve):
     expect(nested).not_to_have_attribute("inert", "")
     exposed = {
         (node["role"]["value"], node.get("name", {}).get("value"))
-        for node in page.context.new_cdp_session(page).send(
-            "Accessibility.getFullAXTree"
-        )["nodes"]
+        for node in devtools(page).send("Accessibility.getFullAXTree")["nodes"]
         if not node.get("ignored") and "role" in node
     }
     assert ("button", "Answer") in exposed, exposed

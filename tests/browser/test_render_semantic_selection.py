@@ -33,6 +33,7 @@ from render_harness import (
 from browser.threads import thread_row
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -257,7 +258,7 @@ def test_the_picker_s_way_out_stays_available_across_pointer_changes(browser, se
     expect(page.locator(".lf-select-mode-hint")).to_have_count(3)
     expect(cancel).to_be_visible()
 
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     expect(cancel).to_be_visible()
     cancel.click()

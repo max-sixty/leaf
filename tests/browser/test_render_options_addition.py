@@ -18,6 +18,7 @@ from render_cases_layout import (
     token_colour,
 )
 from render_harness import (
+    PASTE_PNG,
     RELEASE_FOCUS,
     consume_browser_errors,
     example_media,
@@ -419,18 +420,6 @@ def test_a_press_on_add_that_takes_no_focus_puts_the_user_back_in_the_field(
     expect(field).to_have_js_property("value", "Then the council")
 
 
-PASTE_IMAGE = """(textarea, encoded) => {
-  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-  const transfer = new DataTransfer();
-  transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-  textarea.dispatchEvent(new ClipboardEvent('paste', {
-    bubbles: true,
-    cancelable: true,
-    clipboardData: transfer,
-  }));
-}"""
-
-
 def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     """A box that will not take a picture says so, rather than swallowing the paste.
 
@@ -451,7 +440,7 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    field.evaluate(PASTE_IMAGE, base64.b64encode(pixels).decode())
+    field.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
 
     # The error is about the add field, so it stands over that field until the user's
     # first key or press there, and then waits in the leaf's menu.
@@ -460,7 +449,7 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # A second paste while the refusal stands is answered too, rather than only lifting
     # the cover.
-    field.evaluate(PASTE_IMAGE, base64.b64encode(pixels).decode())
+    field.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     expect(cover).to_be_visible()
     expect(cover).to_have_text("Images can be added to comments, not options")
     cover.click()

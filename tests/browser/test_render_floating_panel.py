@@ -5735,7 +5735,9 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf).to_be_focused()
 
-    panel_menu(page, "annotate").locator(".lf-fp-item").first.click()
+    panel_menu(page, "annotate").locator(
+        ".lf-fp-item[data-lf-row='command:design.mode.enter']"
+    ).click()
     panel_settled(page, open=False)
     expect(leaf).to_be_focused()
 

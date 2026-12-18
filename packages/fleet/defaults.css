@@ -777,8 +777,8 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
   }
 }
 
-/* Exhibit mode: disable hover reveals */
-lf-fleet[data-lf-exhibit] .lf-fleet-more-slot {
+/* Inside an exhibit (the element around the fleet carries the mark): no hover reveals */
+[data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
   display: none;
 }
 

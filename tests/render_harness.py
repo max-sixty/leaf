@@ -3557,13 +3557,6 @@ def fills_the_window(page, block, fills):
     )
 
 
-# An async page expression for the top of the page scroller's landing band, below the
-# chrome covering its top edge: where a reading place is measured from. Only callers'
-# own scripts embed it, and it goes with the last of them; their modules read
-# `landingBand` from check-api.js.
-LANDING_TOP = "(await window.__lfCheckApi()).landingBand(document.scrollingElement).top"
-
-
 # What pointing shows over the page: a control's tooltip (runtime/lib/tooltip.js), or the
 # card of a link's place or of commented words (runtime/annotations/previews.js).
 PREVIEW = ".lf-preview"

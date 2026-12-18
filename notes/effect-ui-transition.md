@@ -589,7 +589,7 @@ Each document-pass stage goes in the PR that removes its last user.
       `Joined` and `PanelWalk`'s `landedJoin`. It needs the settle to reach the view as
       an act (`PanelAct`, which `Acted` lands, as On's `ItemFolded` does) rather than a
       generation both remember.
-  - **The margin card's Close (1d F): done (#PR).** The card's, the comment box's and
+  - **The margin card's Close (1d F): done (#10237).** The card's, the comment box's and
     Select mode's closes keep their landing in host code alone, in the form 1d F's rest
     describes above (`leaveCommand`; `records/dialog-opening.ts`, the header is the
     contract). The rail's posted landing stays its own owner, for the controls a row's

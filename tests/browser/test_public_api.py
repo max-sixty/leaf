@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from in_page import landing, public_api, widget_preparation
 from interact_support import add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -38,68 +39,52 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
         assert problem["name"] == "SyntaxError"
         assert "setRuntimeRootStyle" in problem["message"]
     with subtests.test("formatted words"):
-        readings = page.evaluate("""async () => {
-          const {readAtom, says} = await import('/runtime/widget-api.js');
-          return lfUnwatched(() => {
-            const cases = {
-              divs: '<div>Step one</div><div>Step two</div>',
-              indented: '<div>Step one</div>\\n  <div>Step two</div>',
-              pre: '<p>Apply:</p><pre>a: 1\\n  b: 2</pre>',
-              preWrap: '<div style="white-space:pre-wrap">a: 1\\n  b: 2</div>',
-              preLine: '<div style="white-space:pre-line">a:  1  \\n  b: 2</div>',
-              table: '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>',
-              list: '<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>',
-              inline: '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
-              br: 'Line one<br>Line two',
-              island: '<div>Intro <span data-lf-markdown-words><strong>bold</strong> tail</span> rest</div>',
-              inlineDiv: '<div style="display:inline">Alpha</div><div style="display:inline">beta</div>',
-              blockSpan: '<span style="display:block">Alpha</span><span style="display:block">beta</span>',
-              ruby: '<p>Use <ruby>漢<rt>kan</rt></ruby> here.</p>',
-              chrome: '<p>Apply <b>these settings</b><span class="lf-ui">1 comment</span>.</p>',
-            };
-            return Object.fromEntries(Object.entries(cases).map(([name, html]) => {
-              const root = document.createElement('section');
-              root.innerHTML = html;
-              document.body.append(root);
-              const lines = says(readAtom, root, {format: 'lines'});
-              root.querySelectorAll('.lf-ui').forEach(node => node.remove());
-              const shown = root.innerText;
-              root.remove();
-              // Lines keeps boundaries, not the browser's extra paragraph spacing.
-              const normalize = text => text.replace(/\\n{2,}/g, '\\n');
-              return [name, {lines: normalize(lines), shown: normalize(shown)}];
-            }));
-          });
-        }""")
+        readings = public_api.formatted_lines(
+            page,
+            {
+                "divs": "<div>Step one</div><div>Step two</div>",
+                "indented": "<div>Step one</div>\n  <div>Step two</div>",
+                "pre": "<p>Apply:</p><pre>a: 1\n  b: 2</pre>",
+                "preWrap": '<div style="white-space:pre-wrap">a: 1\n  b: 2</div>',
+                "preLine": '<div style="white-space:pre-line">a:  1  \n  b: 2</div>',
+                "table": "<table><tr><td>a</td><td>b</td></tr>"
+                "<tr><td>c</td><td>d</td></tr></table>",
+                "list": "<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>",
+                "inline": '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
+                "br": "Line one<br>Line two",
+                "island": "<div>Intro <span data-lf-markdown-words><strong>bold</strong>"
+                " tail</span> rest</div>",
+                "inlineDiv": '<div style="display:inline">Alpha</div>'
+                '<div style="display:inline">beta</div>',
+                "blockSpan": '<span style="display:block">Alpha</span>'
+                '<span style="display:block">beta</span>',
+                "ruby": "<p>Use <ruby>漢<rt>kan</rt></ruby> here.</p>",
+                "chrome": '<p>Apply <b>these settings</b><span class="lf-ui">'
+                "1 comment</span>.</p>",
+            },
+        )
         assert {name: value["lines"] for name, value in readings.items()} == {
             name: value["shown"] for name, value in readings.items()
         }
     with subtests.test("landing room"):
-        initial = page.evaluate("""async () => {
-          const {landingInsets} = await window.__lfWidgetApi();
-          const before = landingInsets(document.documentElement).top;
+        # The room a landing leaves at the window's top (`landing.band`), which
+        # `landingInsets` states for the root.
+        initial = landing.band(page)["top"]
+        page.evaluate("""() => {
           const make = (id, height) => {
             const header = document.createElement('div');
             header.id = id;
             header.style.cssText = `position:fixed; height:${height}px`;
             header.toggleAttribute('data-lf-root-header', true);
             document.querySelector('main').append(header);
-            return header;
           };
-          const first = make('package-header-one', 19);
-          const second = make('package-header-two', 31);
-          return before;
+          make('package-header-one', 19);
+          make('package-header-two', 31);
         }""")
 
         def added():
             rendered(page)
-            return (
-                page.evaluate("""async () => {
-              const {landingInsets} = await window.__lfWidgetApi();
-              return landingInsets(document.documentElement).top;
-            }""")
-                - initial
-            )
+            return landing.band(page)["top"] - initial
 
         assert added() == pytest.approx(50)
         page.locator("#package-header-one").evaluate("el => el.style.height = '43px'")
@@ -451,14 +436,13 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     page = browser.new_page()
     page.goto(url)
     page.wait_for_function("() => typeof window.releaseDrawing === 'function'")
-    pending = """async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending
-        .some((region) => region.startsWith('widget:proof:render'))"""
-    assert page.evaluate(pending), "the page must hold the widget's drawing"
+    assert widget_preparation.drawings_pending(page, "proof"), (
+        "the page must hold the widget's drawing"
+    )
     page.evaluate("releaseDrawing()")
     wait_until_ready(page)
     assert page.locator("#proof").text_content() == "Drawn."
-    assert not page.evaluate(pending)
+    assert not widget_preparation.drawings_pending(page, "proof")
 
 
 # A widget that moves its authored children into its declared shadow tree as it mounts.
@@ -532,14 +516,7 @@ def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
     expect(shadow_a).to_be_visible()
     expect(shadow_b).to_have_attribute("hidden", "")
     expect(shadow_b).to_be_hidden()
-    page.evaluate(
-        """async () => {
-          const {reveal} = await window.__lfCheckApi();
-          const {retainUserIntent} = await window.__lfWidgetApi();
-          const target = document.querySelector("#host").shadowRoot.querySelector("#shadow-target");
-          await reveal(target, retainUserIntent()).ready;
-        }"""
-    )
+    public_api.reveal(page.locator("#shadow-target"))
     expect(shadow_b).to_be_visible()
     expect(shadow_a).to_have_attribute("hidden", "")
     expect(shadow_a).to_be_hidden()

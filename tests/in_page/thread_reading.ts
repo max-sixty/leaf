@@ -44,3 +44,26 @@ export function threadResolved(id: string): boolean {
 export function threadIds(): string[] {
   return readThreads(readAtom).threads.map((thread) => thread.id);
 }
+
+const thread = (id: string) => {
+  const found = readThreads(readAtom).threads.find((one) => one.id === id);
+  if (!found) throw new Error(`the page's reading holds no thread ${id}`);
+  return found;
+};
+
+/** The version of the words of the first message of the thread `id`
+ *  (`content_version`), which an edit of it names as its base. */
+export function rootVersion(id: string): string {
+  return thread(id).root.content_version;
+}
+
+/** The words of the first message of the thread `id`, as the page reads them. */
+export function rootWords(id: string): string {
+  return thread(id).root.body.text.trim();
+}
+
+/** Each message of the thread `id` the user has yet to read, with the version of its
+ *  words they have yet to read. */
+export function unread(id: string): { message: string; version: string }[] {
+  return thread(id).unread.map(({ message, version }) => ({ message, version }));
+}

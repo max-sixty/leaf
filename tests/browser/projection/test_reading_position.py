@@ -6,6 +6,7 @@ import json
 import re
 
 import pytest
+from in_page import landing
 from interact_support import add_test_widget
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -20,7 +21,6 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
-    LANDING_TOP,
     holding,
     leaf_page,
     open_page,
@@ -108,25 +108,24 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
     expect(reading).to_be_in_viewport()
     # The first word at or below the landing band, and where it stands; in a figure,
     # how far through its height the band cuts it.
-    word_at_band = f"""async (word) => {{
-      const band = {LANDING_TOP};
+    word_at_band = """([word, band]) => {
       const reading = document.getElementById('live-reading');
-      if (reading.localName === 'svg') {{
+      if (reading.localName === 'svg') {
         const box = reading.getBoundingClientRect();
-        return {{top: (band - box.top) / box.height}};
-      }}
+        return {top: (band - box.top) / box.height};
+      }
       const text = reading.firstChild;
       const range = document.createRange();
-      for (const match of text.data.matchAll(/\\S+/g)) {{
+      for (const match of text.data.matchAll(/\\S+/g)) {
         if (word && match[0] !== word) continue;
         range.setStart(text, match.index);
         range.setEnd(text, match.index + match[0].length);
         const rect = range.getClientRects()[0];
         if (word || (rect.top + rect.bottom) / 2 >= band)
-          return {{word: match[0], top: rect.top}};
-      }}
-    }}"""
-    before = page.evaluate(word_at_band, None)
+          return {word: match[0], top: rect.top};
+      }
+    }"""
+    before = page.evaluate(word_at_band, [None, landing.landing_top(page)])
     # The revision lands once the resize's rendering has ended, so it reads as news.
     rendered(page)
     (serve.page_dir / "index.html").write_text(second)
@@ -134,7 +133,7 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
     expect(page).to_have_title("Live second")
     expect(page.locator("#live-new-4")).to_contain_text("New finding 4")
     rendered(page)
-    after = page.evaluate(word_at_band, before.get("word"))
+    after = page.evaluate(word_at_band, [before.get("word"), landing.landing_top(page)])
     assert after["top"] == pytest.approx(
         before["top"], abs=0.01 if where == "figure" else 4
     ), (before, after)
@@ -1145,10 +1144,9 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
         expect(
             page.get_by_role("textbox", name="File contents", exact=True)
         ).to_contain_text("Line 59 of the notes.")
-    landed = page.evaluate(
-        "async () => document.getElementById('arrival').getBoundingClientRect().top"
-        f" - {LANDING_TOP}"
-    )
+    landed = page.locator("#arrival").evaluate(
+        "arrival => arrival.getBoundingClientRect().top"
+    ) - landing.landing_top(page)
     assert abs(landed) < 2, f"the section stands {landed}px from the landing edge"
 
 

@@ -4011,7 +4011,9 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         assert reading["clear"] >= 15, measured
 
 
-def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
+def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(
+    chromium_browser, serve
+):
     """The page's main region can itself own the horizontal track."""
     source = leaf_page(
         "Scrolling main",
@@ -4022,7 +4024,7 @@ def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
         '<main style="display: flex; box-sizing: content-box; width: 240px; '
         'max-width: none; overflow: auto; padding: 0; border: 0">',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("main").evaluate("box => box.scrollWidth > box.clientWidth")
     findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
     assert len(findings) == 1, findings
@@ -4055,7 +4057,9 @@ def test_scrollbar_clearance_accepts_room_allocated_to_a_classic_track(
     assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
 
 
-def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, serve):
+def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(
+    chromium_browser, serve
+):
     """SVG has no offsetHeight; its viewport clips ink without erasing it from the
     reading. Empty space inside that viewport can clear the track just like padding."""
     source = leaf_page(
@@ -4070,7 +4074,7 @@ def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, s
           #drawing svg { display:block; max-width:none; }
         </style>""",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("#drawing").evaluate(
         "box => box.scrollWidth > box.clientWidth && box.offsetHeight === box.clientHeight"
     ), "the positive control needs horizontal overflow without a classic track"
@@ -5142,7 +5146,7 @@ def test_a_code_frame_trims_the_note_on_its_last_line(browser, serve):
 
 
 def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
-    browser, serve, tmp_path, monkeypatch
+    chromium_browser, serve, tmp_path, monkeypatch
 ):
     """An author's scrolling strip needs room for the overlay bar just as code does.
 
@@ -5213,7 +5217,9 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
           #shadow lf-callout { display: inline; padding: 0; border: 0; margin: 0; }
         </style>""",
     )
-    page = open_page(browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf")))
+    page = open_page(
+        chromium_browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
+    )
     page.evaluate(
         """() => {
           const raw = document.getElementById('raw-words');

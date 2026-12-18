@@ -288,6 +288,8 @@
 // write_watch.js and binds the canonical control and clipping vocabulary.
 (() => {
   const { listen, microtask: endOfTask } = window.lfWatchPlatform;
+  // What the watch reads of the runtime, held to its declarations (in_page/watch_runtime.ts).
+  const runtime = window.lfWatchRuntime;
   // Whether an IntersectionObserver delivery is running: the browser's report of the
   // rendering before it, which no callback source carries (Each trusted gesture, above).
   let reportingIntersections = 0;
@@ -384,9 +386,7 @@
   const pixels = (value) => (/^-?[\d.]+px$/.test(value) ? parseFloat(value) : null);
   // A preparation owns only its source-bound landing below. Waiting for its full
   // settlement here would give the input every unrelated move while it waits.
-  const settled = () =>
-    document.querySelector("script[data-lf-entry]")?.lfRenderingState?.()
-      .updatesSettled ?? true;
+  const settled = () => runtime.updatesSettled();
   // An animation that can move a box: one of its keyframes sets a geometric property.
   const moves = (animation) =>
     animationProperties(animation).length > 0 ||
@@ -1762,9 +1762,7 @@
     // is kept separately to associate Chrome's painted shift with that frame.
     const at = nativePerformance.now();
     const selections = new Map(
-      (
-        document.querySelector("script[data-lf-entry]")?.lfFloatingSelections?.() ?? []
-      ).map((selection) => [selection.floating, selection]),
+      runtime.floatingSelections().map((selection) => [selection.floating, selection]),
     );
     for (const owner of new Set([...floatingOwners, ...selections.keys()])) {
       const readings = floating.get(owner) ?? [];
@@ -1879,10 +1877,7 @@
       for (const name of given)
         register(outer.has(name) ? tree.host.getRootNode() : tree, name, node);
     }
-    const modal = document
-      .querySelector("script[data-lf-entry]")
-      ?.lfNativeLayers?.()
-      .findLast((entry) => entry.kind === "modal")?.root;
+    const modal = runtime.modal();
     // Native modal dialogs escape ancestor inertness and own the current reading;
     // an explicit inert node within that dialog still excludes its descendants.
     const exposed = (element) => {
@@ -2245,21 +2240,20 @@
   // began each preparation; sharing a widget or overlapping its rendering is no cause.
   const landing = new Set();
   const preparing = new WeakMap();
-  const prepared = (phase, preparation) => {
-    if (phase === "begin") {
-      const source = window.lfInputWork.current();
-      const owner = source
-        ? inputRenderings.get(source.event)
-        : reportingIntersections && open && !open.told
-          ? open
-          : null;
-      if (owner) preparing.set(preparation, owner);
-      return;
-    }
+  const began = (preparation) => {
+    const source = window.lfInputWork.current();
+    const owner = source
+      ? inputRenderings.get(source.event)
+      : reportingIntersections && open && !open.told
+        ? open
+        : null;
+    if (owner) preparing.set(preparation, owner);
+  };
+  const ended = (preparation, landed) => {
     const owner = preparing.get(preparation);
     if (!owner) return;
     preparing.delete(preparation);
-    if (phase === "cancel") return;
+    if (!landed) return;
     const rendering = {
       start: nativePerformance.now(),
       first: true,
@@ -2280,18 +2274,7 @@
   // until this reads false.
   window.lfInputRenderingOpen = () => open !== null || landing.size > 0;
   // The runtime publishes its observer on its entry script after this script runs.
-  Object.defineProperty(HTMLScriptElement.prototype, "lfObserveWidgetPreparations", {
-    configurable: true,
-    set(observe) {
-      Object.defineProperty(this, "lfObserveWidgetPreparations", {
-        value: observe,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-      observe(prepared);
-    },
-  });
+  runtime.onPreparations(began, ended);
   // Shifts whose frame has no reading after it yet.
   const waiting = [];
   const tick = (time) => {
@@ -2642,8 +2625,8 @@
   // A command that takes the user somewhere declares it on its register row
   // (`travels`, dom/keyboard/bindings.js), which Leaf says once the gesture's run ends,
   // before any frame the watch judges.
-  listen(document, "lf-command-invoked", ({ detail }) => {
-    if (detail?.travels && open) open.aim = null;
+  runtime.onCommandRan(listen, (travels) => {
+    if (travels && open) open.aim = null;
   });
   // So does a gesture that adds a history entry, as a followed link or a root tab
   // set's switch does; renaming the entry the user is on (`replaceState`) takes them
@@ -2821,19 +2804,16 @@
       continuityAttached ||
       !document.body?.hasAttribute("data-lf-presented") ||
       // A test page may stamp presentation without a runtime to import from.
-      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry ||
-      typeof window.__lfCheckApi !== "function"
+      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry
     )
       return;
     continuityAttached = true;
     // A navigation can cut this import off. The harness reports an import the browser
     // could not complete from its failed load (`render_harness.py`,
     // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
-    connected = window.__lfCheckApi().then(
-      ({ typesText, watchReadingContinuity, readingIsContinuous }) => {
+    connected = runtime.followReading(onContinuity).then(
+      (typesText) => {
         checkTypesText = typesText;
-        if (!readingIsContinuous()) onContinuity(false);
-        watchReadingContinuity(onContinuity);
       },
       () => {},
     );

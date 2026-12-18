@@ -1,4 +1,4 @@
-/* When a page first painted each goal a benchmark waits for: each input `leaf-dev
+/* Compiled from painted.ts by build/typescript.mjs; edit that file. */ /* When a page first painted each goal a benchmark waits for: each input `leaf-dev
  * bench`'s paint pass times (`painted.py`).
  *
  * Installed before each document. The goals stay in sessionStorage so a revision
@@ -23,13 +23,39 @@
  * delay. `status` stays only while nothing else sets the page's status, as in
  * bench's runs. `met` reads one goal's fact once, without sampling, for a reader that
  * only waits for the result.
+ *
+ * It imports only types, so it compiles to a script a page runs before any module, and
+ * imports the page's check API by the path the page serves it at, which the page's
+ * import map answers with the page's own instance.
  */
+
+
+/** A goal as `painted.py` arms it, with when its first frame met it. */
+
+
+
+
+
+
+
+
+
+/** The runtime's ledger of the tab's trips (transport/traffic.ts), read off the root. */
+
+
+
+
+
+
+ ;
+
+
 (() => {
   if (window !== window.top || location.protocol === "about:") return;
   const WATCH = "leaf-bench-watch";
   const documentId = crypto.randomUUID();
   const clock = () => performance.timeOrigin + performance.now();
-  let input = null;
+  let input                = null;
   addEventListener(
     "keydown",
     (event) => {
@@ -45,96 +71,117 @@
     },
     true,
   );
-  const shown = (node) => Boolean(node?.checkVisibility());
-  const messages = (words) =>
+  const shown = (node                            ) => Boolean(node?.checkVisibility());
+  const messages = (words        ) =>
     [...document.querySelectorAll(".lf-page-thread [data-lf-event]")].filter(
       (node) => node.textContent.includes(words) && shown(node),
     );
-  let semantic = null;
-  let stopWatching = null;
+  let semantic                                                = null;
+  let stopWatching                         = null;
   async function diagnostics() {
-    const entry = document.querySelector("script[data-lf-entry]").dataset.lfEntry;
-    semantic ??= await import(
-      new URL("runtime/check-api.js", new URL(entry, location.href)).href
-    );
+    semantic ??= await import("/runtime/check-api.js");
+    return semantic;
   }
   // A seated thread's messages, which a patch draws among its lines, as a page seats
   // threads on its diffs' lines.
-  const seated = (words) =>
+  const seated = (words        ) =>
     [...document.querySelectorAll("lf-diff .lf-page-thread [data-lf-event]")].some(
       (node) => node.textContent.includes(words) && shown(node),
     );
-  const facts = {
-    message: (words) => messages(words).length > 0,
-    // No thread shows a message holding `words`, as once its thread is resolved.
-    messageLeft: (words) => messages(words).length === 0,
-    seated,
-    // Admission and presentation belong to this exact gesture, even when its
-    // workflow already advanced beyond the initial delivery receipt.
-    delivered: (_intent, attempt) =>
-      Boolean(attempt) &&
-      Boolean(semantic) &&
-      semantic.applicationPresented() &&
-      semantic
-        .readApplication()
-        .authoritative?.events.some((event) => event.attempt === attempt),
-    // The comment box open in `host` with the caret in it, as once a diff line's
-    // comment control opens it.
-    anchoredCommentBox: (host) => {
-      const bar = document
-        .getElementById(host)
-        ?.querySelector(".lf-anchored-comment-box");
-      return shown(bar) && bar.contains(document.activeElement);
-    },
-    card: ({ card, to }) => {
-      const node = document.getElementById(card);
-      return (
-        node?.parentElement?.id === to &&
-        !node.classList.contains("lf-lift") &&
-        shown(node)
-      );
-    },
-    // The floating panel's leaf: its name carries the status in the paint that colours
-    // its dot. The empty field's placeholder says the status too, but only once a
-    // passing notice, such as the agent becoming active, has had its seat.
-    status: (detail) => {
-      const node = document.querySelector(".lf-fp-leaf");
-      return shown(node) && Boolean(node.getAttribute("aria-label")?.includes(detail));
-    },
-    // The first element `selector` names is drawn and holds `words`, as a text
-    // document's first line is once its tab opens or an agent's write reaches it.
-    shows: ([selector, words]) => {
-      const node = document.querySelector(selector);
-      return shown(node) && node.textContent.includes(words);
-    },
-    // Page search's field is open and holds the caret.
-    searching: () => {
-      const field = document.querySelector(".lf-page-search-box");
-      return shown(field) && document.activeElement === field;
-    },
-    // Page search has counted every match of `words` on the page.
-    searched: (words) => {
-      const status = document.querySelector(".lf-page-search-status");
-      return (
-        document.querySelector(".lf-page-search-box")?.value === words &&
-        Boolean(status?.getAttribute("aria-label")) &&
-        !status.hasAttribute("aria-busy")
-      );
-    },
-    revision: ({ revision, id, words }) => {
-      const node = document.getElementById(id);
-      return (
-        Number(document.querySelector('meta[name="lf-revision"]')?.content) >=
-          revision &&
-        document
-          .querySelector("script[data-lf-entry]")
-          ?.lfReadiness?.(null, "presented") === null &&
-        shown(node) &&
-        node.textContent.includes(words)
-      );
-    },
+  const entry = () => {
+    const script = document.querySelector("script[data-lf-entry]");
+    return script instanceof HTMLScriptElement ? script : null;
   };
-  const watched = () => JSON.parse(sessionStorage.getItem(WATCH) ?? "null");
+  const revision = () =>
+    Number(document.querySelector('meta[name="lf-revision"]')?.getAttribute("content"));
+  // Whether a goal holds now. A `delivered` goal holds once the event its gesture sent
+  // under `attempt` is the server's and the page has presented it.
+  const holds = (goal      )          => {
+    switch (goal.fact) {
+      case "message":
+        return messages(goal.arg).length > 0;
+      // No thread shows a message holding the words, as once its thread is resolved.
+      case "messageLeft":
+        return messages(goal.arg).length === 0;
+      case "seated":
+        return seated(goal.arg);
+      // Admission and presentation belong to this exact gesture, even when its
+      // workflow already advanced beyond the initial delivery receipt.
+      case "delivered":
+        return (
+          Boolean(goal.attempt) &&
+          semantic !== null &&
+          semantic.applicationPresented() &&
+          (semantic
+            .readApplication()
+            .authoritative?.events.some((event) => event.attempt === goal.attempt) ??
+            false)
+        );
+      // The comment box open in the host with the caret in it, as once a diff line's
+      // comment control opens it.
+      case "anchoredCommentBox": {
+        const bar = document
+          .getElementById(goal.arg)
+          ?.querySelector(".lf-anchored-comment-box");
+        return shown(bar) && Boolean(bar?.contains(document.activeElement));
+      }
+      case "card": {
+        const node = document.getElementById(goal.arg.card);
+        return (
+          node?.parentElement?.id === goal.arg.to &&
+          !node.classList.contains("lf-lift") &&
+          shown(node)
+        );
+      }
+      // The floating panel's leaf: its name carries the status in the paint that
+      // colours its dot. The empty field's placeholder says the status too, but only
+      // once a passing notice, such as the agent becoming active, has had its seat.
+      case "status": {
+        const node = document.querySelector(".lf-fp-leaf");
+        return (
+          shown(node) && Boolean(node?.getAttribute("aria-label")?.includes(goal.arg))
+        );
+      }
+      // The first element the selector names is drawn and holds the words, as a text
+      // document's first line is once its tab opens or an agent's write reaches it.
+      case "shows": {
+        const [selector, words] = goal.arg;
+        const node = document.querySelector(selector);
+        return shown(node) && Boolean(node?.textContent.includes(words));
+      }
+      // Page search's field is open and holds the caret.
+      case "searching": {
+        const field = document.querySelector(".lf-page-search-box");
+        return shown(field) && document.activeElement === field;
+      }
+      // Page search has counted every match of the words on the page.
+      case "searched": {
+        const status = document.querySelector(".lf-page-search-status");
+        const field = document.querySelector(".lf-page-search-box");
+        return (
+          field instanceof HTMLInputElement &&
+          field.value === goal.arg &&
+          Boolean(status?.getAttribute("aria-label")) &&
+          !status?.hasAttribute("aria-busy")
+        );
+      }
+      case "revision": {
+        const node = document.getElementById(goal.arg.id);
+        return (
+          revision() >= goal.arg.revision &&
+          entry()?.lfReadiness?.(null, "presented") === null &&
+          shown(node) &&
+          Boolean(node?.textContent.includes(goal.arg.words))
+        );
+      }
+      default:
+        return goal                ;
+    }
+  };
+  // What `painted.py` armed, parsed from where this document or the one it replaced
+  // kept it.
+  const watched = () =>
+    JSON.parse(sessionStorage.getItem(WATCH) ?? "null")                ;
   let sampling = false;
   function sample() {
     if (sampling) return;
@@ -148,9 +195,7 @@
         if (!rendering) return (sampling = false);
         const painting = new Set(
           rendering.goals
-            .filter(
-              (goal) => goal.at === null && facts[goal.fact](goal.arg, goal.attempt),
-            )
+            .filter((goal) => goal.at === null && holds(goal))
             .map((goal) => goal.name),
         );
         // When this frame is laid out, ready to paint: a size observation made now is
@@ -158,7 +203,7 @@
         // first task after the frame comes later than its paint by whatever tasks were
         // queued before it, such as the server's answer that arrived during a long
         // input, which would count that answer's work as the input's paint.
-        let laidOut = null;
+        let laidOut                = null;
         // Where a trace of the page finds this frame (`bench --profile`).
         const mark = () => {
           for (const name of painting) performance.mark(`lf-bench:${name}`);
@@ -187,37 +232,49 @@
       });
     frame();
   }
+  // The runtime's ledger, painted on the root as JSON (transport/traffic.ts).
   const ledger = () =>
-    JSON.parse(document.documentElement.dataset.lfTraffic ?? '{"sends":0,"asked":0}');
+    JSON.parse(
+      document.documentElement.dataset.lfTraffic ?? '{"sends":0,"asked":0}',
+    )          ;
+  // The long-frame reader `main_thread.js` installs beside this script, where it does.
+  const mainThread = ()          => Reflect.get(window, "__leafMainThread");
+  const call = (name        )          => {
+    const reader = mainThread();
+    const method          = reader instanceof Object ? Reflect.get(reader, name) : null;
+    return typeof method === "function" ? Reflect.apply(method, reader, []) : undefined;
+  };
+  // The attempt of each event the page still holds unresolved.
+  const unresolvedAttempts = (root                                    ) =>
+    root.unresolved.map((entry) => entry.event.attempt);
   Object.defineProperty(window, "__leafBench", {
     value: Object.freeze({
-      async arm(goals) {
+      async arm(goals        ) {
         const delivering = goals.some((goal) => goal.fact === "delivered");
-        if (delivering) await diagnostics();
+        const checks = delivering ? await diagnostics() : null;
         stopWatching?.();
         input = null;
-        window.__leafMainThread?.reset();
-        const watch = {
+        call("reset");
+        const watch        = {
           goals: goals.map((goal) => ({ ...goal, at: null })),
           document: documentId,
           ledger: ledger(),
         };
         sessionStorage.setItem(WATCH, JSON.stringify(watch));
-        if (delivering) {
-          const existing = new Set(
-            semantic.readApplication().unresolved.map((entry) => entry.event.attempt),
-          );
+        if (checks) {
+          const existing = new Set(unresolvedAttempts(checks.readApplication()));
           // Bind before the POST can answer: a fast admission may remove its local
           // ledger entry before the next frame samples the painted result.
-          stopWatching = semantic.watchSemantic((root) => {
+          stopWatching = checks.watchSemantic((root) => {
             const watch = watched();
+            if (!watch) return;
             for (const goal of watch.goals) {
               if (goal.fact !== "delivered" || goal.attempt) continue;
               const entry = root.unresolved.find(
                 ({ event }) =>
                   !existing.has(event.attempt) &&
                   event.kind === goal.arg.kind &&
-                  (!goal.arg.unit || event.detail.unit === goal.arg.unit),
+                  (!goal.arg.unit || event.detail?.unit === goal.arg.unit),
               );
               if (entry) goal.attempt = entry.event.attempt;
             }
@@ -227,16 +284,19 @@
         sample();
       },
       watch: watched,
-      met: (fact, arg) => facts[fact](arg),
+      met: (fact              , arg             ) =>
+        holds({ name: fact, at: null, fact, arg }        ),
       disarm() {
         stopWatching?.();
         stopWatching = null;
         sessionStorage.removeItem(WATCH);
       },
       input: () => input,
-      frames: () => window.__leafMainThread.reading().frames,
-      revision: () =>
-        Number(document.querySelector('meta[name="lf-revision"]')?.content),
+      frames: () => {
+        const reading = call("reading");
+        return reading instanceof Object ? Reflect.get(reading, "frames") : undefined;
+      },
+      revision,
       // Every trip the runtime's ledger counts, its event posts and state reads, has
       // ended (runtime/transport/traffic.js).
       quiet() {
@@ -252,7 +312,7 @@
       traffic() {
         const watch = watched();
         const now = ledger();
-        if (watch.document === documentId)
+        if (watch?.document === documentId)
           return {
             install: "in place",
             sends: now.sends - watch.ledger.sends,
@@ -262,9 +322,10 @@
       },
     }),
   });
-  if (watched()) {
-    if (watched().goals.some((goal) => goal.fact === "delivered"))
-      addEventListener("DOMContentLoaded", diagnostics, { once: true });
+  const kept = watched();
+  if (kept) {
+    if (kept.goals.some((goal) => goal.fact === "delivered"))
+      addEventListener("DOMContentLoaded", () => void diagnostics(), { once: true });
     sample();
   }
 })();

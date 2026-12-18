@@ -166,10 +166,14 @@ describe("published runtime bundle", () => {
         ),
       ).toBeTruthy();
       const verifier = await readFile(
-        fileURLToPath(new URL("../../dev/leaf_dev/website.js", import.meta.url)),
+        fileURLToPath(
+          new URL("../../dev/leaf_dev/in_page/website.js", import.meta.url),
+        ),
         "utf8",
       );
-      for (const [, name] of verifier.matchAll(/runtimeModule\("([^"]+)"\)/g)) {
+      const imported = [...verifier.matchAll(/import\("\/runtime\/([^"]+)\.js"\)/g)];
+      expect(imported.length).toBeGreaterThan(0);
+      for (const [, name] of imported) {
         expect(
           await readFile(join(output, "runtime", `${name}.js`), "utf8"),
           `the browser verifier imports bundled runtime/${name}.js`,

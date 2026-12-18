@@ -153,25 +153,20 @@
       continuityAttached ||
       !document.body?.hasAttribute("data-lf-presented") ||
       // A test page may stamp presentation without a runtime to import from.
-      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry ||
-      typeof window.__lfCheckApi !== "function"
+      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry
     )
       return;
     continuityAttached = true;
     // A navigation can cut this import off. The harness reports an import the browser
     // could not complete from its failed load (`render_harness.py`,
-    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
-    void window.__lfCheckApi().then(
-      ({ watchReadingContinuity, readingIsContinuous }) => {
-        const update = (continuous) => {
-          returning = !continuous;
-          if (continuous) exempt("return");
-        };
-        if (!readingIsContinuous()) update(false);
-        watchReadingContinuity(update);
-      },
-      () => {},
-    );
+    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding. What the watch
+    // reads of the runtime is held to its declarations (in_page/watch_runtime.ts).
+    void window.lfWatchRuntime
+      .followReading((continuous) => {
+        returning = !continuous;
+        if (continuous) exempt("return");
+      })
+      .catch(() => {});
   };
   let presented = false;
   const presentation = new MutationObserver(() => {

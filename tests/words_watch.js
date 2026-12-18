@@ -127,15 +127,10 @@
   const editingKeys = new WeakSet();
   // A key the field takes for an edit of its own, as Down leaving a fence, moves no one.
   const commandKeys = new WeakSet();
-  listen(
-    window,
-    "lf-before-edit",
-    () => {
-      const press = window.lfInputWork.current()?.event;
-      if (press?.type === "keydown") commandKeys.add(press);
-    },
-    true,
-  );
+  window.lfWatchRuntime.onBeforeEdit(listen, () => {
+    const press = window.lfInputWork.current()?.event;
+    if (press?.type === "keydown") commandKeys.add(press);
+  });
   let key = null;
   listen(
     window,

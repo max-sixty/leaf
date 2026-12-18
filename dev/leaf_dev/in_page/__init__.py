@@ -16,6 +16,13 @@ runtime runs only in a page Leaf serves; one that imports none also runs in a do
 loads, as a widget's module can, routes the modules before it navigates
 (`route_modules`, `package_workspace` in tests/render_cases_interaction.py).
 
+Code that must run before the page loads, as an init script does, is a module that
+imports only types and exports nothing, which compiles to a script with no import or
+export, so it gets no Python module and a fixture installs its `.js` itself
+(`watch_runtime`, which the health watches read the runtime through; `painted`;
+`website`). It reaches the runtime's modules by a literal `import()` of their served
+path, which the page's import map answers with the page's own instance.
+
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a
 test calls by `ty`. What crosses between Python and a module crosses untyped, so the

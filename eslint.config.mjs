@@ -1430,22 +1430,8 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    files: ["dev/leaf_dev/startup.js", "dev/leaf_dev/painted.js"],
+    files: ["dev/leaf_dev/startup.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
-  },
-  {
-    // Browser diagnostics resolve published runtime entries from the page under
-    // test. Those scoped URLs are data rather than static dependency edges.
-    files: ["dev/leaf_dev/website.js", "dev/leaf_dev/painted.js"],
-    languageOptions: { globals: browserGlobals, sourceType: "script" },
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...publicRuntimeSyntax.filter(
-          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
-        ),
-      ],
-    },
   },
   {
     files: ["src/leaf/source/render-probes/*.js"],
@@ -1520,8 +1506,9 @@ export default [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
         {
-          selector: "ImportExpression",
-          message: "Import statically, so the type check reads what the import names.",
+          selector: 'ImportExpression:not([source.type="Literal"])',
+          message:
+            "Import by a literal path, so the type check reads what the import names.",
         },
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe

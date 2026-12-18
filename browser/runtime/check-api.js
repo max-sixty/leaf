@@ -158,6 +158,9 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
+// Where the page serves a file of its `/media/` directory, as the published site's
+// verifier asks of a release (dev/leaf_dev/in_page/website.ts).
+export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.
 export { pendingRestoration, reloadAt } from "./records/history.js";

@@ -146,43 +146,8 @@ WORDS_WATCH_SOURCE = Path(__file__).with_name("words_watch.js")
 INPUT_WORK_WATCH_SOURCE = Path(__file__).with_name("input_work_watch.js")
 SWAP_WATCH_SOURCE = Path(__file__).with_name("swap_watch.js")
 WATCH_PLATFORM_SOURCE = Path(__file__).with_name("watch_platform.js")
-
-
-def rendering_job_binding_source():
-    """Bind generic input scopes to the runtime's synchronous job lifecycle seam."""
-    return """Object.defineProperty(HTMLScriptElement.prototype, 'lfObserveQueuedWork', {
-      configurable: true,
-      set(observe) {
-        Object.defineProperty(this, 'lfObserveQueuedWork', {
-          value: observe, writable: true, enumerable: true, configurable: true,
-        });
-        const captured = new WeakMap(), entered = new WeakMap();
-        observe((phase, job) => {
-          if (phase === 'enqueue') captured.set(job, lfInputWork.captureScope());
-          else if (phase === 'run') entered.set(job, captured.get(job)());
-          else if (phase === 'finish') {
-            entered.get(job)();
-            entered.delete(job);
-            captured.delete(job);
-          } else if (phase === 'cancel') captured.delete(job);
-        });
-      },
-    });"""
-
-
-def document_port_binding_source():
-    """Enroll only endpoints their owner declares as private document channels."""
-    return """(() => {
-      const ports = new WeakMap();
-      Object.defineProperty(HTMLScriptElement.prototype, 'lfDocumentPort', {
-        configurable: true,
-        get() { return ports.get(this); },
-        set(port) {
-          ports.set(this, port);
-          lfInputWork.observeDocumentPort(port);
-        },
-      });
-    })();"""
+# What the watches read of the runtime (in_page/watch_runtime.ts), compiled to a script.
+WATCH_RUNTIME_SOURCE = Path(__file__).parent / "in_page" / "watch_runtime.js"
 
 
 @cache
@@ -1939,8 +1904,9 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     """Every sensor `watched` installs, as the one init script it registers.
 
     One script keeps them in the order they rely on: write tracking first, then cause
-    tracking before the words and swap subscribers, then the shift watch, which
-    installs after write_watch.js. Playwright does not promise an order between
+    tracking, then what the watches read of the runtime, which hands cause tracking
+    the runtime's queued work and private ports, before the words and swap
+    subscribers, then the shift watch, which installs after write_watch.js. Playwright does not promise an order between
     separately registered scripts, and each registration is a round trip to the
     browser for every page a test makes. Each sensor runs in a block of its own, so
     one that throws still reaches the page's error collector and the rest install,
@@ -1955,12 +1921,11 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
             source.read_text()
             for source in (
                 INPUT_WORK_WATCH_SOURCE,
+                WATCH_RUNTIME_SOURCE,
                 WORDS_WATCH_SOURCE,
                 SWAP_WATCH_SOURCE,
             )
         ),
-        rendering_job_binding_source(),
-        document_port_binding_source(),
         *([shift_watch_source()] if shifts else []),
         # Diagnostics join the captured graph through its compiled public entries.
         # Tests cannot name a private source path or load a second runtime from the

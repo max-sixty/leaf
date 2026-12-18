@@ -8,7 +8,11 @@ export function seatRows(keys                   , entries        )       {
   for (const key of keys) {
     const row          = [];
     for (let i = 0; i < entries; i++)
-      row.push({ key: `go${i}`, glyph: String.fromCharCode(65 + i), label: `Go ${key} ${i}` });
+      row.push({
+        key: `go${i}`,
+        glyph: String.fromCharCode(65 + i),
+        label: `Go ${key} ${i}`,
+      });
     stand(`seat-${key}`, key, { entries: row });
   }
 }

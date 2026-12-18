@@ -1,7 +1,11 @@
 /* What tests/browser/margin/test_status.py does inside the page: the contributions it
    stands (contributions.ts, `stand`), and the state it changes them by. */
 import { readApplication } from "/runtime/check-api.js";
-import { type Entry, stand, withdraw } from "../../dev/leaf_dev/in_page/contributions.js";
+import {
+  type Entry,
+  stand,
+  withdraw,
+} from "../../dev/leaf_dev/in_page/contributions.js";
 
 type Receipt = NonNullable<Entry["workflowReceipt"]>;
 type Tone = NonNullable<Entry["tone"]>;
@@ -110,7 +114,12 @@ const showReceiptProbe = () => {
   const entries: Entry[] = [];
   if (approving)
     entries.push({ key: "approve", icon: "check", label: "Approve", rank: "complete" });
-  entries.push({ key: "edit", icon: "edit", label: "Edit", workflowReceipt: ownReceipt });
+  entries.push({
+    key: "edit",
+    icon: "edit",
+    label: "Edit",
+    workflowReceipt: ownReceipt,
+  });
   stand("receipt-probe", "bracket", { entries });
 };
 

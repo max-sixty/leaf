@@ -14,6 +14,7 @@ from browser.test_render_anchors import (
     DRAWN_PARTS_PAGE,
 )
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record, record_claim, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -27,7 +28,6 @@ from render_cases_navigation import (
 from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
-    RELEASE_FOCUS,
     WORDS_RANGE,
     command_reference_rows,
     compare_with,
@@ -59,8 +59,9 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -384,7 +385,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         drawn_by_widget = pre_selector.startswith("#numbered")
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         face = control.locator("..") if drawn_by_widget else control
         if drawn_by_widget:
             expect(face).to_have_css("opacity", "0")
@@ -1109,7 +1110,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     # passages again: opening the panel's view chose the panel for them.
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     page.keyboard.press("t")
     expect(thread).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)

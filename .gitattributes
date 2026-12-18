@@ -10,3 +10,5 @@ packages/*/widgets/*.js linguist-generated=true
 browser/runtime/**/*.js linguist-generated=true
 tests/in_page/*.js linguist-generated=true
 tests/in_page/*.py linguist-generated=true
+dev/leaf_dev/in_page/*.js linguist-generated=true
+dev/leaf_dev/in_page/[!_]*.py linguist-generated=true

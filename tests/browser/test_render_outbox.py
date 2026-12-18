@@ -6,6 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import focus, gestures
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -35,7 +36,6 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     REPLAYED_PAGE,
     SETTLED_PAGE,
     CutOff,
@@ -79,7 +79,6 @@ from render_harness import (
     told,
     undo,
     undo_offered,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -213,7 +212,7 @@ def test_bare_z_takes_nothing_back_and_undo_still_does(browser, serve):
     with sending(page, "the pick"):
         page.locator("#opt-a").click()
     picked = actions(serve.page_dir)[-1]
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo_offered(page)
 
     page.keyboard.press("z")
@@ -2078,7 +2077,7 @@ def test_a_refused_action_waits_for_a_live_gesture_before_reconciling(browser, s
 
     baffle.focus()
     page.keyboard.press("Enter")
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
         held[0].fulfill(
@@ -2449,7 +2448,7 @@ def test_undo_leaves_a_user_located_elsewhere_where_they_are(browser, serve):
     page = open_page(browser, serve(SUGGESTION_PAGE))
     suggestion_control(page, "sug-refill", "accept").click()
     round_trip(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     undo(page)
     expect(page.locator("#sug-refill lf-old")).to_be_visible()
@@ -2912,9 +2911,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     page.mouse.move(*start)
     page.mouse.down()
     page.mouse.move(start[0], start[1] + 24, steps=8)  # past fallbackTolerance
-    wait_for_check_api(
-        page, "(api) => api.dragHeld(api.readAtom)"
-    )  # the gesture is live in the page
+    gestures.drag_is_held.wait(page)  # the gesture is live in the page
     # Read once, on the frame the paint coalesces to, rather than through `expect`:
     # a heartbeat two seconds out repaints the line whatever this drag did, so an
     # assertion that re-decisions passes on the poll and says nothing about the edge.
@@ -3038,7 +3035,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     with page.expect_request("**/preparation-content"):
         held_states.pop(0).fulfill(json=candidate)
     holding(page, preparations, 1, "thread preparation")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("ControlOrMeta+z")
     page.title()
     assert not [event for event in posts if event.get("kind") == "undo"]

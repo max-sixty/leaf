@@ -38,6 +38,7 @@ from render_harness import leaf_page as titled_page
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
+from leaf_dev.in_page import threads_in_panel
 
 
 def test_a_long_draft_fades_where_words_run_past_the_field(browser, serve):
@@ -86,7 +87,6 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf_dev.browser import choose_threads_in_panel
 
 
 def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
@@ -973,7 +973,7 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     panel_comment(serve.page_dir, "Second thread in the queue.")
     page = floating(browser, url)
     page.set_viewport_size({"width": 1280, "height": 800})
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="First thread").click()
     view = page.locator(panel_view("thread"))

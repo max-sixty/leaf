@@ -5,6 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_READING,
@@ -16,7 +17,6 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     expect_panel_says,
     holding,
     is_problem,
@@ -133,7 +133,7 @@ def test_the_live_page_adopts_a_revision_and_stamps_it_without_replacing_main(
     page.locator("#live-reading").evaluate(
         "el => { el.tabIndex = -1; el.focus({preventScroll: true}); }"
     )
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     assert page.evaluate("document.activeElement === document.body")
 
     page.evaluate("window.__leafMain = document.querySelector('main')")

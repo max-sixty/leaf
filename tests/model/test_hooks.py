@@ -3013,7 +3013,7 @@ def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
     logged_under_an_older_protocol(claimed)
     vendoring_model.renew_layer(claimed, harness_model.session_harness())
     told = f"{claimed}: Leaf can't read the page"
-    agent_queue_model.queue("s1", [told], wake=True)
+    wake_model.queue_waking("s1", [told])
     await_news = session_model.Watch.await_news
     waits = []
 

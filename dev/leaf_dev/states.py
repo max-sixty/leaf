@@ -577,6 +577,41 @@ def panel_errors(page: Page) -> None:
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
 
 
+def panel_unreachable(page: Page) -> None:
+    """The panel's status once the server of a page its agent holds stops answering, a
+    report that the page is reconnecting on its own. An unheld page reports instead that
+    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
+    as here."""
+
+    def held(route):
+        response = route.fetch()
+        state = response.json()
+        state["activity"]["presence"] = "here"
+        route.fulfill(response=response, json=state)
+
+    state = PageClient(served_page.get().address).state()
+    state["activity"]["presence"] = "here"
+    page.route("**/api/state*", held)
+    page.reload()
+    wait_until_ready(page, state)
+    page.route("**/api/**", lambda route: route.abort())
+    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
+        "Lost the connection"
+    )
+
+
+def panel_refused(page: Page) -> None:
+    """The panel's status once the server refuses this tab's key, which asks the user
+    to open the page's link again."""
+    page.route(
+        "**/api/**",
+        lambda route: route.fulfill(status=401, json={"error": "Key refused"}),
+    )
+    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
+        "This tab lost access"
+    )
+
+
 def panel_errors_list(page: Page) -> None:
     """The Errors list the menu's Errors row opens, each error with its presses."""
     panel_errors(page)
@@ -4015,6 +4050,8 @@ STATES = (
     State("message-copy-hover", "ship-review", message_copy_hover),
     State("panel-status-cut", "review-a-plan", panel_status_cut),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
+    State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
+    State("panel-refused", "review-a-plan", panel_refused, region=PANEL),
     State(
         "panel-errors-list",
         "review-a-plan",

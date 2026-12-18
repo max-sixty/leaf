@@ -33,7 +33,8 @@ import { drawInline, inlineText,             } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { ReplyBox, SendFootSchema } from "./reply-box.js";
+import { ReplyBox } from "./reply-box.js";
+import { SendFootSchema } from "./reply-landing.js";
 import { ThreadMessages,                      } from "./transcript.js";
 import { viewHeadingNodes,                         } from "./messages.js";
 import {

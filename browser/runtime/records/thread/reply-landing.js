@@ -31,6 +31,7 @@
    the turn the user was reading, even when it is not the latest one. A thread opened
    for reading, on a card or in the panel's view, shows its first unread turn, else
    its latest (`showReturnTurn`). */
+import { Schema } from "/vendor/effect-ui.js";
 import { setScroll } from "../../dom/arrivals.js";
 import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
 import { userScrollport } from "../../lib/scroll-range.js";
@@ -281,6 +282,9 @@ export function scrollThreadIntoView(
 // The geometry owner then preserves the landed end while it fits that room. The
 // sent turn's `unfoldBlock` and any reply-row shrink present the send on one clock, so
 // the landing stays one instant scroll.
+export const SendFootSchema = Schema.NullOr(
+  Schema.Struct({ foot: Schema.Number, within: Schema.Number }),
+);
 
 // The row's foot on screen, and below the top of the thread it grows in.
 const footOf = (held         , row         )           => ({
@@ -298,11 +302,11 @@ export function readSendFoot(input         )                  {
     ? footOf(held, reply)
     : null;
 }
-/** Land the send from the box `input` writes in, which stood at `stood` as it sent
- *  (`readSendFoot`), once the surface has drawn the sent turn. */
-export function landSend(input         , stood                 ) {
-  const held = input.closest(THREAD);
-  if (!held) return;
+/** Land the send from the reply box of the thread `held` draws, which stood at `stood`
+ *  as it sent (`readSendFoot`), once the surface has drawn the sent turn. */
+export function landSend(held         , stood                 ) {
+  const input = held.querySelector(SAY_BOX);
+  if (!input) return;
   const reply = stood && replyRowOf(held, input);
   if (!stood || !reply) return scrollThreadIntoView(held, input, "instant");
   // Where the send's own growth takes the foot, whatever scrolled meanwhile.

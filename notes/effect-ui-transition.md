@@ -565,11 +565,15 @@ consumers left on `whenDocumentPresented`:
 
 - **2a. Item 12 (Stage scheduler & orphaned glue):** Retires the stage scheduler
   (`base/presentation.ts`, `createDocumentPass`), `state/semantic-state.ts`'s stages
-  and whole-page waits (keeping region attachment, `attachApplicationPresentation`),
-  `readings/anchor-resolution.ts`'s `anchoringReady`, `host/state-application.ts`'s
-  document-stage place hold, `dom/repaint.ts`, `readings/presentation.ts`'s orphaned
-  waits, `afterDraw`/`afterScript` callers outside `partView`, and `browser/leaf.ts`'s
-  imperative boot runners. Keep region and rendering completion
+  and its document-pass waits (`presentDocument`, `whenDocumentPresented`), keeping
+  region attachment (`attachApplicationPresentation`) and whole-app completion
+  (`whenApplicationPresented`), `readings/anchor-resolution.ts`'s `anchoringReady`,
+  `host/state-application.ts`'s document-stage place hold, `dom/repaint.ts`,
+  `readings/presentation.ts`'s orphaned waits, the `afterDraw`/`afterScript` callers
+  outside `partView` that stand in for a draw's commit, and `browser/leaf.ts`'s
+  imperative boot runners. Keep end-of-script coalescing for browser observers and
+  delivery, as a refused gesture's error waits for every answer listener
+  (`host/delivery.ts`). Keep region and rendering completion
   (`base/presentation.ts`, `createPresentationCoordinator`; `host/presentation-claims.ts`
   consumed by `host/widget-seat.ts`; `host/pending-tasks.ts`) and root `ReadingPlace`.
   Do not run a blanket `getService` sweep across runtime modules unrelated to these
@@ -637,8 +641,10 @@ consumers left on `whenDocumentPresented`:
     `settleRejected` and `settlementChanged`), data projection
     (`records/projection/data.ts`), offline or unchanged state recovery
     (`host/state-feed.ts`), lazy widget completion (`host/widget-seat.ts`), a
-    revision's installation (`features/version.ts`, its `draw`), and newly enrolled
-    shadow content (`readings/passages.ts`). The thread stage alone
+    revision's installation (`features/version.ts`, its `draw`), newly enrolled
+    shadow content (`readings/passages.ts`), and a seat whose widget turns rendered
+    (`host/widget-seat.ts`, `PresentDocument`); widget startup waits for whole-app
+    presentation (`records/widget-loader.ts`). The thread stage alone
     (`records/thread/presentation.ts`, `present`) by a route before it lands in a
     primary reader (`destination.ts`, `taken`), a package's reader as it draws
     (`threads.ts`, `PrimaryReader`), the primary reader as its parts' news or reply
@@ -646,7 +652,9 @@ consumers left on `whenDocumentPresented`:
     (`asksForPass`), a reader registering and leaving (`attachPresentation`), startup
     and a saved draft's placement (`browser/leaf.ts`, `presentThread`), and version
     continuity, anchor travel and the comment box through `refreshThread`
-    (`application.ts`). The floating panel asks for none.
+    (`application.ts`). The floating panel's view asks for none itself; its
+    registration as the primary reader and the routes into it ask as any reader's
+    and route's do (`attachPresentation`, `taken`).
   - _Handoffs the later steps take:_ the four `afterScript` callbacks in
     `features/contribution-controls.ts` each hand the user onto a contributed control
     once some surface stands it. Which surface's control that is (the margin's, Page
@@ -663,15 +671,19 @@ consumers left on `whenDocumentPresented`:
     `rendered`), or `shift_watch` regressions when a stage collapses.
 - **2b. Remaining Item 13/14 glue:** Each change here deletes an owner or fixes a
   continuity defect; a conversion that deletes neither stays out.
-  - Version comparison already switches with `Atom.fn` and interruption
-    (`features/version.ts`, `comparisonLoad`). A `Command.Service` in `mode: "switch"`
-    switches per issuing component, so it replaces that owner only once the menu,
-    refocus and a revision share one issuer; otherwise the owner stays. The comparison
-    stays pending across a revision's installation (below).
+  - The marked comparison already switches with `Atom.fn` and interruption
+    (`features/version.ts`, `comparisonLoad`); the since-seen count reads its own
+    (`changesSince`), and the count's notice starts the marked one with its press. A
+    `Command.Service` in `mode: "switch"` switches per issuing component, so it
+    replaces `comparisonLoad` only once the menu, the notice's press and a revision
+    share one issuer; otherwise the owner stays. The comparison stays pending across a
+    revision's installation (below).
   - Revision admission already reads `UserInputs.edited`
-    (`annotations/composing/engagement.ts`). Its heartbeat rechecks and `whenNotTyping`
-    retire only once selection, dragging, reply holds, pending delivery and IME release
-    each reach admission another way.
+    (`annotations/composing/engagement.ts`). Its heartbeat rechecks retire only once
+    selection, dragging, reply holds, pending delivery and IME release each reach
+    admission another way, and `whenNotTyping` only once a delivery's reload, which
+    waits on any focused text field (`transport/server-client.ts`), has another way to
+    wait too.
   - The `Faults` queue joins the runtime Layer (`base/effect-runtime.ts`) once
     `reportFault` has no synchronous caller.
   - `dom/shadow.ts`'s loading, `dom/arrivals.ts`'s `watchArrivals` and

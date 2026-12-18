@@ -21,7 +21,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { activeDraftRecord, draftAtom, replyContext, saveDraft } from "../drafts.js";
 import { sendMessage } from "../draft-delivery.js";
-import { readSendFoot } from "./reply-landing.js";
+import { readSendFoot, SendFootSchema } from "./reply-landing.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { createHeightTransition, type HeightTransition } from "../../dom/motion.js";
 import { editable } from "../../state/thread/model.js";
@@ -92,19 +92,14 @@ const SaveReply = Command.make(
     }),
 );
 
-/** Where the box stood as the user sent from it, which the surface's landing reads
- *  (reply-landing.js, `readSendFoot`). */
-export const SendFootSchema = Schema.NullOr(
-  Schema.Struct({ foot: Schema.Number, within: Schema.Number }),
-);
 // The new turn is drawn above the box, and the send leaves the user on the thread; the
 // surface that draws the turn lands it with the box, from where the box stood as the
 // user sent, read before the send draws. A refusal returns the user to whichever
-// connected box shows the thread's reply now. Says whether it sent, and where the box
-// stood.
+// connected box shows the thread's reply now. Says where the box stood where it sent,
+// else null.
 class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
   args: { thread: Schema.String, raw: Schema.String },
-  success: Schema.Struct({ sent: Schema.Boolean, foot: SendFootSchema }),
+  success: Schema.NullOr(Schema.Struct({ foot: SendFootSchema })),
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
@@ -115,7 +110,7 @@ const sendLayer = SendReply.toLayer(
         const refs = yield* Renderer.Refs;
         const row = Option.getOrNull(yield* refs.lookup(RowRef));
         const input = row?.querySelector<HTMLElement>(TEXT_FIELD);
-        if (!row || !input) return { sent: false, foot: null };
+        if (!row || !input) return null;
         const ctx = replyContext(thread);
         const foot = readSendFoot(input);
         const shrink = replyShrink(row);
@@ -134,10 +129,10 @@ const sendLayer = SendReply.toLayer(
         );
         if (!sent) {
           shrink?.cancel();
-          return { sent: false, foot: null };
+          return null;
         }
         commands.reply.landSent(input);
-        return { sent: true, foot };
+        return { foot };
       });
   }),
 );
@@ -170,7 +165,7 @@ const ReplyBoxProps = Schema.Struct({
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
   Sending: { raw: Schema.String },
-  Sent: { sent: Schema.Boolean, foot: SendFootSchema },
+  Sent: { foot: SendFootSchema },
   Pressed: { command: Schema.String },
   PressedRest: {},
   PressedStop: { index: Schema.Number },
@@ -209,10 +204,10 @@ const ReplyBoxNoDeps = Html.component({
     Sending: ($, { raw }) =>
       $.run(
         SendReply.make({ thread: $.props.thread, raw }).pipe(
-          Command.map((result) => ReplyBoxMessage.Sent(result)),
+          Command.map((sent) => (sent ? ReplyBoxMessage.Sent(sent) : Component.noop)),
         ),
       ),
-    Sent: ($, { sent, foot }) => (sent ? $.emit(ReplyBoxEvents.Sent({ foot })) : $),
+    Sent: ($, { foot }) => $.emit(ReplyBoxEvents.Sent({ foot })),
     Pressed: ($, { command }) => {
       const id = $.reads.last;
       return command === "message.edit.last" && id

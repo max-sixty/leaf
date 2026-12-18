@@ -112,12 +112,16 @@ import {
 
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
-import { replyShrink, SendFootSchema } from "./reply-box.js";
-import { TEXT_FIELD } from "../../dom/control-selectors.js";
+import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
 import { changeResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
-import { landSend, pinnedReply, scrollThreadIntoView } from "./reply-landing.js";
+import {
+  landSend,
+  pinnedReply,
+  scrollThreadIntoView,
+  SendFootSchema,
+} from "./reply-landing.js";
 import {
   messageWithId,
   SAY_BOX,
@@ -642,9 +646,7 @@ const CardWork = Mount.makeStream(
                 const sent = next.sent;
                 if (sent && sent.n !== landed) {
                   landed = sent.n;
-                  const input = replyRow()?.querySelector(TEXT_FIELD);
-                  if (input && currentLocationIn(readAtom, node))
-                    landSend(input, sent.foot);
+                  if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
                 }
                 if (panel) {
                   panel.drawn(key);

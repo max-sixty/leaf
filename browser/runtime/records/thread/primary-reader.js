@@ -24,11 +24,10 @@ import { messageReading,                     } from "./messages.js";
 import { threadLeading } from "./workflow.js";
 import { ALONE, ThreadMessage } from "./transcript.js";
 import { REPLY_HINT } from "../../base/voice.js";
-import { ReplyBox, SendFootSchema } from "./reply-box.js";
-import { landSend,               } from "./reply-landing.js";
+import { ReplyBox } from "./reply-box.js";
+import { landSend, SendFootSchema,               } from "./reply-landing.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps } from "../../lib/keeps.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -276,8 +275,7 @@ const landPartSend = (node             , foot                 ) => {
   const mayLand = retainUserIntent({ available: () => node.isConnected });
   void whenDocumentPresented()
     .then(() => {
-      const input = node.querySelector(TEXT_FIELD);
-      if (input && mayLand()) landSend(input, foot);
+      if (mayLand()) landSend(node, foot);
     })
     .catch(() => {});
 };

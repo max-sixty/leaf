@@ -137,7 +137,7 @@ def test_a_tab_before_the_frame_goes_on_from_a_control_under_the_panel_s_row(
         }"""
     )
     scroll_settled(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")
     expect(page.locator("#call-0")).to_be_focused()
     rendered(page)

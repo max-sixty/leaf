@@ -1566,6 +1566,10 @@ export default [
               message:
                 "A test's page code uses the public API, the library or a diagnostic adapter.",
             },
+            {
+              regex: "^\\.{1,2}/(?:.*/)?runtime/",
+              message: "A test's page code imports the runtime by its served path.",
+            },
           ],
         },
       ],

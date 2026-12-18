@@ -23,7 +23,7 @@ from render_harness import (
 
 from browser.startup import _hold_startup
 from leaf.records import page_data as page_data_model
-from leaf.serving import user_views as user_views_model
+from leaf.serving import reader as reader_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import scroll_settled
 
@@ -1463,7 +1463,7 @@ def test_a_subject_regains_its_place_on_a_box_another_region_also_holds(browser,
     assert reader.evaluate("box => box.scrollTop") == pytest.approx(550, abs=1)
 
 
-def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):
+def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
     """The effective document scheme can override the user's OS preference."""
     source = leaf_page(
         "Forced scheme",
@@ -1471,11 +1471,13 @@ def test_user_view_context_reads_the_documents_forced_scheme(browser, serve):
         head="<style>:root { color-scheme: only dark; }</style>",
     )
     context = browser.new_context(color_scheme="light")
+    context.add_init_script(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
+    )
     open_page(browser, serve(source), context=context)
     observed = wait_for(
-        lambda: user_views_model.read_user_views(serve.page_dir, 1)["tabs"],
-        lambda records: bool(records) and records[0]["checks"] is not None,
-        failure="the forced document scheme never reached the agent view",
-    )[0]
+        lambda: reader_model.read_reader(serve.page_dir),
+        bool,
+        failure="the forced document scheme never reached the reader snapshot",
+    )
     assert observed["color_scheme"] == "dark"
-    assert observed["checks"]["color_scheme"] == "dark"

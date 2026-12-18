@@ -318,6 +318,7 @@ const PanelBadgesProps = Schema.Struct({
   newsOnUser: Schema.Boolean,
   kept: Schema.Number,
   onUser: Schema.Number,
+  cleared: Schema.optional(Schema.Boolean),
 });
 type PanelBadgesProps = typeof PanelBadgesProps.Type;
 
@@ -1912,6 +1913,7 @@ export function panelLeafView<Msg>(
             press
               .onMount(ActiveLeaf({ seated }))
               .attr("data-lf-tone", leaf.tone || undefined)
+              .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
@@ -1938,8 +1940,17 @@ export function panelLeafView<Msg>(
                       .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
-                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
-                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
+                      .attr(
+                        "data-lf-shown",
+                        badges.onUser > 0 || badges.cleared ? "" : undefined,
+                      )
+                      .children(
+                        badges.onUser > 0
+                          ? String(badges.onUser)
+                          : badges.cleared
+                            ? iconSvg(h, "check", "lf-action-icon")
+                            : undefined,
+                      ),
                   ),
               ),
             LEAF,
@@ -2359,6 +2370,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-offers": props.offers ? "" : undefined,
         "data-lf-tone": leaf.tone || undefined,
         "data-lf-asks": props.asks ? "" : undefined,
+        "data-lf-cleared": badges.cleared ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-unfocused": props.unfocused ? "" : undefined,
         [KEY_SCOPE]: "panel",

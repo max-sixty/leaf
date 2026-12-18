@@ -25,7 +25,7 @@ from interact_support import (
     install_payload,
     state_json,
 )
-from model.test_user_views import report as user_view_report
+from model.test_reader import snapshot as reader_snapshot
 from model_folds import CELLS
 from PIL import Image, ImageStat
 from playwright.sync_api import expect
@@ -52,7 +52,7 @@ from leaf.pages.render_check.command import PIN_VARIABLE
 from leaf.pages.render_check.page_code import run_page_code
 from leaf.pages.render_check.screens import save_screens, screens_dir
 from leaf.pages.validation.command import check_page
-from leaf.serving import user_views
+from leaf.serving import reader
 from leaf.source import render_probes as render_probes_model
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -232,10 +232,9 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     in either scheme."""
     serve(LONG_PAGE)
     d = serve.page_dir
-    window = user_view_report()
-    window["viewport"] = {"width": 1000, "height": 640}
-    window["color_scheme"] = "dark"
-    user_views.observe_user_view(d, window)
+    reader.observe_reader(
+        d, reader_snapshot(width=1000, height=640, color_scheme="dark")
+    )
 
     def desktop(**pin):
         ran = subprocess.run(
@@ -311,9 +310,7 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     workspace flows and the screens go down the page instead."""
     serve(BOARD_WORKSPACE)
     d = serve.page_dir
-    window = user_view_report()
-    window["viewport"] = {"width": 1920, "height": 900}
-    user_views.observe_user_view(d, window)
+    reader.observe_reader(d, reader_snapshot(width=1920, height=900))
     monkeypatch.delenv(PIN_VARIABLE)
     ran = subprocess.run(
         [*LEAF_COMMAND, "page", "check", str(d), "--render"],

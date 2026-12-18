@@ -2408,9 +2408,7 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(
     browser, serve, subtests
 ):
-    """Copy runs on its shadow button's press, so its reach is the button's: under a
-    finger, a press just past its face copies. A reach on the host would stand over the
-    button and take every press from it.
+    """Under a finger, Copy's reach takes a press just past its face, and it copies.
 
     Under a finger the toolbar stands on the box's bottom border, and each mark's reach
     half a finger's floor above it. The box's padding keeps that reach off the words, so

@@ -1399,9 +1399,8 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
 
 
 def test_a_copy_control_s_code_copies(browser, serve):
-    """Web Awesome copies on a click of the button it draws inside its copy control, so
-    the control answers Go-to's press of its host the same way, and a code block's
-    Copy wears a chip whose code copies the block's source."""
+    """A code block's Copy button wears a Go-to chip, and typing its code copies the
+    block's source."""
     context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,

@@ -8,9 +8,8 @@ the updates' and its promises. `page_state` returns the complete inventory
 (`questions` and `tasks`), finished ones included, each saying where it stands
 (`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
 (`cmd_page_state`) compact that projection by default unless `include_finished=True`
-(`--all`), omitting ended questions and tasks and settled resolved threads, and
-compacting browser views (`user_views.compact_user_views`), while reporting
-omitted counts under `omitted`.
+(`--all`), omitting ended questions and tasks and settled resolved threads while
+reporting omitted counts under `omitted`.
 `activity.answers` names each answer the agent owes: its task's `id` and, as
 `answer`, the operation that answers it with the reference its delivery gave, so an
 agent recovers what it owes without the delivery. `source` states whether a document
@@ -57,9 +56,9 @@ from leaf.records.revisioning import activate_source
 from leaf.records.stamping import authored_digest, authored_files, authored_roots
 from leaf.records.transaction import PageTransaction, held_pages, unacknowledged
 from leaf.records.work import page_subject
+from leaf.serving.reader import viewed_at
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
-from leaf.serving.user_views import compact_user_views, read_user_views, viewed_at
 from leaf.source.data import data_errors
 from leaf.source.data_contracts import measurement_lag_entries
 from leaf.source.file_bindings import bound_paths, granted_files
@@ -103,9 +102,9 @@ def cmd_page_state(
 ) -> dict:
     """The agent-side state from one transaction-consistent snapshot: the page's,
     or the part `target` names — a thread with a page of its history, or a
-    widget. Whole-page state omits ended questions and tasks and resolved threads,
-    and compacts browser views, unless `include_finished` is set (`--all`),
-    reporting omitted counts under `omitted`. Whole-page state also lists the page's data
+    widget. Whole-page state omits ended questions and tasks and resolved threads
+    unless `include_finished` is set (`--all`), reporting omitted counts under
+    `omitted`. Whole-page state also lists the page's data
     bindings (`page_data_binding_inventory`), which read the data consumers of every
     revision; `page_state` leaves them out, since its other callers don't read them.
     Paging with no thread named, or `--all` with a target, is refused before the page
@@ -421,10 +420,9 @@ def _widget_state(state: dict, page_dir: Path, widget: str, enclosing: dict) -> 
 
 
 def _compact_whole_page(state: dict) -> dict:
-    """Drop ended questions and tasks and resolved threads with none open, and
-    compact `user_views` (`compact_user_views`), from bare `leaf page state`,
-    keeping `omitted` counts so callers know when `--all` or a thread id has
-    more."""
+    """Drop ended questions and tasks and resolved threads with none open from bare
+    `leaf page state`, keeping `omitted` counts so callers know when `--all` or a
+    thread id has more."""
     open_questions = [item for item in state["questions"] if is_open(item)]
     open_tasks = [item for item in state["tasks"] if is_open(item)]
     ended_questions = len(state["questions"]) - len(open_questions)
@@ -443,15 +441,12 @@ def _compact_whole_page(state: dict) -> dict:
     ]
     resolved_threads = len(threads) - len(open_threads)
 
-    user_views, stale_user_views = compact_user_views(state["user_views"])
-
     omitted = {
         key: count
         for key, count in (
             ("ended_questions", ended_questions),
             ("ended_tasks", ended_tasks),
             ("resolved_threads", resolved_threads),
-            ("stale_user_views", stale_user_views),
         )
         if count
     }
@@ -460,7 +455,6 @@ def _compact_whole_page(state: dict) -> dict:
         "questions": open_questions,
         "tasks": open_tasks,
         "threads": open_threads,
-        "user_views": user_views,
         **({"omitted": omitted} if omitted else {}),
     }
 
@@ -551,9 +545,6 @@ def page_state(
     # name the same task (`task`) carry each input's delivery and subject, and
     # `response` the failure record that answered it.
     state["workflows"] = served["workflows"]
-    state["user_views"] = read_user_views(
-        page_dir, active["revision"] if active is not None else None
-    )
     # The newest revision a tab showed the user, recorded as they left it
     # (`read_state.seen_revision`).
     seen = served["seen"]

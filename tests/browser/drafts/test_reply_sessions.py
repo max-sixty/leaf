@@ -124,7 +124,7 @@ def test_clicking_a_visible_reply_preserves_the_thread_reading(browser, serve):
     assert view.evaluate("view => view.scrollTop") == place
 
 
-def test_clicking_a_shadow_widget_input_keeps_its_focus_and_thread_reading(
+def test_clicking_a_message_widget_s_input_keeps_its_focus_and_thread_reading(
     browser, serve
 ):
     """A message's public widget keeps its native input across the thread's pointer-up."""
@@ -193,7 +193,7 @@ diff --git a/notes.md b/notes.md
         "(field, view) => field.getBoundingClientRect().top > "
         "view.getBoundingClientRect().top",
         view.element_handle(),
-    ), "the shadow input must already be visible before the click"
+    ), "the search input must already be visible before the click"
 
     field.click()
 

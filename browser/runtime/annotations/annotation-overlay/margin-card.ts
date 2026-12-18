@@ -21,7 +21,7 @@
 
    The card closes by its draw, as Leaf's layers do (records/dialog-opening.js,
    `handOn`). A close that lets go of the user the card holds records where with the
-   close (`close`, `CardLanding`), and once the draw that closed the card has committed,
+   close (`close`, `Leaving`), and once the draw that closed the card has committed,
    its view lets them go (`Leave`), unless a newer gesture or the close's own act has
    placed them. Its own Close hands them back to the entry it hung from as the rail
    draws it (margin-projection.js, `closePreview`; margin-rail.js, `landing`).
@@ -188,9 +188,7 @@ import { labelWords } from "../../lib/words.js";
 import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
-import { letGo } from "../../dom/focus-layers.js";
-import type { UserIntent } from "../../dom/user-intent.js";
-import { handOn } from "../../records/dialog-opening.js";
+import { Leave, LeavingSchema, type Leaving } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
@@ -321,17 +319,6 @@ type ShownCardProps = {
   readonly line: HeadLine;
 };
 
-/** Where the card's close lets go of a user it held, once the draw that closed it has
- *  committed (`close`): onto the page beside `from` (dom/focus-layers.js, `letGo`),
- *  while the gesture that closed it is still their latest (`intent`). */
-export type CardLanding = {
-  readonly from: Element | null;
-  readonly intent: UserIntent;
-};
-const CardLandingSchema = Schema.declare((value): value is CardLanding =>
-  isObject(value),
-);
-
 type GripBounds = Parameters<typeof surfaceGrip>[0]["bounds"];
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
 type RailView = ReturnType<typeof createMarginRail>["MarginRail"];
@@ -348,7 +335,7 @@ const MarginCardProps = Schema.Struct({
   // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
   opener: Schema.Boolean,
   // Where the close that took the card away lets go of the user it held (`close`).
-  leaving: Schema.NullOr(CardLandingSchema),
+  leaving: Schema.NullOr(LeavingSchema),
 });
 type MarginCardProps = (typeof MarginCardProps)["Type"];
 
@@ -364,7 +351,7 @@ const MarginCardMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closing: {
     snapshot: Schema.declare((value): value is ShownCardProps => isObject(value)),
-    landing: Schema.NullOr(CardLandingSchema),
+    landing: Schema.NullOr(LeavingSchema),
   },
   FadeFinished: {},
   Stepped: { delta: Schema.Literals([-1, 1]) },
@@ -493,7 +480,7 @@ export function createMarginCard({
   // card held (`close`), so the card standing again owes no one that landing.
   const cardPlace = createStateAtom<{
     readonly place: CardIntent | null;
-    readonly leaving: CardLanding | null;
+    readonly leaving: Leaving | null;
   }>(
     { place: null, leaving: null },
     { equals: (a, b) => a.leaving === b.leaving && sameFields(a.place, b.place) },
@@ -1531,19 +1518,6 @@ export function createMarginCard({
         return Component.noop;
       }),
   );
-  // Lets go of the user the card's close held (`close`), once the draw that closed the
-  // card has committed (records/dialog-opening.js, `handOn`). A user a newer gesture, or
-  // the close's own act, has placed stays where they were placed.
-  const Leave = Command.make(
-    "MarginCard.leave",
-    { args: { landing: CardLandingSchema } },
-    ({ landing }) =>
-      Effect.gen(function* () {
-        if (landing.intent())
-          yield* handOn(readAtom, CardRef, () => letGo(landing.from));
-        return Component.noop;
-      }),
-  );
   // Shift+Tab from the card's first stop goes back onto the entry it hangs from
   // (`cardKeys`).
   const LeaveForOpener = Command.make("MarginCard.leaveForOpener", { args: {} }, () =>
@@ -1575,7 +1549,11 @@ export function createMarginCard({
       Opened: ($) => $.evolve({ fading: null }),
       Closing: ($, { snapshot, landing }) => {
         const closing = $.evolve({ fading: snapshot }).run(Act.make({ act: "left" }));
-        return landing ? closing.run(Leave.make({ landing })) : closing;
+        // The card's own fields stand inert as it fades, so the landing lets go of one
+        // still holding focus (records/dialog-opening.js, `Leave`).
+        return landing
+          ? closing.run(Leave.make({ leaving: landing, layer: CardRef }))
+          : closing;
       },
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
@@ -1839,7 +1817,7 @@ export function createMarginCard({
   // it, retires only the card's own place, as the card stops drawing it (`Left`). A user
   // the close holds is handed on as `landing` says once the draw that closed the card
   // has committed (`Leave`).
-  function close(landing: CardLanding | null = null) {
+  function close(landing: Leaving | null = null) {
     const closed = ownPlace();
     if (!closed) return;
     const showing = previewOpen();
@@ -1853,7 +1831,7 @@ export function createMarginCard({
   // holds a place the reading draws the thread there (`stands`), so a thread the card
   // can no longer stand beside its passage goes to a seat or the floating panel only
   // once the card lets go (margin-place.js, `decideCardTransition`'s yield).
-  function yieldPlace(leaving: CardLanding | null = null) {
+  function yieldPlace(leaving: Leaving | null = null) {
     landing = null;
     settle(null, false);
     cardPlace.set({ place: null, leaving });

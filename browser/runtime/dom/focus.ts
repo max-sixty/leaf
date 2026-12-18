@@ -160,7 +160,7 @@ export function focusDestination(
   // back to an opener the platform already returned them to has decided. A placement
   // that lands nowhere said nothing, so its count is withdrawn: a closer trying its next
   // destination (`handBack`) and a hold still waiting go on as before it.
-  const counts = !restoring && !focusInSuppressed;
+  const counts = !restoring;
   if (counts) placements += 1;
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
@@ -376,11 +376,11 @@ function landLabelPress() {
 // tells nobody, a press that leaves the user where they were reruns none of the
 // readings of focus, which grow with the page. The changes it makes: a reading it
 // publishes, a press's `pointerdown` with any label press it starts, a press's release,
-// a label press landing or ended by a key, a tab panel's press passing on, and a
-// layer's close ending. A change it doesn't make it writes where the browser tells of
-// it, once the script that made the change ends: a focus move to nowhere at the
-// microtask after its `blur` (`blurred`), and a change to the tree that takes the
-// answer's node out of the document at the change's record (`treeChanged`). So a read
+// a label press landing or ended by a key, and a tab panel's press passing on. A change
+// it doesn't make it writes where the browser tells of it, once the script that made
+// the change ends: a focus move to nowhere at the microtask after its `blur`
+// (`blurred`), and a change to the tree that takes the answer's node out of the
+// document at the change's record (`treeChanged`). So a read
 // in the script that took the node out still finds it, and a draw that takes the
 // user's node away and lands them on another tells no reader they were nowhere
 // between. A script that blurs a node and reads focus at once still finds the user on
@@ -433,16 +433,6 @@ export const withRestoring = <T>(landing: () => T): T => {
     restoring = was;
   }
 };
-
-let focusInSuppressed = 0;
-export function withoutFocusIn<T>(run: () => T): T {
-  focusInSuppressed += 1;
-  try {
-    return run();
-  } finally {
-    focusInSuppressed -= 1;
-  }
-}
 
 // Every change to where the user is goes to each reader `onCurrentLocation` names, as
 // `read(node, cause, left)`: the node they are now on, null where they are nowhere;
@@ -784,15 +774,6 @@ function tellReaders() {
   }
 }
 
-// Where a layer's close leaves the user (`closeLayer`): readings through `get` move
-// there, nowhere included, and the readers hear it as a return where the close left
-// the user on a node they hadn't heard of.
-export function publishReturn(at: Element | null) {
-  if (!at || at === document.body || stillPublished(at)) return locationMoved();
-  lastLocation = new WeakRef(at);
-  publish(at, "return");
-}
-
 // A landing at the reading (`landAtReading`) puts the user at nothing: each of its
 // readers hears `at`, where the user reads, or nothing where the landing threw before
 // it landed, then every reading of where the user is moves, as a move, to where the
@@ -815,8 +796,6 @@ function readFocusEvent(event: Event) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
-  // A closing layer’s temporary focus is not a new current location (`closeLayer`).
-  if (focusInSuppressed) return;
   // A node briefly focused during a label press is not a new current location; a
   // runtime placement during the press ends it, as does focus reaching the label's
   // control, where the press lands.
@@ -852,10 +831,8 @@ function enter(event: Event) {
 // finds the user on the node they left, as every reading through `get` does: a view
 // told mid-move that focus left it or reached it redraws while the browser is still
 // moving focus, and can take the arrival from under the move. The readers hear of a
-// leaving for nowhere only a task later (`readDeparture`). A blur while a layer closes
-// is part of the close, which moves the readings once it ends (`publishReturn`).
+// leaving for nowhere only a task later (`readDeparture`).
 function blurred(event: Event) {
-  if (focusInSuppressed) return;
   const to = (event as FocusEvent).relatedTarget;
   if (to === null || to === document.body) queueMicrotask(locationMoved);
 }

@@ -141,7 +141,7 @@ const canTouchTap = (event: MouseEvent) =>
 
 const DraftProps = Schema.Struct(widgetProps);
 const DraftModel = Schema.Struct({
-  // The editor stands while the draft edits, showing `text`, the words the Model owns
+  // The editor stands while the draft edits; `text` holds the words the Model owns
   // while it stands.
   editing: Schema.Boolean,
   text: Schema.NullOr(Schema.String),

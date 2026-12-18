@@ -25,8 +25,7 @@ const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
   await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
-const { closeLayer, handBack, layerLanding, openLayer, openerOf } =
-  await import("/runtime/dom/focus-layers.js");
+const { handBack, openLayer, openerOf } = await import("/runtime/dom/focus-layers.js");
 const { onPress, pressing, pressRecords } = await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
 const { retainUserIntent, restrictUserIntent } =
@@ -889,48 +888,6 @@ test("a keyed hold reads the rows once however many held keys have gone", () => 
   assert.equal(reads, 1);
 });
 
-test("closing a layer tells the readers, and readings through get, only where the user ends up", async () => {
-  const { box, first, other } = scene();
-  focusDestination(first, "move");
-  await readersHeard();
-  heard.length = 0;
-  const told = [];
-  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
-  try {
-    closeLayer(
-      () => {
-        first.blur();
-        box.hidden = true;
-        other.focus();
-      },
-      () => focusDestination(document.body.querySelector("button"), "return"),
-    );
-  } finally {
-    stop();
-  }
-  await readersHeard();
-  assert.deepEqual(heard, [[other, "return"]]);
-  assert.deepEqual(told, [other]);
-});
-
-test("a close that leaves the user nowhere moves readings through get as it ends", async () => {
-  const { first } = scene();
-  focusDestination(first, "move");
-  const told = [];
-  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
-  try {
-    closeLayer(() => {
-      first.hidden = true;
-      first.blur();
-    });
-  } finally {
-    stop();
-  }
-  assert.deepEqual(told, [document.body]);
-  follows();
-  await settled();
-});
-
 test("a keyed hold reads its rows in the shadow tree they stand in, and lands on the like control", async () => {
   scene();
   const host = document.createElement("div");
@@ -954,7 +911,7 @@ test("a keyed hold reads its rows in the shadow tree they stand in, and lands on
   assert.equal(at.parentElement.dataset.row, "c");
 });
 
-test("a layer hands the user back to where it opened from, and a close inside another lands once", async () => {
+test("a layer hands the user back to where it opened from", async () => {
   const { box, first, other } = scene();
   focusDestination(first, "move");
   openLayer(box);
@@ -962,51 +919,10 @@ test("a layer hands the user back to where it opened from, and a close inside an
   focusDestination(other, "move");
   await readersHeard();
   heard.length = 0;
-  closeLayer(
-    () =>
-      closeLayer(
-        () => {},
-        () => focusDestination(other, "return"),
-      ),
-    () => handBack(openerOf(box)),
-  );
+  handBack(openerOf(box));
   assert.equal(focused(readAtom), first);
   await readersHeard();
   assert.deepEqual(heard, [[first, "return"]]);
-});
-
-test("a close inside another lands the user where the outer close names no landing", async () => {
-  const { first, other } = scene();
-  focusDestination(first, "move");
-  await readersHeard();
-  heard.length = 0;
-  closeLayer(() =>
-    closeLayer(
-      () => {},
-      () => focusDestination(other, "return"),
-    ),
-  );
-  assert.equal(focused(readAtom), other);
-  await readersHeard();
-  assert.deepEqual(heard, [[other, "return"]]);
-});
-
-test("a landing built away from its close runs only as a layer closes", () => {
-  const { first, other } = scene();
-  focusDestination(other, "move");
-  const land = layerLanding((node) => handBack(node));
-  assert.throws(() => land(first), /runs only as the layer closes/);
-  // A close a landing makes hides as any close does, and lands nobody while it hides.
-  closeLayer(
-    () => {},
-    () => closeLayer(() => assert.throws(() => land(first), /runs only/)),
-  );
-  assert.equal(focused(readAtom), other);
-  closeLayer(
-    () => {},
-    () => land(first),
-  );
-  assert.equal(focused(readAtom), first);
 });
 
 test("a change removing the node the user is on drops them, though no focusout fires", async () => {
@@ -1365,25 +1281,6 @@ test("a hold's restore whose arrival fails drops the user, and is no newer word 
   assert.deepEqual(heard, [[null, "drop"]]);
   assert.equal(outer(fresh), true);
   assert.equal(focused(readAtom), fresh);
-});
-
-test("a close that throws still moves readings to where it left the user", async () => {
-  const { first, other } = scene();
-  focusDestination(first, "move");
-  await readersHeard();
-  heard.length = 0;
-  assert.throws(
-    () =>
-      closeLayer(() => {
-        other.focus();
-        throw new Error("a close that fails");
-      }),
-    /a close that fails/,
-  );
-  assert.equal(focused(readAtom), other);
-  follows();
-  await readersHeard();
-  assert.deepEqual(heard, [[other, "return"]]);
 });
 
 test("what an owner keeps of a press lasts until the press is over, and no longer", async () => {

@@ -171,8 +171,8 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_be_focused()
-    # The editor's native focus is inside the shared control's shadow tree. Closing
-    # directly from it must return to the same Help door as closing from a result.
+    # Closing directly from the search field must return to the same Help door as
+    # closing from a result.
     page.keyboard.press("Escape")
     expect(help_el).to_be_hidden()
     expect(opener).to_be_focused()

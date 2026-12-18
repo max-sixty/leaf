@@ -17,7 +17,7 @@ from leaf.pages.render_check.page_code import run_page_code
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.screens import ScreenFailed, save_screens
 from leaf.pages.render_check.version import RenderReading, render_revision
-from leaf.serving.user_views import read_user_views
+from leaf.serving.reader import read_reader
 from leaf.source.render_probes import RENDER_VIEWPORT
 
 # Set to `fixed` by a caller whose verdicts must not depend on who viewed the page: the
@@ -42,70 +42,57 @@ class Desktop:
 
 
 def desktop_viewport(page_dir: Path) -> Desktop:
-    """The window of the browser that last reported viewing the page, so the check
+    """The window of the human browser that last showed the page, so the check
     reads the page as its reader sees it, or the fixed laptop window
-    (`render_probes.RENDER_VIEWPORT`) when no browser has reported in the last day or
-    the caller pins it with `LEAF_RENDER_VIEWPORT=fixed`.
+    (`render_probes.RENDER_VIEWPORT`) when no browser has reported or the caller
+    pins it with `LEAF_RENDER_VIEWPORT=fixed`.
 
-    The window is the report's layout viewport, not its `shown_window`: the gate
-    draws Leaf's own panel into that viewport, as the user's browser did, so the panel
-    takes its own room again. A day is how long the page keeps a report
-    (`user_views.RETAIN_FOR`); a reader's window size changes rarely, so any report
-    the page still keeps is a better guess than the fixed window."""
+    The window is the snapshot's layout viewport: the gate draws Leaf's own panel
+    into that viewport, as the user's browser did, so the panel takes its own room
+    again."""
     fixed = RENDER_VIEWPORT["width"], RENDER_VIEWPORT["height"]
     if _pinned():
         return Desktop(*fixed, f"fixed, pinned by {PIN_VARIABLE}")
-    view = _reader_view(page_dir)
-    if view is None:
+    reader = read_reader(page_dir)
+    if reader is None:
         # An author who knows the user's window but reads only "fixed" can go looking
         # for a way to set it, so the words say it follows the user once they open the
         # page.
         return Desktop(
             *fixed,
-            "fixed, since no browser has shown the page in a day; once the user"
+            "fixed, since no browser has shown the page yet; once the user"
             " opens it, the check reads their window",
         )
-    window = view["viewport"]
+    window = reader["viewport"]
     return Desktop(round(window["width"]), round(window["height"]), "the user's window")
 
 
 def user_engine(page_dir: Path) -> str:
-    """`firefox` where the browser that last reported viewing the page is Firefox,
+    """`firefox` where the human browser that last showed the page is Firefox,
     so the check draws the page with the engine its reader does
     (`browser.launch_browser`), and `chromium` otherwise: for a reader in Chrome or
-    Safari, for a page no browser has shown in the last day, and for a caller that
-    pins the check (`PIN_VARIABLE`). A Firefox names itself `Firefox/` after a
-    `Gecko/` token in its user agent; Firefox on iOS, a WebKit, names itself `FxiOS`."""
+    Safari, for a page no browser has shown yet, and for a caller that pins the
+    check (`PIN_VARIABLE`). A Firefox names itself `Firefox/` after a `Gecko/`
+    token in its user agent; Firefox on iOS, a WebKit, names itself `FxiOS`."""
     if _pinned():
         return "chromium"
-    view = _reader_view(page_dir)
-    if view is None:
+    reader = read_reader(page_dir)
+    if reader is None:
         return "chromium"
-    agent = view["identity"]["browser"]["user_agent"]
+    agent = reader["user_agent"]
     return "firefox" if "Gecko/" in agent and "Firefox/" in agent else "chromium"
 
 
 def user_scheme(page_dir: Path) -> str:
-    """The color scheme the browser that last reported viewing the page drew it in,
+    """The color scheme the human browser that last showed the page drew it in,
     so the check draws the page as its reader sees it, and `light` for a page no
-    browser has shown in the last day and for a caller that pins the check
-    (`PIN_VARIABLE`). A browser preferring the scheme a page was drawn in draws it in
-    that scheme again, whichever schemes the page declares
-    (`runtime/base/color-scheme.ts`)."""
+    browser has shown yet and for a caller that pins the check (`PIN_VARIABLE`).
+    A browser preferring the scheme a page was drawn in draws it in that scheme
+    again, whichever schemes the page declares (`runtime/base/color-scheme.ts`)."""
     if _pinned():
         return "light"
-    view = _reader_view(page_dir)
-    return "light" if view is None else view["color_scheme"]
-
-
-def _reader_view(page_dir: Path) -> dict | None:
-    """The view of the browser that last reported showing the page to its reader, or
-    None where none has in the last day. A browser a script drives says so
-    (`navigator.webdriver`) and is passed over: an agent that opened the live page in
-    a headless Chromium while its reader's Firefox tab stood hidden, and so silent,
-    would otherwise have the check draw in Chromium at the agent's window."""
-    views = read_user_views(page_dir, None)["tabs"]
-    return next((v for v in views if not v["identity"]["browser"]["webdriver"]), None)
+    reader = read_reader(page_dir)
+    return "light" if reader is None else reader["color_scheme"]
 
 
 def _pinned() -> bool:

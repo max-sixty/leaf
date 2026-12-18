@@ -824,8 +824,10 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
 
     Scroll anchoring would hold the reading itself, so the pane turns it off, as
     Safari has none: the restores do the whole job. The reader's wheel scroll before
-    the drag is theirs, and WebKit ends it frames after its last scroll event, so the
-    reading continuity takes must follow its end. A restore is no scroll the reader
+    the drag is theirs, and the reading continuity takes must follow its end, which the
+    runtime hears at the `scrollend` WebKit sends frames after its last scroll event, or
+    after a quiet spell where none comes, as for Playwright's wheel in Firefox
+    (dom/arrivals.js, `watchScrollEnds`). A restore is no scroll the reader
     chose: counted as theirs, it would make the next frame's restore leave the pane
     where layout had moved it.
     """
@@ -846,7 +848,14 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
     box = left.bounding_box()
     page.mouse.move(box["x"] + 50, box["y"] + 50)
     left.evaluate(
-        "box => box.addEventListener('scrollend', () => { window.ended = true; })"
+        """async (box) => {
+          const { watchScrollEnds } = await window.__lfCheckApi();
+          const stop = watchScrollEnds((ended) => {
+            if (ended !== box) return;
+            stop();
+            window.ended = true;
+          });
+        }"""
     )
     page.mouse.wheel(
         0,

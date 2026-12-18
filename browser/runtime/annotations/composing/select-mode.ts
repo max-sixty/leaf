@@ -14,7 +14,6 @@ import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-readin
 import {
   Atom,
   Command,
-  Component,
   Effect,
   Equal,
   Html,
@@ -50,9 +49,9 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { handBack, releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
-import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
-import { handOn } from "../../records/dialog-opening.js";
+import { releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
+import { Leave, LeavingSchema, type Leaving } from "../../records/dialog-opening.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
   createHintSession,
@@ -152,23 +151,16 @@ const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
-/** Where Select mode's way out hands the user back (`setSelectMode`), once the draw
- *  that took the mode away has committed: to the control they stood on as it opened,
- *  else onto the page, while the gesture that closed it is still their latest
- *  (`intent`). */
-type PickerLanding = { readonly opener: Element | null; readonly intent: UserIntent };
-const PickerLandingSchema = Schema.declare(
-  (value): value is PickerLanding => typeof value === "object" && value !== null,
-);
 // Whether Select mode stands, which the page's modes say (dom/page-modes.js), and what it
 // shows while it stands: its hints, or its search; and, once its way out has closed it,
-// where that hands the user back (`PickerLanding`), which every showing clears. Mode
+// where that hands the user back to the control they stood on as it opened, else onto
+// the page (records/dialog-opening.js, `Leaving`), which every showing clears. Mode
 // predicates feed tracked keyboard controls, the shared panel and Design mode's legend,
 // so mode changes publish themselves even when accepting a match retains its list.
 const selectModeOpen = (get: AtomRead) => pageModeStands(get, "select-mode");
 const pickerMode = createStateAtom<{
   readonly shows: "hints" | "search";
-  readonly leaving: PickerLanding | null;
+  readonly leaving: Leaving | null;
 }>({ shows: "hints", leaving: null }, { equals: sameFields });
 const pickerShows = (get: AtomRead) =>
   selectModeOpen(get) ? get(pickerMode.atom).shows : null;
@@ -392,21 +384,7 @@ export const pickerLayer = (
 // Where the way out that last closed Select mode hands the user back.
 const PickerLeaving = UiAtom.share(
   Atom.make((get) => get(pickerMode.atom).leaving),
-  { name: "PickerLeaving", schema: Schema.NullOr(PickerLandingSchema) },
-);
-// Hands the user back as `landing` says, once the draw that took Select mode away has
-// committed (records/dialog-opening.js, `handOn`), unless a newer gesture has placed
-// them. Its hints hold no focus and its search field is the panel's, so it names no
-// layer to blur.
-const Leave = Command.make(
-  "PickerKeys.leave",
-  { args: { landing: PickerLandingSchema } },
-  ({ landing }) =>
-    Effect.gen(function* () {
-      if (landing.intent())
-        yield* handOn(readAtom, null, () => handBack(landing.opener));
-      return Component.noop;
-    }),
+  { name: "PickerLeaving", schema: Schema.NullOr(LeavingSchema) },
 );
 const PickerKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
@@ -430,7 +408,9 @@ export const PickerKeys = Html.component({
   update: {
     Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
     Left: ($) =>
-      $.reads.leaving ? $.run(Leave.make({ landing: $.reads.leaving })) : $.model,
+      // Its hints hold no focus and its search field is the panel's, so the landing
+      // names no layer to blur.
+      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
   },
   view: (h) =>
     contents(
@@ -608,7 +588,11 @@ export function createSelectMode({
     if (back)
       pickerMode.set({
         ...pickerMode.peek(),
-        leaving: { opener: openerOf(pickerMode), intent: retainUserIntent() },
+        leaving: {
+          places: [openerOf(pickerMode)],
+          from: null,
+          intent: retainUserIntent(),
+        },
       });
   }
   function paintSelectMode(on: boolean, mode: "hints" | "search") {

@@ -3,7 +3,7 @@
 import json
 import re
 from datetime import datetime, timedelta
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
@@ -40,10 +40,9 @@ from render_harness import (
     write,
 )
 
-from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.serving import user_views as user_views_model
+from leaf.serving import reader as reader_model
 from leaf.source.layer import served_layer
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -392,188 +391,54 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     assert all("\n" in error for error in errors), errors
 
 
-def test_user_view_context_waits_for_a_samples_viewport_allocation(browser, serve):
-    """A connected sample reports real allocated views, never a zero-sized one."""
-    source = leaf_page(
-        "Sample view",
-        """<h1>Sample view</h1>
-<lf-sample id="practice" label="Practice">
-  <template id="practice-source" data-sample>
-    <h2>Contained page</h2><p>Read this in its allocated viewport.</p>
-  </template>
-</lf-sample>""",
-    )
-    # The sample reports on its clock, a heartbeat and a quiet interval, so the test
-    # runs that clock forward rather than waiting it out.
-    context = browser.new_context()
-    context.clock.install()
-    page = open_page(browser, serve(source), context=context)
-    element = page.locator("#practice iframe")
-    frame = element.element_handle().content_frame()
-    wait_until_ready(frame)
-    rendered(frame)
-    view_url = urljoin(frame.url, "api/user-view")
-    reports = []
-    page.on(
-        "request",
-        lambda request: (
-            reports.append(request.post_data_json) if request.url == view_url else None
-        ),
-    )
-
-    def accepted(response):
-        return response.url == view_url and response.status == 204
-
-    with page.expect_response(accepted) as first:
-        element.evaluate(
-            """frame => {
-              frame.style.setProperty('width', '650px', 'important');
-              frame.style.setProperty('height', '400px', 'important');
-            }"""
-        )
-    initial = first.value.request.post_data_json
-    assert initial["viewport"]["width"] > 0
-    assert initial["viewport"]["height"] > 0
-    assert initial["visual_viewport"]["width"] > 0
-    assert initial["visual_viewport"]["height"] > 0
-    saved_style = element.evaluate("frame => frame.style.cssText")
-    before = len(reports)
-    element.evaluate(
-        """frame => {
-          for (const property of ['width', 'height', 'min-width', 'min-height', 'border-width'])
-            frame.style.setProperty(property, '0px', 'important');
-        }"""
-    )
-    # Zero width is the state that stays: the sample sizes its frame to its content, so
-    # one frame later a zero-wide document stands as tall as its words wrapped one per
-    # line. Either axis at zero is unallocated (panel/user-view.js).
-    frame.wait_for_function(
-        """() => document.documentElement.clientWidth === 0 &&
-          visualViewport.width === 0"""
-    )
-    # The sample has an opaque origin, so its window.frameElement is null; the
-    # parent can still verify that the iframe itself remains connected.
-    assert element.evaluate("frame => frame.isConnected")
-    # Past the observer's 10-second heartbeat and 300ms resize quiet interval.
-    context.clock.run_for(11_000)
-
-    with page.expect_response(accepted) as restored:
-        element.evaluate(
-            "(frame, style) => { frame.style.cssText = style; }", saved_style
-        )
-    recovered = restored.value.request.post_data_json
-    # Any view the unallocated sample sent went out before the one restoring it.
-    assert reports[before:] == [recovered], "the unallocated sample sent a user view"
-    assert recovered["tab"] == initial["tab"]
-    assert recovered["sequence"] > initial["sequence"]
-    assert recovered["viewport"]["width"] > 0
-    assert recovered["viewport"]["height"] > 0
-    assert recovered["visual_viewport"]["width"] > 0
-    assert recovered["visual_viewport"]["height"] > 0
-    assert element.evaluate("frame => frame.isConnected")
-
-
-def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, serve):
-    """Agent context names each actual document and its checks, even when a tab
-    keeps an earlier revision. Observations never become decisions or freshness
-    changes, and hidden reports release their own view without hiding another."""
+def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, serve):
+    """A human tab updates `reader.json` on open, resize, and color-scheme change
+    without moving page freshness or triggering extra reads, and `page state` reads
+    its `viewed` timestamp."""
     source = leaf_page(
         "View observation",
-        '<h1 id="view-heading">Service capacity</h1>'
-        '<svg id="capacity-drawing" class="lf-drawing" viewBox="0 0 1200 80">'
-        '<text x="20" y="40" font-size="12">Ten thousand requests</text></svg>',
+        '<h1 id="view-heading">Service capacity</h1><p id="body">Current reading.</p>',
     )
     url = serve(source)
     directory = serve.page_dir
-    first = open_page(browser, url)
 
-    def views():
-        return user_views_model.read_user_views(
-            directory, files_model.latest_revision(directory)
-        )["tabs"]
-
-    seen = wait_for(
-        views,
-        lambda records: len(records) == 1 and records[0]["checks"] is not None,
-        failure="the live document never reported its view and checks",
+    context = browser.new_context(viewport={"width": 1024, "height": 768})
+    context.add_init_script(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
     )
-    identity = seen[0]["tab"]
-    assert seen[0]["visible"] and seen[0]["freshness"] == "fresh"
-    assert seen[0]["checks"]["matches_view"]
-    assert seen[0]["checks"]["reading"]["checks"]["shrunk_labels"]["drawings"]
+    first = open_page(browser, url, context=context)
+    seen = wait_for(
+        lambda: reader_model.read_reader(directory),
+        bool,
+        failure="the human tab never reported its reader snapshot",
+    )
+    assert seen["viewport"] == {"width": 1024, "height": 768}
+    assert seen["color_scheme"] == "light"
+    assert seen["user_agent"]
+    assert isinstance(seen["viewed"], float)
     file_reading = page_reading(directory)
     source_reading = source_readings(directory)
     asked = _traffic(first).asked
 
     first.set_viewport_size({"width": 600, "height": 720})
-    first.emulate_media(color_scheme="dark", reduced_motion="reduce")
+    first.emulate_media(color_scheme="dark")
     changed = wait_for(
-        views,
-        lambda records: (
-            records[0]["viewport"]["width"] == 600
-            and records[0]["color_scheme"] == "dark"
-            and records[0]["checks"]["matches_view"]
+        lambda: reader_model.read_reader(directory),
+        lambda record: (
+            record is not None
+            and record["viewport"] == {"width": 600, "height": 720}
+            and record["color_scheme"] == "dark"
         ),
-        failure="resizing and changing scheme did not reach the agent view",
-    )[0]
-    assert changed["tab"] == identity
-    assert changed["reduced_motion"]
-    assert changed["checks"]["viewport"] == {"width": 600, "height": 720}
+        failure="resizing and changing scheme did not update reader.json",
+    )
+    assert changed["viewed"] >= seen["viewed"]
     assert page_reading(directory) == file_reading
     assert source_readings(directory) == source_reading
     assert _traffic(first).asked == asked
 
-    second = open_page(browser, live_url(url))
-    seen = wait_for(
-        views,
-        lambda records: len(records) == 2 and all(r["checks"] for r in records),
-        failure="the second document replaced the first view",
-    )
-    assert len({r["tab"] for r in seen}) == 2
-    assert {r["viewport"]["width"] for r in seen} == {
-        600,
-        second.viewport_size["width"],
-    }
     state = CliRunner().invoke(cli_model.cli, ["page", "state", str(directory)])
     assert state.exit_code == 0, state.output
-    assert len(json.loads(state.output)["user_views"]["tabs"]) == 2
-    assert "user_views" not in second.evaluate(
-        "async () => await (await fetch(new URL('api/state', document.querySelector('link[rel=canonical]').href))).json()"
-    )
-
-    # Headless Chrome cannot naturally hide one tab, so deliver the platform
-    # lifecycle input used by the existing news visibility regression above.
-    first.evaluate(
-        """() => {
-          Object.defineProperty(document, 'visibilityState', {
-            configurable: true, value: 'hidden',
-          });
-          document.dispatchEvent(new Event('visibilitychange'));
-        }"""
-    )
-    hidden = wait_for(
-        views,
-        lambda records: any(r["tab"] == identity and not r["visible"] for r in records),
-        failure="hiding one document did not release its view",
-    )
-    assert sum(r["visible"] for r in hidden) == 1
-
-    (directory / "index.html").write_text(
-        source.replace("Service capacity", "Updated capacity")
-    )
-    told(second)
-    seen = wait_for(
-        views,
-        lambda records: any(
-            r["revision"] == 2 and r["checks"] and r["checks"]["matches_view"]
-            for r in records
-        ),
-        failure="the new revision never reached its visible document's reading",
-    )
-    old = next(r for r in seen if r["tab"] == identity)
-    current = next(r for r in seen if r["tab"] != identity)
-    assert old["revision"] == 1 and not old["matches_active_revision"]
-    assert current["revision"] == 2 and current["matches_active_revision"]
+    assert json.loads(state.output)["viewed"] == changed["viewed"]
 
 
 def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):

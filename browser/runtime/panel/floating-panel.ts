@@ -366,6 +366,8 @@ const leafMarks = (onUser: number, news: number, kept: number) =>
     .join(", ");
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
+// How long the leaf's green check confirmation stands once On Me empties.
+const CLEARED_MS = 1200;
 
 type OnListWalk = ReturnType<typeof createOnListWalk>;
 type SearchMode = "" | keyof typeof SEARCH_PROMPTS;
@@ -438,6 +440,8 @@ export function createFloatingPanel({
   // Whether CSS Anchor Positioning flipped an open anchored panel below its trigger
   // (`flip-block` resolves computed `align-self` from `"end"` to `"start"` across engines).
   const flippedAtom = createStateAtom(false, { registry });
+  const clearedAtom = createStateAtom(false, { registry });
+  let clearedTimer: ReturnType<typeof setTimeout> | null = null;
   let stopFlipWatch: (() => void) | null = null;
   const readFlipped = () => getComputedStyle(host).alignSelf === "start";
   const syncFlip = () => {
@@ -732,6 +736,7 @@ export function createFloatingPanel({
         newsOnUser,
         kept,
         onUser,
+        cleared: onUser === 0 && get(clearedAtom.atom),
       },
       peek: peekProps(folded, get),
       callbacks: panelCallbacks,
@@ -1231,8 +1236,8 @@ export function createFloatingPanel({
     focusPageField();
   }
   // The field standing for the page again, with the caret left to an arrival that
-  // places it itself once the panel has committed (Resume writing, records/drafts.js,
-  // `resumeAt`). A caret this panel moved in its own commit would land after the
+  // places it itself once the panel has committed (Resume writing, records/draft-resume.js,
+  // `resumeDraft`). A caret this panel moved in its own commit would land after the
   // arrival's handoff, and read to it as the user going elsewhere.
   function openPageField() {
     leavePageModes();
@@ -2025,6 +2030,20 @@ export function createFloatingPanel({
     }) => {
       if (next.beat === answered) return;
       answered = next.beat;
+      if (next.moment === "on-me-empty") {
+        clearedAtom.set(true);
+        if (clearedTimer !== null) clearTimeout(clearedTimer);
+        clearedTimer = setTimeout(() => {
+          clearedTimer = null;
+          clearedAtom.set(false);
+        }, CLEARED_MS);
+      } else if (next.moment === "new-on-me") {
+        if (clearedTimer !== null) {
+          clearTimeout(clearedTimer);
+          clearedTimer = null;
+        }
+        clearedAtom.set(false);
+      }
       if (next.moment) gestureLeaf(next.moment);
     };
     registry.subscribe(gestureAtom, playGesture);

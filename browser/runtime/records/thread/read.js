@@ -14,7 +14,7 @@
    the application sends outside the gesture queue (host/delivery.js). A refused receipt
    leaves the message unread and is retried only on a new visit. A leaf.page visitor who
    has only read the page has no private page to record a read in, so exposure counts
-   only while the session is active (transport/server-client.js), as panel/user-view.js reports a view
+   only while the session is active (transport/server-client.js), as panel/reader.js reports the reader snapshot
    only then, and a pass runs when it turns active; the edge refuses a read sent
    before. A pass also runs on each change to what the page shows of its window
    (dom/geometry.js, `watchRoom`), which includes a nonmodal surface closing: it can reveal

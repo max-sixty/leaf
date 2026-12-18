@@ -60,6 +60,7 @@ import { nextFrame } from "./runtime/lib/frame-pass.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { mountApplication } from "./runtime/application.js";
+import { readerLayer } from "./runtime/panel/reader.js";
 import { beginRead, StateFeed } from "./runtime/host/state-feed.js";
 import {
   applicationState,
@@ -479,20 +480,16 @@ async function boot() {
       await whenApplicationPresented();
       if (!presentable()) return;
       markPagePresented();
-      // Optional author context begins after the presented frame. It neither imports
-      // checks nor takes geometry on the path that gives the reader the page.
+      // Optional reader snapshot begins after the presented frame. It takes no
+      // geometry on the path that gives the reader the page.
       if (!offlineInteractive)
         nextFrame(() => {
           Effect.runFork(
             Effect.forkIn(
-              Effect.gen(function* () {
-                const { userViewLayer } = yield* Effect.promise(
-                  () => import("./runtime/panel/user-view.js"),
-                );
-                yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
-                  Effect.provide(baseAndEnv),
-                );
-              }).pipe(Effect.ignore),
+              Layer.buildWithMemoMap(readerLayer, memoMap, entryScope).pipe(
+                Effect.provide(baseAndEnv),
+                Effect.ignore,
+              ),
               entryScope,
             ),
           );

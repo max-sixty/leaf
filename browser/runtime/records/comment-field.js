@@ -1246,14 +1246,10 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // Trial (pointer-control field end): external actions (!press.hint) remain clickable
-    // controls on touch and while focus sits elsewhere, showing their key cap only when
-    // keys are advertised; duplicate mode exits (press.hint, i.e. Close [esc]) stay
-    // quiet shortcut hints gated on live keys.
-    const showKeys = Boolean(press && advertises && press.keys.length);
+    // Shared field-end rule (panel/field-readings.ts, `end`).
     const rest =
-      press && (showKeys || !press.hint)
-        ? { ...press, keys: showKeys ? press.keys : [] }
+      press && press.keys.length && (!press.hint || advertises)
+        ? { ...press, keys: advertises ? press.keys : [] }
         : null;
     const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
     const startPips = resting && props.pips ? props.pips : null;

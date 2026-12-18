@@ -187,11 +187,14 @@ Object.assign(window, {
     /** Once the page presents its runtime, follow whether the reader has seen its
      *  layout throughout: `update(false)` now if not, and `update` at each change
      *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
-     *  takes typed text, or rejects where a navigation cut the import off. */
+     *  takes typed text, or to null where a navigation cut the import off, which the
+     *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
+     *  anything else that fails rejects. */
     async followReading(
       update                               ,
-    )                            {
-      const checks = await import("/runtime/check-api.js");
+    )                                   {
+      const checks = await import("/runtime/check-api.js").catch(() => null);
+      if (!checks) return null;
       if (!checks.readingIsContinuous()) update(false);
       checks.watchReadingContinuity(update);
       return checks.typesText;

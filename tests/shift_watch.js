@@ -2818,15 +2818,9 @@
     )
       return;
     continuityAttached = true;
-    // A navigation can cut this import off. The harness reports an import the browser
-    // could not complete from its failed load (`render_harness.py`,
-    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
-    connected = runtime.followReading(onContinuity).then(
-      (typesText) => {
-        checkTypesText = typesText;
-      },
-      () => {},
-    );
+    connected = runtime.followReading(onContinuity).then((typesText) => {
+      checkTypesText = typesText;
+    });
   };
   // Any page, Leaf's or not, presents first while the HTML parser is still adding its
   // markup: Chrome may paint a half-parsed document, such as a select before its

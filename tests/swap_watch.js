@@ -157,16 +157,12 @@
     )
       return;
     continuityAttached = true;
-    // A navigation can cut this import off. The harness reports an import the browser
-    // could not complete from its failed load (`render_harness.py`,
-    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding. What the watch
-    // reads of the runtime is held to its declarations (in_page/watch_runtime.ts).
-    void window.lfWatchRuntime
-      .followReading((continuous) => {
-        returning = !continuous;
-        if (continuous) exempt("return");
-      })
-      .catch(() => {});
+    // What the watch reads of the runtime is held to its declarations
+    // (in_page/watch_runtime.ts).
+    void window.lfWatchRuntime.followReading((continuous) => {
+      returning = !continuous;
+      if (continuous) exempt("return");
+    });
   };
   let presented = false;
   const presentation = new MutationObserver(() => {

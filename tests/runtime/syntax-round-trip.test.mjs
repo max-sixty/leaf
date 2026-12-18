@@ -6,12 +6,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { syntax } from "/runtime/lib/syntax-tokens.js";
-import { syntaxLanguages } from "/runtime/lib/syntax-languages.js";
+import registry from "../../browser/registry.json" with { type: "json" };
 import { parsePatchFiles } from "/vendor/pierre-parser.esm.js";
 import { DiffHunksRenderer, renderHTML } from "/vendor/pierre-diffs.esm.js";
 import { themeName } from "/vendor/syntax.esm.js";
 
-const languages = Object.keys(syntaxLanguages);
+// Every language the registry declares, read where an author's page reads it rather
+// than from the loader built from it, so a grammar the loader lost fails here.
+const languages = registry.$languages.names;
 
 const SAMPLES = [
   'def f(x):\n    """doc\n    <b>&amp;</b>\n    """\n    return f"{x!r}"  # ok\n',

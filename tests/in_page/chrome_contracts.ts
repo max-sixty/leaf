@@ -1,5 +1,5 @@
 /* What tests/browser/test_chrome_contracts.py does inside the page. */
-import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import { type Reading, stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {
   annotationSheets,
@@ -78,7 +78,7 @@ export function offerMoving(label: string, from: string, to: string): void {
   const moving = registerContribution({
     key: "moving",
     target: () => document.getElementById(at),
-    read: () => ({ entries: [{ key: "action", icon: "dot", label }] }),
+    read: (): Reading => ({ entries: [{ key: "action", icon: "dot", label }] }),
     activate: () => {},
   });
   moveOffer = () => {

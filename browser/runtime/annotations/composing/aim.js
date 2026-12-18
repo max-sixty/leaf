@@ -66,12 +66,15 @@ export function createAim({
 
  ) {
   let aiming = false;
-  const pointerModeActive = () => drawModeActive(readAtom) || captureActive(readAtom);
+  // Draw mode and Capture area take every press on the page, for ink or for the area, so
+  // nothing aims while either stands, Design mode underneath Capture area included.
+  const pointerModeActive = (get          ) =>
+    drawModeActive(get) || captureActive(get);
   // Select mode selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
-  // map, Design owns its own presses. Draw keeps the page for ink in either case.
+  // map, Design owns its own presses.
   const aimIsAvailable = (get          ) =>
-    !drawModeActive(get) && (!designMode.active(get) || selectMode.active(get));
+    !pointerModeActive(get) && (!designMode.active(get) || selectMode.active(get));
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.
@@ -109,6 +112,7 @@ export function createAim({
     return pointedTarget(designMode.active() ? at : onPage(at));
   }
   function aimTarget() {
+    if (pointerModeActive(readAtom)) return null;
     if (aimIsOn()) return aimedTarget();
     // Design mode's box and name follow a hovering pointer. A finger does not hover: its
     // last tap is not where it stands, and a box left there follows every scroll. The
@@ -136,7 +140,9 @@ export function createAim({
   function refreshCrosshair() {
     const at = pointerAt();
     const under =
-      pointerModeActive() && at.x >= 0 ? elementFromPointAcross(at.x, at.y) : null;
+      pointerModeActive(readAtom) && at.x >= 0
+        ? elementFromPointAcross(at.x, at.y)
+        : null;
     paintCrosshair(under && !leafSurface(under) ? under : null);
   }
   // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,

@@ -372,7 +372,7 @@ def test_a_page_mode_restyles_only_what_the_pointer_is_over(browser, serve):
     1.2 s in Firefox on a page of thirty 4 MB text documents, and the crosshair on
     every element 2.3 to 4.8 s for Draw mode. The box's veil, which inherited,
     restyled all the item held, 370 ms over one of those documents (base.css,
-    `--lf-aim-veil`). Counted in the browser's own restyled elements, against a
+    `--lf-band-gap`). Counted in the browser's own restyled elements, against a
     restyle of the whole page."""
     paragraphs = "".join(f"<p>Paragraph {i} of the section.</p>" for i in range(600))
     # Draw mode and Capture area each state a touch-action on the root (chrome.css), and

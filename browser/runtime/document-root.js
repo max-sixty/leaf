@@ -98,6 +98,7 @@ import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
@@ -359,6 +360,10 @@ export const ChromeRoot = Html.component({
           .key("imperative")
           .style({ display: "contents" })
           .onMount(Adopt({ nodes: [chromeRoot] })),
+        // The corner chips of the keys the faces of the routes from where the user is
+        // can't wear, after the margin's rows and the comment box they name, so their
+        // anchors reach them (readings/key-badges/command-hints.js).
+        CommandChips(h, {}),
         // Capture area's way in and the capture standing, over the foreground
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),

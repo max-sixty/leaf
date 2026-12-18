@@ -1385,8 +1385,12 @@ html[data-lf-draw-mode] {
     height: 0;
     pointer-events: none;
   }
-  /* A chip its placement found no room for (chip-seats.js, `place`). */
-  .lf-chip-seat[data-lf-withheld] {
+  /* Where a seat no placement stands in a home waits, unseen, at the window's corner:
+     one its layer has just drawn, to be measured, or one whose target is far
+     (chip-seats.js). */
+  .lf-chip-unplaced {
+    position: fixed;
+    inset: 0 auto auto 0;
     visibility: hidden;
   }
   .lf-chip-seat > .lf-key-badge {

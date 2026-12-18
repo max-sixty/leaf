@@ -906,7 +906,6 @@ function createApplication({
       reactions,
       targets,
       items,
-      commandHints,
       writingResume,
       goToSequence,
       liveRepaintPainters,

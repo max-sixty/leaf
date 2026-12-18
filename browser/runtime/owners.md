@@ -99,7 +99,7 @@ where a package answers with the browser's own call instead.
 | Where an element or Range destination is, and how much of it survives clipping                        | `dom/geometry.js` `placeBox`, `clippedPlace`                                           |
 | What a target draws, its list marker included, where the marks round it stand, and what draws them    | `dom/geometry.js` `inkedBox`, `markedBox`, `markedParts`, `markerReach`                |
 | Declared sticky header/footer insets and whether a sticky element is currently stuck                  | `dom/geometry.js` `headerInset`, `footerInset`, `sticks`                               |
-| Paint over the page's targets, carried by scrolls                                                     | `readings/target-paint-geometry.js` `paintHomes`, `paintSet`                           |
+| Paint over the page's targets, carried by scrolls                                                     | `readings/target-paint-geometry.js` `paintHomes`                                       |
 | The room the marks round a target take beside it, a named box's round it included                     | `readings/mark-room.js` `markRoom`                                                     |
 | Which box supplies each edge of what the page shows of an element: its own, a clip's, or the window's | `dom/geometry.js` `shownRectHeld`                                                      |
 | What a node's contents are drawn in                                                                   | `lib/shown-box.js` `contentsRects`                                                     |

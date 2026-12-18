@@ -12,12 +12,12 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import focus
 from interact_support import append_command, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
-    RELEASE_FOCUS,
     compare_with,
     expect_panel_says,
     open_page,
@@ -515,7 +515,7 @@ def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     expect(page.locator("#lf-change-card")).to_have_count(0)
     page.keyboard.press("h")
     expect(page.locator("#a")).to_be_focused()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     removal.hover()
     outline = page.locator(".lf-change-outline")

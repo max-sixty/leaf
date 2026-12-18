@@ -19,13 +19,14 @@ from browser.navigation.test_comment_marks import (
     _drawn,
     _point_at,
 )
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_navigation import (
     pending_text,
     wait_current_location,
     wait_for_pending_mark,
 )
-from render_harness import CHROME_ROOT, RELEASE_FOCUS, open_page, select
+from render_harness import CHROME_ROOT, open_page, select
 
 from leaf.source.render_probes import rendered
 
@@ -176,7 +177,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
                 f"the {scheme} {name} wears {words} under its mark, its own colour "
                 f"{owed.get(name, own)}: {shown}"
             )
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("g")
         page.keyboard.press("Shift+H")
         expect(page.locator(CHROME_ROOT)).to_have_attribute(
@@ -211,7 +212,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
         page.keyboard.press("Escape")
         wait_current_location(page, "")
         expect(page.locator(".lf-margin-preview")).to_be_hidden()
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("g")
         page.keyboard.press("Shift+H")
         expect(page.locator(CHROME_ROOT)).not_to_have_attribute(

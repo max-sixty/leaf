@@ -38,7 +38,12 @@ from browser.threads import (
     summarize_thread,
 )
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import PANEL, PANEL_THREAD, choose_threads_in_panel, panel_view
+from leaf_dev.browser import (
+    PANEL,
+    PANEL_THREAD,
+    panel_view,
+)
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -240,7 +245,7 @@ def test_a_walk_into_the_panel_draws_the_widget_part_its_thread_is_on(browser, s
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     page.keyboard.press("t")
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_focused()
     expect(page.locator('#items [data-item="b"][data-part="2"]')).to_have_count(1)
@@ -321,7 +326,7 @@ def test_a_press_on_words_the_panel_opens_over_brings_them_clear(browser, serve)
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     words = page.locator("#mid p")
     words.evaluate(
         "p => scrollBy({top: p.getBoundingClientRect().top - innerHeight + 90,"
@@ -403,7 +408,7 @@ def test_reopening_a_thread_on_the_element_read_moves_nothing(browser, serve):
     root = panel_comment(serve.page_dir, "About the tall section?", {"element": "tall"})
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     page.locator("#tall p").nth(15).evaluate(
         "p => p.scrollIntoView({block: 'start', behavior: 'instant'})"
     )

@@ -4,7 +4,7 @@ import base64
 import re
 
 import pytest
-from browser_sources import browser_function
+from in_page import aims, focus
 from interact_support import append_carried_log_record, stamp
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -18,7 +18,6 @@ from render_cases_layout import (
     token_colour,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
@@ -43,8 +42,6 @@ from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-AIM_RECT = browser_function("aims.js", "aimRect")
 
 
 def test_the_add_field_previews_the_option_it_will_make(browser, serve):
@@ -110,7 +107,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     field_box = field.bounding_box()
     assert field_box == empty_field_box
     add_box = add.bounding_box()
-    add_aim = add.evaluate(AIM_RECT)
+    add_aim = aims.aim_rect(add)
     assert add_aim["width"] >= aim_floor
     assert add_aim["height"] >= aim_floor
     assert add_box["y"] + add_box["height"] / 2 == pytest.approx(
@@ -162,7 +159,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
         "el => el.style.setProperty('--lf-aim-floor', '44px')"
     )
     form_box = form.bounding_box()
-    add_aim = add.evaluate(AIM_RECT)
+    add_aim = aims.aim_rect(add)
     assert form_box["height"] >= 44
     assert add_aim["y"] >= form_box["y"]
     assert add_aim["y"] + add_aim["height"] <= form_box["y"] + form_box["height"]
@@ -181,7 +178,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     form_box = form.bounding_box()
     field_box = field.bounding_box()
     add_box = add.bounding_box()
-    add_aim = add.evaluate(AIM_RECT)
+    add_aim = aims.aim_rect(add)
     assert add_aim["y"] >= form_box["y"]
     assert add_aim["y"] + add_aim["height"] <= form_box["y"] + form_box["height"]
     assert add_box["y"] + add_box["height"] / 2 == pytest.approx(
@@ -631,7 +628,7 @@ def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):
     field = page.locator("#bracket .lf-another leaf-text")
     field.focus()
     rendered(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     # The extension's reading of the selection, which it makes as the drag ends.
     page.evaluate("""() => {
       window.copies = [];

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from browser_sources import browser_function
+from in_page import aims, thread_counts
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -47,7 +47,6 @@ from render_cases_widgets import (
 from render_harness import (
     EXAMPLE_PACKAGES,
     LONG_PAGE,
-    OPEN_THREAD_COUNT,
     TOKEN,
     _traffic,
     _until,
@@ -1929,11 +1928,11 @@ def test_rest_runs_its_timer_callbacks_before_reading(browser, serve):
     page = still_page(browser, serve(leaf_page("Rest clock", "<p>Reading</p>")))
     page.evaluate(
         """work => {
-            Object.defineProperty(window, 'lfRest', {
+            Object.defineProperty(window, 'lfWrites', {
                 configurable: true,
-                set(rest) {
-                    Object.defineProperty(window, 'lfRest', {
-                        value: rest, writable: true, configurable: true
+                set(writes) {
+                    Object.defineProperty(window, 'lfWrites', {
+                        value: writes, writable: true, configurable: true
                     });
                     setTimeout(() => {
                         let total = 0;
@@ -2243,7 +2242,7 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(page.evaluate(OPEN_THREAD_COUNT))
+    return bool(thread_counts.open_thread_count(page))
 
 
 # Where the focus stands in a thread, by the runtime's own selectors
@@ -3127,9 +3126,6 @@ def aim_selectors():
     return " ".join(tinycss2.serialize(rules[0].prelude).split())
 
 
-AIM_BOXES = browser_function("aims.js", "flooredAims")
-
-
 # Everything an injected control still draws once the medium has taken the press away.
 # `cursor` first, the hand being the plainest promise a page makes; the rest is the dress
 # a control wears — a chip ground, a pill's corner, a border, a link's underline, a
@@ -3298,8 +3294,8 @@ def _short_aims(page, *, every_tab):
 
     def read(roots, where):
         nonlocal seen
-        measured = roots.evaluate_all(
-            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        measured = aims.floored_aims.all(
+            roots, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
         )
         assert measured["floor"] == 44, f"a finger asked for {measured['floor']}px"
         seen += measured["seen"]

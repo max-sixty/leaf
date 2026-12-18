@@ -56,8 +56,13 @@ from render_harness import (
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import choose_threads_in_panel, go_to_threads, settle, text_field
+from leaf_dev.browser import (
+    go_to_threads,
+    settle,
+    text_field,
+)
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1084,7 +1089,7 @@ def put_panel(thread, *, words=False, on=None, tabbed=False, left=False):
         """Open `thread` in the floating panel from Threads, with the panel chosen for
         threads about a passage."""
         scroll_to(page, "#p-20", 300)
-        choose_threads_in_panel(page)
+        threads_in_panel.choose(page)
         go_to_threads(page)
         topic = {"told": "paragraph 20", "asked": "paragraph 22"}[thread]
         page.locator(".lf-fp-thread", has_text=topic).click()

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from in_page import comment_capture, focus
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -55,9 +56,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     SAID_PAGE,
-    SELECTED_ANCHOR,
     WORD_AT,
     _traffic,
     available_commands,
@@ -97,8 +96,9 @@ from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -128,7 +128,7 @@ def thread_head(page, thread_id):
         "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     page.evaluate(
         """async (id) => {
           const { getService, ThreadActions } = await window.__lfCheckApi();
@@ -5419,7 +5419,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     entries = page.evaluate("history.length")
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
@@ -7697,7 +7697,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
         (listed["x"] + 1, listed["y"]),
     )
-    anchor = page.evaluate(SELECTED_ANCHOR)
+    anchor = comment_capture.selected_anchor(page)
     assert anchor and anchor["quote"] == "listed here.", anchor
 
     passage = page.evaluate(WORD_AT, ["both", "passage"])
@@ -7707,7 +7707,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
-        anchor = page.evaluate(SELECTED_ANCHOR)
+        anchor = comment_capture.selected_anchor(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor.get("detached"), anchor
 

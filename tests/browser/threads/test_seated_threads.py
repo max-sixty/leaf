@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import focus
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
@@ -14,7 +15,6 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     FAKE_RECOGNITION,
     PANEL,
-    RELEASE_FOCUS,
     await_browser_errors,
     command_reference_rows,
     consume_browser_errors,
@@ -57,7 +57,8 @@ from browser.threads import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -728,7 +729,7 @@ def test_r_settles_the_thread_seated_under_the_diff_line_the_user_stands_on(
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")  # The file's comment control.
     page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
     expect(page.locator("lf-diff summary")).to_be_focused()
@@ -750,7 +751,7 @@ def test_the_reference_beside_a_seated_thread_lists_its_copy_keys_in_order(
     opening one's Copy link."""
     url, _root = seated_thread(serve, "diff", 2, line='["app.py","old",1]')
     page = open_page(browser, url)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")  # The file's comment control.
     page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
     expect(page.locator("lf-diff summary")).to_be_focused()
@@ -975,7 +976,7 @@ def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_b
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_panel_thread(page, root)
     reply = page.locator(PANEL_REPLY)
     reply.click()
@@ -1192,7 +1193,7 @@ def test_a_rewrite_written_in_a_diff_seat_comes_back_there_with_the_panel_chosen
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     words = inline.locator(".lf-msg .lf-msg-text").first
     words.scroll_into_view_if_needed()
@@ -1224,7 +1225,7 @@ def test_a_rewrite_of_a_folded_message_in_a_diff_seat_comes_back_there(browser, 
     summarize_thread(serve.page_dir, asked["id"], last["id"], "The config first.")
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     toggle = inline.locator(".lf-summary-expand")
     toggle.scroll_into_view_if_needed()

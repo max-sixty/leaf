@@ -42,12 +42,7 @@ export function layOut(): void {
   layoutChanged(document.body);
 }
 
-/** Note the margin's next pass, for `laidOut`, without asking for one. */
-export function awaitPass(): void {
-  laid = false;
-}
-
-/** Whether the margin has made a pass since `layOut` or `awaitPass`. */
+/** Whether the margin has made a pass since `layOut`. */
 export function laidOut(): boolean {
   return laid;
 }

@@ -3,6 +3,7 @@ a seat retires, an outlet a script moves or takes away, late seat mounting, unad
 widgets, and moving a datum seat while composing."""
 
 import pytest
+from in_page import aims
 from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -21,7 +22,7 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_check import AIM_BOXES, aim_selectors, under_a_finger
+from browser.test_render_check import aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
@@ -1194,8 +1195,8 @@ def test_lf_group_undo_button(browser, serve):
     round_trip(page)
     expect(undo_btn).to_be_visible()
     with under_a_finger(page):
-        measured = page.locator("#ship-q > .lf-group-controls").evaluate_all(
-            AIM_BOXES,
+        measured = aims.floored_aims.all(
+            page.locator("#ship-q > .lf-group-controls"),
             {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS},
         )
         assert measured["floor"] == 44, measured

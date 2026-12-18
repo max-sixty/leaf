@@ -38,7 +38,7 @@ from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf_dev.browser import choose_threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -425,7 +425,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     # tab opens threads there again, which the panel's view above chose against.
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     work_button.click()
     inline = page.locator(
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{held}"]'

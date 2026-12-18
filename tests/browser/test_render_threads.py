@@ -2,6 +2,7 @@
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import (
     append_carried_log_record,
 )
@@ -12,7 +13,6 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     open_page,
     panel_field,
     panel_settled,
@@ -56,7 +56,7 @@ def test_an_idle_open_panel_thread_shows_appended_replies(browser, serve, reply_
     root = panel_comment(serve.page_dir, "Keep the discussion here.")
     page = open_page(browser, url)
     thread = open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     message = thread.locator(".lf-msg").first
     rendered(page)
     before = message.evaluate(MESSAGE_PLACE)
@@ -88,7 +88,7 @@ def test_walking_the_threads_lands_each_on_its_latest_message(browser, serve):
     roots = seed_panel_threads(serve.page_dir, 8, long_index=3)
     page = open_page(browser, url)
     resized(page, 800, 520)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     def walk(key, root):
         page.keyboard.press(key)

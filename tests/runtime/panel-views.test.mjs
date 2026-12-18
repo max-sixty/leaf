@@ -609,6 +609,45 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
       s.emitted({ _tag: "ToggledGroup", key: "done:user" });
     },
   );
+
+  // On a message question card, Reply stands as a symbol button beside Show in the
+  // card header, leaving no empty `.lf-fp-answers` footer below the message.
+  const messageCard = {
+    ...answeredCard,
+    key: "ob-3",
+    list: "user",
+    questionId: "ob-3",
+    canShow: true,
+    answered: false,
+    answers: { kind: "reply", threadKey: "t-msg" },
+  };
+  scene(
+    OnListView,
+    {
+      kind: "list",
+      empty: null,
+      groups: [
+        {
+          key: "page",
+          title: "The whole page",
+          count: 1,
+          folds: false,
+          open: true,
+          items: [messageCard],
+        },
+      ],
+    },
+    (s) => {
+      s.expectMount(Locator.attr("data-lf-key", "ob-3"), HoldCardSeat());
+      const head = s.get(Locator.attr("class", "lf-fp-on-head"));
+      const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
+      assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
+      assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
+      s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
+      s.click(HtmlLocator.role("button", { name: "Reply" }));
+      s.emitted({ _tag: "PressedDiscuss", threadKey: "t-msg" });
+    },
+  );
 });
 
 test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary", () => {

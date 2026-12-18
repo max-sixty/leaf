@@ -5,12 +5,12 @@ import re
 from itertools import pairwise
 
 import pytest
+from in_page import focus
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     CHROME_ROOT,
-    RELEASE_FOCUS,
     clocked,
     dwelt,
     leaf_page,
@@ -1222,7 +1222,7 @@ def test_a_route_too_long_for_its_labels_leaves_its_deepest_level_off_the_map(
     # In a narrower window the labels reveal as the map does, so at rest they lay
     # nothing over the document's words.
     resized(page, 1188, 600)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(1100, 500)
     expect(nav.locator(".lf-toc-labels")).to_have_css("opacity", "0")
     title = page.locator("h1").bounding_box()
@@ -1480,7 +1480,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     ]
     # A changed stretch is a change mark, so hiding annotations hides it, as it hides
     # the change's bar in the margin (toc.css).
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     chrome = page.locator(CHROME_ROOT)
     face = (
         "(row) => getComputedStyle((" + MARKER_OF + ")(row), '::after').backgroundColor"
@@ -1498,7 +1498,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
 
     # On a narrow window, the outline the reader opens marks the same sections in the
     # gutter beside its rule, the changed ones on the rule.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     resized(page, 700, 900)
     rendered(page)
     expect(toc.locator("details")).not_to_have_attribute("open", "")
@@ -1801,7 +1801,7 @@ def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):
     )
     control.click()
     page.mouse.move(0, 0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     expect(bubble).to_be_hidden()
 
 

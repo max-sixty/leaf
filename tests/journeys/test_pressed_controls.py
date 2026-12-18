@@ -19,8 +19,8 @@ from render_harness import (
 )
 
 from journeys.widgets.test_pressed_controls import open_served, press_each_control
-from leaf_dev.browser import choose_threads_in_panel
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import threads_in_panel
 
 # A view of the panel and the actions on what it shows, such as a thread's Resolve,
 # but not the way out of it, its tabs, or the panel's own row.
@@ -62,7 +62,7 @@ def open_on_me(page):
 def open_thread(page, key):
     """The thread `key`'s view, from its row in Threads, folded under Resolved once it
     is resolved, with the panel chosen for threads about a passage."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     row = page.locator(f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{key}"]')
     if not row.count():

@@ -1,0 +1,241 @@
+/* Where a draft's box draws its caret and its glyphs, read for render_harness.py's
+   `caret_truthful_probe` and `moved_glyphs`. */
+import { type Decoration, EditorView, isolateHistory } from "/vendor/codemirror.esm.js";
+import { markdownSourceOffset } from "/runtime/lib/markdown.js";
+
+/** The closed shadow root `field` attached, which the suite's init script records as
+ *  each field attaches it (`MARGIN_EDITOR_ROOTS` in tests/browser/margin/__init__.py).
+ *  The global is the init script's, so it is read by narrowing rather than declared
+ *  for the whole program the runtime type-checks in. */
+function editorRoot(field: Element): ShadowRoot {
+  const roots: unknown = Reflect.get(window, "marginEditorRoots");
+  const root: unknown = roots instanceof WeakMap ? roots.get(field) : undefined;
+  if (!(root instanceof ShadowRoot))
+    throw new Error("no shadow root was recorded for the field");
+  return root;
+}
+
+/** The CodeMirror view the field's shadow root draws. */
+function editorView(root: ShadowRoot): EditorView {
+  const editor = root.querySelector<HTMLElement>(".cm-editor");
+  const view = editor && EditorView.findFromDOM(editor);
+  if (!view) throw new Error("the field draws no editor");
+  return view;
+}
+
+type Box = { left: number; top: number; bottom: number; width?: number };
+
+/** Where the open draft's caret stands (`phase: "before"`), or where the letter just
+ *  typed there drew (`phase: "after"`, given the line and column the first reading
+ *  returned), with the markup its line hides or dims; null when the draft is closed. */
+export function caretProbe(
+  draft: HTMLElement,
+  {
+    phase,
+    lineFrom = null,
+    col = 0,
+  }: { phase: "before" | "after"; lineFrom?: number | null; col?: number },
+) {
+  const editor = draft.querySelector("leaf-text");
+  if (!editor) return null;
+  const root = editorRoot(editor);
+  const view = editorView(root);
+  const sel = view.state.selection.main;
+  const box = draft.getBoundingClientRect();
+  const line = view.state.doc.lineAt(sel.head);
+  const afterCol = sel.head - line.from;
+  const delta =
+    phase === "after" && line.from === lineFrom && afterCol > col ? afterCol - col : 0;
+  const shiftAt = col + delta;
+  const norm = (pos: number) => (delta && pos >= shiftAt ? pos - delta : pos);
+  const out: string[] = [];
+  for (const d of view.state.facet(EditorView.decorations)) {
+    const set = typeof d === "function" ? d(view) : d;
+    set.between(line.from, line.to, (from, to, val) => {
+      // CodeMirror types `spec`, the config each decoration was made from, as `any`;
+      // this reads the two fields a mark or line decoration's config may set.
+      const spec: Pick<Parameters<typeof Decoration.mark>[0], "class" | "attributes"> =
+        val.spec;
+      if (
+        // `isReplace` is CodeMirror's own field on a decoration, outside its declared
+        // types; no declared field tells a replace decoration from a widget.
+        ("isReplace" in val && val.isReplace) ||
+        /\blf-md-(unseen|mark)\b/.test(spec.class ?? "") ||
+        spec.attributes?.part === "lf-external-mark"
+      ) {
+        out.push(
+          `${norm(from - line.from)}:${norm(to - line.from)}:${spec.class ?? "r"}:${spec.attributes?.part ?? ""}`,
+        );
+      }
+    });
+  }
+  const decos = out.sort().join(",");
+  const charRect = (pos: number): Box | null => {
+    let { node, offset } = view.domAtPos(pos);
+    const child = node.childNodes[offset];
+    if (node.nodeType === 1 && child instanceof Text) {
+      node = child;
+      offset = 0;
+    }
+    if (
+      node instanceof Text &&
+      offset < node.data.length &&
+      view.posAtDOM(node, offset) === pos
+    ) {
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + 1);
+      const r = range.getBoundingClientRect();
+      if (r.width || r.height) {
+        return {
+          left: r.left - box.left,
+          top: r.top - box.top,
+          bottom: r.bottom - box.top,
+          width: r.width,
+        };
+      }
+    }
+    return null;
+  };
+  if (phase === "before") {
+    if (!sel.empty) return { skipped: "selection" };
+    // Prefer the native collapsed selection rect when laid out: at the end of an
+    // inclusive mark wearing `::after` (such as an external link), CodeMirror's
+    // `coordsAtPos` in Chromium reports past the icon while the native caret stands
+    // before it, where typed letters land.
+    const nativeSel = root.getSelection?.() ?? document.getSelection();
+    const nativeRect = nativeSel?.rangeCount
+      ? nativeSel.getRangeAt(0).getBoundingClientRect()
+      : null;
+    const coords =
+      nativeRect && nativeRect.height > 0 ? nativeRect : view.coordsAtPos(sel.head);
+    if (!coords) return { skipped: "unmeasured" };
+    const content = view.contentDOM.getBoundingClientRect();
+    const prev = sel.head > line.from ? charRect(sel.head - 1) : null;
+    // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
+    view.dispatch({ annotations: isolateHistory.of("full") });
+    return {
+      value: editor.value,
+      head: sel.head,
+      lineFrom: line.from,
+      col: afterCol,
+      left: coords.left - box.left,
+      top: coords.top - box.top,
+      bottom: coords.bottom - box.top,
+      prevWidth: prev?.width ?? null,
+      roomRight: content.right - coords.left,
+      blankLine: !line.text.trim(),
+      decos,
+    };
+  }
+  let rect = sel.head > 0 ? charRect(sel.head - 1) : null;
+  if (!rect && sel.head > 0) {
+    const c = view.coordsAtPos(sel.head - 1);
+    if (c)
+      rect = {
+        left: c.left - box.left,
+        top: c.top - box.top,
+        bottom: c.bottom - box.top,
+      };
+  }
+  const prevAfter = sel.head > line.from + 1 ? charRect(sel.head - 2) : null;
+  return {
+    value: editor.value,
+    head: sel.head,
+    rect,
+    prevWidth: prevAfter?.width ?? null,
+    decos,
+  };
+}
+
+/** Every visible non-whitespace grapheme the draft's box draws — letters and
+ *  punctuation alike — as [glyph, sourceEnd, left, top, width, aside] relative to the
+ *  draft's box. `aside` marks characters on the caret's line (which reveals its own
+ *  markup) or below a picture whose revealed source adds a row
+ *  (`field-editor-preview.ts`). Each grapheme is keyed by its source end offset
+ *  (`markdownSourceOffset` in view mode; CodeMirror's `posAtDOM` in edit mode, using
+ *  the parent slot past a `[contenteditable="false"]` widget so `Spelled` entities map
+ *  to their source end rather than start). */
+export function drawnGlyphs(draft: HTMLElement) {
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const box = draft.getBoundingClientRect();
+  const editor = draft.querySelector("leaf-text");
+  let root: ShadowRoot | HTMLElement;
+  let source: (node: Node, at: number) => number | null;
+  let caretLine: Element | null = null;
+  let reveals = false;
+  let below = Infinity;
+  if (editor) {
+    const shadow = editorRoot(editor);
+    const view = editorView(shadow);
+    root = shadow;
+    source = (node, at) => {
+      const widget = node.parentElement?.closest('[contenteditable="false"]');
+      if (widget && widget.parentNode) {
+        const idx = [...widget.parentNode.childNodes].indexOf(widget);
+        return view.posAtDOM(widget.parentNode, idx + 1);
+      }
+      return view.posAtDOM(node, at);
+    };
+    const selection = shadow.getSelection?.() ?? document.getSelection();
+    const focus = selection?.isCollapsed ? selection.focusNode : null;
+    caretLine =
+      (focus instanceof Element ? focus : focus?.parentElement)?.closest(".cm-line") ??
+      null;
+    if (caretLine) {
+      // A picture drawn in place of its source stands where the source starts; one
+      // drawn after its revealed source stands where it ends.
+      reveals = [...caretLine.querySelectorAll(".lf-md-picture")].some((picture) => {
+        const at = view.posAtDOM(picture);
+        return view.state.doc.sliceString(at, at + 2) !== "![";
+      });
+      if (reveals) below = caretLine.getBoundingClientRect().bottom;
+    }
+  } else {
+    const body = draft.querySelector<HTMLElement>(".lf-draft-body");
+    const words = body?.dataset.lfSourceWords;
+    if (!body || words === undefined) throw new Error("the draft draws no saved words");
+    root = body;
+    source = (node, at) => markdownSourceOffset(body, words, node, at, false);
+  }
+  const glyphs: [string, number | null, number, number, number, boolean][] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(node instanceof Text)) continue;
+    if (
+      node.parentElement?.closest(
+        ".lf-md-unseen, .lf-md-mark, code[data-lf-formula], style",
+      )
+    )
+      continue;
+    const onCaret = Boolean(caretLine?.contains(node));
+    for (const { segment, index } of graphemes.segment(node.data)) {
+      if (!segment.trim()) continue;
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + segment.length);
+      const r = range.getBoundingClientRect();
+      if (!r.width) continue;
+      glyphs.push([
+        segment,
+        source(node, index + segment.length),
+        r.left - box.left,
+        r.top - box.top,
+        r.width,
+        onCaret || r.top >= below,
+      ]);
+    }
+  }
+  const lines = editor ? [...root.querySelectorAll(".cm-line")] : [];
+  const firstHeight = lines[0]?.getBoundingClientRect().height ?? 0;
+  const lastHeight = lines.at(-1)?.getBoundingClientRect().height ?? 0;
+  const caretHeight = caretLine?.getBoundingClientRect().height ?? 0;
+  return {
+    glyphs,
+    scroll: editor?.scrollTop ?? 0,
+    reveals,
+    firstHeight,
+    lastHeight,
+    caretHeight,
+  };
+}

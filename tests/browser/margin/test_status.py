@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from in_page import margin_status
+from in_page import focus, margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, live_url
@@ -17,7 +17,6 @@ from render_cases_widgets import (
 )
 from render_harness import (
     BOARD_PAGE,
-    RELEASE_FOCUS,
     expect_preview_words,
     leaf_page,
     margins_laid_out,
@@ -106,7 +105,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
         with subtests.test(scheme=scheme):
             page.emulate_media(color_scheme=scheme)
             page.mouse.move(0, 0)
-            page.evaluate(RELEASE_FOCUS)
+            focus.release_focus(page)
             # What a case that failed partway can leave standing for the next.
             margin_status.set_tone_receipt_stage(page, None)
             buttons[0].evaluate("button => { delete button.dataset.lfAgentWorkflow; }")
@@ -162,7 +161,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
             for button in buttons:
                 # Focus left on the entry above rests the comment box in the rail,
                 # over this one (floating-response.js), so let it go first.
-                page.evaluate(RELEASE_FOCUS)
+                focus.release_focus(page)
                 button.hover()
                 hovered.append(button.evaluate(read))
                 page.mouse.move(0, 0)

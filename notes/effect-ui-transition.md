@@ -460,7 +460,7 @@ Each document-pass stage goes in the PR that removes its last user.
     `DOCUMENT_STAGES` entry, `marginPainted` and `mountAnnotations`, `reactions.ts`'s
     two `closeLayer` calls with their opener record and `mount()`, the list's
     `declareKeys`, `setReact`'s repair branch and `pressControl`'s owner fold.
-  - **F, the rest: done (#10113, #10121, #PR3).** Every layer Leaf closes lands the user
+  - **F, the rest: done (#10113, #10121, #10132).** Every layer Leaf closes lands the user
     in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is the
     contract). A view whose own update closes a layer issues the landing there: the
     dialogs the root draws, About this page (`panel/page-inspection.ts`), Capture area
@@ -696,7 +696,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
-  closers (#10113, #10121, #PR3).
+  closers (#10113, #10121, #10132).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

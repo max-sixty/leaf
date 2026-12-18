@@ -133,6 +133,16 @@ export function createFloatingResponsePlacement({
   let nativeAttachment = false;
   let placementLanding: Promise<boolean> | null = null;
   let frameLanding: PromiseWithResolvers<boolean> | null = null;
+  // The landing of the placement that will stand the box: the queued placement frame's,
+  // else the in-flight solve's, or null when neither is under way. Reading it starts no
+  // placement, so an `lf-before-edit` keystroke never runs `placeBox()` synchronously.
+  // A solve that a later placement supersedes resolves with the later placement's
+  // landing rather than `false`, which off-flow.js (`standing`) reads as the box closing.
+  function standing(): Promise<boolean> | null {
+    if (!boxPositionFrame) return placementLanding;
+    frameLanding ??= Promise.withResolvers<boolean>();
+    return frameLanding.promise;
+  }
   // The attachment the seated editor last landed on, separate from whichever
   // geometry a later read resolves. Only a completed placement advances this tenure.
   let editingAttachment: { owner: Node | null; passage: boolean } | null = null;
@@ -634,7 +644,7 @@ export function createFloatingResponsePlacement({
       })
       .then((position) => {
         if (placementLanding === pending) placementLanding = null;
-        if (!position || !stillCurrent()) return false;
+        if (!position || !stillCurrent()) return standing() ?? false;
         boxPlacement.landed(position);
         editingAttachment = response.open ? attachment : null;
         // A scroll carries the box beside its words by CSS anchors, and its solve moves
@@ -654,7 +664,7 @@ export function createFloatingResponsePlacement({
       })
       .catch((error) => {
         if (placementLanding === pending) placementLanding = null;
-        if (!stillCurrent()) return false;
+        if (!stillCurrent()) return standing() ?? false;
         dismiss();
         throw error;
       });
@@ -698,13 +708,7 @@ export function createFloatingResponsePlacement({
     undeclare = declareOffFlowSurface(boxElement, {
       floats: () => Boolean(response.anchor && response.floating),
       away: () => boxWithheld.peek(),
-      // Wait for an already-queued placement frame or in-flight solve without flushing
-      // `placeBox()` synchronously inside an `lf-before-edit` keystroke.
-      standing: () => {
-        if (!boxPositionFrame) return placementLanding;
-        frameLanding ??= Promise.withResolvers<boolean>();
-        return frameLanding.promise;
-      },
+      standing,
       box: boxField,
       bringBack: (behavior: ScrollBehavior) => {
         const found = response.resolved;

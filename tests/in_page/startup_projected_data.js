@@ -55,7 +55,6 @@ export async function failingPaintsReturn()                {
     owner.paint = (el) => {
       if (name === "throwing") throw new Error(`${name} paint failed`);
       el.work = Promise.reject(new Error(`${name} paint failed`));
-      el.work.catch(() => {});
     };
     document.body.append(owner);
     await settle();

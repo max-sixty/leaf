@@ -1167,13 +1167,12 @@ def test_a_paint_that_fails_is_reported_each_time_its_owner_joins_the_page(
     startup_projected_data.failing_paints_return(page)
     # A rejected paint's report arrives once its work settles, which may be after the
     # owner has gone.
-    reported_browser_errors(
-        page,
-        *(
-            f'leaf: <lf-projection-probe id="failing-{name}"> failed: {name} paint failed'
-            for name in ["throwing", "throwing", "rejecting", "rejecting"]
-        ),
-    )
+    expected = [
+        f'leaf: <lf-projection-probe id="failing-{name}"> failed: {name} paint failed'
+        for name in ["throwing", "throwing", "rejecting", "rejecting"]
+    ]
+    errors = reported_browser_errors(page, *expected)
+    assert [said(error) for error in errors] == expected
 
 
 def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve):

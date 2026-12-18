@@ -10,8 +10,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import (
     anchored_box,
-    anchoring,
-    comment_capture,
+    anchors,
     current_location,
     focus,
     landing,
@@ -5609,7 +5608,8 @@ new file mode 120000
         page.keyboard.press("Escape")
         diff = page.locator("lf-diff").get_attribute("id")
         datum = json.dumps([path, "source", side, 1], separators=(",", ":"))
-        assert anchoring.resolved_words(page, {"element": diff, "datum": datum}) == text
+        at = anchors.resolved(page, {"element": diff, "datum": datum})
+        assert (at["passage"], at["words"]) == (False, text)
         expect(
             page.locator(f'lf-diff [data-lf-datum=\'["{path}","file"]\']')
         ).to_have_count(1)
@@ -7379,7 +7379,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
         (listed["x"] + 1, listed["y"]),
     )
-    anchor = comment_capture.selected_passage(page)
+    anchor = anchors.selected_passage(page)
     assert anchor and anchor["quote"] == "listed here.", anchor
 
     passage = page.evaluate(WORD_AT, ["both", "passage"])
@@ -7389,7 +7389,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
-        anchor = comment_capture.selected_passage(page)
+        anchor = anchors.selected_passage(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor["detached"], anchor
 

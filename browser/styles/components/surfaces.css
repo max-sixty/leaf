@@ -654,9 +654,6 @@ summary {
   );
   background-color: var(--lf-msg-ground);
 }
-.lf-msg {
-  margin: var(--lf-msg-gap) 0 0;
-}
 .lf-thread-transcript > :nth-child(1 of .lf-msg, .lf-thread-checkpoint) {
   margin-top: 0;
 }
@@ -815,6 +812,9 @@ summary {
 .lf-msg-head > .lf-primary-news {
   position: relative;
 }
+/* A message keeps no room outside its own box. A transcript spaces its turns (above),
+   and whatever draws messages as parts spaces those, as On Me's card
+   (floating-panel.css) and a package's reader do. */
 .lf-primary-part {
   position: relative;
   border-radius: var(--lf-r);
@@ -972,9 +972,6 @@ summary {
    wrap as a message's do, so the whole step shows however narrow the surface. Its
    arrival, its departure and a new step that replaces its words are held when they
    would move what the reader sees (held-news.js). */
-.lf-thread-working {
-  margin-top: var(--lf-msg-gap);
-}
 .lf-thread-working-words {
   margin-top: var(--lf-msg-body-gap);
   inline-size: fit-content;

@@ -10,6 +10,7 @@ import {
   registerSampleCommand,
 } from "/runtime/check-api.js";
 
+import { servedState } from "./served_state.js";
 
 let waiting = false;
 
@@ -73,14 +74,10 @@ export function threadRequestIs(state                         )          {
   return state === "received" ? request !== null : answered;
 }
 
-// The page's state, as its server serves it.
-const servedState = async () =>
-  (await (await fetch("api/state")).json())               ;
-
 /** Post a comment of `text` sent as attempt `attempt` straight to the sample's server,
  *  under the layer the server serves, as a page's send does. */
 export async function postComment(text        , attempt        )                {
-  const state = await servedState();
+  const state = await servedState("api/state");
   const comment                 = { kind: "comment", revision: 1, text, attempt };
   const response = await fetch("api/event", {
     method: "POST",
@@ -95,6 +92,6 @@ export async function postComment(text        , attempt        )                
 
 /** Whether the state the sample's server serves holds an event saying `text`. */
 export async function servedHolds(text        )                   {
-  const state = await servedState();
+  const state = await servedState("api/state");
   return state.events.some((event) => event.kind === "comment" && event.text === text);
 }

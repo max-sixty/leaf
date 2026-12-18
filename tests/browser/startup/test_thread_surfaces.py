@@ -788,8 +788,8 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     )
 
     def composing_section():
-        anchor = thread_reading.composing_anchor(page)
-        return anchor and anchor.get("element")
+        about = thread_reading.composing_about(page)
+        return about and about["element"]
 
     editor = page.locator(".lf-response-control")
 
@@ -879,11 +879,11 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     }""")
     page.keyboard.press("c")
     expect(editor).to_be_focused()
-    anchor = thread_reading.composing_anchor(page)
-    assert anchor and anchor.get("element") == "ship-q", anchor
-    assert not anchor.get("detached"), anchor
-    assert "recordings" in (anchor.get("quote") or ""), anchor
-    assert "regression" in (anchor.get("quote") or ""), anchor
+    about = thread_reading.composing_about(page)
+    assert about and about["element"] == "ship-q", about
+    assert not about["detached"], about
+    assert "recordings" in about["quote"], about
+    assert "regression" in about["quote"], about
     editor.press("Escape")
 
     # 4. Compact opening headings keep `.lf-group-controls` inside the heading box,
@@ -979,8 +979,8 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
     )
 
     def composing_section():
-        anchor = thread_reading.composing_anchor(page)
-        return anchor and anchor.get("element")
+        about = thread_reading.composing_about(page)
+        return about and about["element"]
 
     editor = page.locator(".lf-response-control")
 

@@ -1,9 +1,11 @@
 /* Compiled from projection_reading_position.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/projection/test_reading_position.py does inside the page. */
 import {
+
   capturePlace,
   restorePlace,
   seenRect,
   stuckBox,
+  tabEntryAt,
   watchReadingRegionTransitions,
 } from "/runtime/check-api.js";
 import { band } from "./landing.js";
@@ -20,6 +22,16 @@ export function stuckIn(target         )                                        
     box: stuckBox(target)?.id ?? null,
     seen: Boolean(seenRect(target, new Map())),
   };
+}
+
+/** The words the page's place stood at and the element holding them, in the view the
+ *  tab's storage holds of the page that left (features/version-continuity.ts). */
+export function savedPlace()                                                   {
+  const kept = sessionStorage.getItem(tabEntryAt("lf-view").key) ?? "null";
+  const view = JSON.parse(kept)                       ;
+  if (!view?.page) throw new Error("the tab saved no place on the page");
+  const { element, quote } = view.page;
+  return { element: element ?? null, quote: quote ?? null };
 }
 
 /** Scroll the page so the top of its landing band stands a third of the way down

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from in_page import aims, render_check, thread_reading
+from in_page import aims, render_check, thread_reading, widget_preparation
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -984,39 +984,7 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
         f'<div id="away" style="content-visibility: auto; margin-top: 4000px">{held}</div>',
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate(
-        """async () => {
-          const {readViewChecks} = await import('/probes/view.js');
-          const {drawnElements} = await import('/runtime/lib/shadow-tree.js');
-          const boxes = ['folded', 'shut', 'away'].map(id => document.getElementById(id));
-          const skipped = boxes.every(box =>
-            !box.querySelector('p').checkVisibility({contentVisibilityAuto: true}));
-          const asked = new Set();
-          const watch = (owner, name, subject) => {
-            const original = owner[name];
-            owner[name] = function (...args) {
-              asked.add(subject(this, args));
-              return original.apply(this, args);
-            };
-            return () => { owner[name] = original; };
-          };
-          const restores = [
-            ...['checkVisibility', 'getBoundingClientRect', 'getClientRects'].map(name =>
-              watch(Element.prototype, name, (self) => self)),
-            watch(window, 'getComputedStyle', (_, [element]) => element),
-          ];
-          let inside, flat;
-          try {
-            readViewChecks([]);
-            inside = boxes.flatMap(box =>
-              [...box.querySelectorAll(':scope > * *')].some(el => asked.has(el)) ? [box.id] : []);
-            asked.clear();
-            drawnElements(document.body);
-            flat = [...document.getElementById('flat').children].filter(el => asked.has(el)).length;
-          } finally { restores.forEach(restore => restore()); }
-          return {skipped, inside, flat};
-        }"""
-    )
+    reading = render_check.asked_of_skipped(page, ["folded", "shut", "away"], "flat")
     assert reading["skipped"], "a box drew what it holds, so the reading proves nothing"
     assert reading["inside"] == [], reading
     assert reading["flat"] == 1, reading
@@ -1256,7 +1224,6 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
     The pure coordinator tests cover ticket supersession. This browser case protects
     its integration with captured widgets, native removal, and the readiness facade.
     """
-    readiness = "() => document.querySelector('script[data-lf-entry]').lfReadiness()"
     page = open_page(
         browser,
         serve(
@@ -1266,26 +1233,23 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
             )
         ),
     )
-    assert page.evaluate(readiness) is None
-    page.evaluate(
-        """async () => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          window.probeOlderSettled = false;
-          const work = new Promise(resolve => { window.releaseProbeOlder = resolve; });
-          window.probeOlder = work.then(() => { probeOlderSettled = true; });
-          // Said from inside the widget, the work is its preparation.
-          document.querySelector('#readiness lf-new')
-            .dispatchEvent(new PendingTaskEvent(work));
-        }"""
-    )
+
+    def readiness():
+        # The first stage the page has yet to state, as the render check reads it.
+        return page.evaluate(
+            render_probes_model.OUTSTANDING, {"held": None, "through": None}
+        )
+
+    assert readiness() == "ready"
+    # Said from inside the widget, the work is its preparation.
+    widget_preparation.prepare(page.locator("#readiness lf-new"), "older")
     assert page.locator("body").get_attribute("data-lf-presented") == "1"
-    assert page.evaluate(readiness) == "presented"
+    assert readiness() == "presented"
     page.locator("#readiness").evaluate("node => node.remove()")
     wait_until_ready(page)
-    assert page.evaluate("() => probeOlderSettled") is False
-    page.evaluate("() => releaseProbeOlder()")
-    page.evaluate("() => probeOlder")
-    assert page.evaluate(readiness) != "presented"
+    assert widget_preparation.settled(page, "older") is False
+    widget_preparation.finish(page, "older")
+    assert readiness() != "presented"
 
 
 def test_an_async_reading_probe_leaves_the_page_unread_instead_of_awaited(
@@ -1387,18 +1351,7 @@ def test_a_rendering_turn_ends_after_its_intersection_observer_deliveries(
     `rendered` read the page before those callbacks ran."""
     page = open_page(browser, serve(LONG_PAGE))
     rendered(page)
-    marked_first = page.evaluate(
-        """() => new Promise(resolve => {
-          const driver = globalThis.__leafRenderDriver;
-          const turn = driver.requestFrame();
-          const observer = new IntersectionObserver(() => {
-            observer.disconnect();
-            resolve(driver.framePresented(turn));
-          });
-          observer.observe(document.body);
-        })"""
-    )
-    assert marked_first is False
+    assert render_check.turn_presented_at_observer(page) is False
 
 
 def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch):
@@ -1761,17 +1714,13 @@ flowchart TD
     )
     expect(page.locator("#life svg")).to_contain_text("Preparing order")
     expect(page.locator("#exchange svg")).to_contain_text("Order handshake")
-    assert set(
-        page.locator("#life").evaluate("e => e.lfParts.read().map(part => part.id)")
-    ) == {
+    assert set(render_check.declared_parts(page.locator("#life"))) == {
         "node:A",
         "node:B",
         "node:Fetch",
         "node:Build",
     }
-    assert page.locator("#exchange").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#exchange")) == [
         "node:User",
         "node:Server",
     ]
@@ -1813,9 +1762,7 @@ flowchart TD
         assert all(p["contrast"] >= 4.5 for p in paint), (scheme, paint)
         assert svg.evaluate("e => e === document.querySelector('#exchange svg')")
 
-    assert page.locator("#identities").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#identities")) == [
         "node:123",
         "node:%CE%A9",
     ]
@@ -2259,37 +2206,16 @@ def test_rest_waits_for_contained_arrival_before_arming(browser, serve):
     page = still_page(browser, serve(source))
     child = page.frames[1]
     wait_until_ready(child)
-    child.evaluate(
-        """async () => {
-            const {afterPresentation} = await window.__lfWidgetApi();
-            const entry = document.querySelector('script[data-lf-entry]');
-            afterPresentation(() => new Promise(resolve => {
-                entry.releaseArrival = () => {
-                    document.body.setAttribute('data-arrived', 'yes');
-                    resolve();
-                };
-            }));
-        }"""
-    )
+    render_check.defer_arrival(child)
 
     page.clock.run_for(1100)
     assert (
-        child.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-        )
+        child.evaluate(render_probes_model.OUTSTANDING, {"held": None, "through": None})
         == "arrived"
     )
-    child.evaluate(
-        """() => {
-            const entry = document.querySelector('script[data-lf-entry]');
-            const readiness = entry.lfReadiness;
-            entry.lfReadiness = (...args) => {
-                entry.lfReadiness = readiness;
-                queueMicrotask(entry.releaseArrival);
-                return readiness(...args);
-            };
-        }"""
-    )
+    # The arrival lands once a wait asks the sample's readiness, so it lands before rest
+    # arms only where rest waits on the sample.
+    render_check.arrive_on_readiness_read(child)
     assert at_rest(page) == []
     assert child.locator("body").get_attribute("data-arrived") == "yes"
 
@@ -2547,24 +2473,6 @@ def has_open_thread(page):
     return bool(thread_reading.open_thread_count(page))
 
 
-# Where the focus stands in a thread, by the runtime's own selectors
-# (records/thread/selectors.js): "reply" in that thread's reply field, "card" elsewhere in it,
-# or null outside every thread or where the user sees none of the focused node. Seeing
-# it takes both what the browser draws, which `checkVisibility` reads through every
-# ancestor's display, visibility and opacity, and where it is drawn, which `seenRect`
-# (dom/geometry.js) holds to the viewport, every clip and the chrome, as
-# readings/anchor-resolution.js composes the two for a passage.
-IN_THREAD = """async () => {
-  const {THREAD, SAY_BOX} = await window.__lfCheckApi();
-  const {focused, readAtom} = await window.__lfCheckApi();
-  const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-  const {seenRect} = await window.__lfCheckApi();
-  const at = focused(readAtom);
-  const thread = at && closestAcross(at, THREAD);
-  const drawn = at?.checkVisibility({opacityProperty: true, visibilityProperty: true});
-  if (!thread || !drawn || !seenRect(at, new Map())) return null;
-  return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? 'reply' : 'card';
-}"""
 SURFACES = {
     "anchored comment box": (["c"], None),
     "select mode": (["s"], None),
@@ -2581,7 +2489,7 @@ SURFACES = {
 }
 # A surface whose keys change the page even where it fails to open, as `t` announces
 # its walk, is open only where this reading finds it.
-SHOWN = {"thread card": lambda page: page.evaluate(IN_THREAD) is not None}
+SHOWN = {"thread card": lambda page: render_check.focus_in_thread(page) is not None}
 UNWIND = 3
 # Round trips after the first that a leak reading takes, since the first may build what
 # the surface keeps for next time: three, so a count that climbs on each of them is a
@@ -2804,14 +2712,7 @@ def into_the_page(page):
     for _ in range(12):
         page.keyboard.press("Tab")
         rendered(page)
-        if page.evaluate("""async () => {
-            const {focused, keyReading, readAtom} = await window.__lfCheckApi();
-            const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-            const at = focused(readAtom);
-            if (!at || !closestAcross(at, 'main')) return false;
-            return (keyReading(readAtom)?.reading.bindings ?? []).some(
-              ({binding, to}) => binding === 'c' && to.command === 'comment.create');
-        }"""):
+        if render_check.comments_on_item_here(page):
             return True
     return False
 
@@ -2828,7 +2729,9 @@ TYPED_BOXES = {
 }
 # A box another box's keys could reach instead, as `c` outside a thread opens the page's
 # comment, is reached only where this reading finds the focus in it.
-IN_BOX = {"thread card reply": lambda page: page.evaluate(IN_THREAD) == "reply"}
+IN_BOX = {
+    "thread card reply": lambda page: render_check.focus_in_thread(page) == "reply"
+}
 
 
 def typed_box_findings(page):

@@ -1,6 +1,22 @@
 /* What tests/browser/test_render_check.py and its journeys namesake do inside the
    page. */
-import { capturePlace, placeNode, readingRegions } from "/runtime/check-api.js";
+import { readViewChecks } from "/probes/view.js";
+import {
+  attachApplicationPresentation,
+  capturePlace,
+  focused,
+  placeNode,
+  readAtom,
+  readingRegions,
+  SAY_BOX,
+  seenRect,
+  THREAD,
+  validationWidgetStates,
+  widgetRegion,
+} from "/runtime/check-api.js";
+import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
+import { afterPresentation, frameFor } from "/runtime/widget-api.js";
+import { availableCommands } from "./keyboard.js";
 
 const scrollers = () =>
   new Set([
@@ -47,4 +63,215 @@ export function placeShown(): boolean {
 export function placeWords(): string {
   if (!place) throw new Error("no place was noted");
   return (place.textContent ?? "").trim().slice(0, 60);
+}
+
+/** What the reading of the user's view (`readViewChecks`, probes/view.js) and the walk
+ *  of what the page draws (`drawnElements`, lib/shadow-tree.ts) ask the browser of
+ *  content it skips: whether each box `boxes` names skips drawing what it holds, the
+ *  ids of those the reading asks about anything below their children, and how many of
+ *  `flat`'s children the walk asks about. */
+export function askedOfSkipped(
+  boxes: string[],
+  flat: string,
+): { skipped: boolean; inside: string[]; flat: number } {
+  const byId = (id: string) => {
+    const box = document.getElementById(id);
+    if (!box) throw new Error(`no #${id}`);
+    return box;
+  };
+  const held = boxes.map(byId);
+  const skipped = held.every((box) => {
+    const words = box.querySelector("p");
+    if (!words) throw new Error(`#${box.id} holds no paragraph to skip`);
+    return !words.checkVisibility({ contentVisibilityAuto: true });
+  });
+  const asked = new Set<Element>();
+  const element = Element.prototype;
+  const { checkVisibility, getBoundingClientRect, getClientRects } = element;
+  const computed = window.getComputedStyle;
+  element.checkVisibility = function (this: Element, options) {
+    asked.add(this);
+    return checkVisibility.call(this, options);
+  };
+  element.getBoundingClientRect = function (this: Element) {
+    asked.add(this);
+    return getBoundingClientRect.call(this);
+  };
+  element.getClientRects = function (this: Element) {
+    asked.add(this);
+    return getClientRects.call(this);
+  };
+  window.getComputedStyle = (subject, pseudo) => {
+    asked.add(subject);
+    return computed.call(window, subject, pseudo);
+  };
+  try {
+    readViewChecks([]);
+    const inside = held
+      .filter((box) =>
+        [...box.querySelectorAll(":scope > * *")].some((el) => asked.has(el)),
+      )
+      .map((box) => box.id);
+    asked.clear();
+    drawnElements(document.body);
+    return {
+      skipped,
+      inside,
+      flat: [...byId(flat).children].filter((el) => asked.has(el)).length,
+    };
+  } finally {
+    Object.assign(element, { checkVisibility, getBoundingClientRect, getClientRects });
+    window.getComputedStyle = computed;
+  }
+}
+
+let arrive: (() => void) | null = null;
+
+/** Defer work past the page's presentation, as a widget does (`afterPresentation`),
+ *  that lands, marking `body` `data-arrived`, only as `arriveOnReadinessRead` lets it. */
+export function deferArrival(): void {
+  void afterPresentation(
+    () =>
+      new Promise<void>((resolve) => {
+        arrive = () => {
+          document.body.setAttribute("data-arrived", "yes");
+          resolve();
+        };
+      }),
+  );
+}
+
+/** Land the work `deferArrival` holds just after the next reading of the page's
+ *  readiness, the reading the entry script hands a wait outside the page
+ *  (`lfReadiness`, leaf.ts), so it lands only once such a wait has asked. */
+export function arriveOnReadinessRead(): void {
+  const entry = document.querySelector<HTMLScriptElement>("script[data-lf-entry]");
+  const readiness = entry?.lfReadiness;
+  if (!entry || !readiness) throw new Error("the page's entry hands out no readiness");
+  entry.lfReadiness = (...asked) => {
+    entry.lfReadiness = readiness;
+    queueMicrotask(() => {
+      if (!arrive) throw new Error("no deferred work waits to land");
+      arrive();
+    });
+    return readiness(...asked);
+  };
+}
+
+/** Defer work past presentation that, `delay` ms later, frames a document of `srcdoc`
+ *  and lands once that document has loaded. */
+export function arriveWithFrame(delay: number, srcdoc: string): void {
+  void afterPresentation(
+    () =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          const nested = document.createElement("iframe");
+          nested.srcdoc = srcdoc;
+          document.body.append(nested);
+          nested.addEventListener("load", () => resolve(), { once: true });
+        }, delay),
+      ),
+  );
+}
+
+/** Defer `count` pieces of work past presentation, the nth landing `n * step` ms on. */
+export function arriveInSteps(count: number, step: number): void {
+  for (let n = 1; n <= count; n++)
+    void afterPresentation(
+      () => new Promise<void>((resolve) => setTimeout(resolve, n * step)),
+    );
+}
+
+let churn: ReturnType<typeof setInterval> | null = null;
+
+/** Defer work past presentation that never lands, and every `step` ms another piece
+ *  that lands a step and a half later, so the work left swings between two pieces and
+ *  three until `stopChurn`. */
+export function churnArrivals(step: number): void {
+  void afterPresentation(() => new Promise<void>(() => undefined));
+  churn = setInterval(
+    () =>
+      void afterPresentation(
+        () => new Promise<void>((resolve) => setTimeout(resolve, step * 1.5)),
+      ),
+    step,
+  );
+}
+
+/** Stop the work `churnArrivals` adds. */
+export function stopChurn(): void {
+  if (churn !== null) clearInterval(churn);
+  churn = null;
+}
+
+/** Ask for a paint of `owner` (`frameFor`) that asks for the next, as a widget whose
+ *  paint schedules another does. */
+export function paintEndlessly(owner: Element): void {
+  const paint: () => void = frameFor(owner, () => paint());
+  paint();
+}
+
+/** Claim the presentation of the drawing of the widget `id` and never finish it, as a
+ *  widget whose drawing never presents. */
+export function presentNever(id: string): void {
+  void attachApplicationPresentation(widgetRegion(id)).present();
+}
+
+/** Each widget's recorded decision the runtime hands the gate to replay, as the
+ *  widget's id and the decision's action, null for a reading that records none. */
+export function handedDecisions(): [string, string | null][] {
+  return validationWidgetStates().flatMap(({ id, state }) =>
+    Object.values(state).map((current): [string, string | null] => [
+      id,
+      "action" in current ? current.action : null,
+    ]),
+  );
+}
+
+/** Whether the focus stands inside the page's `main`, at a control where `c` comments
+ *  on the item there, by the keyboard's own reading. */
+export function commentsOnItemHere(): boolean {
+  const at = focused(readAtom);
+  if (!at || !closestAcross(at, "main")) return false;
+  return availableCommands()["comment.create"]?.includes("c") ?? false;
+}
+
+/** Where the focus stands in a thread, by the runtime's own selectors
+ *  (records/thread/selectors.ts): "reply" in that thread's reply field, "card" elsewhere
+ *  in it, or null outside every thread or where the user sees none of the focused
+ *  node. Seeing it takes both what the browser draws, which `checkVisibility` reads
+ *  through every ancestor's display, visibility and opacity, and where it is drawn,
+ *  which `seenRect` (dom/geometry.ts) holds to the viewport, every clip and the chrome,
+ *  as readings/anchor-resolution.ts composes the two for a passage. */
+export function focusInThread(): "reply" | "card" | null {
+  const at = focused(readAtom);
+  const thread = at && closestAcross(at, THREAD);
+  const drawn = at?.checkVisibility({
+    opacityProperty: true,
+    visibilityProperty: true,
+  });
+  if (!at || !thread || !drawn || !seenRect(at, new Map())) return null;
+  return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? "reply" : "card";
+}
+
+/** Whether the render driver has marked a rendering turn it asked for presented by the
+ *  time an IntersectionObserver that turn delivers to runs (`requestFrame`,
+ *  `framePresented`, src/leaf/source/render-probes/driver.js). */
+export function turnPresentedAtObserver(): Promise<boolean> {
+  const driver = globalThis.__leafRenderDriver;
+  const turn = driver.requestFrame();
+  return new Promise((resolve) => {
+    const observer = new IntersectionObserver(() => {
+      observer.disconnect();
+      resolve(driver.framePresented(turn));
+    });
+    observer.observe(document.body);
+  });
+}
+
+/** The id of each part `visual` declares itself (`lfParts.read`), admitted or not. */
+export function declaredParts(visual: HTMLElement): string[] {
+  const read = visual.lfParts?.read;
+  if (!read) throw new Error(`#${visual.id} declares no parts`);
+  return [...read()].map((part) => part.id);
 }

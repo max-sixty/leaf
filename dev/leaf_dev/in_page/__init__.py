@@ -25,9 +25,10 @@ path, which the page's import map answers with the page's own instance.
 
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a
-test calls by `ty`. What crosses between Python and a module crosses untyped, so the
-conventions below keep the runtime's names on the module's side of the call. A module
-follows them, though the checks don't all hold them:
+test calls by `ty`; tests/model/test_suite_source.py refuses a page script in a Python
+string that names the runtime. What crosses between Python and a module crosses
+untyped, so the conventions below keep the runtime's names on the module's side of the
+call. A module follows them, though the checks don't all hold them:
 
 - A function takes the test's intent in the test's own terms, such as an id, words, a
   flag or one of the runtime's values the test picks, such as a tone, and returns the
@@ -46,12 +47,12 @@ follows them, though the checks don't all hold them:
   return. A literal a callback returns, or one merged in through a conditional spread,
   is inferred first and passes unchecked, as does one the module types itself. So a
   module passes a runtime record, such as an argument object, straight to the call
-  that takes it, hands the runtime its objects as values (`contributions.stand` takes the reading itself rather than a callback that
-  builds it), writes an optional field as a property with `undefined` for none, or
-  assigns it to the typed object afterwards where its type takes no `undefined`
-  (`contributions.contributeControls`), and gives a field the runtime types loosely,
-  such as a record of unknown values, `satisfies` its declared type
-  (`leaf_commands.startThread`).
+  that takes it, hands the runtime its objects as values (`contributions.stand` takes
+  the reading itself rather than a callback that builds it), writes an optional field
+  as a property with `undefined` for none, or assigns it to the typed object afterwards
+  where its type takes no `undefined` (`contributions.contributeControls`), and gives a
+  field the runtime types loosely, such as a record of unknown values, `satisfies` its
+  declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
   `tests/browser/margin/test_status.py`, `render_aim` for
@@ -62,12 +63,13 @@ follows them, though the checks don't all hold them:
   `navigation_threads` imports `beforeLandingFrame` from `landing`.
 - A runtime-reaching script being converted becomes the cheapest proof of the same
   claim rather than a line-for-line port: an existing module call, a reading of the
-  DOM the user sees, or a test of the owning module in `tests/runtime/`. It keeps page
-  execution, in a module, where layout, ordering, identity or several owners working
-  together is the claim, and then one call reads all that one assertion compares and
-  awaits each step the script awaited: two calls can see different frames, and lose
-  the order of the steps between them. `diff_landing` hands a DOM-only reading the band's top from
-  `landing.band`, and `left_alone` asks the product's own `render_probes.leaf_frame`.
+  DOM the user sees, or a test of the owning module in `tests/runtime/`. `diff_landing`
+  hands a DOM-only reading the band's top from `landing.band`, and `left_alone` asks the
+  product's own `render_probes.leaf_frame`. Page execution stays, in a module, where
+  layout, ordering, identity or several owners working together is the claim. There
+  one call reads all that one assertion compares, and awaits each step the script
+  awaited, since two calls can see different frames and lose the order of the steps
+  between them (`margin_scrollers.scrollPasses`).
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`, `navigation_threads.returnSubject`). Where a module must
   write a window global that another script reads, such as an init script's record, it

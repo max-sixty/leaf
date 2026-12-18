@@ -3075,11 +3075,7 @@ def diff_moved_reply(page: Page) -> None:
     diff_file_reply(page)
     sample = page.frame_locator("#dfg-sample iframe")
     diff = sample.locator("#dfg-patch")
-    diff.evaluate("""widget => {
-      for (const outlet of widget.querySelectorAll('.lf-diff-thread-outlet'))
-        document.querySelector('main').append(outlet);
-      widget.dispatchEvent(new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-    }""")
+    state_drives.move_outlets(diff)
     expect(diff.locator(".lf-page-thread")).to_have_count(0)
     settle(page)
 

@@ -29,7 +29,7 @@ from leaf_dev.browser import (
     panel_view,
 )
 from leaf_dev.commands._bench.pages import WORD, document_text
-from leaf_dev.in_page import raised_errors
+from leaf_dev.in_page import layout_passes, raised_errors
 from leaf_dev.serving import ServedPage
 
 # How long any one wait may take: a superlinear path can hold the main thread for
@@ -507,12 +507,8 @@ def wheel_step(tab: Tab) -> None:
 def announce_layout(tab: Tab) -> Goals:
     """Start in the middle of the page and wait for the margin to handle the change."""
     halfway(tab)
-    tab.page.evaluate("""() => new Promise(placed => {
-      document.addEventListener("lf-margin-layout", () => placed(), {once: true});
-      document.body.dispatchEvent(new CustomEvent("lf-layout", {
-        bubbles: true, composed: true,
-      }));
-    })""")
+    layout_passes.lay_out(tab.page)
+    layout_passes.laid_out.wait(tab.page, timeout=DEADLINE_MS)
     return {}
 
 

@@ -3634,7 +3634,8 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.route(
         "https://elsewhere.test/",
         lambda route: route.fulfill(
-            content_type="text/html", body=f'<a href="{handover}">the page</a>'
+            content_type="text/html",
+            body=f'<!doctype html><a href="{handover}">the page</a>',
         ),
     )
     page.goto("https://elsewhere.test/")

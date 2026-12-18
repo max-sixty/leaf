@@ -104,10 +104,3 @@ export function giveKeys(element         , scope                  )       {
   owners.set(element, { name, withdraw });
   named(element, name, true);
 }
-
-/** Leave `giveKeys` and `askCommand` on the window as `__lfKeys` and `__lfAsk`, for a
- *  test whose own script still calls them there. A test's own module imports them
- *  instead, and this goes with the last such script. */
-export function lendToWindow()       {
-  Object.assign(window, { __lfKeys: giveKeys, __lfAsk: askCommand });
-}

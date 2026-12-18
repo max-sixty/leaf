@@ -975,7 +975,10 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     page = open_page(browser, url)
     tree = page.locator("#project-files")
-    assert tree.bounding_box()["height"] == 280, "flow keeps the authored height"
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert tree.bounding_box()["height"] == pytest.approx(280, abs=0.01), (
+        "flow keeps the authored height"
+    )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
     expect(row).to_be_visible()
     row.click()

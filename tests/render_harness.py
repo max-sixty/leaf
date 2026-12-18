@@ -1900,12 +1900,21 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     page.lf_errors = errors
     page.lf_java_script_enabled = java_script_enabled
 
-    # The modules whose loads failed in the network rather than by a cut, which only
-    # a Firefox page asks of (`_MODULE_LOAD_FAILED`).
+    # The modules whose loads failed in the network, which only a Firefox page asks of
+    # (`_MODULE_LOAD_FAILED`): there its warning is the page's one report of a failure
+    # Chromium reports too. It is no problem where the load was cut, by a navigation
+    # (`NS_BINDING_ABORTED`) or the test's own `refuse` (`NS_ERROR_ABORT`), which
+    # Chromium doesn't report, or refused for its type (`NS_ERROR_CORRUPTED_CONTENT`),
+    # which Firefox reports in an error of its own, as Chromium does.
     failed_loads = set()
+    not_network_failures = {
+        "NS_BINDING_ABORTED",
+        "NS_ERROR_ABORT",
+        "NS_ERROR_CORRUPTED_CONTENT",
+    }
 
     def request_failed(request):
-        if request.failure != "NS_BINDING_ABORTED":
+        if request.failure not in not_network_failures:
             failed_loads.add(request.url)
 
     def responded(response):

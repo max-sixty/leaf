@@ -13,11 +13,11 @@ from render_harness import (
     hold_routes,
     holding,
     http_error_console,
-    is_problem,
     leaf_page,
     open_page,
     panel_control,
     panel_field,
+    said,
     watched,
 )
 
@@ -60,10 +60,14 @@ window.authoredModuleRan = true;
         )
         == "blocked"
     )
-    errors = consume_browser_errors(page, 'MIME type of "application/json"')
-    assert any(
-        is_problem(error, 'MIME type of "application/json"') for error in errors
-    ), errors
+
+    # The refusal names the data's type, in each engine's words: Chromium's "MIME type
+    # of "application/json"", Firefox's "disallowed MIME type (“application/json”)".
+    def refused_as_data(problem):
+        line = said(problem) or ""
+        return "MIME type" in line and "application/json" in line
+
+    consume_browser_errors(page, refused_as_data)
     page.locator("body").evaluate(
         """(body, url) => {
               const frame = document.createElement('iframe');

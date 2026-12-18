@@ -14,6 +14,7 @@ from render_harness import (
     panel_control,
     panel_menu,
     panel_view,
+    refuse,
     stamp_page,
     wait_for_revision,
 )
@@ -262,7 +263,7 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
         nonlocal chunk_requests
         chunk_requests += 1
         if chunk_requests == 1:
-            route.abort("failed")
+            refuse(route)
         else:
             route.continue_()
 
@@ -270,7 +271,6 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
     page.route("**/runtime/panel/page-inspection.js", fail_first_chunk)
 
     panel_control(page, "inspection").click()
-    consume_browser_errors(page, "net::ERR_FAILED")
     expect(page.locator(".lf-inspection-dialog")).to_have_count(0)
     errors_row = panel_menu(page).locator('[data-lf-row="errors"]')
     expect(errors_row.locator(".lf-fp-error-dot")).to_be_visible()

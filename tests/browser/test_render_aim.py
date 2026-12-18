@@ -94,7 +94,7 @@ from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -4407,7 +4407,7 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
     expect(page.locator(".lf-response-control")).to_be_focused()
     rendered(page)
     before = page.locator(".lf-anchored-comment-box").bounding_box()
-    session = context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)

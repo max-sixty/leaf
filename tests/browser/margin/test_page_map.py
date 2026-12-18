@@ -1672,7 +1672,7 @@ def test_words_a_move_takes_from_the_page_map_come_back_with_its_next_opening(
 
     page.evaluate(
         """() => {
-          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() });
+          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() ?? null });
           window.cancelled = 0;
           const cancel = (event) => {
             if (event.navigationType !== 'traverse' || !event.cancelable) return;

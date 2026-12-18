@@ -5,6 +5,7 @@ import re
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -40,7 +41,7 @@ def until_copied(page, link):
 
 def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     url = live_url(serve(SOURCE))
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
 
     # A pointer over the heading shows its link, which takes the pointer onto it.
@@ -100,11 +101,12 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
 
 def test_a_tap_shows_a_headings_link_and_a_second_tap_copies_it(browser, serve):
     url = live_url(serve(SOURCE))
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     page.evaluate("navigator.clipboard.writeText('')")
@@ -233,7 +235,7 @@ def test_enter_copies_a_link_no_pointer_has_shown(browser, serve):
         "</lf-options></lf-group>",
     )
     url = live_url(serve(source))
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     page.keyboard.press("m")
     expect(page.locator("#q")).to_be_focused()

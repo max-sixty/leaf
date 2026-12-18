@@ -24,7 +24,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -903,7 +903,7 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
     )
     page = open_page(browser, serve(DECK_PAGE), context=context)
     open_card(page, "store-ask")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def touch(kind, *points):
         cdp.send(
@@ -949,7 +949,7 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
     )
     page = open_page(browser, serve(DECK_PAGE), context=context)
     open_card(page, "store-ask")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     box = page.locator("#store-ask-h").bounding_box()
     x, y = box["x"] + 200, box["y"] + box["height"] / 2
 
@@ -1008,7 +1008,7 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
       `#${deck} > [data-lf-view]:not([hidden])`)?.id ?? null"""
     page.wait_for_function(f"() => ({shown})('inner') === 'in-store-ask'")
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     box = page.locator("#in-store-ask-h").bounding_box()
     x, y = box["x"] + 200, box["y"] + box["height"] / 2
     # A flick after the finger rests a second sends a card on (as the flick test above).
@@ -1049,7 +1049,7 @@ def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
         "() => document.querySelector('#store-ask-h')"
         ".setAttribute('contenteditable', 'false')"
     )
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     box = page.locator("#store-ask-h").bounding_box()
     x, y = box["x"] + 20, box["y"] + box["height"] / 2
     for kind, dx in [("touchStart", 0), ("touchMove", 15), ("touchMove", 30)]:

@@ -19,6 +19,7 @@ from render_harness import (
 
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
@@ -1522,7 +1523,7 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
     # Fractional coordinate inside the image under the pinch midpoint before zooming.
     rel_x = (mx - initial["x"]) / initial["width"]
     rel_y = (my - initial["y"]) / initial["height"]
-    cdp = context.new_cdp_session(phone)
+    cdp = devtools(phone)
     cdp.send(
         "Input.dispatchTouchEvent",
         {

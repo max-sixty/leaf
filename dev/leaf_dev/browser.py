@@ -18,6 +18,7 @@ from pathlib import Path
 import click
 from playwright.sync_api import (
     Browser,
+    CDPSession,
     FrameLocator,
     Locator,
     Page,
@@ -353,6 +354,18 @@ def screenshot(page) -> bytes:
     return page.screenshot()
 
 
+def devtools(page: Page) -> CDPSession:
+    """A DevTools protocol session on `page`, for a reading or input only Chromium gives,
+    such as which rule drew a ring, the accessibility tree or a touch from the mouse.
+    In another engine, as under the suite's `--browser firefox`, the test that asks is
+    skipped there, having run in that engine as far as the question."""
+    if page.context.browser and page.context.browser.browser_type.name != "chromium":
+        import pytest
+
+        pytest.skip("reads Chromium's DevTools protocol")
+    return page.context.new_cdp_session(page)
+
+
 @contextmanager
 def chromium_metrics(page: Page, *, ticks: bool = False):
     """Read Chromium's counts of `page`'s renderer work for the life of the block:
@@ -360,7 +373,7 @@ def chromium_metrics(page: Page, *, ticks: bool = False):
     such as `LayoutCount`, `RecalcStyleCount`, `Nodes` and `TaskDuration`, the
     main thread's time in its tasks in seconds. With `ticks` its times are thread
     ticks, the CPU the thread spent, rather than wall time."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Performance.enable", {"timeDomain": "threadTicks"} if ticks else {})
     try:
         yield lambda: {
@@ -400,9 +413,7 @@ def slow_cpu(page: Page, rate: float) -> None:
     """Run Chromium's CPU for `page` `rate` times slower, through CDP, as on a slower
     machine than this one. Set before the page navigates, the throttle holds through
     every later navigation of the page."""
-    page.context.new_cdp_session(page).send(
-        "Emulation.setCPUThrottlingRate", {"rate": rate}
-    )
+    devtools(page).send("Emulation.setCPUThrottlingRate", {"rate": rate})
 
 
 def load(page: Page, address: str) -> None:

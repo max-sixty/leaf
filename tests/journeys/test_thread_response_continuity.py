@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_navigation import patch_value
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     heard_draft,
     hold_routes,
@@ -18,6 +19,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 EDITOR_INSPECTION = """(() => {
   const attach = Element.prototype.attachShadow;
@@ -200,7 +202,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         if edit == "resize-paste":
             # The browser's Paste command reaches CodeMirror without keydown or
             # beforeinput, as a context-menu paste does. Preserve the OS clipboard.
-            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            allow_clipboard(page.context)
             page.evaluate("""async () => {
               window.previousReplyClipboard = await navigator.clipboard.read();
             }""")
@@ -212,7 +214,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
                     document.addEventListener(type,
                       () => window.replyPasteEvents.push(type), {capture: true});
                 }""")
-                page.context.new_cdp_session(page).send(
+                devtools(page).send(
                     "Input.dispatchKeyEvent",
                     {"type": "char", "key": "Unidentified", "commands": ["Paste"]},
                 )
@@ -268,7 +270,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             page.bring_to_front()
             editor.focus()
             editor.evaluate("box => box.select()")
-            context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.imeSetComposition",
                 {"text": "Composing", "selectionStart": 9, "selectionEnd": 9},
             )

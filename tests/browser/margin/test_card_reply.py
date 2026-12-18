@@ -18,6 +18,7 @@ from render_cases_interaction import (
 )
 from render_cases_layout import solid_png
 from render_harness import (
+    PASTE_PNG,
     example_media,
     hold_routes,
     holding,
@@ -56,7 +57,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.rings import NAMED, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1506,17 +1507,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
     the shelf's gap clear of the ring the field wears."""
     page, preview, editor, transcript = long_thread_in_reply(browser, serve)
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    editor.evaluate(
-        """(box, encoded) => {
-          const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-          const transfer = new DataTransfer();
-          transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-          box.dispatchEvent(new ClipboardEvent('paste', {
-            bubbles: true, cancelable: true, clipboardData: transfer,
-          }));
-        }""",
-        base64.b64encode(pixels).decode(),
-    )
+    editor.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     image = preview.locator(".lf-compose-media img")
     expect(image).to_have_count(1)
     rendered(page)
@@ -2831,9 +2822,7 @@ def test_pinch_zoom_leaves_an_open_thread_card_in_place(browser, serve, window):
         }""")
 
     before = card_state()
-    context.new_cdp_session(page).send(
-        "Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6}
-    )
+    devtools(page).send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6})
     page.wait_for_function("Math.abs(visualViewport.scale - 1.6) < 0.01")
     pinched = card_state()
     assert pinched["card"] == before["card"], (before, pinched)

@@ -60,6 +60,7 @@ from render_harness import (
     SELECTED_ANCHOR,
     WORD_AT,
     _traffic,
+    allow_clipboard,
     available_commands,
     clocked,
     compare_with,
@@ -97,7 +98,7 @@ from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1481,7 +1482,7 @@ def test_tab_from_a_pressed_control_goes_back_to_its_block(browser, serve):
         )
     )
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#source").hover()
     page.locator(".lf-chrome .lf-code-copy").click()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_focused()
@@ -1504,7 +1505,7 @@ def test_copy_comes_back_when_a_revision_restores_a_focused_block_s_code(
     another puts it back. Copy shows again on the block, and Enter copies it."""
     coded = '<pre id="stop" tabindex="0"><code>restored()</code></pre>'
     page = open_page(browser, live_url(serve(leaf_page("Code back", coded))))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     stop = page.locator("#stop")
     stop.focus()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
@@ -1537,7 +1538,7 @@ def test_a_code_block_holding_a_widget_beside_its_code_has_copy(browser, serve):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#glossed").hover()
     copy = page.locator(".lf-chrome .lf-code-copy")
     expect(copy).to_be_visible()
@@ -1597,7 +1598,7 @@ def test_a_pointer_reaches_a_block_control_whatever_the_page_names_the_block(
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     for block, control in (
         ("#unnamed", ".lf-chrome .lf-code-copy"),
         ("#scoped", ".lf-chrome .lf-heading-link"),
@@ -1710,7 +1711,7 @@ def test_hidden_code_blocks_are_not_read_until_they_show(browser, serve):
     resized(page, 1100, 800)
     rendered(page)
     assert page.evaluate("hiddenCodeReads") == []
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#slots section").evaluate("node => node.removeAttribute('hidden')")
     page.locator("#slots summary").click()
     page.keyboard.press("Tab")
@@ -1743,7 +1744,7 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
         serve(leaf_page("Hidden code", '<h1 id="title">Hidden code</h1>' + contents))
     )
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     controls = page.locator(".lf-chrome .lf-code-copy")
     expect(page.locator("#source")).to_be_hidden()
     rendered(page)
@@ -2569,7 +2570,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     select(page, *ends)
     copied = "  burst: 20\n  burst: 40\n  window: 60"
     assert page.evaluate("getSelection().toString()") == copied
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.keyboard.press("ControlOrMeta+C")
     assert page.evaluate("navigator.clipboard.readText()") == copied
     page.evaluate("getSelection().removeAllRanges()")
@@ -3076,7 +3077,7 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
         rendered(page)
     assert page.evaluate("() => window.heard.at(-1)") == ["two", "move"]
     heard = page.evaluate("() => window.heard")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
     finally:

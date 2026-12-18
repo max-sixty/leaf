@@ -195,9 +195,13 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
     from a frame, which also hides a frame's own script reading layout too early.
     Firefox files the warning under the script that forced layout where one did,
     so a frame is known by where its documents come from (`_in_frame`), and the
-    page's own warning is kept.
+    page's own warning is kept. A message Firefox files under its own code, a
+    `chrome://` location, is the browser's and not the page's, as when the script
+    Playwright drives Firefox through reads layout before the page has loaded.
     """
     said = {"text": message.text, "url": message.location["url"]}
+    if urlsplit(said["url"]).scheme == "chrome":
+        return None
     if (
         message.type == "warning"
         and message.text.startswith(_FORCED_LAYOUT)

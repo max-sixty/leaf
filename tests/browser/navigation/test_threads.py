@@ -14,6 +14,7 @@ from render_harness import (
     ASK_COMMAND,
     INLINE_PAGE,
     LONG_PAGE,
+    allow_clipboard,
     available_commands,
     before_landing_frame,
     command_reference_rows,
@@ -442,8 +443,9 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     ]
     page = open_page(browser, f"{url}#destination")
     expect(page.locator("#destination")).to_be_in_viewport()
+    # Nothing selected: Chromium leaves no selection, and Firefox a caret of its own.
     assert page.evaluate(
-        "() => document.activeElement === document.body && getSelection().focusNode === null"
+        "() => document.activeElement === document.body && getSelection().isCollapsed"
     )
     assert (
         page.evaluate(
@@ -1875,7 +1877,7 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
             "text": "At the last paragraph.",
         },
     )["id"]
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, thread_url(url, root, "p59"), context=context)
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     message = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
@@ -1926,7 +1928,7 @@ def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
             "text": "At the last paragraph.",
         },
     )["id"]
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, thread_url(url, root, "p59"), context=context)
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     opening = thread.locator(f'.lf-msg[data-lf-event="{root}"]')
@@ -1989,11 +1991,12 @@ def test_a_finger_copies_a_reply_s_link(browser, serve):
             "text": "At the last paragraph.",
         },
     )["id"]
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, thread_url(url, root), context=context)
     message = page.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{reply}"]')
@@ -2200,7 +2203,9 @@ def test_thread_url_reveals_a_tab_despite_its_generated_display_fragment(
         linked_thread(page, "anchor01").locator('.lf-msg[data-lf-event="answer01"]')
     ).to_be_focused()
     expect(page.locator("#target")).to_be_in_viewport()
-    assert page.evaluate("history.length") == 2
+    # The opening added no entry of the page's: `history.length` would also count the
+    # blank entry Chromium opens a tab on, which Firefox replaces.
+    assert page.evaluate("navigation.entries().length") == 1
     # The view holder names the view it opened beside the thread, and the entry keeps both:
     # the thread by the reply the link named, or by its own id where the view holder's
     # rename came before the thread stood open and the entry was named again after.

@@ -862,10 +862,24 @@ export function createFieldController({
     words.comment();
   });
   // The user's first edit in the field passes every error it could say to the menu's
-  // list, read before the edit changes what it could say. The user chose this.
+  // list, read before the edit changes what it could say. The user chose this. The pass
+  // waits for the edit's `input`: Firefox inserts typed words before it runs what the
+  // `beforeinput` queued, and the repaint the pass makes would land before CodeMirror
+  // reads the words, whose update throws away a DOM change it hasn't read.
+  let passing: number[] = [];
   field.addEventListener(
     "beforeinput",
-    () => getService(Errors).passErrors(sayable().map((error) => error.id)),
+    () => {
+      passing = sayable().map((error) => error.id);
+    },
+    { capture: true },
+  );
+  field.addEventListener(
+    "input",
+    () => {
+      getService(Errors).passErrors(passing);
+      passing = [];
+    },
     { capture: true },
   );
 

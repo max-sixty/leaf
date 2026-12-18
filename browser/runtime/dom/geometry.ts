@@ -817,9 +817,16 @@ export const markedParts = (el: Element): Element[] =>
 // their look, and a part drawn inside can wear a mark of its own. A part without a
 // frame, such as an arrow with its label, wears the mark on every shape it draws
 // (element-marks.css). A line encloses nothing, though a diagonal one's box may hold
-// the whole part.
+// the whole part. Both boxes are the shapes' geometry in the part's own units, strokes
+// left out: Firefox's client box of a shape takes in its stroke, a path's widened by its
+// miter limit, so a divider ending on the frame's edge would read as reaching past it.
 function drawnFrame(part: Element): Element | null {
-  if (!isSVG(part) || !part.ownerSVGElement || part instanceof SVGGeometryElement)
+  if (
+    !isSVG(part) ||
+    !part.ownerSVGElement ||
+    !(part instanceof SVGGraphicsElement) ||
+    part instanceof SVGGeometryElement
+  )
     return null;
   let frame = part.firstElementChild;
   while (frame && !(frame instanceof SVGGeometryElement))
@@ -830,8 +837,17 @@ function drawnFrame(part: Element): Element | null {
     !frame.checkVisibility({ visibilityProperty: true, opacityProperty: true })
   )
     return null;
-  const box = frame.getBoundingClientRect();
-  const whole = part.getBoundingClientRect();
+  const own = frame.getCTM();
+  const at = part.getCTM();
+  if (!own || !at) return null;
+  // The engines answer in the legacy SVGMatrix and SVGRect, which have no
+  // `transformPoint` and no edges.
+  const { a, b, c, d, e, f } = at.inverse().multiply(own);
+  const box = carriedBox(
+    new window.DOMMatrix([a, b, c, d, e, f]),
+    window.DOMRect.fromRect(frame.getBBox()),
+  );
+  const whole = window.DOMRect.fromRect(part.getBBox());
   return holds(box, whole.left, whole.top) && holds(box, whole.right, whole.bottom)
     ? frame
     : null;

@@ -1917,10 +1917,13 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
     expect(field(page)).to_have_js_property("value", draft)
     assert field(page).evaluate("(el, original) => el === original", editor)
     assert field(page).evaluate("el => el.selectionStart") == caret
+    # Back into the field by keyboard from wherever the close left focus, stepping back
+    # through the panel's row rather than out of the document and round, which Firefox
+    # re-enters past a first stop in a shadow tree.
     for _ in range(12):
         if field(page).evaluate("el => el.matches(':focus')"):
             break
-        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
     expect(field(page)).to_be_focused()
     page.keyboard.type("!")
     assert field(page).evaluate("el => el.value") == draft[:caret] + "!" + draft[caret:]
@@ -3873,10 +3876,23 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     assert alpha < 0.7, f"the resting status reads at {alpha:.0%} of ink"
     page.emulate_media(reduced_motion="no-preference")
     sheen(True)
-    # Forced colours drop the mask but keep the animation, so the words stay whole.
+    # Forced colours drop the mask but keep the animation, so the words stay whole. The
+    # page opens under them, as a user's does: Firefox keeps a running animation's
+    # keyframes when a change of media changes which `@keyframes` apply, so a sheen
+    # already running takes the forced face only when it next starts.
     page.emulate_media(forced_colors="active")
-    sheen(False)
+    page.reload()
+    wait_until_ready(page)
+    page.wait_for_function(
+        """() => document
+          .querySelector('.lf-fp-field .lf-compose-placeholder-words')
+          ?.getAnimations()
+          .some((a) => a.animationName === 'lf-sheen' && a.playState === 'running')"""
+    )
+    assert words.evaluate("node => getComputedStyle(node).maskImage") == "none"
     page.emulate_media(forced_colors="none")
+    page.reload()
+    wait_until_ready(page)
     sheen(True)
     # The running sheen takes the new scheme's ink as the scheme changes: Chromium
     # resolved a keyframe's `light-dark()` ink once, leaving dark words on the dark panel.
@@ -4548,13 +4564,18 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
     assert on_page is not None, "the page's field ends in a press and its key"
     page.keyboard.press("t")
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, "Reply stands where the page's press does"
+    # Either engine moves a box by at least its layout unit (1/64 px in Chromium, 1/60 px
+    # in Firefox), but Firefox reads an edge through float32, so an edge that holds still
+    # can read a hundred-thousandth of a pixel off.
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
+        "Reply stands where the page's press does"
+    )
     page.keyboard.press("c")
     expect(field(page)).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(field(page)).not_to_be_focused()
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, (
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
         "Reply stands there once the user has stepped out of the reply"
     )
 
@@ -7495,9 +7516,18 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
               const items = root.querySelectorAll('.cm-line:has(.lf-md-marker)');
               return [...items].map((line) => {
                 const mark = line.querySelector('.lf-md-marker');
+                // The words' text nodes, as the message's are read: a range bounded
+                // by the marker's element gets a rect for the marker's box too in
+                // Firefox, a line tall at the marker's end.
+                const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+                const texts = [];
+                while (walk.nextNode())
+                  if (mark.compareDocumentPosition(walk.currentNode)
+                      & Node.DOCUMENT_POSITION_FOLLOWING && !mark.contains(walk.currentNode))
+                    texts.push(walk.currentNode);
                 const words = document.createRange();
-                words.setStartAfter(mark);
-                words.setEnd(line, line.childNodes.length);
+                words.setStart(texts[0], 0);
+                words.setEnd(texts.at(-1), texts.at(-1).length);
                 const rows = [...words.getClientRects()];
                 // The marker is the item's box's, the nearest list item holding the line.
                 let item = line;

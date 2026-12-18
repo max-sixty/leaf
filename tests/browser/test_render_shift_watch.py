@@ -1468,6 +1468,29 @@ def test_boxless_overflow_does_not_hide_carried_reading(browser):
     assert names_move(errors, "button#target"), errors
 
 
+@pytest.mark.parametrize("clip", ["inset(50%)", "none"])
+def test_words_a_clip_path_hides_move_unseen(browser, clip):
+    """Words a clip-path leaves nothing of, as a visually hidden heading's `inset(50%)`
+    leaves nothing of its box, paint nowhere, so their move is no shift; the same words
+    unclipped are carried."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="above" style="height:40px"></div>'
+            f'<p id="words" style="clip-path:{clip}">Words for assistive tech</p>'
+            "</body>"
+        )
+    )
+    paint(page)
+    page.locator("#above").evaluate("node => node.style.height = '80px'")
+    judge_watches()
+    if clip == "none":
+        errors = consume_browser_errors(page, {"code": "moved-without-input"})
+        assert names_move(errors, "p#words"), errors
+
+
 @pytest.mark.parametrize("bounded", [False, True])
 @pytest.mark.parametrize("position", ["static", "sticky"])
 def test_append_uses_an_actual_scrollport_past_boxless_overflow(

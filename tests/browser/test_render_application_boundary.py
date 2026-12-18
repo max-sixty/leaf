@@ -247,9 +247,11 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     tabs = {row["tab"] for row in inputs + clicks + commands}
     assert len(tabs) == 1
     assert omitted
+    # Every record the fill made over the limit is omitted: its input in either engine,
+    # and in Firefox, whose driver types as an input method, the composition's end too.
+    assert "input" in {row["originalType"] for row in omitted}
     assert all(
-        row["originalType"] in {"beforeinput", "input"}
-        and row["reason"] == "record_exceeds_limit"
+        row["reason"] == "record_exceeds_limit"
         and row["bytes"] > 40_000
         and row["monotonic_ms"] >= 0
         and row["visibility"] == "visible"

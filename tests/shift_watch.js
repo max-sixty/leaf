@@ -1131,7 +1131,6 @@
         cameraNodes.delete(camera);
       }
     const readings = new Map();
-    const entry = document.querySelector("script[data-lf-entry]");
     for (const [owner, selection] of selections) {
       if (!(selection.frame instanceof Element)) continue;
       const style = getComputedStyle(owner);
@@ -1160,7 +1159,7 @@
       // distance from the drawn frame is lag alone in every engine.
       const point = camera.getBoundingClientRect();
       const drawn = selection.frame.getBoundingClientRect();
-      const resolved = entry?.lfAnchorBox?.(selection.frame) ?? drawn;
+      const resolved = runtime.anchorBox(selection.frame);
       readings.set(owner, {
         left: point.left + drawn.left - resolved.left,
         top: point.top + drawn.top - resolved.top,

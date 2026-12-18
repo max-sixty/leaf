@@ -136,6 +136,14 @@ Object.assign(window, {
           size: { width: size.width, height: size.height },
         }),
       ),
+    /** Where the runtime measures `frame` to place a surface anchored to it, which in
+     *  Firefox leaves out the frame's transforms as `anchor()` does
+     *  (dom/css-anchors.ts, `anchorBox`); the box it draws where nothing publishes one. */
+    anchorBox: (frame         ) => {
+      const { left, top } =
+        entry()?.lfAnchorBox?.(frame) ?? frame.getBoundingClientRect();
+      return { left, top };
+    },
     /** The root of the native modal layer open last, which owns the current reading,
      *  or null. */
     modal: () =>

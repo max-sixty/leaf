@@ -3241,7 +3241,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
         )
     page = open_page(browser, url)
     page.locator("#q").scroll_into_view_if_needed()
-    here = "() => (CSS.highlights.get('lf-mark-here')?.size ?? 0) > 0"
+    here = "() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0) > 0"
     assert not page.evaluate(here)
 
     point = mark_point(page, "lf-mark")
@@ -3259,7 +3259,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
           window.lfFrames = [];
           const sample = () => {
             window.lfFrames.push({
-              mark: (CSS.highlights.get('lf-mark-here')?.size ?? 0) > 0,
+              mark: (CSS.highlights.get('lf-mark-lit')?.size ?? 0) > 0,
               entry: document.querySelectorAll('[data-lf-target-selected]').length,
             });
             if (window.lfFrames.length < 400) requestAnimationFrame(sample);
@@ -3348,7 +3348,7 @@ def test_the_pointer_stops_claiming_a_mark_it_scrolled_past(browser, serve):
     )
     page.wait_for_function(
         f"(spot) => ({hand})(spot) !== 'pointer'"
-        " && (CSS.highlights.get('lf-mark-hover')?.size ?? 0) === 0",
+        " && (CSS.highlights.get('lf-mark-lit')?.size ?? 0) === 0",
         arg=spot,
     )
 

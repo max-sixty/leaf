@@ -2230,7 +2230,7 @@ def threads_rows(page):
     return page.locator(f"{panel_view('threads')} .lf-fp-thread")
 
 
-HOVER_LIT = "() => [...(CSS.highlights.get('lf-mark-hover') ?? [])].map(String)"
+LIT = "() => [...(CSS.highlights.get('lf-mark-lit') ?? [])].map(String)"
 MARKED_ROW = re.compile(r"\blf-mark-hover\b")
 
 
@@ -2258,7 +2258,7 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     before = page.evaluate(boxes)
 
     kickoff.hover()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
 
     words = page.evaluate(
@@ -2272,7 +2272,7 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(words["x"], words["y"])
     expect(lunch).to_have_class(MARKED_ROW)
     expect(kickoff).not_to_have_class(MARKED_ROW)
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
     entry = page.evaluate(
         """() => {
@@ -2286,12 +2286,12 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
-    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.wait_for_function(f"() => !({LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
 
@@ -2299,24 +2299,24 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     # and its row in Threads.
     marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
     marker.focus()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
     rows.nth(1).focus()
     page.keyboard.press("ArrowDown")
     expect(lunch).to_be_focused()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
     # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
     # resting on the margin entry gives way to the keys moving on through Threads.
     marker.hover()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'one more topic'")
     page.keyboard.press("ArrowUp")
     expect(rows.nth(1)).to_be_focused()
-    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.wait_for_function(f"() => !({LIT})().length")
     page.keyboard.press("ArrowDown")
     expect(lunch).to_be_focused()
-    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+    page.wait_for_function(f"() => ({LIT})().join() === 'schedule leaves'")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):

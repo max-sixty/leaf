@@ -2526,10 +2526,12 @@ input[data-lf-voice="leaf"]::placeholder {
   );
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
-   annotations/comment-marks.js, `row`) wears that passage's hover wash, so the row and the lit
-   words read as one thread. */
+   annotations/comment-marks.js, `row`) wears the wash of its lit words, so the row
+   and the words read as one thread. The muted ink holds 4.5:1 on paper, not on this
+   wash, so what qualifies the row, such as its time, steps up. */
 .lf-row.lf-mark-hover {
-  background: var(--lf-mark-hover);
+  background: var(--lf-mark-strong);
+  --lf-muted: var(--lf-ink-2);
 }
 /* A row's layout, beside its face: what marks it (`.lf-row-lead`: a dot, a symbol, a
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its

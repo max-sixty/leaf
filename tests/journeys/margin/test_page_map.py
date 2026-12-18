@@ -235,3 +235,117 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     expect(dialog).to_be_hidden()
     expect(page.locator("body")).to_be_focused()
     assert heard() == [[None, "move"]]
+
+
+# A thread on the page's title, whose marker stands clear of a card open on the second
+# passage.
+THREAD_ON_TITLE = {
+    **THREAD_ON_P2,
+    "text": "Is this the right title?",
+    "anchor": {"element": "t"},
+}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
+    request, serve, engine
+):
+    """A thread's card closes by its draw and hands on the user it held once that draw
+    has committed (annotations/annotation-overlay/margin-card.js, `Leave`). Its Close,
+    pressed or keyed, hands them back to the marker it hung from, heard as one return.
+    Its step, Escape from inside it, lets them go beside its target, heard as one move
+    to nothing. A press on another thread's marker over the open card lands once, in the
+    thread it opens: the close of the card's first thread hands no one on after it."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(NOTED_PAGE, events=[THREAD_ON_P2, THREAD_ON_TITLE]),
+    )
+    resized(page, 1440, 900)
+    page.evaluate(HEAR)
+    card = page.locator(".lf-margin-preview")
+    close = card.locator(".lf-margin-preview-close")
+    marker = page.locator('[data-lf-margin-for="p2"] > .lf-margin-marker')
+
+    def heard():
+        rendered(page)
+        return page.evaluate(HEARD, NAMES)
+
+    def opened(by_key=True):
+        if by_key:
+            marker.focus()
+            page.keyboard.press("Enter")
+        else:
+            marker.click()
+        expect(card.locator(":focus")).to_have_count(1)
+        heard()
+
+    opened()
+    close.focus()
+    heard()
+    page.keyboard.press("Enter")
+    expect(marker).to_be_focused()
+    assert heard() == [["marker", "return"]]
+
+    opened(by_key=False)
+    close.click()
+    expect(marker).to_be_focused()
+    # The press on Close is the platform's own focus, where the engine gives one.
+    assert [move for move in heard() if move[1] != "press"] == [["marker", "return"]]
+
+    opened()
+    page.keyboard.press("Escape")
+    expect(page.locator("body")).to_be_focused()
+    assert heard() == [[None, "move"]]
+
+    opened(by_key=False)
+    page.locator('[data-lf-margin-for="t"] > .lf-margin-marker').click()
+    expect(card).to_contain_text("Is this the right title?")
+    expect(card.locator(":focus")).to_have_count(1)
+    moves = heard()
+    assert moves[-1] == ["thread", "move"], moves
+    assert ["marker", "return"] not in moves, moves
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+# Four further actions fold the thread's option among the cluster's hidden options;
+# five fold it past them, into the Page Map's overflow.
+@pytest.mark.parametrize("details", [4, 5])
+def test_a_walked_card_on_a_cluster_s_option_closes_onto_its_more(
+    request, serve, engine, details
+):
+    """A card the thread walk opens on a thread a cluster holds among its options
+    unfolds the cluster to hang from the thread's option, and folds it again as it
+    closes. Its Close hands the user back to the cluster that hid the option, once the
+    rail has drawn the fold, wherever the fold put the option: on More, heard as one
+    return (annotations/annotation-overlay/margin-rail.js, `landing`)."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(NOTED_PAGE, events=[THREAD_ON_P2])
+    )
+    resized(page, 1440, 900)
+    page.evaluate(HEAR)
+    page.evaluate(
+        """async (details) => {
+      const { registerContribution } = await window.__lfCheckApi();
+      registerContribution({
+        key: 'acts', target: document.getElementById('p2'),
+        read: () => ({ entries: [
+          { key: 'first', icon: 'check', label: 'First act', rank: 'primary' },
+          ...Array.from({ length: details }, (_, index) => ({ key: `detail-${index}`,
+            icon: 'dot', label: `Detail ${index}`, rank: 'secondary' })) ] }),
+        activate: () => {} });
+    }""",
+        details,
+    )
+    card = page.locator(".lf-margin-preview")
+    more = page.locator('[data-lf-margin-for="p2"] > .lf-margin-more')
+    page.locator("main h1").click()
+    page.keyboard.press("t")
+    expect(card).to_contain_text("Does the second passage say enough?")
+    expect(page.locator('[data-lf-margin-for="p2"] .lf-margin-options')).to_be_visible()
+    rendered(page)
+    page.evaluate(HEARD, NAMES)
+    card.locator(".lf-margin-preview-close").click()
+    expect(more).to_be_focused()
+    rendered(page)
+    moves = page.evaluate(HEARD, NAMES)
+    assert [move for move in moves if move[1] != "press"] == [["toggle", "return"]]

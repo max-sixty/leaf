@@ -1918,7 +1918,9 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     # Chromium reports too. It is no problem where the load was cut, by a navigation
     # (`NS_BINDING_ABORTED`) or the test's own `refuse` (`NS_ERROR_ABORT`), which
     # Chromium doesn't report, or refused for its type (`NS_ERROR_CORRUPTED_CONTENT`),
-    # which Firefox reports in an error of its own, as Chromium does.
+    # which Firefox reports in an error of its own, as Chromium does. Playwright's
+    # Firefox reports no request a `file://` document makes, so a module such a
+    # document failed to load, as an export's, stands as the warning says.
     failed_loads = set()
     not_network_failures = {
         "NS_BINDING_ABORTED",
@@ -1937,7 +1939,9 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     def console_message(message):
         problem = render_check_model.console_finding(message)
         cut = _MODULE_LOAD_FAILED.match(message.text)
-        if problem is not None and (cut is None or cut[1] in failed_loads):
+        if problem is not None and (
+            cut is None or cut[1] in failed_loads or cut[1].startswith("file:")
+        ):
             errors.append(problem)
 
     def window_error(error):

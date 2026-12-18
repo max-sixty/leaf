@@ -65,7 +65,6 @@ from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
-from leaf.pages.page import page_instructions
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check.preview import preview_server
@@ -397,7 +396,7 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
 
     refusal = write_refusal(claimed)
     assert refusal is not None and refusal.code == "newer-layer"
-    for command in ("check", "init", "state", "vocabulary"):
+    for command in ("check", "init", "state", "reference"):
         refused = leaf("page", command, claimed)
         assert refused.exit_code != 0, command
         assert "Use a newer Leaf" in refused.output, command
@@ -549,9 +548,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     events` reads it back, `seq` included, and a status as its declaration stands in
     the status file. A `thread edit` that also renames its thread prints both
     records, in `records`.
-
-    The default layer declares no instructions audiences, which is why the page is
-    built here rather than taken from the packaged fixture.
     """
     monkeypatch.chdir(tmp_path)
     page_dir = tmp_path / "page"
@@ -573,10 +569,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         "packages": [],
     }
     (page_dir / "index.html").write_text(PAGE)
-
-    audiences = leaf("page", "instructions", page_dir)
-    assert audiences.exit_code == 0, audiences.output
-    assert json.loads(audiences.output) == {}
 
     stamped = written(["page", "stamp", str(page_dir), "--text", "first cut"])
     assert stamped == logged(stamped)
@@ -862,6 +854,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-authoring.md",
         "skills/leaf/references/page-behavior.md",
         "skills/leaf/references/page-layout.md",
+        "skills/leaf/references/page-margins-and-layers.md",
         "skills/leaf/references/live-samples.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
@@ -2285,9 +2278,8 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     assert state.exit_code == 0, state.output
     assert json.loads(state.output)["active"]["revision"] == 1
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
-    for command in ("vocabulary", "instructions"):
-        read = leaf("page", command, claimed)
-        assert read.exit_code == 0, read.output
+    read = leaf("page", "reference", claimed)
+    assert read.exit_code == 0, read.output
 
     assert composed == []
 
@@ -3988,7 +3980,7 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
     assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
-    reading = leaf("page", "vocabulary", page)
+    reading = leaf("page", "reference", page)
     assert reading.exit_code == 0, reading.output
     vocab_instructions = json.loads(reading.output)["$instructions"]
     assert list(vocab_instructions) == ["author", "reviewer", "worker"]
@@ -4352,18 +4344,21 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
 
 
 def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_path):
-    """A reader of `leaf page instructions` with no skill loaded, such as a worker the
+    """A reader of `leaf page reference` with no skill loaded, such as a worker the
     author assigns, gets a pipeline it can run as printed: the producer names a
     package and a script, and `package run` finds that script by the same lookup
     `--package` resolves through, with no path on this machine in the text."""
     page = tmp_path / "patch-page"
     initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    producer = leaf("page", "instructions", page, "--contract", "unified-diff")
-    assert producer.exit_code == 0, producer.output
+    reading = leaf("page", "reference", page)
+    assert reading.exit_code == 0, reading.output
+    producer = json.loads(reading.output)["$data"]["contracts"]["unified-diff"][
+        "instructions"
+    ]["producer"]
     [(package, script)] = re.findall(
         r"\| leaf package run (\S+) (\S+) \| leaf data set ",
-        json.loads(producer.output)["producer"],
+        producer,
     )
     named_package_result = layer_model.named_package(package)
     assert named_package_result is not None
@@ -4452,12 +4447,11 @@ def test_every_bundled_package_says_when_to_select_it():
     ] == []
 
 
-def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
-    """`leaf page vocabulary` is the one home for composed package instructions
+def test_page_reference_includes_shared_instructions(instruction_page, tmp_path):
+    """`leaf page reference` is the one home for composed package instructions
     under `$instructions` (audience -> package -> Markdown) alongside widget
-    declarations, without adding `$instructions` to the underlying served registry
-    or duplicating them in `leaf page instructions`."""
-    result = leaf("page", "vocabulary", instruction_page)
+    declarations, without adding `$instructions` to the underlying served registry."""
+    result = leaf("page", "reference", instruction_page)
     assert result.exit_code == 0, result.output
     vocab = json.loads(result.output)
     assert vocab["$instructions"] == {
@@ -4473,7 +4467,7 @@ def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path
 
     bare = tmp_path / "bare"
     assert leaf("page", "init", "--no-packages", bare).exit_code == 0
-    bare_vocab = leaf("page", "vocabulary", bare)
+    bare_vocab = leaf("page", "reference", bare)
     assert bare_vocab.exit_code == 0, bare_vocab.output
     assert json.loads(bare_vocab.output)["$instructions"] == {}
 
@@ -4561,73 +4555,9 @@ def instruction_page(tmp_path: Path, monkeypatch):
     before authoring has started."""
     monkeypatch.chdir(tmp_path)
     package = tmp_path / "instructed"
-    registry = {"$data": {"contracts": {}}}
     owner = element_declaration("lf-instruction-owner")
-    owner.update(
-        {
-            "content": "markup",
-            "inputs": {
-                "records": {"contract": "instruction-records", "source": "source"}
-            },
-            "instructions": "Choose the owner's inputs before composing it.",
-            "example": '<lf-instruction-owner id="owner"><p>Inputs</p><lf-instruction-member id="input" kind="first"></lf-instruction-member><lf-instruction-example id="example"></lf-instruction-example></lf-instruction-owner>',
-        }
-    )
-    owner["attributes"]["properties"]["source"] = {"type": "string"}
-    registry["lf-instruction-owner"] = owner
-    member = element_declaration("lf-instruction-member")
-    member.update(
-        {
-            "owners": ["lf-instruction-owner"],
-            "instructions": "Declare each member's kind.",
-        }
-    )
-    member["attributes"]["properties"]["kind"] = {
-        "type": "string",
-        "enum": ["first", "second"],
-    }
-    member["attributes"]["required"].append("kind")
-    member["example"] = (
-        '<lf-instruction-owner id="owner"><lf-instruction-member id="member"'
-        ' kind="first">One</lf-instruction-member></lf-instruction-owner>'
-    )
-    registry["lf-instruction-member"] = member
-    for tag, text in (
-        ("lf-instruction-example", "Preserve the copied example's companion."),
-        ("lf-instruction-unused", "This optional alternative is unused."),
-    ):
-        entry = element_declaration(tag)
-        entry["instructions"] = text
-        entry["owners"] = ["lf-instruction-owner"]
-        entry["example"] = (
-            f'<lf-instruction-owner id="owner"><{tag} id="member">One</{tag}>'
-            "</lf-instruction-owner>"
-        )
-        if tag == "lf-instruction-unused":
-            entry["outputs"] = {"held": {"contract": "instruction-held"}}
-        registry[tag] = entry
-    registry["$data"]["contracts"].update(
-        {
-            "instruction-held": {
-                "description": "Records a widget holds for others to read.",
-                "schema": {"type": "object"},
-                "instructions": {"producer": "Hold the records whole."},
-            },
-            "instruction-records": {
-                "description": "Records for the selected widget.",
-                "schema": {"type": "object"},
-                "instructions": {
-                    "author": "Bind a named records source.",
-                    "producer": "Supply records in one snapshot.",
-                },
-            },
-            "instruction-unused": {
-                "description": "A different source.",
-                "schema": {"type": "object"},
-                "instructions": {"producer": "Unused producer instructions."},
-            },
-        }
-    )
+    owner["instructions"] = "Choose the owner's inputs before composing it."
+    registry = {"lf-instruction-owner": owner}
     directory = package / "instructions"
     directory.mkdir(parents=True)
     (package / "registry.json").write_text(json.dumps(registry))
@@ -4640,38 +4570,10 @@ def instruction_page(tmp_path: Path, monkeypatch):
     return page
 
 
-def test_selected_instructions_cover_dependencies_without_loading_unused_vocabulary(
-    instruction_page,
-):
-    assert page_instructions(instruction_page) == {}
-
-    selected = page_instructions(instruction_page, entries=("lf-instruction-owner",))
-    assert set(selected) == {"author", "producer"}
-    author = selected["author"]
-    assert "Shared composition instructions." not in author
-    assert "Bind a named records source." in author
-    assert "Choose the owner's inputs" in author
-    assert "Declare each member's kind." in author
-    assert "Preserve the copied example's companion." in author
-    assert "unused" not in author
-    assert selected["producer"] == (
-        "# Data contract `instruction-records`\n\nSupply records in one snapshot.\n"
-    )
-    assert author.count("# Element `lf-instruction-owner`") == 1
-    # A widget holding a contract's value selects the contract as one reading it does.
-    holder = page_instructions(instruction_page, entries=("lf-instruction-unused",))
-    assert (
-        "# Data contract `instruction-held`\n\nHold the records whole."
-        in (holder["producer"])
-    )
-    assert "instruction-held" not in selected["producer"]
-
-
 def test_a_declared_attribute_lists_its_words_in_the_composed_schema(page_dir):
     """An attribute that names a layer-wide word, such as a column's tone, takes the
-    layer's list as its `enum` in the vocabulary a page
-    composes, so its schema says what it accepts to validation and to an author
-    reading the entry, and the selected entry's instructions list the words."""
+    layer's list as its `enum` in the vocabulary a page composes, so its schema says
+    what it accepts to validation and to an author reading the entry."""
     registry = vocabulary_model.read_page_registry(page_dir).registry
     checked = set()
     for attr, fact in DECLARED_WORDS:
@@ -4682,46 +4584,8 @@ def test_a_declared_attribute_lists_its_words_in_the_composed_schema(page_dir):
                 continue
             names = registry[fact]["names"]
             assert entry["attributes"]["properties"][attr]["enum"] == names
-            author = page_instructions(page_dir, entries=(name,))["author"]
-            listed = ", ".join(f"`{word}`" for word in names)
-            assert f"`{attr}` takes one of: {listed}." in author
             checked.add(attr)
     assert checked == {attr for attr, _ in DECLARED_WORDS}
-
-
-def test_cli_selection_returns_the_composed_audience_map(instruction_page):
-    reading = leaf(
-        "page",
-        "instructions",
-        instruction_page,
-        "--use",
-        "lf-instruction-owner",
-        "--contract",
-        "instruction-records",
-    )
-    assert reading.exit_code == 0, reading.output
-    assert json.loads(reading.output) == page_instructions(
-        instruction_page,
-        entries=("lf-instruction-owner",),
-        contracts=("instruction-records",),
-    )
-    producer = leaf(
-        "page", "instructions", instruction_page, "--contract", "instruction-records"
-    )
-    assert producer.exit_code == 0, producer.output
-    assert json.loads(producer.output)["producer"] == (
-        "# Data contract `instruction-records`\n\nSupply records in one snapshot.\n"
-    )
-    for option, value, message in (
-        ("--use", "lf-absent", "unknown instructions vocabulary entry"),
-        ("--use", "$data", "unknown instructions vocabulary entry"),
-        # A Layout is a class the page's CSS provides; the refusal says where it is.
-        ("--use", "layout-column", "page-layout.md describes them"),
-        ("--contract", "absent", "unknown instructions data contract"),
-    ):
-        result = leaf("page", "instructions", instruction_page, option, value)
-        assert result.exit_code != 0
-        assert message in result.output
 
 
 def test_widget_instructions_are_nonempty_text_and_reject_the_old_shape():
@@ -4748,7 +4612,7 @@ def test_widget_instructions_are_nonempty_text_and_reject_the_old_shape():
     )
 
 
-def test_instruction_reading_uses_the_candidate_vocabulary_before_html_changes(
+def test_page_reference_reads_page_declarations_newer_than_the_active_revision(
     instruction_page,
 ):
     source = instruction_page / "index.html"
@@ -4767,11 +4631,10 @@ def test_instruction_reading_uses_the_candidate_vocabulary_before_html_changes(
             }
         ),
     )
-    instructions = page_instructions(
-        instruction_page, entries=("lf-instruction-owner",)
-    )
-    assert "Use the new candidate contract." in instructions["author"]
-    assert "Choose the owner's inputs" not in instructions["author"]
+    reading = leaf("page", "reference", instruction_page)
+    assert reading.exit_code == 0, reading.output
+    instructions = json.loads(reading.output)["lf-instruction-owner"]["instructions"]
+    assert instructions == "Use the new candidate contract."
     assert source.read_text() == original_html
 
 

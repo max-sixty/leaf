@@ -576,7 +576,7 @@ LEAF = ".lf-fp-leaf"
 # The floating panel (runtime/panel/floating-panel.js) is Leaf's one chrome: a row of the
 # field and the leaf, with a view opened above it, the leaf's menu among them. Its state
 # stands on its host as attributes: `data-lf-open` names the open view (menu, versions,
-# group, errors, threads, thread, queue, leaves) and `data-lf-rest="mark"` the panel
+# group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"` the panel
 # folded to the leaf.
 PANEL = ".lf-floating-panel"
 
@@ -649,6 +649,30 @@ CHECK_API = """import(new URL('runtime/check-api.js', new URL(
   document.querySelector('script[data-lf-entry]').dataset.lfEntry, location.href)).href)"""
 
 
+def contribute(page: Page, entries: dict[str, dict]) -> None:
+    """Register a contribution on each element `entries` names by id, holding the one
+    entry given for it under the id as its key, as a widget's `Contribute` registers
+    its own, and wait until the margin draws each one."""
+    page.evaluate(
+        f"""async (entries) => {{
+          const {{registerContribution}} = await {CHECK_API};
+          for (const [id, entry] of Object.entries(entries))
+            registerContribution({{
+              key: `entry-${{id}}`,
+              target: document.getElementById(id),
+              read: () => ({{entries: [{{key: id, ...entry}}]}}),
+              activate: () => {{}},
+            }});
+        }}""",
+        entries,
+    )
+    page.wait_for_function(
+        "(ids) => ids.every((id) => document.querySelector("
+        '`[data-lf-margin-for="${id}"] .lf-margin-entry`))',
+        arg=list(entries),
+    )
+
+
 def choose_threads_in_panel(page: Page, on: bool = True) -> None:
     """Have this tab open threads about a passage in the panel, or with `on` false
     beside their passages, as for a user who chose that on an earlier visit
@@ -715,8 +739,9 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
     unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
-    point at; another view, mode or search is closed first by its exit. `page` may be
-    a live sample's frame."""
+    point at; another view, mode or search is closed first by its exit. A press on the
+    leaf that folds a bare anchored row or closes a view the On view led to is followed by
+    a second press to open the On view. `page` may be a live sample's frame."""
     # A mode's exit goes in the repaint frame. Read the controls only after the
     # previous input has rendered, before choosing a pointer route.
     rendered(
@@ -724,11 +749,14 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     )
     host = page.locator(PANEL)
     unfold(page, press)
-    if host.get_attribute("data-lf-open") not in ("menu", "queue", "threads"):
+    if host.get_attribute("data-lf-open") not in ("menu", "on-list", "threads"):
         exit_control = page.locator(".lf-fp-exit")
         if exit_control.count():
             press(exit_control)
-        press(page.locator(LEAF))
+        leaf = page.locator(LEAF)
+        press(leaf)
+        if host.get_attribute("data-lf-open") is None:
+            press(leaf)
     return panel_tab(page, name)
 
 
@@ -741,7 +769,7 @@ def open_menu(page: Page | FrameLocator, press=mouse_press):
     opened from Threads, opens the view with the next."""
     host = page.locator(PANEL)
     leaf = page.locator(LEAF)
-    on_view = re.compile("^(menu|queue|threads)$")
+    on_view = re.compile("^(menu|on-list|threads)$")
     unfold(page, press)
     if host.get_attribute("data-lf-open") != "menu":
         back = page.locator(".lf-fp-head").get_by_role(
@@ -772,11 +800,11 @@ def open_on_me(page: Page | FrameLocator):
     On Me while anything waits on the user, then On Me's tab where it opened on another,
     and return the view."""
     tab = on_tab(page, "On Me")
-    if page.locator(PANEL).get_attribute("data-lf-open") != "queue" or (
+    if page.locator(PANEL).get_attribute("data-lf-open") != "on-list" or (
         tab.get_attribute("aria-pressed") != "true"
     ):
         tab.click()
-    view = page.locator(panel_view("queue"))
+    view = page.locator(panel_view("on-list"))
     view.wait_for()
     return view
 
@@ -814,7 +842,7 @@ def show_done(page: Page | FrameLocator):
     """Unfold what left the open On list, On Me's or the agent's, which stands folded
     under its Done band (`.lf-fp-settled`) until the user presses it, and return its
     items."""
-    view = page.locator('.lf-fp-view[data-lf-route="queue"]')
+    view = page.locator('.lf-fp-view[data-lf-route="on-list"]')
     done = '[data-lf-walk-key^="group:done:"]'
     heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":

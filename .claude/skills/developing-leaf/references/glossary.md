@@ -263,7 +263,7 @@ composition and the layer record.
 |---|---|---|---|---|---|---|
 | **Page directory** | The directory holding a page's source, revisions, selected layer, data, media and event history | | `page` | `PAGE` | | |
 | **Package** | One composable source directory of declarations and their payload. Its code runs in the page document beside every other script, so a package bounds reuse, not reach | | `layer.packages` | `leaf package`, `page init --package` | | |
-| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page vocabulary` | **Layer generation** | |
-| **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | `page instructions --use ENTRY` | | |
+| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | **Layer generation** | |
+| **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | a key of `page reference` not starting with `$` | | |
 
 For an authored occurrence say *Leaf element*, never *instance* alone.

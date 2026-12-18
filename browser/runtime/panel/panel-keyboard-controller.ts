@@ -123,7 +123,7 @@ export function createPanelKeyboardController({
   // Whether the view or list a door opens stands open now.
   const doorShows = (get: AtomRead, door: PanelDoor) =>
     door === "user" || door === "agent"
-      ? shownView(get) === "queue" && getOnListTab(get) === door
+      ? shownView(get) === "on-list" && getOnListTab(get) === door
       : shownView(get) === door;
   const versionsShown = (get: AtomRead) => doorShows(get, "versions");
   const onMeShown = (get: AtomRead) => doorShows(get, "user");
@@ -186,7 +186,7 @@ export function createPanelKeyboardController({
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
     const openItem = getOpenItem(get);
-    if (top.view === "queue" && currentLocationIn(get, host) && openItem)
+    if (top.view === "on-list" && currentLocationIn(get, host) && openItem)
       return {
         id: "panel.item.collapse",
         root: host,
@@ -240,8 +240,10 @@ export function createPanelKeyboardController({
 
   const isRestFolded = (get: AtomRead) =>
     isAnchored(get) ? isFolded(get) : get(restAtom) === "mark";
-  // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
-  // listener hears the panel go, or come back, which nothing else says to them.
+  // Folding to the leaf is the page's command, so it has a key and a row in the menu.
+  // While `<lf-panel-trigger>` seats the panel, closing a view already folds it, so the
+  // menu leaves the row out. A listener hears the panel go, or come back, which nothing
+  // else says to them.
   const foldPanel = () => {
     const folding = !isRestFolded(readAtom);
     setRest(folding ? "mark" : "row");
@@ -262,7 +264,7 @@ export function createPanelKeyboardController({
     ready?: (get: AtomRead) => boolean;
   }[] = [
     { command: "navigation.panel.threads", binding: "Shift+t", opens: "threads" },
-    { command: "navigation.panel.queue", binding: "Shift+m", opens: "user" },
+    { command: "navigation.panel.user", binding: "Shift+m", opens: "user" },
     // On Me's door turned the other way: A for the agent, whatever its name.
     { command: "navigation.panel.agent", binding: "Shift+a", opens: "agent" },
     {
@@ -336,6 +338,7 @@ export function createPanelKeyboardController({
   declareKeys(
     Atom.make((get): readonly KeyScope[] => {
       const folded = isRestFolded(get);
+      const anchored = isAnchored(get);
       const closesLeaf = leafCloses(get);
       return [
         {
@@ -356,12 +359,15 @@ export function createPanelKeyboardController({
               command: FOLD,
               title: folded ? "unfold" : "fold",
               keys: ["."],
-              does:
-                folded || !isAnchored(get) || canCloseRow(get) ? "runs" : "unavailable",
-              touch: {
-                words: folded ? "Unfold the panel" : "Fold to the leaf",
-                group: "page",
-              },
+              does: folded || !anchored || canCloseRow(get) ? "runs" : "unavailable",
+              ...(anchored
+                ? {}
+                : {
+                    touch: {
+                      words: folded ? "Unfold the panel" : "Fold to the leaf",
+                      group: "page",
+                    },
+                  }),
             },
           ],
         },
@@ -382,7 +388,7 @@ export function createPanelKeyboardController({
     },
   );
   const doors = {
-    queue: { shows: onMeShown },
+    user: { shows: onMeShown },
     versions: { shows: versionsShown },
   };
 
@@ -421,7 +427,7 @@ export function createPanelKeyboardController({
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
   const onMeHolds = (node: Element | null) =>
-    doors.queue.shows(readAtom) && onMeLists(node);
+    doors.user.shows(readAtom) && onMeLists(node);
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,

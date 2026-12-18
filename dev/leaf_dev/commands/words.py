@@ -105,7 +105,7 @@ JOURNEYS = (
         "navigation.go-to.open",
         ("g", "Shift+v", "v", "h", "h", "Shift+h", "g", "Shift+v", "v"),
     ),
-    ("queue.next", ("m", "ArrowDown", "ArrowDown")),
+    ("navigation.on-list.next", ("m", "ArrowDown", "ArrowDown")),
     ("thread.next", ("t", "Escape", "t")),
 )
 # The keys pressed at the first Tab stop in each kind of widget that declares no walk

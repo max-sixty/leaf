@@ -12,11 +12,13 @@ Status lines have no read receipt.
 
 ## The user's view
 
-`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs (or the
-single newest tab if all are stale; pass `--all` for the last day), giving viewport,
-usable area after Leaf chrome, color scheme, pointer, scroll position, visible regions,
-and `checks` (browser-measured layout issues — context, not a substitute for
-`leaf page check --render` per `page-checkpoints.md`, "Pre-handover review"). `visible`
+`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs, or
+the single newest tab when all are stale. Each entry reports viewport, usable area after
+Leaf chrome, color scheme, pointer, scroll position, visible regions, and `checks`
+(browser-measured layout issues — context, not a substitute for `leaf page check --render`
+per `page-checkpoints.md`, "Pre-handover review"). By default, `checks` omits
+`reading.layout.arrangement`, `place` locators, and `identity` when it matches the
+tab's `identity`; pass `--all` for the last day's uncompacted records. `visible`
 reports visibility at the last report, `freshness` turns `stale` after 45 s, and
 `matches_active_revision` checks whether the tab shows the active revision. An empty list
 means no browser reported; a region on screen doesn't mean the user read it.
@@ -164,6 +166,13 @@ reason for waiting. You can check the result later even if the other server stop
 leaf task status <your-page> <your-id> on_hold --text "<what>" --follow <other-page> <other-id>
 leaf task show <other-page> <other-id>
 ```
+
+## Activity from several contributors
+
+When several workers report to one orchestrator, write a page-owned adapter that declares
+their report verbs and reads task and worker state from the public work projection. A page
+several people revisit, such as a working board or long review, can show recent changes in
+an activity feed (such as `lf-activity`).
 
 ## The On lists
 

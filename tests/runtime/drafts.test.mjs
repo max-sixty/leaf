@@ -79,16 +79,19 @@ const {
   draftsAtom,
   hasWritingPlaceAtom,
   saveDraft,
+  savedWritingSelection,
 } = await import("/runtime/records/drafts.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
   captureDraftEditing,
   closeDraft,
   registerDraftHost,
+  rememberWriting,
   standsOnDraft,
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
-const { giveBackWords, sendDraft } = await import("/runtime/records/draft-delivery.js");
+const { giveBackWords, sendDraft, sendMessage } =
+  await import("/runtime/records/draft-delivery.js");
 const { createWritingResume, parkPageDraft } =
   await import("/runtime/records/draft-resume.js");
 
@@ -843,4 +846,162 @@ test("stalled draft read and write response bodies abort on supersession or clos
   assert.equal(readSignals[0].aborted, true);
   assert.equal(writeSignals[0].aborted, true);
   clearDraft("comment:stalled-body");
+});
+
+test("writing-place selections bind to draft attempt, track earlier drafts in place, and clear on settlement", async (t) => {
+  await writesSettled();
+  const makeField = (value, start, end = start) => {
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.value = value;
+    field.setSelectionRange(start, end);
+    return field;
+  };
+  const ctxA = "reply:attempt-a";
+  const ctxB = "reply:attempt-b";
+  const ctxDraw = "comment:attempt-draw";
+  const ctxOrphan = "orphan:none";
+  const fieldA = makeField("hello world", 5);
+  const fieldB = makeField("second draft", 6);
+  const offs = [
+    watchDraft(ctxA, () => {}, { input: fieldA }),
+    watchDraft(ctxB, () => {}, { input: fieldB }),
+  ];
+  t.after(async () => {
+    for (const off of offs) off();
+    fieldA.remove();
+    fieldB.remove();
+    for (const ctx of [ctxA, ctxB, ctxDraw, ctxOrphan, PAGE_DRAFT]) clearDraft(ctx);
+    await writesSettled();
+  });
+
+  // Async input -> saveDraft ordering (CommentField) advances the recorded attempt.
+  fieldA.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  saveDraft(ctxA, "hello world");
+  assert.equal(currentWritingPlace()?.attempt, loadDraft(ctxA)?.attempt);
+  assert.deepEqual(savedWritingSelection(ctxA), [5, 5, "none"]);
+
+  // Sync saveDraft -> input ordering (lf-draft) also binds to the new attempt.
+  saveDraft(ctxA, "hello!");
+  fieldA.value = "hello!";
+  fieldA.setSelectionRange(3, 3);
+  fieldA.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  assert.deepEqual(savedWritingSelection(ctxA), [3, 3, "none"]);
+
+  // Editing ctxB puts ctxA behind it; moving the caret in ctxA updates it without reordering.
+  saveDraft(ctxB, "second draft");
+  fieldB.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  assert.equal(currentWritingPlace()?.context, ctxB);
+  fieldA.focus();
+  fieldA.setSelectionRange(2, 2);
+  fieldA.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowLeft", bubbles: true }));
+  assert.equal(currentWritingPlace()?.context, ctxB);
+  assert.deepEqual(savedWritingSelection(ctxA), [2, 2, "none"]);
+
+  // Mounting a fresh editor for ctxA restores its saved caret; a remote draft attempt drops it.
+  const fresh = makeField("hello!", 6);
+  offs.push(watchDraft(ctxA, () => {}, { input: fresh }));
+  assert.deepEqual([fresh.selectionStart, fresh.selectionEnd], [2, 2]);
+  fresh.remove();
+
+  await writesSettled();
+  writtenElsewhere(ctxA, "written elsewhere");
+  getService(Drafts).readDrafts();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(savedWritingSelection(ctxA), null);
+  // Re-saving over another tab's attempt (as openedRewrite does) does not re-bind the old caret.
+  saveDraft(ctxA, "written elsewhere", { over: "v2" });
+  assert.equal(savedWritingSelection(ctxA), null);
+  const afterRemote = makeField("written elsewhere", 17);
+  offs.push(watchDraft(ctxA, () => {}, { input: afterRemote }));
+  assert.deepEqual([afterRemote.selectionStart, afterRemote.selectionEnd], [17, 17]);
+  afterRemote.remove();
+
+  // Settling an earlier in-flight send leaves a newer edit's selection intact.
+  const gate = Promise.withResolvers();
+  const sending = sendDraft(
+    ctxB,
+    () => true,
+    () => gate.promise,
+  );
+  saveDraft(ctxB, "newer words");
+  fieldB.value = "newer words";
+  fieldB.setSelectionRange(4, 4);
+  fieldB.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  gate.resolve(true);
+  await sending;
+  assert.deepEqual(savedWritingSelection(ctxB), [4, 4, "none"]);
+
+  // Sending a reply clears its selection to null (even after ArrowRight while empty)
+  // while keeping Resume writing on the reply context after acceptance.
+  const sentGate = Promise.withResolvers();
+  sendMessage(
+    ctxB,
+    () => true,
+    () => sentGate.promise,
+    () => {},
+  );
+  assert.equal(currentWritingPlace()?.context, ctxB);
+  assert.equal(currentWritingPlace()?.selection, null);
+  assert.equal(currentWritingPlace()?.attempt, null);
+  fieldB.value = "";
+  fieldB.setSelectionRange(0, 0);
+  fieldB.focus();
+  fieldB.dispatchEvent(
+    new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }),
+  );
+  assert.equal(currentWritingPlace()?.selection, null);
+  sentGate.resolve(true);
+  await sentGate.promise;
+  assert.equal(currentWritingPlace()?.context, ctxB);
+  assert.equal(currentWritingPlace()?.selection, null);
+
+  // Another tab writing into that reply after send lands at its end rather than [0, 0].
+  await writesSettled();
+  writtenElsewhere(ctxB, "from elsewhere");
+  getService(Drafts).readDrafts();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(savedWritingSelection(ctxB), null);
+  /** @type {unknown} */
+  let arrivedCaret = null;
+  const resume = createWritingResume({
+    arriveEditor: async (_resolve, { caret }) => {
+      arrivedCaret = caret;
+      return null;
+    },
+  });
+  await resume.resumeDraft(ctxB);
+  assert.deepEqual(arrivedCaret, [14, 14]);
+  clearDraft(ctxB);
+
+  // clearDraft drops the current writing place and promotes a drawing-only draft behind it.
+  saveDraft(ctxDraw, "", { drawing: { paths: [] } });
+  rememberWriting(null, ctxDraw);
+  saveDraft(ctxB, "temporary");
+  fieldB.value = "temporary";
+  fieldB.setSelectionRange(1, 1);
+  fieldB.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  clearDraft(ctxB);
+  assert.equal(currentWritingPlace()?.context, ctxDraw);
+
+  // Remote settlement does not rewrite this tab's writing-place stack, while clearing its selection read.
+  await writesSettled();
+  server.delete(ctxDraw);
+  getService(Drafts).readDrafts();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(currentWritingPlace()?.context, ctxDraw);
+  assert.equal(savedWritingSelection(ctxDraw), null);
+
+  // moveToPage with selection: null places the caret at the end of the moved words.
+  saveDraft(PAGE_DRAFT, "base");
+  saveDraft(ctxOrphan, "orphan");
+  rememberWriting(null, ctxOrphan);
+  arrivedCaret = null;
+  offs.push(
+    registerDraftHost("orphan:", {
+      holds: () => false,
+      destination: () => null,
+    }),
+  );
+  await resume.resumeDraft(ctxOrphan);
+  assert.deepEqual(arrivedCaret, [12, 12]);
 });

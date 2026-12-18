@@ -2415,7 +2415,7 @@ def panel_settled(page, open=True, view=None):
     """Wait for the floating panel to stand with a view open, or with none, its motion
     finished.
 
-    `view` names the view that has to stand open (`threads`, `thread`, `queue`,
+    `view` names the view that has to stand open (`threads`, `thread`, `on-list`,
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
@@ -2526,7 +2526,7 @@ def show_done(page):
     """Unfold what left the open On list (`leaf_dev.browser.show_done`), returning its
     items once the view's motion ends."""
     items = dev_browser.show_done(page)
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     return items
 
 
@@ -2653,7 +2653,7 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the leaf's
     menu, and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`queue`) is the leaf where the leaf opens it, and otherwise, as Threads
+    On Me (`on-list`) is the leaf where the leaf opens it, and otherwise, as Threads
     (`threads`) always is, a tab at the foot of the On view the leaf opens
     (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
     `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
@@ -2661,7 +2661,7 @@ def panel_control(page, key, at=None):
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
-    if key == "queue":
+    if key == "on-list":
         leaf = page.locator(".lf-fp-leaf")
         opens_on_me = (leaf.get_attribute("aria-label") or "").startswith("On Me ")
         control = leaf if opens_on_me else on_tab(page, "On Me")

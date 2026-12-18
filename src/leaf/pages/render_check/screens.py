@@ -14,16 +14,23 @@ Desktop and phone captures each cover the first eight screens at most, with the 
 saying how many of the page's screens they are. The widest-window capture takes one
 top-of-page screen, at least `WIDEST_MIN_HEIGHT` tall, when the desktop is narrower,
 and arrangement captures keep at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread
-widest to narrowest, showing the first box that changed. An independent desktop
-arrival walks the first eight open questions with `m` from the top, opening the view
-that holds each one; this keeps the walk's opened disclosures out of the expansion
-views. `m` walks everything waiting on the user, so a thread or a handed-back widget
-action it stops at on the way gets no screen.
+widest to narrowest, showing the first box that changed. When the page has items
+waiting on the user (`on_lists.on_user`), the same desktop returns to its initial size
+and top afterward and walks the first eight open questions with `m`, opening the view
+that holds each one; running the walk after the expansion views keeps its opened
+disclosures out of them, and a page with nothing waiting on the user skips the walk.
+`m` walks everything waiting on the user, so a thread or a handed-back widget action
+it stops at on the way gets no screen.
 
 Every screen is drawn in a browser preferring the reader's color scheme
-(`command.user_scheme`) but one: a fresh desktop arrival preferring the other, so an
-author sees the page in both without a second reading. A page that declares one
-scheme draws in it either way.
+(`command.user_scheme`). When the root declares both `light` and `dark`
+(`getComputedStyle(document.documentElement).colorScheme`, matching
+`runtime/base/color-scheme.ts`), the check also captures one desktop screen
+preferring the other so an author sees both without a second reading (Chromium
+switches the desktop's emulated preference at arrival before scrolling or resizing,
+so page code that reads the preference only at startup keeps the initial scheme;
+other engines open a fresh desktop context). A page that declares one scheme or
+none omits that screen, since it draws the same either way.
 
 The package check draws a screen of each widget its worked examples show, in each
 Layout it reads them in (`save_example_screens`). It has no reader to follow, so it
@@ -53,7 +60,7 @@ from pathlib import Path
 
 from leaf.base.findings import Finding
 from leaf.base.state import page_key, state_home
-from leaf.pages.render_check.readings import SWEEP_WIDTHS, settle_at
+from leaf.pages.render_check.readings import SWEEP_WIDTHS, finish_at_top, settle_at
 from leaf.pages.render_check.scheme import (
     answer_reports,
     collect_page_errors,
@@ -268,11 +275,12 @@ def _selected_arrangements(
 def save_screens(
     browser, url: str, reading, page_dir: Path, desktop: dict, scheme: str
 ) -> tuple[Path, list[tuple[Path, str]]]:
-    """Save the screens for `reading`'s page, replacing the last check's, in `scheme`
-    but for one desktop screen in the other, with desktop and arrangement screens at
-    the `desktop` window's height and the widest-window screen at least
-    `WIDEST_MIN_HEIGHT` tall; return their directory and each file with what it shows.
-    Raises `ScreenFailed` where the page fails when opened for a screen (`_open`)."""
+    """Save the screens for `reading`'s page, replacing the last check's, in `scheme`,
+    plus one desktop screen in the other scheme when the root declares both `light`
+    and `dark`, with desktop and arrangement screens at the `desktop` window's height
+    and the widest-window screen at least `WIDEST_MIN_HEIGHT` tall; return their
+    directory and each file with what it shows. Raises `ScreenFailed` where the page
+    fails when opened for a screen (`_open`)."""
     final = screens_dir(page_dir)
     other = OTHER_SCHEME[scheme]
     saved = []
@@ -287,22 +295,34 @@ def save_screens(
             saved.extend((shot, label) for shot in shots)
 
         context, page = _open(browser, url, desktop, scheme, "desktop screens")
+        other_shot = None
+        other_label = (
+            f"desktop, preferring the {other} scheme;"
+            f" every other screen prefers {scheme}"
+        )
         try:
-            question_shots, more = _questions_in_turn(page, into)
-            question_label = (
-                "desktop, each press of `m` from the top, at the next open question"
+            schemes = page.evaluate(
+                "() => getComputedStyle(document.documentElement)"
+                ".colorScheme.split(/\\s+/)"
             )
-            if more:
-                question_label = (
-                    f"{question_label}, the first {len(question_shots)}"
-                    " of the page's open questions"
-                )
-        finally:
-            context.close()
-        context, page = _open(browser, url, desktop, scheme, "desktop screens")
-        try:
+            both_schemes = {"light", "dark"} <= set(schemes)
+            # Capture the alternate scheme on Chromium at arrival before scrolling or
+            # resizing. Firefox WebDriver BiDi rejects
+            # `emulation.setMediaFeaturesOverride` on pages holding an iframe
+            # ("is not top-level"), so non-Chromium engines open a fresh desktop
+            # context below instead (`readings._unreduced_motion`).
+            if both_schemes and browser.browser_type.name == "chromium":
+                page.emulate_media(color_scheme=other)
+                rendered(page)
+                finish_at_top(page)
+                shot = into / f"{other}-{desktop['width']}px.png"
+                page.screenshot(path=shot)
+                other_shot = (shot, other_label)
+                page.emulate_media(color_scheme=scheme)
+                rendered(page)
+                finish_at_top(page)
             whole(page, "desktop", "desktop")
-            saved.extend((shot, question_label) for shot in question_shots)
+            after_desktop = len(saved)
             # A desktop already at or past the widest swept width needs no widest pass.
             if desktop["width"] < max(SWEEP_WIDTHS):
                 width = max(SWEEP_WIDTHS)
@@ -322,21 +342,37 @@ def save_screens(
                 shot = into / f"{width}px-arrangement.png"
                 page.screenshot(path=shot)
                 saved.append((shot, f"resized desktop, the tightest before {said}"))
-        finally:
-            context.close()
-        context, page = _open(browser, url, desktop, other, f"{other} desktop screen")
-        try:
-            shot = into / f"{other}-{desktop['width']}px.png"
-            page.screenshot(path=shot)
-            saved.append(
-                (
-                    shot,
-                    f"desktop, preferring the {other} scheme;"
-                    f" every other screen prefers {scheme}",
+            if reading.has_on_user:
+                if page.viewport_size != desktop:
+                    settle_at(page, desktop["width"], desktop["height"])
+                else:
+                    finish_at_top(page)
+                question_shots, more = _questions_in_turn(page, into)
+                question_label = (
+                    "desktop, each press of `m` from the top, at the next open question"
                 )
-            )
+                if more:
+                    question_label = (
+                        f"{question_label}, the first {len(question_shots)}"
+                        " of the page's open questions"
+                    )
+                saved[after_desktop:after_desktop] = [
+                    (shot, question_label) for shot in question_shots
+                ]
         finally:
             context.close()
+        if other_shot is not None:
+            saved.append(other_shot)
+        elif both_schemes:
+            context, page = _open(
+                browser, url, desktop, other, f"{other} desktop screen"
+            )
+            try:
+                shot = into / f"{other}-{desktop['width']}px.png"
+                page.screenshot(path=shot)
+                saved.append((shot, other_label))
+            finally:
+                context.close()
         context, page = _open(browser, url, PHONE, scheme, "phone screens", phone=True)
         try:
             whole(page, "phone", "phone")

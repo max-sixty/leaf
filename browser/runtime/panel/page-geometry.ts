@@ -33,17 +33,16 @@ import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 import type { Anchor } from "../../types/domain.js";
 import { legendScrolled, queueLegend } from "../annotations/design.js";
+import { inkShifted } from "../annotations/composing/drawing-ink.js";
 
 export function createPageGeometry({
   refreshAim,
-  shiftDrawings,
   activeActionAnchor,
   refreshBox,
   scheduleMarginCardPosition,
   syncReactLayout,
 }: {
   refreshAim?: (() => unknown) | undefined;
-  shiftDrawings: () => unknown;
   activeActionAnchor: () => Anchor | null;
   refreshBox: () => unknown;
   scheduleMarginCardPosition?: (() => unknown) | undefined;
@@ -79,7 +78,7 @@ export function createPageGeometry({
   function pageScrolled(skipActionPlacement = false) {
     refreshAim?.();
     geometryChanged();
-    shiftDrawings();
+    inkShifted();
     legendScrolled();
     if (!skipActionPlacement && activeActionAnchor()) queueActionPlacement();
   }

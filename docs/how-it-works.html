@@ -943,14 +943,15 @@ flowchart TD
                       >
                     </td>
                     <td>
-                      <code>leaf page instructions</code>
+                      <code>leaf page reference</code>
                       <lf-gloss class="note-cue"
-                        >--use<span popover
-                          >Each <code>--use</code> returns that entry’s instructions
-                          plus those of its example’s elements and data contracts;
-                          shared package <code>instructions/</code> files live under
-                          <code>$instructions</code> in
-                          <code>leaf page vocabulary</code>.</span
+                        >Contents<span popover
+                          >Shared package <code>instructions/</code> files live under
+                          <code>$instructions</code>, keyed by audience and package.
+                          Each entry, element or idiom, holds its own
+                          <code>instructions</code>, and each data contract’s
+                          instructions by audience sit under
+                          <code>$data.contracts</code>.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1007,7 +1008,7 @@ flowchart TD
               </table>
               <pre
                 id="instructions-command"
-              ><code class="language-bash">leaf page instructions ./review --use lf-diagram | jq -er '.author'</code></pre>
+              ><code class="language-bash">leaf page reference ./review | jq -er '.["lf-diagram"].instructions'</code></pre>
               <p id="instructions-evals">
                 This prints how to author a diagram. The repository scores changes to
                 the skill and package instructions with
@@ -1034,12 +1035,11 @@ flowchart TD
                   <tbody>
                     <tr>
                       <td>
-                        <strong>Prepare a page</strong><br />Select packages, read their
-                        authoring instructions, and copy media into the page.
+                        <strong>Prepare a page</strong><br />Select packages, read the
+                        page reference, and copy media into the page.
                       </td>
                       <td>
-                        <code>leaf page init</code><br /><code
-                          >leaf page instructions</code
+                        <code>leaf page init</code><br /><code>leaf page reference</code
                         ><br /><code>leaf page media</code>
                       </td>
                     </tr>
@@ -6402,9 +6402,9 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: Each changed freshness token triggers a read of what it names
-  accDescr: A finite news request names two readings. A changed page reading triggers a state request; a changed pages reading triggers a request for the list of other live pages alone. An unchanged reading asks for nothing.
+  accDescr: A finite news request names two readings. A changed page reading triggers a state request; a changed pages reading triggers a request for the list of other live pages while a widget reads it. An unchanged reading asks for nothing.
   News["Check freshness&lt;br/&gt;GET /api/news"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
-  News --&gt;|pages reading changed| Pages["Read other live pages&lt;br/&gt;GET /api/pages"]
+  News --&gt;|pages reading changed&lt;br/&gt;while a widget reads it| Pages["Read other live pages&lt;br/&gt;GET /api/pages"]
 </pre>
               </lf-diagram>
               <figcaption>
@@ -6429,8 +6429,9 @@ flowchart TD
                       >Tokens<span popover
                         >Page freshness covers file stamps plus session and watcher
                         presence; the live-pages list moves on its own token so another
-                        page’s change re-reads only that list. The request also records
-                        active viewing.</span
+                        page’s change re-reads only that list, and only while a reader
+                        subscribes to <code>readLivePages</code>. The request also
+                        records active viewing.</span
                       ></lf-gloss
                     >
                   </td>

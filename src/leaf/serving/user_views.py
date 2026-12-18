@@ -269,3 +269,52 @@ def read_user_views(page_dir: Path, active_revision: int | None) -> dict:
         )
     tabs.sort(key=lambda record: (record["received_at"], record["tab"]), reverse=True)
     return {"fresh_for_s": FRESH_FOR_S, "tabs": tabs}
+
+
+def _without_place(value):
+    if isinstance(value, dict):
+        return {
+            key: _without_place(item) for key, item in value.items() if key != "place"
+        }
+    if isinstance(value, list):
+        return [_without_place(item) for item in value]
+    return value
+
+
+def _compact_reading(reading: dict) -> dict:
+    return {
+        key: _without_place(
+            {k: v for k, v in value.items() if k != "arrangement"}
+            if key == "layout" and isinstance(value, dict)
+            else value
+        )
+        for key, value in reading.items()
+    }
+
+
+def _compact_tab(tab: dict) -> dict:
+    checks = tab["checks"]
+    if checks is None:
+        return tab
+    compact_checks = {**checks, "reading": _compact_reading(checks["reading"])}
+    if checks["identity"] == tab["identity"]:
+        del compact_checks["identity"]
+    return {**tab, "checks": compact_checks}
+
+
+def compact_user_views(views: dict) -> tuple[dict, int]:
+    """Compact retained browser views for CLI callers without mutating `views`.
+
+    Keeps fresh browser tabs, or the single newest tab when all are stale
+    (relying on `read_user_views`'s newest-first order), and returns
+    `(compacted, stale_count)`. On each kept tab's `checks`, drops
+    `reading.layout.arrangement`, drops every `place` key under `reading` (used
+    by `locate.js` for internal element locators), and omits `checks.identity`
+    when it equals the tab's `identity` (`checks.matches_view` still records
+    basis equality).
+    """
+    tabs = views["tabs"]
+    fresh = [tab for tab in tabs if tab["freshness"] == "fresh"]
+    kept = fresh if fresh else tabs[:1]
+    stale = len(tabs) - len(kept)
+    return {**views, "tabs": [_compact_tab(tab) for tab in kept]}, stale

@@ -197,6 +197,8 @@ def test_a_drawing_uses_its_anonymous_svg_inside_its_semantic_figure(browser, se
       svg.setAttribute('viewBox', '50 50 400 160');
       await svg.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
     }""")
+    # The ink stands again in the rendering pass the layout change asks for.
+    rendered(page)
     assert native_ink_start(page, "#visuals svg:nth-of-type(2)") == pytest.approx(
         start, abs=0.03
     ), "a camera pan moves the graphic and its ink together"

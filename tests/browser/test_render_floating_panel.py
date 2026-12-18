@@ -947,7 +947,7 @@ def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve)
     back = page.locator(".lf-fp-back")
     expect(back).to_have_attribute("aria-label", "Back to On Me")
     back.click()
-    expect(page.locator(panel_view("queue"))).to_be_visible()
+    expect(page.locator(panel_view("on-list"))).to_be_visible()
     expect(card).to_contain_text("Which build should ship?")
     panel_tab(page, "Threads").click()
     panel_settled(page, view="threads")
@@ -964,7 +964,7 @@ def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve)
     )
     told(page)
     panel_tab(page, "On Me").click()
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     expect(page.locator(".lf-fp-on-item")).to_have_count(0)
 
 
@@ -1432,8 +1432,8 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
             stood = closed = None
             for tab, view in (
                 ("Menu", "menu"),
-                ("On Me", "queue"),
-                ("On Claude", "queue"),
+                ("On Me", "on-list"),
+                ("On Claude", "on-list"),
                 ("Threads", "threads"),
                 ("Menu", "menu"),
             ):
@@ -1486,7 +1486,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 expect(strip).to_have_attribute("data-lf-more-after", "")
                 panel_tab(page, "Menu").focus()
                 page.keyboard.press("ArrowRight")
-                panel_settled(page, view="queue")
+                panel_settled(page, view="on-list")
                 assert page.evaluate(
                     """() => {
                       const aux = document.querySelector('.lf-fp-controls .lf-fp-aux');
@@ -1958,10 +1958,10 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
     panel_tab(page, "On Me").click()
-    queue = page.locator(panel_view("queue"))
-    expect(queue).to_be_visible()
+    on_me = page.locator(panel_view("on-list"))
+    expect(on_me).to_be_visible()
     settled(page)
-    short = queue.bounding_box()
+    short = on_me.bounding_box()
     threads_tab = panel_tab(page, "Threads")
     close = page.locator(".lf-fp-close")
     before = threads_tab.bounding_box()
@@ -4704,7 +4704,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(leaf_button).to_have_accessible_name(re.compile(r"^On Me\b"))
     leaf_button.click()
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(page.locator(panel_view("queue"))).to_be_visible()
+    expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
 def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
@@ -5100,7 +5100,7 @@ def test_questions_are_answered_where_they_are_read_on_me(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf.locator(".lf-fp-badge")).to_have_text("2")
     leaf.click()
-    view = page.locator(panel_view("queue"))
+    view = page.locator(panel_view("on-list"))
     # While the view stands, its On Me tab carries the count the leaf does.
     owed = panel_tab(page, "On Me").locator(".lf-fp-count")
     expect(owed).to_have_text("2")
@@ -5169,7 +5169,7 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
     leaf("task", "status", page_dir, tidying["item"], "done", "--text", tidied)
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
-    view = page.locator(panel_view("queue"))
+    view = page.locator(panel_view("on-list"))
     expect(page.get_by_role("combobox", name="Group On Me")).to_have_value("plan")
     # Each goal holds one item under its band, and each card says its place, and no
     # kind.
@@ -5312,7 +5312,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     page = floating(browser, url)
     open_on_me(page)
     page.locator(".lf-fp-filters button", has_text="On Claude").click()
-    view = page.locator(panel_view("queue"))
+    view = page.locator(panel_view("on-list"))
     show_done(page)
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
@@ -5779,7 +5779,7 @@ def test_back_returns_a_list_as_the_user_left_it(browser, serve):
     expect(row).to_be_in_viewport(ratio=1)
 
     panel_tab(page, "On Me").click()
-    on_me = page.locator(panel_view("queue"))
+    on_me = page.locator(panel_view("on-list"))
     card = on_me.locator(".lf-fp-on-item").nth(4)
     reply = card.locator(".lf-fp-answers button", has_text="Reply")
     read = reply.evaluate(CENTRE)
@@ -6034,13 +6034,13 @@ def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     )
 
     on_mark.click()
-    queue = page.locator(panel_view("queue"))
-    expect(queue).to_be_focused()
+    on_me = page.locator(panel_view("on-list"))
+    expect(on_me).to_be_focused()
     # Each tab is named by the words it shows: its list and its count.
     expect(page.get_by_role("button", name="On Me 2", exact=True)).to_be_visible()
     threads = page.get_by_role("button", name="Threads 2", exact=True)
     expect(threads.locator(".lf-fp-count")).to_have_text("2")
-    cards = queue.locator(".lf-fp-on-item")
+    cards = on_me.locator(".lf-fp-on-item")
     expect(cards).to_have_count(2)
     page.keyboard.press("ArrowDown")
     expect(cards.first).to_be_focused()
@@ -6352,7 +6352,7 @@ def test_a_press_arriving_in_a_line_of_answers_moves_nothing(browser, serve, tou
     )
     page = open_page(browser, url, context=context)
     page.locator(".lf-fp-leaf").click()
-    answers = page.locator(f"{panel_view('queue')} .lf-fp-answers").first
+    answers = page.locator(f"{panel_view('on-list')} .lf-fp-answers").first
     expect(answers).to_be_visible()
     heights = answers.evaluate("""line => {
       line.replaceChildren('Answered.');
@@ -6680,7 +6680,7 @@ def test_the_go_to_doors_open_the_panel_s_views(browser, serve):
     page = floating(browser, url)
     view = page.locator(".lf-fp-view")
     page.locator("body").focus()
-    for keys, shown in (("Shift+t", "threads"), ("Shift+m", "queue")):
+    for keys, shown in (("Shift+t", "threads"), ("Shift+m", "on-list")):
         page.keyboard.press("g")
         page.keyboard.press(keys)
         expect(view).to_have_attribute("data-lf-route", shown)
@@ -8119,7 +8119,7 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
         ),
     )
     page.locator(".lf-fp-leaf").click()
-    card = page.locator(panel_view("queue")).locator(".lf-fp-on-item").first
+    card = page.locator(panel_view("on-list")).locator(".lf-fp-on-item").first
     comment_btn = card.locator(".lf-fp-comment")
     show_btn = card.locator(".lf-fp-show")
     expect(comment_btn).to_be_visible()

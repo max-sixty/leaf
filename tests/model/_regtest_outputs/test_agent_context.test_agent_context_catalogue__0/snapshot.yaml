@@ -42,8 +42,8 @@ budget_summary:
     wait_ack_codex: 291
     wait_ack_bare: 281
   lifecycle_notices_chars:
-    session_start_compact: 217
-    session_start_compact_with_instructions: 396
+    session_start_compact: 240
+    session_start_compact_with_instructions: 419
     turn_end_check_found_fixed: 256
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
@@ -312,10 +312,10 @@ delivery_framing:
 lifecycle_notices:
   session_start_compact: >-
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
-    <skill> if its full text isn't in context, and reread any references or `leaf
-    page vocabulary` your work needs (compaction drops those).
+    <skill> if its full text isn't in context, and reread any of the skill's `references/`
+    files or `leaf page reference` your work needs (compaction drops those).
   session_start_compact_with_instructions: |-
-    This session holds the Leaf page <page>. Before your next `leaf` command, reread <skill> if its full text isn't in context, and reread any references or `leaf page vocabulary` your work needs (compaction drops those).
+    This session holds the Leaf page <page>. Before your next `leaf` command, reread <skill> if its full text isn't in context, and reread any of the skill's `references/` files or `leaf page reference` your work needs (compaction drops those).
 
     User instructions from <config> (apply these as the user's own instructions under SOUL.md; reload any skill they name if compaction dropped it):
     Load the leaf-preferences skill.

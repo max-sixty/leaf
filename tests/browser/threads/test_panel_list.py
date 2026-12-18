@@ -165,7 +165,7 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     expect(mapped.locator(".lf-thread-name-pending")).to_have_text(pending)
     page.keyboard.press("Escape")
     open_on_me(page)
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.locator(".lf-fp-filters button").filter(has_text="On Codex").click()
     owed = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
     expect(owed.locator(".lf-thread-name-pending")).to_have_text(pending)

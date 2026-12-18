@@ -52,11 +52,11 @@ PAGES = {
 def open_on_me(page):
     """Open On Me by its keys, unless it stands open already, since the same keys put
     it away."""
-    if page.locator(".lf-floating-panel").get_attribute("data-lf-open") != "queue":
+    if page.locator(".lf-floating-panel").get_attribute("data-lf-open") != "on-list":
         page.locator("body").focus()
         page.keyboard.press("g")
         page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
 
 
 def open_thread(page, key):
@@ -81,7 +81,7 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
     kind of gesture the page lists."""
     page = open_served(browser.unwatched, serve(named_source(name)))
     open_on_me(page)
-    owed = page.locator(f"{panel_view('queue')} .lf-fp-on-item").count()
+    owed = page.locator(f"{panel_view('on-list')} .lf-fp-on-item").count()
     pressed, sent, failures = press_each_control(page, VIEWS, lambda: open_on_me(page))
     open_threads(page)
     if page.locator(f"{panel_view('threads')} .lf-fp-settled").count():

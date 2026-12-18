@@ -780,8 +780,8 @@ def test_question_repaints_keep_the_on_me_view_s_reading(browser, serve):
     expect(page.locator("#ask-0")).to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
-    list_selector = panel_view("queue")
+    panel_settled(page, view="on-list")
+    list_selector = panel_view("on-list")
     view = page.locator(list_selector)
     view.evaluate(
         """list => list.addEventListener('scroll', () => {

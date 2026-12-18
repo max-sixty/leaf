@@ -46,7 +46,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   const counts = {
     preview: 0,
     box: 0,
-    drawings: 0,
     repaints: 0,
   };
   let reactActive = false;
@@ -58,7 +57,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   counts.repaints = 0;
 
   const geometry = createPageGeometry({
-    shiftDrawings: () => counts.drawings++,
     activeActionAnchor: () => activeAnchor,
     refreshBox: () => counts.box++,
     scheduleMarginCardPosition: () => counts.preview++,

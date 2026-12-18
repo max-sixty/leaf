@@ -65,6 +65,13 @@ export function finishMoving() {
   return motion.length;
 }
 
+export function finishAtTop() {
+  const finished = finishMoving();
+  const scrolled = Boolean(window.scrollY || window.scrollX);
+  if (scrolled) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  return Boolean(finished || scrolled);
+}
+
 // Whether the motion `finiteMotion` reads has ended within each element a selector
 // names, shadow trees included; a selector naming nothing reads as at rest. A test reads
 // one surface's geometry once that surface rests, while motion elsewhere runs on.

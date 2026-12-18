@@ -2033,10 +2033,15 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     now += timedelta(seconds=10)
     assert user_views.observe_user_view(page_dir, _view("b" * 32))
     now += timedelta(seconds=60)
-    assert user_views.observe_user_view(page_dir, _view("c" * 32))
+    fresh = _view("c" * 32)
+    fresh["checks"]["reading"] = {
+        "layout": {"arrangement": [{"at": "<main>"}], "panes": []},
+        "checks": {"items": [{"at": "<div>", "place": {"id": "d"}}]},
+    }
+    assert user_views.observe_user_view(page_dir, fresh)
 
     # Default whole-page state keeps only open items (and resolved threads that
-    # still hold an open question or task) plus fresh browser view(s).
+    # still hold an open question or task) plus compacted fresh browser view(s).
     compact = state_json(page_dir)
     assert done_promise["id"] not in {o["id"] for o in compact["tasks"]}
     assert open_promise["id"] in {o["id"] for o in compact["tasks"]}
@@ -2045,6 +2050,12 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         resolved_owed["id"],
     ]
     assert [s["tab"] for s in compact["user_views"]["tabs"]] == ["c" * 32]
+    kept_checks = compact["user_views"]["tabs"][0]["checks"]
+    assert "identity" not in kept_checks
+    assert kept_checks["reading"] == {
+        "layout": {"panes": []},
+        "checks": {"items": [{"at": "<div>"}]},
+    }
     assert compact["omitted"] == {
         "ended_tasks": 2,
         "resolved_threads": 1,
@@ -2067,6 +2078,9 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         resolved_thread["id"],
     }
     assert len(full["user_views"]["tabs"]) == 3
+    full_c = next(s for s in full["user_views"]["tabs"] if s["tab"] == "c" * 32)
+    assert full_c["checks"]["identity"] == fresh["checks"]["identity"]
+    assert full_c["checks"]["reading"] == fresh["checks"]["reading"]
 
     # `--all` with a thread or widget target is refused.
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")

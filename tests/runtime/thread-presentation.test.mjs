@@ -82,7 +82,6 @@ function threadPresenter({
   const counts = { passes: 0 };
   const presenter = createThreadPresentation({
     surfaceView,
-    drawingPaint: { paint() {} },
     pageGeometry: { pageShifted },
     readDraft,
     read: {
@@ -249,7 +248,7 @@ test("a reply begun or put away claims no thread pass, and a resolved thread fol
 
 // Placement places the saved comment drafts, so a reply's words, which are about no
 // place, claim no pass as they start being saved, and a comment's on a passage does.
-test("a reply's saved words claim no thread pass, and a comment draft's do", async (t) => {
+test("a reply's saved words claim no thread pass, a comment draft's do, and its drawing doesn't", async (t) => {
   applicationState.setPhase("ready");
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
@@ -273,8 +272,8 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
   saveDraft(comment, "A comment being written", { anchor });
   await turns();
   assert.equal(counts.passes - passes, 1);
-  // The page's ink draws the comment's drawing, so another tab's stroke on it, or its
-  // removal, claims a pass too.
+  // The page's ink follows the comment's drawing itself (drawing-ink.js), so another
+  // tab's stroke on it, or its removal, moves nothing placement reads.
   const stroke = (x) => ({
     target: "element",
     strokes: [
@@ -286,10 +285,10 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
   });
   saveDraft(comment, "A comment being written", { anchor, drawing: stroke(0) });
   await turns();
-  assert.equal(counts.passes - passes, 2);
+  assert.equal(counts.passes - passes, 1);
   saveDraft(comment, "A comment being written", { anchor, drawing: null });
   await turns();
-  assert.equal(counts.passes - passes, 3);
+  assert.equal(counts.passes - passes, 1);
 });
 
 // A route to a message a seat holds back waits for the seat to draw it, which a failing

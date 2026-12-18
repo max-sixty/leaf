@@ -19,7 +19,7 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_cases_layout import (
-    toggle_queue,
+    toggle_on_me,
     with_one_question,
 )
 from render_cases_navigation import patch_value
@@ -39,6 +39,7 @@ from render_harness import (
     primed,
     resized,
     restyle_counts,
+    scroll_settled,
     select,
     selection_field,
     sending,
@@ -1426,13 +1427,13 @@ WIDE_PAGE = leaf_page(
 SURFACE_PAGES = {
     "threads-column": ("threads", lambda: LONG_PAGE),
     "threads-wide-page": ("threads", lambda: WIDE_PAGE),
-    "queue": ("queue", lambda: with_one_question(LONG_PAGE)),
+    "on-me": ("on-list", lambda: with_one_question(LONG_PAGE)),
 }
 
 
 def toggle_surface(page, surface, open=True):
-    if surface == "queue":
-        toggle_queue(page, open)
+    if surface == "on-list":
+        toggle_on_me(page, open)
     elif open:
         open_threads(page)
     else:
@@ -1445,7 +1446,7 @@ def toggle_surface(page, surface, open=True):
     [
         ("threads-column", 900),
         ("threads-wide-page", 1440),
-        ("queue", 1440),
+        ("on-me", 1440),
     ],
 )
 def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
@@ -1893,19 +1894,22 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
 ):
     """Shrinking the layout viewport brings back a focused anchored editor the panel
     now covers, leaves scroll alone when re-placement flips the editor clear above its
-    passage, and leaves scroll alone when scrolling away or restoring the viewport."""
+    passage, and leaves scroll alone once the user has scrolled away from the editor,
+    however the viewport changes after."""
     source = leaf_page(
         "phone shrink",
         "<h1 id='t'>Phone</h1>"
-        "<div id='sp' style='height: 120px'></div>"
+        "<div style='height: 120px'></div>"
         "<section id='mid'><h2>Middle</h2><p>Target line.</p></section>"
+        "<div style='height: 109px'></div>"
+        "<section id='low'><h2>Lower</h2><p>Target line.</p></section>"
         "<div style='height: 900px'></div>",
     )
     page = open_page(None, serve(source), context=iphone)
     page.set_viewport_size({"width": 402, "height": 714})
 
-    def open_anchored():
-        page.locator("#mid p").evaluate("""paragraph => {
+    def open_anchored(section):
+        page.locator(f"#{section} p").evaluate("""paragraph => {
           const range = document.createRange();
           range.setStart(paragraph.firstChild, 0);
           range.setEnd(paragraph.firstChild, "Target line".length);
@@ -1930,7 +1934,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
 
     # Simulate interactive-widget=resizes-content shrinking the layout viewport.
     # High enough on the page, placement flips the box above its passage without scrolling.
-    open_anchored()
+    open_anchored("mid")
     before_flip = frame.bounding_box()
     panel_h = panel.bounding_box()["height"]
     assert before_flip["y"] + before_flip["height"] > 367 - panel_h - 14, before_flip
@@ -1941,9 +1945,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     # Lower down, flipping still leaves it below the rising panel, so the page scrolls it clear.
     page.keyboard.press("Escape")
     resized(page, 402, 714)
-    page.evaluate("document.getElementById('sp').style.height = '360px'")
-    rendered(page)
-    open_anchored()
+    open_anchored("low")
     before = frame.bounding_box()
     assert before["y"] + before["height"] > 367 - panel_h - 14, before
     page.set_viewport_size({"width": 402, "height": 367})
@@ -1951,15 +1953,24 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     field.click()
     page.keyboard.type("Still reachable")
 
-    # Ordinary scrolling and expanding the viewport back do not pull the box back.
+    # Scrolled away from, the box stays behind as the viewport grows and shrinks again:
+    # a shrink covers only a box the window showed.
     page.evaluate("window.scrollTo(0, 900)")
     rendered(page)
     assert page.evaluate("Math.round(scrollY)") >= 800
     resized(page, 402, 714)
     assert page.evaluate("Math.round(scrollY)") >= 800
+    resized(page, 402, 367)
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("Math.round(scrollY)") >= 800
 
-    # Shrink again: the focused editor returns and Send works while shrunk.
-    page.set_viewport_size({"width": 402, "height": 367})
+    # Resume writing brings the editor back clear of the panel, and Send works while
+    # shrunk.
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(field).to_be_focused()
     page.wait_for_function(editor_clear)
     with sending(page, "the comment"):
         page.locator(".lf-anchored-comment-box .lf-compose-submit").click()

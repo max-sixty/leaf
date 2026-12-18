@@ -117,6 +117,7 @@ import { commentBox, createAnchoredCommentBox } from "./selection.js";
 import {
   boxAnchor,
   boxPlane,
+  boxWithheld,
   commentSeatAtom,
   anchoredCommentBoxAbout,
   anchoredCommentBoxOpen,
@@ -274,9 +275,9 @@ export function createResponseSurface({
   // that draws its own annotations, where nothing floats it.
   const inFlow = (get           = readAtom) => seated(get) || !createPlacement;
   // The floating comment box's placement while that box stands, which the overlay makes for it
-  // (`floatBox`), a state atom since the anchored comment box's keys read whether it is withheld.
-  const placed = createStateAtom                  (null);
-  const floating = () => placed.peek();
+  // (`floatBox`).
+  let placed                   = null;
+  const floating = () => placed;
   let boxPositionWaiters                               = [];
   const boxFocused = () => focused(readAtom, inFlow() ? null : document);
 
@@ -374,22 +375,26 @@ export function createResponseSurface({
     };
   }
   // The floating comment box stands (anchored-comment-box.js, `FloatingPlace`): the overlay places it
-  // beside its target for as long as it stands.
+  // beside its target for as long as it stands, and hears each draw that shows it again
+  // after it waited for room (`shown`).
   function floatBox(element             ) {
-    if (!createPlacement) return () => {};
+    if (!createPlacement) return { shown: () => {}, letGo: () => {} };
     const placement = createPlacement({
       element,
       response,
       positioned: answerBoxPosition,
       dismiss: () => letGoOfBox(),
     });
-    placed.set(placement);
+    placed = placement;
     placement.mount();
     // A box standing on a target places itself there.
     if (resting() || (boxAnchor.peek() && !seated())) refreshBox();
-    return () => {
-      placement.unmount();
-      if (placed.peek() === placement) placed.set(null);
+    return {
+      shown: placement.shown,
+      letGo: () => {
+        placement.unmount();
+        if (placed === placement) placed = null;
+      },
     };
   }
 
@@ -1683,7 +1688,7 @@ export function createResponseSurface({
   // edit lays the page out.
   const anchoredCommentBoxKeys = Atom.make((get)                      => {
     const optionsOpen = anchoredCommentBox.responseOptionsAreOpen(get);
-    const withheld = get(placed.atom)?.withheld(get) ?? false;
+    const withheld = get(boxWithheld.atom);
     const holds = (boxAnchorAt(get) && !withheld) || selectsPageWords(get);
     return [
       ...(get(anchoredCommentBoxOpen.atom) && !withheld
@@ -1751,7 +1756,6 @@ export function createResponseSurface({
     closeBox: anchoredCommentBox.closeBox,
     syncResponseOptions: anchoredCommentBox.syncResponseOptions,
     draftDrawing: anchoredCommentBox.draftDrawing,
-    heldDrawings: anchoredCommentBox.heldDrawings,
     setDraftDrawing: anchoredCommentBox.setDraftDrawing,
     commentHint,
     commentBadge,

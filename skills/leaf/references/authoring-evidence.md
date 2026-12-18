@@ -69,7 +69,7 @@ per action; read the `playwright-trace` contract's producer instructions for the
 command:
 
 ```bash
-leaf page instructions <page> --contract playwright-trace | jq -er '.producer'
+leaf page reference <page> | jq -er '.["$data"].contracts["playwright-trace"].instructions.producer'
 ```
 
 Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings

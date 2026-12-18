@@ -12,7 +12,7 @@
     "example": "<lf-thread-inbox id=\"inbox-example\"></lf-thread-inbox>"
   },
   "lf-margin-entry-gallery": {
-    "description": "A developer exhibit of page-edge controls and status indicators across their supported states.",
+    "description": "A developer exhibit of one live page-edge control, drawn beside it and as a labeled Page Map row.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "exhibit": true,

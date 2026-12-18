@@ -4,7 +4,7 @@ an open view, separate scrolling, and where selection stops."""
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_layout import ONE_QUESTION, toggle_queue
+from render_cases_layout import ONE_QUESTION, toggle_on_me
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -139,8 +139,8 @@ def test_an_open_view_stands_through_a_replaced_document(browser, serve):
     url = serve(source)
     page = open_page(browser, live_url(url))
     resized(page, 500, 640)
-    toggle_queue(page)
-    view = page.locator(panel_view("queue"))
+    toggle_on_me(page)
+    view = page.locator(panel_view("on-list"))
     page.locator(".lf-fp-on-item").first.focus()
 
     revised = source.replace(
@@ -149,7 +149,7 @@ def test_an_open_view_stands_through_a_replaced_document(browser, serve):
     stamp_page(serve.page_dir, revised, "replace the document")
     told(page)
     expect(page.locator("#t")).to_have_text("Long after replacement")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
     assert view.evaluate("view => view.contains(document.activeElement)"), (
         "the replaced document took the user out of the view they stood in"
     )

@@ -795,7 +795,8 @@ export function createFieldController({
   // reply; the one standing in the row now, which still shows its words while a search
   // takes the keys (`standingInput`); and the one the user writes in, which is none
   // while search owns the field (`fieldInput`). Each is read through `get`, or once.
-  const pageField = () => host.querySelector<DraftField>(`.lf-fp-box ${TEXT_FIELD}`);
+  const pageField = () =>
+    host.querySelector<HTMLElementTagNameMap["leaf-text"]>(`.lf-fp-box ${TEXT_FIELD}`);
   const replyInput = () =>
     host.querySelector<DraftField>(`.lf-fp-reply-outlet ${TEXT_FIELD}`);
   const standingInput = (get: AtomRead = readAtom) => {

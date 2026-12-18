@@ -2272,10 +2272,15 @@ def test_unsent_draft_restores_saved_caret_in_a_new_tab_and_save_clears_it(
     assert reopened_editor.evaluate(caret) == [end, end]
 
 
-@pytest.mark.parametrize("android", [False, True])
+# Chrome for Android: its user agent puts CodeMirror on EditContext, which only
+# Chromium has, so Firefox would take Android's paths without it.
+@pytest.mark.parametrize(
+    ("engine", "android"), [("browser", False), ("chromium_browser", True)]
+)
 def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
-    browser, serve, android
+    engine, request, serve, android
 ):
+    browser = request.getfixturevalue(engine)
     context = browser.new_context(
         user_agent=(
             "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 "

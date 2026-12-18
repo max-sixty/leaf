@@ -37,7 +37,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.agents.agent_queue import queue
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
@@ -314,17 +313,20 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
 
     Nothing reads a follow's output, so what it notes, such as what holds a renewal
     back or a restart that leaves the server stopped, and why it refused a page, is
-    queued for the live session holding the page (`agent_queue.queue`, `wake=True`),
-    which wakes an idle session where its harness watches between turns and otherwise
-    waits for the next step."""
+    queued for the live session holding the page (`wake.queue_waking`)."""
     hold()
     try:
         _follow_copy(page_dir, server_id)
     finally:
         told = [str(found) for found in release()]
-        held = page_claim(page_dir)
-        if held is not None and claim_is_active(held):
-            queue(held["id"], told, wake=True)
+        if (
+            told
+            and (held := page_claim(page_dir)) is not None
+            and claim_is_active(held)
+        ):
+            from leaf.agents.wake import queue_waking
+
+            queue_waking(held["id"], told)
 
 
 def _follow_copy(page_dir: Path, server_id: str) -> None:

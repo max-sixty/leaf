@@ -14,9 +14,7 @@ import {
 } from "../../dev/leaf_dev/in_page/contributions.js";
 import { whenApplicationRegionsPresented } from "/runtime/check-api.js";
 import { LAYOUT } from "/runtime/lib/widget-events.js";
-
-// The margin's word that it laid out its rows (annotation-overlay/margin-layout.ts).
-const PASS = "lf-margin-layout"                                 ;
+import { afterPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
 
 
 
@@ -597,13 +595,9 @@ export function partSaidMoved()          {
 /** As the margin's next pass ends, narrow `#box`'s content through the page's own
  *  stylesheet `#narrowing`, growing its padding while the box keeps its size. */
 export function narrowAsNextPassEnds()       {
-  document.addEventListener(
-    PASS,
-    () => {
-      const sheet = document.getElementById("narrowing");
-      if (!sheet) throw new Error("the page has no #narrowing stylesheet");
-      sheet.textContent = "#box { padding-inline-start: 200px; }";
-    },
-    { once: true },
-  );
+  afterPass(() => {
+    const sheet = document.getElementById("narrowing");
+    if (!sheet) throw new Error("the page has no #narrowing stylesheet");
+    sheet.textContent = "#box { padding-inline-start: 200px; }";
+  });
 }

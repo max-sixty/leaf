@@ -1,8 +1,7 @@
 /* What tests/browser/test_render_margin.py and its journeys namesake do inside the
    page: where the reader stands across a pass of the margin, which it says it laid out
    with `lf-margin-layout` (annotation-overlay/margin-layout.ts). */
-
-const PASS = "lf-margin-layout" satisfies keyof DocumentEventMap;
+import { nextPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
@@ -22,9 +21,7 @@ export async function placeAcrossResizePass(): Promise<{
   window.scrollTo(0, document.documentElement.scrollHeight);
   await frame();
   const before = place();
-  const laidOut = new Promise((done) =>
-    document.addEventListener(PASS, done, { once: true }),
-  );
+  const laidOut = nextPass();
   window.dispatchEvent(new Event("resize"));
   await laidOut;
   await frame();

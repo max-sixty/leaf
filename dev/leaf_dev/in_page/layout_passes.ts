@@ -17,6 +17,14 @@ document.addEventListener(PASS, () => {
   laid = true;
 });
 
+/** Run `then` as the margin's next pass ends, in the task that says it ended. */
+export function afterPass(then: () => void): void {
+  document.addEventListener(PASS, () => then(), { once: true });
+}
+
+/** A promise that settles as the margin's next pass ends. */
+export const nextPass = () => new Promise<void>((done) => afterPass(done));
+
 /** Count the margin's passes from here on, for `passesCounted`. */
 export function countPasses(): void {
   passes = 0;

@@ -16,11 +16,8 @@ import {
 } from "/runtime/check-api.js";
 import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
-import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
+import { layoutChanged, nextPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
 import { availableCommands } from "./keyboard.js";
-
-// The margin's word that it laid out its rows (annotation-overlay/margin-layout.ts).
-const PASS = "lf-margin-layout"                                 ;
 
 const scrollers = () =>
   new Set([
@@ -322,9 +319,7 @@ export async function passFiveTimes()                {
     },
   };
   for (let i = 0; i < 5; i++) {
-    const laidOut = new Promise((done) =>
-      document.addEventListener(PASS, done, { once: true }),
-    );
+    const laidOut = nextPass();
     layoutChanged(document.body);
     await laidOut;
   }

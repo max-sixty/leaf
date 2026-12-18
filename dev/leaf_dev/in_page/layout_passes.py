@@ -4,6 +4,8 @@
 from leaf_dev.in_page import InPage
 
 layout_changed = InPage("dev/leaf_dev/in_page/layout_passes.js", "layoutChanged")
+after_pass = InPage("dev/leaf_dev/in_page/layout_passes.js", "afterPass")
+next_pass = InPage("dev/leaf_dev/in_page/layout_passes.js", "nextPass")
 count_passes = InPage("dev/leaf_dev/in_page/layout_passes.js", "countPasses")
 passes_counted = InPage("dev/leaf_dev/in_page/layout_passes.js", "passesCounted")
 lay_out = InPage("dev/leaf_dev/in_page/layout_passes.js", "layOut")

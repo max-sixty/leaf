@@ -12,11 +12,9 @@ import {
 import {
   countPasses,
   layoutChanged,
+  nextPass,
   passesCounted,
 } from "../../dev/leaf_dev/in_page/layout_passes.js";
-
-// The margin's word that it laid out its rows (annotation-overlay/margin-layout.ts).
-const PASS = "lf-margin-layout" satisfies keyof DocumentEventMap;
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
@@ -371,9 +369,7 @@ export async function passesThroughClosedTabWrites(): Promise<number> {
   behind.classList.add("drawn");
   behind.style.marginTop = "120px";
   await new Promise((done) => setTimeout(done));
-  const laidOut = new Promise((done) =>
-    document.addEventListener(PASS, done, { once: true }),
-  );
+  const laidOut = nextPass();
   layoutChanged(document.body);
   await laidOut;
   return passesCounted();

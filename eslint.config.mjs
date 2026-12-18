@@ -1563,6 +1563,10 @@ export default [
       "no-restricted-syntax": [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
+        {
+          selector: "ImportExpression",
+          message: "Import statically, so the type check reads what the import names.",
+        },
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe
       // does, the overlay's diagnostic adapter and the client that speaks to the

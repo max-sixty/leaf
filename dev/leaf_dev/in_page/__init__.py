@@ -65,11 +65,16 @@ _CALL = f"""async (...inputs) => {{
   const {{module, name, args}} = inputs.pop();
   return (await import({_URL}))[name](...inputs, ...args);
 }}"""
-# A wait polls a synchronous reading, so the module is imported before the first poll.
-_IMPORT = f"""async module => {{
-  (globalThis.__lfInPage ??= {{}})[module] = await import({_URL});
-}}"""
-_POLL = "({module, name, args}) => globalThis.__lfInPage[module][name](...args)"
+# A wait polls a synchronous reading, so the module is imported before the first poll
+# and the poll calls the function it exports. An async reading's promise would answer
+# the first poll, as `wait_for_function` takes any promise as a truthy value, so the
+# poll refuses one.
+_IMPORT = f"""async ({{module, name}}) => (await import({_URL}))[name]"""
+_POLL = """([read, args]) => {
+  const value = read(...args);
+  if (value instanceof Promise) throw new Error(`${read.name} is async; wait on a synchronous reading`);
+  return value;
+}"""
 _MODULE = re.compile(r"(?:[\w-]+/)*in_page/[\w-]+\.js")
 _ROUTE = f"**{IN_PAGE_PATH}**"
 _SERVED: WeakKeyDictionary[Page, Callable[[Route], None]] = WeakKeyDictionary()
@@ -149,14 +154,7 @@ class InPage:
         reading as `wait_for_function` does with `options`, and return that value's
         handle."""
         _serve(_page_of(target))
-        target.evaluate(_IMPORT, self.module)
-        return target.wait_for_function(
-            _POLL,
-            arg={"module": self.module, "name": self.name, "args": list(args)},
-            **options,
+        read = target.evaluate_handle(
+            _IMPORT, {"module": self.module, "name": self.name}
         )
-
-
-def bind(module: str, name: str) -> InPage:
-    """The function `name` that the in-page module at `module` exports."""
-    return InPage(module, name)
+        return target.wait_for_function(_POLL, arg=[read, list(args)], **options)

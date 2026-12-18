@@ -2,8 +2,8 @@
  * The Python a test or `leaf-dev` calls an in-page module through.
  *
  * Each value `<directory>/in_page/name.ts` exports gets a Python name in snake case in
- * `<directory>/in_page/name.py`, bound to run it in the page (`bind` in
- * dev/leaf_dev/in_page/__init__.py), so `ty` refuses a call to a function the module
+ * `<directory>/in_page/name.py`, an `InPage` that runs it in the page
+ * (dev/leaf_dev/in_page/__init__.py), so `ty` refuses a call to a function the module
  * no longer exports. `build/typescript.mjs` writes these beside the JavaScript it
  * compiles, and checks them the same way.
  */
@@ -26,11 +26,11 @@ export function pythonCallers(source, name, banner) {
     banner,
     `"""The functions ${module}.ts exports, run in a page."""`,
     "",
-    "from leaf_dev.in_page import bind",
+    "from leaf_dev.in_page import InPage",
     "",
     ...exported.map(
       (exportName) =>
-        `${snake(exportName)} = bind(${JSON.stringify(served)}, ${JSON.stringify(exportName)})`,
+        `${snake(exportName)} = InPage(${JSON.stringify(served)}, ${JSON.stringify(exportName)})`,
     ),
     "",
   ].join("\n");

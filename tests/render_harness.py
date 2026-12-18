@@ -52,7 +52,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import pytest
 from click.testing import CliRunner
 from in_page import (
-    clock,
     draft_drawing,
     focus,
     keyboard,
@@ -120,7 +119,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import InPage, served_route, unserved
+from leaf_dev.in_page import InPage, clock, served_route, unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,

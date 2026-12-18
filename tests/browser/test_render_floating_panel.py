@@ -7502,9 +7502,18 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
               const items = root.querySelectorAll('.cm-line:has(.lf-md-marker)');
               return [...items].map((line) => {
                 const mark = line.querySelector('.lf-md-marker');
+                // The words' text nodes, as the message's are read: a range bounded
+                // by the marker's element gets a rect for the marker's box too in
+                // Firefox, a line tall at the marker's end.
+                const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+                const texts = [];
+                while (walk.nextNode())
+                  if (mark.compareDocumentPosition(walk.currentNode)
+                      & Node.DOCUMENT_POSITION_FOLLOWING && !mark.contains(walk.currentNode))
+                    texts.push(walk.currentNode);
                 const words = document.createRange();
-                words.setStartAfter(mark);
-                words.setEnd(line, line.childNodes.length);
+                words.setStart(texts[0], 0);
+                words.setEnd(texts.at(-1), texts.at(-1).length);
                 const rows = [...words.getClientRects()];
                 // The marker is the item's box's, the nearest list item holding the line.
                 let item = line;

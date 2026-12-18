@@ -1753,6 +1753,17 @@ _MODULE_LOAD_FAILED = re.compile(
 )
 
 
+def failed_load(problem):
+    """The address a browser problem says failed to load, or None: Chromium's console
+    error for a resource names it as its location, Firefox's warning for a module that
+    did not load names it in its words."""
+    text = problem.values.get("text") or ""
+    if text.startswith("Failed to load resource:"):
+        return problem.values.get("url")
+    module = _MODULE_LOAD_FAILED.match(text)
+    return module and module[1]
+
+
 def _named_problems(captured):
     return [
         f"{getattr(page, 'url', '<browser page>')}: {problem}"

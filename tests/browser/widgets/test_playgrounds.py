@@ -776,12 +776,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(playground.get_by_role("button", name="Update choice")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
-    expect(playground.locator(".lf-playground-edited")).to_contain_text(
-        "Edited from recorded choice"
-    )
+    expect(playground.get_by_role("button", name="Revert", exact=True)).to_be_visible()
     title.fill("Ridge note; alert")
     expect(playground).to_have_attribute("data-lf-playground-chosen", "")
     expect(playground).not_to_have_attribute("data-lf-playground-edited")
+    expect(playground.locator(".lf-playground-revert")).to_have_count(0)
     page.route(
         "**/api/event",
         lambda route: route.fulfill(
@@ -3327,8 +3326,8 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
 ):
     """Editing controls after submitting keeps live tuning active while marking the
     playground `data-lf-playground-edited`, relabeling Submit to `Update choice`, and
-    showing a quiet `Edited from recorded choice` note with a keyboard-accessible
-    `Revert` route (distinct from `Reset` to authored defaults)."""
+    seating a keyboard-accessible `Revert` button inline on the existing actions row so
+    the controls deck height stays constant across wide and medium widths."""
     source = leaf_page(
         "Edited recorded choice",
         """<style>
@@ -3356,8 +3355,8 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
     resized(page, 1280, 800)
     pg = page.locator("#wide-pg")
     submit = pg.locator(".lf-playground-submit")
+    controls = pg.locator(":scope > .lf-playground-controls")
     preview = page.locator("#wide-preview")
-    edited_note = pg.locator(".lf-playground-edited")
     revert = pg.get_by_role("button", name="Revert", exact=True)
 
     def assert_state(label, *, chosen=False, edited=False):
@@ -3368,12 +3367,10 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
             expect(pg).not_to_have_attribute("data-lf-playground-chosen")
         if edited:
             expect(pg).to_have_attribute("data-lf-playground-edited", "")
-            expect(edited_note).to_be_visible()
-            expect(edited_note).to_contain_text("Edited from recorded choice")
             expect(revert).to_be_visible()
         else:
             expect(pg).not_to_have_attribute("data-lf-playground-edited")
-            expect(edited_note).to_have_count(0)
+            expect(revert).to_have_count(0)
 
     # 1. Initial unsubmitted state.
     assert_state("Use this style")
@@ -3389,10 +3386,11 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
     aside_w = pg.locator(":scope > .lf-playground-controls > aside").bounding_box()[
         "width"
     ]
+    controls_h = controls.bounding_box()["height"]
     submit_w = submit.bounding_box()["width"]
 
-    # 3. Edit after submit -> live preview updates, edited state & Revert appear,
-    #    and column widths stay fixed (no horizontal shift).
+    # 3. Edit after submit -> live preview updates, edited state & inline Revert appear,
+    #    and both deck height and column widths stay fixed (no vertical or horizontal shift).
     pg.locator('input[name="radius"]').fill("22")
     pg.locator("#wide-quiet").click()
     round_trip(page)
@@ -3407,6 +3405,7 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
         )
         <= 0.5
     )
+    assert abs(controls.bounding_box()["height"] - controls_h) <= 0.5
     assert abs(submit.bounding_box()["width"] - submit_w) <= 0.5
 
     # Reload keeps the edited working values and the edited-from-recorded state.
@@ -3422,6 +3421,7 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
     expect(preview).to_have_css("border-radius", "16px")
     expect(pg.locator("#wide-bold input")).to_be_checked()
     assert_state("Undo choice", chosen=True)
+    assert abs(controls.bounding_box()["height"] - controls_h) <= 0.5
     expect(submit).to_be_focused()
     assert events_model.read_events(serve.page_dir)[-1]["detail"]["values"] == {
         "radius": 16,
@@ -3429,14 +3429,19 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
     }
 
     # 5. Reset returns to authored defaults (8px / quiet), entering edited state so
-    #    Revert still recovers the recorded choice (16px / bold).
+    #    Revert still recovers the recorded choice (16px / bold), without shifting deck height
+    #    on wide, medium (22-34rem), or 412px touch decks even with a long submit label.
+    resized(page, 500, 800)
+    medium_h = controls.bounding_box()["height"]
     with sending(page, "reset playground to authored defaults"):
         pg.get_by_role("button", name="Reset", exact=True).click()
     expect(preview).to_have_css("border-radius", "8px")
     expect(pg.locator("#wide-quiet input")).to_be_checked()
     assert_state("Update choice", edited=True)
+    assert abs(controls.bounding_box()["height"] - medium_h) <= 0.5
 
     # 6. Pressing shortcut `1` in edited state commits "Update choice" and returns to clean recorded state.
+    resized(page, 1280, 800)
     pg.locator('input[name="radius"]').fill("4")
     with sending(page, "update playground choice via shortcut"):
         page.keyboard.press("1")
@@ -3446,20 +3451,139 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
     assert latest["detail"]["values"] == {"radius": 4, "tone": "quiet"}
 
 
+def test_long_submit_label_and_pending_refusal_hold_steady_and_keep_words(
+    browser, serve
+):
+    """At intermediate phone width (`412x844`) with a long `submit-label`, the two-row
+    action grid keeps footer and controls height constant across Submit, Edit, and
+    Revert; and clicking Show instruction while a tune POST is pending does not discard
+    typed words when that tune is later refused or retry unchanged tunes."""
+    source = leaf_page(
+        "Intermediate width and pending refusal",
+        '<lf-group id="focus-q" label="Pick a focus style">'
+        '<lf-playground id="focus-pg" submit-label="Apply these focus settings">'
+        "<aside>"
+        '<fieldset id="tone"><legend>Tone</legend>'
+        '<label id="tone-calm"><input type="radio" name="tone" value="calm" checked> Calm</label>'
+        '<label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>'
+        "</fieldset>"
+        '<label>Title <input type="text" name="title" value="Checkout deployed"></label>'
+        "</aside>"
+        '<div id="stage">Preview</div>'
+        '<lf-playground-output>Apply <output for="tone"></output> (<output for="title"></output>).</lf-playground-output>'
+        "</lf-playground></lf-group>",
+    )
+    page = open_page(browser, serve(source))
+    pg = page.locator("#focus-pg")
+    footer = pg.locator(
+        ":scope > .lf-playground-controls > footer.lf-playground-actions"
+    )
+    controls = pg.locator(":scope > .lf-playground-controls")
+    submit = pg.locator(".lf-playground-submit")
+    reveal = pg.locator(".lf-playground-reveal")
+    title = pg.locator('input[name="title"]')
+
+    with under_a_finger(page):
+        resized(page, 412, 844)
+        initial_footer_h = footer.bounding_box()["height"]
+        initial_controls_h = controls.bounding_box()["height"]
+        with sending(page, "submit long-label playground"):
+            submit.click()
+        expect(submit).to_have_accessible_name("Undo choice")
+        assert abs(footer.bounding_box()["height"] - initial_footer_h) <= 0.5
+        assert abs(controls.bounding_box()["height"] - initial_controls_h) <= 0.5
+
+        with sending(page, "edit long-label playground"):
+            pg.locator("#tone-bold").click()
+        expect(pg).to_have_attribute("data-lf-playground-edited", "")
+        assert abs(footer.bounding_box()["height"] - initial_footer_h) <= 0.5
+        assert abs(controls.bounding_box()["height"] - initial_controls_h) <= 0.5
+
+        with sending(page, "revert long-label playground"):
+            pg.get_by_role("button", name="Revert", exact=True).click()
+        expect(pg).not_to_have_attribute("data-lf-playground-edited")
+        assert abs(footer.bounding_box()["height"] - initial_footer_h) <= 0.5
+        assert abs(controls.bounding_box()["height"] - initial_controls_h) <= 0.5
+
+    # Hold a tune POST pending, click Show instruction, then refuse the tune:
+    # the typed title must remain intact and later clicks must not resend unchanged tunes.
+    resized(page, 1280, 800)
+    held = []
+    tune_posts = []
+
+    def hold_tune(route):
+        payload = route.request.post_data_json or {}
+        if payload.get("verb") == "tune":
+            tune_posts.append(payload)
+            held.append((route, payload))
+            return
+        route.continue_()
+
+    page.route("**/api/event", hold_tune)
+    try:
+        with page.expect_request(
+            lambda r: (
+                r.method == "POST"
+                and r.url.endswith("/api/event")
+                and (r.post_data_json or {}).get("verb") == "tune"
+            )
+        ):
+            title.fill("Keep this title")
+            title.press("Tab")
+        assert len(held) == 1, tune_posts
+
+        # Intervening click on Show instruction while tune is in flight.
+        reveal.click()
+        expect(pg.locator(".lf-playground-instruction")).to_be_visible()
+
+        # Now refuse the in-flight tune with Leaf's standard 200 final rejection.
+        from leaf.base.refusals import Refused
+        from leaf.serving.event_endpoint import event_rejection
+
+        route, payload = held.pop(0)
+        route.fulfill(
+            status=200,
+            json=event_rejection(payload, Refused("read-only test"))[1],
+        )
+        page.keyboard.press("Escape")
+        expect(pg.locator(".lf-playground-instruction")).not_to_be_visible()
+        expect(title).to_have_value("Keep this title")
+
+        # Opening Show instruction twice more must not resend the refused tune.
+        reveal.click()
+        expect(pg.locator(".lf-playground-instruction")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(pg.locator(".lf-playground-instruction")).not_to_be_visible()
+        reveal.click()
+        expect(pg.locator(".lf-playground-instruction")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(pg.locator(".lf-playground-instruction")).not_to_be_visible()
+        round_trip(page)
+        assert len(tune_posts) == 1, tune_posts
+        expect(title).to_have_value("Keep this title")
+    finally:
+        page.unroute("**/api/event", hold_tune)
+
+
 def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
     browser, serve
 ):
-    """In a narrow `controls="rail"` workspace (`900x600`), the edited note and Revert
-    stack cleanly between full-width `Update choice` and Reset/Reveal clear of the
-    folded Leaf button, and under a finger (`360x844`) Revert's 44px reach stays clear
-    of adjacent footer buttons."""
+    """In a narrow `controls="rail"` workspace (`900x600`), inline Revert shares row 2
+    with Reset/Reveal without growing the footer height and stays clear of the folded
+    Leaf button; under a finger (`360x844`) Revert's 44px reach stays clear of adjacent
+    footer buttons."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 900, 600)
     pg = page.locator("#notification-playground")
     submit = pg.locator(".lf-playground-submit")
+    footer = pg.locator(
+        ":scope > .lf-playground-controls > footer.lf-playground-actions"
+    )
     with sending(page, "record rail choice"):
         submit.click()
     expect(submit).to_have_accessible_name("Undo choice")
+    footer_h = footer.bounding_box()["height"]
+    submit_top = submit.bounding_box()["y"]
 
     with sending(page, "edit rail tone after choice"):
         pg.locator("#tone-urgent").click()
@@ -3467,29 +3591,31 @@ def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
     expect(submit).to_have_accessible_name("Update choice")
     revert = pg.get_by_role("button", name="Revert", exact=True)
     expect(revert).to_be_visible()
+    assert abs(footer.bounding_box()["height"] - footer_h) <= 0.5
+    assert abs(submit.bounding_box()["y"] - submit_top) <= 0.5
 
     geometry = pg.evaluate("""pg => {
       const footer = pg.querySelector(':scope > .lf-playground-controls > footer.lf-playground-actions');
       const s = footer.querySelector(':scope > .lf-playground-submit').getBoundingClientRect();
-      const e = footer.querySelector(':scope > .lf-playground-edited').getBoundingClientRect();
-      const rv = footer.querySelector('.lf-playground-revert').getBoundingClientRect();
+      const rv = footer.querySelector(':scope > .lf-playground-revert').getBoundingClientRect();
       const r = footer.querySelector(':scope > .lf-playground-reset').getBoundingClientRect();
       const v = footer.querySelector(':scope > .lf-playground-reveal').getBoundingClientRect();
       const leaf = document.querySelector('.lf-floating-panel').getBoundingClientRect();
       const overlaps = (a, b) =>
         a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return {
-        submitAboveEdited: s.bottom <= e.top - 1,
-        editedAboveIcons: e.bottom <= Math.min(r.top, v.top) - 1,
-        iconsRowOrder: Math.abs(r.top - v.top) <= 1 && r.right <= v.left - 1,
+        submitAboveRow2: s.bottom <= Math.min(r.top, v.top, rv.top) - 1,
+        sameRow:
+          Math.abs(r.top - v.top) <= 2 &&
+          Math.abs((r.top + r.bottom) / 2 - (rv.top + rv.bottom) / 2) <= 2,
+        rowOrder: r.right <= v.left - 1 && v.right <= rv.left - 1,
         revertClearsLeaf: !overlaps(rv, leaf),
-        submitClearsLeaf: !overlaps(s, leaf),
       };
     }""")
     assert all(geometry.values()), geometry
 
     # Under a coarse phone pointer (`360x844`), Revert's 44px touch reach clears
-    # Submit above it and Reset/Reveal below it.
+    # Submit above it and Reset/Reveal beside it.
     selectors = aim_selectors()
     with under_a_finger(page):
         resized(page, 360, 844)

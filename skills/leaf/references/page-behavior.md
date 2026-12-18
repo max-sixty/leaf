@@ -95,10 +95,11 @@ questions and tasks in its own layout reads them with `readWork(get, regionId)` 
 
 `leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or
 browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected
-promises, or draw failures. It presses nothing, unlike `leaf package check --render`
-(`extending-leaf.md`, "Checking before handoff"), so exercise gesture- and timer-triggered
-paths yourself across desktop and narrow widths unless the task excludes one, to confirm
-controls and content don't shift.
+promises, or draw failures, and presses nothing. `leaf page check --render` additionally
+samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
+check --render`, which exercises every widget control (`extending-leaf.md`, "Checking
+before handoff"). Exercise narrow widths and custom gesture- or timer-triggered paths
+yourself unless the task excludes them, to confirm controls and content don't shift.
 
 Override or extend declarations per page in `page/registry.json` and widget modules in
 `page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when

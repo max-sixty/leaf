@@ -127,12 +127,25 @@ lf-playground > .lf-playground-controls {
   & > footer.lf-playground-actions {
     grid-column: 1 / -1;
     grid-row: 3;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
     padding: 10px var(--lf-playground-pad, 16px);
-    justify-content: flex-start;
-  }
 
-  & > footer.lf-playground-actions > .lf-playground-submit {
-    margin-inline-start: auto;
+    & > .lf-playground-submit {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      inline-size: 100%;
+      margin-inline-start: 0;
+    }
+
+    & > .lf-playground-revert {
+      justify-self: start;
+    }
+
+    & > .lf-playground-unavailable {
+      grid-column: 1 / -1;
+      text-align: start;
+    }
   }
 
   @container lf-playground-controls (width >= 34rem) {
@@ -147,11 +160,20 @@ lf-playground > .lf-playground-controls {
       grid-column: 1;
     }
 
+    &:not(:has(> aside)) > footer.lf-playground-actions {
+      display: flex;
+      justify-content: flex-start;
+
+      & > .lf-playground-submit {
+        inline-size: auto;
+        margin-inline-start: auto;
+      }
+    }
+
     &:has(> aside) > footer.lf-playground-actions {
       grid-column: 2;
       grid-row: 2;
       align-self: stretch;
-      display: grid;
       grid-template-columns: 1fr auto auto;
       align-content: center;
       justify-content: end;
@@ -161,9 +183,7 @@ lf-playground > .lf-playground-controls {
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-submit {
-      grid-column: 1 / -1;
-      grid-row: 1;
-      margin-inline-start: 0;
+      inline-size: auto;
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-reset {
@@ -176,15 +196,14 @@ lf-playground > .lf-playground-controls {
       grid-row: 2;
     }
 
-    &:has(> aside) > footer.lf-playground-actions > .lf-playground-edited {
-      grid-column: 1 / -1;
-      inline-size: 0;
-      min-inline-size: 100%;
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-revert {
+      grid-column: 1;
+      grid-row: 2;
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-unavailable {
-      grid-column: 1 / -1;
       max-inline-size: 16rem;
+      text-align: end;
     }
   }
 }
@@ -509,6 +528,7 @@ lf-playground[controls="rail"] {
   & :where(output) {
     color: var(--lf-muted);
     font: var(--lf-font-code);
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -709,30 +729,6 @@ lf-playground[controls="rail"] {
       margin: 0;
     }
   }
-  lf-playground > .lf-playground-controls > footer.lf-playground-actions {
-    display: grid;
-    grid-template-columns: auto auto 1fr;
-
-    & > .lf-playground-submit {
-      grid-column: 1 / -1;
-      grid-row: 1;
-      inline-size: 100%;
-      margin-inline-start: 0;
-    }
-
-    & > .lf-playground-edited {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      flex-direction: column;
-      align-items: flex-start;
-      text-align: start;
-    }
-
-    & > .lf-playground-unavailable {
-      grid-column: 1 / -1;
-      text-align: start;
-    }
-  }
 }
 
 /* ---------- Presets, outputs, actions, and popover ---------- */
@@ -789,19 +785,11 @@ lf-playground-output output {
         var(--lf-reach-room)
     )
     var(--lf-sp-2);
-}
 
-.lf-playground-edited {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: var(--lf-sp-1) var(--lf-sp-2);
-  padding-block: calc(2 * var(--lf-reach-room));
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-  text-align: end;
+  & > .lf-playground-revert {
+    font: var(--lf-font-small);
+    --lf-line: var(--lf-icon-action-face);
+  }
 }
 
 .lf-playground-unavailable {

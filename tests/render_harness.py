@@ -2838,8 +2838,8 @@ def open_views_holding(page, node) -> None:
 
 def allow_clipboard(context):
     """Let `context`'s pages read and write the clipboard, and return it. Chromium asks
-    a permission for each; Playwright's Firefox lets a page do both unasked and refuses
-    the permissions' names."""
+    a permission for each; Playwright's Firefox refuses the permissions' names and lets
+    a page do both under `FIREFOX_PREFS` (leaf_dev/browser.py)."""
     if context.browser.browser_type.name == "chromium":
         context.grant_permissions(["clipboard-read", "clipboard-write"])
     return context

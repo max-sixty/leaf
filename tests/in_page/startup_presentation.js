@@ -15,6 +15,7 @@ import {
 } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
+import { unwatched } from "./write_watch.js";
 
 /** Whether `surface` stands over the floating panel, by the layer it draws in
  *  (dom/geometry.ts, `stackLevel`) and by what a press at the panel's centre lands on. */
@@ -52,17 +53,6 @@ export function regionBody(id        )                {
   return readingRegion(id)?.body.id ?? null;
 }
 
-// Run `read`, which reads the page by changing it and putting it back, unwatched: the
-// write watch would read the change as a write that changes nothing
-// (tests/write_watch.js, `lfUnwatched`).
-const unwatched =    (read         )    => {
-  const run          = Reflect.get(window, "lfUnwatched");
-  if (typeof run !== "function") throw new Error("the page has no write watch");
-  const value          = run(read);
-  // `lfUnwatched` hands back what `read` returned.
-  return value     ;
-};
-
 /** Whether the page holds the region `id`. */
 export function holdsRegion(id        )          {
   return readingRegion(id) !== undefined;
@@ -71,12 +61,12 @@ export function holdsRegion(id        )          {
 // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
 const hold = (box         , name        , bound         ) => {
   box.setAttribute("data-lf-scroll", name);
-  const args                                   = { name };
-  if (bound !== undefined) args.bound = bound;
   Effect.runFork(
-    Mount.run(ReadingRegion, { node: box, args, send: () => Effect.void }).pipe(
-      Effect.scoped,
-    ),
+    Mount.run(ReadingRegion, {
+      node: box,
+      args: { name, bound },
+      send: () => Effect.void,
+    }).pipe(Effect.scoped),
   );
 };
 const frames = () =>
@@ -259,7 +249,7 @@ export function paneMoved(pane         ) {
     return {
       retired,
       restored: readingRegion(id)?.body.id ?? null,
-      value: input.value,
+      value: pane.querySelector("input")?.value ?? null,
       label: pane.getAttribute("aria-label"),
       unwrapped: authored === pane.firstChild,
     };

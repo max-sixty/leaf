@@ -6133,19 +6133,8 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": 900, "height": 600})
     # A draft written on the passage, which the page opens again on a visit.
-    page.evaluate(
-        """async () => {
-          const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-          const load = (path) => import(new URL(path, new URL(boot, location.href)).href);
-          const {saveDraft} = await load('runtime/records/drafts.js');
-          const {DRAFT_FORMAT} = await load('runtime/state/kernel-facts.js');
-          const {anchorKey} = await load('runtime/base/anchor-coordinate.js');
-          const anchor = {element: 'both', quote: 'match starts here and ends inside'};
-          saveDraft('comment:' + anchorKey(anchor), 'My draft words', {
-            format: DRAFT_FORMAT, anchor, revision: 1, suggest: false, about: null,
-            drawing: null, touched: Date.now(),
-          });
-        }"""
+    render_anchors.keep_comment_draft(
+        page, "both", "match starts here and ends inside", "My draft words"
     )
     page.add_init_script(script=HEARD_AS_IT_STARTS)
     page.goto(page.url)

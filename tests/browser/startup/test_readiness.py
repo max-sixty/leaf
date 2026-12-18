@@ -2831,7 +2831,7 @@ def test_the_first_startup_fault_names_the_page(browser, serve):
     page.wait_for_function("() => window.faulted")
     root = page.locator("html")
     expect(root).to_have_attribute("data-lf-startup-error", re.compile("first fault"))
-    assert root.evaluate("root => root.lfStartupException.message") == "first fault"
+    assert startup_readiness.startup_fault(page) == "first fault"
     expect(root).not_to_have_attribute("data-lf-interactive", "")
     reported_browser_errors(
         page, "Error: first fault", "Error: first fault", "Error: later fault"
@@ -2850,9 +2850,7 @@ def test_a_boot_that_fails_after_it_waits_names_the_startup_fault(browser, serve
     expect(root).to_have_attribute(
         "data-lf-startup-error", re.compile("dynamically imported module")
     )
-    assert "annotation-overlay" in root.evaluate(
-        "root => root.lfStartupException.message"
-    )
+    assert "annotation-overlay" in startup_readiness.startup_fault(page)
     consume_browser_errors(page, "dynamically imported module")
 
 

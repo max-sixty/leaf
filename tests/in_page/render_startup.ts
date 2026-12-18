@@ -1,5 +1,6 @@
 /* What tests/journeys/test_render_startup.py draws inside the page. */
-import { onClockTick, textNodesUnder } from "/runtime/check-api.js";
+import { textNodesUnder } from "/runtime/check-api.js";
+import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
@@ -8,24 +9,7 @@ let healthy: number | null = null;
 
 // An element that draws as the page's clock ticks, where what it shows has moved.
 const clockPaint = (paint: (element: HTMLElement) => void) =>
-  class extends HTMLElement {
-    #drawn: number | null = null;
-    #stop: (() => void) | null = null;
-    #paint = () => {
-      if (this.#drawn === version) return;
-      this.#drawn = version;
-      paint(this);
-    };
-    connectedCallback() {
-      this.#paint();
-      const stop = onClockTick(this.#paint);
-      this.#stop = () => void stop();
-    }
-    disconnectedCallback() {
-      this.#stop?.();
-      this.#stop = null;
-    }
-  };
+  drawnByTheClock(() => version, paint);
 
 /** Put on the page four elements that draw as the page's clock ticks, each once what
  *  it shows has moved: three whose draws break once it has, by a read that throws to the

@@ -3,22 +3,35 @@
    that moved them. */
 import { onCurrentLocation } from "/runtime/check-api.js";
 
-let heardMoves                            = [];
+
+
+// What moved the user (dom/focus.ts, `CurrentLocationCause`), in the words the tests
+// compare: the table names every cause the runtime's type allows, so one it renames or
+// adds fails here.
+const CAUSE = {
+  move: "move",
+  step: "step",
+  return: "return",
+  press: "press",
+  drop: "drop",
+}                                         ;
+
+let heardMoves                                           = [];
 let stop                      = null;
 
 /** Start hearing the user's current location afresh, as a reader `onCurrentLocation`
  *  tells, for `heard`. */
 export function listen()       {
   stop?.();
-  const moves                            = (heardMoves = []);
+  const moves                    = (heardMoves = []);
   const unsubscribe = onCurrentLocation((node, cause) => {
-    moves.push([node?.id ?? null, cause]);
+    moves.push([node?.id ?? null, CAUSE[cause]]);
   });
   stop = () => void unsubscribe();
 }
 
 /** Each move heard since `listen`, as the element's id and the move's cause. */
-export function heard()                            {
+export function heard()                    {
   return heardMoves;
 }
 

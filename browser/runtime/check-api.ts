@@ -111,6 +111,8 @@ export { offered } from "./records/questions/offered.js";
 // and the door an owner outside Effect UI gives its commands through.
 export { askKey, declareKeys } from "./dom/keyboard/outside-keys.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
+// A comment's draft as the comment box keeps it, which a test writes as a visit left it.
+export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";

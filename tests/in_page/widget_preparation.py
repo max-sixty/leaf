@@ -15,3 +15,5 @@ watch_presented = InPage("tests/in_page/widget_preparation.js", "watchPresented"
 presented_since = InPage("tests/in_page/widget_preparation.js", "presentedSince")
 application_presented = InPage("tests/in_page/widget_preparation.js", "applicationPresented")
 preparations_settled = InPage("tests/in_page/widget_preparation.js", "preparationsSettled")
+prepare_on_mount = InPage("tests/in_page/widget_preparation.js", "prepareOnMount")
+waits_on = InPage("tests/in_page/widget_preparation.js", "waitsOn")

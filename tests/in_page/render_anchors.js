@@ -2,12 +2,14 @@
    page. */
 import {
   anchorForRange,
+  commentDraft,
   getService,
   move,
   pageRange,
   presentDocument,
   queryAllUnder,
   resolveAnchor,
+  saveDraft,
   TEXT_BLOCK,
   textNodesUnder,
   ThreadActions,
@@ -288,10 +290,10 @@ const selectionRendered = async () => {
 /** Drag across each join of two of the page's readable blocks, once per pair of block
  *  shapes, and across a block alone for a shape no join checked, as a mouse release
  *  does, and say of each drag whether the passage it captured resolves exactly and the
- *  mark it paints stands inside what was selected: the drags attempted, those whose
- *  anchor stands detached or falls back to its element (with each such anchor), and
- *  the words of each drag whose mark is missing, that raised no Comment field, or whose
- *  mark painted outside the selection. */
+ *  mark it paints stands inside what was selected: the drags attempted, the anchor of
+ *  each that resolves to no exact passage, and the words of each drag whose mark is
+ *  missing, that raised no Comment field, or whose mark painted outside the
+ *  selection. */
 export async function dragEachJoin() {
   // The anchored comment box's field joins the page at its first open.
   const commentOffered = () =>
@@ -344,8 +346,6 @@ export async function dragEachJoin() {
   const astray           = [];
   const nonexact           = [];
   let attempted = 0;
-  let detached = 0;
-  let fallback = 0;
   // Whether the drag's mark was checked: true once it resolved as one passage.
   const drag = async (start         , end         ) => {
     attempted++;
@@ -386,8 +386,6 @@ export async function dragEachJoin() {
     // Generated wordless faces and identified data can also retain an element fallback.
     if (!resolved?.exact || resolved.kind !== "passage") {
       nonexact.push(anchor);
-      if (anchor.detached) detached++;
-      else fallback++;
       if (range.collapsed || !range.toString().trim())
         missed.push(`unusable native selection: ${range.toString().slice(0, 70)}`);
       selection.removeAllRanges();
@@ -448,5 +446,13 @@ export async function dragEachJoin() {
     if (!checked.has(shape(block)) && !alone.has(shape(block)))
       alone.set(shape(block), block);
   for (const block of alone.values()) await drag(block, block);
-  return { attempted, detached, fallback, missed, skipped, astray, nonexact };
+  return { attempted, missed, skipped, astray, nonexact };
+}
+
+/** Keep `words` as the draft of a comment on the words `quote` of the element `element`,
+ *  as an earlier visit's comment box left it (`commentDraft`), so the page opens it
+ *  again on its next visit. */
+export function keepCommentDraft(element        , quote        , words        )       {
+  const { ctx, payload } = commentDraft({ anchor: { element, quote }, revision: 1 });
+  saveDraft(ctx, words, payload);
 }

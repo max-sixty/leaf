@@ -106,3 +106,21 @@ export { applicationPresented } from "/runtime/check-api.js";
 export function preparationsSettled(): boolean {
   return renderingState().preparationsSettled;
 }
+
+/** The work `name` as the preparation the test page's
+ *  `lf-local` widget `id` says it has under way as it mounts (`PAGE_WIDGET`,
+ *  tests/render_cases_widgets.py, reads `__heldLocalPresentations`). */
+export function prepareOnMount(id: string, name: string): void {
+  const held: unknown = Reflect.get(globalThis, "__heldLocalPresentations");
+  const work: Map<string, Promise<void>> = held instanceof Map ? held : new Map();
+  work.set(id, underWay(name));
+  Object.assign(globalThis, { __heldLocalPresentations: work });
+}
+
+/** Whether the page has yet to present its region `region` and a drawing of each
+ *  widget `ids` names. */
+export function waitsOn(region: string, ids: string[]): boolean {
+  return (
+    presentationPending().includes(region) && ids.every((id) => drawingsPending(id) > 0)
+  );
+}

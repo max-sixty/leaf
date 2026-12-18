@@ -15,6 +15,7 @@ from in_page import (
     shown_window,
     thread_reading,
     walk_words,
+    widget_preparation,
 )
 from interact_support import (
     append_carried_log_record,
@@ -3020,12 +3021,12 @@ def test_an_open_view_covers_the_page_beneath_it(browser, serve):
       });
       const box = paragraphs[under].getBoundingClientRect();
       return {view: {left: view.left, right: view.right}, under,
-              box: {left: box.left, right: box.right, width: box.width}};
+              box: {left: box.left, right: box.right}};
     }""")
     view, under = reading["view"], reading["box"]
     paragraph = page.locator("main p").nth(reading["under"])
     assert under["left"] < view["left"] or under["right"] > view["right"], reading
-    assert render_floating_panel.seen(paragraph) is None, reading
+    assert render_floating_panel.seen(paragraph)["seen"] is None, reading
 
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
@@ -3033,7 +3034,8 @@ def test_an_open_view_covers_the_page_beneath_it(browser, serve):
     # for the start of that motion, so the paragraph reads whole once it rests.
     panel_settled(page, open=False)
     shown = render_floating_panel.seen(paragraph)
-    assert shown and shown["right"] - shown["left"] >= under["width"] - 1, shown
+    seen = shown["seen"]
+    assert seen and seen["right"] - seen["left"] >= shown["width"] - 1, shown
 
 
 def test_a_tab_into_a_popover_over_an_open_view_leaves_the_view_open(browser, serve):
@@ -3057,12 +3059,12 @@ def test_a_tab_into_a_popover_over_an_open_view_leaves_the_view_open(browser, se
       const view = document.querySelector('.lf-fp-view').getBoundingClientRect();
       const box = document.querySelector('#in-pop').getBoundingClientRect();
       return {over: box.top < view.bottom && box.bottom > view.top
-                && box.left < view.right && box.right > view.left,
-              height: box.height};
+                && box.left < view.right && box.right > view.left};
     }""")
     shown = render_floating_panel.arrive_and_see(button)
+    seen = shown["seen"]
     assert over["over"], over
-    assert shown and shown["bottom"] - shown["top"] >= over["height"] - 0.5, shown
+    assert seen and seen["bottom"] - seen["top"] >= shown["height"] - 0.5, shown
     expect(page.locator("#in-pop")).to_be_focused()
     rendered(page)
     expect(page.locator(".lf-fp-view")).to_have_count(1)
@@ -3100,7 +3102,7 @@ def test_an_arrival_the_opening_view_will_cover_puts_it_away(browser, serve):
     expect(page.locator(".lf-fp-view")).to_have_count(0)
     # Its motions last 3 s here, so wait for the panel to stand closed.
     panel_settled(page, open=False)
-    assert render_floating_panel.seen(page.locator("#foot"))
+    assert render_floating_panel.seen(page.locator("#foot"))["seen"]
 
 
 def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, serve):
@@ -7713,10 +7715,7 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     view = page.locator(panel_view("thread"))
     expect(view.locator(".lf-msg")).to_have_count(1)
     settled(page)
-    page.evaluate("""() => {
-      const pending = new Promise(resolve => { window.releaseAnswer = resolve; });
-      window.__heldLocalPresentations = new Map([['thread-local', pending]]);
-    }""")
+    widget_preparation.prepare_on_mount(page, "thread-local", "the answer's widget")
     append_carried_log_record(
         serve.page_dir,
         {
@@ -7736,7 +7735,7 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     # The feed waits for presentation before reading again, but a local gesture
     # publishes immediately while this answer's widget is still preparing.
     render_floating_panel.post_comment(page, "Another question.")
-    page.evaluate("releaseAnswer()")
+    widget_preparation.finish(page, "the answer's widget")
     told(page)
     press = view.locator(".lf-new-reply")
     expect(press).to_have_text("New reply")

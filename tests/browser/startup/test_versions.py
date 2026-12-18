@@ -290,7 +290,7 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
     resolved = anchoring.resolution(
         page, {"element": "card-x", "quote": "session delete One line"}
     )
-    assert resolved and resolved["kind"] == "passage", resolved
+    assert resolved and resolved["passage"], resolved
     compare_with(page)
     expect(page.locator("#card-x")).to_have_attribute("data-lf-ins-block", "")
 

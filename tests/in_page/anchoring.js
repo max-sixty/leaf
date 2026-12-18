@@ -12,19 +12,32 @@ import { inlineText } from "/runtime/lib/inline.js";
 import { anchorLabel, readAtom } from "/runtime/widget-api.js";
 
 
-/** How the page resolves `anchor` now (`resolveAnchor`): the kind of target it finds,
- *  whether exactly, the status it reports, and the id of the element holding it, or
- *  null where it finds none. */
-export function resolution(
-  anchor        ,
-)                                                                                  {
+
+
+// The status a resolution reports (readings/resolved-target.ts), in the words the
+// tests compare: the table names every status the runtime's type allows, so one it
+// renames or adds fails here.
+const STATUS = {
+  exact: "exact",
+  fallback: "fallback",
+  outdated: "outdated",
+}                                                    ;
+
+/** How the page resolves `anchor` now (`resolveAnchor`): whether it finds words rather
+ *  than an element, whether exactly, the status it reports, and the id of the element
+ *  holding it, or null where it finds none. */
+export function resolution(anchor        )
+
+
+
+
+         {
   const target = resolveAnchor(anchor);
   if (!target) return null;
-  const { kind, exact, status } = target;
   return {
-    kind,
-    exact,
-    status,
+    passage: target.kind === "passage",
+    exact: target.exact,
+    status: STATUS[target.status],
     element: "element" in target ? target.element.id : null,
   };
 }
@@ -62,7 +75,7 @@ const designReading = (target           ) => {
     anchor: target.anchor,
     label: target.label,
     exact: resolved?.exact ?? null,
-    status: resolved?.status ?? null,
+    status: resolved ? STATUS[resolved.status] : null,
   };
 };
 

@@ -16,3 +16,4 @@ foreign_host_query = InPage("tests/in_page/render_anchors.js", "foreignHostQuery
 marks_built_over = InPage("tests/in_page/render_anchors.js", "marksBuiltOver")
 stage_again = InPage("tests/in_page/render_anchors.js", "stageAgain")
 drag_each_join = InPage("tests/in_page/render_anchors.js", "dragEachJoin")
+keep_comment_draft = InPage("tests/in_page/render_anchors.js", "keepCommentDraft")

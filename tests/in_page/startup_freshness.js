@@ -1,5 +1,6 @@
 /* Compiled from startup_freshness.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/startup/test_freshness.py reads and draws inside the page. */
-import { onClockTick, readApplication, readWidget } from "/runtime/check-api.js";
+import { readApplication, readWidget } from "/runtime/check-api.js";
+import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
 import { prepare } from "./widget_preparation.js";
 
 /** Whether the page's authoritative reading says its agent is listening. */
@@ -29,25 +30,13 @@ let paints = 0;
 export function drawUnfinishedPaint()       {
   customElements.define(
     "lf-pending-paint",
-    class extends HTMLElement {
-      #drawn                = null;
-      #stop                      = null;
-      #paint = () => {
-        if (this.#drawn === version) return;
-        this.#drawn = version;
+    drawnByTheClock(
+      () => version,
+      (element) => {
         paints += 1;
-        prepare(this, `paint ${paints}`);
-      };
-      connectedCallback() {
-        this.#paint();
-        const stop = onClockTick(this.#paint);
-        this.#stop = () => void stop();
-      }
-      disconnectedCallback() {
-        this.#stop?.();
-        this.#stop = null;
-      }
-    },
+        prepare(element, `paint ${paints}`);
+      },
+    ),
   );
   document.body.append(document.createElement("lf-pending-paint"));
   version = 1;

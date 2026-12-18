@@ -316,7 +316,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
     )
     # The thread's widget says its preparation as it mounts; the page's is said from
     # inside it now.
-    render_application_boundary.prepare_on_mount(page, "thread-local", "thread")
+    widget_preparation.prepare_on_mount(page, "thread-local", "thread")
     widget_preparation.prepare(page.locator("#page-local button"), "page")
 
     long_thread(serve.page_dir, "thread-widget-question", "Show the thread widget.")
@@ -345,9 +345,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         },
     )
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_count(1)
-    render_application_boundary.waits_on.wait(
-        page, "thread", ["thread-local", "page-local"]
-    )
+    widget_preparation.waits_on.wait(page, "thread", ["thread-local", "page-local"])
     widget_preparation.watch_presented(page, "thread")
     widget_preparation.watch_presented(page, None)
     assert widget_preparation.presented_since(page, "thread") is False
@@ -364,7 +362,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
 
     # A descendant owns its own fail-soft result. Its failure reports once and settles,
     # while the parent list, count, and narrowing keep the same candidate reading.
-    render_application_boundary.prepare_on_mount(page, "thread-failing", "failing")
+    widget_preparation.prepare_on_mount(page, "thread-failing", "failing")
     long_thread(
         serve.page_dir, "failing-widget-question", "Show another thread widget."
     )
@@ -381,7 +379,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         },
     )
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
-    render_application_boundary.waits_on.wait(page, "thread", ["thread-failing"])
+    widget_preparation.waits_on.wait(page, "thread", ["thread-failing"])
     expect_open_threads(page, 2)
     widget_preparation.watch_presented(page, "thread")
     widget_preparation.fail(page, "failing", "thread descendant failure")

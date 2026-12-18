@@ -17,3 +17,10 @@ export function keptForTheTab(name: string): {
   const { store, key } = tabEntryAt(name);
   return { before, after: readAtom(kept), where: { store, key } };
 }
+
+/** The message of the exception behind the page's first startup fault, which the page
+ *  keeps on its root before any module loads (`lfStartupException`), or null where it
+ *  keeps none. */
+export function startupFault(): string | null {
+  return document.documentElement.lfStartupException?.message ?? null;
+}

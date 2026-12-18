@@ -13,7 +13,7 @@ import {
 import { WalkStop } from "/runtime/effect-widget.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
-import { drawingsPending, presentationPending } from "./widget_preparation.js";
+import { waitsOn } from "./widget_preparation.js";
 
 /** Each of `bindings` as the keys Leaf shows spell it on this platform
  *  (dom/keyboard/bindings.ts, `spell`), which writes Shift as ⇧ on a Mac. */
@@ -21,27 +21,33 @@ export function spelled(bindings: string[]): string[] {
   return bindings.map(spell);
 }
 
+type Seen = {
+  seen: { left: number; top: number; right: number; bottom: number } | null;
+  width: number;
+  height: number;
+};
+
 /** The part of `element` the user sees, as every reading of what they see takes it
- *  (dom/geometry.ts, `seenRect`), or null where they see none of it. */
-export function seen(
-  element: Element,
-): { left: number; top: number; right: number; bottom: number } | null {
+ *  (dom/geometry.ts, `seenRect`), or null where they see none of it, with the width and
+ *  height of its whole box at the same instant. */
+export function seen(element: Element): Seen {
   const shown = seenRect(element, new Map());
-  return (
-    shown && {
+  const { width, height } = element.getBoundingClientRect();
+  return {
+    seen: shown && {
       left: shown.left,
       top: shown.top,
       right: shown.right,
       bottom: shown.bottom,
-    }
-  );
+    },
+    width,
+    height,
+  };
 }
 
 /** Move the user onto `element` as a Tab's arrival does (`focusDestination`), and read
  *  in the same task, before the panel answers the arrival, the part of it they see. */
-export function arriveAndSee(
-  element: Element,
-): { left: number; top: number; right: number; bottom: number } | null {
+export function arriveAndSee(element: Element): Seen {
   focusDestination(element, "step");
   return seen(element);
 }
@@ -135,12 +141,12 @@ export function scrollsHeard(): number {
 }
 
 /** Whether the panel draws the widget `id` in a thread's answer while the page's
- *  presentation still waits on the thread and on that widget's drawing. */
+ *  presentation still waits on the thread and on that widget's drawing, read at one
+ *  instant. */
 export function answerPreparing(id: string): boolean {
   return (
     Boolean(document.querySelector(`.lf-floating-panel #${CSS.escape(id)}`)) &&
-    presentationPending().includes("thread") &&
-    drawingsPending(id) > 0
+    waitsOn("thread", [id])
   );
 }
 

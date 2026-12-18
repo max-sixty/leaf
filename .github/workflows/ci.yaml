@@ -8,7 +8,7 @@ name: ci
 # - a push to main adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
-#   `test-firefox` runs those the `browser` fixture reaches in Firefox.
+#   `test-firefox` runs those that take the `browser` fixture in Firefox.
 #   The daily schedule also runs the benchmark (`bench`), whose readings gate
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
@@ -441,9 +441,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Every test the `browser` fixture reaches, in Firefox: `--browser firefox` lends the
-  # worker's Firefox as `browser` and runs only the tests that have no Firefox case of
-  # their own, which `test` already runs there (`tests/conftest.py`, `_firefox_adds`).
+  # Every test that takes the `browser` fixture among its fixtures or as an engine
+  # parameter, in Firefox: `--browser firefox` lends the worker's Firefox as `browser`
+  # and runs only the tests that have no Firefox case of their own, which `test` already
+  # runs there (`tests/conftest.py`, `_firefox_adds`).
   # Users read Leaf in Firefox too, and a test written in Chromium can fail there on a
   # fault in the page or in its own timing that Chromium never shows. Only the daily
   # schedule and a dispatch run it, and a failure turns the run red for tend like

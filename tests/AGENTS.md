@@ -164,10 +164,12 @@ Browser tests use the `browser` and `serve` fixtures, which share one driver and
 per worker, as `firefox_browser` and `webkit_browser` share their engine's process. A
 case takes another engine only where the engine decides what it asserts, such as a
 native scroll, a focus move, layout or paint, and not where Leaf's code does. Every
-test `browser` reaches also runs in Firefox each night, where `--browser firefox` lends
-Firefox as `browser` (the `test-firefox` job). So a test asserts what the user depends
-on in both engines, and takes a reading only Chromium gives, such as `devtools` or a
-trace, through `chromium_alone`, which skips the test in Firefox at that reading. Start
+test that takes `browser` among its fixtures or as an engine parameter also runs in
+Firefox each night, where `--browser firefox` lends Firefox as `browser` (the
+`test-firefox` job); one that asks for it by name at run time stays in Chromium. So a
+test asserts what the user depends on in both engines, and takes a reading only
+Chromium gives, such as `devtools` or a trace, through `chromium_alone`, which skips
+the test in Firefox at that reading. Start
 another browser or subprocess only when its configuration, process boundary or lifetime
 is under test, and add workers only for a measured benefit.
 Panel state lives in `localStorage` and reading position in `sessionStorage`, which a

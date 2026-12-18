@@ -215,10 +215,10 @@ export function createBoxMotionController({
   let waitRoom = false;
   const heightMotion = createHeightTransition(card, {
     onTarget: (h) => {
+      if (h === null) endExpandMotion();
       announceReach();
       if (h === null) {
         holdWriting();
-        syncExpandMotion();
         if (waitRoom) {
           waitRoom = false;
           holdRoom();
@@ -252,14 +252,16 @@ export function createBoxMotionController({
     return field instanceof HTMLElement ? field.scrollTop : null;
   };
 
-  const syncExpandMotion = () => {
-    if (!boxMotion && !heightMotion.active() && innerMotions.length === 0) {
-      delete host.dataset.lfExpandMotion;
-    }
+  // `data-lf-expand-motion` lifts the field's own cap while the motion holds the card's
+  // height. The motion's animations end together, so the first to end drops it, before
+  // the card lets go: an uncapped field in a card at its natural height fits its whole
+  // draft, and loses its scroll.
+  const endExpandMotion = () => {
+    delete host.dataset.lfExpandMotion;
   };
 
   const clearBoxMotion = () => {
-    delete host.dataset.lfExpandMotion;
+    endExpandMotion();
     boxMotion?.cancel();
     boxMotion = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
@@ -349,7 +351,7 @@ export function createBoxMotionController({
         (finished) => {
           if (boxMotion === finished) {
             boxMotion = null;
-            syncExpandMotion();
+            endExpandMotion();
             announceReach();
           }
         },
@@ -362,8 +364,9 @@ export function createBoxMotionController({
         if (!el) return;
         const anim = tweenMotion(el, frames, { duration, easing }, (finished) => {
           const at = innerMotions.indexOf(finished);
-          if (at >= 0) innerMotions.splice(at, 1);
-          syncExpandMotion();
+          if (at < 0) return;
+          innerMotions.splice(at, 1);
+          endExpandMotion();
         });
         if (anim) innerMotions.push(anim);
       };

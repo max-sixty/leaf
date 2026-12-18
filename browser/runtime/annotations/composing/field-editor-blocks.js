@@ -251,6 +251,9 @@ export function createFieldBlocks(
         }
         return text;
       };
+      // The same as a line of its own. Its last marker keeps the space that makes it an
+      // item's, which a quote's `>` does without.
+      const blank = (l      ) => kept(l).replace(/(?<![-+*.)])[ \t]+$/, "");
       const above = line.number > 1 && state.doc.line(line.number - 1);
       change = outdent
         ? { from: line.from, to: line.to, insert: kept(line) + nextItem(parent) }
@@ -258,12 +261,12 @@ export function createFieldBlocks(
           ? {
               from: above.from,
               to: line.to,
-              insert: `${kept(above).trimEnd()}\n${kept(line)}`,
+              insert: `${blank(above)}\n${kept(line)}`,
             }
           : {
               from: line.from,
               to: line.to,
-              insert: `${kept(line).trimEnd()}\n${around.map(carried).join("")}`,
+              insert: `${blank(line)}\n${around.map(carried).join("")}`,
             };
     } else {
       const marker =

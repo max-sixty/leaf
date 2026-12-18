@@ -149,30 +149,46 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
 
 
 def test_a_draft_save_shows_a_brief_corner_save_icon_on_exit(browser, serve):
-    """Exiting a changed draft shows the lone corner Save icon while the toolbar is
-    hidden, swaps it into the toolbar when hovered, and clears it after 1.2 s."""
+    """Exiting a changed draft by keyboard keeps the toolbar hidden while focus rests on
+    the draft, shows the lone corner Save icon, swaps it into the toolbar on Tab focus or
+    hover, and clears it after 1.2 s."""
     page = open_page(browser, serve(JOURNEY_V1))
     draft = page.locator("#draft-ops")
+    tools = draft.locator(".lf-draft-tools")
     heading = page.locator("h1")
     chip = draft.locator(":scope > .lf-draft-saved")
     inline = draft.locator(".lf-draft-tools > .lf-draft-saved")
 
     draft_control(page, "edit", "draft-ops").click()
     write(draft.locator("leaf-text"), "Updated ops note.")
+    heading.hover()
     # Freeze the timer so a slow host cannot expire the 1.2 s window before the assertions run.
     page.clock.install()
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
-    heading.click()
+    page.keyboard.press("ControlOrMeta+Enter")
     expect(draft.locator("leaf-text")).to_have_count(0)
+    expect(draft).to_be_focused()
+    expect(tools).to_have_css("opacity", "0")
     expect(chip).to_have_attribute("data-lf-shown", "")
     expect(chip).to_be_visible()
     expect(chip.locator('svg[data-lf-icon="save"]')).to_have_count(1)
     expect(inline).to_be_hidden()
 
-    draft.hover()
+    page.keyboard.press("Tab")
+    expect(draft_control(page, "edit", "draft-ops")).to_be_focused()
+    expect(tools).to_have_css("opacity", "1")
     expect(chip).to_be_hidden()
     expect(inline).to_be_visible()
     expect(inline.locator('svg[data-lf-icon="save"]')).to_have_count(1)
+
+    heading.click()
+    expect(tools).to_have_css("opacity", "0")
+    expect(chip).to_be_visible()
+    expect(inline).to_be_hidden()
+
+    draft.hover()
+    expect(chip).to_be_hidden()
+    expect(inline).to_be_visible()
 
     heading.hover()
     page.clock.run_for(1250)

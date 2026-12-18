@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from in_page import comment_capture
+from in_page import anchors
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_layout import AIMED, DRAFT_MARK
@@ -71,7 +71,7 @@ def test_selection_snap_stops_at_explicit_table_line_break(browser, serve):
       selection.setBaseAndExtent(first, 0, next, 4);
       return after;
     }""")
-    quote = comment_capture.selected_passage(page)["quote"]
+    quote = anchors.selected_passage(page)["quote"]
     assert before == "Short label here\n"
     assert after == before
     assert quote == "Short label here Then"

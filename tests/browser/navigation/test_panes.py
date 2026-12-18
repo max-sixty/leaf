@@ -4,7 +4,7 @@ scroll behaviors, drags and revisions."""
 import re
 
 import pytest
-from in_page import focus, landing, navigation_panes
+from in_page import focus, landing, render_floating_panel
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import NESTED_PROPOSAL_PAGE, executable_revision, live_url
@@ -841,7 +841,7 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
     )
     box = left.bounding_box()
     page.mouse.move(box["x"] + 50, box["y"] + 50)
-    navigation_panes.hear_scroll_end(left)
+    render_floating_panel.watch_scroll_end(left)
     page.mouse.wheel(
         0,
         left.evaluate(
@@ -849,7 +849,7 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
             " - box.offsetTop - 60"
         ),
     )
-    navigation_panes.scroll_ended.wait(page)
+    render_floating_panel.scroll_ended.wait(page)
     page_at_rest(page)
     before = page.evaluate(landmark)
     # The divider between the panes moves a few pixels each frame, as under a pointer.

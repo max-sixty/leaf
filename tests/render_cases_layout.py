@@ -7,6 +7,7 @@ import struct
 import zlib
 
 from axe_playwright_python.sync_playwright import Axe
+from in_page import restore_cases
 from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -86,16 +87,6 @@ def resize_notice_after_last_probe(page):
     page.evaluate = with_notice
 
 
-def user_view_restore_cases(page):
-    """The return states declared by the runtime that restores them."""
-    return render_probes_model.evaluate_probe(page, "userViewRestoreCases")
-
-
-def apply_restore_case(page, restore_case):
-    """Put exactly one declared return state into this user's stores."""
-    render_probes_model.evaluate_probe(page, "applyRestoreCase", restore_case)
-
-
 def arrival_transition_findings(page, arrival):
     return [
         f"[{arrival}] {transition['property']} transitioned on "
@@ -170,8 +161,8 @@ def arrival_findings(browser, url):
             )
         ]
     found += arrival_transition_findings(page, "first visit")
-    for restore_case in user_view_restore_cases(page):
-        apply_restore_case(page, restore_case)
+    for restored in [case["name"] for case in restore_cases.declared(page)]:
+        restore_cases.arrange(page, restored)
         # A console the last restore case dirtied is not this one's news.
         errors.clear()
         notices.clear()
@@ -180,17 +171,17 @@ def arrival_findings(browser, url):
             render_probes_model.wait_until_ready(page)
         except (PlaywrightTimeout, render_probes_model.PageNotReady):
             found.append(
-                f"[{restore_case['name']}] the page never finished coming up — "
+                f"[{restored}] the page never finished coming up — "
                 + (
                     "; ".join(map(str, [*errors, *notices]))
                     or "and no console error says why"
                 )
             )
             continue
-        found += arrival_transition_findings(page, restore_case["name"])
+        found += arrival_transition_findings(page, restored)
         # A ResizeObserver notice is the gate's to adjudicate over two attempts on
         # the same document; one seen here says nothing on its own.
-        found += [f"[{restore_case['name']}] console: {e}" for e in errors]
+        found += [f"[{restored}] console: {e}" for e in errors]
     return found
 
 

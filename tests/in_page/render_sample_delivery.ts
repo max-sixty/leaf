@@ -9,7 +9,8 @@ import {
   recordInteraction,
   registerSampleCommand,
 } from "/runtime/check-api.js";
-import type { BrowserCommand, ServedState } from "../../browser/types/contract.js";
+import type { BrowserCommand } from "../../browser/types/contract.js";
+import { servedState } from "./served_state.js";
 
 let waiting = false;
 
@@ -73,14 +74,10 @@ export function threadRequestIs(state: "received" | "answered"): boolean {
   return state === "received" ? request !== null : answered;
 }
 
-// The page's state, as its server serves it.
-const servedState = async () =>
-  (await (await fetch("api/state")).json()) as ServedState;
-
 /** Post a comment of `text` sent as attempt `attempt` straight to the sample's server,
  *  under the layer the server serves, as a page's send does. */
 export async function postComment(text: string, attempt: string): Promise<void> {
-  const state = await servedState();
+  const state = await servedState("api/state");
   const comment: BrowserCommand = { kind: "comment", revision: 1, text, attempt };
   const response = await fetch("api/event", {
     method: "POST",
@@ -95,6 +92,6 @@ export async function postComment(text: string, attempt: string): Promise<void> 
 
 /** Whether the state the sample's server serves holds an event saying `text`. */
 export async function servedHolds(text: string): Promise<boolean> {
-  const state = await servedState();
+  const state = await servedState("api/state");
   return state.events.some((event) => event.kind === "comment" && event.text === text);
 }

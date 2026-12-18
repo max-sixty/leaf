@@ -155,7 +155,7 @@ def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, 
 
     first.bring_to_front()
     first.wait_for_function("() => document.hasFocus()")
-    expect(first_draft.locator('[data-lf-draft-action="edit"]')).to_be_focused()
+    expect(first_draft).to_be_focused()
 
 
 def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, one_user):

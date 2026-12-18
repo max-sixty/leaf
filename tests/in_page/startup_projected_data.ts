@@ -2,6 +2,8 @@
 import { getService, PageNavigation } from "/runtime/check-api.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import type { ServedState } from "../../browser/types/contract.js";
+import { servedState } from "./served_state.js";
 import { fail, prepare } from "./widget_preparation.js";
 
 /** Travel to the datum `key` that the widget `#jump` names in its `for` field
@@ -102,4 +104,45 @@ export function failLaterDrawings(widget: Shown, failure: string): void {
  *  many mount drawings ran, and how many drawings each later failure ran. */
 export function drawings() {
   return { before, afterMount, mountDeliveries: mounts, draws };
+}
+
+/** The version of the data the page's server serves now, and the revision of the source
+ *  `name` in it. */
+export async function servedSource(
+  name: string,
+): Promise<{ version: string; revision: string }> {
+  const { data } = await servedState("/api/state");
+  const source = data.sources?.[name];
+  if (!source?.revision) throw new Error(`the server serves no revision of ${name}`);
+  return { version: data.version, revision: source.revision };
+}
+
+let noted: ServedState | null = null;
+
+/** Note the state the page's server serves now, for `crossWithNoted`. */
+export async function noteServedState(): Promise<void> {
+  noted = await servedState("/api/state");
+}
+
+/** `state`, an answer of the page's server, as one that crossed the log's later events
+ *  on its way: its data with the events and their reading as `noteServedState` noted
+ *  them. Null where `state` brings no data newer than that. */
+export function crossWithNoted(state: ServedState): ServedState | null {
+  if (!noted) throw new Error("note the served state before crossing with it");
+  if (state.data.version === noted.data.version) return null;
+  state.events = noted.events;
+  state.browser = noted.browser;
+  return state;
+}
+
+/** The state the page's server serves now as a read overtaken by every other would
+ *  bring it: taken before them all, by a clock standing at `now`; with the reading it
+ *  carries. */
+export async function overtakenState(
+  now: string,
+): Promise<{ state: ServedState; reading: string }> {
+  const state = await servedState("/api/state");
+  state.taken = 0;
+  state.now = now;
+  return { state, reading: state.reading };
 }

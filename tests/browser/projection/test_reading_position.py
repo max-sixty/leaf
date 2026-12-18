@@ -524,15 +524,9 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     before = paragraph.evaluate("el => el.getBoundingClientRect().top")
 
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    view = page.evaluate(
-        """() => {
-          for (const key of Object.keys(sessionStorage))
-            if (key.endsWith('lf-view')) return JSON.parse(sessionStorage[key]).page;
-          return null;
-        }"""
-    )
-    assert view["quote"].startswith(reading), view
-    assert view["element"] == "shadow-reading", view
+    saved = projection_reading_position.saved_place(page)
+    assert saved["quote"].startswith(reading), saved
+    assert saved["element"] == "shadow-reading", saved
 
     revised = first.replace(
         '<lf-shadow-reading id="shadow-reading">',
@@ -1001,15 +995,12 @@ def test_the_reading_position_restores_onto_a_section_that_draws_no_box(browser,
     # object directly; pagehide stores the same capture for document travel, which gives
     # the test a view of it without adding a second diagnostic representation.
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    view = page.evaluate("""() => {
-      for (const k of Object.keys(sessionStorage))
-        if (k.endsWith('lf-view')) return JSON.parse(sessionStorage[k]).page;
-      return null; }""")
-    assert view and view["element"] == "wrap", (
-        f"the landmark was not the boxless wrapper: {view}"
+    saved = projection_reading_position.saved_place(page)
+    assert saved["element"] == "wrap", (
+        f"the landmark was not the boxless wrapper: {saved}"
     )
-    assert view["quote"].startswith("Held"), (
-        f"v2 still holds this quote, so the section branch never ran: {view}"
+    assert saved["quote"].startswith("Held"), (
+        f"v2 still holds this quote, so the section branch never ran: {saved}"
     )
 
     stamp_page(d, KEPT_SECTION_PAGE, "two")

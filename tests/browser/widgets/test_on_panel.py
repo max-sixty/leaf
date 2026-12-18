@@ -1483,8 +1483,9 @@ def thread_about_the_timeline(d):
 def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     """An agent's answer that leaves the user a move, in a thread about a decision, is
     one place with the decision: `m` stops there once and On Me draws one card, the
-    decision's, carrying the answer. Choosing on the card keeps the answer there with
-    its Reply, rather than moving it to a card of its own above."""
+    decision's, carrying the answer just under the decision's name. Choosing on the card
+    keeps the answer there with its Reply, rather than moving it to a card of its own
+    above."""
     url = serve(TWO_DECISIONS_PAGE)
     _, reply = thread_about_the_timeline(serve.page_dir)
     page = open_page(browser, url)
@@ -1497,6 +1498,9 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     expect(cards).to_have_count(2)
     carrier = on_card(page, "widget:timeline")
     expect(carrier.locator(".lf-fp-asked")).to_contain_text("Previews added")
+    name = carrier.locator(".lf-fp-prompt").bounding_box()
+    said = carrier.locator(".lf-fp-asked .lf-msg-head").bounding_box()
+    assert 0 <= said["y"] - (name["y"] + name["height"]) < said["height"] / 2
     before = on_card(page, "widget:ship").bounding_box()
     carrier.get_by_role("button", name="Land it").click()
     expect(carrier.locator(".lf-fp-said")).to_have_text("Answered: Land it")

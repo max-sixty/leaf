@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import startup_readiness
+from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
@@ -725,12 +725,6 @@ NAME_AND_TOWN = (
     '<p id="later">Later.</p>'
 )
 
-# The checkpoint the tab keeps for the entry the page stands on, if any
-# (records/history.js).
-CHECKPOINT = """() => JSON.parse(sessionStorage.getItem(
-  document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
-  + navigation.currentEntry.key) ?? 'null')"""
-
 # The page going hidden, as when the user switches tabs; a hidden tab the browser
 # discards goes with no `pagehide`, so what the tab holds then is what its next load
 # finds.
@@ -738,17 +732,6 @@ SHOW_AS = """(state) => {
   Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
   document.dispatchEvent(new Event("visibilitychange"));
 }"""
-
-
-def carried_values(page):
-    """The values the entry's checkpoint carries, by control id, apart from the words
-    typed there it carries beside them."""
-    stored = page.evaluate(CHECKPOINT) or {}
-    return {
-        record["id"]: record.get("state", {}).get("value")
-        for record in stored.get("controls", [])
-        if "words" not in record
-    }
 
 
 def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
@@ -2225,7 +2208,7 @@ def test_a_page_that_starts_hidden_keeps_its_checkpoint(browser, serve):
         holding(page, module, 1, "the arriving document's entry module")
         page.wait_for_function("document.readyState !== 'loading'")
         assert page.evaluate("document.visibilityState") == "hidden"
-        stored = carried_values(page)
+        stored = checkpoint.carried_values(page)
     finally:
         page.unroute("**/leaf.js")
         for route in module:
@@ -2257,7 +2240,7 @@ def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser,
         page.wait_for_function("document.readyState !== 'loading'")
         page.mouse.click(10, 10)
         page.evaluate(SHOW_AS, "hidden")
-        hidden = carried_values(page)
+        hidden = checkpoint.carried_values(page)
         page.evaluate(SHOW_AS, "visible")
     finally:
         page.unroute("**/leaf.js")
@@ -2366,7 +2349,7 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Again."},
             )
     page.evaluate(SHOW_AS, "hidden")
-    assert carried_values(page).get("who") == "Grace"
+    assert checkpoint.carried_values(page)["who"] == "Grace"
 
 
 def scroll_away(page):

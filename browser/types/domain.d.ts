@@ -30,36 +30,12 @@ type OptionalAttempt<T> = T extends unknown
   ? Omit<T, "attempt"> & { attempt?: string }
   : never;
 export type PendingCommand = OptionalAttempt<Command>;
-/** One piece of news a reading carries (host/semantic-news.js), as the announcer queues
- * it (transport/notifications.js). */
-export type SemanticNews = ContentNews | FailureNews | QuestionNews | EmptiedNews;
-type ContentNews = {
-  kind: "agent_content";
-  key: string;
-  thread: string;
-  message: Message;
-  version: string;
-};
-type FailureNews = {
-  kind: "response_failure";
-  key: string;
-  input: string;
-  thread: string | null;
-  seq: number;
-};
-export type QuestionNews = {
-  kind: "user_question";
-  key: string;
-  sourceKey: string;
-  episode: number;
-  source: string;
-  thread: string | null;
-  message: string | null;
-};
-type EmptiedNews = {
-  kind: "on_me_empty";
-  key: string;
-};
+/** One piece of news a reading carries (host/semantic-news.js). */
+export type SemanticNews =
+  | { kind: "agent_content"; thread: string; message: Message }
+  | { kind: "response_failure" }
+  | { kind: "user_question"; message: string | null }
+  | { kind: "on_me_empty" };
 /** A publication as `leaf.source.data.read_source` serves it, before widget delivery. */
 export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string];
 /** Where a widget input's value came from: the page source, the revision of it that

@@ -18,8 +18,8 @@ export const onList = (whom: string) => (whom === "me" ? "On Me" : `On ${whom}`)
 // What an On list says while it lists nothing, by the reading's `phase`: that nothing
 // waits on whoever it is on once the server's reading is in, else that the list can't
 // be had while the server is offline or is still loading, as Threads says of its list.
-// On Me's words are its empty view's, `m` pressed over it, and the notice of a reading
-// that empties it (host/semantic-news.js).
+// On Me's words are its empty view's, `m` pressed over it, and what the live region says
+// of a reading that empties it (host/semantic-news.js).
 /** @param whom `me`, or the agent's name */
 export const emptyOnList = (phase: string, whom: string) =>
   phase === "ready"

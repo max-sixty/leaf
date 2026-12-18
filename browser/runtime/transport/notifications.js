@@ -27,15 +27,28 @@
    acts for anything else. Any notice stands no longer than what its words say holds
    (`stands`), shown or waiting: news that a comparison would show changes goes once a
    comparison stands, and "No changes marked" once one marks some, rather than saying
-   for the rest of its moment what the screen beside it contradicts. A notice of a change
-   to where the user stands names that fact (`about`), as "Annotations hidden" names
-   the annotations, so a surface whose words already say where the user stands, as the
-   page field's do (panel/field-controller.ts, `standing`), leaves it to them, unless it offers
-   a press, which those words don't, while the folded leaf's peek and a thread's field,
-   which say none, show it. Only the panel knows which
-   surface draws the seat, so such a notice holds it as any other does, unseen on the
-   page field for its moment, with news waiting behind it there too. The user chose a
-   notice's press, so a Resolve that moves the
+   for the rest of its moment what the screen beside it contradicts.
+
+   What already shows a piece of news decides which surfaces say it in words:
+   - News the leaf goes on showing is no notice: an agent's message is the leaf's dot,
+     and something new on On Me, a failed answer included, is its count
+     (host/semantic-news.js).
+   - News a surface may already show names its fact (`about`), and each surface leaves out
+     the facts it shows (panel/field-controller.ts, `passingFacts`). The page field's
+     words say where the user stands, so it leaves "Annotations hidden" to them, unless
+     the notice offers a press, which those words don't. The folded leaf's peek covers
+     part of the page and offers no press, so it leaves out what the user watched
+     happen, as a thread closes where they resolved it.
+   - Anything else is a notice on every surface: why a press did nothing ("No open
+     threads"), what a press did out of sight ("Draft kept", "Link copied"), which
+     gesture ⌘Z took back, and what changed while the user was away ("3 changes since
+     v2").
+   The live region hears all three. The user asked for this, so that the peek says
+   nothing they can already tell from the leaf. Only the panel knows which surface draws
+   the seat, so a notice a surface leaves out still holds it for its moment, with news
+   waiting behind it.
+
+   The user chose a notice's press, so a Resolve that moves the
    panel on leaves something there offering to take it back, over a notice of text
    alone, whose subject only the panel's own controls reach. There is no second surface
    for news, so nothing floats in a corner to become a stale pointer target. A failure
@@ -64,24 +77,6 @@ import {               } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -152,6 +147,7 @@ const IDLE_NOTICE                = Object.freeze({
   press: null                      ,
   about: null                 ,
   news: false,
+  held: false,
 });
 const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
 
@@ -162,8 +158,9 @@ const announcementState = Atom.make                     (null);
 
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
-// can, as `{action, keys, run, stands}`; and whether it is news, which answers
-// no gesture of the user's. Errors are no notices: they go through errors.js, which
+// can, as `{action, keys, run, stands}`; what it is `about` (the header); whether it is
+// news, which answers no gesture of the user's; and whether it is past its time, held
+// until the user's next input (`showNotice`). Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
 export const answeringStepAtom                     = Atom.make((get) =>
   get(steppingState),
@@ -184,8 +181,8 @@ export const announcementAtom                                 = Atom.make((get) 
 );
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
-// relays the agent's words too is given as parts, each said by whoever says it
-// (host/semantic-news.js), which the seat draws apart and the live region hears as one line
+// quotes the agent's or the user's words too is given as parts, each said by whoever
+// says it, which the seat draws apart and the live region hears as one line
 // (base/voice.js).
 export const noticeWords = (message       ) =>
   typeof message === "string" ? [leafSays(message)] : message;
@@ -203,9 +200,11 @@ function premisesHold(
 // time. One answering the user's own gesture with a press, or one its caller holds
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
-// from under a hand on its way there. The user's inputs within its time leave it
-// standing, so the Escape that takes the caret out of a reply box, where the field shows
-// no press, shows a discard's Undo rather than ending its notice. News passes on its time,
+// from under a hand on its way there. The folded leaf's peek draws no press, so it drops
+// the notice on its time (`held`; panel/field-controller.ts, `passingFacts`). The user's
+// inputs within its time leave it standing, so the Escape that takes the caret out of a
+// reply box, where the field shows no press, shows a discard's Undo rather than ending
+// its notice. News passes on its time,
 // its press with it, since it answers nothing the user did: the user chose that news
 // never hold the seat until they act (host/since-seen.js). A press stands no longer than it
 // can act: a gesture the log refused, or one taken back by any route, takes its notice
@@ -231,15 +230,8 @@ export class Notifications extends Context.Service
         Atom.batch(() => registry.set(writable, next));
       // The reading changes in the gesture's task. Its seat paints visible news immediately
       // and coalesces a withdrawal until the script ends, so replacing a notice paints once.
-      const presentNotice = (
-        message       ,
-        visible         ,
-        press                     = null,
-        about                = null,
-        news          = false,
-      ) => {
-        setAtom(noticeState, Object.freeze({ message, visible, press, about, news }));
-      };
+      const presentNotice = (reading               ) =>
+        setAtom(noticeState, Object.freeze(reading));
 
       const runSeatTimer = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
@@ -252,7 +244,8 @@ export class Notifications extends Context.Service
       // handle owns the active occupant's timer, released with its premise watch by
       // `leaveSeat`.
       let seat       = { kind: "idle" };
-      const waitingBackground               = [];
+      // The newest news held back while something else has the seat.
+      let waiting                = null;
       let userContext = false;
 
       function gestureInLayer(moment        ) {
@@ -260,42 +253,13 @@ export class Notifications extends Context.Service
         setAtom(gestureState, Object.freeze({ moment, beat }));
       }
 
-      function textBackground(
-        message       ,
-        stands                      ,
-        press                    ,
-      )             {
-        return { key: "text", value: message, stands, press };
-      }
-
-      // The producer supplies what makes two deferred notices one piece of news. An
-      // interrupted displayed entry is older than anything already waiting under its key;
-      // ordinary new arrivals are newer. One pending entry per key bounds the backlog.
-      function queueBackground(entry            , front = false) {
-        const waiting = waitingBackground.find((w) => w.key === entry.key);
-        if (waiting) {
-          waitingBackground.splice(waitingBackground.indexOf(waiting), 1);
-          if (entry.key === "semantic-news" && waiting.key === "semantic-news")
-            entry = {
-              ...entry,
-              value: front
-                ? entry.combine(entry.value, waiting.value)
-                : entry.combine(waiting.value, entry.value),
-            };
-          else if (front) entry = waiting;
-        }
-        if (front) waitingBackground.unshift(entry);
-        else waitingBackground.push(entry);
-      }
-
-      function leaveSeat(requeueBackground         ) {
+      function leaveSeat(keepsNews         ) {
         const previous = seat;
         seat = { kind: "idle" };
         runSeatTimer(Effect.void);
         if (previous.kind === "notice") {
           previous.stopWatching?.();
-          if (requeueBackground && previous.background)
-            queueBackground(previous.background, true);
+          if (keepsNews) waiting ??= previous.news;
         } else if (previous.kind === "step") {
           setAtom(steppingState, false);
         }
@@ -323,65 +287,52 @@ export class Notifications extends Context.Service
         );
       }
 
-      function showBackground(entry                        ) {
-        while (entry) {
-          const message =
-            entry.key === "text" ? entry.value : entry.format(entry.value);
-          const stands = entry.key === "text" ? entry.stands : null;
-          const press = entry.key === "text" ? entry.press : null;
-          if (wordsText(message) && showNotice(message, entry, press, stands))
-            return true;
-          entry = waitingBackground.shift();
-        }
-        return false;
-      }
-
-      function drainBackground() {
-        if (userContext || seat.kind !== "idle" || !waitingBackground.length)
-          return false;
-        return showBackground(waitingBackground.shift());
+      function drainNews() {
+        if (userContext || seat.kind !== "idle" || !waiting) return false;
+        const { message, options } = waiting;
+        waiting = null;
+        return showNotice(message, options);
       }
 
       function retireNotice() {
         leaveSeat(false);
-        if (drainBackground()) return;
-        presentNotice(registry.get(noticeState).message, false);
+        if (!drainNews()) presentNotice(IDLE_NOTICE);
       }
 
       function yieldNotice() {
         leaveSeat(true);
-        presentNotice(registry.get(noticeState).message, false);
+        presentNotice(IDLE_NOTICE);
       }
 
-      function showNotice(
-        msg       ,
-        background                    = null,
-        press                     = null,
-        stands                       = null,
-        about                = null,
-        holds          = false,
-      ) {
+      function showNotice(message       , options               ) {
+        const {
+          background = false,
+          press = null,
+          stands = null,
+          about = null,
+          holds = false,
+        } = options;
         if (!premisesHold(readInRegistry, stands, press)) return false;
         leaveSeat(!background);
         const stays = holds || Boolean(press && !background);
         const current             = {
           kind: "notice",
-          background,
-          holding: false,
+          news: background ? { message, options } : null,
           stopWatching: null,
         };
         seat = current;
+        const reading = { message, visible: true, press, about, news: background };
         runSeatTimer(
           Effect.sleep(NOTICE_MS).pipe(
             Effect.andThen(
               Effect.sync(() => {
-                if (stays) current.holding = true;
+                if (stays) presentNotice({ ...reading, held: true });
                 else retireNotice();
               }),
             ),
           ),
         );
-        presentNotice(msg, true, press, about, Boolean(background));
+        presentNotice({ ...reading, held: false });
         if (!background) gestureInLayer("notice");
         const premises = [stands, press?.stands].filter((premise) => premise != null);
         if (seat === current && premises.length) {
@@ -401,26 +352,13 @@ export class Notifications extends Context.Service
         return true;
       }
 
-      function noticeInLayer(
-        msg       ,
-        {
-          background = false,
-          announce: speak = true,
-          group = null,
-          press = null,
-          stands = null,
-          about = null,
-          holds = false,
-        }                = {},
-      ) {
-        if (!group && !premisesHold(readInRegistry, stands, press)) return;
-        if (speak) announceInLayer(msg);
-        if (background) {
-          const entry = group ?? textBackground(msg, stands, press);
-          if (userContext || seat.kind !== "idle") return queueBackground(entry);
-          return showBackground(entry);
-        }
-        showNotice(msg, null, press, stands, about, holds);
+      function noticeInLayer(message       , options                = {}) {
+        const { background, announce: speak = true, press, stands } = options;
+        if (!premisesHold(readInRegistry, stands ?? null, press ?? null)) return;
+        if (speak) announceInLayer(message);
+        if (background && (userContext || seat.kind !== "idle"))
+          waiting = { message, options };
+        else showNotice(message, options);
       }
 
       function answerStepInLayer() {
@@ -431,7 +369,7 @@ export class Notifications extends Context.Service
             Effect.andThen(
               Effect.sync(() => {
                 leaveSeat(false);
-                drainBackground();
+                drainNews();
               }),
             ),
           ),
@@ -441,8 +379,8 @@ export class Notifications extends Context.Service
 
       function setNoticeContextInLayer(active         ) {
         userContext = active;
-        if (active && seat.kind === "notice" && seat.background) yieldNotice();
-        else if (!active) drainBackground();
+        if (active && seat.kind === "notice" && seat.news) yieldNotice();
+        else if (!active) drainNews();
       }
 
       const service                       = {
@@ -458,7 +396,7 @@ export class Notifications extends Context.Service
         announceInLayer(detail);
       addEventListener(ANNOUNCE, onAnnounce);
       const stopUserInput = onUserInput((event) => {
-        if (seat.kind !== "notice" || !seat.holding) return;
+        if (!registry.get(noticeState).held) return;
         const path = event.composedPath();
         if (
           path.some(
@@ -474,8 +412,8 @@ export class Notifications extends Context.Service
           window.removeEventListener(ANNOUNCE, onAnnounce);
           stopUserInput();
           leaveSeat(false);
-          waitingBackground.length = 0;
-          presentNotice("", false);
+          waiting = null;
+          presentNotice(IDLE_NOTICE);
           setAtom(gestureState, INITIAL_GESTURE);
           setAtom(announcementState, null);
           for (const unlisten of mounted) unlisten();

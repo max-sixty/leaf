@@ -41,12 +41,19 @@ call. A module follows them, though the checks don't all hold them:
   a runtime value for Python to compare. The module builds the runtime's objects and
   reads its answers, so a renamed field fails `tsc` in the module rather than passing
   `ty` in a Python dict. `leaf_commands.reply(page, thread, text)` builds the
-  `ThreadAction` a widget issues; `comment_capture.selected_passage` returns the quote
-  and whether it is detached rather than the captured anchor; and a test's
-  contributions are declared in its module (`margin_entries.contribute_faces`) or
-  built from the choices a catalogue makes (`contributions.contribute_controls`). An
-  export whose parameter or result has an object type taken from the runtime's
-  (`Parameters<…>`, `ReturnType<…>`) is the sign of a function to reshape.
+  `ThreadAction` a widget issues; `anchors.selected_passage` returns what the captured
+  anchor names; and a test's contributions are declared in its module
+  (`margin_entries.contribute_faces`) or built from the choices a catalogue makes
+  (`contributions.contribute_controls`). An export whose parameter or result has an
+  object type taken from the runtime's (`Parameters<…>`, `ReturnType<…>`) is the sign
+  of a function to reshape.
+- A record of the log's or the server's, such as an anchor or a served state, crosses
+  to Python whole only to be passed on: written to the log, answered to the page,
+  handed to another function here, or compared whole with another such record
+  (`startup_projected_data.overtaken_state`, and the `anchor` that
+  `anchors.selected_passage` returns beside its reading). A test that asserts on a
+  field of one asks a module for it, since `not anchor.get("detached")` passes for good
+  once the runtime calls it something else.
 - `tsc` checks an object literal against the runtime's type only where the literal
   meets that type directly: as an argument, an annotated variable or an annotated
   return. A literal a callback returns, or one merged in through a conditional spread,

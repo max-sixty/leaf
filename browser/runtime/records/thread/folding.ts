@@ -8,9 +8,10 @@
    where threads open (records/undo.js, `returnToThread`). records/undo.js notes the resolution for ⌘Z
    and the notice's Undo (`retainGesture`).
 
-   A sent resolution says what it did in the notice seat, since its landing may carry the
-   user away from the thread and leave nothing on screen to say it was resolved, and
-   offers the press that matters most next (`nextStep`). After a Resolve that is the
+   A sent resolution says what it did in the panel's line, since its landing may carry the
+   user on to another thread, and offers the press that matters most next (`nextStep`).
+   Folded, the panel's leaf leaves that unsaid, since the user saw the thread close where
+   they resolved it (panel/field-controller.ts, `SHOWN_FOLDED`). After a Resolve that is the
    next open thread, `t`'s press, while one stands open, which the field shows only
    while `t` would take the user to it (panel/field-controller.ts, `noticeRuns`), so
    not once a Resolve has moved them on to the last; after a Reopen, or a Resolve
@@ -95,6 +96,7 @@ export async function changeResolution({
       ? inlineWords(joinInline(["Resolved ", named], ""))
       : "All threads resolved";
   getService(Notifications).notice(said, {
+    about: "resolution",
     press: nextStep(!resolved, undo.offerUndo(attempt)),
   });
   await landGesture({

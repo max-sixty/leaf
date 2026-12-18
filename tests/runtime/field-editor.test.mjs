@@ -1330,6 +1330,59 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
   assert.equal(under.type("⏎"), "Para\n\n- \n- [x] Foo");
 });
 
+test("a message's draft opens a block at the space after its mark", async () => {
+  // The quotes, items and headings drawn on the last line after each key.
+  const drawn = ({ view: { state } }) => {
+    const last = state.doc.line(state.doc.lines);
+    const { boxes, lines } = previewInfo(state);
+    return (
+      boxes.filter(({ from, to }) => from <= last.from && last.from <= to).length +
+      Number(/lf-md-heading/.test(lines.get(last.from) ?? ""))
+    );
+  };
+  for (const [source, keys, blocks] of [
+    ["", "- *but*", [0, 1, 1, 1, 1, 1, 1]],
+    ["- a\n\n", "- - x", [0, 1, 1, 1, 1]],
+    ["- a\n", "Para", [0, 0, 0, 0]],
+    ["> a\n", "Para", [0, 0, 0, 0]],
+    ["", "+1", [0, 0]],
+    ["", "1.5", [0, 0, 0]],
+    ["", "# #1", [0, 1, 1, 1]],
+  ]) {
+    const field = await draftField(source);
+    assert.deepEqual(
+      [...keys].map((key) => (field.type(key), drawn(field))),
+      blocks,
+      keys,
+    );
+  }
+  // Backspace takes back the mark just typed, and the line where Shift+Enter carried it.
+  for (const [source, left] of [
+    ["- *", "- "],
+    ["- - ", "- -"],
+    ["- > ", "- "],
+    ["Para\n- ", "Para\n"],
+    ["Para\n  - ", "Para\n  "],
+    ["Para\n\n> ", "Para\n\n"],
+    ["- a\n\n- ", "- a\n\n"],
+    ["- a\n- ", "- a"],
+  ])
+    assert.equal((await draftField(source)).type("⌫"), left, source);
+  // An item left for the next line of its own keeps the space that makes it one.
+  assert.equal((await draftField("- > ")).type("⏎x"), "- \n  x");
+});
+
+test("a message's draft shows the spaces its lines start with", async () => {
+  const hidden = ({ view: { state } }) =>
+    previewInfo(state).ranges.filter(({ replace }) => replace).length;
+  const field = await draftField("if x:\n");
+  assert.equal(field.type("   go"), "if x:\n   go");
+  assert.equal(hidden(field), 0);
+  assert.equal((await draftField("Para\n ")).type("⌫"), "Para\n");
+  // In a list item they place the line under its words.
+  assert.equal(hidden(await draftField("- item\n  more")), 1);
+});
+
 // The field redraws what an edit replaces, so Backspace and Delete on a message's
 // blank lines replace only the line they take, though the edit the check weighs runs
 // from the paragraph above.
@@ -2257,14 +2310,22 @@ function checkStepInvariants({
       ? charDiff(streamBefore, streamAfter)
       : streamDiff(streamBefore, streamAfter);
     if (ch.trim()) {
+      const inserted = diff.inserted.map((c) => c.ch).join("");
       const trailingBreak =
         was.endsWith("\\\n") &&
         diff.removed.length === 1 &&
         diff.removed[0].ch === "\\" &&
-        diff.inserted.map((c) => c.ch).join("") === ch;
+        inserted === ch;
+      // A word on the line above an ordered list starting past 1 shows its number as
+      // words, since such a list cannot interrupt a paragraph (CommonMark).
+      const orderedAsWords =
+        !diff.removed.length &&
+        inserted.startsWith(ch) &&
+        /^\d+[.)]$/.test(inserted.slice(ch.length));
       if (
-        (diff.removed.length !== 0 || diff.inserted.map((c) => c.ch).join("") !== ch) &&
+        (diff.removed.length !== 0 || inserted !== ch) &&
         !trailingBreak &&
+        !orderedAsWords &&
         !besidePunct
       ) {
         recordFailure(

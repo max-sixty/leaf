@@ -1,5 +1,4 @@
 import {
-  USER_VIEW_RESTORE_CASES,
   ThreadActions,
   declarationFor,
   getService,
@@ -100,7 +99,6 @@ export const busyWidgets = () =>
 // moves every box it scrolls, and no widget `aria-busy`.
 export const pageSettled = () =>
   moving().length === 0 && !scrolling() && busyWidgets().length === 0;
-export const userViewRestoreCases = () => USER_VIEW_RESTORE_CASES;
 
 const formControl = (/** @type {Element} */ node) =>
   node.ownerDocument.defaultView?.customElements.get(node.localName)?.formAssociated ===
@@ -128,14 +126,6 @@ export function issueNode(initial) {
   while (node && view(node) !== globalThis.top) node = view(node)?.frameElement ?? null;
   if (!node) return null;
   return { at: at(node), owned };
-}
-
-/** @param {(typeof USER_VIEW_RESTORE_CASES)[number]} restoreCase */
-export function applyRestoreCase(restoreCase) {
-  localStorage.clear();
-  sessionStorage.clear();
-  const store = restoreCase.store === "session" ? sessionStorage : localStorage;
-  store.setItem(restoreCase.key, restoreCase.value);
 }
 
 // Every post this tab has made to /api/event has ended, the page's error reports

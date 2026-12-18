@@ -4,6 +4,7 @@ saving and its controls, Enter, and comparing versions."""
 import html
 import re
 import shutil
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import copy_outcomes, draft_drawing, gestures
@@ -148,12 +149,11 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
         f"the box opened on {selected!r} rather than the word selected"
     )
 
-    # Closing states both properties in reverse, and the focus half is a question
-    # only because the ✎ is CSS-hidden for as long as the editor is there: #close
-    # reaches for it the instant the editor goes, so a style that hadn't caught up
-    # would drop a keyboard user back at the top of the page.
+    # Closing states both properties in reverse, returning focus to the draft itself so
+    # keyboard users stay in place (Enter copies, Tab reaches Edit) without pinning the
+    # toolbar over line 1.
     page.keyboard.press("Escape")
-    expect(pencil).to_be_focused()
+    expect(page.locator("#draft-ops")).to_be_focused()
     expect(pencil).to_have_attribute("aria-expanded", "false")
     assert page.locator("#draft-ops").bounding_box() == host, (
         "the draft came back from an edit a different shape than it went in"
@@ -1417,9 +1417,9 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     browser, serve
 ):
     """A draft lends its question no digits, so a digit typed while focused on the question
-    or in the editor is not a command; the user Tabs to Edit and saves with
-    Mod+Enter. Edit shows before the pointer or a key reaches the box, since it is the
-    way to answer."""
+    or in the editor is not a command; its toolbar stays hidden at rest even on a required
+    draft until hovered or focused via Tab, hides again when opened by keyboard, and
+    Mod+Enter saves cleanly."""
     original = "Keep **this** source editable."
     page = open_page(
         browser,
@@ -1434,8 +1434,9 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     )
     question = page.locator("#note-decision")
     editor = page.locator("#note leaf-text")
+    tools = page.locator("#note .lf-draft-tools")
     edit = draft_control(page, "edit", "note")
-    expect(page.locator("#note .lf-draft-tools")).to_have_css("opacity", "1")
+    expect(tools).to_have_css("opacity", "0")
 
     page.keyboard.press("m")
     expect(question).to_be_focused()
@@ -1445,8 +1446,10 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     expect(editor).to_have_count(0)
     page.keyboard.press("Tab")
     expect(edit).to_be_focused()
+    expect(tools).to_have_css("opacity", "1")
     page.keyboard.press("Enter")
     expect(editor).to_be_focused()
+    expect(tools).to_have_css("opacity", "0")
     write(editor, "Keep **these** digits: ")
     page.keyboard.type("12")
     saved = "Keep **these** digits: 12"
@@ -1555,11 +1558,21 @@ def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, ser
     page.mouse.up()
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "Keep this source editable. Now")
-    # A move over the words leaves it away; the pointer coming to it brings it back.
+    # A move over the words leaves it away; entering the corner keeps it hidden during
+    # the 150 ms dwell so it never appears before it takes presses, then reveals and arms
+    # it once the pointer has rested there.
     words = page.locator("#note").bounding_box()
     page.mouse.move(words["x"] + 30, words["y"] + words["height"] / 2)
     assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    rendered(page)
+    page.clock.install()
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.mouse.move(box["x"] + box["width"] / 2 + 2, box["y"] + box["height"] / 2)
+    page.clock.run_for(50)
+    assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
+    page.clock.run_for(120)
+    page.clock.resume()
     expect(tools).to_have_css("opacity", "1")
     expect(tools).to_have_css("pointer-events", "auto")
 
@@ -1710,9 +1723,9 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
         f"generated chrome inside the draft dresses as a press: {inside}"
     )
 
-    # Escape returns focus to Edit, which reopens the editor cleanly.
+    # Escape returns focus to the draft itself, and Edit still reopens cleanly.
     page.keyboard.press("Escape")
-    expect(pencil).to_be_focused()
+    expect(draft).to_be_focused()
     pencil.click()
     expect(editor).to_be_visible()
 
@@ -1908,7 +1921,7 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     press_draft_control(page, "save", "first-draft")
     holding(page, held, 1, "the refused first draft Save")
     expect(draft.locator(".lf-draft-body")).to_have_text("Changed words.")
-    # Edit can't act while the save travels, so the user waits on the draft itself.
+    # Closing the editor returns focus to the draft itself.
     expect(draft).to_be_focused()
     held[0].fulfill(
         status=400, json={"ok": False, "final": True, "error": "refused first edit"}
@@ -1975,11 +1988,11 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     expect(editor).to_have_js_property("value", "Unsent `source`.")
     write(editor, "Changed again.")
     press_draft_control(page, "cancel", "local")
-    expect(edit).to_be_focused()
+    expect(draft).to_be_focused()
     edit.click()
     expect(editor).to_have_js_property("value", "Unsent `source`.")
     page.keyboard.press("Escape")
-    expect(edit).to_be_focused()
+    expect(draft).to_be_focused()
     copy.click()
     assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
     expect(editor).to_have_count(0)
@@ -2038,10 +2051,10 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect_panel_says(page, "Undone: discarded an edit of the draft")
     expect_panel_says(page, "Edit discarded", says=False)
 
-    # Discard, then ⌘Z from the Edit control it lands on.
+    # Discard, then ⌘Z from the draft it lands on.
     press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
-    expect(edit).to_be_focused()
+    expect(page.locator("#note")).to_be_focused()
     page.keyboard.press("ControlOrMeta+z")
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", typed)
@@ -2576,7 +2589,7 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     press_draft_control(page, "cancel", "copy")
     expect(editor).to_have_count(0)
     expect(draft.locator(".lf-draft-body")).to_have_text("Original short text.")
-    expect(draft_control(page, "edit", "copy")).to_be_focused()
+    expect(draft).to_be_focused()
     assert draft.bounding_box()["height"] == pytest.approx(before, abs=1)
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=1)
     assert draft.evaluate("d => getComputedStyle(d).clipPath").startswith("inset(")

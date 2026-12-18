@@ -652,7 +652,11 @@ class LeafText extends HTMLElement {
       if (overlapsAcross(rect, square)) reading.corner = true;
       if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
     };
-    for (const line of view.contentDOM.children) {
+    // A quote's or a list item's box holds its lines and is as wide as the field, so the
+    // lines are read wherever they stand.
+    for (const line of view.contentDOM.querySelectorAll(
+      ".cm-line, .lf-md-formula-block",
+    )) {
       const block = line.getBoundingClientRect();
       if (block.bottom <= top || block.top >= box.bottom) continue;
       const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;

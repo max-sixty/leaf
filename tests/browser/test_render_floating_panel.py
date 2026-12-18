@@ -2221,7 +2221,9 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     the thread started last, on the earlier passage, leads, and the one started first,
     on the later passage, ends the list. The pointer on a thread's row lights the words
     it is about, as the pointer on those words does, and the pointer on those words, or
-    on their margin entry, marks the row. Neither moves anything or takes focus."""
+    on their margin entry, marks the row. The margin entry lights the words as the row
+    does, rather than tracing their block, and the keys on either handle light them as
+    the pointer does. The pointer moves nothing and takes no focus."""
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
@@ -2266,12 +2268,37 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
     page.wait_for_function(f"() => !({HOVER_LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
+
+    # The keys light a thread from either handle as the pointer does: its margin entry
+    # and its row in Threads.
+    marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
+    marker.focus()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(kickoff).to_have_class(MARKED_ROW)
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
+    rows.nth(1).focus()
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+
+    # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
+    # resting on the margin entry gives way to the keys moving on through Threads.
+    marker.hover()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.keyboard.press("ArrowUp")
+    expect(rows.nth(1)).to_be_focused()
+    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
@@ -2281,10 +2308,10 @@ def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
-    rows = threads_rows(page)
-    expect(rows).to_have_count(3)
     write(field(page), "Keep my page comment")
     editor = field(page).element_handle()
+    rows = threads_rows(page)
+    expect(rows).to_have_count(3)
     find = page.get_by_role("button", name="Find a thread or message")
     settled(page)
     stood = find.bounding_box()

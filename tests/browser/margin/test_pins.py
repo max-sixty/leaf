@@ -493,15 +493,15 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     reactor = (
         "import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';\n"
         "import { defineWidget, drawAuthored, drawRoot, widgetProps } from '/runtime/effect-widget.js';\n"
-        "const WatchTraced = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
+        "const WatchPointed = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
         "  Effect.acquireRelease(\n"
         "    Effect.sync(() => {\n"
         "      const observer = new MutationObserver(() => {\n"
-        "        if (!host.hasAttribute('data-lf-traced')) return;\n"
+        "        if (!(host.getAttribute('data-lf-mark') ?? '').split(' ').includes('hover')) return;\n"
         "        const act = document.getElementById('act');\n"
         f"        {REACTIONS[reaction]}\n"
         "      });\n"
-        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-traced'] });\n"
+        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-mark'] });\n"
         "      return observer;\n"
         "    }),\n"
         "    (observer) => Effect.sync(() => observer.disconnect()),\n"
@@ -515,7 +515,7 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         "}).make({\n"
         "  init: () => null,\n"
         "  update: {},\n"
-        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchTraced({})).children(drawAuthored(h, h.props.children ?? []))),\n"
+        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchPointed({})).children(drawAuthored(h, h.props.children ?? []))),\n"
         "});\n"
         "export default defineWidget('lf-test-reactor', Reactor);\n"
     )
@@ -553,7 +553,9 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     )
     margins_laid_out(page)
     page.locator('[data-lf-margin-for="a"] .lf-margin-marker').hover()
-    expect(page.locator("#a")).to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#a")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhover\b")
+    )
     page.wait_for_function(
         """() => {
           const act = document.getElementById('act').getBoundingClientRect();

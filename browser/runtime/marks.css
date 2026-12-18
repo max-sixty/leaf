@@ -83,8 +83,9 @@
    Above the mark, WebKit would paint them in their element's colour instead
    (browser/browser-support.md, "A highlight that sets no colour in WebKit"). The washes
    are one colour at three strengths (tokens.css), and two layers of one colour
-   composite the same in either order. A draft sets its words in the accent.
-   The words take the mark's ink rather
+   composite the same in either order. A draft's words wear the comment's ink over the
+   deepest wash, as the words of the thread the user is in do, since writing it is
+   standing in it. The words take the mark's ink rather
    than a line under them: Chromium rechecks a highlight's text decoration across the
    whole page on every click and keystroke. Hiding the annotations (`g H`) empties the
    durable highlight, `lf-mark` (annotations/comment-marks.js, `shown`), so no rule here
@@ -111,8 +112,8 @@
   background-color: var(--lf-mark-strong);
 }
 [data-lf-marked-words]::highlight(lf-pending) {
-  background-color: var(--lf-mark-pending);
-  color: var(--lf-mark-pending-text);
+  background-color: var(--lf-mark-strong);
+  color: var(--lf-mark-ink-text);
 }
 /* Page search matches (annotations/composing/select-mode.js): every match on the page
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search

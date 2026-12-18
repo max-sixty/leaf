@@ -270,7 +270,7 @@ function createApplication({
   const commentMarks = commentMarksLayer({
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
-    marginThread: () => overlay?.pointedThread() ?? null,
+    marginThread: (under) => overlay?.marginThread(under) ?? null,
     // A click before the chrome mounts, as a script's during startup, means nothing.
     pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });

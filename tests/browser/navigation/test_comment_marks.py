@@ -163,7 +163,7 @@ def test_highlight_paint_reaches_nested_syntax_in_the_widgets_theme(
             return colour;
           };
           return {
-            inks: {comment: ink('--lf-mark-ink-text'), draft: ink('--lf-mark-pending-text')},
+            inks: {comment: ink('--lf-mark-ink-text')},
             ...Object.fromEntries(names.map(name => [name, read(token, name)])),
           };
         }""")
@@ -171,10 +171,10 @@ def test_highlight_paint_reaches_nested_syntax_in_the_widgets_theme(
         for name, style in paint.items():
             assert style["background"] != "rgba(0, 0, 0, 0)", (scheme, name, style)
         # The highlights that set the marked words' ink reach the token, in place of its
-        # syntax colour; hover and the open thread paint under the mark and leave the
-        # ink to it.
+        # syntax colour, a draft's in the comment's ink as a posted comment's; hover and
+        # the open thread paint under the mark and leave the ink to it.
         assert paint["lf-mark"]["color"] == inks["comment"], (scheme, inks, paint)
-        assert paint["lf-pending"]["color"] == inks["draft"], (scheme, inks, paint)
+        assert paint["lf-pending"]["color"] == inks["comment"], (scheme, inks, paint)
         backgrounds.append(paint["lf-mark"]["background"])
         marked = Image.open(io.BytesIO(row.screenshot())).convert("RGB")
         page.evaluate("""() => {
@@ -996,8 +996,8 @@ def test_any_focus_on_a_note_rings_its_block_and_follows_it_redrawn(browser, ser
     expect(note).to_be_focused()
     assert not note.evaluate("note => note.matches(':focus-visible')")
     assert _ring_round(page, "#p1")
-    # From the keys, the block also wears the trace of the note's margin entry, whose
-    # grey the ring's accent outranks. The Tab leaves the page: the ring comes off at the
+    # From the keys, the block also wears the trace of the card the note's thread
+    # shows, in the comment's violet, which the ring's accent outranks. The Tab leaves the page: the ring comes off at the
     # blur, and the runtime reads the departure a task later (dom/focus.js,
     # `readDeparture`). Focus back on the note before that reading is no arrival, since
     # the user never left, so the refocus waits for a task queued after it.
@@ -1005,7 +1005,7 @@ def test_any_focus_on_a_note_rings_its_block_and_follows_it_redrawn(browser, ser
     expect(page.locator("#p1")).not_to_have_attribute("data-lf-proxied", "")
     page.evaluate("() => new Promise((r) => setTimeout(r))")
     note.focus()
-    expect(page.locator("#p1")).to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#p1")).to_have_attribute("data-lf-traced", "comment")
     assert _ring_round(page, "#p1")
 
     # The copy leaves the ring's class behind, so the ring on it is the runtime's doing.

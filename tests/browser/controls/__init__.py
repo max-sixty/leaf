@@ -3,8 +3,6 @@ rings, covering surfaces, and the pages and helpers its test modules share."""
 
 from render_harness import leaf_page
 
-from leaf_dev.rings import ring_script
-
 SAMPLE_STARTUP_FAILURE = """<script type="module">
 if (new URL(location.href).searchParams.has('startup-failure'))
   window.dispatchEvent(new CustomEvent('lf-startup-failed', {
@@ -41,6 +39,3 @@ LIVE_SAMPLES_PAGE = leaf_page(
 </lf-sample>
 """,
 ).replace("</template>", SAMPLE_STARTUP_FAILURE + "</template>")
-
-
-RING_NEW_STOP = ring_script("newStop")

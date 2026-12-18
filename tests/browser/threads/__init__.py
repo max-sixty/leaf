@@ -37,7 +37,11 @@ from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, mouse_press
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    mouse_press,
+)
+from leaf_dev.in_page import threads_in_panel
 
 # The open thread's reply, the editor standing in the panel's field, and the thread's
 # held news, which the panel stands among its view's controls.
@@ -78,7 +82,7 @@ def open_panel_thread(page, thread_id, *, touch=False):
     """Open the thread `thread_id` in the panel the way a reader finds it, and return its
     view, standing open: Threads, then its row, among the open threads or under
     Resolved. A thread about a passage opens there for a reader who chose the panel
-    for threads (`choose_threads_in_panel`), so the tab makes that choice for one; a
+    for threads (`threads_in_panel.choose`), so the tab makes that choice for one; a
     thread about the whole page opens there by itself. A thread already open there is left
     as it stands. A row is keyed by the thread's key, which for a thread this tab
     started is the attempt that sent it (state/thread/model.js, `threadKey`), so the page's
@@ -111,7 +115,7 @@ def open_panel_thread(page, thread_id, *, touch=False):
         raise AssertionError(f"the page holds no thread {thread_id}") from None
     key, resolved, anchored = found.json_value()
     if anchored:
-        choose_threads_in_panel(page)
+        threads_in_panel.choose(page)
     press = (lambda control: control.tap()) if touch else mouse_press
     open_threads(page, press)
     row = page.locator(f'.lf-fp-thread[data-lf-key="{key}"]')

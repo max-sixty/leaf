@@ -1,7 +1,7 @@
 # Compiled from posts.ts by build/typescript.mjs; edit that file.
 """The functions posts.ts exports, run in a page."""
 
-from browser_sources import bind
+from leaf_dev.in_page import InPage
 
-hold_action = bind("posts", "holdAction")
-release_held_action = bind("posts", "releaseHeldAction")
+hold_action = InPage("tests/in_page/posts.js", "holdAction")
+release_held_action = InPage("tests/in_page/posts.js", "releaseHeldAction")

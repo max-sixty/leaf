@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from in_page import focus
 from interact_support import (
     append_carried_log_record,
 )
@@ -20,7 +21,6 @@ from render_cases_navigation import (
 )
 from render_harness import (
     LONG_PAGE,
-    RELEASE_FOCUS,
     margins_laid_out,
     open_page,
     panel_settled,
@@ -134,7 +134,7 @@ def test_a_decision_undone_leaves_every_suggestion_pin_where_it_stood(browser, s
         margins_laid_out(page)
         # The pin just pressed is held under the pointer; let it go so it folds back.
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         rendered(page)
         margins_laid_out(page)
         for suggestion in ids:
@@ -336,7 +336,7 @@ def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
     page = open_page(browser, _long_thread_on_p2(serve, source))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, *window)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     expect(thread).to_be_focused()
@@ -395,7 +395,7 @@ def test_a_card_carried_aside_stays_where_it_was_put_as_a_panel_view_opens_besid
     the same throughout."""
     page = open_page(browser, _long_thread_on_p2(serve, LONG_PAGE))
     resized(page, 1728, 999)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     rendered(page)
@@ -411,7 +411,7 @@ def test_a_card_carried_aside_stays_where_it_was_put_as_a_panel_view_opens_besid
     carried = page.evaluate(CARD_BESIDE_PANEL)
     assert carried["card"]["left"] < opened["card"]["left"] - 40, (opened, carried)
     assert not _overlap(carried["card"], carried["panel"]), carried
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     panel_settled(page, view="threads")
@@ -436,7 +436,7 @@ def test_a_forced_inline_thread_keeps_its_control_reachable_on_a_crowded_cluster
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     _open_thread(page, "thread-text", text_thread)
     _open_thread(page, "crowded", crowded_thread)
@@ -510,7 +510,7 @@ def test_a_thread_card_takes_the_room_its_window_gives_it(browser, serve, subtes
 
     def opened_at(width):
         resized(page, width, 900)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         _open_thread(page, "thread-text", text_thread)
 
     def close():

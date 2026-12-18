@@ -8,6 +8,7 @@ import pytest
 import turbohtml
 from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import (
     _start,
     record_claim,
@@ -24,7 +25,6 @@ from render_cases_layout import (
 from render_cases_navigation import actions
 from render_harness import (
     BOARD_PAGE,
-    RELEASE_FOCUS,
     CutOff,
     held_frames,
     holding,
@@ -862,7 +862,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     assert lens_after["y"] > lens_before["y"] + nav_box["height"] * 0.08
 
     page.mouse.move(1200, 700)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")
     expect(start).to_be_focused()
     expect(labels).to_have_css("opacity", "1")
@@ -870,7 +870,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     expect(start).to_have_css("outline-width", "2px")
     expect(start).to_have_css("outline-offset", "-2px")
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     resized(page, 700, 900)
     toc.locator("summary").click()
     expect(labels).to_have_css("opacity", "1")

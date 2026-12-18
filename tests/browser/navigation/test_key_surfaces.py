@@ -6,12 +6,12 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import NOTED_PAGE
 from render_harness import (
-    TEST_KEYS,
     expect_open_threads,
     expect_panel_says,
     open_page,
@@ -125,7 +125,7 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
     expect(page.locator(".lf-command-reference")).to_contain_text("Caret browsing")
     page.keyboard.press("Escape")
 
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const owner = document.createElement('div');

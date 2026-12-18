@@ -22,7 +22,6 @@ import {
   PanelSearchField,
   PanelWalk,
   PresentView,
-  ReturnToLeaf,
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
@@ -1271,11 +1270,6 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
         "find-commands",
         [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
       ]);
-
-      s.send({ _tag: "LeftField" });
-      const [{ command: leaveCmd }] = [...s.pending];
-      assert.equal(leaveCmd.name, "FloatingPanel.returnToLeaf");
-      s.resolve(ReturnToLeaf, undefined);
     },
   );
 

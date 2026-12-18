@@ -201,6 +201,14 @@ def test_panel_trigger_flips_below_wrapped_header_and_clamps_height(browser, ser
     # Opening a thread keeps the reply field beneath its messages rather than inverting it.
     page.locator(".lf-fp-controls button", has_text=re.compile(r"^Threads\b")).click()
     expect(threads_view).to_be_visible()
+    # Focusing the page comment field while flipped closes Threads without losing focus.
+    editor = page.locator(".lf-fp-field leaf-text")
+    editor.click()
+    expect(threads_view).to_have_count(0)
+    expect(editor).to_be_focused()
+    page.keyboard.press("Escape")
+    leaf.click()
+    expect(threads_view).to_be_visible()
     page.get_by_text("Long thread item number 0").click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
     settled(page)

@@ -109,11 +109,12 @@
  *   height as it acts, so the presses there stay under the pointer for the next press,
  *   as a press in the view holds it (`judgePress`); Resolve, which takes the thread
  *   away, opens the next one at its own height (`resolveLanding`). It lasts while it
- *   is used: Escape or a press on the page puts it
- *   away, Escape once the caret has
- *   left the field, since the caret is the innermost thing open, and travel to a
- *   place on the page it would stand over once landed puts it away, so an `m` walk
- *   from a thread's view shows the next stop (`clearFor`). One Escape puts away a
+ *   is used: Escape, a press on the page, entering the page's field (for any
+ *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a
+ *   place on the page it would stand over once landed (`clearFor`) puts it away. In a
+ *   thread, the first Escape leaves its reply field since the caret is the innermost
+ *   thing open, and the second puts the view away; an `m` walk from a thread's view
+ *   also clears it to show the next stop. One Escape puts away a
  *   thread opened over a list, such as Threads or On Me, as it does any other view;
  *   Back returns to that list, as the ‹ does. The user chose this over Escape stepping
  *   back to Threads at the thread's row, with a second Escape putting the list away. A
@@ -957,6 +958,7 @@ export function createFloatingPanel({
     savePage,
     sendPage,
     pressPageKey,
+    pageField,
     replyInput,
     fieldInput,
     pageComment,
@@ -1882,6 +1884,12 @@ export function createFloatingPanel({
     },
   });
   onCurrentLocation((node, _cause, left) => {
+    // Entering the editable page comment field while a non-thread view stands open
+    // closes that view so bare `Comment…` stands alone over the page (matching `g C`).
+    const field = pageField();
+    if (node && node === field && !field.readOnly && getTrail().length > 0) {
+      clearRow();
+    }
     const inside = underPanel(node);
     const leaf = drawnPanelLeaf();
     if (node && node === leaf) focusedLeaf = leaf;

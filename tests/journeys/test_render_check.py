@@ -529,11 +529,11 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
             afterPresentation(() => new Promise(resolve => setTimeout(() => {
                 const nested = document.createElement('iframe');
                 nested.srcdoc = `<body><script>
-                    Object.defineProperty(window, 'lfRest', {
+                    Object.defineProperty(window, 'lfWrites', {
                         configurable: true,
-                        set(rest) {
-                            Object.defineProperty(window, 'lfRest', {
-                                value: rest, writable: true, configurable: true
+                        set(writes) {
+                            Object.defineProperty(window, 'lfWrites', {
+                                value: writes, writable: true, configurable: true
                             });
                             queueMicrotask(() => document.body.setAttribute('data-late', 'yes'));
                         }

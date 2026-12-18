@@ -26,7 +26,6 @@ const reactions = createReactionController({
     boxAnchorAt: () => hooks.boxAnchorAt(),
     boxTargetAt: () => hooks.boxTargetAt(),
     hasPageSelectionTarget: () => false,
-    closeBox: () => {},
     putAwayBox: () => {},
     showBox: () => {},
     showBoxOptions: () => {},

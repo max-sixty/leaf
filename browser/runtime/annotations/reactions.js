@@ -73,7 +73,8 @@ import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
 import { handBack } from "../dom/focus-layers.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
+import { sameAnchor } from "../base/anchor-coordinate.js";
 import {
   Atom,
   AtomRegistry,
@@ -143,10 +144,7 @@ class MarginReactionsHost extends Context.Service
  ()("leaf/MarginReactionsHost") {}
 
 // Their contribution, which `marginReactionsLayer` alone holds while they stand.
-let offered
-
-
-         = null;
+let offered                                                 = null;
 
 /** Holds the reactions' contribution for as long as they stand (`standingReactions`):
  *  their choices on their target, each pressed where a reaction stands there now, as a
@@ -163,11 +161,10 @@ export const marginReactionsLayer = ({
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
       const stand = (raised               ) => {
-        if (offered?.key === raised?.key) return;
-        offered?.registration.unregister();
-        offered = raised && {
-          key: raised.key,
-          registration: registerContribution({
+        offered?.unregister();
+        offered =
+          raised &&
+          registerContribution({
             key: MARGIN_REACTIONS,
             target: raised.target,
             read: () => ({
@@ -183,12 +180,11 @@ export const marginReactionsLayer = ({
               readings: [],
             }),
             activate: (emoji) => react(emoji, raised.anchor),
-          }),
-        };
+          });
       };
       const stops = [
         registry.subscribe(standingReactions, stand, { immediate: true }),
-        registry.subscribe(threadStateAtom, () => offered?.registration.update()),
+        registry.subscribe(threadStateAtom, () => offered?.update()),
       ];
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -215,7 +211,7 @@ const listKeys = Atom.make((get)                  => {
   // Whether focus is on one of the choices, whose Enter and Space are the list's; on
   // anything else they are that control's own. Read again as focus moves.
   focused(get);
-  const onChoice = Boolean(offered?.registration.hasCurrentLocation());
+  const onChoice = Boolean(offered?.hasCurrentLocation());
   const rows           = [
     {
       command: "reaction.choose",
@@ -296,7 +292,7 @@ const Press = Command.make(
         const ordinal = +binding - 1;
         const emoji = reactionEmoji()[ordinal];
         if (emoji)
-          offered?.registration.activate(choiceKey(emoji, ordinal), {
+          offered?.activate(choiceKey(emoji, ordinal), {
             origin: focused(readAtom),
           });
       }
@@ -328,6 +324,9 @@ const Leave = Command.make(
     Effect.gen(function* () {
       const raised = marginReactions.peek();
       if (raised?.key !== key) return Component.noop;
+      // Reactions the page took out from under them, as by their target leaving it, go
+      // as a newer gesture puts them away, their box with them.
+      if (!raised.closing) getService(MarginReactionsHost).putAway(false);
       if (raised.closing?.back) {
         const places = [commentBox()?.input, raised.from].filter(
           (place)                   => Boolean(place && drawn(place)),
@@ -397,7 +396,6 @@ export const MarginReactions = Html.component({
 
 
 
-
 export function createReactionController({
   marginEntryChoices,
   marginEntryContextContains,
@@ -418,7 +416,6 @@ export function createReactionController({
 
  ) {
   const {
-    closeBox,
     putAwayBox,
     syncResponseOptions,
     boxAnchorAt,
@@ -479,7 +476,6 @@ export function createReactionController({
     // The box goes as a box put away does, handing a user in it back to its subject
     // (composing/surface.js, `putAwayBox`); the margin's reactions go as Escape puts
     // them away, handing a user in them back to the control they stood in place of.
-    closeBox();
     putAwayBox();
     putAway(true);
     getSelection()?.removeAllRanges();
@@ -540,7 +536,7 @@ export function createReactionController({
     // contribution makes.
     if (!reactionsShown?.()) {
       marginReactions.set(null);
-      lowerBox();
+      if (anchor) lowerBox(anchor);
       getService(Errors).raiseError("That reaction target is no longer available");
       return;
     }
@@ -551,15 +547,17 @@ export function createReactionController({
     );
     repaint();
   }
-  function lowerBox() {
-    if (raisedBox) showBox(null);
+  // Take down the box the reactions raised on `anchor`, while it still stands there.
+  function lowerBox(anchor        ) {
+    if (raisedBox && sameAnchor(boxAnchorAt(readAtom), anchor)) showBox(null);
     raisedBox = false;
   }
 
   // Put the reactions away (header): read where the user is before the close ends the
-  // reading of where the press came from, since the choices go with it. A user owed a
-  // way back who stood on a control the reactions covered goes back to it as the
-  // cluster draws it again; any other the view hands back once the close has drawn.
+  // reading of where the press came from, since the choices go with it. A user at
+  // nowhere is owed a way back unless a press put them there. A user owed one who stood
+  // on a control the reactions covered goes back to it as the cluster draws it again;
+  // any other the view hands back once the close has drawn.
   function putAway(back         ) {
     const raised = marginReactions.peek();
     if (!raised || raised.closing) return;
@@ -568,11 +566,11 @@ export function createReactionController({
     const owed =
       back &&
       (Boolean(from && commentBox()?.element?.contains(from)) ||
-        Boolean(offered?.registration.hasCurrentLocation()) ||
-        active === document.body);
+        Boolean(offered?.hasCurrentLocation()) ||
+        (active === document.body && !pressLed()));
     const covered = owed && Boolean(from?.matches(".lf-margin-entry")) && !drawn(from);
     marginReactions.set({ ...raised, closing: { back: owed && !covered } });
-    lowerBox();
+    lowerBox(raised.anchor);
     if (covered) returnToCovered?.(raised.target, from );
     // The box they stood aside for stands again where it was.
     const anchor = boxAnchorAt(readAtom);
@@ -639,7 +637,7 @@ export function createReactionController({
     if (pageSelection() && !boxAnchorAt(readAtom)) updateBox();
     if (readAtom(anchoredCommentBoxOpen.atom) && boxAnchorAt(readAtom))
       showBoxOptions({ reaction: true });
-    else raise();
+    else setReact(true);
     sayRan(row, binding);
   });
 

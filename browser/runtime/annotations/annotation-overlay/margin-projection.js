@@ -1334,9 +1334,6 @@ export function createMarginProjection({
   }
 
   // A contributed control's press: its contribution's activation.
-  function pressControl(control         ) {
-    pressContributionControl(control);
-  }
 
   function openThreadChoice(entry       , button         ) {
     const choice = threadReading(entry);
@@ -1815,7 +1812,7 @@ export function createMarginProjection({
     pressReading,
     pressMore,
     pressSpill,
-    pressControl,
+    pressControl: pressContributionControl,
     landed: (asked) => {
       const pending = landing.peek();
       if (

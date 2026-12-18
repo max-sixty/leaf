@@ -931,8 +931,9 @@ export function hintState                            (walk          ) {
           return {
             key: String(face.key),
             code: candidate.code,
-            // Only a chip the letters name marks them, so a letter redraws only those.
-            typed: candidate.code.startsWith(letters) ? letters : "",
+            // Only a chip the map keeps marks the letters typed, so a letter redraws
+            // only those.
+            typed: kept.has(candidate) ? letters : "",
             current,
             native,
             className: face.className,

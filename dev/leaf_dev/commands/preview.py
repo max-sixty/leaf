@@ -97,7 +97,7 @@ from leaf.records.stamping import (
     write_authored_files,
 )
 from leaf.source.runtime_selection import forget_tree, read_runtime
-from leaf_dev import ROOT, compile_typescript, typescript_modules
+from leaf_dev import ROOT, TYPESCRIPT_BUILD, compile_typescript, typescript_modules
 from leaf_dev.arms import arm_python, base_option
 from leaf_dev.example_data import (
     capture_file,
@@ -1026,6 +1026,10 @@ def start_preview_worker(
     # the root as this launcher resolved it, rather than reading a relative setting
     # against a directory of its own.
     os.environ["LEAF_PREVIEWS_ROOT"] = str(page.parent)
+    # The selected checkout's own build would resolve its imports from that
+    # checkout's `node_modules`, which a copy such as a plugin payload lacks, so the
+    # worker compiles with the build this launcher runs.
+    os.environ["LEAF_TYPESCRIPT_BUILD"] = str(TYPESCRIPT_BUILD)
     if user:
         command.append("--user")
     if devtools_port is not None:

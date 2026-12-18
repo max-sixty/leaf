@@ -601,6 +601,44 @@ set its pane's status with an OSC 7501 terminal escape, ahead of hooks and
 screen detection; no specification for OSC 7501 was found. A terminal's status
 does not establish who owes a reply or whether promised work was delivered.
 
+## T3 Code custom frontends
+
+Read on 2026-12-18 from [T3 Code's source](https://github.com/pingdotgg/t3code) at
+`cacbf86`, its documentation, and two frontends built on it. T3 Code's server runs
+and drives each thread through the agent's own interface: `codex app-server` for
+Codex, the Claude Agent SDK for Claude Code, Pi's RPC mode, OpenCode's server, and
+ACP for Antigravity and others. It keeps every thread in an event-sourced SQLite
+store. Web, desktop and mobile clients reach it through Effect RPC over a WebSocket
+(`packages/contracts/src/rpc.ts`), and one client can connect to the servers on
+several machines. Agents can show sandboxed HTML visuals inline in a thread, which
+take no input back, and MCP Apps under a tool call, which post to the thread after
+the user confirms ([html-renders.md](https://github.com/pingdotgg/t3code/blob/main/docs/user/html-renders.md)).
+
+[Custom frontends](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md)
+([#51214](https://github.com/pingdotgg/t3code/pull/51214), stable in v0.1.16 on
+December 12) let the desktop app load the user's own build of its web app in place
+of the bundled one, with full desktop permissions. In practice a frontend is a fork of
+`apps/web`, and the documentation gives an agent prompt that rebases the fork after
+each release. Quoting [Theo's announcement](https://x.com/theo/status/2130385877222429003),
+[Sawyer Hood wrote](https://x.com/sawyerhood/status/2130401396969333171) that bb shipped the same "UI forking" in June and withdrew it because keeping forks
+current was too painful for users, adding that better agents may make a fork easier
+to maintain. [t3-grid](https://github.com/Lxvi101/t3-grid)
+avoids a fork by copying the installed app's minified client and binding to its
+internal names with regular expressions. Yash's
+[Fleet Canvas](https://x.com/thelaggingway/status/2132206464165101916), one view in
+his fork, lays threads out as cards on a canvas, regrouped by group, project, machine or
+status, and opens a thread's chat, a terminal, its Git changes or a web preview
+over the card.
+
+A thread needs the user in T3 when its run holds an approval or question, or when
+the agent marked background work as needing the user. Leaf's On Me also holds
+decisions the agent placed on its page, recorded where they were asked and kept
+through rewrites. The `fleet` package lists one machine's pages, while a T3 client
+spans machines. T3 drives the user's Claude Code installation with its plugins
+([providers-claude.md](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md)),
+so Leaf's hooks may load in a T3 thread; whether Leaf's `asyncRewake` watch wakes a
+session T3 runs through the Agent SDK is untested.
+
 ## Declarative UI formats
 
 Read on 2026-12-09. These projects give a model a component vocabulary; release

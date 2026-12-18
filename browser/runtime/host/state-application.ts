@@ -49,17 +49,15 @@ import {
 } from "../records/thread/messages.js";
 import { acceptData, deliverData } from "./data.js";
 import {
-  combineSemanticNews,
-  currentSemanticNews,
   newsMoment,
   observeSemanticNews,
-  semanticNewsNotice,
   semanticNewsReading,
+  semanticNewsWords,
 } from "./semantic-news.js";
 import type { CapturedBody } from "../state/thread/model.js";
 import type { createVersionController } from "../features/version.js";
-import type { Event, SemanticNews } from "../../types/domain.js";
-import type { NewsReading, ObservedNews } from "./semantic-news.js";
+import type { Event } from "../../types/domain.js";
+import type { ObservedNews } from "./semantic-news.js";
 
 // A message's captured words: an authored message's are its prepared wording's, and any
 // other's its words as a label reads them, each with the content version they were read from.
@@ -103,13 +101,7 @@ function buildStateApplication({
     effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
   ) => Promise<A>;
 }): StateApplicationService {
-  type PresentedNews = { reading: NewsReading; observed: ObservedNews };
-  let presentedNews: PresentedNews | null = null;
-  // What a queued news notice says when it shows, against the latest presented reading.
-  // Made here, not in `receiveState`, whose scope holds the activation and the document
-  // it replaced: a notice waiting its turn would keep both alive.
-  const newsFormat = (current: PresentedNews) => (value: readonly SemanticNews[]) =>
-    semanticNewsNotice(currentSemanticNews(value, current.reading, current.observed));
+  let observedNews: ObservedNews | null = null;
   let holdsPasses = false;
   const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
@@ -271,43 +263,15 @@ function buildStateApplication({
         markStateApplied(state);
         accountPending(state.events);
         // Only the accepted candidate that this full document just presented can
-        // establish news. A queued notice formats against the latest such reading,
-        // so a later answer does not repeat a superseded failure or edit.
-        const newsReading = semanticNewsReading(readApplication());
-        const reading = observeSemanticNews(
-          presentedNews?.observed ?? null,
-          newsReading,
+        // establish news.
+        const { observed, news } = observeSemanticNews(
+          observedNews,
+          semanticNewsReading(readApplication()),
         );
-        if (presentedNews) {
-          presentedNews.reading = newsReading;
-          presentedNews.observed = reading.observed;
-        } else presentedNews = { reading: newsReading, observed: reading.observed };
-        // Agent messages and On Me emptying are heard, not shown as passing notices:
-        // unread dots and markers show new messages, and the leaf button's brief green
-        // check-pulse (`on-me-empty` moment) confirms On Me cleared without floating a
-        // peek pill over page content.
-        if (reading.news.length)
-          notifications.announce(semanticNewsNotice(reading.news));
-        // The leaf answers news as it arrives, with the badge and dots, rather than when
-        // a notice held behind the user's own command shows it.
-        const moment = newsMoment(reading.news);
+        observedNews = observed;
+        if (news.length) notifications.announce(semanticNewsWords(news));
+        const moment = newsMoment(news);
         if (moment) notifications.gesture(moment);
-        const shown = reading.news.filter(
-          (item) => item.kind !== "agent_content" && item.kind !== "on_me_empty",
-        );
-        if (shown.length) {
-          const format = newsFormat(presentedNews);
-          notifications.notice(format(shown), {
-            background: true,
-            announce: false,
-            group: {
-              key: "semantic-news",
-              value: shown,
-              combine: combineSemanticNews,
-              format,
-            },
-          });
-        }
       } catch (error) {
         serverClient.reportCarried(error, `State presentation failed`);
         throw error;

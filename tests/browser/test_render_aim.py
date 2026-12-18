@@ -93,7 +93,7 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread
+from browser.threads import open_capture_area, open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
@@ -1999,6 +1999,32 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         page.keyboard.up("Alt")
         panel_settled(page)
         expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
+
+
+@pytest.mark.parametrize("design", [False, True], ids=["content", "design"])
+def test_nothing_aims_while_capture_area_takes_the_page(browser, serve, design):
+    """Capture area takes the pointer for the area it draws, so the page promises no
+    comment while it stands: ⌥ raises no box, and neither does Design mode, which stays
+    on underneath. Capture area claims the pointer's moves too, so a box raised there
+    would stay behind as the pointer left it. Capture put away, each aims again."""
+    page = open_page(browser, serve(REPLAYED_PAGE))
+    heading = page.locator("#t")
+    aimed = page.locator("[data-lf-aimed]")
+    if design:
+        page.keyboard.press("l")
+        expect_design_mode(page)
+    open_capture_area(page)
+    heading.hover()
+    expect(aimed).to_have_count(0)
+    page.keyboard.down("Alt")
+    expect(aimed).to_have_count(0)
+    page.keyboard.up("Alt")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("region", name="Capture area", exact=True)).to_be_hidden()
+    if not design:
+        page.keyboard.down("Alt")
+    heading.hover(position={"x": 8, "y": 8})
+    expect(aimed).to_have_id("t")
 
 
 def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
@@ -4829,7 +4855,9 @@ def test_design_paint_in_a_pane_paints_in_the_frame_its_target_scrolls(
         serve(
             DESIGN_PANE_PAGE.replace(
                 "</head>",
-                f"<style>#pane-target {{ background:{SUBJECT_MARK}; }} {follower}"
+                # The aim's fill would tint the colour the frames are read for.
+                f"<style>#pane-target {{ background:{SUBJECT_MARK};"
+                f" box-shadow:none !important; }} {follower}"
                 ".lf-legend-tag { display: none; }</style></head>",
             )
         ),

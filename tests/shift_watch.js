@@ -845,6 +845,32 @@
   };
   const boxes = (nodes) =>
     new Map([...nodes].map((node) => [node, node.getBoundingClientRect()]));
+  // What a `clip-path` leaves of a box on screen, which it clips with all it holds,
+  // out-of-flow boxes included: an `inset()` cuts the border box by its insets, so a
+  // visually hidden box's `inset(50%)` leaves nothing, and any other shape is read as
+  // the border box, which holds it. Null where no clip-path stands.
+  const shapeClip = (style, rect, scaleX, scaleY) => {
+    if (style.clipPath === "none") return null;
+    const inset = /^inset\(([^)]*)\)/.exec(style.clipPath);
+    const sides = inset
+      ? inset[1]
+          .split(/\s+round\s/)[0]
+          .trim()
+          .split(/\s+/)
+      : [];
+    const [top = "0", right = top, bottom = top, left = right] = sides;
+    const cut = (value, size, scale) => {
+      const length = parseFloat(value);
+      if (!Number.isFinite(length)) return 0;
+      return value.endsWith("%") ? (length / 100) * size : length * scale;
+    };
+    return {
+      left: rect.left + cut(left, rect.width, scaleX),
+      top: rect.top + cut(top, rect.height, scaleY),
+      right: rect.right - cut(right, rect.width, scaleX),
+      bottom: rect.bottom - cut(bottom, rect.height, scaleY),
+    };
+  };
   // A field's painted holder is a surface in its own right. Pure coordinate
   // containers paint no box; their children keep their independently protected
   // controls and reading landmarks even when carrier coordinates are rebased.
@@ -1981,6 +2007,7 @@
       const hasBox = !range && node.getClientRects().length > 0;
       const position = hasBox ? style.position : "static";
       const clipping = clippingAxes(style);
+      const shape = hasBox ? shapeClip(style, rect, scaleX, scaleY) : null;
       const axes =
         node instanceof Element &&
         (node.scrollLeft ||
@@ -2059,6 +2086,10 @@
         opacity: style.opacity,
         clipsX: hasBox && clipping.x,
         clipsY: hasBox && clipping.y,
+        shapeLeft: shape?.left ?? null,
+        shapeTop: shape?.top ?? null,
+        shapeRight: shape?.right ?? null,
+        shapeBottom: shape?.bottom ?? null,
         scrollportY: hasBox && ["auto", "scroll", "hidden"].includes(style.overflowY),
         paddingTop: range ? null : pixels(style.paddingTop),
         paddingBottom: range ? null : pixels(style.paddingBottom),
@@ -3370,6 +3401,12 @@
     ) {
       const style = paintAt(parent, at);
       if (style.opacity === "0") return { paintable: false, visible: false };
+      if (style.shapeLeft !== null) {
+        left = Math.max(left, style.shapeLeft);
+        right = Math.min(right, style.shapeRight);
+        top = Math.max(top, style.shapeTop);
+        bottom = Math.min(bottom, style.shapeBottom);
+      }
       if (escaped && parent === containing) escaped = false;
       if (!escaped && parent !== node) {
         if (style.clipsX) {
@@ -3391,8 +3428,9 @@
       }
     }
     const visible = right > left && bottom > top;
-    // What the node paints, which a clipping ancestor such as an ellipsis's box cuts:
-    // the glyphs past it are not painted, so they cannot leave a region.
+    // What the node paints, which a clipping ancestor such as an ellipsis's box cuts,
+    // and a clip-path on it or any box holding it (`shapeClip`): the glyphs past it are
+    // not painted, so they cannot leave a region.
     return {
       paintable: true,
       visible,
@@ -5068,9 +5106,12 @@
       read(nativePerformance.now());
       drained(through);
     };
-    // Firefox stops both requestAnimationFrame and IntersectionObserver in a hidden
-    // child frame (`display: none`), leaving it zero-sized.
-    if (document.hidden || (window !== top && (!innerWidth || !innerHeight))) {
+    // Firefox stops requestAnimationFrame, IntersectionObserver and resize in a child
+    // frame its embedding page hides (`display: none`) and tells the frame nothing, so
+    // only the frame's size, zero, says it is hidden: read here, and on a task while
+    // the judgement waits.
+    const unsized = () => window !== top && (!innerWidth || !innerHeight);
+    if (document.hidden || unsized()) {
       unseen();
       return Promise.resolve();
     }
@@ -5109,6 +5150,13 @@
           if (!entries.at(-1).isIntersecting) leftScreen();
         });
         onScreen.observe(screen);
+        // The interval bounds only how soon a frame hidden meanwhile ends its wait.
+        const sized = () => {
+          if (complete) return;
+          if (unsized()) leftScreen();
+          else nativeTask(sized, 100);
+        };
+        nativeTask(sized, 100);
       }
       const finish = () => {
         if (complete) return;

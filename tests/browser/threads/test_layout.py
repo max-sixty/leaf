@@ -18,6 +18,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     LONG_PAGE,
+    allow_clipboard,
     example_media,
     holding,
     leaf_page,
@@ -46,7 +47,7 @@ from browser.threads import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, chromium_alone
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -218,7 +219,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     root = panel_comment(serve.page_dir, "Can it **wait**?", {"element": "lede"})
     source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away"
     append_agent_reply(serve.page_dir, root, source)
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     page.locator(".lf-margin-marker").first.click()
     card = page.locator(".lf-margin-preview .lf-page-thread")
@@ -819,6 +820,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     ]
     assert not reached, reached
     if engine == "browser":
+        chromium_alone(page, "draws a select with appearance: base-select")
         assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
             "chromeSelect"
         ]

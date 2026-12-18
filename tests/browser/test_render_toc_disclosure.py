@@ -422,7 +422,9 @@ def test_a_contents_spine_fades_its_words_as_one_and_frees_the_prose_at_once(
           const toc = document.getElementById('contents');
           const words = [...toc.querySelectorAll('.lf-toc-link')]
             .filter(node => node.checkVisibility({visibilityProperty: true}));
-          return [0, 120, 240].map(time => {
+          // Firefox restyles a held fade only when a seek moves it, and holds it at 0
+          // in the style of a moment later, so the readings run from the end back.
+          return [240, 120, 0].map(time => {
             for (const fade of window.heldFades) fade.currentTime = time;
             // What the reader sees of a word is its opacity times its ancestors'.
             const opacities = words.map(node => {
@@ -437,7 +439,7 @@ def test_a_contents_spine_fades_its_words_as_one_and_frees_the_prose_at_once(
               most: Math.max(...opacities),
               mapTakesProse: toc.contains(document.elementFromPoint(x, y)),
             };
-          });
+          }).reverse();
         }""",
         [track["x"] + track["width"] + 150, y],
     )

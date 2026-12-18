@@ -12,6 +12,7 @@ from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
+    allow_clipboard,
     clocked,
     consume_browser_errors,
     displayed,
@@ -247,7 +248,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
     output = playground.locator("lf-playground-output")
     expect(output).to_be_visible()
     assert output.inner_text() == instruction
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
         page.get_by_role("region", name="Leaf").get_by_text(
@@ -532,7 +533,7 @@ def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, se
         "Implement checkout alerts.\nRegion: eu-west-1\nKeep the stable release available."
         "\nRecord these settings.\nShow me the config diff.\nmode: stable"
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
         page.get_by_role("region", name="Leaf").get_by_text(
@@ -734,8 +735,10 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
         "and the title Ridge note; alert."
     )
+    # Chromium quotes a family name with a space in it, Firefox serializes it bare.
     expect(page.locator("#card-instruction")).to_have_css(
-        "font-family", 'system-ui, -apple-system, "Segoe UI", sans-serif'
+        "font-family",
+        re.compile(r'^system-ui, -apple-system, "?Segoe UI"?, sans-serif$'),
     )
     expect(page.locator("#card-instruction")).to_have_css("font-size", "14px")
     playground.get_by_role("button", name="Show instruction").click()
@@ -1551,7 +1554,9 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
         expect(page.locator(f"#{ident}-{checked} input")).to_be_checked()
         expect(page.locator(f"#{ident}-task")).to_have_text(f"Use {checked}.")
         assert _field_values(playground) == {"mode": checked}
-    page.locator("#second-a input").check()
+    # The user picks by the choice's words, which stand over the radio in Firefox.
+    page.locator("#second-a").click()
+    expect(page.locator("#second-a input")).to_be_checked()
     expect(page.locator("#first-a input")).to_be_checked()
     assert _field_values(page.locator("#first")) == {"mode": "a"}
     assert _field_values(page.locator("#second")) == {"mode": "a"}
@@ -1650,10 +1655,7 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
     page.mouse.move(0, 0)
     washed([], "once the pointer left")
     assert page.evaluate("getSelection().toString()") == "Large"
-    preset.focus()
-    page.keyboard.press("Shift+Tab")
-    page.keyboard.press("Tab")
-    expect(preset).to_be_focused()
+    tab_onto(preset)
     washed(["Large", "Capitals"], "with Tab on Loud")
     page.keyboard.press("Tab")
     washed([], "once Tab moved on")

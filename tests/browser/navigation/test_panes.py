@@ -4,7 +4,7 @@ scroll behaviors, drags and revisions."""
 import re
 
 import pytest
-from in_page import focus, landing
+from in_page import focus, landing, render_floating_panel
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import NESTED_PROPOSAL_PAGE, executable_revision, live_url
@@ -36,6 +36,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import chromium_alone
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -817,8 +818,10 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
 
     Scroll anchoring would hold the reading itself, so the pane turns it off, as
     Safari has none: the restores do the whole job. The reader's wheel scroll before
-    the drag is theirs, and WebKit ends it frames after its last scroll event, so the
-    reading continuity takes must follow its end. A restore is no scroll the reader
+    the drag is theirs, and the reading continuity takes must follow its end, which the
+    runtime hears at the `scrollend` WebKit sends frames after its last scroll event, or
+    after a quiet spell where none comes, as for Playwright's wheel in Firefox
+    (dom/arrivals.js, `watchScrollEnds`). A restore is no scroll the reader
     chose: counted as theirs, it would make the next frame's restore leave the pane
     where layout had moved it.
     """
@@ -838,9 +841,7 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
     )
     box = left.bounding_box()
     page.mouse.move(box["x"] + 50, box["y"] + 50)
-    left.evaluate(
-        "box => box.addEventListener('scrollend', () => { window.ended = true; })"
-    )
+    render_floating_panel.watch_scroll_end(left)
     page.mouse.wheel(
         0,
         left.evaluate(
@@ -848,7 +849,7 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
             " - box.offsetTop - 60"
         ),
     )
-    page.wait_for_function("window.ended")
+    render_floating_panel.scroll_ended.wait(page)
     page_at_rest(page)
     before = page.evaluate(landmark)
     # The divider between the panes moves a few pixels each frame, as under a pointer.
@@ -952,7 +953,11 @@ def test_a_wheel_in_a_box_is_no_choice_of_the_page_around_it(
     scroll_settled(page)
     rendered(page)
     if overscroll == "contain":
-        # At the box's end, one more turn of the wheel goes nowhere.
+        # At the box's end, one more turn of the wheel goes nowhere. Playwright's
+        # Firefox wheel reaches the page past a box that contains its overscroll,
+        # most likely since it skips the async scrolling that holds a user's wheel to
+        # the box, so only Chromium can say.
+        chromium_alone(page, "Playwright's Firefox wheel passes overscroll-behavior by")
         log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
         scroll_settled(page)
         rendered(page)

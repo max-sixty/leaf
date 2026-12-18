@@ -49,7 +49,9 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     assert render_drawing_context.threads_on_user(page) == 1
     held = []
     page.route("**/vendor/snapdom.esm.js", lambda route: held.append(route))
-    target = page.locator("#card-20 code")
+    # The transcript's block, which both engines scroll whole into view: Firefox scrolls
+    # an inline box such as its code to its first line, leaving the rest below the window.
+    target = page.locator("#card-20 pre")
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
     x = box["x"] + box["width"] / 2

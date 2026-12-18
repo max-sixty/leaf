@@ -64,6 +64,7 @@ from leaf.pages.render_check.version import render_revision
 from leaf.records.authored_checks.source import check_source
 from leaf.source.browser_judged import needs_browser
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 SOURCES = sorted((ROOT / "tests" / "fixtures" / "plain").glob("*.html"))
 # The obstacles a decision has yet to lift, and below, each page's findings they
@@ -232,7 +233,7 @@ def authored(page) -> list[dict[str, str]]:
     author's CSS decides there, each `own` where the element's rules declare it and
     `inherited` where an ancestor's reach it. `all` decides every property that does
     not inherit, and hands the inherited ones down from the parent."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("DOM.enable")
         cdp.send("CSS.enable")

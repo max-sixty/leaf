@@ -26,6 +26,7 @@ from render_cases_navigation import actions
 from render_harness import (
     BOARD_PAGE,
     CutOff,
+    allow_clipboard,
     held_frames,
     holding,
     leaf_page,
@@ -943,7 +944,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
 def test_built_code_comparison_drives_both_candidates(browser, serve):
     """Candidate measurements follow rendered readers through sizing and edits."""
     source = named_source("code-comparison")
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#code-comparison-playground")
     candidate_a = page.locator('[data-candidate="A"]')
@@ -1260,7 +1261,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
 def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     browser, serve
 ):
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
     playground = page.locator("#card-playground")
     expect(playground.get_by_role("button", name="Dense")).to_be_visible()
@@ -1578,7 +1579,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     browser, serve
 ):
     source = named_source("data-explorer")
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#release-query-playground")
     rows = page.locator(".query-row")
@@ -1794,9 +1795,14 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
         if (event.source !== parent || !event.ports.length || event.lfHeld) return;
         event.stopImmediatePropagation();
         setTimeout(() => {
-          const held = new MessageEvent('message', {
-            data: event.data, source: event.source, ports: [...event.ports],
-          });
+          let held = event;
+          // Firefox refuses a cross-origin source in a constructed event, and delivers
+          // the stopped one again, which Chromium keeps stopped for every listener.
+          try {
+            held = new MessageEvent('message', {
+              data: event.data, source: event.source, ports: [...event.ports],
+            });
+          } catch {}
           held.lfHeld = true;
           window.dispatchEvent(held);
         }, 200);

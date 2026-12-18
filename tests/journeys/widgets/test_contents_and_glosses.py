@@ -18,6 +18,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import chromium_alone
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -181,6 +182,9 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
         viewport={"width": 420, "height": 900}, has_touch=True
     )
     touch = open_page(browser, url, context=context)
+    # Playwright's Firefox tap on words a widget draws in a `display: contents` span
+    # gives no click, where a real touch in Firefox does (#10214).
+    chromium_alone(touch, "Playwright's Firefox tap on a gloss's words gives no click")
     touch_gloss = touch.locator("#gloss-path")
     touch_bubble = touch_gloss.locator(":scope > .lf-gloss-popover")
     touch_gloss.tap(position={"x": 20, "y": 8})

@@ -545,14 +545,14 @@ Each document-pass stage goes in the PR that removes its last user.
     `receiptAttributes`, `features/contribution-controls.ts`, the header is the
     contract), with the question its contribution's source asks among its key scopes
     (`question`, `features/contributions.ts`). The Mount on each control keeps the
-    control standing for its entry, the entry it answers for (`recordEntry`) and the
-    arrival its receipt plays in step on every control carrying it
-    (`syncAgentArrival`), whose mark and delay are the one thing the module writes on a
-    control. Its `afterScript` hand-offs stay for
-    2a: a requested focus, its retry as a surface stands the control, and the hand-offs
-    of a following user from the control that goes and to the one that comes. Each waits
-    for the control that some surface stands for the contribution. It deleted
-    `presentContributionHost`, `presentContributionReceipts`, the controls' descriptions
+    control standing for its entry, the entry a margin or inline control answers for
+    (`recordEntry`) and the arrival its receipt plays in step on every control carrying
+    it (`syncAgentArrival`), whose mark and delay are the one thing the module writes on
+    a control. Its `afterScript` hand-offs stay for 2a: a requested focus, its retry as
+    a surface stands the control, and the hand-offs of a following user from the control
+    that goes and to the one that comes. Each waits for the control that some surface
+    stands for the contribution. It deleted `presentContributionHost`,
+    `presentContributionReceipts`, the controls' descriptions
     (`agentWorkflowDescriptions`) and the writers of their description, tooltip,
     workflow and turn, `withoutOffer`, the `KEY_SCOPE` writes on track, untrack and
     unregister, the writer in the rail's `PresentEntry` with its `writesSeat`,

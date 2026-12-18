@@ -10,11 +10,12 @@
    (`entryAttributes`, `receiptAttributes`), with the question its contribution's source
    asks among its key scopes. One Mount on each control keeps what a view can't draw:
    the control stands as that surface's control for its entry while it is drawn
-   (`standContributionControl`), presses and the margin's focus read the entry back
-   from the control (`recordEntry`), and its receipt's arrival plays in step on every
-   control carrying it (`syncAgentArrival`). The arrival's mark and delay, which only a
-   clock can set, are the one thing this module writes on a control. A lookup with no
-   surface named takes the margin's, then the Page Map's, then the inline seat's.
+   (`standContributionControl`), a margin or inline control answers presses and the
+   margin's focus with its entry (`recordEntry`), and its receipt's arrival plays in
+   step on every control carrying it (`syncAgentArrival`). The arrival's mark and delay,
+   which only a clock can set, are the one thing this module writes on a control. A
+   lookup with no surface named takes the margin's, then the Page Map's, then the inline
+   seat's.
 
    Where the user goes when a contribution's controls change is one decision
    (`owedPlace`), read as a control stops standing, as one comes to stand, and by a

@@ -23,7 +23,6 @@ from render_harness import (
 from browser.threads import paste_image
 from leaf.pages import exporting as exporting_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import panel_tab
 from leaf_dev.panel_paint import settled
 
 FIXTURE = (
@@ -246,12 +245,10 @@ def test_a_long_draft_and_its_image_stay_beside_the_trigger(browser, serve):
     holds, so a draft growing past the room on the other side leaves the box and its
     first line where they stood. The fourth line narrows no line. An attached image hangs
     under a box that opens down, as an anchored comment's does, and inside the window,
-    where a draft filling the room gives way to it and scrolls. A press elsewhere folds
-    the panel over the draft, which the leaf marks and shows again."""
+    where a draft filling the room gives way to it and scrolls."""
     page = open_page(browser, serve(MIDDLE_PAGE))
     page.set_viewport_size({"width": 1200, "height": 760})
     seat = page.locator("#pt-seat").bounding_box()
-    leaf = page.locator(".lf-fp-leaf")
     card = page.locator(".lf-fp-card")
     words = page.locator(".lf-fp-field leaf-text")
     page.locator("#intro").click()
@@ -278,12 +275,6 @@ def test_a_long_draft_and_its_image_stay_beside_the_trigger(browser, serve):
     assert held["y"] + held["height"] <= box["y"] + box["height"], (held, box)
     assert shown["y"] >= box["y"] + box["height"], (shown, box)
     assert shown["y"] + shown["height"] <= 760, shown
-    page.mouse.click(1150, 60)
-    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"1 draft unsent"))
-    leaf.click()
-    expect(words).to_be_visible()
-    expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
 def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve):
@@ -769,11 +760,7 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     # Menu search ranks `Comment on the page` ahead of `About this page`, and Enter runs
     # it without handing that same Enter to the newly focused editor (`prevented: "stays"`),
     # which would otherwise send the restored draft immediately.
-    # The kept draft opens the leaf on Threads, whose field shows it, so the Menu tab is
-    # a press further.
     leaf.click()
-    expect(editor).to_be_visible()
-    panel_tab(page, "Menu").click()
     expect(menu).to_be_visible()
     page.get_by_role("combobox", name="Search menu").fill("page")
     expect(menu.locator(".lf-fp-item").first).to_have_attribute(

@@ -888,7 +888,7 @@ export function createFloatingPanel({
     const { threadExpanded, fieldExpanded } = state;
     return (
       !activeSearch(state, get) &&
-      (top?.view === "thread" ? threadExpanded : fieldExpanded && words)
+      (top ? top.view === "thread" && threadExpanded : fieldExpanded && words)
     );
   };
   lengthWatch.observe(field);
@@ -1804,12 +1804,7 @@ export function createFloatingPanel({
   // drafts the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and
   // pressing the leaf opens Threads, which lists them (`leafOpens`). The user asked for
   // both, so a put-away draft stays in sight without opening Threads. A draft whose box
-  // is open doesn't count, so typing in a box doesn't dot the leaf. The page's own draft
-  // is on no list, since the field shows it, so it counts while the folded panel hides
-  // the field (`keptDrafts`), as each press elsewhere on the page does at a trigger.
-  const keptDrafts = (get: AtomRead) =>
-    get(putAwayDraftsAtom).length +
-    (isFolded(undefined, get) && hasFieldDraft(get) ? 1 : 0);
+  // is open doesn't count, so typing in a box doesn't dot the leaf.
   function leafCounts(get: AtomRead = readAtom) {
     const news = newCount(get);
     const agent = news > 0 ? get(agentAtom) : "";
@@ -1821,7 +1816,7 @@ export function createFloatingPanel({
         threads(get).some(
           (thread) => isNews(thread) && threadLeading(thread, agent)?.turn === "user",
         ),
-      kept: news ? 0 : keptDrafts(get),
+      kept: news ? 0 : get(putAwayDraftsAtom).length,
     };
   }
   // While folded onto `<lf-panel-trigger>`, a page selection unfolds the bare row instead
@@ -1842,15 +1837,15 @@ export function createFloatingPanel({
   // menu while a page mode stands (so the leaf acts as its launcher interrupt without
   // leaving the mode) or while an error waits unseen in its Errors list, so the dotted
   // leaf opens to the dotted row; else On Me while anything waits on the user; else
-  // Threads while a thread holds a reply they have not read or a draft they put away, or
-  // the fold hides the page's, which the field under Threads shows; else the menu.
+  // Threads while a thread holds a reply they have not read or a draft they put away;
+  // else the menu.
   function leafOpens(
     reading: ReturnType<typeof fieldReading> | null,
     get: AtomRead = readAtom,
   ): keyof typeof LEAF_PRESSES {
     if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "user";
-    return newCount(get) || keptDrafts(get) ? "threads" : "menu";
+    return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
   // them.

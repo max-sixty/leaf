@@ -11,16 +11,17 @@
 
    The reactions in the margin are state the reactions alone write
    (composing/anchored-comment-box.js, `marginReactions`), and everything else follows
-   from where they stand (`standingReactions`): the margin shows their choices in place
-   of the cluster's, unfolding the cluster where it stands, in the rail or as a pin, and
-   claiming no rail width; the box stands aside; and their contribution stands, which
-   this module holds while they stand (`marginReactionsLayer`), from their state and
-   never from the margin's reading of it, which reads the contribution. Readings in
-   force and unrelated actions remain in Page Map. Comment keeps its own `c` route, so
-   the choices are the declared reactions, the digit register and the visible choices
-   name the same set, and a reaction stands on the first rendered block a selection
-   resolves to, where replay later seats it. The Page Map dialog remains part of their
-   target's context but owns its native keyboard walk and Escape while open.
+   from whether they stand (`standingReactions`). While they stand, the margin shows
+   their choices in place of the cluster's, unfolding the cluster where it stands, in
+   the rail or as a pin, and claiming no rail width; the box stands aside; and this
+   module holds their contribution (`marginReactionsLayer`). The contribution follows
+   the reactions' own state, never the margin's reading, since that reading includes
+   the contribution. Readings in force and unrelated actions remain in Page Map.
+   Comment keeps its own `c` route, so the choices are the declared reactions, and the
+   digit register and the visible choices name the same set. A reaction stands on the
+   first rendered block a selection resolves to, where replay later seats it. The Page
+   Map dialog remains part of their target's context but owns its native keyboard walk
+   and Escape while open.
 
    Their keys stand over whatever the user is in while they stand (`MarginReactions`):
    arrows, Tab and Shift-Tab wrap through the visible choices, Enter or Space presses the
@@ -31,18 +32,17 @@
    leaves them standing: they stand over it, so Escape cancels them first and takes the
    control's step next (dom/keyboard/key-reading.ts, `PLACES`).
 
-   Putting them away (`putAway`) marks them closing, which takes the choices out of the
-   cluster and gives the fold back as it stood, the box back, and the cluster's own
-   choices. A choice pressed, Escape, a printed key, a press away and the other
-   surfaces that stand them down hand the user back once: to the control the press
-   stood them on, or where the reactions stood in place of it, as the cluster draws it
-   again (margin-projection.js, `returnToCovered`), or to the box's field where it
-   stands, whichever stands as they go; and only a user who was in them, the box or
-   nowhere, so a user who has gone elsewhere stays there. A newer gesture on the
-   cluster's options, the box standing for another target, or their target leaving the
-   page puts them away with no way back. The view's draw takes them away, and the view
-   hands the user back once that draw has committed (records/dialog-opening.js,
-   `handOn`).
+   Putting them away (`putAway`) marks them closing. The draw that follows takes their
+   choices out of the cluster and shows the cluster's own choices, its fold as the user
+   left it, and the box. A choice pressed, Escape, a printed key, a press away and the
+   other surfaces that stand them down then hand the user back once, but only a user
+   who was in the reactions, in the box or nowhere; a user who has gone elsewhere stays
+   there. A user who stood on a control the reactions covered goes back to it as the
+   cluster draws it again (margin-projection.js, `returnToCovered`). Any other goes back
+   to the box's field or to the control `e` was pressed on, whichever is drawn, once
+   the reactions' view has seen that draw commit (records/dialog-opening.js, `handOn`).
+   A newer gesture on the cluster's options, the box standing for another target, and
+   their target leaving the page each put them away with no way back.
 
    Putting a reaction on or taking it back ends the response gesture synchronously,
    after admission to the local ledger. Its durable answer never closes a newer anchored

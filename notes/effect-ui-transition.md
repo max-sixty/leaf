@@ -636,13 +636,12 @@ consumers left on `whenDocumentPresented`:
   3. **Boot and readiness.** Keep an explicit owner for the wait before authored
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
      lazy rendering and region completion.
-  - _Callers left:_ the whole pass (`presentDocument`) by widget startup and
-    delivery's acceptance or refusal (`application.ts`, `invalidateDom`, called by
-    `settleRejected` and `settlementChanged`), data projection
-    (`records/projection/data.ts`), offline or unchanged state recovery
-    (`host/state-feed.ts`), lazy widget completion (`host/widget-seat.ts`), a
-    revision's installation (`features/version.ts`, its `draw`), newly enrolled
-    shadow content (`readings/passages.ts`), and a seat whose widget turns rendered
+  - _Callers left:_ the whole pass (`presentDocument`) by delivery's acceptance or
+    refusal (`application.ts`, `invalidateDom`, called by `settleRejected` and
+    `settlementChanged`), data projection (`records/projection/data.ts`), offline or
+    unchanged state recovery (`host/state-feed.ts`), a revision's installation
+    (`features/version.ts`, its `draw`), newly enrolled shadow content
+    (`readings/passages.ts`), and a seat whose widget turns rendered
     (`host/widget-seat.ts`, `PresentDocument`); widget startup waits for whole-app
     presentation (`records/widget-loader.ts`). The thread stage alone
     (`records/thread/presentation.ts`, `present`) by a route before it lands in a
@@ -651,8 +650,8 @@ consumers left on `whenDocumentPresented`:
     change (`primary-reader.ts`), placement after a script and an `lf-layout`
     (`asksForPass`), a reader registering and leaving (`attachPresentation`), startup
     and a saved draft's placement (`browser/leaf.ts`, `presentThread`), and version
-    continuity, anchor travel and the comment box through `refreshThread`
-    (`application.ts`). The floating panel's view asks for none itself; its
+    continuity, anchor travel, the comment box and a widget's thread start through
+    `refreshThread` (`application.ts`). The floating panel's view asks for none itself; its
     registration as the primary reader and the routes into it ask as any reader's
     and route's do (`attachPresentation`, `taken`).
   - _Handoffs the later steps take:_ the four `afterScript` callbacks in

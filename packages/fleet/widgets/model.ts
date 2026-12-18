@@ -272,9 +272,13 @@ export function toggleParked(
   parked: ParkedMap,
   target: FleetPage,
 ): { readonly parked: ParkedMap; readonly nowParked: boolean } {
-  const next: Record<string, string> = {};
+  // An entry whose page is missing from `pages` (offline, restarting) carries forward:
+  // only a live page whose standing changed has outlived its park.
+  const next: Record<string, string> = { ...parked };
   for (const page of pages) {
-    if (isParked(page, parked)) next[page.page_key] = page.parkSignature;
+    if (Object.hasOwn(next, page.page_key) && !isParked(page, parked)) {
+      delete next[page.page_key];
+    }
   }
   const nowParked = !Object.hasOwn(next, target.page_key);
   if (nowParked) next[target.page_key] = target.parkSignature;

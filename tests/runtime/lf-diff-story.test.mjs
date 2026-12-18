@@ -46,7 +46,6 @@ const props = {
   refusal: null,
   singleFile: false,
   collapsed: false,
-  overflow: null,
   pinned: true,
   host: document.createElement("lf-diff"),
   commentable: true,
@@ -106,7 +105,6 @@ test("a file closed across a revision opens without the rows its earlier parse d
       // Rows of another parse, as a revision leaves them under a closed file.
       const earlier = {
         fileKey: "earlier",
-        overflow: "wrap",
         digits: 1,
         columns: 2,
         rows: [],
@@ -162,8 +160,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
           DiffMessage.RenderedFile({
             path,
             rendering: {
-              fileKey: sub.split("::").slice(1, -2).join(":"),
-              overflow: "wrap",
+              fileKey: sub.split("::").slice(1, -1).join(":"),
               expandedKey: "",
               digits: 1,
               columns: 2,
@@ -522,7 +519,6 @@ const press = (/** @type {"up" | "down" | "both"} */ direction, start, end) =>
 const drawn = (lines, gap) => ({
   fileKey: "a.py",
   shown: { before: "v1", after: "v1" },
-  overflow: "scroll",
   expandedKey: "",
   digits: 2,
   columns: 2,
@@ -938,18 +934,17 @@ test("a file's rows name the text they show, whichever capture is current", () =
         keyed(file, "row:a:1")?.children[1].attrs["data-lf-value"],
       ];
     };
-    // A render is named by the text it draws (`fileKey`, which ends with the path), its
-    // overflow and its expansion.
+    // A render is named by the text it draws (`fileKey`, which ends with the path) and
+    // its expansion.
     const drawing = () =>
       s.subscriptions.filter((name) => name.split("::")[3] === "b.txt");
     const [key] = drawing();
-    const [, , , , overflow, ...expanded] = key.split("::");
+    const [, , , , ...expanded] = key.split("::");
     const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
     const rendering = {
       ...drawn([1], null),
       fileKey: source.fileKey,
       shown: source.shown,
-      overflow,
       expandedKey: expanded.join("::"),
     };
     s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));

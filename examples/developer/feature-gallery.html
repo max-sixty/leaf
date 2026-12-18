@@ -1671,14 +1671,14 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             </div>
           </section>
 
-          <section id="bg-user-view">
-            <h2><strong>The user's observed view</strong></h2>
-            <p id="bg-user-view-guide">
-              Resize this window, change its color scheme, or open another tab. The
-              authoring agent reads each document's viewport, visible reading regions,
-              revision, freshness, and passive geometry checks under
-              <code>user_views</code> in <code>leaf page state</code>. The measurements
-              leave the layout decision with the author.
+          <section id="bg-reader-view">
+            <h2><strong>The reader's window and diagnostics</strong></h2>
+            <p id="bg-reader-view-guide">
+              Resize this window or change its color scheme. The page records the
+              reader's layout viewport, color scheme, browser engine, and last view time
+              so <code>leaf page check --render</code> checks the page as you see it.
+              Open <strong>About this page</strong> from the Leaf menu to run on-demand
+              geometry and overflow checks for this tab.
             </p>
           </section>
 
@@ -2133,13 +2133,14 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </template>
             </lf-sample>
             <p id="bg-margin-layer-status-guide">
-              <strong>Quiet status pins without a rail.</strong> This sample starts with
-              a recorded card move. The small upward arrow beside “Print the workshop
-              map” says “Saved” on hover: the move was recorded, with nothing for you to
-              answer. After two minutes undelivered, it becomes “Haven't seen it yet”;
-              Reset starts a fresh example. Delivered and On it follow the same
-              placement rule. When a target already has a control, that control can
-              carry the status instead of adding a separate pin.
+              <strong>Delivery status without a rail.</strong> This sample starts with a
+              recorded card move on a board with no right rail. Status-only markers
+              (<code>On Me</code>, <code>Queued</code>, <code>Delivered</code>,
+              <code>Stale</code>, <code>Working</code>) draw in the open desktop right
+              rail and stay omitted off-rail so cards and narrow viewports stay
+              uncluttered while the floating Leaf panel carries delivery status. When a
+              target already has an interactive control, that control carries the status
+              instead.
             </p>
             <lf-sample
               id="bg-margin-layer-status"

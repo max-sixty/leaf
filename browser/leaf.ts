@@ -60,6 +60,7 @@ import { nextFrame } from "./runtime/lib/frame-pass.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { mountApplication } from "./runtime/application.js";
+import { readerLayer } from "./runtime/panel/reader.js";
 import { beginRead, StateFeed } from "./runtime/host/state-feed.js";
 import {
   applicationState,
@@ -83,7 +84,6 @@ import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
-import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -330,7 +330,6 @@ async function boot() {
         reactions,
         targets,
         items,
-        commandHints,
         goToSequence,
         liveRepaintPainters,
       } = chrome;
@@ -342,11 +341,9 @@ async function boot() {
       aim.mount();
       pageGeometry.mount();
       items.mount();
-      commandHints.mount();
       app.overlay?.mount();
-      // Margin rows insert before the permanent foreground home, so these chips are laid
-      // out after every target they name.
-      chromeForeground.append(goToJumps, commandHintLayer);
+      // The page's jumps stand in the chrome's foreground before the chips that name them.
+      chromeForeground.append(goToJumps);
       app.mountRead();
       goToSequence.mountGoToSequence();
       declarePageMap();
@@ -479,20 +476,16 @@ async function boot() {
       await whenApplicationPresented();
       if (!presentable()) return;
       markPagePresented();
-      // Optional author context begins after the presented frame. It neither imports
-      // checks nor takes geometry on the path that gives the reader the page.
+      // Optional reader snapshot begins after the presented frame. It takes no
+      // geometry on the path that gives the reader the page.
       if (!offlineInteractive)
         nextFrame(() => {
           Effect.runFork(
             Effect.forkIn(
-              Effect.gen(function* () {
-                const { userViewLayer } = yield* Effect.promise(
-                  () => import("./runtime/panel/user-view.js"),
-                );
-                yield* Layer.buildWithMemoMap(userViewLayer, memoMap, entryScope).pipe(
-                  Effect.provide(baseAndEnv),
-                );
-              }).pipe(Effect.ignore),
+              Layer.buildWithMemoMap(readerLayer, memoMap, entryScope).pipe(
+                Effect.provide(baseAndEnv),
+                Effect.ignore,
+              ),
               entryScope,
             ),
           );

@@ -12,9 +12,8 @@
 
    Row walking, On tab turning, Versions' keys and column switching, list-search keys,
    the views' own `/` and comment-field Escape are the view's (`panel-view.ts`). */
-import { afterScript } from "../base/rendering.js";
 import { landingNode,              } from "../dom/arrival-plan.js";
-import { currentLocationIn, focused, onCurrentLocation } from "../dom/focus.js";
+import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
@@ -129,11 +128,10 @@ export function createPanelKeyboardController({
   const onMeShown = (get          ) => doorShows(get, "user");
   const titleOf = (route            , get          ) => viewOf(route).title(route, get);
 
-  // What stands open above the row, the menu as any view, is a step of the page's Escape,
-  // taken wherever focus has fallen once the field has been left
-  // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
-  // the user from the panel back onto the page. Each step is a command of its own, so a
-  // press names the step it was read for.
+  // What stands open above the row, the menu as any view, is a step of the page's Escape;
+  // with nothing open, the page's own foot of the ladder takes the user from the panel
+  // back onto the page. Each step is a command of its own, so a press names the step it
+  // was read for.
   const closes = (get          ) => {
     const trail = getTrail(get);
     // Whether the user is in the panel, whom closing what they are in hands back.
@@ -453,16 +451,13 @@ export function createPanelKeyboardController({
   // beside the row folds it too, as the let-go would otherwise read it out of sight.
   // On Me stays open over an item it lists, as travel leaves it, since its card rings
   // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
-  // folds nothing. The panel asks once the script that moved focus has run, of the node
-  // focus then holds, so a script that passes focus through a place on its way
+  // folds nothing. The readers hear only a script's last move (dom/focus.js,
+  // `onCurrentLocation`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
-  let reached                 = null;
-  function giveWay() {
-    const node = reached;
-    reached = null;
-    if (!node || node !== focused(readAtom) || readAtom(restAtom) === "mark") return;
+  function giveWay(node         ) {
+    if (readAtom(restAtom) === "mark") return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");
@@ -472,8 +467,7 @@ export function createPanelKeyboardController({
     if (!node || cause === "drop" || underPanel(node)) return;
     if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
     else if (cause === "step" && standsOver(node, landedBox(node))) close();
-    reached = node;
-    afterScript(giveWay);
+    giveWay(node);
   });
 
   return {

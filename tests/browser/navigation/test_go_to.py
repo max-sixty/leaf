@@ -4,6 +4,7 @@ the links and new tabs they open."""
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -22,7 +23,6 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     held_frames,
     leaf_page,
     open_page,
@@ -1365,7 +1365,7 @@ def test_a_message_s_controls_wear_chips_only_while_they_show(browser, serve):
     )
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     react = view.locator(".lf-react-trigger")
     expect(react).to_have_css("opacity", "0")
@@ -1398,9 +1398,8 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
 
 
 def test_a_copy_control_s_code_copies(browser, serve):
-    """Web Awesome copies on a click of the button it draws inside its copy control, so
-    the control answers Go-to's press of its host the same way, and a code block's
-    Copy wears a chip whose code copies the block's source."""
+    """A code block's Copy button wears a Go-to chip, and typing its code copies the
+    block's source."""
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     page = open_page(
         browser,

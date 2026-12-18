@@ -98,6 +98,7 @@ import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
@@ -117,8 +118,10 @@ import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
 import {
   AnchoredCommentBox,
+  BoxLeaving,
   CommentSeat,
 } from "./annotations/composing/anchored-comment-box.js";
+import { Leave } from "./records/dialog-opening.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -186,6 +189,8 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedMap: { key: Schema.Number },
   // The image viewer opened as `key` has closed.
   ClosedViewer: { key: Schema.Number },
+  // A close put the comment box away with a user to hand on.
+  LeftBox: {},
 });
 
 export class ReportAboutError extends Command.Service                  ()(
@@ -286,6 +291,14 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
+    // Where the close that put the comment box away hands on the user it held, once
+    // that close's draw has committed (annotations/composing/anchored-comment-box.js;
+    // records/dialog-opening.js, `Leave`). Either way the landing takes focus off a
+    // field the draw hid, so it names no layer to blur.
+    leaving: {
+      provider: BoxLeaving,
+      onChange: (landing) => (landing ? ChromeMessage.LeftBox() : undefined),
+    },
     reactions: RaisedReactions,
   },
 }).make({
@@ -302,6 +315,8 @@ export const ChromeRoot = Html.component({
         : $.model,
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
+    LeftBox: ($) =>
+      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -345,6 +360,10 @@ export const ChromeRoot = Html.component({
           .key("imperative")
           .style({ display: "contents" })
           .onMount(Adopt({ nodes: [chromeRoot] })),
+        // The corner chips of the keys the faces of the routes from where the user is
+        // can't wear, after the margin's rows and the comment box they name, so their
+        // anchors reach them (readings/key-badges/command-hints.js).
+        CommandChips(h, {}),
         // Capture area's way in and the capture standing, over the foreground
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),

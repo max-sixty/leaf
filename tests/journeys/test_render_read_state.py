@@ -3,12 +3,12 @@
 import time
 
 import pytest
+from in_page import focus
 from interact_support import served_thread
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
-    RELEASE_FOCUS,
     Traffic,
     _traffic,
     expect_preview_words,
@@ -502,7 +502,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
     # The user lets go of the thread the send left them on and scrolls back up, so the
     # whole thread stands below the window and the answer joining it moves nothing they
     # see: it is drawn at once rather than held.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.evaluate(
         """thread => scrollBy(0, thread.getBoundingClientRect().top - innerHeight - 40)""",
         page.locator("lf-diff .lf-page-thread").element_handle(),

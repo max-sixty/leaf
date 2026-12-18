@@ -11,7 +11,7 @@
    search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
-   `aria-selected`), tab focus (`TabRef`, `HtmlCommand.focus`), and comment-field Escape.
+   `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`).
    Each scope's rows come from the props and the Model, the row or tab the user is on
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
@@ -106,7 +106,7 @@ import {
   AnchoredCommentBox,
   CommentSeat,
 } from "../annotations/composing/anchored-comment-box.js";
-import { attachPanelLeaf, drawnPanelLeaf, PanelSeat } from "./panel-trigger.js";
+import { attachPanelLeaf, PanelSeat } from "./panel-trigger.js";
 import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -318,6 +318,7 @@ const PanelBadgesProps = Schema.Struct({
   newsOnUser: Schema.Boolean,
   kept: Schema.Number,
   onUser: Schema.Number,
+  cleared: Schema.optional(Schema.Boolean),
 });
 type PanelBadgesProps = typeof PanelBadgesProps.Type;
 
@@ -526,7 +527,6 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
     fromTab: Schema.NullOr(TabId),
   },
   SteppedSearch: { direction: Schema.Literals([-1, 1]) },
-  LeftField: {},
   // A command of the open thread, by its key, its button or a pick from `?`.
   AskedOfThread: { command: Schema.String },
   // A press on the notice of the threads Threads holds back.
@@ -661,16 +661,6 @@ export const PanelFocus = Mount.makeStream(
       : Stream.empty,
 );
 
-// Leaving the comment field while a view stands open returns focus to the leaf beside it
-// with cause `"return"` rather than `"move"`.
-export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
-  Effect.sync(() => {
-    const leaf = drawnPanelLeaf();
-    if (leaf) focusDestination(leaf, "return");
-    return Component.noop;
-  }),
-);
-
 const isListSearch = (mode: string) => mode === "menu" || mode === "threads";
 
 const searchOptionKeys = (stage: PanelStageProps | null, mode: string): string[] => {
@@ -697,26 +687,6 @@ const activeSearchKey = (
     picked.queryEdit === props.queryEdit;
   if (sameContext && stops.includes(picked.key)) return picked.key;
   return props.query.trim() !== "" ? (stops[0] ?? null) : null;
-};
-
-// The caret in the field is the innermost thing open, so while a view is open Escape
-// leaves the field first and leaves the view standing; the next Escape puts the view
-// away. It stands on `.lf-fp-editors` only while a view other than a thread stands
-// open: a thread's reply is a box in the thread, which leaves for it by its own Escape.
-const FIELD_SCOPE = "panel.field";
-const fieldScope: KeyScope = {
-  scope: FIELD_SCOPE,
-  title: "In the comment field",
-  stands: "around",
-  rows: [
-    {
-      command: "panel.floating.leave",
-      title: "leave field",
-      description: "The view above stays open",
-      keys: ["Escape"],
-      does: "runs",
-    },
-  ],
 };
 
 // The open thread's commands, from what the panel draws of it: Enter goes to its reply,
@@ -1912,6 +1882,7 @@ export function panelLeafView<Msg>(
             press
               .onMount(ActiveLeaf({ seated }))
               .attr("data-lf-tone", leaf.tone || undefined)
+              .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
@@ -1938,8 +1909,17 @@ export function panelLeafView<Msg>(
                       .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
-                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
-                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
+                      .attr(
+                        "data-lf-shown",
+                        badges.onUser > 0 || badges.cleared ? "" : undefined,
+                      )
+                      .children(
+                        badges.onUser > 0
+                          ? String(badges.onUser)
+                          : badges.cleared
+                            ? iconSvg(h, "check", "lf-action-icon")
+                            : undefined,
+                      ),
                   ),
               ),
             LEAF,
@@ -2153,7 +2133,6 @@ export const FloatingPanelView = Html.component({
         HtmlCommand.scrollIntoView(PanelRowAnyRef.at(next), noop, { block: "nearest" }),
       );
     },
-    LeftField: ($) => $.run(ReturnToLeaf.make({})),
     Focused: ($, { at }) =>
       Equal.equals(at, $.model.focus) ? $.model : $.evolve({ focus: () => at }),
     OpenedMatch: ($, { binding }) => {
@@ -2327,19 +2306,14 @@ export const FloatingPanelView = Html.component({
       .ref(EditorsRef)
       // A thread's reply is a box in the thread, so it stands in the question the thread
       // asks and leaves for the thread by its own Escape.
-      .attr(
-        KEY_SCOPE,
-        thread
-          ? (stage?.question ?? undefined)
-          : stage !== null
-            ? FIELD_SCOPE
-            : undefined,
-      )
+      .attr(KEY_SCOPE, thread ? (stage?.question ?? undefined) : undefined)
       .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
     // When flipped below a top-header trigger, place the comment row and list controls
     // first in both DOM and paint order so they stay pinned to the fixed top edge and
     // Tab order matches top-to-bottom reading; thread views keep the reply under messages.
-    const invert = props.flipped && stage !== null && stage.route !== "thread";
+    // Keep the row first when no view stands open so closing a view on field focus does
+    // not reorder the row in DOM and blur `leaf-text`.
+    const invert = props.flipped && stage?.route !== "thread";
     const orderInner = <T>(opened: T, row: T) =>
       invert ? [row, opened] : [opened, row];
     return h
@@ -2359,6 +2333,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-offers": props.offers ? "" : undefined,
         "data-lf-tone": leaf.tone || undefined,
         "data-lf-asks": props.asks ? "" : undefined,
+        "data-lf-cleared": badges.cleared ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-unfocused": props.unfocused ? "" : undefined,
         [KEY_SCOPE]: "panel",
@@ -2453,13 +2428,7 @@ export const FloatingPanelView = Html.component({
                       .class("lf-fp-field")
                       .attr("data-lf-focus-face", "over")
                       .children(
-                        // The field's editors name its Escape while it would leave the
-                        // field (`aria-keyshortcuts`).
-                        ScopeKeys(h, {
-                          key: "field-keys",
-                          props: { scope: FIELD_SCOPE },
-                          view: (keys) => keys.control(editors),
-                        }),
+                        editors,
                         h.div
                           .class(
                             `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
@@ -2582,13 +2551,6 @@ export const FloatingPanelView = Html.component({
               key: "keys:search",
               props: { scope: search },
               onEmit: { Pressed: panelPressed(props, model) },
-            })
-          : null,
-        stage !== null && !thread
-          ? KeyScopeRows(h, {
-              key: "keys:field",
-              props: { scope: fieldScope },
-              onEmit: { Pressed: () => FloatingPanelMessage.LeftField() },
             })
           : null,
         thread

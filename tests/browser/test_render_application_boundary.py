@@ -5,7 +5,7 @@ import re
 from itertools import pairwise
 
 import pytest
-from interact_support import append_carried_log_record, append_command, wait_for
+from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_READING,
@@ -45,7 +45,6 @@ from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
-from leaf.serving import user_views as user_views_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
@@ -247,13 +246,6 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     assert reference["binding"] == "?"
     tabs = {row["tab"] for row in inputs + clicks + commands}
     assert len(tabs) == 1
-    # The tab its view reports name is the tab `leaf page observations --tab` reads.
-    views = wait_for(
-        lambda: user_views_model.read_user_views(serve.page_dir, None)["tabs"],
-        bool,
-        failure="the document never reported its view",
-    )
-    assert {view["tab"] for view in views} == tabs
     assert omitted
     assert all(
         row["originalType"] in {"beforeinput", "input"}
@@ -274,14 +266,14 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     )
     assert not any(
         row.get("source") == "server"
-        and row["path"] in {"/api/interaction", "/api/user-view", "/api/pages"}
+        and row["path"] in {"/api/interaction", "/api/reader", "/api/pages"}
         and row["status"] < 400
         for row in rows
     )
     assert not any(
         row.get("source") == "client"
         and row.get("type") == "resource"
-        and row.get("path") in {"/api/news", "/api/user-view", "/api/pages"}
+        and row.get("path") in {"/api/news", "/api/reader", "/api/pages"}
         for row in rows
     )
 

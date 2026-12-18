@@ -492,8 +492,6 @@ export function createMarginRoving({
   }
 
   return {
-    availableRows,
-    visibleRows,
     focusedRow,
     observeMarker,
     unobserveMarker,

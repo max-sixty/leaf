@@ -355,7 +355,7 @@ test("page questions come from the shown revision, not a waiting activation", ()
   assert.equal(selected.onMe, 1);
 });
 
-test("a reading that empties On Me says so while the list stays empty", () => {
+test("a reading that empties On Me stays current while the list stays empty", () => {
   // A list empty from the first reading is no news.
   const baseline = observeSemanticNews(null, reading());
   assert.deepEqual(baseline.news, []);
@@ -367,7 +367,7 @@ test("a reading that empties On Me says so while the list stays empty", () => {
   assert.deepEqual(kinds(emptied), ["on_me_empty"]);
   assert.equal(said(emptied.news), "Nothing waiting on me");
   assert.deepEqual(observeSemanticNews(emptied.observed, reading()).news, []);
-  // A list that fills again before the notice shows takes it back.
+  // A list that fills again drops the emptied fact.
   const refilled = reading({ pageQuestions: [item("next")], onMe: 1 });
   const again = observeSemanticNews(emptied.observed, refilled);
   const queued = combineSemanticNews(emptied.news, again.news);

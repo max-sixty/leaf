@@ -23,13 +23,13 @@ from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
-    CHECK_API,
     PANEL_THREAD,
     go_to_threads,
     open_menu,
     panel_view,
 )
 from leaf_dev.commands._bench.pages import WORD, document_text
+from leaf_dev.in_page import raised_errors
 from leaf_dev.serving import ServedPage
 
 # How long any one wait may take: a superlinear path can hold the main thread for
@@ -735,10 +735,13 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 def open_annotations(tab: Tab) -> Goals:
     """Rest the pointer halfway down the page (`halfway`), then open the leaf's menu at
-    Annotations, so the next press chooses Capture area. The page finds each row
-    (`CENTRE`), as it finds everything on `side_documents`' pages."""
+    Annotations, so the next press chooses Capture area. Where the page hides the panel
+    behind its leaf, the first press only unfolds it, so the leaf is pressed twice. The
+    page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
     halfway(tab)
     *doors, row = MENU_ROWS
+    if not tab.page.locator(".lf-fp-field").first.is_visible():
+        doors = [doors[0], *doors]
     for door in doors:
         tab.page.mouse.click(*until(tab.page, CENTRE, f"{door} never showed", door))
     tab.target["row"] = until(tab.page, CENTRE, "Capture area never showed", row)
@@ -1243,12 +1246,7 @@ def aim_at_errors(tab: Tab) -> Goals:
     open one keeps the rows it opened with, and rest the pointer on its Errors row, so
     the reading times the press: the list drawn."""
     put_away_panel(tab)
-    tab.page.evaluate(
-        f"""async () => {{
-          const api = await {CHECK_API};
-          for (const n of [1, 2, 3]) api.raiseError(`Bench error ${{n}}`);
-        }}"""
-    )
+    raised_errors.raise_all(tab.page, [f"Bench error {n}" for n in (1, 2, 3)])
     open_menu(tab.page)
     aim_at_press(tab, '.lf-fp-item[data-lf-row="errors"]')
     return {"painted": ("shows", [ERRORS, "Bench error 3"])}

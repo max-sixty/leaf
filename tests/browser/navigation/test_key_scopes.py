@@ -2,6 +2,7 @@
 user."""
 
 import pytest
+from in_page import keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
@@ -21,7 +22,6 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
-    TEST_KEYS,
     available_commands,
     back_gesture,
     consume_browser_errors,
@@ -47,7 +47,7 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread
+from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
@@ -596,7 +596,7 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(
     is a browser boundary, so an inert-ancestor heuristic cannot override it.
     """
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate("""() => {
       const region = document.createElement('section');
       region.inert = true;
@@ -820,9 +820,9 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     on its item, Escape would step the user off it to the document and Enter would
     press it again, reopening the menu. A tooltip that hears Escape on the window from
     the moment it shows, as Headless UI's dialog does, or on the document, as UI SDK's
-    and Web Awesome's popups do, puts itself away, and focus stays on its trigger:
-    letting go of a control is what Leaf does with an Escape nothing else took, read
-    after every listener the page has.
+    popups do, puts itself away, and focus stays on its trigger: letting go of a control
+    is what Leaf does with an Escape nothing else took, read after every listener the
+    page has.
 
     Every other key, printed letters included, Leaf reads on the document, as Effect UI
     hears a key: after a listener on any element, `body` among them. So a page widget
@@ -940,7 +940,7 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate("""() => {
       const stepper = document.createElement('section');
       stepper.id = 'stepper';
@@ -1098,7 +1098,7 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(browser, url)
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
 
     with subtests.test(control="text box"):
         page.evaluate(
@@ -1241,7 +1241,7 @@ def test_native_top_layers_bound_the_keyboard_stack(request, serve, engine):
     url = serve(NOTED_PAGE)
     _publish(serve.page_dir, 2, NOTED_PAGE, "two")
     page = open_page(request.getfixturevalue(engine), url)
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """async () => {
           const { shadowStage } = await window.__lfWidgetApi();
@@ -1397,7 +1397,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     key where only one of them is live, as a toggle's do (key-reading.ts,
     `checkedScope`)."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           window.ran = [];
@@ -1478,7 +1478,7 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     but a dead local Escape cannot strand a live unwind in an outer scope."""
     html = NOTED_PAGE.replace("</main>", '<div style="height: 2400px"></div></main>')
     page = open_page(browser, serve(html))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
 
     with subtests.test(case="a partly shadowed row keeps its other binding"):
         page.evaluate(
@@ -1970,7 +1970,7 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
     gesture is the browser's."""
     page = open_page(browser, serve(INLINE_PAGE))
     page.evaluate(BROWSER_BACK)
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
 
     with subtests.test(case="a step inside a modal before the modal"):
         open_threads(page)
@@ -2488,6 +2488,51 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
             expect(item).to_be_focused()
             page.keyboard.press("Escape")
             assert page.evaluate("document.activeElement === document.body")
+
+
+def test_comment_escape_from_a_widget_s_outlet_returns_to_its_line(browser, serve):
+    """A box a widget's outlet draws goes home as Escape puts it away, so the view that
+    drew it is gone by the time the user is handed on: they land back on the line the
+    box was about, heard once as a return, and the words they wrote wait for them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "diff",
+                '<h1 id="title">Review</h1><lf-diff view="patch" id="patch"><pre>'
+                f"{SEAT_DIFF}</pre></lf-diff>",
+            )
+        ),
+    )
+    line = page.locator(
+        'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+    )
+
+    def comment():
+        line.hover()
+        page.get_by_role(
+            "button", name="Comment on app.py · new line 1", exact=True
+        ).click()
+
+    comment()
+    box = page.locator("lf-diff .lf-diff-thread-outlet .lf-response-control")
+    expect(box).to_be_focused()
+    write(box, "Rename this")
+    page.evaluate(
+        """async () => {
+          const { onCurrentLocation } = await window.__lfCheckApi();
+          window.heard = [];
+          onCurrentLocation((node, cause) =>
+            window.heard.push([node?.matches('[data-lf-datum]') ? 'line' : null, cause]));
+        }"""
+    )
+    page.keyboard.press("Escape")
+    expect(line).to_be_focused()
+    expect(box).to_have_count(0)
+    rendered(page)
+    assert page.evaluate("() => window.heard") == [["line", "return"]]
+    comment()
+    expect(box).to_have_js_property("value", "Rename this")
 
 
 def test_a_page_element_named_host_leaves_the_keyboard_climb_at_the_document(

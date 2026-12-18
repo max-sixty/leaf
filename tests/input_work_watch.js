@@ -5,11 +5,8 @@
 // call Promise.prototype.then, so code that commits a visible effect after an `await`
 // loses its input: its owner captures the callback that commits the effect before
 // awaiting (`lfInputWork.capture`), and invokes it afterwards. Leaf draft sends put
-// words away synchronously before awaiting delivery (records/drafts.js). A reactive
-// element's update is the exception the watch follows itself: Lit defers it behind a
-// native await, and the request that starts it names its cause (`adoptReactive`). The
-// blur and focus a press or key dispatches as its native default belong to that
-// gesture.
+// words away synchronously before awaiting delivery (records/drafts.js). The blur and
+// focus a press or key dispatches as its native default belong to that gesture.
 // Native edit starts identify their field through DOM capture or EditContext's
 // attachment; a watch confirms the value that field's input commits.
 // Parent input bridges belong to the child document. Pagehide releases them before
@@ -677,57 +674,6 @@
       );
     };
   }
-  // A reactive element (Lit's lifecycle: `requestUpdate` starts an update, which a native
-  // `await` defers to `scheduleUpdate`) commits its update for whatever requested it.
-  // The request that starts the update names its source, as scheduling a timer does,
-  // and connecting the element names the source of its first; the update runs under
-  // that source, so a field it rewrites keeps its cause.
-  const updateSources = new WeakMap();
-  const reactive = new WeakSet();
-  const adoptReactive = (constructor) => {
-    for (
-      let prototype = constructor?.prototype;
-      prototype && prototype !== HTMLElement.prototype;
-      prototype = Object.getPrototypeOf(prototype)
-    ) {
-      if (
-        reactive.has(prototype) ||
-        !Object.hasOwn(prototype, "requestUpdate") ||
-        !Object.hasOwn(prototype, "scheduleUpdate")
-      )
-        continue;
-      reactive.add(prototype);
-      const request = prototype.requestUpdate;
-      const schedule = prototype.scheduleUpdate;
-      prototype.requestUpdate = function (...args) {
-        const starts = !this.isUpdatePending;
-        const result = request.apply(this, args);
-        if (starts && this.isUpdatePending) updateSources.set(this, current());
-        return result;
-      };
-      prototype.scheduleUpdate = function (...args) {
-        const source = updateSources.get(this) ?? null;
-        updateSources.delete(this);
-        return wrap(schedule, source).apply(this, args);
-      };
-      // The first update, requested as the element is made, waits for it to be
-      // connected, so connecting it is what that update answers to.
-      if (Object.hasOwn(prototype, "connectedCallback")) {
-        const connect = prototype.connectedCallback;
-        prototype.connectedCallback = function (...args) {
-          if (!this.hasUpdated && this.isUpdatePending)
-            updateSources.set(this, current());
-          return connect.apply(this, args);
-        };
-      }
-    }
-  };
-  const define = CustomElementRegistry.prototype.define;
-  CustomElementRegistry.prototype.define = function (name, constructor, options) {
-    adoptReactive(constructor);
-    return define.call(this, name, constructor, options);
-  };
-
   Promise.prototype.then = function (fulfilled, rejected) {
     const source = current();
     return then.call(

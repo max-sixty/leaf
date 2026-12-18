@@ -300,7 +300,7 @@ function createApplication({
     activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
-    syncReactLayout: () => reactions.syncReactLayout(),
+    reactArmed: () => reactions.isReactArmed(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
@@ -460,14 +460,10 @@ function createApplication({
   const onListActions = createOnListActions({
     arrive: (item) => onListWalk.arriveAtItem(item),
   });
-  // The box's target, which the comment box's surface sets as its box stands
-  // (annotations/composing/surface.js, `boxAnchor`) and the thread presenter, made
-  // before that surface, reads.
-  const boxTarget = (get: AtomRead) => get(boxAnchor.atom);
   // The anchor of an open box, not a box that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get: AtomRead) =>
-    get(anchoredCommentBoxOpen.atom) ? boxTarget(get) : null;
+    get(anchoredCommentBoxOpen.atom) ? boxAnchor(get) : null;
   const compositionSurface = {
     active: (get: AtomRead) => {
       const anchor = composingAnchor(get);
@@ -727,6 +723,7 @@ function createApplication({
   }
   const composeThread = (caller: WidgetIdentity, datum?: string) =>
     composeThreadAt(caller, datum, threadSurfaceCommands);
+  const pressMark = (widget: string) => overlay?.marginCard.pressMark(widget) ?? false;
 
   // Goes to a question or task by its id, which is also its row's on an On list: a
   // task at its row's arrival, a question asked in words at its message, and any other
@@ -901,9 +898,7 @@ function createApplication({
       responseSurface,
       reactions,
       targets,
-      drawing,
       items,
-      commandHints,
       writingResume,
       goToSequence,
       liveRepaintPainters,
@@ -914,6 +909,7 @@ function createApplication({
   const threadActionsLayer = Layer.succeed(ThreadActions, {
     readThreads: readThreadsWithComposing,
     composeThread,
+    pressMark,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     startThread,
     threadActions,

@@ -89,14 +89,6 @@ def played_through(widget, press):
     rendered(page)
 
 
-# A sticky bar counted as cover where it stands seats the image's margin marker in the
-# far-left gutter while stepping to the frame scrolls the page, and re-seating it at
-# rest moves it beside the image without input (#10018). The mark is strict, so the
-# test fails again once margin-mark placement stops depending on scroll.
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10018: the margin marker is seated mid-scroll and jumps to its image",
-)
 def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     browser, serve, tmp_path
 ):

@@ -4,6 +4,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import aims
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -21,7 +22,7 @@ from render_harness import (
     wait_until_ready,
 )
 
-from browser.test_render_check import AIM_BOXES, aim_selectors
+from browser.test_render_check import aim_selectors
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
@@ -452,6 +453,35 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
     page.keyboard.press("d")
     expect(tree.locator("input")).to_have_value("d")
     consume_browser_errors(page, http_error_console(409))
+
+
+def test_design_mode_names_the_file_tree_row_a_press_comments_on(
+    browser, serve, tmp_path
+):
+    """Over a row of a navigator drawn in its shadow tree, Design mode's hover names the
+    row a press there comments on, not the widget the document's hit test stops at."""
+    (tmp_path / "runbook.md").write_text("# Runbook\n")
+    url = serve(
+        leaf_page(
+            "Design files",
+            '<h1 id="t">Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
+            '<lf-file-editor id="config" binding="runbook"></lf-file-editor>',
+        ),
+        packages=["file-editor", "file-tree"],
+    )
+    bind_file(serve.page_dir, "runbook", tmp_path / "runbook.md")
+    page = open_page(browser, live_url(url))
+    row = page.locator("lf-file-tree").get_by_role("treeitem", name="runbook.md")
+    expect(row).to_have_count(1)
+    page.keyboard.press("l")
+    row.hover()
+    expect(page.locator(".lf-inspect")).to_have_text(
+        "runbook.md · lf-file-tree · files"
+    )
+    row.click()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "design · runbook.md · lf-file-tree · files"
+    )
 
 
 def test_words_typed_after_the_tab_returns_twice_reach_the_file(
@@ -1158,8 +1188,8 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
 
     def short_aims(control):
         expect(widget.locator(control)).to_be_visible()
-        return widget.evaluate_all(
-            AIM_BOXES, {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS}
+        return aims.floored_aims.all(
+            widget, {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS}
         )["short"]
 
     def fail_write(route):

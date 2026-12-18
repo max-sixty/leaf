@@ -3,11 +3,11 @@
 import re
 
 import pytest
+from in_page import keyboard
 from playwright.sync_api import expect
 from render_cases_navigation import JOURNEY_V1
 from render_harness import (
     PANEL,
-    TEST_KEYS,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -257,7 +257,7 @@ def test_the_help_overlay_answers_to_one_owner(browser, serve):
         '<lf-draft id="draft-second"><pre>A second editable draft.</pre></lf-draft></main>',
     )
     page = open_page(browser, serve(html))
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => window.__lfKeys(document.body, { title: 'On a draft', rows: [{
           command: 'test.project-widget', keys: ['F2'], does: 'browser',

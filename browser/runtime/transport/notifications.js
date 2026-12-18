@@ -16,11 +16,9 @@
    whose press it makes unless it brings its own `run`, as Show changes compares with
    the version the user last saw under Compare's keys (host/since-seen.js). It names none
    while no command would make its press, as Undo names ⌘Z only while ⌘Z would take
-   the gesture its notice reports (records/undo.js, `offerUndo`). The field shows the press
-   with the keys that would make that command now, and only while some would
-   (panel/field-controller.ts, `pressReading`): so never on a touchscreen, where the panel's
-   menu and lists reach
-   what it does. The live region hears the words alone, and a screen reader meets the
+   the gesture its notice reports (records/undo.js, `offerUndo`). The field's end shows
+   the press under the shared field-end rule (panel/field-readings.ts, `end`). The live
+   region hears the words alone, and a screen reader meets the
    press as the button it is, its key inside. So a notice's words name no key to press:
    one written into them would stand where it makes no press, as on a touchscreen or with
    the caret in a box. The one exception is a shortcut-miss notice, which echoes the

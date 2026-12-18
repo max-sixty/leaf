@@ -5,6 +5,11 @@
    draft and the page, and gives it as props; the frame hears the user's presses and
    tells the box, which decides what each does.
 
+   The frame's corner key is the one the key hints lend its scope while that key reaches
+   the box from where the user is (readings/key-badges/command-hints.js, `lentFace`),
+   which the box reads and gives as `lent`, worn unless something stands over it, when
+   a chip takes its place.
+
    The box draws its editor, a `leaf-text`, into the frame's `words` slot, first in the
    field, and its owner's nodes beside the words, such as the comment box's ⋯, into
    `trailing`, so the frame's own children stand after them, as the response stylesheet
@@ -99,6 +104,9 @@ const FrameProps = Schema.Struct({
   // The keys of the box's words, which the editor carries the name of (`box.scope`), and
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
+  // The key the frame is lent to wear at its corner (`.lf-compose-key`), and whether it
+  // is withheld, or null where it is lent none.
+  lent: Schema.NullOr(Schema.Struct({ key: Schema.String, withheld: Schema.Boolean })),
   // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
   // (`""` for comment boxes, `"over"` for floating comment boxes, `null` when an enclosing surface
   // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
@@ -215,8 +223,10 @@ const sendSays = (h: H, send: SendProps) => ({
 // words, as a walk's stop at a kept comment leaves them, `c` or Enter into the words with
 // the caret after them. The microphone carries its own press. Each reports only while
 // the user is in it, so a page of boxes reports the one the user is in.
+/** The scope of the frame of the box whose words' scope is `box`. */
+export const frameScopeOf = (box: string) => `${box}.frame`;
 const frameScope = (box: string, leaves: boolean): KeyScope => ({
-  scope: `${box}.frame`,
+  scope: frameScopeOf(box),
   title: "In a text box",
   stands: "around",
   rows: [
@@ -386,7 +396,9 @@ export const CompositionFrame = Html.component({
           dictation && mic ? microphone(h, dictation, mic.scope) : null,
           h.kbd
             .class("lf-key-badge lf-binding-seat lf-compose-key")
-            .attr("aria-hidden", "true"),
+            .attr("aria-hidden", "true")
+            .attr("data-lf-withheld", props.lent?.withheld ? "" : undefined)
+            .children(props.lent?.key ?? ""),
           h.p
             .class("lf-compose-error")
             .attr("aria-hidden", "true")

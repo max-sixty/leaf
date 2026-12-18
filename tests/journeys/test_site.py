@@ -26,6 +26,8 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import pytest
+from in_page import site as site_page
+from in_page import thread_counts
 
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
@@ -39,7 +41,6 @@ from playwright.sync_api import expect
 from render_harness import (
     CHROME_ROOT,
     FEATURE_GALLERY,
-    OPEN_THREAD_COUNT,
     compare_with,
     consume_browser_errors,
     expect_open_threads,
@@ -58,7 +59,6 @@ from render_harness import (
     select,
     sending,
     take_browser_errors,
-    wait_for_check_api,
     write,
 )
 
@@ -84,7 +84,6 @@ from leaf.source.revision_artifact import read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
     PANEL_THREAD,
-    choose_threads_in_panel,
     panel_tab,
     show_resolved,
 )
@@ -99,6 +98,7 @@ from leaf_dev.example_data import (
     named_source,
     published_sources,
 )
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_packages
 from leaf_dev.website import asset_site
@@ -108,10 +108,10 @@ ROOT = Path(__file__).parents[2]
 
 
 def open_count(page):
-    """How many open threads the page's reading holds (`OPEN_THREAD_COUNT`), once its
-    saved inventory has arrived."""
+    """How many open threads the page's reading holds
+    (`thread_counts.open_thread_count`), once its saved inventory has arrived."""
     return wait_for(
-        lambda: page.evaluate(OPEN_THREAD_COUNT),
+        lambda: thread_counts.open_thread_count(page),
         lambda held: held is not None,
         failure="the page's saved threads never arrived",
     )
@@ -1389,20 +1389,8 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
             framed.remove(source.stem)
             expect(page.locator("body > main.layout-workspace")).to_have_count(1)
             expect(page.locator("body > main .sitenote")).to_have_count(0)
-            wait_for_check_api(page, WORKSPACE_REGIONS_SCROLL_ALONE)
+            site_page.workspace_regions_scroll_alone.wait(page)
     assert not framed, f"framed examples the sweep never opened: {framed}"
-
-
-WORKSPACE_REGIONS_SCROLL_ALONE = """({unconcealedReadingRegions, effectiveScroller}) => {
-  const page = document.documentElement;
-  const main = document.querySelector('body > main.layout-workspace');
-  const regions = unconcealedReadingRegions().filter(region => main.contains(region.host));
-  return page.scrollHeight === page.clientHeight && regions.length > 0
-    && regions.every(region => {
-      const scroller = effectiveScroller(region);
-      return main.contains(scroller) && getComputedStyle(scroller).overflowY === 'auto';
-    });
-}"""
 
 
 def test_an_example_paints_while_site_state_is_held(served_example, browser):
@@ -1516,7 +1504,7 @@ def test_a_shipped_log_opens_its_example_on_its_thread(served_example, browser):
     # independent of where a later seed might place another thread.
     row = page.locator('.lf-fp-thread[data-lf-key="7b3e0a41"]')
     expect(row).to_have_count(1)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     row.click()
     thread = page.locator(PANEL_THREAD)
     expect(thread.locator(".lf-thread-quote")).to_have_text("One reconnect in about 40")
@@ -1593,7 +1581,7 @@ def test_a_comment_persists_without_inventing_an_agent_reply(served_example, bro
     # right by accident and would stop being on the day it does. Its row opens it in
     # the panel's view once the tab chooses the panel for threads about a passage.
     def written():
-        choose_threads_in_panel(page)
+        threads_in_panel.choose(page)
         open_threads(page)
         page.locator(".lf-fp-thread").filter(
             has_text="Can the migration fix ship first?"

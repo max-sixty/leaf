@@ -6,12 +6,12 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import keyboard
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import NOTED_PAGE
 from render_harness import (
-    TEST_KEYS,
     expect_open_threads,
     expect_panel_says,
     open_page,
@@ -125,7 +125,7 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
     expect(page.locator(".lf-command-reference")).to_contain_text("Caret browsing")
     page.keyboard.press("Escape")
 
-    page.evaluate(TEST_KEYS)
+    keyboard.lend_to_window(page)
     page.evaluate(
         """() => {
           const owner = document.createElement('div');
@@ -188,6 +188,15 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
     expect(press.locator("kbd")).to_have_count(0)
     expect(badge).to_have_count(0)
+
+    # Tapping a text input on a phone clears the field-end control until focus leaves it.
+    add_option = page.locator("#live-question leaf-text")
+    add_option.tap()
+    expect(add_option).to_be_focused()
+    expect(press).to_have_count(0)
+    page.locator("h1").tap()
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    expect(press.locator("kbd")).to_have_count(0)
 
     # And the page is still whole underneath. Everything that asks how far down the
     # page reaches asks it of the chrome's box, and one with no box answers 0 — the top
@@ -309,14 +318,20 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     )
     assert after == before, f"blur shifted geometry: {before} -> {after}"
 
-    # Caret inside a reply box hides send/newline keys on blur and restores them on focus.
+    # Caret inside a reply box clears the field-end press; clicking into the sibling pane
+    # moves focus out of the reply box and leaves Next On Me clickable without its key cap.
     card.locator("leaf-text").click()
     expect(panel).not_to_have_attribute("data-lf-unfocused", "")
     expect(mark).to_have_css("opacity", "1")
     expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).to_be_visible()
+    expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
+    expect(
+        frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
+    ).to_have_text("Next On Me")
+    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_count(0)
 
     # An option's digit hides on blur and returns on focus.
     frame.locator("h1").click()

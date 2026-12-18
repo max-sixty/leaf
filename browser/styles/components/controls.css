@@ -1763,7 +1763,7 @@ input[data-lf-voice="leaf"]::placeholder {
   padding-block: var(--lf-compose-pad-block);
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
-   which wears the frame, height and lift the bar's field wears too (above) and lays
+   which wears the frame, height and lift the box's field wears too (above) and lays
    out its symbol or glyph with its word (annotations/composing/anchored-comment-box.js,
    `responsePress`). A reaction among them, a toggle (`aria-pressed`), wears a
    reaction's states (above) on the frame's opaque ground while not in force; the
@@ -1844,6 +1844,48 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-mark-action > svg {
   inline-size: 12px;
   block-size: 12px;
+}
+/* A widget's unified Comment + thread button (`ThreadMark`, threads.js): neutral at rest
+   (muted icon like every other mark or symbol), switching to the thread accent or user
+   turn wash once standing threads belong to its target, and carrying the shared `.lf-badges`
+   row (unread/draft dot and thread count) on its top corners. */
+.lf-thread-mark {
+  position: relative;
+}
+:where(button).lf-thread-mark[data-lf-has-threads],
+:where(button).lf-thread-mark[data-lf-agent-workflow] {
+  color: var(--lf-accent);
+}
+:where(button).lf-thread-mark[data-lf-turn="user"] {
+  color: var(--lf-ok-ink);
+  background: var(--lf-ok-wash);
+}
+@media (hover: hover) {
+  :where(button).lf-thread-mark[data-lf-has-threads]:hover {
+    color: var(--lf-accent);
+  }
+  :where(button).lf-thread-mark[data-lf-turn="user"]:hover {
+    color: var(--lf-ok-ink);
+    background: var(--lf-ok-tint);
+  }
+}
+.lf-thread-mark > .lf-badges {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  --lf-badge-corner: var(--lf-r-s);
+  margin: calc(-1px - var(--lf-badge-seat)) calc(-1px - var(--lf-badge-seat)) 0;
+}
+.lf-mark-action.lf-thread-mark > .lf-badges {
+  --lf-badge-dot: 7px;
+  --lf-badge-count: 15px;
+}
+.lf-thread-mark[data-lf-has-threads] > .lf-badges > .lf-badge-count,
+.lf-thread-mark[data-lf-agent-workflow] > .lf-badges > .lf-badge-count {
+  background: var(--lf-accent);
+}
+.lf-thread-mark[data-lf-turn="user"] > .lf-badges > .lf-badge-count {
+  background: var(--lf-ok-ink);
 }
 /* A toolbar of marks (`.lf-mark-bar`, integration.css) is a patch of the card ground in
    a hairline frame, and so is a mark that stands as a toolbar of its own

@@ -913,19 +913,21 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   assert.throws(() => getService(ProbeRootService), /Service not found/);
 });
 
-test("userViewLayer aborts native listeners and stops forkScoped heartbeat when its scope closes", async (t) => {
+test("readerLayer posts on open/focus/resize, skips webdriver, and aborts listeners on scope close", async (t) => {
   const canonical = document.createElement("link");
   canonical.rel = "canonical";
   canonical.dataset.lfRuntime = "";
-  canonical.href = "https://leaf.test/pages/user-view-scope/";
+  canonical.href = "https://leaf.test/pages/reader-scope/";
   document.head.append(canonical);
   t.after(() => canonical.remove());
 
-  const { userViewLayer } = await import("/runtime/panel/user-view.js");
+  const { readerLayer } = await import("/runtime/panel/reader.js");
   const { DocumentConfig, readDocumentConfig } =
     await import("/runtime/state/context.js");
   const { documentContextFor } = await import("/runtime/base/document-context.js");
-  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  let width = 1024;
+  const height = 768;
+  let webdriver = false;
   const priorCw = Object.getOwnPropertyDescriptor(
     document.documentElement,
     "clientWidth",
@@ -934,15 +936,19 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
     document.documentElement,
     "clientHeight",
   );
+  const priorWebdriver = Object.getOwnPropertyDescriptor(navigator, "webdriver");
   Object.defineProperty(document.documentElement, "clientWidth", {
     configurable: true,
-    get: () => 1024,
+    get: () => width,
   });
   Object.defineProperty(document.documentElement, "clientHeight", {
     configurable: true,
-    get: () => 768,
+    get: () => height,
   });
-  applicationState.identify(1, null, true);
+  Object.defineProperty(navigator, "webdriver", {
+    configurable: true,
+    get: () => webdriver,
+  });
 
   const posted = [];
   const priorFetch = globalThis.fetch;
@@ -952,6 +958,7 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
   };
   const restore = provideDocumentLayer(document, coreServicesLayer);
   const viewScope = Scope.makeUnsafe();
+  const driverScope = Scope.makeUnsafe();
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(async () => {
@@ -962,43 +969,79 @@ test("userViewLayer aborts native listeners and stops forkScoped heartbeat when 
     if (priorCh)
       Object.defineProperty(document.documentElement, "clientHeight", priorCh);
     else delete (/** @type {any} */ (document.documentElement).clientHeight);
+    if (priorWebdriver) Object.defineProperty(navigator, "webdriver", priorWebdriver);
+    else delete (/** @type {any} */ (navigator).webdriver);
     globalThis.fetch = priorFetch;
     await Effect.runPromise(Scope.close(viewScope, Exit.void)).catch(() => {});
-    window.dispatchEvent(
-      Object.assign(new window.Event("pageshow"), { persisted: true }),
-    );
+    await Effect.runPromise(Scope.close(driverScope, Exit.void)).catch(() => {});
     restore();
   });
 
-  await Effect.runPromise(
-    Layer.buildWithScope(
-      userViewLayer.pipe(
-        Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
-        Layer.provide(Layer.succeedContext(documentContextFor(document))),
+  const build = (scope) =>
+    Effect.runPromise(
+      Layer.buildWithScope(
+        readerLayer.pipe(
+          Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+          Layer.provide(Layer.succeedContext(documentContextFor(document))),
+        ),
+        scope,
       ),
-      viewScope,
-    ),
-  );
-  const countPosts = () =>
-    posted.filter((call) => call.url.endsWith("/api/user-view")).length;
+    );
+  const readerPosts = () => posted.filter((call) => call.url.endsWith("/api/reader"));
 
-  document.dispatchEvent(new window.Event("visibilitychange"));
-  t.mock.timers.tick(0);
+  // A script-driven browser sends nothing.
+  webdriver = true;
+  await build(driverScope);
+  t.mock.timers.tick(500);
   await setImmediate();
-  const afterVisibility = countPosts();
-  assert.ok(afterVisibility >= 1);
+  window.dispatchEvent(new window.Event("focus"));
+  t.mock.timers.tick(500);
+  await setImmediate();
+  assert.equal(readerPosts().length, 0);
+  await Effect.runPromise(Scope.close(driverScope, Exit.void));
 
-  t.mock.timers.tick(10_000);
+  // A human browser posts on mount, resize, and focus, skips zero-sized viewports,
+  // and stops when its scope closes.
+  webdriver = false;
+  await build(viewScope);
+  t.mock.timers.tick(300);
   await setImmediate();
-  const afterHeartbeat = countPosts();
-  assert.ok(afterHeartbeat > afterVisibility);
+  assert.equal(readerPosts().length, 1);
+  assert.deepEqual(JSON.parse(readerPosts()[0].init.body).viewport, {
+    width: 1024,
+    height: 768,
+  });
+
+  // Unallocated zero-width viewports (e.g. a sample inside a closed disclosure) send nothing.
+  width = 0;
+  window.dispatchEvent(new window.Event("resize"));
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(readerPosts().length, 1);
+
+  width = 1440;
+  window.dispatchEvent(new window.Event("resize"));
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(readerPosts().length, 2);
+  assert.deepEqual(JSON.parse(readerPosts()[1].init.body).viewport, {
+    width: 1440,
+    height: 768,
+  });
+
+  window.dispatchEvent(new window.Event("focus"));
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(readerPosts().length, 3);
 
   await Effect.runPromise(Scope.close(viewScope, Exit.void));
   document.dispatchEvent(new window.Event("visibilitychange"));
-  window.dispatchEvent(new window.Event("pagehide"));
+  window.dispatchEvent(new window.Event("focus"));
+  width = 800;
+  window.dispatchEvent(new window.Event("resize"));
   t.mock.timers.tick(20_000);
   await setImmediate();
-  assert.equal(countPosts(), afterHeartbeat);
+  assert.equal(readerPosts().length, 3);
 });
 
 test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {

@@ -3,7 +3,7 @@
 import html
 import json
 
-from browser_sources import browser_source
+from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from render_harness import (
     SHELL_BOX,
@@ -245,7 +245,7 @@ def visual_widgets(
         "invalidPartId": invalid_part_id,
     }
     return {
-        "visual-fixture.js": browser_source("widgets/visual-fixture.js"),
+        "visual-fixture.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text(),
         f"{tag}.js": (
             "import { defineVisualFixture } from './visual-fixture.js';\n"
             f"export default defineVisualFixture({json.dumps(configuration)});\n"
@@ -283,7 +283,7 @@ SHADOW_VISUAL_LAYER = {
     }
 }
 SHADOW_VISUAL_WIDGETS = {
-    "lf-test-shadow-visual.js": browser_source("widgets/shadow-visual.js")
+    "lf-test-shadow-visual.js": (WIDGET_FIXTURES / "shadow-visual.js").read_text()
 }
 # Every supported structural diagram whose authored ids reach a drawn box. State
 # machines carry nested boxes and ER entities carry attribute tables, while sequence
@@ -731,31 +731,6 @@ def bracket():
 """,
 )
 
-# Hold lf-diff's rendering of each file `names` lists, or of every file where it is
-# null, until the page releases them all (`window.__leafReleaseDiffs`), after which
-# nothing is held: Pierre's own renderer, which the diff runs once per file it draws,
-# loaded through the page's import map, so this is the instance the widget renders
-# with. `window.__leafDiffHeld` lists the held files by `name`.
-HOLD_DIFF_RENDER = """async (names) => {
-    const { DiffHunksRenderer } = await import("/vendor/pierre-diffs.esm.js");
-    const render = DiffHunksRenderer.prototype.asyncRender;
-    let holding = true;
-    window.__leafDiffHeld = [];
-    window.__leafReleaseDiffs = () => {
-      holding = false;
-      window.__leafDiffHeld.splice(0).forEach(({ release }) => release());
-    };
-    DiffHunksRenderer.prototype.asyncRender = async function (file, ...rest) {
-      if (holding && (names === null || names.includes(file.name))) {
-        const { promise, resolve } = Promise.withResolvers();
-        window.__leafDiffHeld.push({ name: file.name, release: resolve });
-        await promise;
-      }
-      return render.call(this, file, ...rest);
-    };
-}"""
-
-
 # A patch with the two things the shipped review has and a one-hunk fixture cannot: more
 # than one hunk in a file, and a line far longer than the box it renders in. Every hunk is
 # the same six lines — one leading context, the change, three trailing — so the `@@` counts
@@ -813,7 +788,7 @@ LONG_LINE_DIFF_PAGE = leaf_page(
     "patch",
     "<h1 id='t'>Review</h1>"
     + _filler("lead", 30)
-    + '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>'
+    + '<lf-diff id="patch" source="review-patch"></lf-diff>'
     + _filler("tail", 30),
 )
 
@@ -823,7 +798,7 @@ PANE_DIFF_PAGE = leaf_page(
     "pane patch",
     "<header><h1 id='t'>Review</h1></header>"
     '<lf-pane id="patch-pane" label="Patch"><header><h2>Patch</h2></header>'
-    '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff></lf-pane>',
+    '<lf-diff id="patch" source="review-patch"></lf-diff></lf-pane>',
     layout="workspace",
 )
 

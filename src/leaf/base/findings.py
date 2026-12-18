@@ -2313,7 +2313,8 @@ _TEXT = {
         _ADMITS, lambda at, v: f"unknown thread {v['thread']!r}"
     ),
     "summary-endpoints": _refuses(
-        _ADMITS, lambda at, v: "summary endpoints must name spoken turns in one thread"
+        _ADMITS,
+        lambda at, v: "summary endpoints must name spoken messages in one thread",
     ),
     "summary-order": _refuses(
         _ADMITS,

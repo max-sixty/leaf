@@ -2,6 +2,7 @@
 widgets' initial state and replay, undo, refusals and the Done press."""
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -12,7 +13,6 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import actions
 from render_harness import (
-    RELEASE_FOCUS,
     REPLY_HOST_PAGE,
     SAMPLE_MARKUP,
     SAMPLE_TEXT,
@@ -280,7 +280,7 @@ export default defineWidget('lf-delayed-body', DelayedBody);
     told(page)
     assert body.text_content() == "User's exact words.\n"
     # The thread opened with the caret in its reply, which keeps ⌘Z for its words.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     expect(body).to_have_text("First line. Second line.")
     if asynchronous:
@@ -383,7 +383,7 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
     round_trip(page)
     assert body.text_content() == "A user's exact words.\n"
     # The thread opened with the caret in its reply, which keeps ⌘Z for its words.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     expect(body).to_have_text("First line. Second line.")
     expect(body).to_have_attribute(
@@ -488,7 +488,7 @@ def test_a_reply_widget_replays_and_withdraws_its_action(browser, serve):
     expect(page.locator("#rp-shim")).to_have_attribute("selected", "")
 
     # The thread opened with the caret in its reply, which keeps ⌘Z for its words.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     assert [
         event["undoes"]

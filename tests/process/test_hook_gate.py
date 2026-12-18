@@ -11,6 +11,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     record_claim,
+    spawn_probe,
 )
 
 from leaf.base import sessions as sessions_model
@@ -69,6 +70,47 @@ def test_a_terminated_pages_follower_exits_with_its_signal(claimed, spawn):
     assert json.loads(follower.stdout.readline()) == {"pages": [], "do": []}
     assert follower.poll() is None
     follower.send_signal(signal.SIGTERM)
+    assert follower.wait(timeout=STATED_TIMEOUT) == 128 + signal.SIGTERM, (
+        follower.stderr.read()
+    )
+
+
+def test_a_stop_inside_a_condition_wait_still_exits_with_its_signal(claimed, spawn):
+    """A stop signal can land after `Condition.wait` has released its lock and
+    before the wait would take it back, so leaving `with condition:` raises
+    `RuntimeError` over the signal's exit. The follower still exits with 128 plus
+    the signal, which the hooks module reads as an ordinary stop. The probe runs
+    the termination handler at that point in the follower's wait on page changes."""
+    follower = spawn_probe(
+        spawn,
+        claimed,
+        """
+import signal
+import threading
+
+waited = threading.Condition.wait
+
+
+def release_then_stop(condition, timeout=None):
+    caller = sys._getframe(1)
+    while caller.f_code.co_filename.endswith("threading.py"):
+        caller = caller.f_back
+    if caller.f_code.co_filename.endswith("file_changes.py"):
+        # As `Condition.wait` begins, before its `try` would take the lock back.
+        condition._release_save()
+        signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+    return waited(condition, timeout)
+
+
+threading.Condition.wait = release_then_stop
+cli_model.cli(
+    ["hook", "--harness", "claude-code", "--if-claimed", "--pages"], prog_name="leaf"
+)
+""",
+        stdin=subprocess.PIPE,
+    )
+    follower.stdin.write(json.dumps({"hook_event_name": "Pages", "session_id": "s1"}))
+    follower.stdin.close()
     assert follower.wait(timeout=STATED_TIMEOUT) == 128 + signal.SIGTERM, (
         follower.stderr.read()
     )

@@ -1137,9 +1137,9 @@ export const authoredScope = (node             ) =>
 // elementFromPoint retargets to the host for a point over a shadow tree, so it names the
 // widget rather than the thing in it, and each root answers for its own. Mark hit testing
 // and item aim both use this exact reading, so a projected datum inside a declared shadow
-// tree can outrank its host. Only a declared root is entered: another library's tree is
-// its control's insides, whose ids (Web Awesome Copy's `#copy-button`) the page never
-// authored, so the hit stays at the control.
+// tree can outrank its host. Only a declared root is entered: a component library's root
+// holds its control's insides, whose ids the page never authored, so the hit stays at
+// the control.
 export const elementFromPointAcross = (x        , y        ) => {
   let el = document.elementFromPoint(x, y);
   for (let root; el && (root = declaredRoot(el));) {
@@ -1772,8 +1772,8 @@ const readsIn = (scope         )                                  => {
 // settlements the reading was made under (`held`).
 const movesWalk = (record                , held                    ) =>
   record.type !== "attributes" || namesSettlement(record, held) || markerMoves(record);
-// Whether a record changes only text that no reading reads, as a key badge's digit
-// written into a widget's chrome is (key-badges/command-hints.js): its words change and
+// Whether a record changes only text that no reading reads, as the key a text box's
+// frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
 // reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`

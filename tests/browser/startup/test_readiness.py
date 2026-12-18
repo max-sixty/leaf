@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
@@ -31,6 +32,7 @@ from render_harness import (
     open_threads,
     open_versions,
     page_comment,
+    panel_control,
     panel_field,
     panel_menu,
     panel_settled,
@@ -42,7 +44,6 @@ from render_harness import (
     sending,
     take_browser_errors,
     told,
-    wait_for_check_api,
     watched,
     write,
 )
@@ -2443,7 +2444,7 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         )
     holding(page, held, 1, "the arriving document's first answer")
     if anchored:
-        wait_for_check_api(page, "(api) => api.anchoringIsReady()")
+        startup_readiness.anchoring_is_ready.wait(page)
     else:
         # The panel mounts in the task that begins the document's arrival (leaf.js),
         # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
@@ -2950,16 +2951,22 @@ def test_a_page_the_suite_opens_has_read_the_log(browser, serve):
     expect(page.locator(panel_view("versions"))).to_be_visible()
 
 
-def test_unavailable_optional_user_view_checks_create_no_agent_work(browser, serve):
-    """Optional view checks cannot turn a failed module request into page debt."""
+def test_unavailable_inspection_probes_create_no_agent_work(browser, serve):
+    """A failed `/probes/view.js` load when About opens creates no agent debt."""
     page = browser.new_page()
     page.route("**/probes/view.js", refuse)
+    page.goto(serve(SUGGESTION_PAGE), wait_until="load")
+    wait_until_ready(page)
     with page.expect_event(
         "requestfailed",
         predicate=lambda request: request.url.endswith("/probes/view.js"),
     ):
-        page.goto(serve(SUGGESTION_PAGE), wait_until="load")
-    wait_until_ready(page)
+        panel_control(page, "inspection").click()
+    dialog = page.get_by_role("dialog", name="About this page", exact=True)
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Layout probes unavailable")
+    page.keyboard.press("Escape")
+    expect(dialog).not_to_be_visible()
     with sending(page, "the suggestion decision"):
         page.locator(
             "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"

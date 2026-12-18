@@ -6,6 +6,7 @@ import re
 import shutil
 
 import pytest
+from in_page import draft_drawing
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -13,7 +14,6 @@ from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
     DRAFT_BOXES,
-    DRAWN_GLYPHS,
     available_commands,
     caret_truthful_probe,
     compare_with,
@@ -723,7 +723,7 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
             "images => Promise.all(images.map(image => image.decode()))"
         )
         rendered(page)
-        drawn = draft.evaluate(DRAWN_GLYPHS)
+        drawn = draft_drawing.drawn_glyphs(draft)
         saved_boxes = draft.evaluate(DRAFT_BOXES)
 
         draft.hover()
@@ -736,11 +736,11 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
             arg=draft.element_handle(),
         )
         rendered(page)
-        reopened_end = draft.evaluate(DRAWN_GLYPHS)
+        reopened_end = draft_drawing.drawn_glyphs(draft)
         opened_boxes = draft.evaluate(DRAFT_BOXES)
         editor.evaluate("field => field.setSelectionRange(0, 0)")
         rendered(page)
-        reopened_start = draft.evaluate(DRAWN_GLYPHS)
+        reopened_start = draft_drawing.drawn_glyphs(draft)
 
         assert drawn["glyphs"]
         assert moved_glyphs(drawn, reopened_end, reopened_start) == []
@@ -2409,9 +2409,7 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(
     browser, serve, subtests
 ):
-    """Copy runs on its shadow button's press, so its reach is the button's: under a
-    finger, a press just past its face copies. A reach on the host would stand over the
-    button and take every press from it.
+    """Under a finger, Copy's reach takes a press just past its face, and it copies.
 
     Under a finger the toolbar stands on the box's bottom border, and each mark's reach
     half a finger's floor above it. The box's padding keeps that reach off the words, so

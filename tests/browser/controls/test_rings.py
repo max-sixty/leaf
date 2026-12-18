@@ -25,16 +25,13 @@ from render_harness import (
     scroll_settled,
 )
 
-from browser.controls import (
-    RING_NEW_STOP,
-)
 from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from browser.threads import open_panel_thread
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import control_name, focus_rings
 from leaf_dev.rings import (
-    NAMED,
     current_location_ring,
     ring_faults,
     ring_rule,
@@ -86,7 +83,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         serve(
             leaf_page(
                 "Read a diff",
-                '<h1>Read a diff</h1><lf-diff id="patch" overflow="scroll"><pre>'
+                '<h1>Read a diff</h1><lf-diff id="patch"><pre>'
                 + escape(patch)
                 + "</pre></lf-diff>",
             ),
@@ -807,7 +804,7 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     assert (
         aim and aim["style"] == "solid" and aim["width"] in (1, 1.5) and aim["brackets"]
     ), aim
-    aimed = target.evaluate(NAMED)
+    aimed = control_name.named(target)
     assert not any(seen["who"] == aimed for seen in rings_drawn(page))
     page.keyboard.up("Alt")
     page.keyboard.press("Tab")
@@ -1207,7 +1204,7 @@ def test_a_user_who_asked_for_no_motion_gets_a_ring_that_does_not_arrive(
     user who asked for no motion would get a medium currentColor ring at offset nought
     animating into the real one, on every focus, on every page. It is also what a
     computed-style reading of a ring taken in those frames would be told, so
-    `RINGS_DRAWN` would invent one.
+    `ringsDrawn` would invent one.
 
     So this asks the user's own question — is anything moving — of the control they
     just landed on, in the one setting where the answer has to be no."""
@@ -1319,17 +1316,22 @@ def test_the_ring_reading_sees_a_neighbour_paint_over_a_ring_drawn_inside_its_bo
     )
 
 
-def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(browser):
-    page = browser.new_page()
-    page.set_content(
-        '<iframe srcdoc="<button id=first>First</button>'
-        '<button id=second>Second</button>"></iframe>'
+def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(browser, serve):
+    # A Leaf page, whose runtime the sweep's reading imports.
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Frame stops",
+                '<h1>Frame stops</h1><iframe srcdoc="<button id=first>First</button>'
+                '<button id=second>Second</button>"></iframe>',
+            )
+        ),
     )
-    page.evaluate("() => { window.__lfSeen = new WeakSet(); }")
     page.frame_locator("iframe").locator("#first").focus()
-    assert page.evaluate(RING_NEW_STOP) == "new"
+    assert focus_rings.new_stop(page) == "new"
     page.frame_locator("iframe").locator("#second").focus()
-    assert page.evaluate(RING_NEW_STOP) == "new"
+    assert focus_rings.new_stop(page) == "new"
 
 
 def test_the_ring_reading_measures_a_displaced_pseudo_element(browser, serve):
@@ -1435,7 +1437,7 @@ def test_a_questions_margin_marker_keeps_its_location_ring_whole(browser, serve)
     trace = decision.evaluate(MARK)
     assert trace and trace["width"] in (1, 1.5) and trace["brackets"], trace
     drawn = rings_drawn(page)
-    assert any(ring["who"] == marker.evaluate(NAMED) for ring in drawn), drawn
+    assert any(ring["who"] == control_name.named(marker) for ring in drawn), drawn
     assert not ring_faults(drawn, "on the question's margin marker")
 
 

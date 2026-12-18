@@ -344,13 +344,11 @@ Each document-pass stage goes in the PR that removes its last user.
     inserts, moves or removes one (`paintHomes`, `readings/target-paint-geometry.ts`).
     The set draws its stands for the view (`drawStands`) and stands each frame and box
     through its own Mount (`Stand`), and writes the rest of what a pass read for a box
-    with its placement (an item's `style`). `paintSet` keeps its imperative contract,
-    sharing `paintHomes`' reading, until its last user, the key chips (G,
-    `chip-seats.ts`), ports and deletes it. A box's node stands once the view has drawn
+    with its placement (an item's `style`). A box's node stands once the view has drawn
     the homes, not when `place` returns, so the legend places its tags as each tag's
-    Mount stands, as the rail lays out after `homesDrawn`, and the chips, which
-    `chip-seats.ts` now measures synchronously after `draw`, are drawn unplaced first and
-    measured before the same frame places them.
+    Mount stands, as the rail lays out after `homesDrawn`, and a layer of key chips draws
+    a seat the reading has just brought at the layer's corner, where its Mount measures
+    it once the draw has committed and places it in the same frame (`chipSeats`).
   - **B. Page modes: done (#10033).** One provider owns every transition
     (`dom/page-modes.ts`, the header is the contract): `enterPageMode` enters, nests
     and replaces, `leavePageMode` releases a mode that ended on its own, and
@@ -383,14 +381,16 @@ Each document-pass stage goes in the PR that removes its last user.
     lands them on the thread's marker. The Page Map, the image viewer and the command
     reference land so. The `layer-returns` lint admits a hand-back in `handOn`'s `land`,
     since it can't tell a Command issued for a gesture from one issued for a reading or
-    a mount. A let-go keeps its mute (`withoutFocusEvents`): without it, the let-go's
-    passing focus on the block where Tab will start reaches the readers, and the walk
-    cursor (`records/current-target.ts`) takes it for an arrival and drops a parked
-    walk, so `t` after a look at Threads, `?` or the Page Map starts over; no platform
-    call sets where Tab starts without a focus in Chromium. Tests:
+    a mount. Every reader of where the user is hears a move once the script that made it
+    ends, and only that script's last move (`dom/focus.ts`, `onCurrentLocation`, #10114),
+    so a let-go's passing focus on the block where Tab will start reaches no reader
+    and needs no mute, and a reader keeps no wait of its own for a move to settle; a
+    reading through `get` still moves inside the `focus()`. No platform call sets where
+    Tab starts without a focus in Chromium. Tests:
     `journeys/margin/test_page_map.py` (the map over a cluster's unfolded options, a
     thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
-    dialogs' `closeLayer` and `layerLanding`. The margin's card-plus-map nesting gets
+    dialogs' `closeLayer` and `layerLanding`, and the let-go's `withoutFocusEvents`
+    with its counter, the panel's and the margin's own waits for a move to settle. The margin's card-plus-map nesting gets
     its proof where D and F's rest cut it over.
   - **C. Drawing and Capture area: done (#10077).** `DrawingInk`
     (`annotations/composing/drawing-ink.ts`, the header is the contract), which
@@ -458,36 +458,60 @@ Each document-pass stage goes in the PR that removes its last user.
     `DOCUMENT_STAGES` entry, `marginPainted` and `mountAnnotations`, `reactions.ts`'s
     two `closeLayer` calls with their opener record and `mount()`, the list's
     `declareKeys`, `setReact`'s repair branch and `pressControl`'s owner fold.
-  - **F, the rest**, in three PRs, the last deleting the owners:
-    - **The margin's closes: done (#10113).** The thread card closes by its draw: a close
-      names where it hands on a user the card holds (`close`, `CardLanding`), and once
-      the draw that closed the card has committed, its view hands them on through
-      `handOn`, unless a newer gesture or the close's own act has placed them (`Leave`,
-      `annotations/annotation-overlay/margin-card.ts`, the header is the contract). Its
-      Close hands them back to the entry it hung from, its step and every other close
-      let them go onto the page, and a close inside an act that places the user itself,
-      a press on a margin control or the release, names none. A fold's Escape posts its
-      landing on the toggle with the fold, which the rail lands as its draw commits
-      (`margin-rail.ts`, `landing`). It deleted the margin's four `closeLayer` calls
-      (the fold, `closePreview`, the card's step and `activate`), `landOnEntry` and
-      `landOnToggle` with their `layerLanding` wraps, `activate`'s Page Map half with
-      `leavePageMap` and its landing on the marker the press had already focused,
-      `mapControlPlaces`, and the release's `letGoes` guard.
-    - **The composing surface and Select mode**: the box's four closes (`putAwayBox`,
-      `letGoOfBox`, `takeDownBox`, `standDown`) and `landingFromBox`'s `layerLanding`;
-      Select mode's close.
-    - **Page inspection, the layer stack, and the deletion**: page inspection's two
-      closes onto `handOn`, and the layer stack's close as the platform's own, its
-      return inside a live sample admitted by `layer-returns`; then the deletion of
-      `closeLayer`, `closing`, `landingLayer`, `deferredLanding`, `layerLanding`,
-      `publishReturn` and `withoutFocusIn`. Tests: `controls/test_focus.py`,
-      `margin/test_page_map.py`.
-  - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
-    root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,
-    `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to and hint layers in
-    `leaf.ts`, `chip-seats.ts`). The key chips draw by A's placement contract
-    (`paintHomes`), and their port deletes `paintSet`. Media uses the root's identity, and `base/chrome.ts`'s
-    foreground order is intentional.
+  - **F, the rest: done (#10113, #10121, #10132).** Every layer Leaf closes lands the
+    user in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is
+    the contract). A view whose own update closes a layer issues the landing there: the
+    dialogs the root draws, About this page (`panel/page-inspection.ts`), Capture area
+    and the reactions. A close that code beside the view makes writes where it hands the
+    user on into the state that view draws from (`Leaving`: back to the first of a list
+    of places that takes focus, or onto the page beside where they were), and the view
+    issues `Leave` as it hears that state, unless a newer gesture or the close's own act
+    has placed the user: the margin's card (`cardPlace`), the comment box (`boxSubject`,
+    which `ChromeRoot` follows) and Select mode (`pickerMode`). A close drawn inside an
+    outer close's draw issues no landing, so the outer landing wins by construction. The
+    card's Close hands the user back to the entry it hung from as the rail draws it, and
+    a fold's Escape to its toggle (`margin-rail.ts`, `landing`); the box's Escape hands
+    them back to its subject, Select mode's way out to its opener and About's dismissal
+    to its opener; About's Show on page lands them on the element shown, the press
+    staying their latest intent on the control the close hands them back to. A native
+    layer closes as the platform closes it, and every reader of where the user is hears
+    its return as a `return` (`dom/focus.ts`, `leftClosedLayer`); inside a live sample
+    `closeNativeLayer` withholds that return for the length of the close and hands a
+    user who was in the layer back itself, which `layer-returns` admits
+    (`dom/layer-stack.ts`). Across its three PRs F deleted `closeLayer` with its counter
+    `closing`, `deferredLanding`, `landingLayer` and `layerLanding`; `publishReturn`;
+    `withoutFocusIn` with its counter and its reads in the placement count and the focus
+    handlers; every `closeLayer` call (the margin's four, the box's four, Select mode's,
+    About's two and the layer stack's); `landOnEntry`, `landOnToggle` and
+    `landingFromBox`; About's `CloseDialog` and its close inside `handoff`; `activate`'s
+    Page Map half with `leavePageMap`, `mapControlPlaces` and the release's `letGoes`
+    guard; the card's, the box's and Select mode's own landing records and Commands; the
+    copies of the box's anchor (`boxTarget`, `boxAnchorAt`); and the lint's `closeLayer`
+    and `layerLanding` admissions. Tests: `controls/test_focus.py`,
+    `margin/test_page_map.py`, `test_page_inspection.py`.
+  - **G, first part: the key chips: done (#10144).** Each layer of key chips is a view
+    that binds a seat to each chip its reading holds and stands it in the home its
+    placement publishes (`chipSeats`, `readings/key-badges/chip-seats.ts`, the header is
+    the contract): the Go-to and Select mode maps' (`hintChips`,
+    `readings/key-badges/hints.ts`) and the corner chips (`CommandChips`,
+    `readings/key-badges/command-hints.ts`), which `ChromeRoot` draws after the margin's
+    rows and the comment box they name. Each layer's one Mount places the chips the view
+    drew once that draw has committed, by `paintHomes`, so a chip stands where it belongs
+    in the frame that first shows it. A text box's frame draws the key it is lent at its
+    corner, which its box reads and gives it (`lentFace`, `records/comment-field.ts`), and
+    the corner chips' paint withholds it where something stands over it, when a chip
+    takes its place. A taken hint's afterimage is drawn from the map's state (`taken`)
+    and goes once it has faded. It deleted `paintSet` with its stands, entries and
+    `dropStand`, the imperative `chipSeats` (`draw`, `seated`, `keepOnly`, `measure`,
+    `place`, `clear`), `commandHintLayer` and its append in `leaf.ts`, the command hints'
+    `mount`, `destroy` and the lent face's text and style writes with their restore
+    (`wornBindingBadges`, `restoreBindingBadges`), the afterimage's hand-built ghost and
+    `paintHintChip`, and `paintKeySequence` and `keySequenceElement`.
+  - **G, the rest: the chrome slot** (within item 11): the document root's adoption of
+    the chrome root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it
+    (`page-status.ts`, `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to jumps in
+    `leaf.ts`). Media uses the root's identity, and `base/chrome.ts`'s foreground order is
+    intentional.
   - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers
     need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps
     its root.
@@ -686,8 +710,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
-  drawing and Capture area (#10077), reactions' margin form (#10094), the margin's
-  closes (#10113).
+  drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
+  closers (#10113, #10121, #10132), the key chips (#10144).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,
@@ -701,10 +725,6 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
-- **Open:** whether to retire the let-go's mute (`withoutFocusEvents`,
-  `dom/focus-layers.ts`, `landAtReading`). Retiring it lets every reader of where the
-  user is hear the let-go's passing focus on the reading block; the walk cursor then
-  needs to read where the user stands once the script ends, as the panel's fold does.
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
   `#11909`, and `#11931` (merged, not yet released), which restores scroll between
   same-URL history entries. Standalone-reproduced `Works around Effect:` entries go

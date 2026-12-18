@@ -5,6 +5,7 @@ import re
 
 import pytest
 from browser_sources import browser_function
+from in_page import focus
 from interact_support import append_carried_log_record, stamp
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -18,7 +19,6 @@ from render_cases_layout import (
     token_colour,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
@@ -631,7 +631,7 @@ def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):
     field = page.locator("#bracket .lf-another leaf-text")
     field.focus()
     rendered(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     # The extension's reading of the selection, which it makes as the drag ends.
     page.evaluate("""() => {
       window.copies = [];

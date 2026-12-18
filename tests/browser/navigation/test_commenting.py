@@ -5,6 +5,7 @@ import math
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -19,7 +20,6 @@ from render_cases_widgets import SQUEEZED_BOARD_PAGE, WHERE_I_STAND_PAGE
 from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     WORDS_RECTS,
     draft_control,
     expect_panel_says,
@@ -222,7 +222,7 @@ def test_comment_enters_the_selected_passage_s_field_and_takes_its_letters(
     page.keyboard.type("?")
     expect(field).to_have_js_property("value", "c?")
     page.keyboard.press("Escape")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     open_versions(page)
     expect(page.locator(panel_view("versions"))).to_be_visible()

@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record, response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
@@ -14,7 +15,6 @@ from render_cases_widgets import MANIFEST_DIFF_PAGE, MULTI_HUNK_PATCH, TYPED_PAR
 from render_harness import (
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     consume_browser_errors,
     hold_routes,
     holding,
@@ -375,7 +375,7 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
     failed = ("Failed to fetch dynamically imported module", "net::ERR_FAILED")
     consume_browser_errors(page, *failed)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     field = page.locator('.lf-fp-field leaf-text[name="comment"]')
     with (
         page.expect_event("pageerror") as raised,
@@ -416,7 +416,7 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     failed = ("Failed to fetch dynamically imported module", "net::ERR_FAILED")
     consume_browser_errors(page, *failed)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     with (
         page.expect_event("pageerror") as raised,
         page.expect_console_message(runtime_reports_failed_import),

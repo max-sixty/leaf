@@ -690,11 +690,7 @@ def test_a_card_standing_on_its_foot_rises_as_it_widens_only_as_far_as_its_trans
     judge_watches()
     if not credited:
         consume_browser_errors(
-            page,
-            lambda problem: (
-                problem.code == "moved-without-input"
-                and ["div#card"] in problem.values["beside"]
-            ),
+            page, moved_within("button#close"), moved_within("div#log")
         )
 
 

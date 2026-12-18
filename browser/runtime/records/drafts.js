@@ -912,10 +912,6 @@ export const activeDraftRecord = (ctx        ) => {
 // not end its editor's lifetime: refusal still owes those words that same editor.
 export const draftHasContent = (ctx        ) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
-const draftHoldsContent = (ctx        ) => {
-  const record = unsettledDraftRecord(ctx);
-  return Boolean(record?.text || field(record?.payload, "drawing"));
-};
 // A generation written again under its own attempt, as `holdReply` writes one, keeps
 // the words it put ahead of the user's (`ahead`).
 const keepDraft = (
@@ -1247,8 +1243,8 @@ export const keepWritingPlace = (place                               ) => {
   );
 };
 // Remove `ctx` from the writing-place stack (when `attempt` is given, only an entry
-// bound to that attempt), falling back to the latest earlier place that still holds
-// draft words or a drawing.
+// bound to that attempt), falling back to the latest earlier place whose draft still
+// holds the user's work (`holdsWork`).
 export function dropWritingPlace(ctx        , attempt         ) {
   const places = writingPlaces.peek();
   const matches = (place              ) =>
@@ -1256,7 +1252,9 @@ export function dropWritingPlace(ctx        , attempt         ) {
   const kept = places.filter((place) => !matches(place));
   if (kept.length === places.length) return;
   if (places[0] && matches(places[0])) {
-    const fallback = kept.findIndex(({ context }) => draftHoldsContent(context));
+    const fallback = kept.findIndex(({ context }) =>
+      holdsWork(unsettledDraftRecord(context)),
+    );
     writingPlaces.set(fallback === -1 ? [] : kept.slice(fallback));
     return;
   }

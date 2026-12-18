@@ -1606,8 +1606,12 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(row("untouched")).to_have_accessible_description("To answer")
     expect(row("notes").locator(".lf-tab-status")).to_have_count(0)
     expect(answer("notes")).to_have_count(0)
+    # Rows keep their height within less than either engine's layout unit (1/64 or
+    # 1/60 px), since Firefox hands Playwright a box's edges in float32: a 50.983 px
+    # row reads 50.98334 at one place and 50.98333 at another.
     height = row("untouched").bounding_box()["height"]
     assert row("notes").bounding_box()["height"] < height
+    kept = pytest.approx(height, abs=0.01)
 
     row("answered").click()
     with sending(page, "the answered part's pick"):
@@ -1619,7 +1623,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(row("answered")).to_have_accessible_description("Answered")
     name = row("answered").locator(".lf-tab-name").bounding_box()
     assert answer("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
-    assert row("answered").bounding_box()["height"] == height
+    assert row("answered").bounding_box()["height"] == kept
 
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"element": "sent-ask"})
@@ -1627,7 +1631,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(answer("sent")).to_have_text("")
     expect(row("sent")).to_have_accessible_name("Sent")
     expect(row("sent")).to_have_accessible_description("On Claude")
-    assert row("sent").bounding_box()["height"] == height
+    assert row("sent").bounding_box()["height"] == kept
     one_column()
 
     row("reopened").click()
@@ -1637,7 +1641,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     undo(page)
     status("reopened", "inbox")
     expect(answer("reopened")).to_have_text("")
-    assert row("reopened").bounding_box()["height"] == height
+    assert row("reopened").bounding_box()["height"] == kept
 
     # The bar marks the active part. Opening the drawer reveals the same column of icons.
     resized(page, 390, 800)

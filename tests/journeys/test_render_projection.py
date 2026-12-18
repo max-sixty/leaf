@@ -6,6 +6,7 @@ import threading
 
 import pytest
 from click.testing import CliRunner
+from in_page import widget_verbs
 from interact_support import (
     ROOT,
     add_test_widget,
@@ -318,20 +319,21 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         }
         | {"ab-baffles", "ab-wren"}
     )
-    in_force = page.evaluate(
-        """async ids => {
-          const {readWidget, readAtom} = await window.__lfCheckApi();
-          return ids.flatMap(id => {
-            const widget = document.getElementById(id);
-            const state = readWidget(widget, readAtom).state;
-            return Object.entries(state).flatMap(([verb, value]) =>
-              (value.units ? Object.values(value.units) : [value])
-                .filter(({action}) => action)
-                .map(({action}) => [widget.id, widget.localName, verb, action]));
-          });
-        }""",
-        in_force_ids,
-    )
+    # Each action in force, on the whole widget or on one of its units.
+    in_force = [
+        (
+            widget,
+            page.locator(f"#{widget}").evaluate("el => el.localName"),
+            verb,
+            action,
+        )
+        for widget in in_force_ids
+        for verb, held in widget_verbs.verbs(page.locator(f"#{widget}")).items()
+        for action in (
+            held["units"].values() if held["units"] is not None else [held["action"]]
+        )
+        if action
+    ]
     page.close()
     registry = vocabulary_model.load_registry(serve.page_dir)
     declared = {

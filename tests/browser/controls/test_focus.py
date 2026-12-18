@@ -4,7 +4,7 @@ hand-back as layers close, focus kept through moves, and the frame audit."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import controls_focus, focus
 from interact_support import append_carried_log_record
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -230,29 +230,14 @@ def test_a_press_on_the_pages_words_is_a_newer_word_than_a_waiting_hold(browser,
     )
     page.keyboard.press("Tab")
     page.locator("#d > summary").focus()
-    page.evaluate(
-        """async () => {
-          const { holdFocus } = await window.__lfCheckApi();
-          window.__restore = holdFocus(document.querySelector('main'));
-        }"""
-    )
+    controls_focus.hold_in(page.locator("main"))
     page.locator("#words").click()
     assert page.evaluate("() => document.activeElement === document.body")
-    assert page.evaluate("() => window.__restore()") is False
+    assert controls_focus.hand_held_back(page) is False
     assert page.evaluate("() => document.activeElement === document.body")
     # Nor is the control the user left the place a later change drops them from: a
     # rebuild removing it, read after the press, holds nothing to hand them back to.
-    assert (
-        page.evaluate(
-            """async () => {
-          const { holdFocus } = await window.__lfCheckApi();
-          const details = document.querySelector('#d');
-          details.remove();
-          return holdFocus(details) !== null;
-        }"""
-        )
-        is False
-    )
+    assert controls_focus.holds_when_removed(page.locator("#d")) is False
 
 
 def test_a_page_nobody_has_touched_scrolls_from_the_keyboard(browser, serve):
@@ -685,61 +670,6 @@ ROOM_AT_EDGE = """(el, [port, edge]) => {
 }"""
 
 
-# One step of `handBack`, run as a layer closes with the user inside it: `layer` holds
-# the button they stand on, and hiding it drops their focus. `shut` is a hidden button
-# and `open` a shown one, both at the end of `main`.
-HAND_BACK = """async (step) => {
-  const {handBack} = await window.__lfCheckApi();
-  const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
-  const main = document.querySelector('main');
-  const made = (tag, id, parent = main, hidden = false) => {
-    document.getElementById(id)?.remove();
-    const node = document.createElement(tag);
-    node.id = id;
-    node.textContent = id;
-    node.hidden = hidden;
-    parent.prepend(node);
-    return node;
-  };
-  const open = made('button', 'open'), shut = made('button', 'shut', main, true);
-  const layer = made('div', 'layer');
-  made('button', 'inside', layer).focus();
-  layer.hidden = true;
-  if (step === 'first that lands') handBack(shut, open);
-  if (step === 'disabled first') {
-    const disabled = made('button', 'disabled');
-    disabled.disabled = true;
-    handBack(disabled, open);
-  }
-  if (step === 'nothing to land on') handBack(document.createElement('button'));
-  if (step === 'body') handBack(document.body);
-  if (step === 'shown by the next frame') {
-    handBack(shut);
-    shut.hidden = false;
-  }
-  if (step === 'user moved on') {
-    handBack(shut);
-    open.focus();
-    shut.hidden = false;
-  }
-  if (step === 'user pressed another key') {
-    handBack(shut);
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x', bubbles: true}));
-    shut.hidden = false;
-  }
-  if (step === 'user landed and let go') {
-    handBack(shut);
-    open.focus();
-    open.blur();
-    shut.hidden = false;
-  }
-  await frame();
-  await frame();
-  const at = document.activeElement;
-  return at.id || at.localName;
-}"""
-
-
 def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
     browser, serve
 ):
@@ -753,7 +683,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
     body is nowhere, for an opener read while nothing held focus."""
     page = open_page(browser, serve(LONG_PAGE))
     landed = {
-        step: page.evaluate(HAND_BACK, step)
+        step: controls_focus.hand_back_after(page, step)
         for step in [
             "first that lands",
             "shown by the next frame",
@@ -772,7 +702,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         "disabled first": "open",
     }
     for step in ["nothing to land on", "body"]:
-        assert page.evaluate(HAND_BACK, step) == "body"
+        assert controls_focus.hand_back_after(page, step) == "body"
         page.keyboard.press("Tab")
         assert page.evaluate("() => !document.activeElement.matches('#open, #shut')"), (
             f"{step}: the next Tab did not carry on from the block being read"
@@ -902,45 +832,16 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
     )
     for index, native_move in enumerate(cases):
         with subtests.test(native_move=native_move):
-            page.evaluate(
-                """async ([index, nativeMove]) => {
-              const {setChildren: orderChildren, move} = await window.__lfCheckApi();
-              const rows = document.querySelector(`#rows-${index}`);
-              if (!nativeMove) Element.prototype.moveBefore = undefined;
-              const nodes = ['a', 'b', 'c'].map(id => {
-                const row = document.createElement('div');
-                row.dataset.row = id;
-                row.innerHTML = `<input aria-label="${id}-${index}">
-                  <iframe title="${id}-${index}" srcdoc="<p>Retained frame</p>"></iframe>`;
-                return row;
-              });
-              const paint = nodes => orderChildren(rows, nodes);
-              paint(nodes);
-              const editor = rows.querySelector('[data-row=c] input');
-              editor.addEventListener('blur', () => window.blurs++);
-              editor.addEventListener('keydown', event => {
-                if (event.key === 'ArrowUp' && event.altKey) {
-                  event.preventDefault();
-                  paint([nodes[2], nodes[0], nodes[1]]);
-                } else if (event.key === 'ArrowDown' && event.altKey) {
-                  event.preventDefault();
-                  const other = document.querySelector(`#other-${index}`);
-                  move(other, nodes[2], null);
-                }
-              });
-            }""",
-                [index, native_move],
-            )
+            controls_focus.paint_retained_rows(page, index, native_move)
             editor = page.get_by_role("textbox", name=f"c-{index}", exact=True)
             editor.fill("unfinished words")
             editor.evaluate("node => node.setSelectionRange(3, 9, 'backward')")
-            # Counted from here, once the last case's editor has given up the focus.
-            page.evaluate("window.blurs = 0")
             frame = page.locator(f'iframe[title="c-{index}"]')
             expect(
                 page.frame_locator(f'iframe[title="c-{index}"]').locator("p")
             ).to_have_text("Retained frame")
-            frame.evaluate("node => window.heldDocument = node.contentDocument")
+            # Counted from here, once the last case's editor has given up the focus.
+            controls_focus.count_from(frame)
             for key, parent in [
                 ("Alt+ArrowUp", f"#rows-{index}"),
                 ("Alt+ArrowDown", f"#other-{index}"),
@@ -956,13 +857,11 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                 assert editor.evaluate(
                     "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
                 ) == [3, 9, "backward"]
+                kept = controls_focus.retained(frame)
                 if native_move:
-                    assert page.evaluate("window.blurs") == 0
-                    assert frame.evaluate(
-                        "node => node.contentDocument === window.heldDocument"
-                    )
+                    assert kept == {"blurs": 0, "sameDocument": True}
                 else:
-                    assert page.evaluate("window.blurs") > 0
+                    assert kept["blurs"] > 0
 
 
 def test_unfocused_editor_move_leaves_later_selection_alone(browser, serve):

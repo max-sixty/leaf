@@ -6,7 +6,7 @@ import json
 import re
 
 import pytest
-from in_page import diff_holds
+from in_page import anchors, diff_holds, widget_trips
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
@@ -2484,24 +2484,14 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     }
     for row in placement:
         assert abs(row["width"] - row["reader"]) < 2, row
-    captured = note.evaluate("""async note => {
-      const range = document.createRange();
-      range.selectNodeContents(note);
-      return (await window.__lfCheckApi()).anchorForRange(range);
-    }""")
+    captured = anchors.anchor_for_words(note)
     assert (captured["element"], captured["quote"]) == (
         "new-note",
         "Explain the new line.",
     )
     # A selection of the note and an agent's quote of it both land on its prose.
     for landed in (captured, anchor):
-        assert page.evaluate(
-            """async anchor => {
-          const resolved = (await window.__lfCheckApi()).resolveAnchor(anchor);
-          return resolved?.exact === true;
-        }""",
-            landed,
-        )
+        assert anchors.resolved(page, landed)["exact"]
     # A replacement that takes the note's line away moves the note to its file's foot,
     # where it says which line it was written against. It draws again there.
     page_data_model.cmd_data_set(
@@ -2554,22 +2544,14 @@ def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
     page = open_page(browser, url)
     expect(page.locator("#patch [data-separator]").first).to_be_attached()
     # Each trip to a line hidden in a gap waits on the line, which stands as the diff
-    # answers with it.
-    assert page.evaluate(
-        """async () => {
-          const { askWidget } = await window.__lfCheckApi();
-          const diff = document.querySelector('#patch');
-          const revealed = [];
-          for (const key of ['["app.py","both",2,2]', '["app.py","both",40,40]']) {
-            const at = await askWidget({ id: 'patch', scope: { kind: 'page' } }, key);
-            revealed.push([at, Boolean(diff.querySelector(`[data-lf-datum='${key}']`))]);
-          }
-          return revealed;
-        }"""
-    ) == [
-        ['["app.py","both",2,2]', True],
-        ['["app.py","both",40,40]', True],
-    ]
+    # answers with it, and the second keeps what the first drew.
+    keys = ['["app.py","both",2,2]', '["app.py","both",40,40]']
+    for index, key in enumerate(keys):
+        asked = keys[: index + 1]
+        assert widget_trips.ask_drawing(page, "patch", key, asked) == {
+            "answered": key,
+            "drawn": asked,
+        }
 
 
 def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):

@@ -4,7 +4,7 @@ and restoring a remembered selection."""
 import re
 
 import pytest
-from in_page import diff_holds, focus, navigation_reading_place
+from in_page import diff_holds, focus, navigation_reading_place, reading_regions
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -79,23 +79,17 @@ def test_a_dialog_popover_exposes_its_reading_region_only_while_open(browser, se
         ),
     )
     body = page.locator("#pop-list")
-    assert navigation_reading_place.region_reading(body) == {
-        "behavior": "flow",
-        "scroller": "page",
-        "listed": False,
-    }
+
+    def reading():
+        read = reading_regions.reading_of(body)
+        return {key: read[key] for key in ("behavior", "scroller", "listed")}
+
+    closed = {"behavior": "flow", "scroller": "page", "listed": False}
+    assert reading() == closed
     page.evaluate("() => document.getElementById('pop').showPopover()")
-    assert navigation_reading_place.region_reading(body) == {
-        "behavior": "bounded",
-        "scroller": "body",
-        "listed": True,
-    }
+    assert reading() == {"behavior": "bounded", "scroller": "own", "listed": True}
     page.evaluate("() => document.getElementById('pop').hidePopover()")
-    assert navigation_reading_place.region_reading(body) == {
-        "behavior": "flow",
-        "scroller": "page",
-        "listed": False,
-    }
+    assert reading() == closed
 
 
 # Authored controls distinguish resuming Tab at the reading from restarting at the top.

@@ -6,6 +6,7 @@ import re
 from io import BytesIO
 
 import pytest
+from in_page import motion_timing, walk_words, widget_preparation
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -309,10 +310,7 @@ def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
     page.keyboard.press("ArrowUp")
     expect(page.locator("#opt-strict .lf-pick")).to_be_focused()
     # The options stand whole around the ring, so a step says no position.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     page.keyboard.press("ArrowDown")
     expect(page.locator("#opt-bearer .lf-pick")).to_be_focused()
     page.keyboard.press(" ")
@@ -485,10 +483,6 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
           window.optionIdentityHeld = () =>
             authoredHeld() &&
             authoredOption.querySelector('.lf-pick') === optionControl;
-
-          const presentation = await window.__lfCheckApi();
-          window.whenOptionsPresented = presentation.whenApplicationPresented;
-          window.readOptionsPresentation = presentation.readApplicationPresentation;
         }""",
         group.element_handle(),
     )
@@ -497,11 +491,11 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
     page.route("**/api/event", lambda route: held.append(route))
     strict.click()
     holding(page, held, 1, "the choice whose delivery is held")
-    page.evaluate("() => whenOptionsPresented()")
+    widget_preparation.application_presented.wait(page)
     expect(mark).to_have_attribute("aria-checked", "true")
     expect(mark).to_have_text("selected")
-    assert "widget:transport:render" not in page.evaluate(
-        "readOptionsPresentation().pending"
+    assert "widget:transport:render" not in widget_preparation.presentation_pending(
+        page
     )
     expect(strict).to_have_attribute("selected", "")
     assert page.evaluate("optionIdentityHeld()") is True
@@ -533,13 +527,9 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
         """() => {
           const [parent, next] = window.optionsReturn;
           parent.insertBefore(optionGroup, next);
-          window.reconnectedOptionsReady = false;
-          void whenOptionsPresented().then(() => {
-            reconnectedOptionsReady = true;
-          });
         }"""
     )
-    page.wait_for_function("reconnectedOptionsReady")
+    widget_preparation.application_presented.wait(page)
     assert page.evaluate("authoredHeld()") is True
     expect(mark).to_have_attribute("aria-checked", "false")
     expect(strict).to_contain_text("Tighter, but a session")
@@ -3716,13 +3706,10 @@ def test_picking_an_option_pops_its_check_only_on_live_picks(browser, serve):
     # Live picks across titled cards, single-pick bare rows, multiple bare rows, and an
     # opened settled group all pop the check mark on `::before` using `--lf-motion-mark`
     # and `--lf-motion-ease`, animating only `transform` and `opacity`.
-    expected_timing = page.evaluate("""async () => {
-      const { motionTime, motionEasing } = await import('/runtime/lib/motion-timing.js');
-      return {
-        duration: motionTime('--lf-motion-mark'),
-        easing: motionEasing('--lf-motion-ease'),
-      };
-    }""")
+    expected_timing = {
+        "duration": motion_timing.motion_time(page, "--lf-motion-mark"),
+        "easing": motion_timing.motion_easing(page, "--lf-motion-ease"),
+    }
     for index, option_id in enumerate(("card-b", "rep-b", "m-b", "done-b")):
         page.locator(f"#{option_id}").click()
         expect(page.locator(f"#{option_id}")).to_have_attribute("selected", "")

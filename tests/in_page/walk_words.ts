@@ -15,6 +15,11 @@ export function positionIs(text: string | null): boolean {
   return position() === text;
 }
 
+/** Whether the walk's stop stands on `target`. */
+export function standsOn(target: Element): boolean {
+  return walkPosition()?.target === target;
+}
+
 let said: string[] | null = null;
 
 /** Start recording each place a widget's walk stop says (`WalkStop`, `widgetPlace`),

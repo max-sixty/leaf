@@ -2,7 +2,7 @@
 widgets' initial state and replay, undo, refusals and the Done press."""
 
 import pytest
-from in_page import focus
+from in_page import focus, projection_thread_replies
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -337,19 +337,9 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
         )
     holding(page, held, 1, "the reply's draft module")
     assert len(held) == 1
-    reply_reading = """async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const root = readApplication();
-      return {
-        descriptor: root.document.descriptors.has('crossed-draft'),
-        authored: root.document.authored.has('crossed-draft'),
-        body: root.effective.widgets.get('crossed-draft')?.state.edit?.value ?? null,
-        mounted: Boolean(document.getElementById('crossed-draft')),
-      };
-    }"""
     # The reply's state stands in the reading while its module loads.
-    held_reading = page.evaluate(reply_reading)
-    assert held_reading["descriptor"] and held_reading["authored"], held_reading
+    held_reading = projection_thread_replies.reply_widget(page, "crossed-draft")
+    assert held_reading["described"] and held_reading["authored"], held_reading
     with page.expect_response("**/api/event") as newer:
         page.locator("#delivery-now").click()
     assert newer.value.ok
@@ -360,9 +350,9 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
     told(page)
     # The reply's widget mounts where its thread is drawn, which is the panel's view
     # once the user opens it there.
-    reading = page.evaluate(reply_reading)
-    assert {key: reading[key] for key in ("descriptor", "authored", "body")} == {
-        "descriptor": True,
+    reading = projection_thread_replies.reply_widget(page, "crossed-draft")
+    assert {key: reading[key] for key in ("described", "authored", "body")} == {
+        "described": True,
         "authored": True,
         "body": "    First line.\n    Second line.\n",
     }

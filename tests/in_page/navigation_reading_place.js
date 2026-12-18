@@ -7,14 +7,12 @@ import {
   alreadyShown,
   blocksOnScreen,
   capturePlace,
-  effectiveScroller,
   fitsWhole,
   holdUserPlace,
   landingBand,
   pageRange,
   readingBlock,
   readingRegionFor,
-  regionScrollBehavior,
   registerReadingRegion,
   reloadAt,
   replaceEntry,
@@ -23,7 +21,6 @@ import {
   scrollersOf,
   seenRect,
   shownBox,
-  unconcealedReadingRegions,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { landOn, band as pageBand } from "./landing.js";
@@ -163,21 +160,6 @@ export function restoreAsTheBoxResizes()                                        
     });
     observer.observe(box);
   });
-}
-
-/** How the reading regions read `body`: whether it scrolls on its own ("bounded") or
- *  with the page ("flow"), which box scrolls it, and whether the regions a reading of
- *  the screen samples list it. */
-export function regionReading(body         )
-
-
-
-  {
-  return {
-    behavior: regionScrollBehavior(body),
-    scroller: effectiveScroller(body) === body ? "body" : "page",
-    listed: unconcealedReadingRegions().some((region) => region.body === body),
-  };
 }
 
 /** Bring line `line` of the text document `pre` holds to the top of `pre`'s landing

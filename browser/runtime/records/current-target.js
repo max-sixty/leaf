@@ -396,14 +396,19 @@ onLetGo((node) => {
     });
   }
 });
-// Where the user stands, read once the script that moved them ends.
+// Where the user stands once the script that moved them ends: the last place the
+// readers heard in it.
+let heardAt                 = null;
 const readLocation = () => {
-  const node = focused(readAtom);
-  const at = node === document.body ? null : node;
-  const hasTarget = Boolean(at && (placeOf(readAtom, at) || closestAcross(at, PLACELESS)));
+  const hasTarget = Boolean(
+    heardAt && (placeOf(readAtom, heardAt) || closestAcross(heardAt, PLACELESS)),
+  );
   cursor = onLocationEvent(cursor, hasTarget);
 };
-onCurrentLocation(() => afterScript(readLocation));
+onCurrentLocation((node) => {
+  heardAt = node;
+  afterScript(readLocation);
+});
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
  *  it ends a walk, and a key that walks on keeps it. Heard for as long as the root

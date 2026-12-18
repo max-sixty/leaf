@@ -78,8 +78,6 @@ reviewing the plan the agent had already written. It added 7,135 GitHub stars fr
 November 9 to December 8; the day before, it began asking returning users for a
 star ([v0.28.52](https://github.com/backnotprop/plannotator/releases/tag/v0.28.52)),
 so some of those may have come from existing users.
-Of the five tools compared that added the most stars in that window, three run
-and watch agents (herdr 5,615, OpenBot 4,515, Paseo 4,168).
 Modem's two tools, both Ben Vinegar's, drew similar attention in the 30 days
 from each one's first star (444 stars for [Hunk](https://github.com/modem-dev/hunk), a terminal diff
 viewer, and 395 for Sideshow, a general board for agent posts), then diverged to
@@ -290,17 +288,7 @@ Read on 2026-12-09 from its [repository](https://github.com/backnotprop/plannota
 65 releases from v0.28.27 (October 23) to
 [v0.29.26](https://github.com/backnotprop/plannotator/releases/tag/v0.29.26)
 (December 8), and the [Inbox reference](https://plannotator.ai/docs/reference/inbox/).
-Plannotator now calls itself "The workspace to stay in the loop and on top of
-agents". It still reviews plans, Markdown, HTML, diffs and repository changes,
-and it now starts Claude Code, Pi and Codex sessions itself
-([v0.28.52](https://github.com/backnotprop/plannotator/releases/tag/v0.28.52),
-[v0.28.58](https://github.com/backnotprop/plannotator/releases/tag/v0.28.58)), with a
-Board, scheduled Routines and a code review with semantic diffs
-([v0.29.0](https://github.com/backnotprop/plannotator/releases/tag/v0.29.0)). An
-experimental Coordinator ([v0.29.20](https://github.com/backnotprop/plannotator/releases/tag/v0.29.20),
-off by default) wakes an orchestrator chat when a thread starts waiting on the
-user, fails, stops, finishes or sits idle for three hours, at most four times an
-hour.
+It reviews plans, Markdown, HTML, diffs and repository changes.
 
 The agent now writes sandboxed `html` and `svg` blocks into messages
 ([v0.28.36](https://github.com/backnotprop/plannotator/releases/tag/v0.28.36)); HTML
@@ -665,10 +653,10 @@ nothing new.
 ## Agent apps whose interface can be changed
 
 Read on 2026-12-18. The apps below let the user, or the user's agent, rebuild part or
-all of the app's own interface. The result serves every session in that app, while a
-Leaf page is written for one task. Each can also act on the agents, as by sending a
-prompt or approving a tool call, where a Leaf page reaches the agent only through
-comments and widget answers.
+all of the app's own interface. The change can be reused across sessions, while a Leaf
+page is written for one task. Each can also act on the agents, as by sending a prompt or
+approving a tool call, where a Leaf page reaches the agent only through comments and
+widget answers.
 
 ### T3 Code custom frontends
 
@@ -677,24 +665,25 @@ documentation, and two frontends built on it. T3 Code's server drives each threa
 through the agent's own interface, and its web, desktop and mobile clients reach the
 server through Effect RPC over a WebSocket (`packages/contracts/src/rpc.ts`).
 
-[Custom frontends](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md)
-([#51214](https://github.com/pingdotgg/t3code/pull/51214), stable in v0.1.16 on
-December 12) let the desktop app load the user's own build of its web app in place
-of the bundled one, with full desktop permissions. It loads one frontend at a time,
-and the frontend can call every server method, so it can start, approve and interrupt
-threads. The documentation recommends a fork of `apps/web`, with an agent prompt that
+[Custom
+frontends](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md)
+([#51214](https://github.com/pingdotgg/t3code/pull/51214), stable in v0.1.16 on December 12) let the desktop app load the user's own build of its web app in place of the bundled
+one, with full desktop permissions. It loads one frontend at a time. The frontend has
+the connected client's server permissions, so it can start threads, answer approval
+requests and interrupt runs, and it has to stay compatible with the installed app and
+server. The documentation recommends a fork of `apps/web`, with an agent prompt that
 rebases it after each release, and accepts any compatible web build. T3's client
 libraries (`@t3tools/contracts` and `@t3tools/client-runtime`) are unpublished, which
 makes a fork the easy route. An agent can edit that fork and the user sees the change
 live. Quoting [Theo's announcement](https://x.com/theo/status/2130385877222429003),
-[Sawyer Hood wrote](https://x.com/sawyerhood/status/2130401396969333171) that bb
-shipped the same "UI forking" in June and withdrew it because keeping forks current was
-too painful for users, adding that better agents may make a fork easier to maintain.
+[Sawyer Hood wrote](https://x.com/sawyerhood/status/2130401396969333171) that bb shipped
+the same "UI forking" in June and withdrew it because keeping forks current was too
+painful for users, adding that better agents may make a fork easier to maintain.
 [t3-grid](https://github.com/Lxvi101/t3-grid) avoids a fork by copying the installed
-app's minified client and binding to its internal names with regular expressions.
-Yash's [Fleet Canvas](https://x.com/thelaggingway/status/2132206464165101916), one view
-in his fork, lays threads out as cards on a canvas and opens a thread's chat, a
-terminal, its Git changes or a web preview over the card.
+app's minified client and binding to its internal names with regular expressions. Yash's
+[Fleet Canvas](https://x.com/thelaggingway/status/2132206464165101916), one view in his
+fork, lays threads out as cards on a canvas and opens a thread's chat, a terminal, its
+Git changes or a web preview over the card.
 
 T3's per-task surfaces carry less back than a Leaf page. An HTML visual in a thread
 ([html-renders.md](https://github.com/pingdotgg/t3code/blob/main/docs/user/html-renders.md))
@@ -708,30 +697,34 @@ session T3 runs through the Agent SDK is untested.
 ### herdr
 
 Read from the [desktop app](https://github.com/herdrdev/herdr-app) (Apache-2.0, 4.2k
-stars, created October 16) and its
-[mod guide](https://github.com/herdrdev/herdr-app/blob/main/defaults/AGENTS.md). The
-whole window of this terminal app is files: layouts in JSON, and panels ("mods") in
-JavaScript that can run programs and send text to terminals. The user's own agent edits
-them, the window follows on save, and an invalid file keeps the last good version. Mods
-draw native elements and can't use HTML. A user's copies stay theirs while Herdr updates
-the shipped ones. Its [gallery](https://herdr.dev/gallery/) counts 899 shared layouts
-and 1,826 mods by 1,549 people.
+stars, created October 16) and its [mod
+guide](https://github.com/herdrdev/herdr-app/blob/main/defaults/AGENTS.md). The whole
+window of this terminal app is files: layouts in JSON, and panels ("mods") in JavaScript
+that can run programs and send text to terminals. The user's own agent edits them, the
+window follows on save, and an invalid file keeps the last good version. Mods draw
+native elements and can't use HTML. A user's copies stay theirs while Herdr updates the
+shipped ones. Its [gallery](https://herdr.dev/gallery/) counts 899 shared layouts and
+1,826 mods by 1,549 people.
 
 ### Claude Code mods
 
-Read from the [mods documentation](https://code.claude.com/docs/en/plugins/mods/overview.md).
-A mod is a plugin whose JavaScript runs inside Claude Code, on by default since
-v2.1.287 (October 1), in the terminal, the Desktop app's Code tab and the VS Code
-extension. It draws panes, a band above the prompt, buttons and fields, and can restyle
-what Claude Code already draws. The user describes a mod and Claude writes it. The
+Read from the [mods
+documentation](https://code.claude.com/docs/en/plugins/mods/overview.md). A mod is a
+plugin whose JavaScript runs inside Claude Code, on by default in the terminal since
+v2.1.287 (October 1), and in the Desktop app's Code tab and the VS Code extension. It
+draws panes, a band above the prompt, buttons and fields, and can restyle what Claude
+Code already draws. The user describes a mod and Claude writes it; that mod loads only
+in the session that made it until the user copies it out and loads or installs it. The
 [elements](https://code.claude.com/docs/en/plugins/mods/gallery.md) are a fixed set
 (text, Markdown, code, diffs, buttons, inputs, selects, SVG and images) and a region the
-mod draws itself for animation and pointer input; the documentation describes no HTML.
-A mod is unsandboxed, and can rewrite or approve tool calls and submit prompts.
+mod draws itself for animation and pointer input; which of them draw varies by client,
+and the documentation describes no HTML. A mod is unsandboxed, and can rewrite or
+approve tool calls and submit prompts.
 
 ### Paseo plugins
 
-Read from Paseo's [plugin reference](https://github.com/getpaseo/paseo/blob/main/public-docs/plugins/reference.md).
+Read from Paseo's [plugin
+reference](https://github.com/getpaseo/paseo/blob/main/public-docs/plugins/reference.md).
 A plugin adds panels, header buttons, timeline items, themes and settings screens to
 Paseo's desktop, web and phone apps, in TypeScript and React. Its `HtmlFrame`
 ([v0.20.0](https://github.com/getpaseo/paseo/releases/tag/v0.20.0), December 7) runs
@@ -740,11 +733,10 @@ agent. The [directory](https://paseo.sh/plugins) lists 1,015 plugins by 550 auth
 
 ### What bears on Leaf
 
-Of these, only a T3 frontend draws its whole interface in HTML and CSS, and it is the
-one that has to keep up with every release. The others, like Leaf's packages, build on
-an interface the app publishes. Leaf's own controls (comments, the panel, On Me, the
-keys) take a page's styles but keep their behavior. herdr and Paseo each run a public
-directory where users share what they or their agents built.
+A T3 frontend lets the agent write the full web interface in HTML and CSS, at the cost
+of keeping it compatible with the app. The others expose an extension interface, as
+Leaf's packages do. Leaf's own controls (comments, the panel, On Me, the keys) take a
+page's styles but keep their behavior.
 
 ## Declarative UI formats
 
@@ -1005,9 +997,8 @@ Status of earlier leads on 2026-12-09:
   agent interrupts to accept, edit, respond to or ignore, is archived.
 - affectUI (React components for AI products): its Pro license bars porting source
   into Leaf, and on 2026-10-20 the maintainer declined its suggestion keys and tray.
-- [Swarmstorm](https://github.com/Ovich/swarmstorm) is now "multi-agent
-  orchestration for Claude Code, Codex and Cursor", with worktree-isolated
-  agents, a swarm board and an `aiview` server for plans and prototypes.
+- [Swarmstorm](https://github.com/Ovich/swarmstorm) serves plans and prototypes through
+  its `aiview` server.
 - [Vibe Annotations](https://github.com/RaphaelRegnier/vibe-annotations)
   [v2.2.0](https://github.com/RaphaelRegnier/vibe-annotations/releases/tag/v2.2.0)
   (October 29) sends in-app annotations into a Claude Code session in one click,

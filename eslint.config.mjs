@@ -1945,10 +1945,7 @@ export default [
   },
   {
     // Sheets that define elevation heights (`--lf-raise-*`) or focus/visual mark halos.
-    files: [
-      "browser/styles/tokens.css",
-      "browser/styles/components/element-marks.css",
-    ],
+    files: ["browser/styles/tokens.css", "browser/styles/components/element-marks.css"],
     rules: { "leaf-css/theme-lifts": "off" },
   },
   {

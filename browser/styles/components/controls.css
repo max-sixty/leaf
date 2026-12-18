@@ -915,11 +915,11 @@ input[data-lf-voice="leaf"]::placeholder {
     background-color: currentColor;
   }
   &:where(:checked)::after {
-    mask: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 448 512\"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path fill=\"currentColor\" d=\"M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z\"/></svg>")
+    mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path fill="currentColor" d="M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z"/></svg>')
       center / 1em 1em no-repeat;
   }
   &:where(:indeterminate)::after {
-    mask: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" height=\"16\" width=\"14\" viewBox=\"0 0 448 512\"><path d=\"M431 256c0 17.7-14.3 32-32 32H49c-17.7 0-32-14.3-32-32s14.3-32 32-32h350c17.7 0 32 14.3 32 32z\"/></svg>")
+    mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" height="16" width="14" viewBox="0 0 448 512"><path d="M431 256c0 17.7-14.3 32-32 32H49c-17.7 0-32-14.3-32-32s14.3-32 32-32h350c17.7 0 32 14.3 32 32z"/></svg>')
       center no-repeat;
   }
 }
@@ -1975,17 +1975,17 @@ input[data-lf-voice="leaf"]::placeholder {
 /* #region Face: Field */
 :where(
   input.lf-ui:not(
-    [type="button"],
-    [type="checkbox"],
-    [type="color"],
-    [type="file"],
-    [type="hidden"],
-    [type="image"],
-    [type="radio"],
-    [type="range"],
-    [type="reset"],
-    [type="submit"]
-  )
+      [type="button"],
+      [type="checkbox"],
+      [type="color"],
+      [type="file"],
+      [type="hidden"],
+      [type="image"],
+      [type="radio"],
+      [type="range"],
+      [type="reset"],
+      [type="submit"]
+    )
 ),
 :where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])) {
   height: var(--lf-line);
@@ -1995,10 +1995,24 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ink);
   background-color: var(--lf-card);
   cursor: text;
-  &:where(:disabled) {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+}
+:where(
+  input.lf-ui:not(
+      [type="button"],
+      [type="checkbox"],
+      [type="color"],
+      [type="file"],
+      [type="hidden"],
+      [type="image"],
+      [type="radio"],
+      [type="range"],
+      [type="reset"],
+      [type="submit"]
+    ):disabled
+),
+:where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"]):disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 :where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])) {
   appearance: none;

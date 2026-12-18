@@ -271,11 +271,7 @@ function rewrite(selector, map) {
   let named = false;
   for (const part of selector) {
     const key =
-      part.type === "type"
-        ? part.name
-        : part.type === "class"
-          ? `.${part.name}`
-          : null;
+      part.type === "type" ? part.name : part.type === "class" ? `.${part.name}` : null;
     const face = key === null ? undefined : map.get(key);
     if (face === null) return null;
     if (face) {

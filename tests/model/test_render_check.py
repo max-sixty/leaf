@@ -3,7 +3,6 @@
 import itertools
 import json
 import re
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -31,11 +30,11 @@ from leaf.pages.render_check.screens import (
     save_example_screens,
 )
 from leaf.pages.validation.command import check_page
-from leaf.serving import user_views
+from leaf.serving import reader
 from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
 from leaf.source.structure import SourceDocument
-from model.test_user_views import report
+from model.test_reader import CHROME, snapshot
 
 
 def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
@@ -442,12 +441,10 @@ def test_message_check_skips_browser_for_static_body_errors(
 def test_the_render_check_reads_the_desktop_in_the_last_reported_window(
     tmp_path, monkeypatch
 ):
-    """`page check --render` reads its desktop at the window of the browser that
-    reported last, while the page keeps that report, and at the fixed laptop window
-    before any report or when the caller pins it."""
+    """`page check --render` reads its desktop at the window of the human browser
+    that reported last, and at the fixed laptop window before any report or when the
+    caller pins it."""
     monkeypatch.delenv(PIN_VARIABLE)
-    now = datetime(2026, 10, 22, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
 
     def read():
         return desktop_viewport(tmp_path).json()
@@ -456,17 +453,9 @@ def test_the_render_check_reads_the_desktop_in_the_last_reported_window(
     assert (unviewed["width"], unviewed["height"]) == (1280, 720)
     assert unviewed["from"].startswith("fixed, since no browser")
 
-    laptop, wide = report(tab="a" * 32), report(tab="b" * 32)
-    wide["viewport"] = {"width": 1728, "height": 999}
-    user_views.observe_user_view(tmp_path, laptop)
-    now += timedelta(minutes=5)
-    user_views.observe_user_view(tmp_path, wide)
+    reader.observe_reader(tmp_path, snapshot(width=900, height=700))
+    reader.observe_reader(tmp_path, snapshot(width=1728, height=999))
     assert read() == {"width": 1728, "height": 999, "from": "the user's window"}
-
-    # A day on, the page no longer keeps either report.
-    now += timedelta(days=1, seconds=1)
-    assert read()["from"].startswith("fixed, since no browser")
-    now -= timedelta(days=1, seconds=1)
 
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert read() == {
@@ -487,8 +476,6 @@ def test_the_render_check_draws_in_the_engine_of_the_last_reported_browser(
     reader, before any report, and when the caller pins the check. Firefox on iOS is a
     WebKit and names itself otherwise."""
     monkeypatch.delenv(PIN_VARIABLE)
-    now = datetime(2026, 11, 16, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
     assert user_engine(tmp_path) == "chromium"
 
     agents = {
@@ -497,25 +484,13 @@ def test_the_render_check_draws_in_the_engine_of_the_last_reported_browser(
         "Mozilla/5.0 (Android 14; Mobile; rv:160.0) Gecko/160.0 Firefox/160.0": "firefox",
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15"
         " (KHTML, like Gecko) FxiOS/146.0 Mobile/15E148 Safari/605.1.15": "chromium",
-        report()["identity"]["browser"]["user_agent"]: "chromium",
+        CHROME: "chromium",
     }
-    for sequence, (agent, engine) in enumerate(agents.items(), start=1):
-        view = report(sequence=sequence)
-        view["identity"]["browser"]["user_agent"] = agent
-        user_views.observe_user_view(tmp_path, view)
+    for agent, engine in agents.items():
+        reader.observe_reader(tmp_path, snapshot(user_agent=agent))
         assert user_engine(tmp_path) == engine, agent
-    view = report(sequence=len(agents) + 1)
-    view["identity"]["browser"]["user_agent"] = next(iter(agents))
-    user_views.observe_user_view(tmp_path, view)
-    # An agent's own browser opening the page later, such as a headless Chromium a
-    # script drives, is not the reader's, and leaves the check where the reader is.
-    now += timedelta(minutes=1)
-    driven = report(tab="b" * 32)
-    driven["identity"]["browser"]["webdriver"] = True
-    driven["viewport"] = {"width": 1280, "height": 720}
-    user_views.observe_user_view(tmp_path, driven)
+    reader.observe_reader(tmp_path, snapshot(user_agent=next(iter(agents))))
     assert user_engine(tmp_path) == "firefox"
-    assert desktop_viewport(tmp_path).json()["width"] == 900
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert user_engine(tmp_path) == "chromium"
 
@@ -524,20 +499,11 @@ def test_the_render_check_draws_in_the_scheme_of_the_last_reported_browser(
     tmp_path, monkeypatch
 ):
     """`page check` prefers the scheme the reader's browser drew the page in, so an
-    author whose reader reads dark sees the page dark, and light before any report,
-    past an agent's own browser, and when the caller pins the check."""
+    author whose reader reads dark sees the page dark, and light before any report
+    and when the caller pins the check."""
     monkeypatch.delenv(PIN_VARIABLE)
-    now = datetime(2026, 12, 8, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
     assert user_scheme(tmp_path) == "light"
-    dark = report()
-    dark["color_scheme"] = "dark"
-    user_views.observe_user_view(tmp_path, dark)
-    assert user_scheme(tmp_path) == "dark"
-    now += timedelta(minutes=1)
-    driven = report(tab="b" * 32)
-    driven["identity"]["browser"]["webdriver"] = True
-    user_views.observe_user_view(tmp_path, driven)
+    reader.observe_reader(tmp_path, snapshot(color_scheme="dark"))
     assert user_scheme(tmp_path) == "dark"
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert user_scheme(tmp_path) == "light"

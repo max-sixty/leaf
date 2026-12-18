@@ -459,15 +459,15 @@ export class LeafSession extends DurableObject<Env> {
     // A connection lost while the container starts or restarts says nothing about
     // the request, so a request Python answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
-    // started, rather than showing the visitor a 500: a read, or a view report,
-    // which replaces only an older report of its tab (`leaf.serving.user_views`).
+    // started, rather than showing the visitor a 500: a read, or a reader snapshot,
+    // which atomically replaces the page's `reader.json` (`leaf.serving.reader`).
     // Any other write may already have reached Python, so its loss reaches the
     // caller instead.
     const replay =
       request.method === "GET" || request.method === "HEAD"
         ? request
         : request.method === "POST" &&
-            new URL(request.url).pathname.endsWith("/api/user-view")
+            new URL(request.url).pathname.endsWith("/api/reader")
           ? request.clone()
           : null;
     const first = await this.attempt(request);
@@ -513,9 +513,9 @@ export class LeafSession extends DurableObject<Env> {
             headers: sampleCorsHeaders(request.headers),
           });
         }
-        // Optional viewport observations are useful only to a running agent.
+        // Optional reader snapshots are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.
-        if (request.method === "POST" && route.inside === "api/user-view") {
+        if (request.method === "POST" && route.inside === "api/reader") {
           return new Response(null, { status: 204 });
         }
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -996,8 +996,8 @@ export default {
         },
       );
     }
-    // Geometry is disposable observation, not a gesture that opens private state.
-    if (!active && request.method === "POST" && route.inside === "api/user-view") {
+    // Reader snapshots are disposable context, not a gesture that opens private state.
+    if (!active && request.method === "POST" && route.inside === "api/reader") {
       return new Response(null, { status: 204 });
     }
     if (!active && request.method === "POST" && route.inside === "api/event") {

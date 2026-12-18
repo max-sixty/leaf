@@ -1516,7 +1516,7 @@ describe("product-site delivery", () => {
     expect(getByName).not.toHaveBeenCalled();
   });
 
-  it("keeps optional geometry reports passive until their page is active", async () => {
+  it("keeps optional reader snapshots passive until their page is active", async () => {
     const sessionId = "1d".repeat(16);
     const env = environment();
     const containerFetch = vi.fn(
@@ -1525,7 +1525,7 @@ describe("product-site delivery", () => {
     getByName.mockReturnValue({ fetch: containerFetch } as never);
     const report = (cookie?: string) =>
       worker.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/user-view", {
+        new Request("https://leaf.page/examples/triage-board/api/reader", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -2207,7 +2207,7 @@ describe("website page agent", () => {
     }
   });
 
-  it("resends a read or a view report once when the container connection drops, but no other write", async () => {
+  it("resends a read or a reader snapshot once when the container connection drops, but no other write", async () => {
     const { storage, close } = sqliteStorage();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -2259,22 +2259,24 @@ describe("website page agent", () => {
         retried: false,
       });
 
-      // A view report replaces only an older report of its session, so a resent
-      // copy changes nothing the first one stored.
+      // A reader snapshot replaces `reader.json` atomically, so resending it on
+      // a lost connection is safe.
       forwardedContainerFetch.mockClear();
       forwardedContainerFetch
         .mockRejectedValueOnce(new Error(lost))
         .mockResolvedValueOnce(new Response(null, { status: 204 }));
       const view = await session.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/user-view", {
+        new Request("https://leaf.page/examples/triage-board/api/reader", {
           method: "POST",
-          body: '{"session":"s","sequence":3}',
+          body: '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
         }),
       );
       expect(view.status).toBe(204);
       expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
       const resent = forwardedContainerFetch.mock.calls[1][0] as Request;
-      expect(await resent.text()).toBe('{"session":"s","sequence":3}');
+      expect(await resent.text()).toBe(
+        '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
+      );
       expect(log).toHaveBeenLastCalledWith({
         component: "leaf-container",
         event: "http_error",
@@ -2585,7 +2587,7 @@ describe("website page agent", () => {
       expect(
         (
           await session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/user-view", {
+            new Request("https://leaf.page/examples/triage-board/api/reader", {
               method: "POST",
               body: "{}",
             }),

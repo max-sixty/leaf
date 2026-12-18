@@ -2,13 +2,16 @@
    page. */
 import {
   anchorForRange,
+  COMMENT_MARK,
   commentDraft,
   getService,
   move,
+  PENDING_MARK,
   pageRange,
   presentDocument,
   queryAllUnder,
   resolveAnchor,
+  SYNTAX_HIGHLIGHT_PREFIX,
   saveDraft,
   TEXT_BLOCK,
   textNodesUnder,
@@ -39,7 +42,7 @@ const frame = () => new Promise((done) => requestAnimationFrame(done));
 const highlightsIn = (code         ) => {
   const ranges                  = [];
   for (const [name, highlight] of CSS.highlights)
-    if (name.startsWith("lf-syntax-"))
+    if (name.startsWith(SYNTAX_HIGHLIGHT_PREFIX))
       for (const range of highlight)
         if (code.contains(range.startContainer)) ranges.push(range);
   return ranges;
@@ -236,7 +239,7 @@ export async function marksBuiltOver(times        )                  {
   const own = CSS.highlights.set.bind(CSS.highlights);
   let built = 0;
   CSS.highlights.set = (name, value) => {
-    if (name === "lf-mark") built++;
+    if (name === COMMENT_MARK) built++;
     return own(name, value);
   };
   try {
@@ -393,7 +396,7 @@ export async function dragEachJoin() {
       await selectionRendered();
       return false;
     }
-    const painted = CSS.highlights.get("lf-pending");
+    const painted = CSS.highlights.get(PENDING_MARK);
     // The captured quote, read off the node whether or not the user can see it: the
     // anchored comment box shows it only where the page has no mark to give, which is
     // the very case this loop is counting.

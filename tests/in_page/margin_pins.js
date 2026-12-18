@@ -61,10 +61,6 @@ export function mountReader()       {
     '<section data-lf-scroll="reader" style="height:240px; overflow:auto">' +
     '<slot></slot><div style="height:400px"></div></section>';
   host.setAttribute("data-lf-scroll-host", "reader");
-  // Leaf hears a shadow root whose host has said `lf-connect`.
-  host.dispatchEvent(
-    new CustomEvent("lf-connect", { bubbles: true, composed: true, cancelable: true }),
-  );
   const box = root.firstElementChild;
   if (!box) throw new Error("the reader drew no box");
   Effect.runFork(

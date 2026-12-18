@@ -494,10 +494,7 @@ export function createResponseSurface({
   // a subject that can't take focus yields to its proxy, and with neither left they go
   // onto the page. `letGoOfBox` lets a user in the box, or on its subject, go onto the
   // page.
-  const landingFor = (
-    places                   ,
-    from                ,
-  )          => ({
+  const landingFor = (places                   , from                )          => ({
     places,
     from,
     intent: retainUserIntent(),
@@ -508,7 +505,9 @@ export function createResponseSurface({
   }
   function letGoOfBox() {
     const at = focused(readAtom);
-    const onSubject = Boolean(returnPlaces(anchorNow())?.includes(hostIn(at, document)));
+    const onSubject = Boolean(
+      returnPlaces(anchorNow())?.includes(hostIn(at, document)),
+    );
     putAway(heldAt() || onSubject ? landingFor(null, at) : null);
   }
   // A send lands the user itself, on the conversation it opens (selection.js, `send`),

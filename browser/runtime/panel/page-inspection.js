@@ -1063,7 +1063,8 @@ export const PageInspectionNoDeps = Html.component({
         : $.evolve({ closing: true }).run(DismissAbout.make({})),
     // The dialog's `close`, which its own draw brings, as does a script closing it, when
     // the browser has placed the user.
-    Closed: ($) => $.evolve({ closing: true }).emit(PageInspectionEvents.RequestedClose()),
+    Closed: ($) =>
+      $.evolve({ closing: true }).emit(PageInspectionEvents.RequestedClose()),
     // Retry goes as the source is read again, so the user waits on Close.
     PressedRetry: ($) =>
       $.run(HtmlCommand.focus(CloseRef, noop)).run(RefetchSource.make({})),

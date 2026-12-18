@@ -1,9 +1,9 @@
-Use `lf-playground` when the reader judges a design by operating it:
-tuning settings against a live preview, comparing candidates through
-controls they share, or stepping through states without submitting a
-choice (`explore`). A choice the reader can
-judge from each option's own pictures and words can use `lf-options`
-instead.
+Use `lf-playground` for an interactive comparison or live preview, where
+the reader judges candidates by operating them (tuning settings, stepping
+candidates through the same states, dragging a width) and picks with the
+same controls. With `explore` it steps through states without asking for
+a choice. A choice the reader judges from each option's still pictures
+and words can use `lf-options` instead.
 
 ## What the reader is deciding
 

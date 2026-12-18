@@ -126,11 +126,16 @@ type Listen = (
   capture?: boolean,
 ) => void;
 
-// The page's check API. A script a page runs before its modules resolves a rooted path
-// against its own address in WebKit (`web-inspector://…`), so it imports the module by
-// its address on the page, which the page's import map answers with its own instance.
-const checkApi = (): Promise<typeof Checks> =>
-  import(new URL("/runtime/check-api.js", document.baseURI).href);
+// The page's check API, by its whole address beside the runtime entry the page declares.
+// An exported page declares `leaf:/leaf.js`, an address its import map answers, and no
+// `/runtime/` path reaches its runtime. In WebKit a script a page runs before its
+// modules resolves a path against its own address (`web-inspector://…`).
+const checkApi = (): Promise<typeof Checks> => {
+  const declared = entry()?.dataset["lfEntry"];
+  if (!declared) throw new Error("the page declares no runtime entry");
+  const beside = new URL(declared, document.baseURI);
+  return import(new URL("runtime/check-api.js", beside).href);
+};
 
 // Each name this spells is held to the runtime's own, whose owners it would carry into
 // the page by importing them.

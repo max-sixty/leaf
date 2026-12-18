@@ -310,9 +310,11 @@ export function watchShifts({
     listen,
     microtask: endOfTask,
     performance: nativePerformance,
-    frame: nativeFrame,
     later: nativeTask,
   } = window.lfWatchPlatform;
+  // Asked of the platform at each call, since a test holds the watch's frames by
+  // replacing the platform's `frame` once the page has loaded.
+  const nativeFrame = (callback) => window.lfWatchPlatform.frame(callback);
   // Whether an IntersectionObserver delivery is running: the browser's report of the
   // rendering before it, which no callback source carries (Each trusted gesture, above).
   let reportingIntersections = 0;

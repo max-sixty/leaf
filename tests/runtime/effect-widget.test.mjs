@@ -2838,15 +2838,16 @@ test("a question's drawing that goes in the task that drew it offers nothing, an
   documentRuntime.registry.set(advice, "no");
   await settled();
   const offered = choicesOf(readAtom, item);
+  assert.ok(offered);
   assert.deepEqual(
-    offered?.map(({ id, recommended }) => [id, recommended]),
+    offered.map(({ id, recommended }) => [id, recommended]),
     [
       ["ask.yes", false],
       ["ask.no", true],
     ],
   );
   // An answer given away from the widget reaches the drawing that stands.
-  pressAnswer(/** @type {any} */ (offered?.[0]).to);
+  pressAnswer(/** @type {any} */ (offered[0]).to);
   await settled();
   assert.equal(at.querySelector("output")?.textContent, "yes");
 });

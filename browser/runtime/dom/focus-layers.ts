@@ -1,5 +1,5 @@
-/* Closing a layer and handing the user back (`openLayer`, `openerOf`, `closeLayer`,
-   `layerLanding`, `handBack`), and landing the user in the document's reading block
+/* Handing the user back as a layer closes (`openLayer`, `openerOf`, `handBack`), and
+   landing the user in the document's reading block
    (`declareReading`, `releaseFocus`, `declareRelease`, `release`, `onLetGo`, `letGo`,
    `onLanding`, `landAtReading`).
 
@@ -20,8 +20,6 @@ import {
   focused,
   getPlacements,
   publishReadingLanding,
-  publishReturn,
-  withoutFocusIn,
 } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 
@@ -34,78 +32,6 @@ export function openLayer(layer: object, opener: Element | null = focused(readAt
   openers.set(layer, opener && opener !== document.body ? opener : null);
 }
 export const openerOf = (layer: object) => openers.get(layer) ?? null;
-
-// Closing a layer the user may be in and handing them on, as one act. `close` hides
-// the layer and places nothing itself; whatever focus does while it runs, the platform's
-// own hand-back as a dialog or popover closes included, reaches no reader of where the
-// user is and is no placement. `land`, where the closer names one, then puts the
-// user where the close takes them: `handBack(...)`, `letGo`, a route; that placement is
-// heard and counted as any is. Where `land` names none and the close left the user on
-// another node, as a platform hand-back does, readers hear it once as a `return`, which
-// is the layer's own and no newer word to a hold. One the close hid them under and no
-// landing put right is a drop, as any is.
-//
-// A close inside another, as the layer stack's close of About's dialog inside the close
-// its Show on page makes (panel/page-inspection.js), is part of that act: it lands
-// nobody and tells nobody. The outer
-// close's landing takes the user on, or where it names none, the first inner landing
-// does. A layer a view draws closes by its draw instead, and lands the user from the
-// update that closed it (records/dialog-opening.js, `handOn`).
-let closing = 0;
-let deferredLanding: (() => unknown) | null = null;
-let landingLayer = false;
-// A landing a closer builds away from its `closeLayer` call, as a surface's landing on
-// an entry, which several closes share. It runs only as a close's landing: called at any
-// other time it would be a layer return beside the close, which readers hear as a
-// second move and holds read as a newer word, so it throws. Lint lets `handBack` stand
-// only in a close's `land` argument or in a function this wraps (`layer-returns`).
-export function layerLanding<A extends unknown[], R>(
-  land: (...args: A) => R,
-): (...args: A) => R {
-  return (...args) => {
-    if (!landingLayer)
-      throw new Error("A layer's landing runs only as the layer closes");
-    return land(...args);
-  };
-}
-export function closeLayer(
-  close: () => unknown,
-  land: (() => unknown) | false | null = null,
-) {
-  closing += 1;
-  let deferred = null;
-  // A close inside a landing is no landing of its own while it hides.
-  const landingAround = landingLayer;
-  landingLayer = false;
-  try {
-    try {
-      withoutFocusIn(close);
-    } finally {
-      landingLayer = landingAround;
-      closing -= 1;
-      // The outermost close takes what an inner one deferred, whether or not it threw,
-      // so no landing outlives the act it belonged to.
-      if (!closing) [deferred, deferredLanding] = [deferredLanding, null];
-    }
-    if (closing) {
-      if (land) deferredLanding ??= land;
-      return;
-    }
-    const landing = land || deferred;
-    if (landing) {
-      const outer = landingLayer;
-      landingLayer = true;
-      try {
-        landing();
-      } finally {
-        landingLayer = outer;
-      }
-    }
-  } finally {
-    // A close or a landing that throws has still left the user somewhere.
-    if (!closing) publishReturn(deepFocus());
-  }
-}
 
 // Landing the user in the document. One act at both ends of the ladder, and for every
 // step that would otherwise leave them on Leaf's own apparatus, because being on an
@@ -212,9 +138,8 @@ export function landAtReading(from: Element | null = null) {
     // nothing.
     held?.blur();
   } finally {
-    // A landing that throws still moves the readings to where it left the user, as a
-    // close that throws does (`closeLayer`), and tells the landing's readers only where
-    // it landed.
+    // A landing that throws still moves the readings to where it left the user, and
+    // tells the landing's readers only where it landed.
     publishReadingLanding(landingReaders, landedAt);
   }
 }

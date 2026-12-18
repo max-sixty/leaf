@@ -114,10 +114,10 @@ import {
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { commentBox, createAnchoredCommentBox } from "./selection.js";
+import type { Leaving } from "../../records/dialog-opening.js";
 import {
   boxAnchor,
   boxSubject,
-  type BoxLanding,
   boxPlane,
   boxWithheld,
   commentSeatAtom,
@@ -479,8 +479,8 @@ export function createResponseSurface({
   // (control-faces.js, `proxy`), so the drawing, which the user sees, is where they
   // return. A part of a drawing is returned to as travel reaches it, where the drawing
   // names for it (`addressedFocus`), as a chart takes focus itself, settling on its point
-  // only if the user lands there. A quoted selection clears to the page; a removed
-  // subject has no parent to land on.
+  // only if the user lands there. A quoted selection clears to the page, and so does a
+  // removed subject, which has no parent to land on: neither names a place.
   const returnPlaces = (anchor: Anchor | null) => {
     if (!anchor || anchor.quote) return [];
     const drawing = anchor.part ? elementOf(anchor) : null;
@@ -488,16 +488,13 @@ export function createResponseSurface({
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
   };
   // Putting the box away (`putAway`) records, in what the box stands for, where a user
-  // it held goes (`BoxLanding`), read before the box goes; the chrome hands them on once
-  // the draw that took the box away has committed (anchored-comment-box.js, `LeaveBox`).
+  // it held goes (records/dialog-opening.js, `Leaving`), read before the box goes; the
+  // chrome hands them on once the draw that took the box away has committed (`Leave`).
   // `putAwayBox` hands a user in the box back to its subject, trying each place in turn:
   // a subject that can't take focus yields to its proxy, and with neither left they go
   // onto the page. `letGoOfBox` lets a user in the box, or on its subject, go onto the
   // page.
-  const landingFor = (
-    places: BoxLanding["places"],
-    from: Element | null,
-  ): BoxLanding => ({
+  const landingFor = (places: Leaving["places"], from: Element | null): Leaving => ({
     places,
     from,
     intent: retainUserIntent(),
@@ -509,7 +506,7 @@ export function createResponseSurface({
   function letGoOfBox() {
     const at = focused(readAtom);
     const onSubject = returnPlaces(anchorNow()).includes(hostIn(at, document));
-    putAway(heldAt() || onSubject ? landingFor(null, at) : null);
+    putAway(heldAt() || onSubject ? landingFor([], at) : null);
   }
   // A send lands the user itself, on the conversation it opens (selection.js, `send`),
   // so the box its settlement takes down hands on no one. The call it returns lets go of
@@ -535,7 +532,7 @@ export function createResponseSurface({
   // The box taken down: no anchor, no placement, no open responses or anchored comment box,
   // with where a user it held goes (`leaving`). Both ways it goes, put away and refused
   // room on opening, end here.
-  function resetBox(leaving: BoxLanding | null = null) {
+  function resetBox(leaving: Leaving | null = null) {
     boxTakingFocus.set(false);
     anchoredCommentBox.closeResponseOptions();
     floating()?.release();
@@ -546,7 +543,7 @@ export function createResponseSurface({
     placing = true;
     paintBox();
   }
-  function putAway(leaving: BoxLanding | null) {
+  function putAway(leaving: Leaving | null) {
     letGoOfRest();
     resetBox(leaving);
     repaint();
@@ -1119,7 +1116,7 @@ export function createResponseSurface({
   function standDown() {
     if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
     const at = heldAt();
-    if (anchorNow()) putAway(at ? landingFor(null, at) : null);
+    if (anchorNow()) putAway(at ? landingFor([], at) : null);
     // The armed react press goes with the box it was armed on.
     setReact(false);
   }

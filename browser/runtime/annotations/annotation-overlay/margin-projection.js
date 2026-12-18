@@ -1116,7 +1116,7 @@ export function createMarginProjection({
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
     Atom.batch(() => {
-      card.close(held && !back ? { from, intent } : null);
+      card.close(held && !back ? { places: [], from, intent } : null);
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });

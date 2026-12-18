@@ -285,15 +285,17 @@ def test_a_long_draft_and_its_image_stay_beside_the_trigger(browser, serve):
 
 def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve):
     """A thread opened down from a trigger keeps its reply under its messages, so its
-    view has only the reply's side to grow on. With the user in the reply, the answer
-    they wait for holds behind the thread's notice, and the reply stays where it is."""
+    view has only the reply's side to grow on. With the user in the reply, the view holds
+    its height, so the reply stays where it is, and one press on New reply shows the
+    answer they waited for."""
     url = serve(TOP_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?")
     page = open_page(browser, url)
     page.set_viewport_size({"width": 900, "height": 760})
     page.locator("#intro").click()
     page.keyboard.press("t")
-    expect(page.locator(panel_view("thread")).locator(".lf-msg")).to_have_count(1)
+    view = page.locator(panel_view("thread"))
+    expect(view.locator(".lf-msg")).to_have_count(1)
     reply = page.locator(".lf-fp-field leaf-text")
     reply.click()
     page.keyboard.type("And after")
@@ -311,9 +313,13 @@ def test_an_answer_leaves_a_reply_the_user_is_in_where_it_stands(browser, serve)
         },
     )
     told(page)
-    expect(page.locator(".lf-fp-head .lf-thread-news")).to_have_text("1 new")
+    expect(view.locator(".lf-msg")).to_have_count(2)
     settled(page)
     assert reply.bounding_box() == written
+    new_reply = view.get_by_role("button", name="New reply")
+    new_reply.click()
+    expect(new_reply).to_have_count(0)
+    expect(view.locator(".lf-msg").last).to_be_in_viewport(ratio=1)
 
 
 def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve):

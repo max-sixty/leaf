@@ -739,12 +739,10 @@ function heldReading(
 
 /** What a place measured of a reading against what it draws: whether growth where the
  *  news lands would move what its reader sees (`moves`), and growth at the resolution it
- *  draws in its body (`resolution`); whether its surface makes room itself for the news
- *  (`makesRoom`); whether the user stands in it (`inside`) and whether
+ *  draws in its body (`resolution`); whether the user stands in it (`inside`) and whether
  *  it stands folded in a closed disclosure (`folded`); and the summaries it keeps open
  *  once it shows the reading as it stands (`kept`): those it kept, and each arriving over
  *  a message the reader is on or reading (`keptOpenSummaries`). */
-
 
 
 
@@ -818,9 +816,9 @@ export const shownIn = (state        , place        )                     =>
 // read the log, the reading goes on and no gesture of the user's stands in the thread,
 // and where the news would move what its reader sees, at what the news changes
 // (`moves`) or, for a resolution, at the resolution it draws (`resolution`); nothing
-// moves in a closed disclosure. Each surface's own rule (the header): a surface that makes
-// room itself for the news shows it, as the floating panel's view does for the answer to
-// the user's last turn (card.ts, `PanelThread`); the margin's floating card shows a resolution at once, keeping the editor it interrupts; and a seat
+// moves in a closed disclosure. Each surface's own rule (the header): the floating
+// panel's view makes room itself for the answer to the user's last turn; the margin's
+// floating card shows a resolution at once, keeping the editor it interrupts; and a seat
 // in the page's flow, whose control the page holds still for a reader in it
 // (readings/user-place.js), shows that reader all but a resolution, which moves the
 // thread between its open threads and its Resolved disclosure.
@@ -828,7 +826,7 @@ function holds(place        , change              , measure         , facts     
   const { ready, continuous, gestured } = facts;
   if (!ready || !continuous || gestured || measure.folded) return false;
   const { settled } = change.news;
-  if (measure.makesRoom) return false;
+  if (place === PANEL && change.answers) return false;
   if (place === FLOATING && settled) return false;
   if (place === SEAT && !settled && measure.inside) return false;
   return measure.moves || Boolean(settled && measure.resolution);

@@ -195,7 +195,6 @@ const panelThread = Layer.succeed(PanelThread, {
   drawn: (key) => drawing?.thread.drawn(key),
   resolving: (key, reopen) =>
     drawing?.thread.resolving(key, reopen) ?? { node: null, landing: null },
-  makesRoom: () => drawing?.thread.makesRoom() ?? true,
 });
 const PanelView = Component.provide(
   FloatingPanelView,

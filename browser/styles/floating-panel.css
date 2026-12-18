@@ -61,6 +61,9 @@
        the window while the page still shows over it. */
     --lf-fp-view-height: calc(100dvh - var(--lf-foot-room) - 160px);
     --lf-fp-head-height: calc(8px + var(--lf-msg-head-height));
+    /* The room a shelf of attached images takes beside the box: the height a picture may
+       take and its gap on either side. */
+    --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
@@ -516,9 +519,8 @@
      (`.lf-fp-response`) alike, one of which shows at a time. With no view open the
      row's edge is the panel's, so the shelf hangs outside the panel. With a view open, and
      the editors holding the shelf showing, which a search hides, the row stands a band
-     clear of the view, the height a picture may take (`--lf-media-h`, tokens.css) and its
-     gap on either side, and the shelf stands in it, covering neither the view nor the box. The panel grows by the
-     band; where it already reaches the window's top, the view gives the band up at its
+     clear of the view (`--lf-fp-media-band`), and the shelf stands in it, covering
+     neither the view nor the box. The panel grows by the band; where it already reaches the window's top, the view gives the band up at its
      top and keeps its foot (dom/scrolling.js, `keepFoot`), so the message being answered
      stays in view. A shorter picture stands at the band's side nearer the box. A thread's
      reply stands under its messages whichever way the panel opens, so its band stands
@@ -548,7 +550,7 @@
   }
   .lf-floating-panel[data-lf-open]:not([data-lf-search])
     .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
-    margin-block-start: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
+    margin-block-start: var(--lf-fp-media-band);
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
      so the offsets take that padding back. */
@@ -578,7 +580,7 @@
       [data-lf-search]
     )
     .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
-    margin-block: 0 calc(var(--lf-media-h) + 3 * var(--lf-media-gap));
+    margin-block: 0 var(--lf-fp-media-band);
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
      field's place while its anchored comment box is open and no view is open above the row
@@ -1240,9 +1242,6 @@
     flex: none;
     margin-inline-start: auto;
   }
-  .lf-fp-name > .lf-fp-facts {
-    margin-inline-start: auto;
-  }
   /* A list's tabs stand on the row, which their growing view never moves, and read
      with the view they steer, above the row's hairline. Their reach stops short of the
      row's own presses' (`--lf-reach-room`), so a press between the two lands on the
@@ -1287,9 +1286,7 @@
      unread and Show on page, the news keeps its one count ("1 new"; held-news.js,
      `newsCount`) rather than be cut off. */
   .lf-fp-name > .lf-fp-title {
-    /* So large that the news's share rounds to nothing. At 1000 the news lost a fraction
-       of a pixel, for which Firefox draws "1 n…". */
-    flex-shrink: 1000000;
+    flex: 1 1 0;
   }
   .lf-fp-facts {
     flex: 0 1 auto;
@@ -2372,7 +2369,7 @@
     );
     /* The pictures hanging outside the box keep their room inside the window too. */
     &:not([data-lf-open]):has(.lf-fp-row .lf-compose-media:not([hidden])) {
-      --lf-fp-shelf-room: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
+      --lf-fp-shelf-room: var(--lf-fp-media-band);
     }
     display: flex;
     flex-direction: column;

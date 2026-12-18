@@ -24,7 +24,7 @@
      shows (`panelDrawnAtom`), resolving or reopening it through the one press of a resolution
      (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
      under its own scopes (`PanelThread`). An answer to the user's last turn shows at
-     once there where the view makes room for it itself (`makesRoom`);
+     once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      in a box of the reader's.
 
@@ -202,11 +202,9 @@ export class FloatingThread extends Context.Service
  *  opening, a send or a press on its news asked (`drawn`); and what a press of the
  *  thread's resolution takes of the view (`resolving`): the card it resolves or reopens,
  *  and where the view takes the user once the thread has resolved or reopened, which the press reads as it
- *  comes, holding the view's height; and whether the view makes room for the answer to
- *  the user's last turn without moving a reply the user is in (`makesRoom`). The view draws the thread's reply box in its
+ *  comes, holding the view's height. The view draws the thread's reply box in its
  *  field, apart from the card. */
 export class PanelThread extends Context.Service
-
 
 
 
@@ -261,7 +259,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
     measure: Schema.Struct({
       moves: Schema.Boolean,
       resolution: Schema.Boolean,
-      makesRoom: Schema.Boolean,
       inside: Schema.Boolean,
       folded: Schema.Boolean,
       kept: Schema.Array(Schema.String),
@@ -581,7 +578,6 @@ const CardWork = Mount.makeStream(
                     resolution: Boolean(
                       change?.news.settled && resolution && growthIsSeen(resolution),
                     ),
-                    makesRoom: Boolean(change?.answers && panel?.makesRoom()),
                     inside: currentLocationIn(readAtom, node),
                     folded: next.folded,
                     kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),

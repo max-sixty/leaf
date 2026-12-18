@@ -679,13 +679,24 @@ export function createBoxMotionController({
     const top = getTop();
     if (!top?.thread || cause === "drop" || overPanel(node)) return;
     const view = openView();
-    const writing = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    // A panel opening down from its trigger has its top edge fixed, so the view's growth
+    // carries the reply under it. With the user in the reply the view holds its height,
+    // and the answer they wait for goes on below its fold, behind New reply. New reply
+    // stands at that fold, so it keeps the hold too, and stays under the press that
+    // takes the user on to the answer.
+    const replying =
+      isFlipped() &&
+      Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
+    const writing = rewriting || replying;
     const opening = getOpening();
-    if (writing === opening.rewriting) return;
+    if (writing === opening.writing) return;
     if (writing) {
-      opening.rewriting = holdThread(stood, { immediate: true });
+      opening.writing = holdThread(rewriting ? stood : heightOf(view), {
+        immediate: true,
+      });
     } else {
-      opening.rewriting = false;
+      opening.writing = false;
       opening.room = null;
       syncRoom(view);
     }

@@ -555,7 +555,7 @@ export function createFloatingPanel({
       case "ReplySent":
         // The user's turn lets go of the height a press held (`pressAt`).
         getOpening().room = null;
-        getOpening().rewriting = false;
+        getOpening().writing = false;
         setReplyLanding(event.thread);
         queueMicrotask(() => syncRoom(openView()));
         return;
@@ -574,7 +574,6 @@ export function createFloatingPanel({
       case "ToggledExpand": {
         const top = getTrail().at(-1);
         if (top?.view === "thread") getOpening().room = null;
-        else if (top) refit();
         store.dispatch({ _tag: "ToggleExpand" });
         return;
       }
@@ -1815,8 +1814,10 @@ export function createFloatingPanel({
   // both, so a put-away draft stays in sight without opening Threads. A draft whose box
   // is open doesn't count, so typing in a box doesn't dot the leaf. The page's own draft
   // is on no list, since the field shows it, so it counts while the folded panel hides
-  // the field (`foldsDraft`), as each press elsewhere on the page does at a trigger.
-  const foldsDraft = (get: AtomRead) => isFolded(undefined, get) && hasFieldDraft(get);
+  // the field (`keptDrafts`), as each press elsewhere on the page does at a trigger.
+  const keptDrafts = (get: AtomRead) =>
+    get(putAwayDraftsAtom).length +
+    (isFolded(undefined, get) && hasFieldDraft(get) ? 1 : 0);
   function leafCounts(get: AtomRead = readAtom) {
     const news = newCount(get);
     const agent = news > 0 ? get(agentAtom) : "";
@@ -1828,7 +1829,7 @@ export function createFloatingPanel({
         threads(get).some(
           (thread) => isNews(thread) && threadLeading(thread, agent)?.turn === "user",
         ),
-      kept: news ? 0 : get(putAwayDraftsAtom).length + (foldsDraft(get) ? 1 : 0),
+      kept: news ? 0 : keptDrafts(get),
     };
   }
   // While folded onto `<lf-panel-trigger>`, a page selection unfolds the bare row instead
@@ -1857,9 +1858,7 @@ export function createFloatingPanel({
   ): keyof typeof LEAF_PRESSES {
     if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "user";
-    return newCount(get) || get(putAwayDraftsAtom).length || foldsDraft(get)
-      ? "threads"
-      : "menu";
+    return newCount(get) || keptDrafts(get) ? "threads" : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
   // them.
@@ -2132,12 +2131,6 @@ export function createFloatingPanel({
       thread: {
         drawn: (key) => threadDrawn(key),
         resolving: (key, reopen) => resolving(key, reopen),
-        // The view grows up from its foot for the answer to the user's last turn, so the
-        // reply under it stays put. A panel opening down from its trigger has its top
-        // edge fixed, so there the same growth would carry the reply down the window.
-        // With the user in the reply, the answer waits behind the thread's notice as
-        // other news does.
-        makesRoom: () => !(flippedAtom.peek() && currentLocationIn(readAtom, field)),
       },
     });
   }

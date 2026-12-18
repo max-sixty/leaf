@@ -903,10 +903,6 @@ function readDeparture(left         ) {
   setTimeout(() => {
     if (readings !== departure) return;
     const at = deepFocus();
-    // Focus a frame's own document took reaches this one with no `focusin`, so the
-    // frame, in whatever shadow tree, is read as where the user now stands, not the
-    // node they left.
-    if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
     if (at !== null && at !== document.body) return;
     if (heldByLabel()) return;
     if (restore || !drawn(left)) return publish(null, "drop");
@@ -947,12 +943,10 @@ function reconcile(step                      , pressed                    ) {
   }
 }
 
-// A press inside a frame goes to the frame's document, and focus follows it there with
-// no event here: Firefox fires none at all, and Chromium only the window's `blur`. The
-// frame's owner hears of each input from the frame's document, by its event `type`, and
-// reports it here. A key or a press there is the user's latest input (`pressLed`), and
-// one that left focus in a frame the user was not yet on, which only a press does
-// without an event here, puts them on the frame as a Tab into it would have.
+// Focus entering a frame reaches this document only as the window's `blur`, and Firefox
+// updates `activeElement` to the frame after `blur` dispatches, so the reading waits a
+// task. That still tells nothing of whether a press or a key acted inside the frame, so a
+// live sample's owner reports each in-frame input by its event `type` here (`pressLed`).
 export function inputInFrame(frame                   , type        ) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") setPressedPath(null);
@@ -960,6 +954,12 @@ export function inputInFrame(frame                   , type        ) {
     setPressedPath([new WeakRef(frame)]);
   if (!stillPublished(frame)) reconcile(null, pressedPath);
 }
+
+window.addEventListener("blur", () => {
+  setTimeout(() => {
+    if (isHTML(deepFocus(), "iframe")) reconcile(null, null);
+  });
+});
 
 addEventListener(
   "click",

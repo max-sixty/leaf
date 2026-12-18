@@ -830,16 +830,25 @@ test("a press into a frame inside a shadow tree stands the user in the frame", a
   focusDestination(first, "move");
   await settled();
   heard.length = 0;
-  // The field the user left blurs for nowhere, and the frame's document takes focus
-  // with no event here.
+  // Entering a frame reaches this document as the window's blur; Firefox updates
+  // `activeElement` to the frame after `blur` dispatches.
+  window.dispatchEvent(new window.Event("blur"));
   unheard(() => frame.focus());
-  first.dispatchEvent(
-    new window.FocusEvent("focusout", { bubbles: true, composed: true }),
-  );
   await settled();
   assert.equal(focused(readAtom), frame);
   follows();
   assert.deepEqual(heard, [[frame, "move"]]);
+
+  // A window blur to another application leaves `activeElement` off any frame and
+  // publishes nothing.
+  focusDestination(first, "move");
+  await settled();
+  heard.length = 0;
+  window.dispatchEvent(new window.Event("blur"));
+  await settled();
+  assert.equal(focused(readAtom), first);
+  assert.deepEqual(heard, []);
+  host.remove();
 });
 
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {

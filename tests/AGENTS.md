@@ -127,8 +127,11 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
   `render_probes.evaluate_probe` for a state no authored page reaches.
 - Where the product already answers a question, use its answer (`root_overflow`,
   `stored_draft`, `event_log.read_events`); read the page through its public entries
-  (`__lfWidgetApi()`, `__lfCheckApi()`, `__lfClientApi()`, `__lfOverlayApi()`) and a
-  library module by its served path, never a private source path.
+  (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
+  a library module by its served path, never a private source path. Code that runs in
+  the page and names anything of Leaf's goes in a `tests/in_page/` module, so the type
+  check holds it to what it names (`browser_sources.py`); a short expression that
+  names nothing of Leaf's stays beside its assertion.
 - A corpus source gets its own case only when its content is the cause under test; put
   a probe's independent faults on one composed page beside clean controls, and test a
   reading made from declarations on a widget that declares them (`serve`'s

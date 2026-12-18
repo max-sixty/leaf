@@ -4,6 +4,7 @@ background news, which comes back once the user's has passed."""
 import re
 
 import pytest
+from in_page import notices
 from playwright.sync_api import expect
 from render_cases_navigation import NOTED_PAGE
 from render_harness import (
@@ -24,7 +25,7 @@ def test_user_news_interrupts_and_then_restores_background_news(browser, serve):
     page = open_page(browser, serve(NOTED_PAGE))
     page.locator(".lf-fp-leaf").focus()
     page.evaluate(
-        """async () => {
+        """() => {
           window.__lfStatusNodes = {'.lf-live': document.querySelector('.lf-live')};
           window.__lfNoticeFocus = document.activeElement;
           window.__lfLiveChanges = [];
@@ -35,10 +36,9 @@ def test_user_news_interrupts_and_then_restores_background_news(browser, serve):
             childList: true,
             subtree: true,
           });
-          const {notice} = await window.__lfCheckApi();
-          notice('Agent replied — open Threads', {background: true});
         }"""
     )
+    notices.say_in_background(page, "Agent replied — open Threads")
     live = page.locator(".lf-live")
     notice = panel_field(page)
     expect(live).to_have_text("Agent replied — open Threads")
@@ -54,7 +54,7 @@ def test_user_news_interrupts_and_then_restores_background_news(browser, serve):
         )"""
     ), "a shared repaint replaced the retained live region"
 
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Saved')")
+    notices.say(page, "Saved")
     expect(live).to_have_text("Saved")
     expect(notice).to_have_attribute(
         "placeholder", re.compile(r"^Saved · Comment…( c)?$")

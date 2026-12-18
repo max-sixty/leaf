@@ -1,10 +1,11 @@
 /* What tests/browser/navigation/test_keyboard_journey.py reads inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 
-const listed = (prefix: string) =>
-  keyReading(readAtom)?.reading.commands.some(({ at }) =>
+const commands = (prefix: string) =>
+  keyReading(readAtom)?.reading.commands.filter(({ at }) =>
     at.command.startsWith(prefix),
-  ) ?? false;
+  ) ?? [];
+const listed = (prefix: string) => commands(prefix).length > 0;
 
 /** Whether `?` would list a command whose id starts with `prefix` from where the user
  *  is now. */
@@ -15,4 +16,10 @@ export function lists(prefix: string): boolean {
 /** Whether `?` would list no command whose id starts with `prefix`. */
 export function listsNone(prefix: string): boolean {
   return !listed(prefix);
+}
+
+/** Whether a pick from `?` runs each command it lists whose id starts with `prefix`, in
+ *  its order: false for one it lists for its keys alone, which the browser answers. */
+export function picksRun(prefix: string): boolean[] {
+  return commands(prefix).map(({ runs }) => runs);
 }

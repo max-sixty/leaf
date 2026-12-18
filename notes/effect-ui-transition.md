@@ -507,7 +507,7 @@ Each document-pass stage goes in the PR that removes its last user.
     `mount`, `destroy` and the lent face's text and style writes with their restore
     (`wornBindingBadges`, `restoreBindingBadges`), the afterimage's hand-built ghost and
     `paintHintChip`, and `paintKeySequence` and `keySequenceElement`.
-  - **G, the rest: the chrome slot: done (#G2PR).** `ChromeRoot` draws every chrome
+  - **G, the rest: the chrome slot: done (#10152).** `ChromeRoot` draws every chrome
     surface itself, in an order that is the contract (`document-root.ts`, the header): a
     surface anchored to another's boxes comes after it, so the corner chips follow the
     margin's rows and the comment box, and Go-to's chips the page's jumps. The live
@@ -728,7 +728,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
-  closers (#10113, #10121, #10132), the key chips (#10144), the chrome slot (#G2PR).
+  closers (#10113, #10121, #10132), the key chips (#10144), the chrome slot (#10152).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

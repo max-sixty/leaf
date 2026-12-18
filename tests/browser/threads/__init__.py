@@ -89,10 +89,9 @@ def open_panel_thread(page, thread_id, *, touch=False):
     # adopts that reading in a task after the frame the gesture owed (`applyState`), so
     # the trip being over doesn't mean the page holds it yet.
     try:
-        thread_reading.holds_thread.wait(page, thread_id)
+        row = thread_reading.thread_row.wait(page, thread_id).json_value()
     except PlaywrightTimeout:
         raise AssertionError(f"the page holds no thread {thread_id}") from None
-    row = thread_reading.thread_row(page, thread_id)
     key, resolved = row["key"], row["resolved"]
     if row["anchored"]:
         threads_in_panel.choose(page)

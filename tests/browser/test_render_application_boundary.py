@@ -1178,7 +1178,7 @@ def long_thread(page_dir, thread_id, text):
 def arrived(page, thread_id):
     """Wait until the page's thread reading holds `thread_id`, and return it. A page
     whose presentation is held can't be `told`, which waits for it."""
-    thread_reading.holds_thread.wait(page, thread_id)
+    thread_reading.thread_row.wait(page, thread_id)
     return thread_id
 
 

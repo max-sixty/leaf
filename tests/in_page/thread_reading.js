@@ -35,11 +35,6 @@ export function threadRow(
     : null;
 }
 
-/** Whether the page's reading holds the thread `id`. */
-export function holdsThread(id        )          {
-  return threadRow(id) !== null;
-}
-
 /** Whether the page's reading holds the thread `id`, resolved. */
 export function threadResolved(id        )          {
   return threadRow(id)?.resolved ?? false;

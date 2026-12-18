@@ -117,7 +117,7 @@ def thread_head(page, thread_id):
     its route without travel (`ThreadActions.threadActions.open`), so reading its head moves and
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
-    thread_reading.holds_thread.wait(page, thread_id)
+    thread_reading.thread_row.wait(page, thread_id)
     threads_in_panel.choose(page)
     render_anchors.open_without_travel(page, thread_id)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')

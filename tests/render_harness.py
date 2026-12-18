@@ -47,7 +47,7 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -733,7 +733,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                     "text": f"Comment {i}. " + "Long enough to wrap. " * 4,
                 },
             )
-        for section, quote in anchored:
+        for section, words in anchored:
             append_carried_log_record(
                 d,
                 {
@@ -741,7 +741,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                     "author": "user",
                     "revision": 1,
                     "text": "About this bit.",
-                    "anchor": {"element": section, "quote": quote},
+                    "anchor": {"element": section, "quote": words},
                 },
             )
         if preview is not None:
@@ -2715,6 +2715,15 @@ def open_views_holding(page, node) -> None:
         page.locator(f"#{owner['set']}").get_by_role(
             "tab", name=owner["label"], exact=True
         ).click()
+
+
+def plain_url(markup: str) -> str:
+    """The address of an ordinary page holding `markup`, laid out in standards mode as
+    Leaf's pages are. A page with no doctype is laid out in quirks mode, and Firefox
+    says so in its console, which fails the test that made the page ("Browser
+    errors"): for a served page always, and for one in a `data:` address once its
+    parser has a script of a kilobyte or so to run."""
+    return "data:text/html," + quote("<!doctype html>" + markup)
 
 
 def allow_clipboard(context):

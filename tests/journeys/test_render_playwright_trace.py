@@ -34,6 +34,7 @@ from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 
@@ -1075,7 +1076,7 @@ def test_trace_transport_scrubs_plays_and_freezes_review_evidence(browser, serve
         }
         finish = {"x": rail["x"] + rail["width"] * 0.75, "y": start["y"]}
         if touch:
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [start]},
@@ -1145,7 +1146,7 @@ def test_trace_transport_scrubs_plays_and_freezes_review_evidence(browser, serve
         box = pixels.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         if touch:
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
@@ -1254,7 +1255,7 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
         user.evaluate("window.playingWidget = document.querySelector('lf-trace')")
         before_scroll = user.evaluate("scrollY")
         if touch:
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
@@ -1300,7 +1301,7 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
             rail = widget.locator(".lf-trace-scroller").bounding_box()
             x, y = rail["x"] + rail["width"] - 30, rail["y"] + 20
             before_scroll = user.evaluate("scrollY")
-            cdp = context.new_cdp_session(user)
+            cdp = devtools(user)
             cdp.send(
                 "Input.dispatchTouchEvent",
                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},

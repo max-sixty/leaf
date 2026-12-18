@@ -70,7 +70,7 @@ from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 
 # The keys of the bar's other responses, in each engine.
 ENGINES = pytest.mark.parametrize(
@@ -2627,7 +2627,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.tap()
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def centre(emoji):
         box = strip.locator(f'.lf-react[data-lf-emoji="{emoji}"]').bounding_box()

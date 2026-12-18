@@ -15,6 +15,7 @@ from render_harness import (
     CutOff,
     _traffic,
     _until,
+    consume_browser_errors,
     drafts_on_server,
     expect_panel_says,
     expect_preview_words,
@@ -23,6 +24,7 @@ from render_harness import (
     held_stale,
     hold_routes,
     holding,
+    http_error_console,
     let_window_focus_go,
     open_page,
     open_threads,
@@ -48,10 +50,10 @@ from browser.drafts import (
     choose_comment_target,
 )
 from browser.threads import seated_reply
-from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -452,9 +454,7 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
         if newer is not None:
             write(first_say.locator("leaf-text"), newer)
 
-        with first.expect_response(
-            lambda response: "/api/event" in response.url
-        ) as refused:
+        with first.expect_response(lambda response: "/api/event" in response.url):
             held_event.pop(0).fulfill(
                 status=400,
                 json={
@@ -465,15 +465,7 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
                 },
             )
         expect_panel_says(first, "Reply not saved")
-        expected_error = Finding(
-            "console-error",
-            values={
-                "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-                "url": refused.value.url,
-            },
-        )
-        first_errors = first.lf_errors
-        first_errors.remove(expected_error)
+        consume_browser_errors(first, http_error_console(400))
         expect(first_say.locator("leaf-text")).to_have_js_property("value", newer or "")
 
         held_state.pop(0).continue_()
@@ -711,7 +703,7 @@ def test_words_another_tab_writes_leave_an_input_method_composing(
     box = seat_reply(page).locator("leaf-text")
     write(box, "Fit the bracket.")
     box.evaluate("box => box.setSelectionRange(4, 4)")
-    ime = page.context.new_cdp_session(page)
+    ime = devtools(page)
 
     def compose(text):
         ime.send(

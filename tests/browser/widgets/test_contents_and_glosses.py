@@ -26,6 +26,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1763,7 +1764,7 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
     box = phrase.bounding_box()
     assert box is not None
     x, y = box["x"] + 15, box["y"] + 8
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     page.mouse.move(x, y)
     page.mouse.down()
     cdp.send(

@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     hold_routes,
     holding,
@@ -94,9 +95,10 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
             website_publication={"agent": "Leaf guide"},
         )
     )
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     page = context.new_page()
     watched(page)

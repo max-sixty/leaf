@@ -23,6 +23,7 @@ from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
     RELEASE_FOCUS,
+    allow_clipboard,
     held_frames,
     leaf_page,
     open_page,
@@ -1400,7 +1401,7 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
 def test_a_copy_control_s_code_copies(browser, serve):
     """A code block's Copy button wears a Go-to chip, and typing its code copies the
     block's source."""
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,
         serve(

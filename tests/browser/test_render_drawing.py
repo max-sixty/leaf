@@ -38,7 +38,7 @@ from browser.threads import open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -781,7 +781,7 @@ def test_two_fingers_pan_and_zoom_in_draw_mode_while_one_draws(browser, serve):
     page = open_page(browser, serve(html), context=context)
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def fingers(*paths):
         """Touch down at each path's first point, move along them together, lift."""
@@ -852,7 +852,7 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
     page = open_page(browser, serve(TARGETS_PAGE), context=context)
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def touch(kind, *points):
         cdp.send(

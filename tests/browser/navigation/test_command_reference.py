@@ -188,10 +188,12 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
         expect(help_el.locator(f'[data-lf-command="{command}"]')).to_have_count(0)
 
     # Tab is the browser's in the modal: it walks the reference and out to the browser's
-    # own interface on its way round, never onto the page beneath.
+    # own interface on its way round, never onto the page beneath. Where it comes back in
+    # is the browser's too, Close in Chromium and the search in Firefox, so the walk goes
+    # both ways round.
     seen = set()
-    for _ in range(6):
-        page.keyboard.press("Tab")
+    for key in ["Tab"] * 6 + ["Shift+Tab"] * 6:
+        page.keyboard.press(key)
         active = page.evaluate(
             """() => {
               const e = document.activeElement;

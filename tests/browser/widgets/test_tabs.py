@@ -34,7 +34,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
@@ -649,7 +649,7 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
         layout="workspace",
     )
     page = browser.new_page(viewport={"width": 900, "height": 600})
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Audits.enable")
     issues = []
     cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))

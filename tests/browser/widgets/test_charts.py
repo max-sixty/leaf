@@ -40,6 +40,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1013,7 +1014,7 @@ def test_a_finger_on_a_chart_reads_no_point(browser, serve):
     page = open_page(browser, serve(VALUES_PAGE), context=context)
     chart = page.locator("#hours")
     expect(chart.locator("svg[role=img]")).to_be_visible()
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     at = column(page, "hours", "w2", 0.2)
     touch(cdp, "touchStart", at)
     waited_out(page)

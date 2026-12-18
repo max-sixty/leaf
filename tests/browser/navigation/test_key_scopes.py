@@ -51,7 +51,7 @@ from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, open_on_me
+from leaf_dev.browser import PANEL_THREAD, devtools, open_on_me
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 # The browsers a native layer's events and Escape across one are read in.
@@ -199,7 +199,7 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     expect(threads[0]).to_be_focused()
     panel_control(page, "on-list").click()
     panel_settled(page, view="on-list")
-    page.context.new_cdp_session(page).send("HeapProfiler.collectGarbage")
+    devtools(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
 

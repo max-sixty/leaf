@@ -56,7 +56,13 @@ from render_harness import (
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import choose_threads_in_panel, go_to_threads, settle, text_field
+from leaf_dev.browser import (
+    choose_threads_in_panel,
+    devtools,
+    go_to_threads,
+    settle,
+    text_field,
+)
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -943,7 +949,7 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
             else card
         )
         expect(target).to_be_in_viewport()
-        touch = page.context.new_cdp_session(page) if finger else None
+        touch = devtools(page) if finger else None
         if touch:
             point = dict(zip("xy", ASIDE, strict=True))
             touch.send(

@@ -97,6 +97,7 @@ from leaf_dev.browser import (
     PANEL,
     PANEL_SAYS,
     chromium_metrics,
+    devtools,
     on_tab,
     open_menu,
     panel_view,
@@ -1201,7 +1202,7 @@ def _accessibility(page):
     """Read nodes of the browser's accessibility tree, by selector, Playwright locator
     (which reaches into shadow trees) or backend node: what a screen reader is given,
     not the DOM attributes that asked for it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def ax(selector=None, *, locator=None, subtree=False, **at):
         if selector is not None:
@@ -1752,6 +1753,17 @@ _MODULE_LOAD_FAILED = re.compile(
 )
 
 
+def failed_load(problem):
+    """The address a browser problem says failed to load, or None: Chromium's console
+    error for a resource names it as its location, Firefox's warning for a module that
+    did not load names it in its words."""
+    text = problem.values.get("text") or ""
+    if text.startswith("Failed to load resource:"):
+        return problem.values.get("url")
+    module = _MODULE_LOAD_FAILED.match(text)
+    return module and module[1]
+
+
 def _named_problems(captured):
     return [
         f"{getattr(page, 'url', '<browser page>')}: {problem}"
@@ -2143,12 +2155,20 @@ def take_browser_errors(page):
     return errors
 
 
+class ChromiumSays(str):
+    """Console text only Chromium writes, which a Firefox page has none of to consume
+    (`consume_browser_errors`)."""
+
+
 def http_error_console(status):
-    """Chrome's diagnostic prefix for an HTTP error a test arranges.
+    """Chrome's diagnostic prefix for an HTTP error a test arranges. Firefox writes
+    nothing on its console for a refused request.
 
     This names expected console text; response facts come from the response itself.
     """
-    return f"Failed to load resource: the server responded with a status of {status}"
+    return ChromiumSays(
+        f"Failed to load resource: the server responded with a status of {status}"
+    )
 
 
 def said(problem):
@@ -2254,8 +2274,15 @@ def consume_browser_errors(page, *expected):
     A problem can reach this process after what the page drew from it, such as a
     widget's failure box, so this waits for the first one rather than reading the list
     the moment the drawing shows (`reported_browser_errors` says why the wait is a
-    Playwright call)."""
+    Playwright call). Text only Chromium writes (`ChromiumSays`) is no expectation of
+    another engine's page."""
     assert expected, "expected browser problems cannot be empty"
+    if page.context.browser.browser_type.name != "chromium":
+        expected = [
+            wanted for wanted in expected if not isinstance(wanted, ChromiumSays)
+        ]
+        if not expected:
+            return []
     await_browser_errors(page, bool)
     errors = take_browser_errors(page)
     assert errors and all(
@@ -2809,14 +2836,21 @@ def open_views_holding(page, node) -> None:
         ).click()
 
 
+def allow_clipboard(context):
+    """Let `context`'s pages read and write the clipboard, and return it. Chromium asks
+    a permission for each; Playwright's Firefox lets a page do both unasked and refuses
+    the permissions' names."""
+    if context.browser.browser_type.name == "chromium":
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+    return context
+
+
 def let_window_focus_go(page):
     """Turn off the emulation that keeps `page` focused whatever has the window, so
     another page of its context brought to the front takes its focus, as a switch to
     another tab does (`window_focus_browser`). Navigation turns the emulation back on,
     so call this once the page has navigated."""
-    page.context.new_cdp_session(page).send(
-        "Emulation.setFocusEmulationEnabled", {"enabled": False}
-    )
+    devtools(page).send("Emulation.setFocusEmulationEnabled", {"enabled": False})
     page.bring_to_front()
 
 
@@ -2907,7 +2941,7 @@ def over_plain_http(browser, local_url):
     The browser lower-cases a URL's host, so the route rewrites that spelling to
     loopback; the machine's name needn't resolve there, as on CI's macOS runner."""
     host = gethostname().lower()
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
 
     def fetch_from_loopback(route):
         response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
@@ -2918,13 +2952,14 @@ def over_plain_http(browser, local_url):
 
 
 def opened_tab(page, destination, press):
-    """Press once and return a controlled tab after Chromium opens `destination`.
+    """Press once and return a controlled tab after the browser opens `destination`.
 
-    Playwright can permanently lose the Page for a target Chromium opened. The browser's
-    CDP target list is the durable record of the platform action, so the helper waits there
-    for one new page at the expected URL. It closes that target and navigates a controlled
-    page in the same context for the arrival assertions. This keeps the product action
-    observable without repeating a user gesture or leaking the target.
+    The helper waits for the one tab the press opens, at the expected URL, closes it and
+    navigates a controlled page in the same context for the arrival assertions. This
+    keeps the product action observable without repeating a user gesture or leaking the
+    tab. Playwright hands over the Page for a tab Firefox opens, but can permanently
+    lose it for a target Chromium opened, so in Chromium the browser's CDP target list
+    is the durable record of the platform action (`_chromium_opened`).
 
     `page` must belong to an explicitly created context such as `one_user`. Playwright
     refuses `context.new_page()` on the owner context created by `browser.new_page()`,
@@ -2938,6 +2973,29 @@ def opened_tab(page, destination, press):
     keyless = parts._replace(
         query=urlencode([p for p in query if p[0] != "t"])
     ).geturl()
+    if page.context.browser.browser_type.name == "chromium":
+        _chromium_opened(page, destination, keyless, press)
+    else:
+        with page.context.expect_page() as opening:
+            press()
+        opened = opening.value
+        opened.wait_for_url(lambda url: url in (destination, keyless))
+        opened.close()
+
+    # `page.context` is Playwright's own context, not the `WatchedContext` the fixture
+    # handed over, so the tab this makes is readable only because it is made readable
+    # here — and before the navigation, which is the only side of it an init script
+    # reaches.
+    tab = readable(
+        page.context.new_page(), java_script_enabled=page.lf_java_script_enabled
+    )
+    tab.goto(destination)
+    return tab
+
+
+def _chromium_opened(page, destination, keyless, press):
+    """Press once, wait in Chromium's CDP target list for the one page target it opens
+    at `destination` or `keyless`, and close that target (`opened_tab`)."""
     browser_session = page.context.browser.new_browser_cdp_session()
 
     def page_targets():
@@ -3006,16 +3064,6 @@ def opened_tab(page, destination, press):
                     page.wait_for_timeout(20)
         finally:
             browser_session.detach()
-
-    # `page.context` is Playwright's own context, not the `WatchedContext` the fixture
-    # handed over, so the tab this makes is readable only because it is made readable
-    # here — and before the navigation, which is the only side of it an init script
-    # reaches.
-    tab = readable(
-        page.context.new_page(), java_script_enabled=page.lf_java_script_enabled
-    )
-    tab.goto(destination)
-    return tab
 
 
 # Chromium arms request interception the first time a page is routed at all, and
@@ -3192,6 +3240,15 @@ class WatchedContext:
         return self._context.__exit__(*exception)
 
 
+def _emulable(browser, options):
+    """Skip a test that asks Playwright's Firefox for a phone (`is_mobile`), which it
+    emulates unreliably: resizing such a page can wait without end, past every deadline
+    of Playwright's own, for a layout viewport that doesn't change. Phones are
+    Chromium's and WebKit's here (`iphone`)."""
+    if options.get("is_mobile") and browser.browser_type.name == "firefox":
+        pytest.skip("Playwright's Firefox emulates no phone")
+
+
 class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
@@ -3206,12 +3263,14 @@ class WatchedBrowser:
         self.unwatched = browser
 
     def new_context(self, **kwargs):
+        _emulable(self._browser, kwargs)
         return WatchedContext(
             self._browser.new_context(**kwargs),
             java_script_enabled=kwargs.get("java_script_enabled", True),
         )
 
     def new_page(self, **kwargs):
+        _emulable(self._browser, kwargs)
         return readable(
             self._browser.new_page(**kwargs),
             java_script_enabled=kwargs.get("java_script_enabled", True),
@@ -3953,25 +4012,54 @@ PREVIEW_LINES = f"{PREVIEW} :is(.lf-preview-word, .lf-preview-detail)"
 
 
 def tab_onto(target):
-    """Step onto `target` with the keyboard, as the user does: Shift+Tab off it and Tab
-    back. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js), and a
-    script's focus, which a command's landing is, opens none.
+    """Step onto `target` with the keyboard, as the user does: off it to the stop beside
+    it, by Shift+Tab or, where that leaves the page, by Tab, and back until it is there
+    again. Where Tab comes back into the page from outside it is the browser's own
+    choice, which differs between engines in a modal, and the stop beside the target
+    can change as focus leaves it, as the panel row's corner control does. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js) and
+    draws its ring in every engine, and a script's focus, which a command's landing is,
+    opens none and draws Firefox no ring.
 
-    Shift+Tab steps off the target only where the user can see it: a key pressed while
+    The keys step off the target only where the user can see it: a key pressed while
     focus stands where the user can't see it lets go of that focus first
     (panel/page-keys/controller.js). A script's focus doesn't scroll a target the window
     already holds, which may stand under the floating panel's row at the window's foot,
     so the helper then brings the target clear of the panel with Leaf's own landing
     (readings/landing-scroll.js, `scrollIntoView`), as a Tab's arrival does. That landing moves
     nothing where the user already sees the target."""
+    page = target.page
+    on_target = "node => node.getRootNode().activeElement === node"
     target.focus()
     target.evaluate(
         "async node => (await window.__lfWidgetApi())"
         ".scrollIntoView(node, {block: 'nearest', behavior: 'instant'})"
     )
-    target.page.keyboard.press("Shift+Tab")
-    target.page.keyboard.press("Tab")
+    back = "Tab"
+    page.keyboard.press("Shift+Tab")
+    if page.evaluate("() => document.activeElement === document.body"):
+        target.focus()
+        back = "Shift+Tab"
+        page.keyboard.press("Tab")
+    for _ in range(4):
+        page.keyboard.press(back)
+        if target.evaluate(on_target):
+            break
     expect(target).to_be_focused()
+
+
+# A page function pasting `count` copies of a PNG, given base64-encoded, into `target`,
+# as `locator.evaluate(PASTE_PNG, {"encoded": ...})` calls it. Firefox's ClipboardEvent
+# constructor drops the `clipboardData` it is given, so the event carries the transfer
+# as a property of its own, which a paste handler reads the same way in every engine.
+PASTE_PNG = """(target, {encoded, count = 1}) => {
+  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+  const transfer = new DataTransfer();
+  for (let index = 0; index < count; index += 1)
+    transfer.items.add(new File([bytes], `pasted-${index}.png`, {type: 'image/png'}));
+  const paste = new ClipboardEvent('paste', {bubbles: true, cancelable: true});
+  Object.defineProperty(paste, 'clipboardData', {value: transfer});
+  target.dispatchEvent(paste);
+}"""
 
 
 def put_preview_away(page):
@@ -4065,7 +4153,7 @@ def compositor_trace(page, categories=()):
     layout and conceals a frame painted out of step, so a claim about what a scroll
     paints reads these frames instead. Waiting for the trace pumps CDP delivery
     without reading the page or forcing its layout."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     events, complete = [], []
     cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
     cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))

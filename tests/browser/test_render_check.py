@@ -102,6 +102,7 @@ from leaf.source.render_probes import (
     rendered,
     wait_until_ready,
 )
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
 
@@ -3345,7 +3346,7 @@ def _short_aims(page, *, every_tab):
 @contextmanager
 def under_a_finger(page):
     """Show the page to a coarse pointer, as the aim floor's own rules read it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     try:
         assert page.evaluate("() => matchMedia('(pointer: coarse)').matches"), (

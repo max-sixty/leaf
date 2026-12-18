@@ -11,6 +11,7 @@ from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
+    allow_clipboard,
     clocked,
     consume_browser_errors,
     displayed,
@@ -246,7 +247,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
     output = playground.locator("lf-playground-output")
     expect(output).to_be_visible()
     assert output.inner_text() == instruction
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
         page.get_by_role("region", name="Leaf").get_by_text(
@@ -531,7 +532,7 @@ def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, se
         "Implement checkout alerts.\nRegion: eu-west-1\nKeep the stable release available."
         "\nRecord these settings.\nShow me the config diff.\nmode: stable"
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
         page.get_by_role("region", name="Leaf").get_by_text(

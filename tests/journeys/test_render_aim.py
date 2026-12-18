@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from in_page import render_aim
+from in_page import render_aim, shown_window
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -76,13 +76,7 @@ def test_typing_moves_the_comment_box_and_leaves_the_page_still(
     field = open_compact_comment(page)
     bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") == placement
-    window = page.evaluate(
-        """async () => {
-          const {top, bottom} = (await window.__lfWidgetApi())
-            .shownWindow({gap: 8});
-          return {top, bottom, scroll: scrollY};
-        }"""
-    )
+    window = {**shown_window.bounds(page, 8), "scroll": page.evaluate("scrollY")}
     start = bar.bounding_box()
     lines = [f"Line {n} of a comment that keeps growing" for n in range(22)]
     for line in lines:
@@ -360,10 +354,10 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         "model": {"Job", "Runner"},
         "trend": set(),
     }
-    assert page.locator("lf-diagram").evaluate_all("""diagrams =>
-      Object.fromEntries(diagrams.map(diagram => [diagram.id,
-        diagram.lfParts.read().map(part => part.id).sort()]))
-    """) == {
+    parts = render_aim.part_marks.all(page.locator("lf-diagram"))
+    assert {
+        diagram: sorted(part[0] for part in held) for diagram, held in parts.items()
+    } == {
         diagram: sorted(f"node:{name}" for name in parts)
         for diagram, parts in expected_parts.items()
     }
@@ -564,27 +558,27 @@ def test_resume_reveals_an_open_draft_when_its_existing_subject_hides(browser, s
         (
             "disclosure",
             "#detail-word",
-            "document.getElementById('disclosure').open=false",
+            lambda page: page.evaluate(
+                "document.getElementById('disclosure').open=false"
+            ),
         ),
         (
             "inactive-tab",
             "#tab-word",
-            """async () => {
-              const {reveal} = await window.__lfCheckApi();
-              const {retainUserIntent} = await window.__lfWidgetApi();
-              reveal(document.getElementById('other-view'), retainUserIntent());
-            }""",
+            lambda page: render_aim.reveal_view(page.locator("#other-view")),
         ),
         (
             "offscreen",
             "#offscreen-word",
-            "scrollTo(0,document.documentElement.scrollHeight)",
+            lambda page: page.evaluate(
+                "scrollTo(0,document.documentElement.scrollHeight)"
+            ),
         ),
     )
     results = []
     for name, target, hide in cases:
         page, words = _open_attachment_draft(browser, url, target)
-        page.evaluate(hide)
+        hide(page)
         rendered(page)
         expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
         page.keyboard.press("Escape")

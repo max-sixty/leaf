@@ -1,7 +1,23 @@
 /* Compiled from render_aim.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_aim.py and its journeys namesake read inside the
    page. */
-import { RUNTIME_PAINT_ATTRIBUTE, WORKS } from "/runtime/check-api.js";
+import {
+  anchorForRange,
+  findQuote,
+  markedParts,
+  pageText,
+  resolveAnchor,
+  reveal,
+  RUNTIME_PAINT_ATTRIBUTE,
+  segmentsIn,
+  spanIn,
+  visualParts,
+  WORKS,
+} from "/runtime/check-api.js";
+import { offerAction } from "/runtime/lib/controls.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { retainUserIntent } from "/runtime/widget-api.js";
+
+import { quoteRange } from "../../dev/leaf_dev/in_page/quotes.js";
 import { scrollGesture } from "./scrolling.js";
 
 /** Scroll `box` as `scrollGesture` does, reading on each frame the top of each
@@ -87,3 +103,74 @@ export function pageMarkup()         {
     .join("")
     .replaceAll(' class=""', "");
 }
+
+/** Whether `element` is one of the page's own controls (dom/control-selectors.ts,
+ *  `WORKS`), which keep their press and their cursor. */
+export function isControl(element         )          {
+  return element.matches(WORKS);
+}
+
+/** Give each of `rows` a Delete row press Leaf draws (lib/controls.ts, `offerAction`),
+ *  with no words of its own: generated chrome, as a widget's would be. */
+export function offerDeleteRow(rows           )       {
+  for (const row of rows) {
+    const button = offerAction("word", "", "Remove");
+    button.setAttribute("aria-label", "Delete row");
+    row.append(button);
+  }
+}
+
+/** The anchor a range over the first run of `words` in `element` captures, and
+ *  whether the page resolves it to the very words the range held. */
+export function capturedWords(
+  element         ,
+  words        ,
+)                                             {
+  const range = quoteRange(element, words);
+  if (!range)
+    throw new Error(
+      `no text under ${element.id || element.localName} holds “${words}”`,
+    );
+  const anchor = anchorForRange(range);
+  if (!anchor) throw new Error(`the range over “${words}” captures no anchor`);
+  const resolved = resolveAnchor(anchor);
+  const wanted = spanIn(pageText(), segmentsIn(range));
+  const found =
+    resolved?.kind === "passage" ? spanIn(pageText(), resolved.segments) : null;
+  return { anchor, resolvesThere: JSON.stringify(found) === JSON.stringify(wanted) };
+}
+
+/** For each of `quotes`, whether the page's reading finds it within `within`
+ *  (readings/passages.ts, `findQuote`). */
+export function findsQuotes(within         , quotes          )            {
+  return quotes.map((quote) => findQuote(pageText(), quote, {}, within).length > 0);
+}
+
+/** For each of `diagrams`, by its id, each part it admits (state/visual-parts.ts): its
+ *  id and label, and each box its marks stand on, by tag and by the id of the shape
+ *  group that draws it. */
+export function partMarks(diagrams           ) {
+  return Object.fromEntries(
+    diagrams.map((diagram) => [
+      diagram.id,
+      visualParts(diagram).map((part) => [
+        part.id,
+        part.label,
+        markedParts(part.surface ?? part.element).map((shown) => [
+          shown.localName,
+          shown.closest                          ("g[data-id]")?.dataset["id"] ?? null,
+        ]),
+      ]),
+    ]),
+  );
+}
+
+/** Reveal `element`, as a widget's reveal brings a hidden view of its own forward
+ *  (dom/widget-elements.ts, `reveal`), on behalf of what the user is doing now. */
+export function revealView(element         )       {
+  reveal(element, retainUserIntent());
+}
+
+/** Give back the reach stop Leaf lent `element`, keeping a tabindex another owner has
+ *  set since (dom/focus.ts, `releaseReachStop`). */
+export { releaseReachStop } from "/runtime/check-api.js";

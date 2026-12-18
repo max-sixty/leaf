@@ -43,6 +43,7 @@ from leaf_dev.traces import (
     phase_traces,
     read_trace,
     resumed,
+    token_usage,
     trace_summary,
 )
 
@@ -946,11 +947,7 @@ def execute_scenario(
         artifacts = evidence(run, traces)
     texts = {"evidence": json.dumps(artifacts, ensure_ascii=False)}
     checks = {"completed": usable}
-    usage = {
-        field: count
-        for field, key in (("prompt", "input_tokens"), ("completion", "output_tokens"))
-        if (count := observed_sum(phase[key] for phase in phases)) is not None
-    }
+    usage = token_usage(phases)
     return {
         "output": "\n\n".join(replies),
         **(

@@ -819,10 +819,12 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         handovers,
         harness=None,
         model=None,
-        hide_panel=False,
+        hide_session_chrome=False,
     ):
         assert evidence.parent == tmp_path / "out" / "judgments"
-        judged.append((set(pages), prompt, set(schema["properties"]), hide_panel))
+        judged.append(
+            (set(pages), prompt, set(schema["properties"]), hide_session_chrome)
+        )
         if "overall" not in schema["properties"]:
             return {
                 "output": {
@@ -962,7 +964,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
     assert section.count("Desktop navigation.") == 3
 
-    # Only single-turn runs without a decision select `pair_single` and hide the panel.
+    # Only single-turn runs without a decision select `pair_single` and hide session chrome.
     for tag, author_phases, decision_task, expected, excluded, hides in (
         (
             "pair-single",
@@ -2089,7 +2091,47 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
     assert summary["completed"] is True
     assert summary["reply"] == "Built the page."
     assert summary["input_tokens"] == 10000
+    assert summary["cache_read_input_tokens"] == 7000
+    assert summary["cache_creation_input_tokens"] is None
     assert summary["output_tokens"] == 250
+    cc_summary = trace_summary(
+        [
+            {
+                "type": "result",
+                "is_error": False,
+                "usage": {
+                    "input_tokens": 120,
+                    "cache_creation_input_tokens": 400,
+                    "cache_read_input_tokens": 9000,
+                    "output_tokens": 80,
+                },
+            }
+        ]
+    )
+    assert cc_summary["input_tokens"] == 9520
+    assert cc_summary["cache_read_input_tokens"] == 9000
+    assert cc_summary["cache_creation_input_tokens"] == 400
+    codex_summary = trace_summary(
+        [
+            {
+                "type": "result",
+                "is_error": False,
+                "usage": {"input_tokens": 5000, "output_tokens": 90},
+            }
+        ]
+    )
+    assert codex_summary["input_tokens"] == 5000
+    assert codex_summary["cache_read_input_tokens"] is None
+    assert codex_summary["cache_creation_input_tokens"] is None
+    from leaf_dev.traces import token_usage
+
+    assert token_usage([summary], include_total=True) == {
+        "prompt": 10000,
+        "completion": 250,
+        "cached": 7000,
+        "total": 10250,
+    }
+    assert token_usage([codex_summary]) == {"prompt": 5000, "completion": 90}
 
     cases = module.select_cases(
         (
@@ -3138,35 +3180,80 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     assert all(delivered["metadata"]["checks"][f"replied-{i}"] for i in (1, 2, 3))
 
 
-def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
+def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeypatch):
     import shlex
 
     from leaf_dev import ROOT, eval_pages
 
     leaf_page, html_page = tmp_path / "leaf", tmp_path / "html"
-    arms.run_leaf(ROOT, tmp_path / "state", "page", "init", str(leaf_page), check=True)
+    arms.run_leaf(
+        ROOT,
+        tmp_path / "state",
+        "page",
+        "init",
+        "--package",
+        "diff",
+        str(leaf_page),
+        check=True,
+    )
     (leaf_page / "index.html").write_text(
         "<!doctype html><html><head><title>L</title></head>"
         '<body><main class="layout-column"><h1 id="h">Hi</h1>'
-        '<lf-panel-trigger id="seat"></lf-panel-trigger></main></body></html>'
+        '<lf-panel-trigger id="seat"></lf-panel-trigger>'
+        '<lf-group id="g"><h2 id="gh">Pick</h2>'
+        '<lf-options id="o"><lf-option id="a" label="Alpha">Alpha</lf-option>'
+        '<lf-option id="b" label="Beta">Beta</lf-option></lf-options></lf-group>'
+        '<lf-diff id="d"><pre>\n'
+        "diff --git a/f.py b/f.py\n--- a/f.py\n+++ b/f.py\n@@ -1 +1 @@\n-old\n+new\n"
+        "</pre></lf-diff></main></body></html>"
     )
     html_page.mkdir()
     (html_page / "index.html").write_text(
         '<!doctype html><div class="lf-floating-panel">Keep</div>'
         "<lf-panel-trigger>Keep</lf-panel-trigger>"
+        '<div class="lf-margin-projection">Keep</div>'
         "<script>const sheet = 1; window.__ok = sheet;</script>"
     )
     pages = {
         "leaf": {"page": leaf_page, "payload": ROOT, "condition": "leaf"},
         "html": {"page": html_page, "payload": ROOT, "condition": "html"},
     }
-    read_panel = (
+    read_leaf = (
         "() => new Promise((r) => {"
-        " const f = () => { const e = document.querySelector('.lf-floating-panel');"
-        " const t = document.querySelector('lf-panel-trigger');"
-        " return e && t && (r({d: getComputedStyle(e).display, t: getComputedStyle(t).display, ok: window.__ok ?? null}), 1); };"
+        " const f = () => {"
+        "  const panel = document.querySelector('.lf-floating-panel');"
+        "  const trigger = document.querySelector('lf-panel-trigger');"
+        "  const margin = document.querySelector('.lf-margin-projection');"
+        "  const controls = document.querySelector('.lf-group-controls');"
+        "  const comment = document.querySelector('.lf-group-comment');"
+        "  const opt = document.querySelector('lf-option#a');"
+        "  const gutter = document.querySelector('lf-diff .lf-gutter');"
+        "  const diffComment = document.querySelector('lf-diff .lf-diff-file-comment');"
+        "  if (!panel || !trigger || !margin || !controls || !comment || !opt || !gutter || !diffComment) return 0;"
+        "  const disp = (el) => el ? getComputedStyle(el).display : null;"
+        "  const gs = getComputedStyle(gutter);"
+        "  const before = {panel: disp(panel), trigger: disp(trigger), margin: disp(margin),"
+        "    controls: disp(controls), comment: disp(comment), opt: disp(opt),"
+        "    diffComment: disp(diffComment),"
+        "    gutterDisplay: gs.display, gutterPointer: gs.pointerEvents,"
+        "    gutterBefore: getComputedStyle(gutter, '::before').display,"
+        "    rail: getComputedStyle(document.documentElement).getPropertyValue('--lf-rail').trim()};"
+        "  opt.click();"
+        "  const checkUndo = () => {"
+        "    const undo = document.querySelector('.lf-group-undo');"
+        "    if (!undo) return requestAnimationFrame(checkUndo);"
+        "    r({before, after: {controls: disp(controls), undo: disp(undo),"
+        "      comment: disp(comment), margin: disp(margin)}, ok: window.__ok ?? null});"
+        "  };"
+        "  requestAnimationFrame(checkUndo); return 1; };"
         " if (!f()) new MutationObserver((_, o) => f() && o.disconnect())"
         ".observe(document.documentElement, {childList: true, subtree: true}); })"
+    )
+    read_html = (
+        "() => ({panel: getComputedStyle(document.querySelector('.lf-floating-panel')).display,"
+        " trigger: getComputedStyle(document.querySelector('lf-panel-trigger')).display,"
+        " margin: getComputedStyle(document.querySelector('.lf-margin-projection')).display,"
+        " ok: window.__ok ?? null})"
     )
     observed: dict = {}
 
@@ -3190,19 +3277,39 @@ def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
                 ).stdout
 
             run("open", urls["leaf"], "--config", str(cwd / "browser.json"))
-            for key in ("leaf", "html"):
-                if key == "html":
-                    run("goto", urls[key])
-                out = run("eval", read_panel).split("### Result\n", 1)[1]
-                observed[key] = json.loads(out.split("\n### ", 1)[0])
+            out = run("eval", read_leaf).split("### Result\n", 1)[1]
+            observed["leaf"] = json.loads(out.split("\n### ", 1)[0])
+            run("goto", urls["html"])
+            out = run("eval", read_html).split("### Result\n", 1)[1]
+            observed["html"] = json.loads(out.split("\n### ", 1)[0])
         raise RuntimeError("probed")
 
     monkeypatch.setattr(eval_pages, "run_agent", fake_agent)
     for name, hide in (("on", True), ("off", False)):
         res = eval_pages.judge_pages(
-            pages, {}, "Check.", {}, tmp_path / name, hide_panel=hide
+            pages, {}, "Check.", {}, tmp_path / name, hide_session_chrome=hide
         )
         assert res["error"] == "probed"
-    assert observed["leaf"] == {"d": "none", "t": "none", "ok": None}
-    assert observed["html"] == {"d": "block", "t": "inline", "ok": 1}
+    assert observed["leaf"]["before"]["panel"] == "none"
+    assert observed["leaf"]["before"]["trigger"] == "none"
+    assert observed["leaf"]["before"]["margin"] == "none"
+    assert observed["leaf"]["before"]["controls"] == "none"
+    assert observed["leaf"]["before"]["comment"] == "none"
+    assert observed["leaf"]["before"]["opt"] != "none"
+    assert observed["leaf"]["before"]["diffComment"] == "none"
+    assert observed["leaf"]["before"]["gutterDisplay"] != "none"
+    assert observed["leaf"]["before"]["gutterPointer"] == "none"
+    assert observed["leaf"]["before"]["gutterBefore"] == "none"
+    assert observed["leaf"]["before"]["rail"] == "0px"
+    assert observed["leaf"]["after"]["controls"] != "none"
+    assert observed["leaf"]["after"]["undo"] != "none"
+    assert observed["leaf"]["after"]["comment"] == "none"
+    assert observed["leaf"]["after"]["margin"] == "none"
+    assert observed["leaf"]["ok"] is None
+    assert observed["html"] == {
+        "panel": "block",
+        "trigger": "inline",
+        "margin": "block",
+        "ok": 1,
+    }
     assert "initScript" not in observed["cfg"]

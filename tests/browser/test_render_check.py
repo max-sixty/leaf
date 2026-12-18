@@ -1334,14 +1334,14 @@ def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser)
     context.route(
         "http://issue-top.local/**",
         lambda route: route.fulfill(
-            body='<iframe src="http://issue-other.local/frame"></iframe>',
+            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
             content_type="text/html",
         ),
     )
     context.route(
         "http://issue-other.local/**",
         lambda route: route.fulfill(
-            body="<iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
+            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
             content_type="text/html",
         ),
     )

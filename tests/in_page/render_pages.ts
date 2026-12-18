@@ -1,6 +1,11 @@
 /* What tests/browser/test_render_pages.py does inside the page. */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
-import { capturePlace, readApplication, readingRegionFor } from "/runtime/check-api.js";
+import {
+  capturePlace,
+  layoutBox,
+  readApplication,
+  readingRegionFor,
+} from "/runtime/check-api.js";
 import { offerAction } from "/runtime/lib/controls.js";
 
 /** Stand one margin entry labelled `label` on `target`, as a package's contribution
@@ -9,6 +14,12 @@ export function offerReview(target: Element, label: string): void {
   stand("review-capture", target, () => ({
     entries: [{ key: "review", glyph: "R", label }],
   }));
+}
+
+/** The id of the box the page lays its work out in now (readings/passages.ts,
+ *  `layoutBox`): the visible layout box a layout shell holds, else `main`. */
+export function layoutBoxId(): string | null {
+  return layoutBox()?.id ?? null;
 }
 
 /** The id of the body of the reading region `host` holds, or null where it holds

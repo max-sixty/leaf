@@ -3578,18 +3578,16 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
       return scroller.scrollHeight - scroller.clientHeight;
     }"""
     page.get_by_role("tab", name="Queue").click()
+    assert render_pages.layout_box_id(page) == "queue-box"
     work = page.evaluate(
-        """async () => {
-          const {layoutBox} = await window.__lfCheckApi();
+        """() => {
           const work = document.getElementById('queue-box').getBoundingClientRect();
           const main = document.querySelector('main').getBoundingClientRect();
           return {width: Math.round(work.width), top: Math.round(work.top),
                   bottom: Math.round(work.bottom),
-                  mainBottom: Math.round(main.bottom), window: innerHeight,
-                  box: layoutBox().id};
+                  mainBottom: Math.round(main.bottom), window: innerHeight};
         }"""
     )
-    assert work["box"] == "queue-box", work
     assert work["width"] == in_part["width"], work
     assert work["top"] == round(view_box["y"]), work
     assert work["bottom"] == work["mainBottom"] == work["window"], work

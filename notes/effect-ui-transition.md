@@ -538,7 +538,7 @@ Each document-pass stage goes in the PR that removes its last user.
 - **Gate 1's leftovers.** The maintainer picked these on 18 Dec from Gate 1's review:
   the places where host code still writes into what a view draws. They land one PR
   each, in this order:
-  - **Contributed controls' attributes (1b, F3): done (#PRNUM).** Each surface's view
+  - **Contributed controls' attributes (1b, F3): done (#10217).** Each surface's view
     draws every attribute of its contributed controls and of the rail's own entries, as
     it draws their faces: the entry's identity, role, state, relations, name, keys and
     tooltip, and the receipt the surface shows on it (`entryAttributes`,
@@ -749,7 +749,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671), the margin rail drawn by views (#9923),
   contributed controls drawn by views on every surface (#9962), with every attribute
-  they wear (#PRNUM).
+  they wear (#10217).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).

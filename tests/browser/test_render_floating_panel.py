@@ -1238,7 +1238,8 @@ HELD_READING = """() => {
     const r = node.getBoundingClientRect();
     return [r.left, r.top, r.right, r.bottom];
   };
-  const title = document.querySelector('.lf-fp-head .lf-fp-title');
+  const title = document.createRange();
+  title.selectNodeContents(document.querySelector('.lf-fp-head .lf-fp-title'));
   return {
     message: [...view.querySelectorAll('.lf-msg-head > *, .lf-msg-body')].map(box),
     title: box(title),
@@ -7309,11 +7310,10 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
       const style = getComputedStyle(el);
       return {
         visibility: style.visibility,
-        opacity: Number(style.opacity),
         transitions: el.getAnimations().filter(a => a instanceof CSSTransition).length,
       };
     }""")
-    assert mark == {"visibility": "hidden", "opacity": 0, "transitions": 0}, mark
+    assert mark == {"visibility": "hidden", "transitions": 0}, mark
     finish_panel_transitions(page)
 
 

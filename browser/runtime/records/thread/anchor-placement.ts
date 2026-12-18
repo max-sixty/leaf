@@ -211,9 +211,9 @@ const DRAFT = "\u0000draft";
 // The key a saved comment draft's placement is kept under beside the threads', its
 // context after this prefix, which no thread's id starts with.
 const SAVED = "\u0000saved:";
-/** Which threads, and whether the comment box's anchor, a change to the page's words
- * placed again (`changes`), each with where it stands now: undefined where a thread
- * stands nowhere. */
+/** What placement placed again (`changes`): the threads and whether the comment box's
+ * anchor, each with where it stands now, undefined where a thread stands nowhere; a
+ * move of a saved draft alone tells neither. */
 export type Placed = {
   readonly threads: ReadonlyMap<string, Placement | undefined>;
   readonly pending: { readonly placement: PendingPlacement } | null;
@@ -447,7 +447,7 @@ function createAnchorPlacement(
   }
   // Tell which threads, saved drafts and the comment box's anchor were placed again:
   // those reading through `get` read placement again, and those who hear `changes` hear
-  // the threads and the box's anchor, with where each now stands.
+  // of every move, with where each thread and the box's anchor now stand.
   function told(again: ReadonlySet<string>) {
     if (!again.size) return;
     const pending = again.has(DRAFT) ? { placement: pendingPlaced } : null;
@@ -455,7 +455,7 @@ function createAnchorPlacement(
     for (const id of again)
       if (id !== DRAFT && !id.startsWith(SAVED)) threads.set(id, placed.get(id));
     moved(again);
-    if (threads.size || pending) publish({ threads, pending });
+    publish({ threads, pending });
   }
   return Object.freeze({
     read,
@@ -498,9 +498,8 @@ export type AnchorPlacementService = Omit<
   ReturnType<typeof createAnchorPlacement>,
   "hear"
 > & {
-  /** Which threads and whether the comment box's anchor placement placed again, with
-   *  where each now stands (`Placed`): what a change to the page's words moved, after
-   *  the script, and what a reading moved, as it places it. */
+  /** Each move placement makes (`Placed`): what a change to the page's words moved,
+   *  after the script, and what a reading moved, as it places it. */
   readonly changes: Stream.Stream<Placed>;
 };
 

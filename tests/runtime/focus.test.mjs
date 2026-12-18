@@ -82,6 +82,9 @@ const click = (target) =>
     new window.MouseEvent("click", { bubbles: true, composed: true, cancelable: true }),
   );
 const settled = () => new Promise((resolve) => setTimeout(resolve));
+// The readers hear a script's last move once the script ends (dom/focus.js,
+// `onCurrentLocation`), at the microtask checkpoint after it.
+const readersHeard = () => Promise.resolve();
 // Focus that a frame's own document takes, which reaches this one as no event.
 const unheard = (move) => {
   const swallow = (event) => event.stopImmediatePropagation();
@@ -100,13 +103,15 @@ test("focus held before the runtime loaded is where the user stands", async () =
   assert.equal(focused(readAtom), before);
 });
 
-test("a departing package releases its current location reader", () => {
+test("a departing package releases its current location reader", async () => {
   const { first, second } = scene();
   const places = [];
   const stop = onCurrentLocation((node) => places.push(node));
   focusDestination(first, "move");
+  await readersHeard();
   stop();
   focusDestination(second, "move");
+  await readersHeard();
   assert.deepEqual(places, [first]);
 });
 
@@ -138,11 +143,16 @@ test("text entry distinguishes editors, typeahead and controls that take no lett
   }
 });
 
-test("a placement reaches every reader with the cause it names", () => {
+test("a placement reaches every reader with the cause it names", async () => {
   const { first, second, other } = scene();
+  await readersHeard();
+  heard.length = 0;
   focusDestination(first, "move");
+  await readersHeard();
   focusDestination(second, "return");
+  await readersHeard();
   focusDestination(other, "step");
+  await readersHeard();
   assert.deepEqual(heard, [
     [first, "move"],
     [second, "return"],
@@ -364,7 +374,7 @@ test("a placement takes an element of another window as an element", () => {
   assert.equal(document.activeElement, first);
 });
 
-test("a placement on an element that draws no box stands the user on the first it draws", () => {
+test("a placement on an element that draws no box stands the user on the first it draws", async () => {
   // A link to an author's `<section style="display: contents">`, or an anchored comment box closing
   // on a fact row of `dl.lf-facts`, names an element no engine will focus. The first
   // element it draws that takes focus, through any it holds laid out the same way and
@@ -379,9 +389,11 @@ test("a placement on an element that draws no box stands the user on the first i
   box.prepend(wrapper);
   box.style.display = wrapper.style.display = "contents";
   focusDestination(other, "move");
+  await readersHeard();
   heard.length = 0;
   assert.equal(focusDestination(box, "move"), first);
   assert.equal(document.activeElement, first);
+  await readersHeard();
   assert.deepEqual(heard, [[first, "move"]]);
   // A layer closing on such an element, as the comment box on it does, hands back there.
   focusDestination(other, "move");
@@ -448,6 +460,7 @@ test("a press on a label keeps the user on the control they stood on until it la
   label.append("Agree", check);
   box.append(label);
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   pointer("pointerdown", label);
   // The press blurs the field to the body before the platform focuses the control.
@@ -460,6 +473,7 @@ test("a press on a label keeps the user on the control they stood on until it la
   click(label);
   check.focus();
   assert.equal(focused(readAtom), check);
+  await readersHeard();
   assert.deepEqual(heard, [[check, "press"]]);
 });
 
@@ -471,6 +485,7 @@ test("a hold during a press on a label's control leaves the platform to focus th
   label.append(radio, "Billing");
   box.append(label);
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   pointer("pointerdown", radio);
   // The press blurs the field to the body on its way to the radio, and a redraw that
@@ -498,6 +513,7 @@ test("a label press through a focusable container tells no reader of the contain
   document.body.append(thread);
   focusDestination(field, "move");
   const held = holdFocus(thread);
+  await readersHeard();
   heard.length = 0;
   pointer("pointerdown", label);
   // The press's default focuses the containing thread before its click.
@@ -522,6 +538,7 @@ test("a label press whose control takes no focus leaves the user nowhere, by the
   box.append(label);
   focusDestination(first, "move");
   const held = holdFocus(box);
+  await readersHeard();
   heard.length = 0;
   pointer("pointerdown", label);
   first.blur();
@@ -545,6 +562,7 @@ test("a press on what a tab panel holds lands where it would without the panel's
   panel.append(words);
   document.body.append(panel);
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   // The platform focuses the panel at the press, and keeps it there through a drag,
   // while every reading of where the user is reads where the press will land.
@@ -579,6 +597,7 @@ test("a press on what a tab panel holds lands where it would without the panel's
   heard.length = 0;
   key(thread, "Tab");
   panel.focus();
+  await readersHeard();
   assert.deepEqual(heard, [[panel, "step"]]);
   heard.length = 0;
   pointer("pointerdown", words);
@@ -799,6 +818,7 @@ test("a user going back into a frame a change hid stands in the frame again", as
   inputInFrame(frame, "pointerdown");
   assert.equal(focused(readAtom), frame);
   follows();
+  await readersHeard();
   assert.deepEqual(heard, [[frame, "press"]]);
 });
 
@@ -869,9 +889,10 @@ test("a keyed hold reads the rows once however many held keys have gone", () => 
   assert.equal(reads, 1);
 });
 
-test("closing a layer tells the readers, and readings through get, only where the user ends up", () => {
+test("closing a layer tells the readers, and readings through get, only where the user ends up", async () => {
   const { box, first, other } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   const told = [];
   const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
@@ -887,6 +908,7 @@ test("closing a layer tells the readers, and readings through get, only where th
   } finally {
     stop();
   }
+  await readersHeard();
   assert.deepEqual(heard, [[other, "return"]]);
   assert.deepEqual(told, [other]);
 });
@@ -932,12 +954,13 @@ test("a keyed hold reads its rows in the shadow tree they stand in, and lands on
   assert.equal(at.parentElement.dataset.row, "c");
 });
 
-test("a layer hands the user back to where it opened from, and a close inside another lands once", () => {
+test("a layer hands the user back to where it opened from, and a close inside another lands once", async () => {
   const { box, first, other } = scene();
   focusDestination(first, "move");
   openLayer(box);
   assert.equal(openerOf(box), first);
   focusDestination(other, "move");
+  await readersHeard();
   heard.length = 0;
   closeLayer(
     () =>
@@ -948,12 +971,14 @@ test("a layer hands the user back to where it opened from, and a close inside an
     () => handBack(openerOf(box)),
   );
   assert.equal(focused(readAtom), first);
+  await readersHeard();
   assert.deepEqual(heard, [[first, "return"]]);
 });
 
-test("a close inside another lands the user where the outer close names no landing", () => {
+test("a close inside another lands the user where the outer close names no landing", async () => {
   const { first, other } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   closeLayer(() =>
     closeLayer(
@@ -962,6 +987,7 @@ test("a close inside another lands the user where the outer close names no landi
     ),
   );
   assert.equal(focused(readAtom), other);
+  await readersHeard();
   assert.deepEqual(heard, [[other, "return"]]);
 });
 
@@ -986,6 +1012,7 @@ test("a landing built away from its close runs only as a layer closes", () => {
 test("a change removing the node the user is on drops them, though no focusout fires", async () => {
   const { box, first } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   // Firefox and WebKit fire no focusout here, as happy-dom doesn't; Chromium does.
   box.remove();
@@ -1215,9 +1242,10 @@ test("a key ending a label press tells readings through get of no body on the wa
   assert.deepEqual(told, []);
 });
 
-test("a reading through get that throws is reported, and the readers still hear", () => {
+test("a reading through get that throws is reported, and the readers still hear", async () => {
   const { first, second } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   const reported = [];
   const report = globalThis.reportError;
@@ -1232,6 +1260,7 @@ test("a reading through get that throws is reported, and the readers still hear"
     stop();
     globalThis.reportError = report;
   }
+  await readersHeard();
   assert.deepEqual(heard, [[second, "move"]]);
   assert.deepEqual(
     reported.map((error) => error.message),
@@ -1243,12 +1272,16 @@ test("a reading through get that throws is reported, and the readers still hear"
 test("a return to the node a drop left tells the readers", async () => {
   const { box, first } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   box.remove();
+  // The readers hear the drop a task after the change's record.
+  await Promise.resolve();
   await settled();
   assert.deepEqual(heard, [[null, "drop"]]);
   document.body.append(box);
   focusDestination(first, "return");
+  await readersHeard();
   assert.deepEqual(heard, [
     [null, "drop"],
     [first, "return"],
@@ -1256,16 +1289,18 @@ test("a return to the node a drop left tells the readers", async () => {
   follows();
 });
 
-test("a reading through get that moves the user names its own cause", () => {
+test("a reading through get that moves the user names its own cause", async () => {
   const { first, second, other } = scene();
   const moving = Atom.make((get) => focused(get) === second);
   const stop = documentRuntime.registry.subscribe(moving, (onSecond) => {
     if (onSecond) focusDestination(other, "move");
   });
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   focusDestination(second, "return");
   stop();
+  await readersHeard();
   assert.deepEqual(heard, [[other, "move"]]);
   follows();
 });
@@ -1273,6 +1308,7 @@ test("a reading through get that moves the user names its own cause", () => {
 test("a failed focus arrival publishes the departure to the document", async () => {
   const { first, other } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   other.addEventListener("focus", () => other.remove(), { once: true });
   other.focus();
@@ -1289,6 +1325,7 @@ test("a failed focus arrival inside a shadow tree moves readings through get", a
   host.attachShadow({ mode: "open" }).append(from, to);
   document.body.append(host);
   focusDestination(from, "move");
+  await readersHeard();
   heard.length = 0;
   to.addEventListener("focus", () => to.remove(), { once: true });
   to.focus();
@@ -1319,6 +1356,7 @@ test("a hold's restore whose arrival fails drops the user, and is no newer word 
   strip.replaceWith(again);
   again.show();
   failing.addEventListener("focus", () => failing.remove(), { once: true });
+  await readersHeard();
   heard.length = 0;
   assert.equal(restore(failing), false);
   await settled();
@@ -1329,9 +1367,10 @@ test("a hold's restore whose arrival fails drops the user, and is no newer word 
   assert.equal(focused(readAtom), fresh);
 });
 
-test("a close that throws still moves readings to where it left the user", () => {
+test("a close that throws still moves readings to where it left the user", async () => {
   const { first, other } = scene();
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   assert.throws(
     () =>
@@ -1343,6 +1382,7 @@ test("a close that throws still moves readings to where it left the user", () =>
   );
   assert.equal(focused(readAtom), other);
   follows();
+  await readersHeard();
   assert.deepEqual(heard, [[other, "return"]]);
 });
 
@@ -1449,7 +1489,7 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
   }
 });
 
-test("a reader of keyboard focus that moves the user has the readers' last word", () => {
+test("a reader of keyboard focus that moves the user has the readers' last word", async () => {
   const { first, other } = scene();
   const frame = document.createElement("iframe");
   document.body.append(frame);
@@ -1461,10 +1501,12 @@ test("a reader of keyboard focus that moves the user has the readers' last word"
   const stop = onDocumentKeyboardFocus((holds) => {
     if (!holds) focusDestination(other, "move");
   });
+  await readersHeard();
   heard.length = 0;
   try {
     frame.focus();
     assert.equal(focused(readAtom), other);
+    await readersHeard();
     assert.deepEqual(heard, [[other, "move"]]);
   } finally {
     stop();
@@ -1473,7 +1515,7 @@ test("a reader of keyboard focus that moves the user has the readers' last word"
   }
 });
 
-test("landAtReading publishes null as a synchronous move and voids pending holds", async () => {
+test("landAtReading tells the readers the user is at nothing, as a move, and voids pending holds", async () => {
   const { declareReading, landAtReading } =
     await import("/runtime/dom/focus-layers.js");
   const { box, first } = scene();
@@ -1483,6 +1525,7 @@ test("landAtReading publishes null as a synchronous move and voids pending holds
 
   declareReading(() => block);
   focusDestination(first, "move");
+  await readersHeard();
   const restore = holdFocus(box);
   const seen = [];
   const stop = onCurrentLocation((node, cause, left) => {
@@ -1490,6 +1533,13 @@ test("landAtReading publishes null as a synchronous move and voids pending holds
   });
   try {
     landAtReading(first);
+    // The landing voids a pending hold at once.
+    const fresh = document.createElement("input");
+    first.replaceWith(fresh);
+    assert.equal(restore(fresh), false);
+    // The focus that moves where Tab starts is part of the landing's script, so the
+    // readers hear only where it leaves the user.
+    await readersHeard();
   } finally {
     stop();
     declareReading(() => null);
@@ -1499,9 +1549,6 @@ test("landAtReading publishes null as a synchronous move and voids pending holds
   assert.equal(seen[0].node, null);
   assert.equal(seen[0].cause, "move");
   assert.equal(seen[0].left, first);
-  const fresh = document.createElement("input");
-  first.replaceWith(fresh);
-  assert.equal(restore(fresh), false);
 });
 
 test("a landing at the reading that throws still moves readings to where it left the user", async () => {
@@ -1513,6 +1560,7 @@ test("a landing at the reading that throws still moves readings to where it left
   box.prepend(block);
   declareReading(() => block);
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   // The landing moves the user off the field to nothing, and then fails.
   first.blur = function () {
@@ -1527,10 +1575,12 @@ test("a landing at the reading that throws still moves readings to where it left
   assert.equal(document.activeElement, document.body);
   assert.equal(focused(readAtom), document.body);
   follows();
+  await readersHeard();
   assert.deepEqual(heard, [[null, "move"]]);
 
   // A reader of the landing that throws is reported, and the readings still move.
   focusDestination(first, "move");
+  await readersHeard();
   heard.length = 0;
   const reported = [];
   const report = globalThis.reportError;
@@ -1548,6 +1598,7 @@ test("a landing at the reading that throws still moves readings to where it left
   assert.deepEqual(reported, ["a landing reader that fails"]);
   assert.equal(focused(readAtom), document.body);
   follows();
+  await readersHeard();
   assert.deepEqual(heard, [[null, "move"]]);
 });
 

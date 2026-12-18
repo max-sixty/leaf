@@ -435,21 +435,12 @@ export const withRestoring =    (landing         )    => {
 };
 
 let focusInSuppressed = 0;
-let focusEventsSuppressed = 0;
 export function withoutFocusIn   (run         )    {
   focusInSuppressed += 1;
   try {
     return run();
   } finally {
     focusInSuppressed -= 1;
-  }
-}
-export function withoutFocusEvents   (run         )    {
-  focusEventsSuppressed += 1;
-  try {
-    return run();
-  } finally {
-    focusEventsSuppressed -= 1;
   }
 }
 
@@ -475,11 +466,15 @@ export function withoutFocusEvents   (run         )    {
 //   one to put them back is the owner of the change, so a reader of where they are
 //   lets it pass; what it tells is that the node holding focus is gone from the screen,
 //   which a reader painting focus answers.
-// The reading is synchronous, inside the `focus()` that moved
-// them and ahead of every listener below the document or the stage, so a reader that
-// redraws on it does so before the route that moved them measures its landing. A
-// reader that moves them itself starts a newer reading, and the older one goes to no
-// reader after it, so none hears the two out of order.
+// The readers hear a move once the script that made it has ended, at the microtask
+// checkpoint after it, and hear only that script's last move, told against where they
+// last heard the user. So focus a script passes through on its way elsewhere, as a
+// let-go's on the block where Tab will start, reaches no reader, and a reader that
+// keeps state from where the user stands needs no wait of its own. A reading through
+// `get` moves at once, inside the `focus()` that moved them, so code that focuses and
+// then reads `focused` in the same script finds where it put them. A reader that moves
+// them itself makes a newer move, which the readers hear next, so none hears the two
+// out of order.
 //
 // Focus that leaves a node for another and comes back to it is a new arrival there,
 // though the readers never heard it leave: the Threads list given focus hands it on to
@@ -759,16 +754,32 @@ function publish(node                , cause                      ) {
   if (readings !== reading) return;
   if (stillPublished(node)) return locationMoved();
   departed = false;
-  const left = published?.node.deref() ?? null;
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;
   else published = node && { node: new WeakRef(node), cause };
-  if (node) placeInput = "focus";
-  // A reading through `get` hears first.
+  // A reading through `get` hears at once, and the readers once the script ends.
+  if (!owed) queueMicrotask(tellReaders);
+  owed = { node, cause, inputs: placeInputs };
   locationMoved();
+}
+
+// The move the readers have yet to hear (`onCurrentLocation`), and the node they last
+// heard, which a drop leaves standing.
+let owed                                                                               =
+  null;
+let told                          = null;
+function tellReaders() {
+  const move = owed;
+  owed = null;
+  if (!move) return;
+  const { node, cause } = move;
+  const left = told?.deref() ?? null;
+  if (cause !== "drop") told = node && new WeakRef(node);
+  if (node && move.inputs === placeInputs) namePlace("focus");
   for (const read of readers) {
-    if (readings !== reading) return;
+    // A reader that moved the user said a newer word, which the readers hear next.
+    if (owed) return;
     tell(() => read(node, cause, left));
   }
 }
@@ -804,9 +815,8 @@ function readFocusEvent(event       ) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
-  // A closing layer’s temporary focus is not a new current location (`closeLayer`), nor is
-  // the reading block briefly focused to set where Tab starts in `landAtReading`.
-  if (focusInSuppressed || focusEventsSuppressed) return;
+  // A closing layer’s temporary focus is not a new current location (`closeLayer`).
+  if (focusInSuppressed) return;
   // A node briefly focused during a label press is not a new current location; a
   // runtime placement during the press ends it, as does focus reaching the label's
   // control, where the press lands.
@@ -843,10 +853,9 @@ function enter(event       ) {
 // told mid-move that focus left it or reached it redraws while the browser is still
 // moving focus, and can take the arrival from under the move. The readers hear of a
 // leaving for nowhere only a task later (`readDeparture`). A blur while a layer closes
-// is part of the close, which moves the readings once it ends (`publishReturn`), as a
-// landing at the reading does (`publishReadingLanding`).
+// is part of the close, which moves the readings once it ends (`publishReturn`).
 function blurred(event       ) {
-  if (focusInSuppressed || focusEventsSuppressed) return;
+  if (focusInSuppressed) return;
   const to = (event              ).relatedTarget;
   if (to === null || to === document.body) queueMicrotask(locationMoved);
 }
@@ -883,6 +892,7 @@ watchCurrentLocationAround(deepFocus());
   const at = deepFocus();
   if (at && at !== document.body) {
     published = { node: new WeakRef(at), cause: "move" };
+    told = new WeakRef(at);
     lastLocation = new WeakRef(at);
   }
 }
@@ -901,7 +911,6 @@ watchCurrentLocationAround(deepFocus());
 function departing(event       ) {
   if (read.has(event)) return;
   read.add(event);
-  if (focusEventsSuppressed) return;
   // A component can forward entry and leave nobody focused, without a focusin.
   // The related target names an intended arrival; read where focus ended below.
   if ((event              ).relatedTarget !== null) departed = true;
@@ -992,12 +1001,19 @@ addEventListener(
 // (readings/reading-place.js, `readingBlock`). It chooses which visible item holds a reflow, and
 // supersedes no delayed move.
 let placeInput = "focus";
+// How many inputs have named a place, so an arrival names the place only where no
+// input followed it.
+let placeInputs = 0;
+const namePlace = (input                     ) => {
+  placeInput = input;
+  placeInputs += 1;
+};
 let focusIsPlace                = () => true;
 export const declareFocusPlace = (read                     ) => {
   focusIsPlace = read;
 };
 for (const type of ["pointermove", "pointerdown", "wheel"])
-  addEventListener(type, () => (placeInput = "pointer"), {
+  addEventListener(type, () => namePlace("pointer"), {
     capture: true,
     passive: true,
   });
@@ -1006,13 +1022,15 @@ addEventListener(
   "click",
   (event) => {
     if (event.isTrusted && event.button === 0)
-      placeInput = focused(readAtom)?.contains(eventSource(event))
-        ? "focus"
-        : "pointer";
+      namePlace(focused(readAtom)?.contains(eventSource(event)) ? "focus" : "pointer");
   },
   { capture: true, passive: true },
 );
-export const recentPlaceInput = () => placeInput;
+// An arrival the readers have yet to hear names the item focus is on already, so a
+// reflow in the script that moved focus keeps it, and focus a script passed through
+// on its way to nowhere names nothing once the script ends.
+export const recentPlaceInput = () =>
+  owed?.node && owed.inputs === placeInputs ? "focus" : placeInput;
 
 function startLabelPress(event              , path               ) {
   if (event.button !== 0 || labelPress) return;
@@ -1061,7 +1079,7 @@ addEventListener(
     // pays for no read of the page's geometry. Tab types nothing, so it lets go of a
     // field the user can't see (panel/page-keys/controller.js) and names nothing.
     const typing = typesText(at) && event.key !== "Tab";
-    if (at !== document.body && (typing || focusIsPlace())) placeInput = "focus";
+    if (at !== document.body && (typing || focusIsPlace())) namePlace("focus");
     const recovering = labelPress;
     if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
     // The return to the held element lands the press, as any placement during the press

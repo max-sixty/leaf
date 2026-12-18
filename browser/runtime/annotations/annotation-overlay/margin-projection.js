@@ -227,17 +227,12 @@ export function createMarginProjection({
   pointerModeActive,
   openPageMap,
   pageMapDialogContains,
-  commentMarks,
+  marksFor,
   openInPanel,
   drawn,
   opening,
   yieldReactions,
 }
-
-
-
-
-
 
 
 
@@ -439,9 +434,6 @@ export function createMarginProjection({
   const preview = () => card.element;
   const previewOpen = card.isOpen;
   let hoveredRow             = null;
-  // The thread that the control under the pointer, else the keyboard, opens, other than
-  // the one the user is in, as `refreshHighlight` last read it, or null.
-  let pointed                = null;
   // The control under the pointer in that cluster.
   let hoveredControl                 = null;
   let highlighted                 = null;
@@ -977,7 +969,6 @@ export function createMarginProjection({
     // as a resolved thread whose reply is still being written. A marker under the
     // pointer or the keyboard still traces its block, unless the comment marks light
     // the thread it opens (below).
-    const { marksFor, reread } = commentMarks();
     const currentLocation = currentLocationThreadId();
     const currentLocationShown =
       !marker &&
@@ -997,16 +988,12 @@ export function createMarginProjection({
     const choice = closestAcross(control, ".lf-margin-reading-option") ? reading : null;
     // A control under the pointer or the keyboard that stands for a thread, its option
     // or a marker whose press opens it, has the comment marks light the thread's words
-    // or bracket its element, as its row in Threads does (`pointedThread`). An action
+    // or bracket its element, as its row in Threads does (`marginThread`). An action
     // beside it stands for none, and the thread the user is in already wears its deeper
     // mark.
     const opened = reading?.kind === "comment" ? threadIdOf(reading) : null;
     const markerThread = opened === currentLocation ? null : opened;
-    if (markerThread !== pointed) {
-      pointed = markerThread;
-      reread();
-    }
-    const pointedShown = marksFor(pointed).length > 0;
+    const pointedShown = marksFor(markerThread).length > 0;
     const changeItem = marker
       ? (choice?.items ?? entry?.items ?? []).find((item) => item.act.kind === "change")
       : null;
@@ -1474,7 +1461,12 @@ export function createMarginProjection({
     const choice = entry && threadReading(entry);
     return choice ? threadIdOf(choice) : null;
   };
-  const pointedThread = () => pointed;
+  // The thread the margin control holding `node` opens, its option's or the one its
+  // marker's press opens, or null: none for an action beside it.
+  const marginThread = (node                ) => {
+    const reading = marginEntryReading(closestAcross(node, ".lf-margin-entry"));
+    return reading?.kind === "comment" ? threadIdOf(reading) : null;
+  };
   // Only a widget's own placement takes the thread's page position. The same card DOM
   // drawn in the margin or by a primary reader leaves that position and its margin
   // preview available.
@@ -2101,7 +2093,7 @@ export function createMarginProjection({
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,
-    pointedThread,
+    marginThread,
     inlineThreadView,
     marginCard: {
       open: openInlineThread,

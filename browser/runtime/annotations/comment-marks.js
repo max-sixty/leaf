@@ -50,7 +50,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { ringBox } from "../dom/focus-box.js";
-import { onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
+import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
@@ -347,27 +347,24 @@ function markHit(
 
 // ---------- The surface ----------
 
-/** Where the pointer rests: the thread it marks there, and whether it points from the
- *  thread's row in Threads rather than its words; and the element whose hand a press
- *  on the mark takes there (`CommentMarkSurface.hand`). */
+/** Where the pointer rests: the thread it marks there, and whether it points from a
+ *  handle, the thread's row in Threads or its margin entry, rather than its words; and
+ *  the element whose hand a press on the mark takes there (`CommentMarkSurface.hand`). */
 const AimSchema = Schema.Struct({
-  hover: Schema.NullOr(Schema.Struct({ id: Schema.String, fromRow: Schema.Boolean })),
+  hover: Schema.NullOr(Schema.Struct({ id: Schema.String, handle: Schema.Boolean })),
   hand: Schema.NullOr(elementRef()),
 });
 
 const NO_AIM      = { hover: null, hand: null };
 /** The thread the user is in; the element whose focus the marks draw: one whose focus
  *  the page shows on its own box, among the page's words or on an element the marks
- *  stand on; and the thread a handle points at other than the pointer's: the margin's,
- *  under the pointer or the keys (`marginThread`), else the Threads row the keys are on
- *  (`rowThread`). */
+ *  stand on; and the thread the handle the keys are on opens, its row in Threads or
+ *  its margin entry, other than the one the user is in (`rowThread`, `marginThread`). */
 const LocatedSchema = Schema.Struct({
   here: Schema.NullOr(Schema.String),
   ring: Schema.NullOr(elementRef()),
   pointed: Schema.NullOr(Schema.String),
 });
-
-
 
 
 
@@ -416,10 +413,9 @@ export class CommentMarkSurface extends Context.Service                         
 const HOVER_ROW = "lf-mark-hover";
 const { markedWords: MARKED_WORDS, overMark: OVER_MARK } = RUNTIME_PAINT_ATTRIBUTE;
 
-/** The surface, over Threads' rows (`rowThread` names the thread whose row holds the
- *  element under the pointer, `threadRow` is the row Threads draws for a thread) and the
- *  margin (`marginThread` names the thread a margin control under the pointer or the
- *  keys opens, other than the one the user is in), each
+/** The surface, over Threads' rows (`rowThread` names the thread whose row holds an
+ *  element, `threadRow` is the row Threads draws for a thread) and the margin
+ *  (`marginThread` names the thread the margin control holding an element opens), each
  *  null where there is none; and over what a click on the page means (`pageClick`,
  *  composing/surface.js), which answers Design mode's click itself and says whether the
  *  click is a plain press on the page's words, which a mark under it answers. */
@@ -530,11 +526,31 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
           (marked) => Effect.sync(() => marked?.classList.remove(HOVER_ROW)),
         ).pipe(Effect.asVoid);
 
-      // The aims read the pointer, and the Threads rows it is on, inside the scheduled
-      // frame. Capturing a node at event time would leave reconciliation able
-      // to replace it before paint.
+      // Current location follows focus, rather than the last travel
+      // (records/thread/focus.js, `currentLocationThreadId`), and stays on a thread held
+      // across a press until the press ends. Every route into a thread then paints the
+      // same fact and leaving it clears the mark without another command path.
+      // The element whose focus the marks draw: focus the page shows on its own box,
+      // among the page's words or on an element the marks stand on. Read focus itself,
+      // not attributes a later paint reflects, and its ring only for focus the marks can
+      // draw, since reading it styles the page.
+      const ring = () => {
+        const active = visibleFocus();
+        if (!active) return null;
+        const marks = reading();
+        const marked =
+          marks.action.includes(active) ||
+          Boolean(marks.pending?.parts.includes(active)) ||
+          [...marks.parts.values()].some((parts) => parts.includes(active));
+        const words = active.getRootNode() === document && pageWords(active);
+        return (marked || words) && ringBox(active) === active ? active : null;
+      };
+      // Each frame an input asks for reads, in one pass, where the pointer rests and
+      // where the user is, so the marks paint the frame's whole reading rather than half
+      // of it. It reads inside the scheduled frame, since reconciliation could replace a
+      // node captured at event time before paint.
       const rereads = new Set            ();
-      const aims = listenEvents     ((send, signal) => {
+      const moves = listenEvents       ((send, signal) => {
         // Whether the frame reads the pointer where the user's own input put it, and
         // whether it rests there rather than carrying a press, as selecting words
         // does, or being a finger, which rests on nothing.
@@ -582,15 +598,14 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
           told = null;
           pointedWords(null, { carried: true });
         };
-        const read = () => {
-          frame = 0;
+        const aimNow = ()      => {
           const userAimed = aimed;
           const userScrolled = scrolled;
           aimed = false;
           scrolled = false;
           const marks = reading();
           if (!marks.passages.size && !marks.parts.size && last === NO_AIM && !told)
-            return;
+            return last;
           const at = pointerAt();
           const under = elementFromPointAcross(at.x, at.y);
           const hit = markHit(registry.get(markIndexAtom), at.x, at.y, under);
@@ -599,20 +614,39 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
           else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
           const presses = hit && !closestAcross(under, WORKS);
           const handOn = presses ? document.elementFromPoint(at.x, at.y) : null;
-          const fromRow = rowThread(under);
-          const id = fromRow ?? hit?.id ?? null;
+          const handle = rowThread(under) ?? marginThread(under);
+          const id = handle ?? hit?.id ?? null;
           const aim      = {
-            hover: id === null ? null : { id, fromRow: fromRow !== null },
+            hover: id === null ? null : { id, handle: handle !== null },
             hand: handOn,
           };
+          last = aim.hover || aim.hand !== null ? aim : NO_AIM;
+          return last;
+        };
+        // The reading last sent, which a frame that changes none of it doesn't send again.
+        let sent               = null;
+        const read = () => {
+          frame = 0;
+          const aim = aimNow();
+          const here = currentLocationThreadId();
+          const active = focused((atom) => registry.get(atom));
+          const handle = rowThread(active) ?? marginThread(active);
+          const located = {
+            here,
+            ring: ring(),
+            pointed: handle === here ? null : handle,
+          };
           if (
-            aim.hand === last.hand &&
-            aim.hover?.id === last.hover?.id &&
-            aim.hover?.fromRow === last.hover?.fromRow
+            sent?.aim.hand === aim.hand &&
+            sent.aim.hover?.id === aim.hover?.id &&
+            sent.aim.hover?.handle === aim.hover?.handle &&
+            sent.located.here === located.here &&
+            sent.located.ring === located.ring &&
+            sent.located.pointed === located.pointed
           )
             return;
-          last = aim.hover || aim.hand !== null ? aim : NO_AIM;
-          send(aim);
+          sent = { aim, located };
+          send(sent);
         };
         const ask = () => {
           frame ||= nextRender(read);
@@ -635,48 +669,6 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
           passive: true,
           signal,
         });
-        rereads.add(ask);
-        return () => {
-          rereads.delete(ask);
-          if (frame) cancelRender(frame);
-          if (told) pointedWords(null);
-        };
-      });
-
-      // Current location follows focus, rather than the last travel
-      // (records/thread/focus.js, `currentLocationThreadId`), and stays on a thread held
-      // across a press until the press ends. Every route into a thread then paints the
-      // same fact and leaving it clears the mark without another command path.
-      // The element whose focus the marks draw: focus the page shows on its own box,
-      // among the page's words or on an element the marks stand on. Read focus itself,
-      // not attributes a later paint reflects, and its ring only for focus the marks can
-      // draw, since reading it styles the page.
-      const ring = () => {
-        const active = visibleFocus();
-        if (!active) return null;
-        const marks = reading();
-        const marked =
-          marks.action.includes(active) ||
-          Boolean(marks.pending?.parts.includes(active)) ||
-          [...marks.parts.values()].some((parts) => parts.includes(active));
-        const words = active.getRootNode() === document && pageWords(active);
-        return (marked || words) && ringBox(active) === active ? active : null;
-      };
-      const located = listenEvents         ((send) => {
-        let frame = 0;
-        const read = () => {
-          frame = 0;
-          const here = currentLocationThreadId();
-          const row = rowThread(visibleFocus());
-          send({
-            here,
-            ring: ring(),
-            pointed: marginThread() ?? (row === here ? null : row),
-          });
-        };
-        const ask = () => {
-          frame ||= nextRender(read);
-        };
         const stops = [
           onCurrentLocation(ask),
           onDocumentKeyboardFocus(ask),
@@ -689,6 +681,7 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
           for (const stop of stops) stop();
           rereads.delete(ask);
           if (frame) cancelRender(frame);
+          if (told) pointedWords(null);
         };
       });
 
@@ -748,11 +741,10 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
         project,
         hand,
         row,
-        aims,
+        moves,
         reread: () => {
           for (const ask of rereads) ask();
         },
-        located,
         marksFor: (id) => marksOf(reading(), id),
       });
     }),
@@ -793,14 +785,13 @@ const holding = (reading             ) => [
   ),
 ];
 
-// The thread pointed at, and whether from a handle, its row in Threads or the margin,
-// rather than its words: by the input that last turned to another thread, the pointer
-// (`Aim`) or the margin and the keys (`Located`), else by the other, so a parked
-// pointer neither hides nor outlasts where the keys went.
+// The thread pointed at, and whether from a handle, its row in Threads or its margin
+// entry, rather than its words: by the input that last turned to another thread, the
+// pointer (`Aim`) or the keys (`Located`), else by the other, so a parked pointer
+// neither hides nor outlasts where the keys went.
 const pointedAt = ({ aim: { hover }, located: { pointed }, latest }           ) => {
-  const byPointer = hover && { id: hover.id, handle: hover.fromRow };
-  const byHandle = pointed === null ? null : { id: pointed, handle: true };
-  return latest === "located" ? (byHandle ?? byPointer) : (byPointer ?? byHandle);
+  const byKeys = pointed === null ? null : { id: pointed, handle: true };
+  return latest === "located" ? (byKeys ?? hover) : (hover ?? byKeys);
 };
 
 // Each element's moments, the states its contour is drawn in: the draft, an action,
@@ -832,8 +823,7 @@ const MarkModelSchema = Schema.Struct({
 
 
 const MarkPaintMessage = UiSchema.TaggedEnum({
-  Aimed: { aim: AimSchema },
-  Located: { located: LocatedSchema },
+  Moved: { aim: AimSchema, located: LocatedSchema },
   // The marks moved, which may move them under a still pointer.
   Read: {},
 });
@@ -857,22 +847,18 @@ const MarkPaint = Html.component({
   onPropsChange: (props, previous) =>
     props.reading === previous.reading ? undefined : MarkPaintMessage.Read(),
   update: {
-    Aimed: ($, { aim }) =>
+    // The keys turning to another thread take the lead (`pointedAt`), else the pointer
+    // turning to one does.
+    Moved: ($, { aim, located }) =>
       $.evolve({
         aim,
-        ...(aim.hover?.id === $.model.aim.hover?.id ? {} : { latest: "aim"          }),
+        located,
+        ...(located.pointed !== $.model.located.pointed
+          ? { latest: "located"          }
+          : aim.hover?.id !== $.model.aim.hover?.id
+            ? { latest: "aim"          }
+            : {}),
       }),
-    Located: ($, { located }) =>
-      located.here === $.model.located.here &&
-      located.ring === $.model.located.ring &&
-      located.pointed === $.model.located.pointed
-        ? $.model
-        : $.evolve({
-            located,
-            ...(located.pointed === $.model.located.pointed
-              ? {}
-              : { latest: "located"          }),
-          }),
     Read: ($) => $.run(Reread.make()),
   },
   subscriptions: ({ props: { reading }, model }) => {
@@ -894,20 +880,10 @@ const MarkPaint = Html.component({
     };
     return [
       Subscription.make(
-        "aims",
+        "moves",
         Stream.unwrap(
-          Effect.map(CommentMarkSurface, ({ aims }) =>
-            aims.pipe(Stream.map((next) => MarkPaintMessage.Aimed({ aim: next }))),
-          ),
-        ),
-      ),
-      Subscription.make(
-        "located",
-        Stream.unwrap(
-          Effect.map(CommentMarkSurface, ({ located: places }) =>
-            places.pipe(
-              Stream.map((next) => MarkPaintMessage.Located({ located: next })),
-            ),
+          Effect.map(CommentMarkSurface, ({ moves }) =>
+            moves.pipe(Stream.map((next) => MarkPaintMessage.Moved(next))),
           ),
         ),
       ),

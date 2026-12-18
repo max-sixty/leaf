@@ -2306,6 +2306,17 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     expect(lunch).to_be_focused()
     page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
 
+    # Whichever turned to a thread last, the pointer or the keys, lights it: a pointer
+    # resting on the margin entry gives way to the keys moving on through Threads.
+    marker.hover()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    page.keyboard.press("ArrowUp")
+    expect(rows.nth(1)).to_be_focused()
+    page.wait_for_function(f"() => !({HOVER_LIT})().length")
+    page.keyboard.press("ArrowDown")
+    expect(lunch).to_be_focused()
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'schedule leaves'")
+
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
     """Searching Threads finds a thread by the words it is about as well as by its

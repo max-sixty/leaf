@@ -163,7 +163,7 @@ def test_highlight_paint_reaches_nested_syntax_in_the_widgets_theme(
             return colour;
           };
           return {
-            inks: {comment: ink('--lf-mark-ink-text'), draft: ink('--lf-mark-pending-text')},
+            inks: {comment: ink('--lf-mark-ink-text')},
             ...Object.fromEntries(names.map(name => [name, read(token, name)])),
           };
         }""")
@@ -171,10 +171,10 @@ def test_highlight_paint_reaches_nested_syntax_in_the_widgets_theme(
         for name, style in paint.items():
             assert style["background"] != "rgba(0, 0, 0, 0)", (scheme, name, style)
         # The highlights that set the marked words' ink reach the token, in place of its
-        # syntax colour; hover and the open thread paint under the mark and leave the
-        # ink to it.
+        # syntax colour, a draft's in the comment's ink as a posted comment's; hover and
+        # the open thread paint under the mark and leave the ink to it.
         assert paint["lf-mark"]["color"] == inks["comment"], (scheme, inks, paint)
-        assert paint["lf-pending"]["color"] == inks["draft"], (scheme, inks, paint)
+        assert paint["lf-pending"]["color"] == inks["comment"], (scheme, inks, paint)
         backgrounds.append(paint["lf-mark"]["background"])
         marked = Image.open(io.BytesIO(row.screenshot())).convert("RGB")
         page.evaluate("""() => {

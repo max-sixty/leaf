@@ -114,11 +114,10 @@
    Forced Colors alike.
    - Margin trace (`[data-lf-traced]`) and action targets (`[data-lf-mark="action"]`):
      quiet warm-grey (`--lf-target-trace-ink`, 1.5px brackets).
-   - Posted, active, and hovered element comments (`[data-lf-mark~="here"|"hover"]`) and
-     Alt-aim (`[data-lf-aimed]`): comment violet (`--lf-mark-ink`, 1.5px brackets),
-     matching inline passage highlights.
-   - Pending element comment drafts (`[data-lf-mark~="pending"]`): user green
-     (`--lf-ok`, 1.5px brackets).
+   - A comment's element, from the Alt aim that previews it (`[data-lf-aimed]`) through
+     its draft (`[data-lf-mark~="pending"]`) to its thread pointed at or the user is in
+     (`[data-lf-mark~="hover"|"here"]`): comment violet (`--lf-mark-ink`, 1.5px
+     brackets), matching inline passage highlights.
 
    Tier 1 — Here (`[data-lf-proxied]`, `[data-lf-mark~="focus"]`, `:focus-visible`, or a
    focused `[data-lf-focus-face=""]`): always outranks Tier 2 on a shared box as a full
@@ -191,19 +190,17 @@
   --lf-band-reach-left: 0px;
   --lf-band-reach-right: 0px;
 }
-/* Tier 2 inks, ordered lowest to highest precedence:
-   traces and action targets < posted/hovered/aimed comments < pending comment drafts. */
+/* Tier 2 inks, ordered lowest to highest precedence: traces and action targets < a
+   comment's marks. */
 :where([data-lf-traced]),
 :where([data-lf-mark="action"]) {
   --lf-band-ink: var(--lf-target-trace-ink);
 }
 :where([data-lf-aimed]),
+:where([data-lf-mark~="pending"]),
 :where([data-lf-mark~="here"]),
 :where([data-lf-mark~="hover"]) {
   --lf-band-ink: var(--lf-mark-ink);
-}
-:where([data-lf-mark~="pending"]) {
-  --lf-band-ink: var(--lf-ok);
 }
 /* Tier 2 open brackets: punch the middle of the top and bottom runs of the outline,
    leaving 8px corner lips. The clip cuts only the band the mark takes, plus any extra

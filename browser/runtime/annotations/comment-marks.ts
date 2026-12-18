@@ -358,12 +358,13 @@ const AimSchema = Schema.Struct({
 });
 type Aim = typeof AimSchema.Type;
 const NO_AIM: Aim = { hover: null, hand: null, row: null };
-/** The thread the user is in, and the element whose focus the marks draw: one whose
- *  focus the page shows on its own box, among the page's words or on an element the
- *  marks stand on. */
+/** The thread the user is in; the element whose focus the marks draw: one whose focus
+ *  the page shows on its own box, among the page's words or on an element the marks
+ *  stand on; and the thread the margin points at (`marginThread`). */
 const LocatedSchema = Schema.Struct({
   here: Schema.NullOr(Schema.String),
   ring: Schema.NullOr(elementRef()),
+  pointed: Schema.NullOr(Schema.String),
 });
 type Located = typeof LocatedSchema.Type;
 
@@ -396,7 +397,8 @@ type Surface = {
    *  change to the marks moves it (`reread`). */
   readonly aims: Stream.Stream<Aim>;
   /** Have the aims and the location read again, the marks having moved under a still
-   *  pointer, or onto or off the element the user's focus is on. */
+   *  pointer, or onto or off the element the user's focus is on, or the margin having
+   *  turned to another thread (`marginThread`). */
   readonly reread: () => void;
   /** Where the user is, each frame a move, a key, a press's turn or end, or a change to
    *  the marks asks for (`reread`). */
@@ -416,7 +418,8 @@ const { markedWords: MARKED_WORDS, overMark: OVER_MARK } = RUNTIME_PAINT_ATTRIBU
 
 /** The surface, over Threads' rows (`rowThread` names the thread whose row holds the
  *  element under the pointer, `threadRow` is the row Threads draws for a thread) and the
- *  margin (`marginThread` names the thread whose margin entry the pointer is on), each
+ *  margin (`marginThread` names the thread a margin control under the pointer or the
+ *  keys opens, other than the one the user is in), each
  *  null where there is none; and over what a click on the page means (`pageClick`,
  *  composing/surface.js), which answers Design mode's click itself and says whether the
  *  click is a plain press on the page's words, which a mark under it answers. */
@@ -668,7 +671,11 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }: Readers
         let frame = 0;
         const read = () => {
           frame = 0;
-          send({ here: currentLocationThreadId(), ring: ring() });
+          send({
+            here: currentLocationThreadId(),
+            ring: ring(),
+            pointed: marginThread(),
+          });
         };
         const ask = () => {
           frame ||= nextRender(read);
@@ -790,9 +797,14 @@ const holding = (reading: MarkReading) => [
 ];
 
 // Each element's moments, the states its contour is drawn in: the draft, an action,
-// the pointer on its thread's row in Threads (on the page an element's thread takes
-// no pointer, header), the thread the user is in, and the focus the marks draw.
-const moments = (reading: MarkReading, { hover }: Aim, { here, ring }: Located) => {
+// its thread pointed at from its row in Threads or from the margin (on the page an
+// element's thread takes no pointer, header), the thread the user is in, and the focus
+// the marks draw.
+const moments = (
+  reading: MarkReading,
+  { hover }: Aim,
+  { here, ring, pointed }: Located,
+) => {
   const states = new Map<Element, Set<string>>();
   const on = (elements: readonly Element[], state: string) => {
     for (const element of elements)
@@ -801,6 +813,7 @@ const moments = (reading: MarkReading, { hover }: Aim, { here, ring }: Located) 
   on(reading.pending?.parts ?? [], "pending");
   on(reading.action, "action");
   on(hover?.fromRow ? (reading.parts.get(hover.id) ?? []) : [], "hover");
+  on(pointed === null ? [] : (reading.parts.get(pointed) ?? []), "hover");
   on(here === null ? [] : (reading.parts.get(here) ?? []), "here");
   on(ring ? [ring] : [], "focus");
   return new Map(
@@ -826,20 +839,22 @@ const MarkPaint = Html.component({
   model: Schema.Struct({ aim: AimSchema, located: LocatedSchema }),
   message: MarkPaintMessage,
 }).make({
-  init: () => ({ aim: NO_AIM, located: { here: null, ring: null } }),
+  init: () => ({ aim: NO_AIM, located: { here: null, ring: null, pointed: null } }),
   onPropsChange: (props, previous) =>
     props.reading === previous.reading ? undefined : MarkPaintMessage.Read(),
   update: {
     Aimed: ($, { aim }) => $.evolve({ aim }),
     Located: ($, { located }) =>
-      located.here === $.model.located.here && located.ring === $.model.located.ring
+      located.here === $.model.located.here &&
+      located.ring === $.model.located.ring &&
+      located.pointed === $.model.located.pointed
         ? $.model
         : $.evolve({ located }),
     Read: ($) => $.run(Reread.make()),
   },
   subscriptions: ({ props: { reading }, model: { aim, located } }) => {
     const { hover, hand } = aim;
-    const { here } = located;
+    const { here, pointed } = located;
     // The passage of a thread among the marks, which its words' Subscriptions read
     // again as they start.
     const passage = (thread: string | null) =>
@@ -884,9 +899,9 @@ const MarkPaint = Html.component({
         Subscription.make("pending", rangesKey(reading.pending?.ranges), () =>
           standing((s) => s.stand(PENDING, s.reading().pending?.ranges ?? [])),
         ),
-      // The pointer on a thread's words, or on its row in Threads, lights the words;
-      // the thread the user is in lights them too.
-      words(HOVER, hover?.id ?? null),
+      // The pointer on a thread's words, or on its row in Threads, lights the words, as
+      // the margin pointing at the thread does; the thread the user is in lights them too.
+      words(HOVER, hover?.id ?? pointed),
       words(HERE, here),
       // Each element holding a comment's or the draft's words, hidden or shown.
       ...holding(reading).map((element) =>

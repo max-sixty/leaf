@@ -2233,7 +2233,9 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     the thread started last, on the earlier passage, leads, and the one started first,
     on the later passage, ends the list. The pointer on a thread's row lights the words
     it is about, as the pointer on those words does, and the pointer on those words, or
-    on their margin entry, marks the row. Neither moves anything or takes focus."""
+    on their margin entry, marks the row. The margin entry, under the pointer or the keys,
+    lights the words as the row does, rather than tracing their block. Neither the
+    pointer nor the lit words move anything or take focus."""
     url = serve(AGENDA_PAGE)
     agenda_threads(serve.page_dir)
     page = floating(browser, url)
@@ -2278,12 +2280,30 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page.mouse.move(entry["x"], entry["y"])
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(lunch).not_to_have_class(MARKED_ROW)
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
     page.mouse.move(2, 2)
     expect(rows.and_(page.locator(".lf-mark-hover"))).to_have_count(0)
     page.wait_for_function(f"() => !({HOVER_LIT})().length")
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
+
+    # The keys on the margin entry light the words as the pointer on it does.
+    page.evaluate(
+        """() => {
+          const passage = document.getElementById('agenda').getBoundingClientRect();
+          [...document.querySelectorAll('.lf-margin-entry')]
+            .find((node) => {
+              const box = node.getBoundingClientRect();
+              return box.width && box.top < passage.bottom && box.bottom > passage.top;
+            })
+            .focus();
+        }"""
+    )
+    page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
+    expect(kickoff).to_have_class(MARKED_ROW)
+    expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")
 
 
 def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):

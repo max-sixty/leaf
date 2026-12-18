@@ -517,7 +517,7 @@ function createApplication({
       designMode.active() || drawing.drawModeActive() || captureStands(),
     openPageMap,
     pageMapDialogContains,
-    marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
+    commentMarks: () => getService(CommentMarkSurface),
     openInPanel: (id) => floatingPanel.openThread(id),
     // The thread destinations are built once the margin's card they read stands.
     drawn: (get) => threadDestinations.drawn(get),

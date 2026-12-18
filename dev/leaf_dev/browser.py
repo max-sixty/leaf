@@ -140,9 +140,15 @@ ENGINES = ("chromium", "firefox", "webkit", "ios")
 # so any test can trip it, and the browser fixtures fail a test on that warning as on
 # one the page raised. Mode 0 (`nsIBounceTrackingProtection.MODE_DISABLED`) leaves the
 # feature off.
+#
+# A page reading the clipboard that another page or program wrote makes Firefox ask
+# the user to press a Paste menu first, which no headless run can press, so the read
+# never settles and a test waits out its worker. Firefox's own testing switch reads it
+# unasked, as Chromium does once its context holds the permission.
 FIREFOX_PREFS = {
     "ui.prefersReducedMotion": 0,
     "privacy.bounceTrackingProtection.mode": 0,
+    "dom.events.testing.asyncClipboard": True,
 }
 
 

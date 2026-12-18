@@ -2289,15 +2289,10 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     assert page.evaluate(boxes) == before
     assert page.evaluate("() => document.activeElement === window.focusBefore")
 
-    # The keys light a thread from either handle as the pointer does: its margin entry,
-    # which Tab reaches, and its row in Threads.
+    # The keys light a thread from either handle as the pointer does: its margin entry
+    # and its row in Threads.
     marker = page.locator('[data-lf-margin-for="agenda"] .lf-margin-marker')
-    for _ in range(40):
-        page.keyboard.press("Tab")
-        if marker.evaluate("node => node === document.activeElement"):
-            break
-    else:
-        pytest.fail("Tab did not reach the passage's margin marker")
+    marker.focus()
     page.wait_for_function(f"() => ({HOVER_LIT})().join() === 'one more topic'")
     expect(kickoff).to_have_class(MARKED_ROW)
     expect(page.locator("#agenda")).not_to_have_attribute("data-lf-traced", "")

@@ -1777,9 +1777,11 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
-    with page.expect_event("requestfailed", lambda request: request == held[0].request):
-        cut.restore()
-        told(page)  # a complete state accounts A and projects A+B before release
+    cut.restore()
+    told(page)  # a complete state accounts A and projects A+B before release
+    # The route still holds A's answer, so the trip ends only once the page has ended
+    # A's POST without it.
+    round_trip(page)
     assert page.eval_on_selector_all(
         "#col-done > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]

@@ -23,12 +23,13 @@ export, so it gets no Python module and a fixture installs its `.js` itself (`pa
 runtime, also imports the watches and the runtime's own rules they apply, so the harness
 bundles them into its script (`watches_source`, tests/render_harness.py). Such code
 reaches a runtime module through a loader that imports the module's address on the page,
-`new URL(path, document.baseURI).href`, since WebKit resolves a rooted path in such a
-script against the script's own address; the page's import map answers the address with
-the page's own instance. The loader's return type names the module through a type-only
-namespace import of the same path (`import type * as Checks`,
-`(): Promise<typeof Checks> => …`), which types what the script reads of it and lets
-knip see those reads. A script that is one function runs in a page with no route, by
+`new URL(path, base).href`, since WebKit resolves a rooted path in such a script against
+the script's own address; the page's import map answers the address with the page's own
+instance. The base is `document.baseURI`, or, in a script that runs on exported pages
+too, the runtime entry the page declares (`watch_runtime`). The loader's return type
+names the module through a type-only namespace import of the same path
+(`import type * as Checks`, `(): Promise<typeof Checks> => …`), which types what the
+script reads of it and lets knip see those reads. A script that is one function runs in a page with no route, by
 its source (`traffic`, the delivery ledger every wait on a trip reads).
 
 The goal is that a test's reach into the runtime is checked before the test runs: a

@@ -2069,6 +2069,11 @@ def http_error_console(status):
     )
 
 
+# Chrome's console line for a request that got no answer, as one a test's route
+# aborts. Firefox writes nothing on its console for it either.
+NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
+
+
 def file_requests(page):
     """What reads the URLs `page` requests from here on, for a test of what a
     `file://` document, such as an export, fetches. Playwright's Firefox reports no

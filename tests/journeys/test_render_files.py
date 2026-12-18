@@ -6,6 +6,7 @@ import re
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    NO_ANSWER_CONSOLE,
     clocked,
     consume_browser_errors,
     hold_routes,
@@ -232,7 +233,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         route.continue_()
     consume_browser_errors(
         page,
-        "Failed to load resource: net::ERR_FAILED",
+        NO_ANSWER_CONSOLE,
         http_error_console(502),
         http_error_console(409),
     )
@@ -370,7 +371,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     consume_browser_errors(
         page,
         http_error_console(409),
-        "Failed to load resource: net::ERR_FAILED",
+        NO_ANSWER_CONSOLE,
     )
 
 

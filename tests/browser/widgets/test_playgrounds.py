@@ -2393,6 +2393,31 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     assert cutoff_on != cutoff_off
     assert cutoff_on != case_on
 
+    # Hovering an unselected radio capsule or standalone toggle lifts to full ink on a
+    # faint slot wash without underlining text.
+    for sel, rest_color, thumb_bg in (
+        ("#tb-cutoff-42", cutoff_off[0], cutoff_on[2]),
+        ("#tb-width-wide", btn_off[0], btn_on[2]),
+    ):
+        page.locator(sel).hover()
+        hov_color, hov_td, hov_pill = page.evaluate(
+            """sel => {
+              const el = document.querySelector(sel);
+              const s = getComputedStyle(el);
+              return [
+                s.color,
+                s.textDecorationLine,
+                getComputedStyle(el, '::before').backgroundColor,
+              ];
+            }""",
+            sel,
+        )
+        assert hov_color != rest_color, (sel, hov_color, rest_color)
+        assert hov_td == "none", (sel, hov_td)
+        assert hov_pill != "rgba(0, 0, 0, 0)", (sel, hov_pill)
+        assert hov_pill != thumb_bg, (sel, hov_pill, thumb_bg)
+    page.mouse.move(0, 0)
+
     for sel, back in (
         ("#tb-cutoff-42", "#tb-cutoff-45"),
         ("#tb-case-short", "#tb-case-long"),

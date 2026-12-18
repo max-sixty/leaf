@@ -71,7 +71,7 @@ def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):
 
         def evaluate(self, _script):
             self.reads += 1
-            return {"painted": f"paint {self.reads}"}
+            return {"painted": f"paint {self.reads}", "words": f"sends={self.reads}"}
 
         def wait_for_function(self, *_args, **_kwargs):
             raise AssertionError("the expired wait listened for another paint")

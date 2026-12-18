@@ -143,8 +143,8 @@ ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
 INPUT_WORK_WATCH_SOURCE = Path(__file__).with_name("input_work_watch.js")
 WATCH_PLATFORM_SOURCE = Path(__file__).with_name("watch_platform.js")
-# The reader of a page's delivery ledger (in_page/traffic.ts), compiled to a script.
-TRAFFIC_SOURCE = Path(__file__).parent / "in_page" / "traffic.js"
+# The source of the function that reads a page's delivery ledger (in_page/traffic.ts).
+READ_TRAFFIC = (Path(__file__).parent / "in_page" / "traffic.js").read_text()
 
 
 @cache
@@ -752,7 +752,8 @@ def post_event(page, url, **kwargs):
 # protocol of its own to keep step — a post a reload killed that no event reported, a
 # waiter woken before the listeners that counted, a body read with no deadline. The
 # runtime already states its readiness for this user (`lfReadiness`); delivery is one
-# more fact it states rather than one the harness infers.
+# more fact it states rather than one the harness infers, and nothing is injected to
+# obtain it.
 def _traffic(page):
     """One reading of a page's, or a frame's, trips to the server as the runtime counts
     them (runtime/transport/traffic.ts, which says what each count means), every field
@@ -761,7 +762,7 @@ def _traffic(page):
 
     The count is the document's: a navigation starts it over with the page that carries
     it, and a page that has not booted reads as nothing sent."""
-    return SimpleNamespace(**page.evaluate("() => window.lfTraffic.read()"))
+    return SimpleNamespace(**page.evaluate(READ_TRAFFIC))
 
 
 def _until(page, fact, wanted):
@@ -769,9 +770,9 @@ def _until(page, fact, wanted):
 
     The runtime repaints the ledger at each edge it counts, so this waits on the paint
     changing and asks the fact of each new reading, with no polling interval to pick
-    beyond the frame the browser paints on. One read per round: the paint the fact was judged on is the one the wait watches for a change
-    from, and the failure names the last reading rather than taking another past the
-    deadline.
+    beyond the frame the browser paints on. One read per round: the paint the fact was
+    judged on is the one the wait watches for a change from, and the failure names the
+    last reading rather than taking another past the deadline.
 
     A wait that runs out names the caller's wanted fact and prints its starting and
     final readings. The deadline is fixed when the wait begins, so a page that repaints
@@ -781,18 +782,18 @@ def _until(page, fact, wanted):
     while True:
         reading = _traffic(page)
         if began is None:
-            began = reading.painted
+            began = reading.words
         if fact(reading):
             return
         remaining = int((deadline - time.monotonic()) * 1000)
         if remaining <= 0:
             raise AssertionError(
                 f"the page never {wanted}: the wait began on {began} and gave up on "
-                f"{reading.painted}"
+                f"{reading.words}"
             )
         try:
             page.wait_for_function(
-                "was => window.lfTraffic.read().painted !== was",
+                f"was => {{ const read = {READ_TRAFFIC} return read().painted !== was; }}",
                 arg=reading.painted,
                 timeout=remaining,
             )
@@ -938,7 +939,7 @@ def holding(page, held, count, what):
         if time.monotonic() >= deadline:
             raise AssertionError(
                 f"the route never took {what}: {len(held)} of {count} "
-                f"dispatched into this process, on {_traffic(page).painted}"
+                f"dispatched into this process, on {_traffic(page).words}"
             )
         page.wait_for_timeout(20)
 
@@ -2486,9 +2487,9 @@ def open_page(
 ):
     """A page at a URL, with its document and log state applied before it is handed over.
 
-    The readings — the problem list, the traffic ledger, the interception arm — come
-    from the browser this asks for the page, so they are installed whether a test calls
-    this or opens a page itself (`readable`, `WatchedBrowser`).
+    The readings — the problem list and the interception arm — come from the browser this
+    asks for the page, so they are installed whether a test calls this or opens a page
+    itself (`readable`, `WatchedBrowser`).
 
     `pin` asks for the version the URL names rather than the newest, and is a keyword
     because the URL a handover carries already has a query holding the page's key: a
@@ -2754,10 +2755,9 @@ render_probes_model.bound_expectations()
 def readable(page, *, java_script_enabled=True, native_frames=False):
     """Install what the suite reads off a page, before the page navigates.
 
-    The three readings are the same for every scripted page: the delivery ledger the traffic
-    helpers consume, the arm that keeps a later route real (installed with the page's
-    first route, `_arm`), and the problem list the
-    browser fixture rejects at the end of the test. None of them can be installed
+    Both readings are the same for every scripted page: the arm that keeps a later route
+    real (installed with the page's first route, `_arm`), and the problem list the
+    browser fixture rejects at the end of the test. Neither can be installed
     afterwards — an init script has to precede the navigation it instruments, and a
     console entry from a page nobody was listening to is simply gone — so a page that
     reaches a test without them is a page whose errors that test does not check and
@@ -2782,8 +2782,6 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     page.lf_armed = False
     if getattr(page.context, "lf_routed", False):
         _arm(page)
-    if java_script_enabled:
-        page.add_init_script(path=TRAFFIC_SOURCE)
     watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)
     return page
 
@@ -2825,7 +2823,7 @@ class WatchedContext:
 class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
-    `readable` installs the error collector, interception arm, and traffic reading.
+    `readable` installs the error collector and interception arm.
     `unwatched` exposes the underlying browser for product gates that deliberately
     open faulty pages and report those faults themselves. Ordinary clean-page
     journeys use the wrapped browser. Fixture policy lives in `tests/AGENTS.md`,

@@ -18,8 +18,7 @@ loads, as a widget's module can, routes the modules before it navigates
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
-export, so it gets no Python module and a fixture installs its `.js` itself
-(`traffic`, which the suite's waits read the delivery ledger through; `painted`;
+export, so it gets no Python module and a fixture installs its `.js` itself (`painted`;
 `website`). `watch_runtime`, which hands the health watches what they read of the
 runtime, also imports the watches and the runtime's own rules they apply, so the harness
 bundles them into its script (`watches_source`, tests/render_harness.py). Such code
@@ -29,7 +28,8 @@ script against the script's own address; the page's import map answers the addre
 the page's own instance. The loader's return type names the module through a type-only
 namespace import of the same path (`import type * as Checks`,
 `(): Promise<typeof Checks> => …`), which types what the script reads of it and lets
-knip see those reads.
+knip see those reads. A script that is one function runs in a page with no route, by
+its source (`traffic`, the delivery ledger every wait on a trip reads).
 
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a

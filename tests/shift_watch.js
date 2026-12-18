@@ -409,7 +409,7 @@ export function watchShifts({
   const pixels = (value) => (/^-?[\d.]+px$/.test(value) ? parseFloat(value) : null);
   // A preparation owns only its source-bound landing below. Waiting for its full
   // settlement here would give the input every unrelated move while it waits.
-  const settled = () => updatesSettled();
+  const settled = updatesSettled;
   // An animation that can move a box: one of its keyframes sets a geometric property.
   const moves = (animation) =>
     animationProperties(animation).length > 0 ||

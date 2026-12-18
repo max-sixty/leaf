@@ -221,6 +221,9 @@ const readings = {
   },
 };
 
+// What the shift watch reads of an axis rule's answer, by field.
+
+
 watchWords(readings);
 watchSwaps(readings);
 if (SURVEY_SHIFTS)
@@ -230,9 +233,9 @@ if (SURVEY_SHIFTS)
     pressControls: PRESSES,
     caretKeys: CARET_KEYS,
     carriedBy,
-    clippingAxes,
-    elementAxes,
-    scrollAxes,
+    clippingAxes: clippingAxes                                                        ,
+    elementAxes: elementAxes                                                  ,
+    scrollAxes: scrollAxes                                                  ,
     renderedParent,
     skipped,
   });

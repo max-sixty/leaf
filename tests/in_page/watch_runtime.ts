@@ -221,6 +221,9 @@ const readings = {
   },
 };
 
+// What the shift watch reads of an axis rule's answer, by field.
+type Axes<Value> = Record<"x" | "y", Value>;
+
 watchWords(readings);
 watchSwaps(readings);
 if (SURVEY_SHIFTS)
@@ -230,9 +233,9 @@ if (SURVEY_SHIFTS)
     pressControls: PRESSES,
     caretKeys: CARET_KEYS,
     carriedBy,
-    clippingAxes,
-    elementAxes,
-    scrollAxes,
+    clippingAxes: clippingAxes satisfies (style: CSSStyleDeclaration) => Axes<boolean>,
+    elementAxes: elementAxes satisfies (source: Element) => Axes<Axes<number>>,
+    scrollAxes: scrollAxes satisfies (source: Element) => Axes<Axes<number>>,
     renderedParent,
     skipped,
   });

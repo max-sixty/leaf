@@ -36,7 +36,13 @@ from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
 from leaf_dev.eval_pages import Run, capture_phase, is_leaf, preference
 from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
-from leaf_dev.traces import author_failure, blocks, completed, trace_summary
+from leaf_dev.traces import (
+    author_failure,
+    blocks,
+    completed,
+    token_usage,
+    trace_summary,
+)
 
 
 def capture_evidence(
@@ -350,10 +356,7 @@ def execute(
                         else {}
                     ),
                 },
-                "tokenUsage": {
-                    "prompt": summary["input_tokens"],
-                    "completion": summary["output_tokens"],
-                },
+                "tokenUsage": token_usage([summary]),
             }
             if error := author_failure(trace):
                 response["error"] = error

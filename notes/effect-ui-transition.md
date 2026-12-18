@@ -576,7 +576,7 @@ consumers left on `whenDocumentPresented`:
   surfaces. Its steps run in order, since a wait still on the pass when its last stage
   goes resolves before what it waits for has drawn:
   1. **Each independent wait moves onto the committed element or reading it needs.**
-     _Done (#PR):_ each surface lands its own send once it has drawn the sent turn.
+     _Done (#10227):_ each surface lands its own send once it has drawn the sent turn.
      The reply box reports where it stood as the user sent (`ReplyBox`, `Sent`;
      `records/thread/reply-landing.ts`, `readSendFoot`), and the thread's card keeps
      that landing in its Model and lands it in the run of its Mount that draws the

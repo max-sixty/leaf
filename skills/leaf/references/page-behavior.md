@@ -22,6 +22,10 @@ resetting module memory).
 ## A page script
 
 For a list the reader can search and filter by fields, use a widget such as `lf-filter`.
+Controls that change what a preview shows, such as a state, a width or a scene to step
+through, belong in a playground, whose fields also record the pick when the preview
+compares a question's options (`authoring-on-me.md`, "What a question holds"). The script
+draws what those controls drive.
 
 A page script is ordinary JavaScript, and can add to and change the page as on any web
 page.

@@ -760,13 +760,14 @@ function publish(node: Element | null, cause: CurrentLocationCause) {
   else published = node && { node: new WeakRef(node), cause };
   // A reading through `get` hears at once, and the readers once the script ends.
   if (!owed) queueMicrotask(tellReaders);
-  owed = { node, cause };
+  owed = { node, cause, inputs: placeInputs };
   locationMoved();
 }
 
 // The move the readers have yet to hear (`onCurrentLocation`), and the node they last
 // heard, which a drop leaves standing.
-let owed: { node: Element | null; cause: CurrentLocationCause } | null = null;
+let owed: { node: Element | null; cause: CurrentLocationCause; inputs: number } | null =
+  null;
 let told: WeakRef<Element> | null = null;
 function tellReaders() {
   const move = owed;
@@ -775,7 +776,7 @@ function tellReaders() {
   const { node, cause } = move;
   const left = told?.deref() ?? null;
   if (cause !== "drop") told = node && new WeakRef(node);
-  if (node) placeInput = "focus";
+  if (node && move.inputs === placeInputs) namePlace("focus");
   for (const read of readers) {
     // A reader that moved the user said a newer word, which the readers hear next.
     if (owed) return;
@@ -1000,12 +1001,19 @@ addEventListener(
 // (readings/reading-place.js, `readingBlock`). It chooses which visible item holds a reflow, and
 // supersedes no delayed move.
 let placeInput = "focus";
+// How many inputs have named a place, so an arrival names the place only where no
+// input followed it.
+let placeInputs = 0;
+const namePlace = (input: "focus" | "pointer") => {
+  placeInput = input;
+  placeInputs += 1;
+};
 let focusIsPlace: () => unknown = () => true;
 export const declareFocusPlace = (read: typeof focusIsPlace) => {
   focusIsPlace = read;
 };
 for (const type of ["pointermove", "pointerdown", "wheel"])
-  addEventListener(type, () => (placeInput = "pointer"), {
+  addEventListener(type, () => namePlace("pointer"), {
     capture: true,
     passive: true,
   });
@@ -1014,13 +1022,15 @@ addEventListener(
   "click",
   (event) => {
     if (event.isTrusted && event.button === 0)
-      placeInput = focused(readAtom)?.contains(eventSource(event))
-        ? "focus"
-        : "pointer";
+      namePlace(focused(readAtom)?.contains(eventSource(event)) ? "focus" : "pointer");
   },
   { capture: true, passive: true },
 );
-export const recentPlaceInput = () => placeInput;
+// An arrival the readers have yet to hear names the item focus is on already, so a
+// reflow in the script that moved focus keeps it, and focus a script passed through
+// on its way to nowhere names nothing once the script ends.
+export const recentPlaceInput = () =>
+  owed?.node && owed.inputs === placeInputs ? "focus" : placeInput;
 
 function startLabelPress(event: PointerEvent, path: EventTarget[]) {
   if (event.button !== 0 || labelPress) return;
@@ -1069,7 +1079,7 @@ addEventListener(
     // pays for no read of the page's geometry. Tab types nothing, so it lets go of a
     // field the user can't see (panel/page-keys/controller.js) and names nothing.
     const typing = typesText(at) && event.key !== "Tab";
-    if (at !== document.body && (typing || focusIsPlace())) placeInput = "focus";
+    if (at !== document.body && (typing || focusIsPlace())) namePlace("focus");
     const recovering = labelPress;
     if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
     // The return to the held element lands the press, as any placement during the press

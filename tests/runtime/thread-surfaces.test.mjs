@@ -331,7 +331,7 @@ test("held news survives an incidental focus return, and shows on an arrival", a
     // The readers hear a script's last move, so the user going elsewhere and arriving
     // back at the thread are two moves, each its own script.
     focusDestination(elsewhere, "move");
-    await turns();
+    await Promise.resolve();
     focusDestination(thread, "move");
     await turns();
     assert.ok(reply(), "arriving at the thread shows what it held");

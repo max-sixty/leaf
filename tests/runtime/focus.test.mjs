@@ -84,7 +84,7 @@ const click = (target) =>
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 // The readers hear a script's last move once the script ends (dom/focus.js,
 // `onCurrentLocation`), at the microtask checkpoint after it.
-const readersHeard = () => new Promise((resolve) => queueMicrotask(resolve));
+const readersHeard = () => Promise.resolve();
 // Focus that a frame's own document takes, which reaches this one as no event.
 const unheard = (move) => {
   const swallow = (event) => event.stopImmediatePropagation();
@@ -1533,6 +1533,10 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
   });
   try {
     landAtReading(first);
+    // The landing voids a pending hold at once.
+    const fresh = document.createElement("input");
+    first.replaceWith(fresh);
+    assert.equal(restore(fresh), false);
     // The focus that moves where Tab starts is part of the landing's script, so the
     // readers hear only where it leaves the user.
     await readersHeard();
@@ -1545,9 +1549,6 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
   assert.equal(seen[0].node, null);
   assert.equal(seen[0].cause, "move");
   assert.equal(seen[0].left, first);
-  const fresh = document.createElement("input");
-  first.replaceWith(fresh);
-  assert.equal(restore(fresh), false);
 });
 
 test("a landing at the reading that throws still moves readings to where it left the user", async () => {

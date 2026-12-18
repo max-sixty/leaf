@@ -489,7 +489,8 @@ export function createResponseSurface({
   };
   // Putting the box away (`putAway`) records, in what the box stands for, where a user
   // it held goes (records/dialog-opening.js, `Leaving`), read before the box goes; the
-  // chrome hands them on once the draw that took the box away has committed (`Leave`).
+  // chrome hands them on once the draw that took the box away has committed
+  // (anchored-comment-box.js, `LeaveBox`).
   // `putAwayBox` hands a user in the box back to its subject, trying each place in turn:
   // a subject that can't take focus yields to its proxy, and with neither left they go
   // onto the page. `letGoOfBox` lets a user in the box, or on its subject, go onto the

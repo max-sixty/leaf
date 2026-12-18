@@ -242,11 +242,13 @@ export function unfoldBlock(
   return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
 }
 
-/** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in
- *  `active` for reduced motion. It fills backwards: Chrome can resolve an animation's
- *  start time a fraction of a millisecond after the frame that first draws it, and an
- *  animation without fill applies no effect before its start, so that frame would draw
- *  the element at its destination and the next one back at the first keyframe. */
+/** Play a transient WAAPI animation that leaves nothing filled once `onEnd` has run,
+ *  tracked in `active` for reduced motion. It fills before its start: Chrome can resolve
+ *  an animation's start time a fraction of a millisecond after the frame that first draws
+ *  it, and an animation without fill applies no effect before its start, so that frame
+ *  would draw the element at its destination and the next one back at the first keyframe.
+ *  It fills after its end until `onEnd` has run, so nothing lays the element out at rest
+ *  while the state `onEnd` clears still stands. */
 export function tweenMotion(
   el         ,
   keyframes                                       ,
@@ -254,11 +256,12 @@ export function tweenMotion(
   onEnd                            ,
 )                   {
   if (!motionPlays() || duration <= 0) return null;
-  const anim = el.animate(keyframes, { duration, easing, fill: "backwards" });
+  const anim = el.animate(keyframes, { duration, easing, fill: "both" });
   active.add(anim);
   const done = () => {
     active.delete(anim);
     onEnd?.(anim);
+    anim.cancel();
   };
   anim.finished.then(done, done);
   return anim;

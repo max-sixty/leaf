@@ -692,7 +692,7 @@ def _verify_panel_expand_motion(page):
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1280, 800)
     cm = page.locator(".lf-fp-field leaf-text").first
-    row_expand = page.locator(".lf-fp-row > .lf-fp-expand")
+    row_expand = page.locator(".lf-fp-expand")
     head_expand = page.locator(".lf-fp-head-expand")
 
     def set_cm(text):

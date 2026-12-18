@@ -227,11 +227,13 @@ def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
     request, serve, engine
 ):
     """A thread's card closes by its draw and hands on the user it held once that draw
-    has committed (annotations/annotation-overlay/margin-card.js, `Leave`). Its Close,
-    pressed or keyed, hands them back to the marker it hung from, heard as one return.
-    Its step, Escape from inside it, lets them go beside its target, heard as one move
-    to nothing. A press on another thread's marker over the open card lands once, in the
-    thread it opens: the close of the card's first thread hands no one on after it."""
+    has committed (annotations/annotation-overlay/margin-card.js, `LeaveCard`). Its
+    Close, pressed or keyed, hands them back to the marker it hung from, heard as one
+    return. Its step, Escape from inside it, lets them go beside its target, heard as
+    one move to nothing. A press on another thread's marker over the open card lands
+    once, in the thread it opens: the close of the card's first thread hands no one on
+    after it. Its marker pressed again as the card fades after Close keeps the card,
+    with the user in it and nothing handing them on after it."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(NOTED_PAGE, events=[THREAD_ON_P2, THREAD_ON_TITLE]),
@@ -280,6 +282,28 @@ def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
     moves = heard()
     assert moves[-1] == ["thread", "move"], moves
     assert ["marker", "return"] not in moves, moves
+
+    # The marker pressed again while the card fades after Close, the fade held so the
+    # press meets it: Close's landing reaches the marker first, and the card the press
+    # opens again takes the user.
+    close.click()
+    expect(card).to_be_hidden()
+    opened(by_key=False)
+    card.evaluate("""card => card.addEventListener('transitionrun', event => {
+      if (event.propertyName === 'opacity' && card.inert)
+        card.getAnimations().forEach(animation => animation.pause());
+    })""")
+    close.click()
+    page.wait_for_function("""() => {
+      const card = document.querySelector('.lf-margin-preview');
+      return card.inert && card.getAnimations().some(a => a.playState === 'paused');
+    }""")
+    marker.click()
+    expect(card.locator(":focus")).to_have_count(1)
+    moves = [move for move in heard() if move[1] != "press"]
+    assert moves == [["marker", "return"], ["thread", "move"]], moves
+    expect(card).to_be_visible()
+    expect(card).not_to_have_attribute("inert", "")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

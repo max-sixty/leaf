@@ -463,12 +463,16 @@ Each document-pass stage goes in the PR that removes its last user.
     user in the focus proof's form (`handOn`; `records/dialog-opening.ts`, the header is
     the contract). A view whose own update closes a layer issues the landing there: the
     dialogs the root draws, About this page (`panel/page-inspection.ts`), Capture area
-    and the reactions. A close that code beside the view makes writes where it hands the
-    user on into the state that view draws from (`Leaving`: back to the first of a list
-    of places that takes focus, or onto the page beside where they were), and the view
-    issues `Leave` as it hears that state, unless a newer gesture or the close's own act
-    has placed the user: the margin's card (`cardPlace`), the comment box (`boxSubject`,
-    which `ChromeRoot` follows) and Select mode (`pickerMode`). A close drawn inside an
+    and the reactions. A close that code beside the view makes records where it hands
+    the user on in its owner's record of what the layer stands for, which only host code
+    reads (`Leaving`: back to the first of a list of places that takes focus, or onto
+    the page beside where they were). The view hears only that the layer closed, from
+    state it already reads, and issues its owner's Command (`leaveCommand`), which reads
+    the record once the close's draw has committed, unless a newer gesture or the
+    close's own act has placed the user: the margin's card (`cardPlace`, heard as its
+    props show it gone), the comment box (`boxSubject`, which `ChromeRoot` hears put away
+    through `BoxStands`) and Select mode (`pickerMode`, which `PickerKeys` hears close
+    through `PickerStands`). A close drawn inside an
     outer close's draw issues no landing, so the outer landing wins by construction. The
     card's Close hands the user back to the entry it hung from as the rail draws it, and
     a fold's Escape to its toggle (`margin-rail.ts`, `landing`); the box's Escape hands
@@ -580,7 +584,22 @@ Each document-pass stage goes in the PR that removes its last user.
       report or an atom), which changes `records/walk-position.ts` for every walk, or
       `PlaceWalk` takes the chosen command as its target, and ↑ or ↓ pressed at an end
       no longer says the place again.
-  - The margin card's Close (1d F).
+  - **The margin card's Close (1d F): done (#10237).** The card's, the comment box's and
+    Select mode's closes keep their landing in host code alone, in the form 1d F's rest
+    describes above (`leaveCommand`; `records/dialog-opening.ts`, the header is the
+    contract). The rail's posted landing stays its own owner, for the controls a row's
+    draw puts up (`margin-rail.ts`, `landing`). It deleted `LeavingSchema`, `Leave`
+    with its live `leaving` argument, the card's `leaving` prop with its projection and
+    equality term and `Closing`'s `landing`, and the two shares that carried a live
+    landing to a view (`BoxLeaving`, `PickerLeaving`). One live payload this step found
+    and left, for Gate 2 to weigh:
+    - About's Show on page (`panel/page-inspection.ts`, `ReadyToShow` and
+      `RequestedShow`; `document-root.ts`, `ShowRequested` and `ShowOnPage`) carries the
+      element to show and the press's intent through a message, an event, a message of
+      the root's and a Command's args (`elementRef`, `callbackRef`), and About's props
+      carry its opening's intent. The fix keeps the element and the intent in a host
+      record of the opening, as a `Leaving` is kept, so the messages and the event name
+      only the opening and `ShowOnPage` reads the record.
   - Design mode's aim label (1d C).
 
 The following corrections to completed ports can proceed independently of the

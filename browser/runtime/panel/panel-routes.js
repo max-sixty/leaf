@@ -160,6 +160,7 @@ export const threadTitle = (key        , state             ) => {
 
 
 
+
 export function createOpening(id        )          {
   const { promise: shown, resolve: markShown } = Promise.withResolvers      ();
   return {
@@ -170,6 +171,6 @@ export function createOpening(id        )          {
     arrived: false,
     landed: false,
     room: null,
-    rewriting: false,
+    writing: false,
   };
 }

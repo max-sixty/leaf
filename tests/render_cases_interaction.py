@@ -1031,6 +1031,7 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 -    return "plastic"
 +    return "steel"
 </pre></lf-diff>
+<lf-fleet id="ab-fleet"></lf-fleet>
 """,
 )
 
@@ -1073,6 +1074,7 @@ ACTIONS_IN_FORCE = [
         },
         ANSWERED,
     ),
+    ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",

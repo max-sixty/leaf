@@ -160,8 +160,8 @@ def test_each_return_out_of_a_map_over_a_cluster_s_options_lands_once(
     return. Pressing a row whose act moves nobody closes the map the same way: nothing
     the map drew issues a landing of its own. Escape on the overflow folds the options
     onto their toggle, which the rail lands on once its draw puts the toggle up. Escape
-    there lets go, the readers hearing only that the user is at nothing
-    (dom/focus-layers.js, `landAtReading`)."""
+    there lets go: the readers hear the user pass through the block where Tab will
+    start and end at nothing (dom/focus-layers.js, `landAtReading`)."""
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     resized(page, 1440, 900)
     dialog, overflow, heard = _map_over_options(page)
@@ -186,7 +186,7 @@ def test_each_return_out_of_a_map_over_a_cluster_s_options_lands_once(
 
     page.keyboard.press("Escape")
     expect(page.locator("body")).to_be_focused()
-    assert heard() == [[None, "move"]]
+    assert heard() == [["block", "move"], [None, "move"]]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -224,7 +224,8 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     returns them to as well. Where that control has gone while the map stood, as the
     overflow goes once the cluster's options fit, the browser has nowhere to return
     them, and the map's own landing lets them go to where they read
-    (dom/focus-layers.js, `handBack`)."""
+    (dom/focus-layers.js, `handBack`): the readers hear the user pass through the block
+    where Tab will start and end at nothing."""
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     resized(page, 1440, 900)
     dialog, overflow, heard = _map_over_options(page)
@@ -234,4 +235,4 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     expect(page.locator("body")).to_be_focused()
-    assert heard() == [[None, "move"]]
+    assert heard() == [["block", "move"], [None, "move"]]

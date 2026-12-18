@@ -21,7 +21,6 @@ import {
   getPlacements,
   publishReadingLanding,
   publishReturn,
-  withoutFocusEvents,
   withoutFocusIn,
 } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -199,28 +198,26 @@ export const onLanding = (read                          ) => {
 export function landAtReading(from                 = null) {
   const held = focused(readAtom)                      ;
   const block = readingBlock(from);
-  // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
-  // nothing, as a move. They hear neither half: let through, the passing arrival
-  // reaches every reader of where the user is, and the walk cursor
-  // (records/current-target.js) takes it for an arrival at a target and drops a parked
-  // walk, so the next `t` starts over. No platform call sets where Tab starts without a
-  // focus: a selection collapsed into the block moves it in Firefox alone, and drops
-  // the user's selection there.
+  // Focus `block` so Tab starts there, then blur it. Both reach the readers as they
+  // happen, in this script: they hear the user arrive at the block and the landing
+  // leave them at nothing, each as a move, and every reading through `get` ends at
+  // nothing. A reader that keeps state from where the user stands reads it once the
+  // script ends (records/current-target.js). No platform call sets where Tab starts
+  // without a focus: a selection collapsed into the block moves it in Firefox alone, and
+  // drops the user's selection there.
   let landedAt                 = null;
   try {
-    withoutFocusEvents(() => {
-      const landed = block?.isConnected ? focusDestination(block, "move") : null;
-      if (landed) {
-        nativeFocusTarget(landed).blur();
-        landedAt = block ;
-      } else {
-        releaseFocus();
-        landedAt = document.body;
-      }
-      // A page an open modal holds inert takes no focus, so the landing above moved
-      // nothing.
-      held?.blur();
-    });
+    const landed = block?.isConnected ? focusDestination(block, "move") : null;
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block ;
+    } else {
+      releaseFocus();
+      landedAt = document.body;
+    }
+    // A page an open modal holds inert takes no focus, so the landing above moved
+    // nothing.
+    held?.blur();
   } finally {
     // A landing that throws still moves the readings to where it left the user, as a
     // close that throws does (`closeLayer`), and tells the landing's readers only where

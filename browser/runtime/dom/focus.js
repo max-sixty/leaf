@@ -435,21 +435,12 @@ export const withRestoring =    (landing         )    => {
 };
 
 let focusInSuppressed = 0;
-let focusEventsSuppressed = 0;
 export function withoutFocusIn   (run         )    {
   focusInSuppressed += 1;
   try {
     return run();
   } finally {
     focusInSuppressed -= 1;
-  }
-}
-export function withoutFocusEvents   (run         )    {
-  focusEventsSuppressed += 1;
-  try {
-    return run();
-  } finally {
-    focusEventsSuppressed -= 1;
   }
 }
 
@@ -804,9 +795,8 @@ function readFocusEvent(event       ) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
-  // A closing layer’s temporary focus is not a new current location (`closeLayer`), nor is
-  // the reading block briefly focused to set where Tab starts in `landAtReading`.
-  if (focusInSuppressed || focusEventsSuppressed) return;
+  // A closing layer’s temporary focus is not a new current location (`closeLayer`).
+  if (focusInSuppressed) return;
   // A node briefly focused during a label press is not a new current location; a
   // runtime placement during the press ends it, as does focus reaching the label's
   // control, where the press lands.
@@ -843,10 +833,9 @@ function enter(event       ) {
 // told mid-move that focus left it or reached it redraws while the browser is still
 // moving focus, and can take the arrival from under the move. The readers hear of a
 // leaving for nowhere only a task later (`readDeparture`). A blur while a layer closes
-// is part of the close, which moves the readings once it ends (`publishReturn`), as a
-// landing at the reading does (`publishReadingLanding`).
+// is part of the close, which moves the readings once it ends (`publishReturn`).
 function blurred(event       ) {
-  if (focusInSuppressed || focusEventsSuppressed) return;
+  if (focusInSuppressed) return;
   const to = (event              ).relatedTarget;
   if (to === null || to === document.body) queueMicrotask(locationMoved);
 }
@@ -901,7 +890,6 @@ watchCurrentLocationAround(deepFocus());
 function departing(event       ) {
   if (read.has(event)) return;
   read.add(event);
-  if (focusEventsSuppressed) return;
   // A component can forward entry and leave nobody focused, without a focusin.
   // The related target names an intended arrival; read where focus ended below.
   if ((event              ).relatedTarget !== null) departed = true;

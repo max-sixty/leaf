@@ -1399,7 +1399,6 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
         "data-code",
         "data-final-focus",
         "data-line-type",
-        "data-overflow",
         "language-json",
         "task-list-item-checkbox",
     }

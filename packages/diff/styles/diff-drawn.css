@@ -490,7 +490,7 @@
     width: max-content;
     min-width: 100%;
   }
-  pre[data-overflow="wrap"] .lf-diff-rows {
+  :scope[overflow="wrap"] .lf-diff-rows {
     width: 100%;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -499,16 +499,12 @@
      24 (`--lf-code-hang`, which the module sets from the line) and to the line's width
      (marks.css, `[data-lf-pre-line]`, says why), as lf-code's do
      (default/styles/code.css), so they read as the same line. */
-  pre[data-overflow="wrap"] .lf-diff-line > [data-line] {
+  :scope[overflow="wrap"] .lf-diff-line > [data-line] {
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
   }
-  /* At 34rem and narrower, the maintainer chose sideways scrolling by default (unlike
-     `lf-code` in default/styles/code.css, a diff's two-number gutter leaves a narrower
-     code column) and dropping the hover-opener reserve to the head inset. With that
+  /* At 34rem and narrower, drop the hover-opener reserve to the head inset. With that
      reserve gone, the `+` pseudo-element has no separate room beside the line numbers,
-     so it is omitted while the number button keeps its press, tooltip, and focus ring.
-     Explicit `overflow="wrap"` keeps wrapping at every width; `@media print` wraps on
-     paper regardless. */
+     so it is omitted while the number button keeps its press, tooltip, and focus ring. */
   @media screen {
     @container (width <= 34rem) {
       .lf-diff-rows {
@@ -516,11 +512,6 @@
       }
       .lf-diff-line-comment::before {
         content: none;
-      }
-      :scope:not([overflow="wrap"]) pre[data-overflow="wrap"] .lf-diff-rows {
-        width: max-content;
-        white-space: pre;
-        overflow-wrap: normal;
       }
     }
   }
@@ -675,9 +666,10 @@
       content-visibility: visible;
       margin-top: -1px;
     }
-    [data-line] {
+    .lf-diff-line > [data-line] {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
+      text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
     }
     .lf-diff-rows {
       width: 100%;

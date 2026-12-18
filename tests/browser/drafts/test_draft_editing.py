@@ -2356,7 +2356,7 @@ def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
     # On the one blank line between two paragraphs.
     editor.evaluate("field => field.setSelectionRange(7, 7)")
     editor.press("Enter")
-    page.keyboard.insert_text("x")
+    page.keyboard.type("x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
     # Before a paragraph's first words: pushes down one line, and Backspace reverses it.
     editor.evaluate("field => field.setSelectionRange(11, 11)")

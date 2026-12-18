@@ -15,6 +15,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     LONG_PAGE,
+    ChromiumSays,
     _traffic,
     consume_browser_errors,
     expect_preview_words,
@@ -732,9 +733,12 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
     assert "_leaf-recovered" not in page.evaluate("location.href")
     page.unroute(f"**/{lost}", lose)
     page.unroute("**/registry.json", probe)
-    consume_browser_errors(
-        page, lost, "registry.json", "net::ERR_INTERNET_DISCONNECTED"
-    )
+    # Chromium reports every load the network lost; Firefox only a module's, so the
+    # lost stylesheet and the registry probe leave its console nothing.
+    reports = [ChromiumSays("net::ERR_INTERNET_DISCONNECTED")]
+    if lost.endswith(".js"):
+        reports.append(lost)
+    consume_browser_errors(page, *reports)
 
 
 def test_a_failing_clock_selector_on_calibration_does_not_abort_state_application(

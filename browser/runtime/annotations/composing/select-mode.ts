@@ -51,7 +51,7 @@ import { holds, union } from "../../lib/rect.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { releaseFocus, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { Leave, LeavingSchema, type Leaving } from "../../records/dialog-opening.js";
+import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
   createHintSession,
@@ -381,11 +381,15 @@ export const pickerLayer = (
         Effect.sync(() => picker().pressRow(command, binding, say));
     }),
   );
-// Where the way out that last closed Select mode hands the user back.
-const PickerLeaving = UiAtom.share(
-  Atom.make((get) => get(pickerMode.atom).leaving),
-  { name: "PickerLeaving", schema: Schema.NullOr(LeavingSchema) },
-);
+// Whether Select mode stands, which `PickerKeys` reads to hear the mode close.
+const PickerStands = UiAtom.share(Atom.make(selectModeOpen), {
+  name: "PickerStands",
+  schema: Schema.Boolean,
+});
+// Hands the user back as the way out that closed Select mode recorded (`pickerMode`).
+// Its hints hold no focus and its search field is the panel's, so the landing names no
+// layer to blur.
+const LeavePicker = leaveCommand("PickerKeys.leave", () => pickerMode.peek().leaving);
 const PickerKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
   Left: {},
@@ -398,19 +402,16 @@ export const PickerKeys = Html.component({
   message: PickerKeysMessage,
   reads: {
     scopes: PickerScopes,
-    leaving: {
-      provider: PickerLeaving,
-      onChange: (landing) => (landing ? PickerKeysMessage.Left() : undefined),
+    stands: {
+      provider: PickerStands,
+      onChange: (stands) => (stands ? undefined : PickerKeysMessage.Left()),
     },
   },
 }).make({
   init: () => null,
   update: {
     Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
-    Left: ($) =>
-      // Its hints hold no focus and its search field is the panel's, so the landing
-      // names no layer to blur.
-      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
+    Left: ($) => $.run(LeavePicker.make({})),
   },
   view: (h) =>
     contents(

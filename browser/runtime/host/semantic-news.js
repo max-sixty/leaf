@@ -189,7 +189,9 @@ export function semanticNewsWords(news                         )         {
   const failed = news.filter((item) => item.kind === "response_failure").length;
   if (failed) clauses.push(failed === 1 ? NOT_ANSWERED.text : `${failed} not answered`);
   if (questions.length)
-    clauses.push(questions.length === 1 ? "New On Me" : `${questions.length} new On Me`);
+    clauses.push(
+      questions.length === 1 ? "New On Me" : `${questions.length} new On Me`,
+    );
   if (news.some((item) => item.kind === "on_me_empty")) clauses.push(NOTHING_ON_ME);
   return clauses.join(" · ");
 }

@@ -2,6 +2,7 @@
 and tallies."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from interact_support import append_carried_log_record
@@ -11,6 +12,7 @@ from render_cases_layout import token_colour
 from render_harness import (
     PANEL,
     PREVIEW,
+    clocked,
     expect_panel_says,
     expect_questions_answered,
     field_press,
@@ -1135,8 +1137,7 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         '<lf-option id="first">First</lf-option>'
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     )
-    page = open_page(browser, serve(source))
-    # The sequence of motions the leaf's mark starts, each by the turn it reaches first.
+    page = open_page(clocked(browser, native_frames=True), serve(source))
     page.evaluate(
         """() => {
           window.__lfLeaf = [];
@@ -1161,12 +1162,37 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
 
     page.keyboard.press("Tab")
     expect(page.locator("#only .lf-pick").first).to_be_focused()
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("1")
+    holding(page, held, 1, "the option answer")
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.unroute("**/api/event")
+    for route in held:
+        route.continue_()
     round_trip(page)
-    expect_panel_says(page, "Nothing waiting on me")
+    # Emptying On Me signals on the leaf button (green check-pulse + twirl)
+    # rather than floating a peek pill or queueing a passing notice in the row.
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
+    expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
     assert gestures(3) == ["nod", "nod", "twirl"]
+    page.clock.run_for(1200)
+    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
+    expect(page.locator(".lf-fp-badge")).to_be_hidden()
+    # Advance past the answering-step hold (`NOTICE_MS = 4000`) so any queued
+    # background "Nothing waiting on me" notice would have surfaced in the row.
+    page.clock.run_for(4000)
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "data-lf-says", "notice"
+    )
+    expect_panel_says(page, "Nothing waiting on me", says=False)
+    page.clock.resume()
 
     page.keyboard.press("m")
+    expect_panel_says(page, "Nothing waiting on me")
     assert gestures(4) == ["nod", "nod", "twirl", "nod"]
 
     # The field says the selected words, then the notice's again once they go.
@@ -1178,6 +1204,63 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
     )
     assert gestures(4) == ["nod", "nod", "twirl", "nod"]
+
+
+def test_emptying_on_me_pulses_seated_leaf_without_peek_and_clears_on_undo(
+    browser, serve
+):
+    """On a page with a seated `<lf-panel-trigger>`, answering the last waiting item
+    shows the brief green check-pulse on the leaf without opening `.lf-fp-peek`, and
+    undoing removes the cleared check immediately so it never sits beside the count."""
+    source = leaf_page(
+        "Seated leaf",
+        '<header><lf-panel-trigger id="seat"></lf-panel-trigger></header>'
+        '<lf-group id="only-decision" label="Pick one">'
+        '<h2 id="only-decision-h">Pick one</h2>'
+        '<lf-options id="only" closed>'
+        '<lf-option id="first">First</lf-option>'
+        '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
+    )
+    page = open_page(clocked(browser, native_frames=True), serve(source))
+    leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]")
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("1")
+    page.evaluate(
+        """() => {
+          window.__lfSpoken = [];
+          const live = document.querySelector('.lf-live');
+          new MutationObserver(() => {
+            const text = live.textContent.trim();
+            if (text) window.__lfSpoken.push(text);
+          }).observe(live, { childList: true, subtree: true });
+        }"""
+    )
+
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
+    page.locator("#first").click()
+    holding(page, held, 1, "the option answer")
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell before Undo runs.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.unroute("**/api/event")
+    for route in held:
+        route.continue_()
+    round_trip(page)
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect(leaf).to_have_attribute("data-lf-cleared", "")
+    expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("")
+    page.clock.run_for(100)
+    page.wait_for_function("() => window.__lfSpoken.includes('Nothing waiting on me')")
+
+    # Undoing before the 1200 ms dwell expires brings the count back immediately and drops
+    # the cleared check so it never sits beside the count.
+    expect(leaf).to_have_attribute("data-lf-cleared", "")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("1")
+    expect(leaf).not_to_have_attribute("data-lf-cleared", "")
+    expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_have_count(0)
+    page.clock.resume()
 
 
 def test_m_lands_what_it_reaches_above_the_open_on_me_view(browser, serve):

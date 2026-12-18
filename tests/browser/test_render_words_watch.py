@@ -260,6 +260,26 @@ def test_words_native_editor_commands_commit_only_their_actual_edit(browser, ser
         }""")
 
 
+def test_words_an_input_method_begun_over_lines_replaces_them(browser, serve):
+    """An input method begun over words selected across lines replaces them, as typing
+    over them does: the editor takes them away when the composition starts, before the
+    composition's own input, and that start is the user's edit."""
+    page = open_page(browser, serve(leaf_page("Input method", "<h1>Edit a reply</h1>")))
+    page.evaluate("""() => {
+      const field = document.createElement('leaf-text');
+      field.id = 'field'; document.querySelector('main').append(field);
+    }""")
+    field = page.locator("#field")
+    write(field, "First line.\nSecond line.")
+    field.evaluate("field => field.select()")
+    devtools(page).send(
+        "Input.imeSetComposition",
+        {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},
+    )
+    expect(field).to_have_js_property("value", "にほ")
+    judge_watches()
+
+
 def command_commits_only_its_edit(page, field, command):
     """Work `command` on `field` as a real edit, a cancelled one, a synthetic event and
     an edit a page handler clobbers, judging the words each leaves."""

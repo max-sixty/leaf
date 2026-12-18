@@ -117,8 +117,10 @@
     };
 
   // Browser edit commands can be handled by a closed editor without native
-  // beforeinput or input. Their trusted dispatch remains the edit's source.
-  const editorCommands = Object.freeze(["cut", "paste", "drop"]);
+  // beforeinput or input, and so can an input method's start, as CodeMirror takes
+  // away a selection across lines when a composition begins over it. Their trusted
+  // dispatch remains the edit's source.
+  const editorCommands = Object.freeze(["cut", "paste", "drop", "compositionstart"]);
   const inputTypes = [
     "pointerdown",
     "mousedown",

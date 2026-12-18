@@ -110,6 +110,10 @@ def test_floating_thread_chains_scrolling_to_its_page(browser, serve, long):
             "(node, direction) => node.scrollTop = direction < 0 ? 0 : node.scrollHeight",
             direction,
         )
+        # Each edge takes a wheel gesture of its own. Firefox keeps a gesture on the box
+        # it last scrolled until the pointer leaves that box or 1.5 s pass, so the
+        # pointer leaves the transcript and comes back to start one.
+        page.mouse.move(2, 300)
         transcript.hover()
         page_at = page.evaluate("scrollY")
         page.mouse.wheel(0, direction * 80)

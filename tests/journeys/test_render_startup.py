@@ -21,7 +21,9 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
+    ChromiumSays,
     _traffic,
+    allow_clipboard,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -82,9 +84,10 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     producer = {
         "commit": "26499ea1abcd",
@@ -485,6 +488,9 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
         page.locator(".lf-fp-leaf").focus()
         page.evaluate("getSelection().removeAllRanges()")
     expect(field).to_be_visible()
+    # The page's first state read and its sample's both wait for the answer, however
+    # soon the sample asks.
+    holding(page, held, 2, "the page's and its sample's first state reads")
     page.unroute("**/api/state*")
     for route in held:
         if answer == "ready":
@@ -500,7 +506,13 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     ]
     expect(page.get_by_role("status").filter(has_text="Draft kept")).to_have_count(0)
     if answer == "offline":
-        consume_browser_errors(page, "net::ERR_INTERNET_DISCONNECTED")
+        # Chromium says each read got no answer; Firefox says so only of the
+        # sample's, which crosses origins.
+        consume_browser_errors(
+            page,
+            ChromiumSays("net::ERR_INTERNET_DISCONNECTED"),
+            "CORS request did not succeed",
+        )
 
 
 def test_offline_reaction_waits_for_its_saved_state(browser, serve):

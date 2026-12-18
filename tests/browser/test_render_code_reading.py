@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     leaf_page,
     open_page,
@@ -37,15 +38,19 @@ def test_code_copy_on_plain_http_machine_name(browser, serve, gesture):
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello"
 
 
-def test_sample_code_copy_keeps_its_clipboard_boundary(browser, serve):
+def test_sample_code_copy_keeps_its_clipboard_boundary(chromium_browser, serve):
+    """A sample's frame delegates no clipboard permission, so the browser refuses its
+    writes and its Copy leaves the user's clipboard as it was (host/sample.js). Firefox
+    implements no permissions policy for the clipboard and lets the frame write on a
+    press, so this boundary holds in Chromium alone."""
     source = leaf_page(
         "Sample copy boundary",
         '<h1>Sample copy boundary</h1><lf-sample id="sample" label="Sample">'
         '<template id="sample-page" data-sample>'
         "<pre><code>private sample</code></pre></template></lf-sample>",
     )
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
-    page = open_page(browser, live_url(serve(source)), context=context)
+    context = allow_clipboard(chromium_browser.new_context())
+    page = open_page(chromium_browser, live_url(serve(source)), context=context)
     page.evaluate("navigator.clipboard.writeText('kept')")
     sample = page.frame_locator("#sample iframe")
     sample.locator("pre").hover()
@@ -73,7 +78,7 @@ def test_tab_from_a_message_s_pressed_copy_goes_back_to_its_code(browser, serve)
     append_agent_reply(
         serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
     )
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     thread = open_panel_thread(page, root)
     block = thread.locator("pre")
@@ -97,9 +102,7 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
     append_agent_reply(
         serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
     )
-    context = browser.new_context(
-        permissions=["clipboard-read", "clipboard-write"], has_touch=True
-    )
+    context = allow_clipboard(browser.new_context(has_touch=True))
     page = open_page(browser, url, context=context)
     if surface == "panel":
         thread = open_panel_thread(page, root)

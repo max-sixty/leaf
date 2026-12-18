@@ -18,6 +18,7 @@ import {
   Command,
   Component,
   Effect,
+  Queue,
   Schema,
   Stream,
   Subscription,
@@ -66,20 +67,24 @@ export const offered = (get          , question        ) => get(offers(question)
 const withdrawn = (held                  , of        ) =>
   held.filter((offer) => offer.of !== of);
 
-// A drawing that offers again keeps its place, so the first drawing stays first.
-const Offered = Command.make("Answers.offer", { args: { offer: Offer } }, ({ offer }) =>
-  Effect.sync(() => {
-    const { registry } = documentRuntime;
-    const at = offers(offer.question);
-    const held = registry.get(at);
-    registry.set(
-      at,
-      held.some(({ of }) => of === offer.of)
-        ? held.map((standing) => (standing.of === offer.of ? offer : standing))
-        : [...held, offer],
-    );
-    return Component.noop;
-  }),
+// A drawing whose offer changes keeps its place, so the first drawing stays first. Its
+// subscription alone puts the offer up and takes it back (`OfferAnswers`), so a change
+// before the offer stands, or after it is taken back, changes nothing.
+const Reoffered = Command.make(
+  "Answers.reoffer",
+  { args: { offer: Offer } },
+  ({ offer }) =>
+    Effect.sync(() => {
+      const { registry } = documentRuntime;
+      const at = offers(offer.question);
+      const held = registry.get(at);
+      if (held.some(({ of }) => of === offer.of))
+        registry.set(
+          at,
+          held.map((standing) => (standing.of === offer.of ? offer : standing)),
+        );
+      return Component.noop;
+    }),
 );
 
 // The last answer pressed from away from its widget, and for each question the press of
@@ -125,10 +130,10 @@ export const OfferAnswers = Component.define({
     },
   },
 }).logic({
-  init: ($) => $.set(null).run(Offered.make({ offer: $.props.offer })),
+  init: () => null,
   onPropsChange: () => OfferMessage.Changed(),
   update: {
-    Changed: ($) => $.run(Offered.make({ offer: $.props.offer })),
+    Changed: ($) => $.run(Reoffered.make({ offer: $.props.offer })),
     // The drawing named gives the answer, and says it ran as a key's answer does
     // (dom/keyboard/key-scopes.ts, `SayRan`).
     Heard: ($, { command, of }) => {
@@ -155,18 +160,26 @@ export const OfferAnswers = Component.define({
         : $.model;
     },
   },
-  // A drawing that goes, or moves to another question, takes its offer back.
+  // The offer stands for the subscription's life, put up and taken back in its one scope,
+  // so a drawing that goes, or moves to another question, takes it back. A drawing that
+  // goes before its subscription starts, as a loading view's does when the widget's code
+  // arrives in the same task, never puts it up. The subscription starts a task after it
+  // is declared, so it puts up the offer it was declared with and asks for the drawing's
+  // offer as it stands (`Changed`), which carries each later one too.
   subscriptions: ({ props: { offer } }) => [
-    Subscription.make("offered", [offer.question, offer.of], ([question, of]) =>
-      Stream.callback       (() =>
-        Effect.addFinalizer(() =>
+    Subscription.make("offered", [offer.question, offer.of], () =>
+      Stream.callback                          ((queue) => {
+        const { registry } = documentRuntime;
+        const at = offers(offer.question);
+        return Effect.acquireRelease(
           Effect.sync(() => {
-            const { registry } = documentRuntime;
-            const at = offers(question);
-            registry.set(at, withdrawn(registry.get(at), of));
+            registry.set(at, [...registry.get(at), offer]);
+            Queue.offerUnsafe(queue, OfferMessage.Changed());
           }),
-        ),
-      ),
+          () =>
+            Effect.sync(() => registry.set(at, withdrawn(registry.get(at), offer.of))),
+        );
+      }),
     ),
   ],
 });

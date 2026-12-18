@@ -20,6 +20,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -199,7 +200,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     asks for a drag. A tap draws no area, so it leaves capture standing with none; the
     field's Close or Escape leaves with nothing attached."""
     page = capture_page(browser, serve, touch=True)
-    touch = page.context.new_cdp_session(page)
+    touch = devtools(page)
     # Retain the native event so the assertion reads its final cancellation state.
     page.evaluate("""() => {
         window.captureTouchStarts = [];

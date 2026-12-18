@@ -6,8 +6,10 @@ from in_page import widgets_lifecycle_and_controls
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
+    allow_clipboard,
     await_browser_errors,
     consume_browser_errors,
+    failed_load,
     hold_routes,
     holding,
     leaf_page,
@@ -18,6 +20,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.rings import rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -336,9 +339,7 @@ export default defineWidget('lf-broken-view', BrokenView);
     # What the browser gives a screen reader, which an inert subtree it ignores.
     exposed = {
         (node["role"]["value"], node.get("name", {}).get("value"))
-        for node in page.context.new_cdp_session(page).send(
-            "Accessibility.getFullAXTree"
-        )["nodes"]
+        for node in devtools(page).send("Accessibility.getFullAXTree")["nodes"]
         if not node.get("ignored") and "role" in node
     }
     assert {
@@ -387,13 +388,17 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
         )
     )
     page = open_page(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     widgets_lifecycle_and_controls.save_draft(page, "notes", "edit", saved)
     page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
     page.reload()
     error = page.locator("#notes .lf-error")
     expect(error).to_be_visible()
-    reported_browser_errors(page, "ERR_FAILED", '<lf-draft id="notes"> failed:')
+    reported_browser_errors(
+        page,
+        lambda problem: (failed_load(problem) or "").endswith("/widgets/lf-draft.js"),
+        '<lf-draft id="notes"> failed:',
+    )
     expect(error.locator(".lf-error-head")).to_have_text("<lf-draft> failed")
     expect(error.locator(".lf-error-draft-label")).to_have_text("Your draft")
     expect(error.locator("pre.lf-unsent")).to_have_text(saved)
@@ -632,9 +637,7 @@ def test_a_widget_inside_a_widget_whose_input_failed_stays_live(browser, serve):
     expect(nested).not_to_have_attribute("inert", "")
     exposed = {
         (node["role"]["value"], node.get("name", {}).get("value"))
-        for node in page.context.new_cdp_session(page).send(
-            "Accessibility.getFullAXTree"
-        )["nodes"]
+        for node in devtools(page).send("Accessibility.getFullAXTree")["nodes"]
         if not node.get("ignored") and "role" in node
     }
     assert ("button", "Answer") in exposed, exposed

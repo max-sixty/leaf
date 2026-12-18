@@ -307,8 +307,12 @@
      brackets and focus rings frame the line numbers too; the gutter takes an opaque row
      ground only while the code scrolls beneath it. Where they take a comment they are a
      gutter press (controls.css, `.lf-gutter`), which draws that ink and ground, with its
-     + in the room before the numbers, shown for the line the pointer is over. */
+     + in the room before the numbers, shown for the line the pointer is over. The space
+     between the numbers collapses, as the code's preserved whitespace doesn't: Firefox
+     copies preserved whitespace that a grid leaves undrawn with a selection across the
+     lines, unselectable or not, and leaves collapsible whitespace out. */
   .lf-diff-line-number {
+    white-space: normal;
     position: sticky;
     z-index: 2;
     inset-inline-start: 0;

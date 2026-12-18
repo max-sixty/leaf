@@ -184,6 +184,25 @@ const codemirrorAdaptations = (fullViewport = false) => [
         "if (tile ? tile.breakAfter : isBlockElement(cur) && !isEmptyToEnd(cur, end))",
         "CodeMirror line break after a wrapper's last line",
       );
+      // CodeMirror measured inside its scroll listener, which writes what the measure
+      // finds: where the cursor and selection stand, a gutter's height, the width of
+      // the probe line it sizes in an empty field. Gecko reads a place or size written
+      // through a style property during a scroll event as a box tracking the scroll,
+      // and warns that the page "appears to use a scroll-linked positioning effect",
+      // though each of these boxes stays put in the editor that scrolls. The listener
+      // asks for the measure instead, which both engines run in the same rendering
+      // update, since a frame asked for during a scroll event comes before its paint.
+      // CodeMirror 6.44.3.
+      edited = seam(
+        edited,
+        `        this.view.inputState.runHandlers("scroll", e);
+        if (this.intersecting)
+            this.view.measure();`,
+        `        this.view.inputState.runHandlers("scroll", e);
+        if (this.intersecting)
+            this.view.requestMeasure();`,
+        "CodeMirror measure on scroll",
+      );
       // The runtime's editor draws the whole document. A draft's editor stands in the
       // page's flow in place of a body the page drew whole. CodeMirror, which has no
       // option for this, draws only the lines near the window and stands an estimated

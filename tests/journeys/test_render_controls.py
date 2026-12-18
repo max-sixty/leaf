@@ -36,6 +36,7 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     Traffic,
+    allow_clipboard,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
@@ -68,7 +69,7 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import focus_rings, threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rules, rings_drawn
@@ -1030,7 +1031,7 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
     """The copied address opens the viewed version and passage in a fresh browser."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url + "&view=reading#p30")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     expect(page).not_to_have_url(re.compile(r"[?&]t="))
     page.reload()
     wait_until_ready(page)
@@ -1181,7 +1182,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     # The search names its results by element reference rather than an aria-controls
     # IDREF, so the relationship is read where assistive technology reads it, from
     # Chromium's accessibility tree.
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
     finally:

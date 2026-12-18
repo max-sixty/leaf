@@ -26,6 +26,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1372,7 +1373,7 @@ def test_a_revision_releases_the_served_markup_it_removes(browser, serve, depart
     stamp_page(serve.page_dir, second, "remove the served section")
     wait_for_revision(page, 2)
     rendered(page)
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
     finally:

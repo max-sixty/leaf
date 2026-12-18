@@ -9,15 +9,16 @@ from in_page import sample_loads
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     hold_routes,
     holding,
     http_error_console,
-    is_problem,
     leaf_page,
     open_page,
     panel_control,
     panel_field,
+    said,
     watched,
 )
 
@@ -60,10 +61,14 @@ window.authoredModuleRan = true;
         )
         == "blocked"
     )
-    errors = consume_browser_errors(page, 'MIME type of "application/json"')
-    assert any(
-        is_problem(error, 'MIME type of "application/json"') for error in errors
-    ), errors
+
+    # The refusal names the data's type, in each engine's words: Chromium's "MIME type
+    # of "application/json"", Firefox's "disallowed MIME type (“application/json”)".
+    def refused_as_data(problem):
+        line = said(problem) or ""
+        return "MIME type" in line and "application/json" in line
+
+    consume_browser_errors(page, refused_as_data)
     page.locator("body").evaluate(
         """(body, url) => {
               const frame = document.createElement('iframe');
@@ -95,9 +100,10 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
             website_publication={"agent": "Leaf guide"},
         )
     )
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     page = context.new_page()
     watched(page)

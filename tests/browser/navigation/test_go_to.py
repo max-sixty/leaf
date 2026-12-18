@@ -4,7 +4,14 @@ the links and new tabs they open."""
 import re
 
 import pytest
-from in_page import focus, navigation_go_to, notices, revealing, thread_reading
+from in_page import (
+    copy_outcomes,
+    focus,
+    navigation_go_to,
+    notices,
+    revealing,
+    thread_reading,
+)
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -23,6 +30,7 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
+    allow_clipboard,
     held_frames,
     leaf_page,
     open_page,
@@ -1380,7 +1388,7 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
 def test_a_copy_control_s_code_copies(browser, serve):
     """A code block's Copy button wears a Go-to chip, and typing its code copies the
     block's source."""
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,
         serve(
@@ -1399,11 +1407,13 @@ def test_a_copy_control_s_code_copies(browser, serve):
     copy = next((code for route, code in routes.items() if "Copy" in route), None)
     assert copy, routes
     page.keyboard.press("Escape")
+    # Read the clipboard once the control says its copy settled: Firefox refuses a read
+    # still in flight when the copy writes.
+    copy_outcomes.hear(page.get_by_role("button", name="Copy code", exact=True))
     page.keyboard.press("g")
     page.keyboard.type(copy)
-    page.wait_for_function(
-        "() => navigator.clipboard.readText().then(text => text.trim() === 'echo hello')"
-    )
+    copy_outcomes.count.wait(page)
+    assert page.evaluate("navigator.clipboard.readText()").strip() == "echo hello"
 
 
 def heard_routes(page):

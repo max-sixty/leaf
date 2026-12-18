@@ -1,6 +1,7 @@
 /* What tests/browser/margin/test_status.py does inside the page: the contributions it
    registers, and the handles it keeps to change them later. */
 import { readApplication, registerContribution } from "/runtime/check-api.js";
+import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 
 type Contribution = Parameters<typeof registerContribution>[0];
 type Reading = ReturnType<Contribution["read"]>;
@@ -73,6 +74,15 @@ export function setToneState(state: State): void {
 export function setToneReceiptStage(stage: "working" | "delivered" | null): void {
   toneStage = stage;
   for (const registration of tones) registration.update();
+}
+
+/** A status on `#outer`, keyed `shape-status`, which nothing presses. */
+export function contributeShapeStatus(): void {
+  stand("entry-outer", "outer", () => ({
+    entries: [
+      { key: "shape-status", icon: "pickup", label: "Delivered", behavior: "status" },
+    ],
+  }));
 }
 
 let carrier: Registration | null = null;

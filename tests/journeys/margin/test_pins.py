@@ -21,6 +21,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -244,7 +245,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     rows(["question"], entries=3)
     compare("a face grows")
 
-    margin_pins.withdraw_row(page, "line-1")
+    contributions.withdraw(page, "seat-line-1")
     compare("a row leaves")
 
     # The pane scrolled to its foot puts words under the pin above the paragraph.

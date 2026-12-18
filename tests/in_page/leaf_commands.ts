@@ -4,6 +4,7 @@ import { leafServices } from "/runtime/check-api.js";
 import { Navigate } from "/runtime/effect-widget.js";
 import { ThreadAction } from "/runtime/threads.js";
 import { Effect } from "/vendor/effect-ui.js";
+import type { Anchor } from "../../browser/types/domain.js";
 
 /** What became of a recorded gesture, in the words `ThreadAction` answers with. */
 type Delivery = "admitted" | "refused" | "unrecorded";
@@ -47,7 +48,7 @@ export function startThread(
   return issue({
     kind: "start",
     text,
-    ...(about === null ? {} : { anchor: { element: about } }),
+    anchor: about === null ? undefined : ({ element: about } satisfies Anchor),
   });
 }
 
@@ -62,7 +63,7 @@ export function reply(
     kind: "reply",
     thread,
     text,
-    ...(attempt === null ? {} : { attempt }),
+    attempt: attempt ?? undefined,
   });
 }
 

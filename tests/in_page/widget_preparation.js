@@ -94,3 +94,9 @@ export function presentedSince(region               )          {
   if (since === undefined) throw new Error(`nothing watches ${region ?? "the page"}`);
   return since;
 }
+
+/** Whether no preparation is waiting, whatever updates are still queued: a reading
+ *  that a held preparation keeps false while the updates around it settle. */
+export function preparationsSettled()          {
+  return renderingState().preparationsSettled;
+}

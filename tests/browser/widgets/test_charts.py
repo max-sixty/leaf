@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
-from in_page import widgets_charts
+from in_page import walk_words, widgets_charts
 from interact_support import append_carried_log_record
 from model_folds import CELLS
 from playwright.sync_api import expect
@@ -789,7 +789,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
         assert said(page) == words, key
     # Each step said its point's place in its series to the page, from the shape Plot
     # drew for the point, and a step onto the point the last one reached says it again.
-    page.wait_for_function("() => window.__lfWalksSaid.length >= 6")
+    walk_words.heard_at_least.wait(page, 6)
     assert walks_said(page) == [
         "Point 2 of 2",
         "Point 2 of 2",

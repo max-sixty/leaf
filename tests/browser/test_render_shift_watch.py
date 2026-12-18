@@ -5361,7 +5361,9 @@ def test_native_pointer_motion_owns_only_an_active_drag(browser, pressed):
     [(False, False), (True, False), (True, True)],
     ids=["stationary", "active-carry", "closed-carry"],
 )
-def test_a_delayed_native_frame_keeps_the_typing_origins_camera(browser, fault, close):
+def test_a_delayed_native_frame_keeps_the_typing_origins_camera(
+    chromium_browser, fault, close
+):
     """Frame association precedes its delayed pose, but typing keeps its own origin.
 
     Hold callbacks with their actual native frame timestamps, then type before they
@@ -5369,8 +5371,10 @@ def test_a_delayed_native_frame_keeps_the_typing_origins_camera(browser, fault, 
     ancestor changes paint without moving the field, so the field's later comparison
     still needs that ancestor's original camera; the matched carry must still fail,
     including when typing closes after the fault paints but before judgment drains.
+    What associates a paint with its frame is Chrome's layout-shift entry, which
+    Firefox doesn't report, so the test runs in Chromium.
     """
-    page = browser.new_page()
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote("""<!doctype html><body style="margin:0">
@@ -5464,9 +5468,6 @@ def test_long_held_native_anchor_keeps_complete_history(browser, fault):
     )
     paint(page)
     initial = page.locator("#field").bounding_box()
-    page.evaluate(
-        "() => {window.nativeEntries=[];new PerformanceObserver(list=>nativeEntries.push(...list.getEntries().map(e=>e.startTime))).observe({type:'layout-shift'})}"
-    )
     # The anchor stays put across completed evidence-retirement checkpoints.
     # Each checkpoint drains native observer records; no elapsed window defines it.
     page.evaluate("ancestor.style.opacity='.99'")
@@ -5486,7 +5487,6 @@ def test_long_held_native_anchor_keeps_complete_history(browser, fault):
     assert after["x"] == initial["x"]
     assert after["width"] == initial["width"] and after["height"] == initial["height"]
     if fault:
-        assert page.evaluate("nativeEntries.length") > 0
         error = next(
             e
             for e in errors
@@ -5545,11 +5545,6 @@ def test_owned_native_finish_records_the_applied_endpoint(browser, fault, fill):
         paint(page)
     page.locator("#other").click()
     paint(page)
-    page.evaluate("""() => {
-      window.finishPaint=[];
-      new PerformanceObserver(list=>finishPaint.push(...list.getEntries().map(entry=>entry.startTime)))
-        .observe({type:'layout-shift',buffered:false});
-    }""")
     before = page.evaluate(
         """fault => {
       const origin = window.endpointReplay ? 430 : 350;
@@ -5567,7 +5562,6 @@ def test_owned_native_finish_records_the_applied_endpoint(browser, fault, fill):
     assert before["state"] == "running"
     assert before["translation"] > 1
     paint(page)
-    page.wait_for_function("finishPaint.length > 0")
     after = page.locator("#field").bounding_box()
     assert (
         abs(

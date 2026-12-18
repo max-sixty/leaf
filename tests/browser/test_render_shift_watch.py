@@ -223,6 +223,7 @@ def test_a_press_its_host_carries_into_an_opaque_frame_owns_what_it_moves(
     page.goto(
         "data:text/html,"
         + quote(
+            "<!doctype html>"
             f'<iframe id=frame sandbox="allow-scripts" srcdoc="{escape(child, quote=True)}"></iframe>'
             + parent
         )
@@ -5743,10 +5744,15 @@ window.inner = host.shadowRoot.getElementById("inner");
 
 
 def test_unavailable_computed_padding_keeps_an_unchanged_reading(browser):
-    """A native media source has no computed padding, even while connected."""
+    """A native media source has no computed padding, even while connected. The
+    element loads nothing (`preload="none"`), so no failed load reaches the console."""
     page = browser.new_page()
     page.goto(
-        "data:text/html," + quote('<!doctype html><audio><source id="source"></audio>')
+        "data:text/html,"
+        + quote(
+            '<!doctype html><audio preload="none">'
+            '<source id="source" src="data:audio/wav,"></audio>'
+        )
     )
     assert page.locator("#source").evaluate("""node => {
       const style = getComputedStyle(node);

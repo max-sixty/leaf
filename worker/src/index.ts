@@ -942,7 +942,10 @@ export default {
       try {
         id = env.PAGES.idFromString(sampleTarget);
       } catch {
-        return new Response("not found", { status: 404 });
+        return new Response("not found", {
+          status: 404,
+          headers: sampleCorsHeaders(request.headers),
+        });
       }
       const sampleReference =
         request.method === "POST" && route.inside.endsWith("/api/interaction")

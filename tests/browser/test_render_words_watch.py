@@ -1752,9 +1752,9 @@ def test_words_a_native_passive_await_stays_passive_inside_a_press(browser, defe
 # A reactive element in the shape Lit gives one: `requestUpdate` starts an update that a
 # native `await` defers to `scheduleUpdate`, and the first update, requested while the
 # element is constructed, waits for it to be connected. Its value is drawn into a field
-# in its shadow tree, as a Web Awesome input draws the Threads search. Escape clears the
-# host's value; `k` makes an element whose first update clears it, which a passive
-# timer later connects; and a passive timer, armed when the page loads, clears it on cue.
+# in its shadow tree. Escape clears the host's value; `k` makes an element whose first
+# update clears it, which a passive timer later connects; and a passive timer, armed
+# when the page loads, clears it on cue.
 REACTIVE = """<!doctype html><body>
 <reactive-field id="host"></reactive-field><button id="elsewhere">Elsewhere</button>
 <script>

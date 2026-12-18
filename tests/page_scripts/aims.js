@@ -149,10 +149,6 @@
       if (up.nodeType === 1 && up.matches(PRESS)) return true;
     return false;
   };
-  // The element a press must land on to act. A control whose press is a shadow button,
-  // as Web Awesome's copy button runs on its `button` part, acts only on that button: a
-  // press that stops at the host runs nothing.
-  const actionable = (el) => el.shadowRoot?.querySelector('[part~="button"]') ?? el;
   // What a press that missed the control landed on, for the finding to name.
   const landed = (x, y) => {
     const at = pressed(x, y);
@@ -172,8 +168,7 @@
   // its computed reach, unpressed, so a sweep brings each control into view first
   // (`inView`). With a finite floor, only a central box of that size must be clear;
   // without one, the whole face is checked.
-  function aim(control, floor = Infinity) {
-    const el = actionable(control);
+  function aim(el, floor = Infinity) {
     const box = el.getBoundingClientRect();
     let [w, h] = [box.width, box.height];
     let [x, y] = [box.left + w / 2, box.top + h / 2];
@@ -213,10 +208,6 @@
     const view = viewOf(el);
     const shown = (px, py) =>
       px >= view.left && py >= view.top && px < view.right && py < view.bottom;
-    // A host that takes the press at its button's very middle stands over all of the
-    // button, as a reach of the host's own would.
-    if (el !== control && shown(x, y) && pressed(x, y) === control)
-      return { box, w: 0, h: 0, by: landed(x, y) };
     if (shown(x, y) && cut(el, x, y)) return { box, w: 0, h: 0, by: landed(x, y) };
     if (shown(x, y) && takes(el, x, y)) {
       // A minimum-size reading asks for a usable floor-sized box, not every
@@ -299,7 +290,7 @@
       }
     };
     const aimBox = (el) => {
-      const box = actionable(el).getBoundingClientRect();
+      const box = el.getBoundingClientRect();
       const floor = floorOf(el);
       const [x, y] = [
         Math.max(0, floor - box.width) / 2,
@@ -333,11 +324,11 @@
       const [x, y] = middle(el);
       const hit =
         x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && pressed(x, y);
-      return !!hit && !stuckOver(actionable(el), x, y) && !overlay(actionable(el), hit);
+      return !!hit && !stuckOver(el, x, y) && !overlay(el, hit);
     };
     const wholly = (el) => {
       const at = aimBox(el);
-      const view = viewOf(actionable(el));
+      const view = viewOf(el);
       if (
         at.top < Math.max(0, view.top) ||
         at.left < Math.max(0, view.left) ||
@@ -352,7 +343,7 @@
         [x, at.bottom - 1],
         [at.left + 1, y],
         [at.right - 1, y],
-      ].some(([px, py]) => stuckOver(actionable(el), px, py));
+      ].some(([px, py]) => stuckOver(el, px, py));
     };
     let left = controls;
     while (left.length) {
@@ -365,8 +356,8 @@
       const tops = left.map((el) => aimBox(el).top);
       const next = left[tops.indexOf(Math.min(...tops))];
       left = left.filter((el) => el !== next);
-      keep(actionable(next));
-      actionable(next).scrollIntoView({
+      keep(next);
+      next.scrollIntoView({
         block: "center",
         inline: "center",
         behavior: "instant",
@@ -419,7 +410,7 @@
         if (!el.checkVisibility()) continue;
         const shown = getComputedStyle(el);
         if (shown.visibility === "hidden" || shown.pointerEvents === "none") continue;
-        const box = actionable(el).getBoundingClientRect();
+        const box = el.getBoundingClientRect();
         if (!box.width || !box.height) continue;
         const own = parseFloat(shown.getPropertyValue("--lf-aim-floor"));
         const parent = el.parentElement ?? el.getRootNode().host;
@@ -469,8 +460,7 @@
         ' .lf-chrome [role="checkbox"], .lf-chrome [role="tab"], .lf-chrome .lf-btn',
     )) {
       const style = getComputedStyle(el);
-      if (!["pointer", "grab"].includes(getComputedStyle(actionable(el)).cursor))
-        continue;
+      if (!["pointer", "grab"].includes(style.cursor)) continue;
       // A box that takes no press is not an aim, however its cursor reads.
       if (style.pointerEvents === "none") continue;
       // An overlaid native select (such as `.lf-fp-chooser > select`) sits transparent
@@ -483,7 +473,7 @@
       // exemption: its box is being rewritten alongside the group's pressable rule, and
       // this line goes with that change. It stands at 11x11 today.
       if (el.classList.contains("lf-pick")) continue;
-      const box = actionable(el).getBoundingClientRect();
+      const box = el.getBoundingClientRect();
       if (box.width && box.height) controls.push(el);
     }
     const found = [];

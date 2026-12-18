@@ -1137,9 +1137,9 @@ export const authoredScope = (node: Node | null) =>
 // elementFromPoint retargets to the host for a point over a shadow tree, so it names the
 // widget rather than the thing in it, and each root answers for its own. Mark hit testing
 // and item aim both use this exact reading, so a projected datum inside a declared shadow
-// tree can outrank its host. Only a declared root is entered: another library's tree is
-// its control's insides, whose ids (Web Awesome Copy's `#copy-button`) the page never
-// authored, so the hit stays at the control.
+// tree can outrank its host. Only a declared root is entered: a component library's root
+// holds its control's insides, whose ids the page never authored, so the hit stays at
+// the control.
 export const elementFromPointAcross = (x: number, y: number) => {
   let el = document.elementFromPoint(x, y);
   for (let root; el && (root = declaredRoot(el));) {

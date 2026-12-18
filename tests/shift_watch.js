@@ -4490,8 +4490,9 @@
             prior.paint.labelText !== next.paint.labelText)
         )
           continue;
-        // A changed text node is a new reading, even when Lit retained its DOM
-        // identity. Its old and new glyph fragments are not the same landmark.
+        // A changed text node is a new reading, even when its renderer kept the node
+        // and replaced its words. Its old and new glyph fragments are not the same
+        // landmark.
         if (node.nodeType === Node.TEXT_NODE && prior.words !== next.words) continue;
         const scroll = scrollMotion(
           node,

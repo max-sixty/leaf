@@ -4,7 +4,7 @@ import json
 import re
 
 import pytest
-from in_page import frame_visibility, render_sample_delivery
+from in_page import frame_visibility, render_sample_delivery, sample_loads
 from journeys.test_render_sample_delivery import sample_records
 from playwright.sync_api import expect
 from render_harness import (
@@ -47,14 +47,10 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
     render_sample_delivery.hold_thread_command(child)
     page.locator("#show-panel").click()
     render_sample_delivery.thread_command_waits.wait(child)
-    sample.evaluate("""sample => {
-      window.readyAgain = new Promise(resolve =>
-        document.addEventListener('lf-sample-ready', event =>
-          resolve(event.detail.sample === sample), {once: true}));
-    }""")
+    sample_loads.hear(page)
     with child.expect_navigation(wait_until="domcontentloaded"):
         child.evaluate("location.reload()")
-    assert page.evaluate("window.readyAgain") is True
+    sample_loads.said_ready.wait(page, sample.element_handle())
     _expect_sample_ready(sample)
     expect(child.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-open", "threads"
@@ -74,26 +70,31 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
     <h1>Practice</h1>
     <script defer crossorigin="anonymous" src="/page/startup-fault.js"></script>
   </template>
-</lf-sample>""",
+</lf-sample>
+<p id="heard"></p>
+<script>
+  document.addEventListener("lf-sample-failed", ({ target, detail }) => {
+    const heard = document.getElementById("heard");
+    heard.dataset.sample = detail.sample === target ? target.id : "";
+    heard.textContent = detail.failure;
+  });
+</script>""",
             ),
             page_files={
                 "startup-fault.js": "function startPractice() { throw new TypeError('Sample startup failed'); } startPractice();"
             },
         ),
-        init_script="""document.addEventListener('lf-sample-failed', event => {
-          const {sample, failure} = event.detail;
-          window.sampleFailure = {target: sample === event.target, failure};
-        });""",
     )
     sample = page.locator("#practice")
     expect(sample.locator(".lf-sample-failure")).to_contain_text(
         "Sample startup failed"
     )
     expect(sample.locator("iframe")).not_to_have_attribute("src", re.compile(".*"))
-    assert page.evaluate("window.sampleFailure") == {
-        "target": True,
-        "failure": "Sample startup failed",
-    }
+    # The page's own script hears the failure from the sample's element, as an author's
+    # would (skills/leaf/references/live-samples.md).
+    heard = page.locator("#heard")
+    expect(heard).to_have_text("Sample startup failed")
+    expect(heard).to_have_attribute("data-sample", "practice")
     records = sample_records(page, serve, wait_phase="failed")
     failure = next(row for row in records if row["phase"] == "failed")
     assert failure["error"]["name"] == "TypeError"

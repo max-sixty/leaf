@@ -308,6 +308,13 @@ const publicRuntimeSyntax = [
   },
 ];
 
+/** A pattern refusing every runtime import but `entries` and the shared library, for
+ * page-side diagnostics: render probes, and a test's page code, which also reads the
+ * effect services and the overlay's adapter. */
+const diagnosticEntries = ["widget-api.js", "threads.js", "check-api.js"];
+const runtimeImportsBesides = (entries) =>
+  `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
+
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
   "no-restricted-syntax": ["error", ...publicRuntimeSyntax],
@@ -1313,7 +1320,7 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    files: ["browser/**/*.ts", "packages/*/**/*.ts", "tests/in_page/*.ts"],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1527,8 +1534,7 @@ export default [
           ],
           patterns: [
             {
-              regex:
-                "^/runtime/(?!widget-api\\.js$|threads\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
+              regex: runtimeImportsBesides(diagnosticEntries),
               message:
                 "Render probes use the public API, the library or the diagnostic adapter.",
             },
@@ -1539,6 +1545,39 @@ export default [
             {
               regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
               message: "Do not create a relative edge to the entry or public facade.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/in_page/*.ts"],
+    rules: {
+      // A test's page code reads the page through Leaf's public entries, as a probe
+      // does, and the overlay's diagnostic adapter; every other owner stays private.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "/leaf.js",
+              message: "Import Leaf capabilities from /runtime/widget-api.js.",
+            },
+          ],
+          patterns: [
+            {
+              regex: runtimeImportsBesides([
+                ...diagnosticEntries,
+                "effect-widget.js",
+                "annotations/annotation-overlay/check-api.js",
+              ]),
+              message:
+                "A test's page code uses the public API, the library or a diagnostic adapter.",
+            },
+            {
+              regex: "^\\.{1,2}/(?:.*/)?runtime/",
+              message: "A test's page code imports the runtime by its served path.",
             },
           ],
         },

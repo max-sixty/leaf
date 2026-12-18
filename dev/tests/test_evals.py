@@ -1308,10 +1308,22 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
         for col, cond in ((leaf_col, "leaf"), (html_col, "html"))
     ]
     tasks = [
-        ("alpha-leaf-win", "alpha leaf win", {"desktop": [1280, 800]}, True),
-        ("beta-html-win", "beta html win", {"phone": [390, 844]}, True),
-        ("gamma-mixed", "gamma mixed", {"desktop": [1280, 800]}, True),
-        ("delta-missing", "delta missing", {"desktop": [1280, 800]}, False),
+        (
+            "alpha-leaf-win",
+            "alpha leaf win",
+            {"desktop": [1280, 800]},
+            True,
+            (1.0, 0.7),
+        ),
+        ("beta-html-win", "beta html win", {"phone": [390, 844]}, True, (1.4, 0.9)),
+        ("gamma-mixed", "gamma mixed", {"desktop": [1280, 800]}, True, (0.9, None)),
+        (
+            "delta-missing",
+            "delta missing",
+            {"desktop": [1280, 800]},
+            False,
+            (None, None),
+        ),
     ]
     results = []
     sample_ids: dict[tuple[str, str], tuple[str, str]] = {}
@@ -1319,7 +1331,13 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     color = 0
 
     def add_sample(
-        subject: str, title: str, col: str, cond: str, widths: dict, save_shot: bool
+        subject: str,
+        title: str,
+        col: str,
+        cond: str,
+        widths: dict,
+        save_shot: bool,
+        cost: float | None = None,
     ) -> None:
         nonlocal color, alpha_leaf_first
         slug = f"{subject}-{cond}"
@@ -1337,6 +1355,9 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
                     shots / f"p1-{vname}-1.png"
                 )
                 alpha_leaf_first = first
+        phase = {"page": str(work / "page-phase1")}
+        if cost is not None:
+            phase["trace"] = {"completed": True, "cost_usd": cost}
         results.append(
             {
                 "id": result_id,
@@ -1352,9 +1373,10 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
                             "comparison": {
                                 "brief": title,
                                 "phases": {"": "1"},
+                                "author_phases": [1],
                                 "widths": widths,
                             },
-                            "phases": {"1": {"page": str(work / "page-phase1")}},
+                            "phases": {"1": phase},
                         },
                     },
                 },
@@ -1362,9 +1384,9 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
         )
         sample_ids[(subject, cond)] = (result_id, slug)
 
-    for subject, title, widths, has_html in tasks:
-        add_sample(subject, title, leaf_col, "leaf", widths, True)
-        add_sample(subject, title, html_col, "html", widths, has_html)
+    for subject, title, widths, has_html, (leaf_cost, html_cost) in tasks:
+        add_sample(subject, title, leaf_col, "leaf", widths, True, leaf_cost)
+        add_sample(subject, title, html_col, "html", widths, has_html, html_cost)
     add_sample(
         "epsilon-unpaired",
         "epsilon unpaired",
@@ -1421,6 +1443,22 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     assert len(delta_row.select("td img")) == 1
     assert "No desktop capture." in delta_row.select("td")[1].text
     assert "phone · 390 × 844" in one(rows[1], "th").text
+    assert (
+        "mean cost (2/4 pairs): Leaf $1.20 vs. Plain HTML $0.80 (1.50×)"
+        in one(tab, "#visual-pairs-overview > .report-meta").text
+    )
+    assert "Leaf $1.00 · Plain HTML $0.70" in one(rows[0], "th").text
+    assert "Leaf $1.40 · Plain HTML $0.90" in one(rows[1], "th").text
+    assert "$" not in one(rows[2], "th").text
+    assert "Leaf $0.90 · Plain HTML —" in one(rows[3], "th").text
+    assert sorted(
+        el.text.strip()
+        for el in doc.select('[id$="-compare"] > section > p.report-meta')
+    ) == [
+        "Author cost: Leaf $0.90 · Plain HTML —",
+        "Author cost: Leaf $1.00 · Plain HTML $0.70",
+        "Author cost: Leaf $1.40 · Plain HTML $0.90",
+    ]
     # First retained screen (p1-desktop-0.png) is chosen over later scrolled screens.
     assert alpha_leaf_first is not None
     alpha_leaf_src = str(one(rows[0].select("td")[0], "img").attrs["src"])
@@ -3737,3 +3775,138 @@ def test_providers_surface_cost_and_cached_tokens(tmp_path, monkeypatch):
         "completion": 3000,
         "cached": 150000,
     }
+
+
+def test_regrade_preserves_origin_cost_without_double_counting(tmp_path):
+    """Passing a `--from` regrade beside its original run keeps origin cost on
+    non-phase rows and counts each authored pair once in Visual pairs mean cost."""
+    import turbohtml
+
+    from leaf_dev.commands.eval import report as eval_report
+
+    leaf_col, html_col = "antigravity/head", "antigravity/html"
+
+    def write(name: str, providers: list[dict], results: list[dict]) -> Path:
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        (run_dir / "results.json").write_text(
+            json.dumps(
+                {"config": {"providers": providers}, "results": {"results": results}}
+            )
+        )
+        return run_dir
+
+    def sample(run_dir: Path, subject: str, col: str, cond: str, cost: float) -> dict:
+        slug = f"{subject}-{col.replace('/', '-')}"
+        work = run_dir / "samples" / slug
+        return {
+            "id": f"res-{slug}",
+            "provider": {"label": col},
+            "testCase": {"description": subject, "metadata": {"case": subject}},
+            "response": {
+                "output": f"{subject} {col}",
+                "cost": cost,
+                "metadata": {
+                    "work": str(work),
+                    "diagnostics": {
+                        "subject": subject,
+                        "condition": cond,
+                        "comparison": {
+                            "brief": subject,
+                            "phases": {"": "1"},
+                            "author_phases": [1],
+                            "widths": {"desktop": [1280, 800]},
+                        },
+                        "phases": {
+                            "1": {
+                                "page": str(work / "page"),
+                                "trace": {"completed": True, "cost_usd": cost},
+                            }
+                        },
+                    },
+                },
+            },
+        }
+
+    orig_dir = tmp_path / "orig"
+    orig_leaf_a = sample(orig_dir, "task-a", leaf_col, "leaf", 3.00)
+    orig_html_a = sample(orig_dir, "task-a", html_col, "html", 1.00)
+    orig_leaf_b = sample(orig_dir, "task-b", leaf_col, "leaf", 1.00)
+    orig_html_b = sample(orig_dir, "task-b", html_col, "html", 1.00)
+    non_phase = {
+        "id": "res-delivery",
+        "provider": {"label": leaf_col},
+        "testCase": {"description": "delivery", "metadata": {"case": "delivery"}},
+        "response": {
+            "output": "{}",
+            "cost": 0.42,
+            "metadata": {
+                "work": str(orig_dir / "samples" / "delivery"),
+                "diagnostics": {"subject": "delivery", "condition": "leaf"},
+            },
+        },
+    }
+    orig = write(
+        "orig",
+        [
+            {
+                "label": col,
+                "config": {"harness": "antigravity", "model": "m", "condition": cond},
+            }
+            for col, cond in ((leaf_col, "leaf"), (html_col, "html"))
+        ],
+        [orig_leaf_a, orig_html_a, orig_leaf_b, orig_html_b, non_phase],
+    )
+
+    def regrade_of(entry: dict, col: str, new_id: str) -> dict:
+        return {
+            "id": new_id,
+            "provider": {"label": col},
+            "testCase": {
+                **entry["testCase"],
+                "metadata": {
+                    **entry["testCase"]["metadata"],
+                    "saved": [
+                        {
+                            "run": str(orig),
+                            "result": entry["id"],
+                            "column": col,
+                            "sample": Path(entry["response"]["metadata"]["work"]).name,
+                        }
+                    ],
+                },
+            },
+            # `regrade.replay()` omits top-level `cost`.
+            "response": {
+                "output": entry["response"]["output"],
+                "metadata": entry["response"]["metadata"],
+            },
+        }
+
+    regraded = write(
+        "regraded",
+        [{"label": col, "config": {}} for col in (leaf_col, html_col)],
+        [
+            regrade_of(orig_leaf_a, leaf_col, "re-leaf-a"),
+            regrade_of(orig_html_a, html_col, "re-html-a"),
+            regrade_of(non_phase, leaf_col, "re-delivery"),
+        ],
+    )
+    page = tmp_path / "report"
+    res = CliRunner().invoke(
+        eval_report.eval_report, [str(page), str(orig), str(regraded)]
+    )
+    assert res.exit_code == 0, res.output
+    doc = turbohtml.parse((page / "index.html").read_text())
+    # Regrading task-a ($3 vs $1) must not skew the 2-pair mean ($2.00 vs $1.00 = 2.00×).
+    vp_meta = doc.select_one("#visual-pairs-overview > .report-meta")
+    assert vp_meta is not None
+    assert "mean cost: Leaf $2.00 vs. Plain HTML $1.00 (2.00×)" in vp_meta.text
+    # Non-phase regrade alone still carries its origin cost ($0.42).
+    page_re = tmp_path / "report-re"
+    res_re = CliRunner().invoke(eval_report.eval_report, [str(page_re), str(regraded)])
+    assert res_re.exit_code == 0, res_re.output
+    re_doc = turbohtml.parse((page_re / "index.html").read_text())
+    assert "$0.42" in [
+        td.text.strip() for td in re_doc.select("#overview .sample-cost")
+    ]

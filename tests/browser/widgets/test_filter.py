@@ -38,6 +38,8 @@ def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
     expect(page.get_by_text("1 of 4")).to_be_visible()
     expect(page.get_by_text("List open worktrees")).to_be_visible()
 
+    # The open Repository menu stands over Reset, so the user puts it away first.
+    page.get_by_role("button", name="Repository (1 selected)").click()
     page.get_by_role("button", name="Reset").click()
     expect(search).to_have_value("")
     expect(reply).to_be_visible()

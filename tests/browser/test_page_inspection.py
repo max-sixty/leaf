@@ -6,6 +6,7 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     holding,
     http_error_console,
@@ -13,6 +14,7 @@ from render_harness import (
     panel_control,
     panel_menu,
     panel_view,
+    refuse,
     stamp_page,
     wait_for_revision,
 )
@@ -32,7 +34,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         head="<style>#last { color: var(--lf-muted); }</style>",
     )
     page = open_page(browser, serve(source, packages=()))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     before = page.locator("main").evaluate(
@@ -261,7 +263,7 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
         nonlocal chunk_requests
         chunk_requests += 1
         if chunk_requests == 1:
-            route.abort("failed")
+            refuse(route)
         else:
             route.continue_()
 
@@ -269,7 +271,6 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
     page.route("**/runtime/panel/page-inspection.js", fail_first_chunk)
 
     panel_control(page, "inspection").click()
-    consume_browser_errors(page, "net::ERR_FAILED")
     expect(page.locator(".lf-inspection-dialog")).to_have_count(0)
     errors_row = panel_menu(page).locator('[data-lf-row="errors"]')
     expect(errors_row.locator(".lf-fp-error-dot")).to_be_visible()

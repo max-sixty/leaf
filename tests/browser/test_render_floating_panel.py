@@ -39,8 +39,10 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
+    PASTE_PNG,
     PREVIEW,
     accessible_tree,
+    allow_clipboard,
     clocked,
     close_panel_menu,
     consume_browser_errors,
@@ -86,6 +88,7 @@ from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import (
+    devtools,
     open_on_me,
     panel_tab,
 )
@@ -119,7 +122,7 @@ def hold_page_motion(page):
     """Hold every animation on the page where it starts, so a test that seeks the
     panel's fold reads the motion at the progress it sets however slow the host is.
     Returns the CDP session, which must stay alive for the hold to last."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Animation.enable")
     session.send("Animation.setPlaybackRate", {"playbackRate": 0})
     return session
@@ -1330,9 +1333,16 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
     settled(page)
     head = page.locator(".lf-fp-head")
-    assert head.evaluate("h => h.scrollWidth <= h.clientWidth"), head.evaluate(
-        "h => [h.scrollWidth, h.clientWidth]"
+    # Nothing in the head stands past its edge, read from the boxes: where a press
+    # reaches into the head's end padding, as Linux's wider system font makes the row at
+    # 260 px, Firefox's scroll width adds that padding after it and Chromium's stops at
+    # the padding's edge.
+    past = head.evaluate(
+        """h => [...h.querySelectorAll("*")]
+          .filter((n) => n.getBoundingClientRect().right > h.getBoundingClientRect().right)
+          .map((n) => n.getAttribute("class") ?? n.tagName)"""
     )
+    assert past == [], past
     card = page.locator(".lf-fp-card").bounding_box()
     selectors = (
         ".lf-fp-back",
@@ -1682,7 +1692,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     says what the link grants. The rows that copy which Leaf or session runs the page
     stand in About this page alone, so the menu stays short."""
     page = floating(browser, serve(LONG_PAGE))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="share"]')
     expect(row).to_have_text("Copy link")
@@ -1919,10 +1929,13 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
     expect(field(page)).to_have_js_property("value", draft)
     assert field(page).evaluate("(el, original) => el === original", editor)
     assert field(page).evaluate("el => el.selectionStart") == caret
+    # Back into the field by keyboard from wherever the close left focus, stepping back
+    # through the panel's row rather than out of the document and round, which Firefox
+    # re-enters past a first stop in a shadow tree.
     for _ in range(12):
         if field(page).evaluate("el => el.matches(':focus')"):
             break
-        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
     expect(field(page)).to_be_focused()
     page.keyboard.type("!")
     assert field(page).evaluate("el => el.value") == draft[:caret] + "!" + draft[caret:]
@@ -3855,10 +3868,23 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     assert alpha < 0.7, f"the resting status reads at {alpha:.0%} of ink"
     page.emulate_media(reduced_motion="no-preference")
     sheen(True)
-    # Forced colours drop the mask but keep the animation, so the words stay whole.
+    # Forced colours drop the mask but keep the animation, so the words stay whole. The
+    # page opens under them, as a user's does: Firefox keeps a running animation's
+    # keyframes when a change of media changes which `@keyframes` apply, so a sheen
+    # already running takes the forced face only when it next starts.
     page.emulate_media(forced_colors="active")
-    sheen(False)
+    page.reload()
+    wait_until_ready(page)
+    page.wait_for_function(
+        """() => document
+          .querySelector('.lf-fp-field .lf-compose-placeholder-words')
+          ?.getAnimations()
+          .some((a) => a.animationName === 'lf-sheen' && a.playState === 'running')"""
+    )
+    assert words.evaluate("node => getComputedStyle(node).maskImage") == "none"
     page.emulate_media(forced_colors="none")
+    page.reload()
+    wait_until_ready(page)
     sheen(True)
     # The running sheen takes the new scheme's ink as the scheme changes: Chromium
     # resolved a keyframe's `light-dark()` ink once, leaving dark words on the dark panel.
@@ -4151,7 +4177,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     page, but never the page's link, which grants access."""
     url = serve(LONG_PAGE)
     page = floating(browser, live_url(url))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     render_floating_panel.raised_from(page)
     field(page).click()
     page.keyboard.type("x")
@@ -4506,13 +4532,18 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
     assert on_page is not None, "the page's field ends in a press and its key"
     page.keyboard.press("t")
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, "Reply stands where the page's press does"
+    # Either engine moves a box by at least its layout unit (1/64 px in Chromium, 1/60 px
+    # in Firefox), but Firefox reads an edge through float32, so an edge that holds still
+    # can read a hundred-thousandth of a pixel off.
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
+        "Reply stands where the page's press does"
+    )
     page.keyboard.press("c")
     expect(field(page)).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(field(page)).not_to_be_focused()
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
-    assert page.evaluate(END_KEY) == on_page, (
+    assert page.evaluate(END_KEY) == pytest.approx(on_page, abs=0.01), (
         "Reply stands there once the user has stepped out of the reply"
     )
 
@@ -6813,18 +6844,12 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
         # heard the key, as the browser's paste comes after its listeners, so the
         # upload and the thumbnail are that key's rendering.
         page.evaluate(
-            """encoded => document.addEventListener('keydown', function paste(event) {
+            f"""encoded => document.addEventListener('keydown', function paste(event) {{
               if (event.key !== 'v') return;
               document.removeEventListener('keydown', paste, true);
               event.preventDefault();
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-              document.querySelector('.lf-fp-field leaf-text').dispatchEvent(
-                new ClipboardEvent('paste', {
-                  bubbles: true, cancelable: true, clipboardData: transfer,
-                }));
-            }, true)""",
+              ({PASTE_PNG})(document.querySelector('.lf-fp-field leaf-text'), {{encoded}});
+            }}, true)""",
             base64.b64encode(picture).decode(),
         )
         with page.expect_response(lambda response: response.url.endswith("/api/media")):
@@ -7427,9 +7452,18 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
               const items = root.querySelectorAll('.cm-line:has(.lf-md-marker)');
               return [...items].map((line) => {
                 const mark = line.querySelector('.lf-md-marker');
+                // The words' text nodes, as the message's are read: a range bounded
+                // by the marker's element gets a rect for the marker's box too in
+                // Firefox, a line tall at the marker's end.
+                const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+                const texts = [];
+                while (walk.nextNode())
+                  if (mark.compareDocumentPosition(walk.currentNode)
+                      & Node.DOCUMENT_POSITION_FOLLOWING && !mark.contains(walk.currentNode))
+                    texts.push(walk.currentNode);
                 const words = document.createRange();
-                words.setStartAfter(mark);
-                words.setEnd(line, line.childNodes.length);
+                words.setStart(texts[0], 0);
+                words.setEnd(texts.at(-1), texts.at(-1).length);
                 const rows = [...words.getClientRects()];
                 // The marker is the item's box's, the nearest list item holding the line.
                 let item = line;

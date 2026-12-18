@@ -18,6 +18,7 @@ from pathlib import Path
 import click
 from playwright.sync_api import (
     Browser,
+    CDPSession,
     FrameLocator,
     Locator,
     Page,
@@ -140,9 +141,22 @@ ENGINES = ("chromium", "firefox", "webkit", "ios")
 # so any test can trip it, and the browser fixtures fail a test on that warning as on
 # one the page raised. Mode 0 (`nsIBounceTrackingProtection.MODE_DISABLED`) leaves the
 # feature off.
+#
+# A page reading the clipboard that another page or program wrote makes Firefox ask
+# the user to press a Paste menu first, which no headless run can press, so the read
+# never settles and a test waits out its worker. Firefox's own testing switch reads it
+# unasked, as Chromium does once its context holds the permission.
+#
+# Firefox sends a wheel to the box the last wheel scrolled until 1.5 s have passed
+# without one (`mousewheel.transaction.timeout`), wherever the pointer has gone since
+# within that box, so a wheel over a scrolling box inside a page the last wheel
+# scrolled scrolls the page, or the box, by how soon it came. At 0 each wheel scrolls
+# what stands under the pointer, as each of Chromium's wheel gestures does.
 FIREFOX_PREFS = {
     "ui.prefersReducedMotion": 0,
     "privacy.bounceTrackingProtection.mode": 0,
+    "dom.events.testing.asyncClipboard": True,
+    "mousewheel.transaction.timeout": 0,
 }
 
 
@@ -354,6 +368,25 @@ def screenshot(page) -> bytes:
     return page.screenshot()
 
 
+def chromium_alone(page: Page | Browser, reading: str) -> None:
+    """Skip the test asking for `reading`, one only Chromium gives, where `page` (or
+    the browser itself) is another engine's, as under the suite's `--browser firefox`:
+    the test has run in that engine as far as the question."""
+    browser = page.context.browser if isinstance(page, Page) else page
+    if browser and browser.browser_type.name != "chromium":
+        import pytest
+
+        pytest.skip(reading)
+
+
+def devtools(page: Page) -> CDPSession:
+    """A DevTools protocol session on `page`, for a reading or input only Chromium gives,
+    such as which rule drew a ring, the accessibility tree or a touch from the mouse
+    (`chromium_alone`)."""
+    chromium_alone(page, "reads Chromium's DevTools protocol")
+    return page.context.new_cdp_session(page)
+
+
 @contextmanager
 def chromium_metrics(page: Page, *, ticks: bool = False):
     """Read Chromium's counts of `page`'s renderer work for the life of the block:
@@ -361,7 +394,7 @@ def chromium_metrics(page: Page, *, ticks: bool = False):
     such as `LayoutCount`, `RecalcStyleCount`, `Nodes` and `TaskDuration`, the
     main thread's time in its tasks in seconds. With `ticks` its times are thread
     ticks, the CPU the thread spent, rather than wall time."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Performance.enable", {"timeDomain": "threadTicks"} if ticks else {})
     try:
         yield lambda: {
@@ -379,7 +412,8 @@ def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]
     out n boxes because something had changed them (`dirtyObjects`). A slow host
     scarcely changes a count, so it bounds what a change reaches rather than how long
     it takes. The trace records every tab, so the page is the only one working while
-    `act` runs."""
+    `act` runs. Only Chromium traces (`chromium_alone`)."""
+    chromium_alone(page, "reads Chromium's trace")
     browser = page.context.browser
     assert browser is not None
     browser.start_tracing(page=page, categories=["devtools.timeline"])
@@ -401,9 +435,7 @@ def slow_cpu(page: Page, rate: float) -> None:
     """Run Chromium's CPU for `page` `rate` times slower, through CDP, as on a slower
     machine than this one. Set before the page navigates, the throttle holds through
     every later navigation of the page."""
-    page.context.new_cdp_session(page).send(
-        "Emulation.setCPUThrottlingRate", {"rate": rate}
-    )
+    devtools(page).send("Emulation.setCPUThrottlingRate", {"rate": rate})
 
 
 def load(page: Page, address: str) -> None:

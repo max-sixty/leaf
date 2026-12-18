@@ -17,6 +17,7 @@ from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -67,14 +68,17 @@ def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
 def test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_it(
     browser, serve
 ):
-    """In Chromium a sample's page gets no rendering while its frame is off screen, so
-    a chart in a sample out of view draws only once its frame shows. The page reads as
-    ready without it: at once for a window sample, and for a block sample once the
-    deadline on its height passes (host/sample.js, `SIZING_MS`). A check that reads every
-    document the page can show brings each such frame into view, a sample's own
-    samples included, waits for its chart, and puts back every box it scrolled,
-    leaving nothing to move after it returns. One a scroll can't show, as in a box
-    clipped to nothing, stays as the page has it."""
+    """A chart in a sample out of view can draw only once its frame shows: a window
+    sample in a box scrolled away from it waits to load, and Chromium gives a loaded
+    frame's page no rendering while the frame is off screen, as the block sample's is
+    below the window (Firefox renders it, so there that chart has drawn). The page
+    reads as ready without it: at once for a window sample, and for a block sample
+    once the deadline on its height passes (host/sample.js, `SIZING_MS`). A check that
+    reads every document the page can show brings each such frame into view, a
+    sample's own samples included, waits for its chart, and puts back every box it
+    scrolled, leaving nothing to move after it returns. One a scroll can't show, as in
+    a box clipped to nothing, stays as the page has it, still loading where its engine
+    gives it no rendering."""
     chart = (
         '<lf-chart id="line" data-height="120"><pre>'
         '{ariaLabel: "A rising line", marks: [Plot.lineY([1, 3, 2, 4])]}'
@@ -114,10 +118,12 @@ def test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_i
         return frame.locator("lf-chart[data-lf-rendered]").count()
 
     wait_until_ready(page)
-    assert (drawn("shown"), drawn("boxed"), drawn("block")) == (1, 0, 0)
+    assert (drawn("shown"), drawn("boxed")) == (1, 0)
+    clipped = page.locator("#clipped")
+    unshown = clipped.get_attribute("data-lf-load-state")
     start_near_work(page)
-    assert (drawn("boxed"), drawn("block")) == (1, 1)
-    assert (drawn("outer", "inner"), drawn("clipped")) == (1, 0)
+    assert (drawn("boxed"), drawn("block"), drawn("outer", "inner")) == (1, 1, 1)
+    assert clipped.get_attribute("data-lf-load-state") == unshown
     places = """() => [scrollY, document.querySelector('#box').scrollTop,
         document.querySelector('#outer iframe').getBoundingClientRect().height]"""
     after = page.evaluate(places)
@@ -394,11 +400,14 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
 
 @pytest.mark.parametrize("clipboard_allowed", [True, False], ids=["allowed", "denied"])
 def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
-    browser, serve, clipboard_allowed
+    chromium_browser, serve, clipboard_allowed
 ):
     """The cross-origin sidecar delegates clipboard access to the page and a nested
     sample remains isolated. Copy keeps focus through an edit and reports the outcome
-    of one write attempt, including when permissions policy denies the write."""
+    of one write attempt, including when permissions policy denies the write.
+    Antigravity's desktop app draws the sidecar in Chromium, and the delegation is
+    Chromium's permissions policy, which Firefox implements no `clipboard-write` of, so
+    this runs in Chromium alone."""
     source = leaf_page(
         "Sidecar clipboard",
         """<h1 id="h">Sidecar clipboard</h1>
@@ -479,9 +488,10 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), SidecarHandler)
     with running_http_server(httpd):
         sidecar_port = httpd.server_address[1]
-        context = browser.new_context(
-            viewport={"width": 1200, "height": 900},
-            permissions=["clipboard-read", "clipboard-write"],
+        context = allow_clipboard(
+            chromium_browser.new_context(
+                viewport={"width": 1200, "height": 900},
+            )
         )
         page = context.new_page()
         watched(page)
@@ -556,5 +566,5 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             is False
         )
         # Leave the sidecar before its server stops so its poll loop does not fire
-        # during `browser` fixture teardown.
+        # during `chromium_browser` fixture teardown.
         page.goto("about:blank")

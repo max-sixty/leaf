@@ -38,9 +38,11 @@ from leaf.source.render_probes import rendered
 from leaf_dev.browser import ticked
 
 
-def test_native_clipping_preserves_only_painted_carry(browser, serve):
+def test_native_clipping_preserves_only_painted_carry(chromium_browser, serve):
     """Each case stands alone on one page in turn: its boxes shown, the others' out of
-    the box tree, so no case's field stands under another's point or clip."""
+    the box tree, so no case's field stands under another's point or clip. What a
+    clipped move painted is Chrome's layout-shift entry, which Firefox doesn't report,
+    so the test runs in Chromium."""
     source = leaf_page(
         "Native clipping",
         "".join(
@@ -53,7 +55,7 @@ def test_native_clipping_preserves_only_painted_carry(browser, serve):
         'height:30px;background:red"></div>',
         layout=None,
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     for name, _, _, _, hit, painted, delta in CLIPPING_CASES:
         page.evaluate(
             "name => document.getElementById(`case-${name}`).hidden = false", name

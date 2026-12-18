@@ -22,14 +22,15 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_harness import (
+    NO_ANSWER_CONSOLE,
     CutOff,
     _traffic,
+    consume_browser_errors,
     expect_preview_words,
     fetch_whole_state,
     heard_back,
     holding,
     http_error_console,
-    is_problem,
     open_page,
     open_threads,
     panel_settled,
@@ -45,7 +46,6 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
-from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf.source.render_probes import (
@@ -180,15 +180,7 @@ def test_automatic_read_refusal_keeps_message_unread(browser, serve):
     rendered(page)
     assert _read_events(serve.page_dir) == []
     assert adopted_state.taken(page) == answer["state"]["taken"]
-    assert take_browser_errors(page) == [
-        Finding(
-            "console-error",
-            values={
-                "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-                "url": request.request.url,
-            },
-        )
-    ]
+    consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     cut.restore()
     with sending(page, "read on a new visit"):
@@ -553,17 +545,7 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
         if event["author"] == "user"
     ] == ["comment", "resolve"]
     assert " not saved" not in _said(page)
-    reported_browser_errors(
-        page,
-        lambda error: (
-            is_problem(error, http_error_console(400))
-            and "/api/event" in error.values["url"]
-        ),
-        lambda error: (
-            is_problem(error, "Failed to load resource: net::ERR_FAILED")
-            and "/api/event" in error.values["url"]
-        ),
-    )
+    reported_browser_errors(page, http_error_console(400), NO_ANSWER_CONSOLE)
 
 
 @pytest.mark.parametrize(

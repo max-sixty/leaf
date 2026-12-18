@@ -434,11 +434,14 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
         page.evaluate("() => getComputedStyle(document.body, '::after').content")
         == "none"
     )
-    # The deliberately empty registry has no $layer; unrelated startup failures
-    # must still reach the browser fixture.
+    # The deliberately empty registry has no $layer, whose `generation` each engine's
+    # TypeError names in its own words; unrelated startup failures must still reach
+    # the browser fixture.
     reported_browser_errors(
         page,
-        "page failed to start: Cannot read properties of undefined (reading 'generation')",
+        lambda problem: re.search(
+            r"page failed to start: .*\bgeneration\b", said(problem) or ""
+        ),
     )
 
 
@@ -474,10 +477,12 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
         predicate=lambda message: "page failed to start" in message.text
     ):
         page.goto(
-            serve(
-                GENERIC_VISUAL_PAGE,
-                layer_registry=GENERIC_VISUAL_LAYER,
-                layer_widgets=visual_widgets(invalid_part_id=True),
+            asked_again(
+                serve(
+                    GENERIC_VISUAL_PAGE,
+                    layer_registry=GENERIC_VISUAL_LAYER,
+                    layer_widgets=visual_widgets(invalid_part_id=True),
+                )
             ),
             wait_until="load",
         )
@@ -513,6 +518,10 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
             predicate=lambda message: "read failed" in message.text
         ):
             page.goto(url, wait_until="load")
+        # The body's parse error, in this engine's words.
+        malformed = "read failed: " + page.evaluate(
+            "() => { try { JSON.parse('not-json'); } catch (error) { return error.message; } }"
+        )
         page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
         expect(panel_field(page)).to_have_attribute(
             "placeholder", re.compile("^Latest changes not shown — reload")
@@ -532,16 +541,14 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
                 for event in events_model.read_events(serve.page_dir)
                 if event["kind"] == "error"
             ],
-            lambda errors: any(
-                error.startswith("read failed: Unexpected token") for error in errors
-            ),
+            lambda errors: malformed in errors,
             failure="the malformed state body never reached the log",
         )
     finally:
         page.close()
     # As above: the malformed answer is given to every read, and the page keeps
     # asking, so the list is settled by the page ending rather than by a wait.
-    consume_browser_errors(page, "read failed: Unexpected token")
+    consume_browser_errors(page, malformed)
 
 
 def answer_as_another_runtime(page):
@@ -2883,7 +2890,11 @@ def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
     expect(page.locator("#words")).to_have_text("Words.")
     expect(page.locator("#written")).to_have_count(0)
     expect(page.locator(".lf-chrome").first).to_be_attached()
-    consume_browser_errors(page, "Failed to execute 'write' on 'Document'")
+    # Each engine says it ignored the write: Chromium "Failed to execute 'write' on
+    # 'Document': It isn't possible to write into a document from an
+    # asynchronously-loaded external script", Firefox "A call to document.write()
+    # from an asynchronously-loaded external script was ignored".
+    consume_browser_errors(page, "asynchronously-loaded external script")
 
 
 def test_a_page_the_suite_opens_has_read_the_log(browser, serve):

@@ -7,6 +7,7 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     open_page,
     over_plain_http,
@@ -49,7 +50,7 @@ def test_sample_diagnostics_copy_failure_keeps_a_visible_manual_copy_route(
         f"{MENU_ROOM}</template></lf-sample>",
     )
     page = open_page(browser, serve(source))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     sample = page.locator("#practice")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()

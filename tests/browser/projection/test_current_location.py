@@ -38,6 +38,7 @@ from render_harness import (
     sending,
     stamp_page,
     suggestion_control,
+    tab_onto,
     take_browser_errors,
     told,
     wait_for_revision,
@@ -794,11 +795,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     # never on the control that reopens it. What is asserted here is the band the ring
     # is drawn in while they stand there.
     toggle = page.locator(".lf-fp-leaf")
-    toggle.focus()
-    # Return by keyboard to exercise the same focus band through sequential navigation.
-    page.keyboard.press("Tab")
-    page.keyboard.press("Shift+Tab")
-    expect(toggle).to_be_focused()
+    tab_onto(toggle)
     assert toggle.evaluate(RING) == row_ring, (
         "the user located in the chrome is drawn in some other band than the "
         f"one a decision uses: {toggle.evaluate(RING)} against {row_ring}"

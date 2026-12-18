@@ -56,6 +56,7 @@ from render_harness import (
     selection_field,
     sending,
     suggestion_control,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -70,7 +71,7 @@ from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import layout_passes
 
 # The keys of the bar's other responses, in each engine.
@@ -2559,7 +2560,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.tap()
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def centre(emoji):
         box = strip.locator(f'.lf-react[data-lf-emoji="{emoji}"]').bounding_box()
@@ -2702,8 +2703,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
     }"""
     # The trigger stands ringed from the keyboard as it is pressed, a ring the platform
     # would otherwise carry onto the reaction the press puts the user on.
-    page.keyboard.press("Shift")
-    trigger.focus()
+    tab_onto(trigger)
     assert trigger.evaluate("node => node.matches(':focus-visible')")
     trigger.click()
     selected = strip.locator('.lf-react[data-lf-emoji="👍"]')

@@ -18,6 +18,8 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import patch_value
 from render_harness import (
+    PASTE_PNG,
+    allow_clipboard,
     leaf_page,
     open_page,
     open_threads,
@@ -182,16 +184,7 @@ def paste_image(field, pixels, *, count=1):
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(
-        """(box, {encoded, count}) => {
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              for (let index = 0; index < count; index += 1)
-                transfer.items.add(new File([bytes], `rendering-${index}.png`, {type: 'image/png'}));
-              box.dispatchEvent(new ClipboardEvent('paste', {
-                bubbles: true, cancelable: true, clipboardData: transfer,
-              }));
-            }""",
-        {"encoded": base64.b64encode(pixels).decode(), "count": count},
+        PASTE_PNG, {"encoded": base64.b64encode(pixels).decode(), "count": count}
     )
 
 
@@ -504,7 +497,7 @@ def seated_page(serve, kind):
 def paste(page, text):
     """Paste `text` into the focused box through the clipboard, as a user's paste
     arrives: one edit, which CodeMirror scrolls its caret into view for."""
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate("text => navigator.clipboard.writeText(text)", text)
     page.keyboard.press("ControlOrMeta+v")
     rendered(page)
@@ -709,6 +702,12 @@ export default defineWidget('lf-capture-art', CaptureArt);
         context=context,
     )
     page.locator("#capture-target").scroll_into_view_if_needed()
+    scroll_settled(page)
+    # Firefox scrolls to fractions of a pixel, and at a scale of 2 it then paints a
+    # fixed layer, as the capture area is, off the page by up to that fraction. At a
+    # whole pixel, as Chromium always stands, a crop at the area's box reads the
+    # pixels the area shows.
+    page.evaluate("scrollTo(0, Math.round(scrollY))")
     scroll_settled(page)
     assert page.evaluate("scrollY") > 0
     return page

@@ -44,7 +44,7 @@ from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
 from leaf.source import render_probes as render_probes_model
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import route_modules
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -216,7 +216,7 @@ TOUCH_ONLY = UNLINKED | {
 TOUCH_ONLY_MODULE = """
 import { Html, Schema } from '/vendor/effect-ui.js';
 import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-if (navigator.maxTouchPoints > 0) throw new Error('This module refuses touch');
+if (matchMedia('(pointer: coarse)').matches) throw new Error('This module refuses touch');
 const TouchOnly = Html.component({
   name: 'TouchOnly',
   props: Schema.Struct(widgetProps),
@@ -579,7 +579,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
         viewport.scroll_into_view_if_needed()
         box = viewport.bounding_box()
         point = {"x": box["x"] + box["width"] * 0.75, "y": box["y"] + box["height"] / 2}
-        finger = page.context.new_cdp_session(page)
+        finger = devtools(page)
         for kind, points in (
             ("touchStart", [point]),
             ("touchMove", [point | {"x": point["x"] - 100}]),

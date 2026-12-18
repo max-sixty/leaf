@@ -1956,7 +1956,11 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     one that throws still reaches the page's error collector and the rest install,
     as they did as separate scripts. With `native_frames` the page takes the
     browser's own animation frames back from Playwright's clock before cause tracking
-    wraps them, which needs the clock's script to run first (`clocked`)."""
+    wraps them, which needs the clock's script to run first (`clocked`).
+
+    None installs in a document the browser draws itself for one image, video or
+    audio file, as a press on a picture's original opens: no page script runs there
+    to judge, and Firefox's viewer restates the title it writes."""
     sensors = [
         WRITE_WATCH_SOURCE.read_text(),
         WATCH_PLATFORM_SOURCE.read_text(),
@@ -1996,9 +2000,13 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
           window.__lfVendorImport = name => entry(`vendor/${name}`);
         })();""",
     ]
-    return "\n".join(
-        f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
-        for sensor in sensors
+    return (
+        "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n"
+        + "\n".join(
+            f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
+            for sensor in sensors
+        )
+        + "\n}"
     )
 
 

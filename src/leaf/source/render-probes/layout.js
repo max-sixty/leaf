@@ -35,8 +35,7 @@ const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
 // A direct document child granted a wider track by its own declared width.
 // Holders request their own width; a wide child alone stays inside its holder.
 /** @param {CSSStyleDeclaration} style */
-const breaksOut = (style) =>
-  style.getPropertyValue("--lf-breakout").trim() === "1";
+const breaksOut = (style) => style.getPropertyValue("--lf-breakout").trim() === "1";
 
 const MAX_OVERFLOWING = 3;
 
@@ -516,8 +515,8 @@ export function misplacedBoxes() {
     { styleOf, rectOf },
   );
   const wides = new Set(
-    [...main.querySelectorAll("[data-lf-space]")].filter(
-      (el) => breaksOut(styleOf(el)),
+    [...main.querySelectorAll("[data-lf-space]")].filter((el) =>
+      breaksOut(styleOf(el)),
     ),
   );
   // A widget the registry declares wide is answered for out here, the way

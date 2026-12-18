@@ -405,7 +405,7 @@ _RUNTIME_EVENTS = {
     for name in re.findall(r'^\s+"([a-z][\w-]*)":', events, re.M)
 }
 _RUNTIME_REACH = re.compile(
-    r"""(?:import\(\s*|from\s+)["'`]/runtime/"""
+    r"""(?:import\(\s*(?:new URL\(\s*)?|from\s+)["'`]/runtime/"""
     rf"|\.(?:{'|'.join(sorted(_RUNTIME_PROPERTIES))})\b"
     rf"""|["'`](?:{"|".join(sorted(_RUNTIME_EVENTS))})["'`]"""
 )

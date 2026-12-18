@@ -27,7 +27,6 @@
  * It imports only types, so it compiles to a script a page runs before any module.
  */
 import type * as Checks from "/runtime/check-api.js";
-import type { TrafficLedger } from "/runtime/check-api.js";
 
 /** A goal as `painted.py` arms it, with when its first frame met it. */
 type Goal = { name: string; at: number | null; attempt?: string } & (
@@ -39,7 +38,7 @@ type Goal = { name: string; at: number | null; attempt?: string } & (
   | { fact: "searching"; arg?: undefined }
   | { fact: "revision"; arg: { revision: number; id: string; words: string } }
 );
-type Watch = { goals: Goal[]; document: string; ledger: TrafficLedger };
+type Watch = { goals: Goal[]; document: string; ledger: Checks.TrafficLedger };
 
 (() => {
   if (window !== window.top || location.protocol === "about:") return;
@@ -234,7 +233,7 @@ type Watch = { goals: Goal[]; document: string; ledger: TrafficLedger };
   const ledger = () =>
     JSON.parse(
       document.documentElement.dataset.lfTraffic ?? '{"sends":0,"asked":0}',
-    ) as TrafficLedger;
+    ) as Checks.TrafficLedger;
   // The long-frame reader `main_thread.js` installs beside this script, where it does.
   const mainThread = (): unknown => Reflect.get(window, "__leafMainThread");
   const call = (name: string): unknown => {

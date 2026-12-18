@@ -28,7 +28,6 @@
  */
 
 
-
 /** A goal as `painted.py` arms it, with when its first frame met it. */
 
 
@@ -234,7 +233,7 @@
   const ledger = () =>
     JSON.parse(
       document.documentElement.dataset.lfTraffic ?? '{"sends":0,"asked":0}',
-    )                 ;
+    )                        ;
   // The long-frame reader `main_thread.js` installs beside this script, where it does.
   const mainThread = ()          => Reflect.get(window, "__leafMainThread");
   const call = (name        )          => {

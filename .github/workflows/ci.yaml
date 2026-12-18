@@ -460,13 +460,19 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      # The run writes to a file rather than a pipe: Playwright's driver shares the
+      # stream and can leave it non-blocking, and a long failure report then fails
+      # pytest's own write partway through the run (BlockingIOError). The log's end,
+      # which names every failure, follows in the step's output.
       - name: 🧪 Python tests in Firefox
         shell: bash
         run: |
           mkdir -p .tmp/test-results
           uv run timeout --verbose --signal=INT --kill-after=1m 5h \
             pytest tests -n 3 -v --run-nightly --browser firefox --junitxml=.tmp/test-results/results.xml \
-            2>&1 | tee .tmp/test-results/output.log
+            > .tmp/test-results/output.log 2>&1 || status=$?
+          grep -E '^(FAILED|ERROR) |^=+ .* in [0-9.]+s' .tmp/test-results/output.log || true
+          exit "${status:-0}"
 
       - name: Upload pytest results
         if: always()

@@ -78,7 +78,7 @@ export function createFieldPreview(
     Decoration,
     BlockWrapper,
   }: typeof CodeMirror,
-  { message, reading }: FieldReading,
+  { message, reading, showsSpaces }: FieldReading,
 ) {
   const hide = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
@@ -385,8 +385,8 @@ export function createFieldPreview(
         if (/\S/.test(placed[i]!.words ?? "")) return true;
       return false;
     };
-    // Only a message's top-level paragraphs preserve spaces (rendered.css,
-    // `.lf-msg-text > p`). Their inline tokens follow them in source order.
+    // Where the paragraph that shows its spaces (`showsSpaces`) ends. Its inline tokens
+    // follow it in source order.
     let preserveSpacesUntil = 0;
     for (let placedIndex = 0; placedIndex < placed.length; placedIndex++) {
       const placement = placed[placedIndex]!;
@@ -483,8 +483,9 @@ export function createFieldPreview(
             }).range(from, to),
           );
       } else if (token.type === "paragraph_open") {
-        if (token.level === 0 && state.facet(message)) preserveSpacesUntil = to;
-        eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
+        if (showsSpaces(state, token)) preserveSpacesUntil = to;
+        else
+          eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
       } else if (isBlockPlacement(placement, "heading_open")) {
         // Each heading's line names its level, whose size a field that edits a
         // body in place draws it at (text-field.js). A setext heading's underline is
@@ -733,8 +734,8 @@ export function createFieldPreview(
       }
     }
     // The spaces that lead a line, after its containers' markers, the message drops: an
-    // item's indent on its later lines, and the spaces before a paragraph's or a
-    // heading's words or a quote's marker. They stay hidden, never revealed, so the
+    // item's indent on its later lines, and the spaces before a heading's words, a
+    // quote's marker, or a paragraph's words in either (`showsSpaces`). They stay hidden, never revealed, so the
     // words don't jump as the caret arrives or leaves. A nested item's own line keeps
     // its indent in its marker.
     const indents = new Set();

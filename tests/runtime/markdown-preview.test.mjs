@@ -30,6 +30,7 @@ const EMITS = {
   file_formulas: ["code_inline"],
   safe_links: [],
   // block
+  line_start: ["paragraph_open"],
   code: ["code_block"],
   fence: ["fence"],
   blockquote: ["blockquote_open"],

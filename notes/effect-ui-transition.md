@@ -507,11 +507,28 @@ Each document-pass stage goes in the PR that removes its last user.
     `mount`, `destroy` and the lent face's text and style writes with their restore
     (`wornBindingBadges`, `restoreBindingBadges`), the afterimage's hand-built ghost and
     `paintHintChip`, and `paintKeySequence` and `keySequenceElement`.
-  - **G, the rest: the chrome slot** (within item 11): the document root's adoption of
-    the chrome root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it
-    (`page-status.ts`, `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to jumps in
-    `leaf.ts`). Media uses the root's identity, and `base/chrome.ts`'s foreground order is
-    intentional.
+  - **G, the rest: the chrome slot: done (#G2PR).** `ChromeRoot` draws every chrome
+    surface itself, in an order that is the contract (`document-root.ts`, the header): a
+    surface anchored to another's boxes comes after it, so the corner chips follow the
+    margin's rows and the comment box, and Go-to's chips the page's jumps. The live
+    region is a view of the announcement `Notifications` last made, each in a node keyed
+    by its number, so the same words said twice arrive twice (`LiveRegion`,
+    `transport/notifications.ts`). The page status is a view on a live page
+    (`PageStatus`, `panel/page-status.ts`): what it has told the user is its Model, a
+    Subscription hears each reading, one Command (`TellStatus`) holds the error,
+    announces and plays the pickup, and a Mount on the `.lf-dot` mark it draws loads the
+    icon and paints the tab. The page's jumps are a view on a live page (`GoToJumps`,
+    `panel/page-keys/go-to-sequence.ts`): a press is `SayRan` and `PressGoTo`, and
+    `standPageJumps` writes only styles on the jumps a Mount registers. A press on an
+    image the viewer opens is heard by a Subscription of `MediaKeys` while the chrome
+    stands (`records/media.ts`). The measuring probes stand in `body` as Leaf's own
+    (`data-lf-runtime`), and Design mode's legend hears none of Leaf's nodes come and go
+    there. `markPageUpgraded` sets the atom the status reads. It deleted
+    `base/chrome.ts` (`chromeRoot`, `chromeForeground`) with the root's `Adopt` of it,
+    `liveEl` and `announceNow`, `mountPageStatus` with its module state and boot's
+    hand-run `loadIcon`, `goToJumps` and the jumps built by hand with their listeners,
+    media's module-level click listener with its `chromeRoot.isConnected` check, and the
+    `lf-upgraded` event.
   - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers
     need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps
     its root.
@@ -707,11 +724,11 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).
-- **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
+- **11 (Chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the rest of the
-  closers (#10113, #10121, #10132), the key chips (#10144).
+  closers (#10113, #10121, #10132), the key chips (#10144), the chrome slot (#G2PR).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

@@ -281,8 +281,8 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
         ("press-threw", "<lf-deletion id=deletion>", "Reason"),
     }, findings
     reported = {f.at: f.values["text"] for f in findings}
-    assert (
-        "RecordAction.record is not a function" in reported["<lf-verdict id=verdict>"]
-    )
+    # The engine's own words for the call: Chromium names the receiver
+    # (`RecordAction.record`), Firefox an `(intermediate value).record`.
+    assert ".record is not a function" in reported["<lf-verdict id=verdict>"]
     assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
     assert all(f.refuses for f in findings), findings

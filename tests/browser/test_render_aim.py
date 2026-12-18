@@ -99,7 +99,7 @@ from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import quotes
 
@@ -378,7 +378,10 @@ def test_a_growing_text_comment_keeps_its_side_and_the_page_still(
     expect(field).to_have_js_property("value", content)
     write(field, "Brief")
     expect(field).to_have_js_property("value", "Brief")
-    assert field.bounding_box()["height"] == compact["height"]
+    # Within less than either engine's layout unit (1/64 or 1/60 px): Firefox hands
+    # Playwright a box's edges in float32, so a 44 px box standing at y 484.167 reads
+    # 43.99997 high.
+    assert field.bounding_box()["height"] == pytest.approx(compact["height"], abs=0.01)
 
 
 def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser, serve):
@@ -1793,9 +1796,10 @@ def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
     not, and within a pixel of a seam that place is a different item: ⌥ over an option
     group outlined the option above the seam and the press commented on the one below it.
     So the aim is put within a quarter pixel of a seam, where the true point and its
-    rounded twin name different items, and the item it is held to is read off the point,
-    since which of the two the true point is over depends on where in the pixel the seam
-    fell.
+    rounded twin name different items, and the press has to take the item the outline
+    names. Chromium delivers the pointer at the true point; Firefox delivers every pointer
+    event at a whole pixel, where the two readings meet by construction, so there this
+    case holds only their agreement.
 
     The fixture paragraphs butt, so a pointer resting on their shared edge is inside both
     by the width of a rounding, and nothing makes two hit tests tie-break a shared edge
@@ -1814,12 +1818,17 @@ def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
         )
         page.mouse.move(seam["x"], seam["y"])
         page.keyboard.down("Alt")
-        expect(page.locator("[data-lf-aimed]")).to_have_id(seam["at"])
+        expect(page.locator("[data-lf-aimed]")).to_have_count(1)
+        promised = page.evaluate(AIMED)
+        assert promised in ("seam-upper", "seam-lower"), promised
         page.mouse.click(seam["x"], seam["y"])
         page.keyboard.up("Alt")
         # The press focuses Comment on the item the aim held.
         open_compact_comment(page)
-        assert page.evaluate(DRAFT_MARK) == seam["at"]
+        assert page.evaluate(DRAFT_MARK) == promised, (
+            f"the outline promised {promised} beside the seam and the press commented "
+            f"on {page.evaluate(DRAFT_MARK)}"
+        )
         page.keyboard.press("Escape")
         expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
@@ -4156,7 +4165,12 @@ def test_focus_projection_follows_modality_and_leaves_private_controls_their_rin
             expect(page.locator(FOCUS_MARK)).to_have_count(0)
             page.keyboard.press("ArrowRight")
             expect(control).to_be_focused()
-            assert control.evaluate("node => node.matches(':focus-visible')")
+            rendered(page)
+            # The key begins the cue where the browser's own `:focus-visible` does, as
+            # Chromium's does and Firefox's doesn't after a click, and the mark follows.
+            if not control.evaluate("node => node.matches(':focus-visible')"):
+                expect(page.locator(FOCUS_MARK)).to_have_count(0)
+                continue
             expect(page.locator(FOCUS_MARK)).to_have_count(1)
             expect(control).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
             ring = control.evaluate(MARK)
@@ -4369,7 +4383,7 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
     expect(page.locator(".lf-response-control")).to_be_focused()
     rendered(page)
     before = page.locator(".lf-anchored-comment-box").bounding_box()
-    session = context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)
@@ -4426,6 +4440,9 @@ def _open_attachment_draft(browser, url, target):
         "data-lf-says", "notice"
     )
     destination = page.locator(target).first
+    # Tab from the page's top: a draft an earlier call left comes back focused, and
+    # Firefox's Tab past the last stop returns to it rather than to the first.
+    focus.release_focus(page)
     for _ in range(50):
         if destination.evaluate("el => el.matches(':focus-within')"):
             break

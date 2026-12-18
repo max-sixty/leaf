@@ -21,6 +21,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     WORDS_RECTS,
+    allow_clipboard,
     draft_control,
     expect_panel_says,
     expect_questions_answered,
@@ -135,9 +136,10 @@ def test_reactionless_other_responses_can_turn_the_compact_field_into_a_suggesti
 
 def test_a_passage_selection_keeps_native_copy_and_context_menu(browser, serve):
     """Leaf may offer a response without taking the browser's selection gestures."""
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     page = open_page(browser, serve(INLINE_PAGE), context=context)
     paragraph = page.locator("#p")

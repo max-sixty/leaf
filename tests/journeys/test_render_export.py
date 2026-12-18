@@ -217,9 +217,11 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
             "media.js": "import { scopedMediaUrl } from '/runtime/widget-api.js'; document.querySelector('#from-api').src = scopedMediaUrl('/media/2930ad3df7819c50.mp4?ignored=1');"
         },
     )
-    page = open_page(browser, url)
+    # Heard from the first load: Firefox plays a later load of the same recording from
+    # its media cache, which asks the server nothing.
+    context = browser.new_context()
     media_responses = []
-    page.on(
+    context.on(
         "response",
         lambda response: (
             media_responses.append(response)
@@ -227,6 +229,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
             else None
         ),
     )
+    page = open_page(browser, url, context=context)
     exported = tmp_path / "recordings.html"
     exporting_model.cmd_export(serve.page_dir, exported, None, runtime=True)
     exported_source = exported.read_text()

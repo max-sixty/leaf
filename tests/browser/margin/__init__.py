@@ -19,7 +19,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 
 COMMENT_ON_QUESTION = {
     "kind": "comment",
@@ -478,7 +478,7 @@ PANE_PIN_PAGE = leaf_page(
 
 def _focused_editor_caret(page):
     """Read the real caret inside the control's closed root, through Chrome's DOM."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     try:
         focused = session.send(
             "Runtime.evaluate", {"expression": "document.activeElement"}

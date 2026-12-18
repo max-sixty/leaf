@@ -11,11 +11,11 @@
    it is drawn, as the command reference does (panel/page-keys/command-reference.js). It
    draws everything inside it: the head with Close, the search, the groups and their
    rows, and the line standing in their place. Its Model is what the user types into
-   the search and where the walk over the rows stands. It filters the groups as the user
-   types and keys each group and row by its entry, so a refresh keeps the nodes it
-   doesn't change and neither cancels a held pointer nor moves focus. Scroll anchoring
-   holds the first box the list shows where it stands, and the map holds the row the
-   user is on across each draw of new entries (`HoldPlace`). Each row draws what it says
+   the search. It filters the groups as the user types and keys each group and row by
+   its entry, so a refresh keeps the nodes it doesn't change and neither cancels a held
+   pointer nor moves focus. Scroll anchoring holds the first box the list shows where it
+   stands, and the map holds the row the user is on across each draw of new entries
+   (`HoldPlace`). Each row draws what it says
    of its entry and of the receipt it shows as the margin's controls do
    (features/contribution-controls.js, `entryAttributes`, `receiptAttributes`), a
    contributed row with its contribution's question among its key scopes, and one Mount
@@ -25,8 +25,10 @@
    As the map opens, it reads where the user stands, before the dialog takes focus
    (`CaptureMap`), and draws once it has. Where the user goes then, and as they step
    from the search into the rows, is the component's to say, with `HtmlCommand` on its
-   refs, which runs once the draw has committed. Every way out closes the dialog by its
-   draw and says where the user lands once that draw has committed
+   refs, which runs once the draw has committed, and each step of the walk over the rows
+   is a Command of its own that lands on the row it names (`LandOnRow`), so a step onto
+   the row the user stands on, as a second Home, lands them again. Every way out closes
+   the dialog by its draw and says where the user lands once that draw has committed
    (records/dialog-opening.js, `handOn`). Escape, Close and the platform's close
    request, such as Android's back, hand the user back to the control that opened the
    map, else to where they stood, else to their reading position (`DismissMap`). A
@@ -318,9 +320,6 @@ const EntrySchema = strictRef       (
 const PageMapProps = Schema.Struct({ opening: MapOpeningSchema });
 const PageMapModel = Schema.Struct({
   query: Schema.String,
-  // Where the walk over the rows last stepped to, by its row's key, and how many steps
-  // it has taken, so a step to the row it stands on lands it again (`Walk`).
-  walk: Schema.NullOr(Schema.Struct({ key: Schema.String, step: Schema.Number })),
   // Whether the map has read where the user stood as it opened, which it draws after.
   captured: Schema.Boolean,
   // Where dismissal hands the user back: the control that opened the map, else where
@@ -377,6 +376,8 @@ const stopsOf = (groups                  , query        ) =>
   groups.flatMap((group) =>
     shows(group, query) ? group.actions.filter(pressable) : [],
   );
+const stopKeys = (groups                  , query        ) =>
+  stopsOf(groups, query).map(({ key }) => key);
 // The row an opening on `entry` puts the user on: the first option of the spill it
 // opened for, else the group's first row.
 const openingRow = (
@@ -615,52 +616,39 @@ const KeepPlace = keepPlace("PageMap.place", mapOpening, {
     query ? { ...current, query, caret, ended: true } : null,
 });
 
-// Each step of the walk lands on the row it names (`walk`), and the panel says where it
-// stands among the rows the search shows (`stops`) for as long as the walk stands, as
-// the search narrows them or entries arrive (records/walk-position.js, `landOn`).
-const Walk = Mount.make(
+// Each step of the walk lands on the row it names, and the panel says where the user
+// stands among the rows the search shows for as long as the walk stands, as entries
+// arrive or the words in the search change (records/walk-position.js, `landOn`). The
+// position reads those rows from the sheet under the words the search field holds.
+const LandOnRow = UiCommand.make(
   "PageMap.walk",
-  {
-    args: {
-      stops: Schema.Array(Schema.String),
-      walk: Schema.NullOr(Schema.Struct({ key: Schema.String, step: Schema.Number })),
-    },
-  },
-  (
-    _head             ,
-    args                                                                          ,
-    changes                            ,
-  ) =>
+  { args: { key: Schema.String } },
+  ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const row = (key                    ) =>
-        key === undefined
+      const { registry } = documentRuntime;
+      const row = (at                    ) =>
+        at === undefined
           ? Effect.succeed(null)
-          : Effect.map(refs.lookup(RowRef.at(key)), Option.getOrNull);
-      let latest = args;
-      // A walk the Mount found standing as it started has landed already.
-      let landed = args.walk?.step;
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.gen(function* () {
-          latest = next;
-          const { walk, stops } = next;
-          if (!walk || walk.step === landed) return;
-          landed = walk.step;
-          const at = yield* row(walk.key);
-          const ends = [yield* row(stops[0]), yield* row(stops.at(-1))];
-          if (at)
-            landOn(at, {
-              id: "map",
-              noun: "Entry",
-              position: () =>
-                listWalkPosition(
-                  latest.stops,
-                  documentRuntime.registry.get(focusedRowAtom),
-                ),
-              list: () => ends,
-            });
-        }),
-      );
+          : Effect.map(refs.lookup(RowRef.at(at)), Option.getOrNull);
+      const search = Option.getOrNull(yield* refs.lookup(SearchRef));
+      const stops = () =>
+        stopKeys(registry.get(sheetAtom).groups, needle(search?.value ?? ""));
+      const to = yield* row(key);
+      if (!to) return Component.noop;
+      const shown = stops();
+      const ends = [yield* row(shown[0]), yield* row(shown.at(-1))];
+      landOn(to, {
+        id: "map",
+        noun: "Entry",
+        // The sheet is read only while the user is on a row, and so while the map
+        // stands to draw it.
+        position: () => {
+          const at = registry.get(focusedRowAtom);
+          return at === null ? null : listWalkPosition(stops(), at);
+        },
+        list: () => ends,
+      });
       return Component.noop;
     }),
 );
@@ -869,7 +857,6 @@ export const PageMap = Html.component({
   init: ($) =>
     $.set({
       query: $.props.opening.query,
-      walk: null,
       captured: false,
       returnTo: null,
       closing: false,
@@ -918,15 +905,11 @@ export const PageMap = Html.component({
     },
     Walked: ($, { binding }) => {
       const from = $.reads.row;
-      const stops = stopsOf($.reads.sheet.groups, needle($.model.query)).map(
-        ({ key }) => key,
-      );
+      const stops = stopKeys($.reads.sheet.groups, needle($.model.query));
       if (binding === "ArrowUp" && from !== null && from === stops[0])
         return $.run(HtmlCommand.focus(SearchRef, noop));
       const key = walkTarget(stops, from, binding);
-      return key === undefined
-        ? $.model
-        : $.evolve({ walk: { key, step: ($.model.walk?.step ?? 0) + 1 } });
+      return key === undefined ? $.model : $.run(LandOnRow.make({ key }));
     },
     Pressed: ($, { key }) => {
       if ($.model.closing) return $.model;
@@ -1005,23 +988,17 @@ export const PageMap = Html.component({
           .class("lf-page-map-body")
           .onMount(KeepPlace({ key: h.props.opening.key }))
           .children(
-            // The walk lands rows through their refs, so it stands on the head and
-            // leaves the list's one mount to its reading region.
-            h.div
-              .class("lf-dialog-head")
-              .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
-              .children(
-                h.strong.class("lf-dialog-title").children("Page Map"),
-                actionPress(
-                  h,
-                  "symbol",
-                  "",
-                  "Close Page Map",
-                  { key: "close", action: "close" },
-                  (press) =>
-                    press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
-                ),
+            h.div.class("lf-dialog-head").children(
+              h.strong.class("lf-dialog-title").children("Page Map"),
+              actionPress(
+                h,
+                "symbol",
+                "",
+                "Close Page Map",
+                { key: "close", action: "close" },
+                (press) => press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
               ),
+            ),
             searchView(h, model.query, h.props.opening.caret),
             // The list scrolls a reading region hosted by `dialog`.
             h.div

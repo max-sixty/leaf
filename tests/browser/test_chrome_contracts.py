@@ -56,7 +56,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 
@@ -1998,7 +1998,7 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
         box.click()
     write(box, MARKDOWN)
     box.evaluate("box => box.id = 'draft-face-editor'")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("DOM.enable")
     cdp.send("CSS.enable")
     document = cdp.send("DOM.getDocument", {"depth": -1, "pierce": True})["root"]

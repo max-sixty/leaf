@@ -186,7 +186,7 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
     follow.click()
     expect(preview.get_by_role("heading", name="New Title")).to_be_focused()
     assert preview.locator("td").evaluate_all(
-        "cells => cells.map((cell) => getComputedStyle(cell).textAlign.replace('-webkit-', ''))"
+        "cells => cells.map((cell) => getComputedStyle(cell).textAlign.replace(/^-(webkit|moz)-/, ''))"
     ) == ["center", "right", "right"]
     fields = preview.locator("input")
     expect(fields).to_have_count(2)

@@ -361,8 +361,10 @@ plot.fillRect(0, 0, 30, 20);
     widget = page.locator("#offline-widget")
     expect(widget.locator("#choice")).to_have_text("chosen")
     assert widget.evaluate("w => getComputedStyle(w, '::before').content") == "none"
-    expect(page.locator("#shot")).to_have_js_property("naturalWidth", 64)
-    expect(page.locator("img#plot")).to_have_js_property("naturalWidth", 30)
+    # Read once the load event has waited for the images: Playwright's Firefox never
+    # settles `to_have_js_property` on a page whose scripts are off.
+    assert page.locator("#shot").evaluate("img => img.naturalWidth") == 64
+    assert page.locator("img#plot").evaluate("img => img.naturalWidth") == 30
     expect(page.locator("#ran")).to_have_text("20 Nov, 02:10 UTC")
     # The clock time, as the platform that drew the file writes it, with its zone, in
     # the page and in a widget's shadow tree.

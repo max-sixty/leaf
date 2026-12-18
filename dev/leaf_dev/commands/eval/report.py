@@ -212,7 +212,7 @@ def measures(sample: dict) -> dict:
         initial = {}
     cost = observed_sum(p.get("cost_usd") for p in session)
     if cost is None and not session:
-        cost = (sample["result"].get("response") or {}).get("cost")
+        cost = sample["cost"]
     return {
         "initial_minutes": initial.get("minutes") if initial.get("completed") else None,
         "minutes": observed_sum(p.get("minutes") for p in session),
@@ -539,9 +539,20 @@ def pair_section(
             )
             + f"</div>{reasons(pair)}"
         )
+    pair_costs = [(label, measures(sample)["cost"]) for label, _, sample in columns]
+    cost_line = (
+        '<p class="report-meta">Author cost: '
+        + escape(
+            " · ".join(f"{label} {shown_cost(cost)}" for label, cost in pair_costs)
+        )
+        + "</p>"
+        if any(cost is not None for _, cost in pair_costs)
+        else ""
+    )
     shown_number = n if display_number is None else display_number
     return (
         f'<section id="{sid}"><h3>{escape(pair_label(shown_number, pair))}: {escape(heading)}</h3>'
+        f"{cost_line}"
         f"{notes}"
         f"{comparison_screens(page, sid, [(label, sample) for label, _, sample in columns])}"
         f"{earlier}"
@@ -1646,11 +1657,40 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
         pair.get("judge") for row in rows for _, pair, _ in row["judgments"]
     ):
         meta_parts.append(f"judge: {next(iter(judge_names))}")
+    row_costs = [
+        (measures(row["leaf"])["cost"], measures(row["html"])["cost"]) for row in rows
+    ]
+    # Dedupe by authored origin so passing a `--from` regrade alongside its original
+    # run does not count the same author spend twice.
+    origin_pairs = {
+        (row["leaf"]["origin"], row["html"]["origin"]): costs
+        for row, costs in zip(rows, row_costs, strict=True)
+    }
+    paired_costs = [
+        (leaf_cost, html_cost)
+        for leaf_cost, html_cost in origin_pairs.values()
+        if leaf_cost is not None and html_cost is not None
+    ]
+    if paired_costs:
+        mean_leaf = sum(leaf for leaf, _ in paired_costs) / len(paired_costs)
+        mean_html = sum(html for _, html in paired_costs) / len(paired_costs)
+        ratio = f" ({mean_leaf / mean_html:.2f}×)" if mean_html > 0 else ""
+        label_kind = "mean cost" if len(paired_costs) > 1 else "cost"
+        scope = (
+            f" ({len(paired_costs)}/{len(origin_pairs)} pairs)"
+            if len(paired_costs) < len(origin_pairs)
+            else ""
+        )
+        meta_parts.append(
+            f"{label_kind}{scope}: Leaf {shown_cost(mean_leaf)} vs. Plain HTML {shown_cost(mean_html)}{ratio}"
+        )
     if has_judgments:
         meta_parts.append("ordered: HTML, split or tie, Leaf, unscored, unjudged")
 
     body = []
-    for row, (vname, vsize, phase, paths) in zip(rows, captures, strict=True):
+    for row, (vname, vsize, phase, paths), (leaf_cost, html_cost) in zip(
+        rows, captures, row_costs, strict=True
+    ):
         subject = row["subject"]
         title = task_title(found[subject])
         digest = hashlib.sha256(
@@ -1698,6 +1738,10 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
         elif has_judgments:
             head.append(
                 '<div class="visual-pair-verdict"><span class="lf-tag">Unjudged</span></div>'
+            )
+        if leaf_cost is not None or html_cost is not None:
+            head.append(
+                f'<small class="report-meta">Leaf {escape(shown_cost(leaf_cost))} · Plain HTML {escape(shown_cost(html_cost))}</small>'
             )
         cells = []
         for side, side_label in (("leaf", "Leaf"), ("html", "Plain HTML")):

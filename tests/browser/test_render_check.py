@@ -1125,25 +1125,19 @@ def test_an_unanswered_entry_fails_the_render_check(
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
-    """An authored message cannot establish an HTTP failure by imitating Chrome."""
+    """An authored message cannot establish an HTTP failure by imitating Chrome: it
+    stays a console error, at the script that said it."""
     page = browser.new_page()
     text = (
         "Failed to load resource: the server responded with a status of 404 (Not Found)"
     )
-    page.evaluate("text => console.error(text)", text)
+    page.evaluate(
+        f"console.error({json.dumps(text)})\n//# sourceURL=http://page/author.js"
+    )
     [problem] = reported_browser_errors(page, text)
     assert problem.code == "console-error"
-    assert problem.values == {"text": text, "url": ""}
-    assert problem.said == text
-    page.evaluate(
-        "console.error('ordinary failure')\n//# sourceURL=http://page/author.js"
-    )
-    [problem] = reported_browser_errors(page, "ordinary failure")
-    assert problem.values == {
-        "text": "ordinary failure",
-        "url": "http://page/author.js",
-    }
-    assert problem.said == "ordinary failure — http://page/author.js"
+    assert problem.values == {"text": text, "url": "http://page/author.js"}
+    assert problem.said == f"{text} — http://page/author.js"
 
 
 def test_a_module_import_a_navigation_cuts_off_is_no_problem(firefox_browser, serve):

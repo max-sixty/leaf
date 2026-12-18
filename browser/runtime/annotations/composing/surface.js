@@ -482,7 +482,7 @@ export function createResponseSurface({
   // only if the user lands there. A quoted selection clears to the page, and so does a
   // removed subject, which has no parent to land on: neither names a place.
   const returnPlaces = (anchor               ) => {
-    if (!anchor || anchor.quote) return null;
+    if (!anchor || anchor.quote) return [];
     const drawing = anchor.part ? elementOf(anchor) : null;
     const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
@@ -505,10 +505,8 @@ export function createResponseSurface({
   }
   function letGoOfBox() {
     const at = focused(readAtom);
-    const onSubject = Boolean(
-      returnPlaces(anchorNow())?.includes(hostIn(at, document)),
-    );
-    putAway(heldAt() || onSubject ? landingFor(null, at) : null);
+    const onSubject = returnPlaces(anchorNow()).includes(hostIn(at, document));
+    putAway(heldAt() || onSubject ? landingFor([], at) : null);
   }
   // A send lands the user itself, on the conversation it opens (selection.js, `send`),
   // so the box its settlement takes down hands on no one. The call it returns lets go of
@@ -1118,7 +1116,7 @@ export function createResponseSurface({
   function standDown() {
     if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
     const at = heldAt();
-    if (anchorNow()) putAway(at ? landingFor(null, at) : null);
+    if (anchorNow()) putAway(at ? landingFor([], at) : null);
     // The armed react press goes with the box it was armed on.
     setReact(false);
   }

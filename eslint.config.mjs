@@ -871,20 +871,6 @@ const enclosingFunction = (node) => {
   for (let at = node.parent; at; at = at.parent) if (isFunction(at)) return at;
   return null;
 };
-// The argument a function value is passed as, through the choices that pick it
-// (`open && (() => …)`, `currentLocation ? () => … : letGo`).
-const argumentOf = (fn) => {
-  let at = fn;
-  while (
-    at.parent.type === "LogicalExpression" ||
-    (at.parent.type === "ConditionalExpression" && at.parent.test !== at)
-  )
-    at = at.parent;
-  const call = at.parent;
-  return call.type === "CallExpression"
-    ? { call, index: call.arguments.indexOf(at) }
-    : null;
-};
 export const layerReturnsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
@@ -893,9 +879,9 @@ export const layerReturnsRule = {
     // Whether the function `node` runs in is `handOn`'s `land`, and synchronous.
     const landing = (node) => {
       const fn = enclosingFunction(node);
-      if (!fn || fn.async) return false;
-      const passed = argumentOf(fn);
-      return Boolean(passed && isCall(passed.call, "handOn") && passed.index === 2);
+      return Boolean(
+        fn && !fn.async && isCall(fn.parent, "handOn") && fn.parent.arguments[2] === fn,
+      );
     };
     // Whether a statement before `node` in its own function hides something.
     const afterHide = (node) => {

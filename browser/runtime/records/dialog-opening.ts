@@ -99,11 +99,11 @@ export const handOn = <L extends Element>(
 
 /** Where a close made beside the view that draws a layer hands on the user the layer
  *  held, once the draw that took it away has committed: back to the first of `places`
- *  that takes focus, else onto the page (dom/focus-layers.js, `handBack`), or, with
- *  `places` null, onto the page beside `from` (`letGo`), while the gesture that closed
+ *  that takes focus, else onto the page (dom/focus-layers.js, `handBack`), or, where it
+ *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
  *  it is still their latest (`intent`). */
 export type Leaving = {
-  readonly places: readonly (FocusDestination | null)[] | null;
+  readonly places: readonly (FocusDestination | null)[];
   readonly from: Element | null;
   readonly intent: UserIntent;
 };
@@ -121,7 +121,7 @@ export const Leave = Command.make(
     Effect.gen(function* () {
       if (leaving.intent())
         yield* handOn(readAtom, layer ?? null, () => {
-          if (leaving.places) handBack(...leaving.places);
+          if (leaving.places.length) handBack(...leaving.places);
           else letGo(leaving.from);
         });
       return Component.noop;

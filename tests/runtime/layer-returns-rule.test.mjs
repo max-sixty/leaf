@@ -19,7 +19,6 @@ const reports = (code) => ruleReports(layerReturnsRule, code, { filename }).leng
 test("a landing's own body may hand the user back", () => {
   for (const code of [
     "handOn(get, dialog, () => handBack(a));",
-    "handOn(get, null, open && (() => handBack(a)));",
     "Effect.gen(function* () { yield* handOn(get, dialog, () => (b ? go(b) : handBack(a))); });",
     "function f(d, a) { d.close(); handOn(get, null, () => focusDestination(a, 'return')); }",
     "focusDestination(a, 'return');",

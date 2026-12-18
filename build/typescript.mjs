@@ -21,13 +21,13 @@
  * (`oxfmt.config.ts`) and eslint read the `.ts` sources and ignore the compiled `.js`
  * outputs; knip and dependency-cruiser read the compiled `.js`.
  *
- * Run `node build/typescript.mjs` to write every changed output after an edit, as the
- * pre-commit hook does; `node build/typescript.mjs --ensure [DIRECTORY]` updates stale
+ * Run `node build/typescript.mjs [DIRECTORY]` to write every changed output after an
+ * edit, as the pre-commit hook does; `node build/typescript.mjs --ensure [DIRECTORY]` updates stale
  * or missing outputs in place and removes orphans while refusing any `.js` that lacks
  * the compiled banner or was modified after its `.ts` (used by dev/test entrypoints);
  * `node build/typescript.mjs --check [DIRECTORY]` checks the
  * freshness of this tree's outputs, or of a copy's such as a `leaf-dev` arm, without
- * writing; `node build/typescript.mjs --list` prints the `.ts` module paths;
+ * writing; `node build/typescript.mjs --list [DIRECTORY]` prints the `.ts` module paths;
  * `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
  * stale, diverged or orphaned one. A merge or rebase can bring a change to a compiled
  * `.js` from a branch that predates its `.ts`; carry that change into the `.ts`
@@ -231,7 +231,9 @@ export async function ensureTypescriptOutputs(directory = root) {
   await writeTypescriptOutputs(directory, { allowOverwrite: false });
 }
 
-/** Write every changed output, and remove each compiled module whose source is gone. */
+/** Write every changed output, and remove each compiled module whose source is gone.
+ * Each form takes the tree to work on, this checkout by default, so a caller can run
+ * this checkout's build, with its dependencies, against another checkout. */
 async function main(args) {
   if (args[0] === "--check" && args.length <= 2) {
     await checkTypescriptOutputs(args[1] ?? root);
@@ -241,15 +243,15 @@ async function main(args) {
     await ensureTypescriptOutputs(args[1] ?? root);
     return;
   }
-  if (args.length === 1 && args[0] === "--list") {
-    for (const name of await typescriptModules()) console.log(name);
+  if (args[0] === "--list" && args.length <= 2) {
+    for (const name of await typescriptModules(args[1] ?? root)) console.log(name);
     return;
   }
-  if (args.length)
+  if (args.length > 1 || args[0]?.startsWith("--"))
     throw new Error(
-      "Usage: node build/typescript.mjs [--check [DIRECTORY]|--ensure [DIRECTORY]|--list]",
+      "Usage: node build/typescript.mjs [DIRECTORY|--check [DIRECTORY]|--ensure [DIRECTORY]|--list [DIRECTORY]]",
     );
-  await writeTypescriptOutputs(root, { allowOverwrite: true });
+  await writeTypescriptOutputs(args[0] ?? root, { allowOverwrite: true });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))

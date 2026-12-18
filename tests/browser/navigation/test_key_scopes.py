@@ -820,9 +820,9 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     on its item, Escape would step the user off it to the document and Enter would
     press it again, reopening the menu. A tooltip that hears Escape on the window from
     the moment it shows, as Headless UI's dialog does, or on the document, as UI SDK's
-    and Web Awesome's popups do, puts itself away, and focus stays on its trigger:
-    letting go of a control is what Leaf does with an Escape nothing else took, read
-    after every listener the page has.
+    popups do, puts itself away, and focus stays on its trigger: letting go of a control
+    is what Leaf does with an Escape nothing else took, read after every listener the
+    page has.
 
     Every other key, printed letters included, Leaf reads on the document, as Effect UI
     hears a key: after a listener on any element, `body` among them. So a page widget

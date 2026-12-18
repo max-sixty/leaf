@@ -1007,12 +1007,12 @@ def native_codex_chat(tmp_path):
 def _page_records() -> dict:
     """The `state.Record` each page record's file name declares."""
     from leaf.serving.drafts import DRAFTS
-    from leaf.serving.user_views import USER_VIEWS
+    from leaf.serving.reader import READER
 
     return {
         schema_model.SERVICE_FILE: server_model.SERVICE,
         schema_model.PREVIEW_FILE: service_model.PREVIEW,
-        schema_model.USER_VIEWS_FILE: USER_VIEWS,
+        schema_model.READER_FILE: READER,
         schema_model.DRAFTS_FILE: DRAFTS,
     }
 

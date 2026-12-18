@@ -2,7 +2,7 @@
  *
  * A page that declares both schemes on its root (`color-scheme: light dark`, as the
  * reading theme does) is drawn in the one the user's preference picks; a page that
- * declares one, or none, is drawn in that one, or light, whatever the preference. A reading of the user's view, such as the view report or a
+ * declares one, or none, is drawn in that one, or light, whatever the preference. A reading of the user's view, such as the reader snapshot or a
  * drawing's record of the window it was drawn in, takes it from here. */
 
 export const darkPreference = matchMedia("(prefers-color-scheme: dark)");

@@ -40,11 +40,6 @@ const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
 export const reducedMotion = () => preference.matches;
 export const scrollBehavior = () => (motionPlays() ? "smooth" : "instant");
-export function onMotionPreferenceChange(listener: (reduced: boolean) => void) {
-  const changed = (event: MediaQueryListEvent) => listener(event.matches);
-  preference.addEventListener("change", changed);
-  return () => preference.removeEventListener("change", changed);
-}
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here

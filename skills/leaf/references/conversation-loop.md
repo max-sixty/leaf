@@ -5,23 +5,10 @@ Keep the user informed on the page and answer their updates there, following eac
 
 ## What the user sees
 
-In `leaf page state <page>`, `viewed` is the epoch timestamp when a browser tab last
-showed the page (refreshed ~every 10 s while visible, `null` if unopened). Each thread's
-`unread` lists agent messages the user has not read ([threads](threads.md#what-the-user-has-read)).
-Status lines have no read receipt.
-
-## The user's view
-
-`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs, or
-the single newest tab when all are stale. Each entry reports viewport, usable area after
-Leaf chrome, color scheme, pointer, scroll position, visible regions, and `checks`
-(browser-measured layout issues — context, not a substitute for `leaf page check --render`
-per `page-checkpoints.md`, "Pre-handover review"). By default, `checks` omits
-`reading.layout.arrangement`, `place` locators, and `identity` when it matches the
-tab's `identity`; pass `--all` for the last day's uncompacted records. `visible`
-reports visibility at the last report, `freshness` turns `stale` after 45 s, and
-`matches_active_revision` checks whether the tab shows the active revision. An empty list
-means no browser reported; a region on screen doesn't mean the user read it.
+In `leaf page state <page>`, `viewed` is the epoch timestamp when a human browser tab
+last showed the page (updated on tab open, focus, resize, or color-scheme change; `null`
+if unopened). Each thread's `unread` lists agent messages the user has not read
+([threads](threads.md#what-the-user-has-read)). Status lines have no read receipt.
 
 ## Delivered event batches
 

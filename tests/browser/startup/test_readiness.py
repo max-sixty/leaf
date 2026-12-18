@@ -32,6 +32,7 @@ from render_harness import (
     open_threads,
     open_versions,
     page_comment,
+    panel_control,
     panel_field,
     panel_menu,
     panel_settled,
@@ -2950,16 +2951,22 @@ def test_a_page_the_suite_opens_has_read_the_log(browser, serve):
     expect(page.locator(panel_view("versions"))).to_be_visible()
 
 
-def test_unavailable_optional_user_view_checks_create_no_agent_work(browser, serve):
-    """Optional view checks cannot turn a failed module request into page debt."""
+def test_unavailable_inspection_probes_create_no_agent_work(browser, serve):
+    """A failed `/probes/view.js` load when About opens creates no agent debt."""
     page = browser.new_page()
     page.route("**/probes/view.js", refuse)
+    page.goto(serve(SUGGESTION_PAGE), wait_until="load")
+    wait_until_ready(page)
     with page.expect_event(
         "requestfailed",
         predicate=lambda request: request.url.endswith("/probes/view.js"),
     ):
-        page.goto(serve(SUGGESTION_PAGE), wait_until="load")
-    wait_until_ready(page)
+        panel_control(page, "inspection").click()
+    dialog = page.get_by_role("dialog", name="About this page", exact=True)
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Layout probes unavailable")
+    page.keyboard.press("Escape")
+    expect(dialog).not_to_be_visible()
     with sending(page, "the suggestion decision"):
         page.locator(
             "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"

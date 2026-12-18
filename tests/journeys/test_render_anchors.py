@@ -1882,12 +1882,10 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
     ]
 
 
-def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
-    browser, serve
-):
+def test_ui_and_unthemed_pages_scope_tables_and_code_highlighting(browser, serve):
     """Unthemed pages keep native tables, author-coloured code and comments without
     Leaf's code or prose faces. The `ui` theme applies the shared flow face (compact
-    headings, proportional `.lf-lede`, ruled native `display: table` tables, and
+    headings, proportional `.lf-lede`, ruled scrolling `display: block` tables, and
     `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
     plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
     Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
@@ -1964,9 +1962,12 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             '<h1 id="ui-h1">UI theme</h1>'
             '<p id="ui-lede" class="lf-lede">Summary</p>'
             '<h2 id="ui-h2">Section</h2>'
-            '<table id="ui-table" style="width:100%">'
+            '<table id="ui-table">'
             "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
             "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table>"
+            '<div><table id="ui-contained-table">'
+            "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+            "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table></div>"
             '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
             '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
             '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
@@ -1997,6 +1998,7 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             proseH2Size: parseFloat(cs('#prose-h2').fontSize),
             ledeSize: parseFloat(cs('#ui-lede').fontSize),
             tableDisplay: tbl.display,
+            containedTableDisplay: cs('#ui-contained-table').display,
             tableCollapse: tbl.borderCollapse,
             thAlign: cs('#ui-table th').textAlign,
             tdBorderStyle: cs('#ui-table td').borderBottomStyle,
@@ -2013,7 +2015,8 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     )
     assert ui_styles["proseH2Size"] == ui_styles["h2Size"], ui_styles
     assert ui_styles["ledeSize"] < ui_styles["h1Size"], ui_styles
-    assert ui_styles["tableDisplay"] == "table", ui_styles
+    assert ui_styles["tableDisplay"] == "block", ui_styles
+    assert ui_styles["containedTableDisplay"] == "block", ui_styles
     assert ui_styles["tableCollapse"] == "collapse", ui_styles
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles

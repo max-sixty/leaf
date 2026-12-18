@@ -119,9 +119,9 @@ export function holdFocus(
   const order = [keys[at], ...keys.slice(at + 1), ...keys.slice(0, at).reverse()];
   // In an item, the control like the one the user was on, as Remove for Remove, read
   // in the item's own tree, or the item itself where it holds none. Where the user was
-  // in a host's shadow tree, as on a copy button's own button, the way down to that
-  // node, one control like it per tree, so the restore lands where keys reach the
-  // control and not on a host that takes focus and passes no key on.
+  // in a host's shadow tree, the way down to that node, one control like it per tree,
+  // so the restore lands where keys reach the control and not on a host that takes
+  // focus and passes no key on.
   // Not lib/shadow-tree.js's `hostIn`, which answers null where the climb leaves the item's tree:
   // this keeps the outermost host it reached.
   let control = node;

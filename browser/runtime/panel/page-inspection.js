@@ -1,5 +1,5 @@
 /* Compiled from page-inspection.ts by build/typescript.mjs; edit that file. */ /* About this page brings page identity and on-demand diagnostics together. The server
-   owns exact source attribution; user-view.js owns passive browser views.
+   owns exact source attribution; `inspection-view.ts` captures the live tab on opening.
    Capture the tab before opening the modal, keep that revision throughout the request,
    and label the captured reading rather than pretending it follows later edits or
    resizes. Closing releases the request. Nothing here changes authored content,
@@ -69,7 +69,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { dressEach } from "../readings/code-dressing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
-import { readCurrentUserView } from "./user-view.js";
+import { captureOpeningView } from "./inspection-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
 
@@ -270,7 +270,7 @@ const captureOpeningLayer = CaptureOpening.toLayer(
         const resolver = offlineInteractive
           ? null
           : await import("/probes/locate.js").catch(() => null);
-        const view = await readCurrentUserView();
+        const view = await captureOpeningView();
         if (!intent()) return PageInspectionMessage.CaptureCancelled();
         const located = new Map                               ();
         if (resolver && "checks" in view && view.checks) {
@@ -842,7 +842,7 @@ const BrowserSection = (
           ),
           CopyableDisclosure(
             h,
-            "browser views and locations",
+            "tab view and locations",
             JSON.stringify(view, null, 2),
           ),
         ),

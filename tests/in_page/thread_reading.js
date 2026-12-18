@@ -46,6 +46,29 @@ export function threadIds()           {
   return readThreads(readAtom).threads.map((thread) => thread.id);
 }
 
+const thread = (id        ) => {
+  const found = readThreads(readAtom).threads.find((one) => one.id === id);
+  if (!found) throw new Error(`the page's reading holds no thread ${id}`);
+  return found;
+};
+
+/** The version of the words of the first message of the thread `id`
+ *  (`content_version`), which an edit of it names as its base. */
+export function rootVersion(id        )         {
+  return thread(id).root.content_version;
+}
+
+/** The words of the first message of the thread `id`, as the page reads them. */
+export function rootWords(id        )         {
+  return thread(id).root.body.text.trim();
+}
+
+/** Each message of the thread `id` the user has yet to read, with the version of its
+ *  words they have yet to read. */
+export function unread(id        )                                         {
+  return thread(id).unread.map(({ message, version }) => ({ message, version }));
+}
+
 /** The anchor of the comment the user is writing, in the form the log records it, or
  *  null while they write none or one about the whole page. */
 export function composingAnchor()                {
@@ -56,8 +79,8 @@ export function composingAnchor()                {
  *  by its id): its id, and the id of the element its anchor names, or null for one about
  *  the whole page. */
 export function threadsIn(region        )                                           {
-  return readThreads(readAtom, region).threads.map((thread) => ({
-    id: thread.id,
-    element: thread.anchor?.element ?? null,
+  return readThreads(readAtom, region).threads.map((one) => ({
+    id: one.id,
+    element: one.anchor?.element ?? null,
   }));
 }

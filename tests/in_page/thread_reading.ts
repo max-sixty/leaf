@@ -1,7 +1,7 @@
 /* The page's own reading of its threads (threads.ts, `readThreads`). */
 import { readAtom, threadCounts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
-import type { Anchor } from "../../browser/types/domain.js";
+import { reading, type AnchorReading } from "./anchors.js";
 
 /** How many open threads the page's reading holds, the number the Threads tab says
  *  (state/thread/model.ts, `threadCounts`): those not resolved; null until the saved
@@ -69,10 +69,11 @@ export function unread(id: string): { message: string; version: string }[] {
   return thread(id).unread.map(({ message, version }) => ({ message, version }));
 }
 
-/** The anchor of the comment the user is writing, in the form the log records it, or
- *  null while they write none or one about the whole page. */
-export function composingAnchor(): Anchor | null {
-  return readThreads(readAtom).composing?.anchor ?? null;
+/** What the comment the user is writing is about, as its anchor names it, or null while
+ *  they write none or one about the whole page. */
+export function composingAbout(): AnchorReading | null {
+  const anchor = readThreads(readAtom).composing?.anchor;
+  return anchor ? reading(anchor) : null;
 }
 
 /** Each thread the page's reading holds in the region `region` (a section or a widget

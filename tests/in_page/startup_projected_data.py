@@ -8,3 +8,7 @@ failing_paints_return = InPage("tests/in_page/startup_projected_data.js", "faili
 fail_mount_drawing = InPage("tests/in_page/startup_projected_data.js", "failMountDrawing")
 fail_later_drawings = InPage("tests/in_page/startup_projected_data.js", "failLaterDrawings")
 drawings = InPage("tests/in_page/startup_projected_data.js", "drawings")
+served_source = InPage("tests/in_page/startup_projected_data.js", "servedSource")
+note_served_state = InPage("tests/in_page/startup_projected_data.js", "noteServedState")
+cross_with_noted = InPage("tests/in_page/startup_projected_data.js", "crossWithNoted")
+overtaken_state = InPage("tests/in_page/startup_projected_data.js", "overtakenState")

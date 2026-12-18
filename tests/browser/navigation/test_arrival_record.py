@@ -5,7 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from in_page import navigation_arrival_record
+from in_page import checkpoint, navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -659,11 +659,7 @@ def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(serve, bro
           Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
           document.dispatchEvent(new Event('visibilitychange'));
         }""")
-        assert page.evaluate(
-            """() => JSON.parse(sessionStorage.getItem(
-              document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
-              + navigation.currentEntry.key))?.selection?.anchor?.quote"""
-        )
+        assert checkpoint.selected_words(page)
     finally:
         page.unroute("**/api/state*")
         for route in held:

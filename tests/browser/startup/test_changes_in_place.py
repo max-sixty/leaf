@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import focus
+from in_page import focus, startup_changes_in_place
 from interact_support import append_command, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -706,11 +706,9 @@ def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
     _start(d, comment["id"], "Rewriting Beta")
     expect(bars).to_have_count(1)
     expect(bars).to_have_attribute("data-lf-for", "b")
-    stalled = page.evaluate(
-        """async () => (await (await fetch('/api/state')).json()).workflows
-          .filter(w => w.state === 'stalled' && w.reason === 'quiet').length"""
+    assert startup_changes_in_place.gone_quiet(page) == 1, (
+        "the quiet start was not read as work gone quiet"
     )
-    assert stalled == 1, "the quiet start was not read as work gone quiet"
     # The bar stands in the margin beside its block and takes no room from it.
     beside = page.evaluate(
         """() => {

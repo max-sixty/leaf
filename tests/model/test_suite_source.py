@@ -405,7 +405,7 @@ _RUNTIME_EVENTS = {
     for name in re.findall(r'^\s+"([a-z][\w-]*)":', events, re.M)
 }
 _RUNTIME_REACH = re.compile(
-    r"""(?:import\(\s*(?:new URL\(\s*)?|from\s+)["'`]/runtime/"""
+    r"""(?:import\(\s*(?:new URL\(\s*)?|from\s+)["'`]/(?:runtime|probes)/"""
     rf"|\.(?:{'|'.join(sorted(_RUNTIME_PROPERTIES))})\b"
     rf"""|["'`](?:{"|".join(sorted(_RUNTIME_EVENTS))})["'`]"""
 )
@@ -432,13 +432,13 @@ def test_a_page_script_reaches_the_runtime_through_an_in_page_module(path):
 
     Read are the scripts given to Playwright's evaluate calls, its waits on a function
     and its init scripts, and to a helper's `init_script`, as literals, f-strings, sums
-    and the names a module binds them to, for an import of a runtime module by its
-    served path and for a name `browser/types/runtime-globals.d.ts` declares: a
-    property Leaf hangs on a page's globals or elements, in its `lf` namespace, or an
-    event it says. A page's own markup, a widget's source and a stand-in page that
-    plays the runtime's part are authored content the page runs as a page would, which
-    this leaves alone; a test of what an import path resolves to hands the path in as
-    data."""
+    and the names a module binds them to, for an import of a runtime module or a render
+    probe by its served path and for a name `browser/types/runtime-globals.d.ts`
+    declares: a property Leaf hangs on a page's globals or elements, in its `lf`
+    namespace, or an event it says. A page's own markup, a widget's source and a
+    stand-in page that plays the runtime's part are authored content the page runs as a
+    page would, which this leaves alone; a test of what an import path resolves to hands
+    the path in as data."""
     assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.d.ts declared none"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     bound: dict[str, list[ast.expr]] = {}

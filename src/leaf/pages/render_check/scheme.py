@@ -177,6 +177,9 @@ def rendered_revision(url: str, state: dict) -> int:
 _FORCED_LAYOUT = (
     '[JavaScript Warning: "Layout was forced before the page was fully loaded'
 )
+_REORDERED_MICROTASKS = (
+    '[JavaScript Warning: "The execution of microtasks on this page was reordered'
+)
 # WebKit before 27.3 (including Playwright 1.66's `webkit-2405`, 27.2, on Linux mobile
 # contexts) logs this engine error when parsing `interactive-widget=resizes-content` in
 # Leaf's default viewport meta tag (`revision_delivery.py`) and ignores the key. Remove
@@ -217,9 +220,17 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
     page's own warning is kept. A message Firefox files under its own code, a
     `chrome://` location, is the browser's and not the page's, as when the script
     Playwright drives Firefox through reads layout before the page has loaded.
+
+    Another is Firefox's notice that "the execution of microtasks on this page was
+    reordered": its own stream piping defers a promise it resolves, so a page that
+    pipes a stream (`pipeThrough`), as an interactive export does to unzip its data,
+    says it once. No page can prevent it but by not piping, so it is dropped
+    wherever it appears.
     """
     said = {"text": message.text, "url": message.location["url"]}
     if urlsplit(said["url"]).scheme == "chrome":
+        return None
+    if message.type == "warning" and message.text.startswith(_REORDERED_MICROTASKS):
         return None
     if (
         message.type == "warning"

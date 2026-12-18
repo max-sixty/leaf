@@ -1956,7 +1956,11 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     one that throws still reaches the page's error collector and the rest install,
     as they did as separate scripts. With `native_frames` the page takes the
     browser's own animation frames back from Playwright's clock before cause tracking
-    wraps them, which needs the clock's script to run first (`clocked`)."""
+    wraps them, which needs the clock's script to run first (`clocked`).
+
+    None installs in a document the browser draws itself for one image, video or
+    audio file, as a press on a picture's original opens: no page script runs there
+    to judge, and Firefox's viewer restates the title it writes."""
     sensors = [
         WRITE_WATCH_SOURCE.read_text(),
         WATCH_PLATFORM_SOURCE.read_text(),
@@ -1996,9 +2000,13 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
           window.__lfVendorImport = name => entry(`vendor/${name}`);
         })();""",
     ]
-    return "\n".join(
-        f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
-        for sensor in sensors
+    return (
+        "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n"
+        + "\n".join(
+            f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
+            for sensor in sensors
+        )
+        + "\n}"
     )
 
 
@@ -2067,6 +2075,27 @@ def http_error_console(status):
     return ChromiumSays(
         f"Failed to load resource: the server responded with a status of {status}"
     )
+
+
+# Chrome's console line for a request that got no answer, as one a test's route
+# aborts. Firefox writes nothing on its console for it either.
+NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
+
+
+def file_requests(page):
+    """What reads the URLs `page` requests from here on, for a test of what a
+    `file://` document, such as an export, fetches. Playwright's Firefox reports no
+    request a `file://` document makes, the document's own included, so there the
+    test skips at the read, having run that far (as `devtools` does)."""
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+
+    def read():
+        if page.context.browser.browser_type.name == "firefox":
+            pytest.skip("Playwright's Firefox reports no request a file:// page makes")
+        return requests
+
+    return read
 
 
 def said(problem):

@@ -20,6 +20,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     PREVIEW,
+    file_requests,
     leaf_page,
     open_page,
     round_trip,
@@ -496,8 +497,7 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     context = browser.new_context(offline=True, viewport={"width": 1200, "height": 900})
     page = context.new_page()
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
+    requests = file_requests(page)
     page.goto(out.as_uri(), wait_until="load")
     wait_until_ready(page)
     trace = page.locator("#release-trace")
@@ -517,7 +517,7 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
         urls,
     )
     assert len(widths) > 1 and all(widths), widths
-    assert [url for url in requests if not url.startswith(("blob:", "data:"))] == [
+    assert [url for url in requests() if not url.startswith(("blob:", "data:"))] == [
         out.as_uri()
     ]
 
@@ -582,10 +582,7 @@ def test_an_export_without_scripts_keeps_text_layout_and_alt_text(
     page = browser.new_page(
         java_script_enabled=False, viewport={"width": 390, "height": 844}
     )
-    requests = []
-    failures = []
-    page.on("request", lambda request: requests.append(request.url))
-    page.on("requestfailed", lambda request: failures.append(request.url))
+    requests = file_requests(page)
     page.goto(out.as_uri(), wait_until="load")
     expect(page.get_by_role("heading", name="Readable record")).to_be_visible()
     expect(page.get_by_role("note")).to_contain_text("JavaScript")
@@ -597,9 +594,8 @@ def test_an_export_without_scripts_keeps_text_layout_and_alt_text(
     assert page.locator("html").get_attribute("data-author") == "record"
     assert page.locator("body").get_attribute("class") == "authored"
     assert page.locator("script[src]").count() == 0
-    assert failures == []
-    assert requests == [out.as_uri()]
     assert page.locator("body").bounding_box()["width"] <= 390
+    assert requests() == [out.as_uri()]
 
 
 def test_an_export_draws_the_widgets_its_markup_names_and_brings_no_others(
@@ -723,8 +719,7 @@ body { --export-tone: rgb(12, 34, 56); }
     out = tmp_path / "captured.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     page = browser.new_page()
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
+    requests = file_requests(page)
     page.goto(out.as_uri(), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(page.locator("#title")).to_have_css("color", "rgb(12, 34, 56)")
@@ -740,7 +735,7 @@ body { --export-tone: rgb(12, 34, 56); }
             .evaluate("el => getComputedStyle(el).backgroundImage")
             .startswith('url("blob:')
         )
-    assert [url for url in requests if not url.startswith(("data:", "blob:"))] == [
+    assert [url for url in requests() if not url.startswith(("data:", "blob:"))] == [
         out.as_uri()
     ]
 

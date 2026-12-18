@@ -4,7 +4,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import aims
+from in_page import aims, render_files
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -353,12 +353,7 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
     page.keyboard.type("Half")
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
-    page.evaluate(
-        """async () => {
-          const { setChildLists } = await import('/runtime/dom/dom-children.js');
-          setChildLists([[document.querySelector('#destination'), [document.querySelector('lf-file-editor')]]]);
-        }"""
-    )
+    render_files.move_into(page.locator("lf-file-editor"), "destination")
     rendered(page)
     expect(editor).to_be_focused()
     page.keyboard.type("X")

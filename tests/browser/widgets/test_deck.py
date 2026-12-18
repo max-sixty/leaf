@@ -5,7 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import gestures
+from in_page import gestures, revealing
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -881,13 +881,7 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
     expect(card_b).to_be_visible()
 
     # Authoritatively reveal card C while A -> B exit is held mid-flight.
-    page.evaluate(
-        """async () => {
-          const { reveal } = await window.__lfCheckApi();
-          const { retainUserIntent } = await window.__lfWidgetApi();
-          await reveal(document.querySelector('#notes-ask-h'), retainUserIntent()).ready;
-        }"""
-    )
+    revealing.reveal_held(page.locator("#notes-ask-h"))
     expect(card_c).to_be_visible()
     expect(card_a).to_be_hidden()
     expect(card_b).to_be_hidden()

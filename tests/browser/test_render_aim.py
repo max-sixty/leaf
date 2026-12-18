@@ -8,7 +8,14 @@ import sys
 from itertools import pairwise
 
 import pytest
-from in_page import focus, render_aim
+from in_page import (
+    anchored_box,
+    anchoring,
+    focus,
+    page_words,
+    render_aim,
+    shown_window,
+)
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -17,7 +24,6 @@ from interact_support import (
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HELD_EDGE,
     HOLD_MOTION,
     QUESTIONS_PAGE,
     live_url,
@@ -33,7 +39,6 @@ from render_cases_layout import (
     FOCUS_IN_PAGE,
     LEGEND_TRUE,
     MARK,
-    PAGE_MARKUP,
     assert_drawn_in,
     token_colour,
 )
@@ -88,7 +93,7 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread
+from browser.threads import open_capture_area, open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
@@ -96,6 +101,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import quotes
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -159,14 +165,9 @@ def open_compact_comment(page, text=None):
     return field
 
 
-# The top of the window the page shows (dom/geometry.js, `shownWindow`): what a float the
-# page places stands below.
-SHOWN_TOP = """async () => (await window.__lfWidgetApi()).shownWindow().top"""
-
-
 def held_x(page, box):
     """Where the comment box's held inline edge stands, from its bounding box."""
-    edge = page.evaluate(HELD_EDGE)
+    edge = anchored_box.held_edge(page)
     return box["x"] if edge == "left" else box["x"] + box["width"]
 
 
@@ -566,7 +567,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
     grown_scroll = page.evaluate("scrollY")
     assert bar.get_attribute("data-lf-placement") == placement
     assert abs(held_x(page, grown) - held_x(page, compact)) <= 1, (compact, grown)
-    ceiling = page.evaluate(SHOWN_TOP)
+    ceiling = shown_window.bounds(page, 0)["top"]
     assert grown["y"] >= ceiling and grown["y"] + grown["height"] <= 378, grown
 
     peers = page.evaluate(
@@ -621,7 +622,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
     )
     rendered(page)
     bounded = bar.bounding_box()
-    ceiling = page.evaluate(SHOWN_TOP)
+    ceiling = shown_window.bounds(page, 0)["top"]
     assert bounded["y"] >= ceiling and bounded["y"] + bounded["height"] <= 378
     assert bar.get_attribute("data-lf-placement") == placement
     assert field.evaluate("node => node.scrollHeight > node.clientHeight")
@@ -696,16 +697,7 @@ def test_a_side_comment_near_the_window_s_foot_holds_its_foot_and_grows_up(
     field = open_compact_comment(page)
     bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") == "right-start"
-    assert (
-        bar.evaluate(
-            """async node => {
-          const {left, right} = node.getBoundingClientRect();
-          return (await window.__lfWidgetApi())
-            .shownWindow({gap: 8, across: {left, right}}).bottom;
-        }"""
-        )
-        == foot
-    )
+    assert shown_window.foot_across(bar, 8) == foot
     resting = page.evaluate(SIDE_COMMENT)
     assert resting["bottom"] < foot - 20, (resting, foot)
     write(field, "\n".join(f"Line {n}" for n in range(6)))
@@ -771,13 +763,7 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     passage.click(modifiers=["Alt"])
     open_compact_comment(page, "Line 0")
     bar = page.locator(".lf-anchored-comment-box")
-    foot = bar.evaluate(
-        """async node => {
-          const {left, right} = node.getBoundingClientRect();
-          return (await window.__lfWidgetApi())
-            .shownWindow({gap: 8, across: {left, right}}).bottom;
-        }"""
-    )
+    foot = shown_window.foot_across(bar, 8)
     # Lines until one more takes the box past the window's foot.
     lines = 1
     while (box := bar.bounding_box())["y"] + box["height"] + 21 <= foot:
@@ -948,10 +934,7 @@ def test_a_comment_near_the_bottom_grows_up_before_it_scrolls(browser, serve):
     compact = bar.bounding_box()
     compact_target = target.bounding_box()
     placement = bar.get_attribute("data-lf-placement")
-    ceiling = page.evaluate(
-        """async () => (await window.__lfWidgetApi())
-          .shownWindow({gap: 8}).top"""
-    )
+    ceiling = shown_window.bounds(page, 8)["top"]
     assert compact["y"] > ceiling + 20, compact
     write(
         field,
@@ -1021,7 +1004,7 @@ def test_a_comment_uses_the_viewport_when_its_target_fills_the_vertical_lane(
     # its top, or it scrolls the field back down and the wheel below moves the page.
     rendered(page)
     box = bar.bounding_box()
-    ceiling = page.evaluate(SHOWN_TOP)
+    ceiling = shown_window.bounds(page, 0)["top"]
     assert box["y"] >= ceiling and box["y"] + box["height"] <= 328, box
 
     field.evaluate("node => { node.scrollTop = 0; }")
@@ -1062,7 +1045,7 @@ def test_a_long_comment_stays_in_view_when_its_target_fills_the_viewport(
     )
     rendered(page)
     bounds = target.bounding_box()
-    ceiling = page.evaluate(SHOWN_TOP)
+    ceiling = shown_window.bounds(page, 0)["top"]
     assert bounds["y"] <= ceiling and bounds["y"] + bounds["height"] >= 352, (
         "the target must fill the available viewport so no adjacent rail can fit"
     )
@@ -1136,9 +1119,11 @@ def test_a_comment_on_a_whole_target_stands_by_the_row_it_was_pointed_at(
     )
 
 
+# The group opens with words rather than a heading, so it draws no Comment mark of its
+# own (`<ThreadMark />`), which would carry the comments on it in place of margin rows.
 TALL_QUESTION_PAGE = leaf_page(
     "A tall Ask",
-    '<h1>Route</h1><lf-group id="way" label="Which way?"><h2 id="way-h">Which way?</h2>'
+    '<h1>Route</h1><lf-group id="way" label="Which way?"><p>Which way?</p>'
     + "".join(
         f"<p>Consideration {n} about the route, at length.</p>" for n in range(30)
     )
@@ -1426,15 +1411,16 @@ POINTED_WITHIN = {
     ),
     # A target's first line: its own row stands there already, so a comment pointed at
     # it joins that row, a question's marker's, rather than standing pushed below it.
-    # The group is named by `aria-label`, so its heading carries no id and points at the
-    # group rather than being a target of its own.
+    # The group opens with words rather than a heading, so it draws no Comment mark of
+    # its own (`<ThreadMark />`), which would carry its comments in place of a margin
+    # row, and those words carry no id, so they point at the group.
     "first line": (
         (
-            '<lf-group id="within" label="Which way?"><h2>Which way?</h2><lf-options id="route">'
+            '<lf-group id="within" label="Which way?"><p>Which way?</p><lf-options id="route">'
             '<lf-option id="north">North</lf-option><lf-option id="south">South'
             "</lf-option></lf-options></lf-group>"
         ),
-        ["#within h2"],
+        ["#within > p"],
         0,
     ),
 }
@@ -1707,14 +1693,13 @@ def test_a_comment_rechooses_its_side_after_vertical_target_motion(browser, serv
     # Keep the whole attachment visible. Moving it off screen changes the editor to
     # its window posture rather than choosing another side of an invisible target.
     target.evaluate(
-        """async (node, up) => {
-          const {shownWindow} = await window.__lfWidgetApi();
-          const boundary = shownWindow({gap: 8}), box = node.getBoundingClientRect();
+        """(node, [boundary, up]) => {
+          const box = node.getBoundingClientRect();
           const top = up ? boundary.top + 8
             : boundary.bottom - box.height - 8;
           node.style.transform = `translateY(${top - box.top}px)`;
         }""",
-        over,
+        [shown_window.bounds(page, 8), over],
     )
     resized(page, 700, 601)
     expect(bar).to_have_attribute(
@@ -2025,6 +2010,32 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
+@pytest.mark.parametrize("design", [False, True], ids=["content", "design"])
+def test_nothing_aims_while_capture_area_takes_the_page(browser, serve, design):
+    """Capture area takes the pointer for the area it draws, so the page promises no
+    comment while it stands: ⌥ raises no box, and neither does Design mode, which stays
+    on underneath. Capture area claims the pointer's moves too, so a box raised there
+    would stay behind as the pointer left it. Capture put away, each aims again."""
+    page = open_page(browser, serve(REPLAYED_PAGE))
+    heading = page.locator("#t")
+    aimed = page.locator("[data-lf-aimed]")
+    if design:
+        page.keyboard.press("l")
+        expect_design_mode(page)
+    open_capture_area(page)
+    heading.hover()
+    expect(aimed).to_have_count(0)
+    page.keyboard.down("Alt")
+    expect(aimed).to_have_count(0)
+    page.keyboard.up("Alt")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("region", name="Capture area", exact=True)).to_be_hidden()
+    if not design:
+        page.keyboard.down("Alt")
+    heading.hover(position={"x": 8, "y": 8})
+    expect(aimed).to_have_id("t")
+
+
 def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     """The aim holds its claim until the next press starts, and a key is not one.
 
@@ -2126,7 +2137,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     the page exactly as it was."""
     page = open_page(browser, serve(REPLAYED_PAGE))
     option = page.locator("#opt-shim")
-    before = page.evaluate(PAGE_MARKUP)
+    before = render_aim.page_markup(page)
     page.keyboard.press("l")
     expect_design_mode(page)
 
@@ -2175,7 +2186,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     # The press did nothing to the page: not a pick, not a focus, nothing in the markup
     # but the anchored comment box's own outline on the element it is about.
     expect(page.locator("#approach lf-option[selected]")).to_have_count(0)
-    assert page.evaluate(PAGE_MARKUP) == before
+    assert render_aim.page_markup(page) == before
     assert not page.evaluate(FOCUS_IN_PAGE)
     anchored_comment_box_input = page.locator(
         ".lf-anchored-comment-box-draft leaf-text"
@@ -2488,12 +2499,11 @@ def test_a_design_part_is_a_repeat_only_among_its_own_owner_s_parts(browser, ser
         ),
     )
     page.keyboard.press("l")
-    labels = page.evaluate("""async () => {
-      const {aimTargets, captured} = await window.__lfCheckApi();
-      return aimTargets({design: true})
-        .filter((t) => t.anchor.name === 'Open')
-        .map((t) => [t.anchor.element, captured(t).label]);
-    }""")
+    labels = [
+        (offer["anchor"]["element"], offer["label"])
+        for offer in anchoring.design_offers(page)
+        if offer["anchor"].get("name") == "Open"
+    ]
     repeats = {section: [] for section, _ in labels}
     for section, label in labels:
         repeats[section].append("after …" in label or " before " in label)
@@ -2523,27 +2533,19 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
         ),
     )
     if generated:
-        page.evaluate("""async () => {
-          const {offerAction} = await import("/runtime/lib/controls.js");
-          for (const row of document.querySelectorAll('#rows p')) {
-            const button = offerAction('word', '', 'Remove');
-            button.setAttribute('aria-label', 'Delete row');
-            row.append(button);
-          }
-        }""")
+        render_aim.offer_delete_row.all(page.locator("#rows p"))
     page.keyboard.press("l")
     page.keyboard.press("s")
-    inventory = page.evaluate("""async () => {
-      const {aimTargets, captured, resolveAnchor} = await window.__lfCheckApi();
-      return aimTargets({design: true}).filter(t => t.anchor.element === 'rows' && t.anchor.name).map(captured).map(t => ({
-        anchor: t.anchor, label: t.label, resolution: (() => { const resolved = resolveAnchor(t.anchor); return {exact: resolved?.exact, status: resolved?.status}; })()
-      }));
-    }""")
+    inventory = [
+        offer
+        for offer in anchoring.design_offers(page)
+        if offer["anchor"]["element"] == "rows" and offer["anchor"].get("name")
+    ]
     assert len(inventory) == 3
     assert all(item["anchor"]["name"] == "Delete row" for item in inventory)
     assert all(
-        item["resolution"]
-        == {"exact": not generated, "status": "fallback" if generated else "exact"}
+        (item["exact"], item["status"])
+        == (not generated, "fallback" if generated else "exact")
         for item in inventory
     )
     if generated:
@@ -2593,15 +2595,12 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
         expect(
             page.locator("main #rows").get_by_role("button", name="Delete row")
         ).to_have_count(1)
-        resolution = page.evaluate(
-            """async anchor => {
-          const {resolveAnchor} = await window.__lfCheckApi();
-          const result = resolveAnchor(anchor);
-          return {exact: result.exact, status: result.status, owner: result.element.id};
-        }""",
-            event["anchor"],
-        )
-        assert resolution == {"exact": False, "status": "fallback", "owner": "rows"}
+        resolution = anchoring.resolution(page, event["anchor"])
+        assert (resolution["exact"], resolution["status"], resolution["element"]) == (
+            False,
+            "fallback",
+            "rows",
+        ), resolution
         expect(card.locator(".lf-msg-text")).to_contain_text("Keep this row.")
 
 
@@ -2788,37 +2787,6 @@ CONTROL_PRESSES = {
     "a region": ("#focusable-regions > div >> nth=1", None, "Draft region"),
     "a picture": ("#pictures > figure svg", None, "Cost chart"),
 }
-# Each control a shape's selector names: the target a press on it reads, and that same
-# control's entry in the inventory the picker offers, before and after its capture.
-READ_CONTROL_SHAPES = """async (shapes) => {
-  const {aimTargets, aimTargetAt, captured, resolveAnchor} = await window.__lfCheckApi();
-  const {anchorLabel, readAtom} = await window.__lfWidgetApi();
-  const inventory = aimTargets({design: true});
-  const identity = (target) => target.controlElement ?? target.element;
-  // A control with no target reads as null, for its own case to report.
-  const read = (control) => {
-    const target = captured(aimTargetAt(control, {design: true}));
-    if (!target) return null;
-    const resolved = resolveAnchor(target.anchor);
-    const listed = inventory.find((offer) => identity(offer) === identity(target));
-    const chosen = captured(listed);
-    return {
-      anchor: target.anchor,
-      label: target.label,
-      exact: resolved?.exact,
-      status: resolved?.status,
-      ordinary: anchorLabel(readAtom, target.anchor),
-      design: anchorLabel(readAtom, target.anchor, "design"),
-      listed: listed?.anchor ?? null,
-      offers: inventory.filter(
-        (offer) => offer.anchor.element === target.anchor.element
-          && offer.anchor.name === target.anchor.name).length,
-      chosen: chosen ? {anchor: chosen.anchor, label: chosen.label} : null,
-    };
-  };
-  return Object.fromEntries(Object.entries(shapes).map(
-    ([shape, selector]) => [shape, [...document.querySelectorAll(selector)].map(read)]));
-}"""
 # What a press on the page's controls could leave behind it.
 CONTROLS_LEFT_ALONE = """() => ({
   checked: [...document.querySelectorAll("main input")].filter((box) => box.checked).length,
@@ -2880,9 +2848,15 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
     page.locator("#focusable-regions > div").nth(1).evaluate(
         "el => el.addEventListener('click', () => { el.dataset.activated = 'yes'; })"
     )
-    reads = page.evaluate(
-        READ_CONTROL_SHAPES, {shape: row[1] for shape, row in CONTROL_SHAPES.items()}
-    )
+    # Each control a shape's selector names: the target a press on it reads, and that
+    # same control's entry in the inventory the picker offers, before and after its
+    # capture.
+    reads = {
+        shape: [
+            anchoring.design_target(control) for control in page.locator(row[1]).all()
+        ]
+        for shape, row in CONTROL_SHAPES.items()
+    }
 
     for shape, (_, _, wants) in CONTROL_SHAPES.items():
         with subtests.test(shape=shape):
@@ -2942,20 +2916,13 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
 
     with subtests.test(reading="a label and its input are one control"):
         assert reads["label-input"][0]["label"].startswith("A ·"), reads["label-input"]
-        by_input = page.evaluate("""async () => {
-          const {aimTargetAt, captured} = await window.__lfCheckApi();
-          return captured(aimTargetAt(document.querySelector('#label-input input'),
-                                      {design: true})).anchor;
-        }""")
+        by_input = anchoring.design_target(page.locator("#label-input input").first)[
+            "anchor"
+        ]
         assert by_input == reads["label-input"][0]["anchor"], by_input
 
     with subtests.test(reading="a range holding no words captures its element"):
-        captured = page.evaluate("""async () => {
-          const {anchorForRange} = await window.__lfCheckApi();
-          const range = document.createRange();
-          range.selectNodeContents(document.querySelector('#icon'));
-          return anchorForRange(range);
-        }""")
+        captured = anchoring.contents_anchor(page.locator("#icon"))
         assert captured == {"element": "icon"}
 
     _back_in_design_mode(page)
@@ -3401,18 +3368,14 @@ def test_a_design_part_s_spoken_name_says_the_words_beside_it(browser, serve):
         ),
     )
     expect(page.locator("#doc .lf-text-document-run > div").first).to_be_visible()
-    labels = page.evaluate(
-        """async () => {
-          const {aimTargetAt, captured} = await window.__lfCheckApi();
-          const label = (selector) =>
-            captured(aimTargetAt(document.querySelector(selector), {design: true})).label;
-          return {
-            button: label('#prose button'),
-            count: label('#checks button'),
-            document: label('#doc .lf-text-document-run > div'),
-          };
-        }"""
-    )
+    labels = {
+        name: anchoring.design_target(page.locator(selector).first)["label"]
+        for name, selector in (
+            ("button", "#prose button"),
+            ("count", "#checks button"),
+            ("document", "#doc .lf-text-document-run > div"),
+        )
+    }
     button, document = labels["button"], labels["document"]
     assert "beside the Keep after it" in button, button
     count = labels["count"]
@@ -4014,15 +3977,7 @@ journey
     )
     expect(page.locator("lf-diagram[data-lf-rendered]")).to_have_count(5)
     # Each part's marks stand on these shapes, named here by the box that draws each.
-    parts = page.evaluate(
-        """async () => {
-          const { markedParts } = await window.__lfCheckApi();
-          return Object.fromEntries([...document.querySelectorAll('lf-diagram')].map(
-            (d) => [d.id, d.lfParts.read().map((p) => [p.id, p.label,
-              markedParts(p.surface ?? p.element).map((shown) => [shown.localName,
-                shown.closest('g[data-id]').dataset.id])])]));
-        }"""
-    )
+    parts = render_aim.part_marks.all(page.locator("lf-diagram"))
     assert parts == {
         "board": [
             ["node:Todo", "Todo 2", [["rect", "Todo"]]],
@@ -4917,7 +4872,9 @@ def test_design_paint_in_a_pane_paints_in_the_frame_its_target_scrolls(
         serve(
             DESIGN_PANE_PAGE.replace(
                 "</head>",
-                f"<style>#pane-target {{ background:{SUBJECT_MARK}; }} {follower}"
+                # The aim's fill would tint the colour the frames are read for.
+                f"<style>#pane-target {{ background:{SUBJECT_MARK};"
+                f" box-shadow:none !important; }} {follower}"
                 ".lf-legend-tag { display: none; }</style></head>",
             )
         ),
@@ -5072,20 +5029,8 @@ def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serv
         + "</section>",
     )
     page = open_page(browser, serve(markup))
-    captured = page.evaluate("""async () => {
-      const A = await window.__lfCheckApi();
-      const P = {...await window.__lfCheckApi(), ...await window.__lfWidgetApi()};
-      const text = document.querySelectorAll('#runs p')[1].firstChild;
-      const start = text.data.indexOf('passed');
-      const range = document.createRange();
-      range.setStart(text, start); range.setEnd(text, start+6);
-      const anchor = A.anchorForRange(range);
-      const resolved = A.resolveAnchor(anchor);
-      const wanted = P.spanIn(P.pageText(), P.segmentsIn(range));
-      const found = resolved && P.spanIn(P.pageText(), resolved.segments);
-      return {anchor, wanted, found};
-    }""")
-    assert captured["wanted"] == captured["found"]
+    captured = render_aim.captured_words(page.locator("#runs p").nth(1), "passed")
+    assert captured["resolvesThere"], captured
     assert len(captured["anchor"]["prefix"]) > 96
 
 
@@ -5107,17 +5052,9 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     )
     errors = []
     collect_page_exceptions(page, errors)
-    anchor = page.evaluate("""async () => {
-      const A = await window.__lfCheckApi();
-      const text = document.querySelectorAll('#runs p')[1].firstChild;
-      const range = document.createRange();
-      const start = text.data.indexOf('passed');
-      range.setStart(text, start); range.setEnd(text, start+6);
-      const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
-      const anchor = A.anchorForRange(range);
-      if (A.resolveAnchor(anchor) !== null) throw Error('fixture must stay ambiguous');
-      return anchor;
-    }""")
+    assert quotes.select_words(page, "#runs p:nth-of-type(2)", "passed") == "passed"
+    anchor = anchoring.selection_anchor(page)
+    assert anchoring.resolution(page, anchor) is None, "the fixture must stay ambiguous"
     assert anchor["detached"] is True
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
@@ -5131,10 +5068,7 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     # semantic anchor remains detached.
     page.evaluate("window.scrollTo(0, 500)")
     expect(field).not_to_be_in_viewport()
-    page.evaluate("""async () => {
-      const {bringBackSurfaceOf} = await window.__lfCheckApi();
-      bringBackSurfaceOf(document.querySelector('.lf-response-control'), 'instant');
-    }""")
+    anchored_box.bring_back(field)
     expect(field).to_be_in_viewport()
     if change == "revision":
         page.keyboard.press("Escape")
@@ -5147,34 +5081,11 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
         wait_for_revision(page, stamp["revision"])
         field = page.locator(".lf-response-control")
     elif change:
-        before = page.evaluate(
-            """async change => {
-          const {bringBackSurfaceOf} = await window.__lfCheckApi();
-          window.scrollTo(0, 500);
-          const paragraph = document.querySelectorAll('#runs p')[1];
-          if (change === 'text') paragraph.firstChild.data = 'Repeated failed text.';
-          else {
-            const replacement = document.createElement('p');
-            replacement.textContent = 'Replacement passage.';
-            paragraph.replaceWith(replacement);
-          }
-          const before = scrollY;
-          bringBackSurfaceOf(document.querySelector('.lf-response-control'), 'instant');
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-          return {before, after: scrollY};
-        }""",
-            change,
+        scrolled = render_aim.change_then_bring_back(
+            page.locator("#runs p").nth(1), change
         )
-        assert before["after"] == before["before"]
-        assert page.evaluate(
-            """async anchor => {
-          const A = await window.__lfCheckApi();
-          const P = {...await window.__lfCheckApi(), ...await window.__lfWidgetApi()};
-          return A.resolveAnchor(anchor) === null;
-        }""",
-            anchor,
-        )
+        assert scrolled["after"] == scrolled["before"], scrolled
+        assert anchoring.resolution(page, anchor) is None
     if change:
         # Losing the Range never abandons the editor's words or durable uncertainty.
         page.keyboard.press("Escape")
@@ -5191,13 +5102,7 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
         if e["kind"] == "comment"
     )
     assert event["anchor"] == anchor
-    assert page.evaluate(
-        """async anchor => {
-      const {resolveAnchor} = await window.__lfCheckApi();
-      return resolveAnchor(anchor) === null;
-    }""",
-        anchor,
-    )
+    assert anchoring.resolution(page, anchor) is None
     if change == "revision":
         # Its words gone from the page, the thread is still reached in the panel.
         expect(open_panel_thread(page, event["id"])).to_contain_text(
@@ -5290,12 +5195,7 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
     )
     page.keyboard.press("l")
     control = page.get_by_role("radio", name="Choice B")
-    target = page.evaluate("""async () => {
-      const A=await window.__lfCheckApi();const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      const target=A.captured(A.aimTargetAt(document.querySelector('[aria-label="Choice B"]'),{design:true}));
-      const resolved=A.resolveAnchor(target.anchor);
-      return {anchor:target.anchor,label:target.label,exact:resolved.exact};
-    }""")
+    target = anchoring.design_target(control)
     assert target["exact"] and target["anchor"]["quote"] == "Choice B"
     assert target["anchor"]["name"] == "Choice B"
     if route == "pointer":
@@ -5342,13 +5242,7 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
     expect(card).to_contain_text("Clarify Choice B.")
     assert abs(card.bounding_box()["y"] - control.bounding_box()["y"]) < 100
     # A revision around the control leaves its captured words exact.
-    assert page.evaluate(
-        """async anchor => {
-          const {resolveAnchor} = await window.__lfCheckApi();
-          return resolveAnchor(anchor).exact;
-        }""",
-        event["anchor"],
-    )
+    assert anchoring.resolution(page, event["anchor"])["exact"]
 
 
 def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, serve):
@@ -5369,14 +5263,10 @@ def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, 
     editor.click()
     editor.press(LINE_END)
     editor.press_sequentially(" plus my notes")
-    reading = page.evaluate("""async()=>{
-      const A=await window.__lfCheckApi();
-      const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return [...document.querySelectorAll('#controls > *')].map(el=>{
-        const t=A.captured(A.aimTargetAt(el,{design:true}));
-        return {anchor:t.anchor,exact:A.resolveAnchor(t.anchor).exact};
-      });
-    }""")
+    reading = [
+        anchoring.design_target(control)
+        for control in page.locator("#controls > *").all()
+    ]
     for target in (reading[0], reading[2]):
         assert "my notes" not in json.dumps(target["anchor"])
         if not target["exact"]:
@@ -5420,7 +5310,7 @@ def test_native_editing_cells_are_passage_fences(browser, serve):
         "<svg><text>Vector <tspan>words</tspan> here</text></svg></p>",
     )
     page = open_page(browser, live_url(serve(markup)))
-    quotes = [
+    phrases = [
         "Before Editable",
         "Editable inline",
         "inline Readonly",
@@ -5432,13 +5322,8 @@ def test_native_editing_cells_are_passage_fences(browser, serve):
         "Endedit After",
         "Vector words here",
     ]
-    browser_found = page.evaluate(
-        """async quotes=>{
-      const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return quotes.map(quote=>P.findQuote(P.pageText(),quote,{},document.querySelector('#cells')).length>0);
-    }""",
-        quotes,
-    )
+    cells = page.locator("#cells")
+    browser_found = render_aim.finds_quotes(cells, phrases)
     assert browser_found == [
         False,
         True,
@@ -5455,10 +5340,7 @@ def test_native_editing_cells_are_passage_fences(browser, serve):
     page.locator("#cells > span").evaluate(
         "el=>el.setAttribute('contenteditable','false')"
     )
-    assert page.evaluate("""async()=>{
-      const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return P.findQuote(P.pageText(),'Before Editable',{},document.querySelector('#cells')).length>0;
-    }""")
+    assert render_aim.finds_quotes(cells, ["Before Editable"]) == [True]
 
 
 def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location(
@@ -5479,11 +5361,7 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
     )
     field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
-    observed = page.evaluate("""async()=>{
-      const A=await window.__lfCheckApi();
-      const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return A.anchorForRange(P.pageRange(getSelection()));
-    }""")
+    observed = anchoring.selection_anchor(page)
     assert observed["quote"] == "Before field Editor words After field."
     assert observed["detached"] is True
     write(field, "Keep this entire selection in the comment.")
@@ -5496,14 +5374,7 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
     )
     assert event["anchor"] == observed
     assert event["text"] == "Keep this entire selection in the comment."
-    assert page.evaluate(
-        """async anchor=>{
-      const A=await window.__lfCheckApi();
-      const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-      return A.resolveAnchor(anchor) === null;
-    }""",
-        event["anchor"],
-    )
+    assert anchoring.resolution(page, event["anchor"]) is None
     expect(open_panel_thread(page, event["id"])).to_contain_text(
         "Keep this entire selection in the comment."
     )
@@ -5532,10 +5403,7 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
     else:
         expect(code).to_have_attribute("tabindex", authored)
         expect(code).not_to_have_attribute("data-lf-lent-reach-stop", "")
-    assert code.evaluate("""async el=>{
-      const {WORKS}=await window.__lfCheckApi();
-      return el.matches(WORKS);
-    }""") is (authored == "0")
+    assert render_aim.is_control(code) is (authored == "0")
     if borrowed:
         page.keyboard.press("Escape")
         page.locator("h1").click()
@@ -5587,12 +5455,12 @@ def test_releasing_a_claimed_stop_keeps_another_owners_focus_value(browser, serv
     page = open_page(browser, live_url(serve(markup)))
     figure = page.locator("#figure")
     expect(figure).to_have_attribute("data-lf-lent-reach-stop", "")
-    transferred = figure.evaluate("""async el=>{
-      const {releaseReachStop}=await window.__lfCheckApi();
-      el.setAttribute('tabindex','5');
-      releaseReachStop(el);
-      return {value:el.getAttribute('tabindex'),borrowed:el.hasAttribute('data-lf-lent-reach-stop')};
-    }""")
+    figure.evaluate("el => el.setAttribute('tabindex', '5')")
+    render_aim.release_reach_stop(figure)
+    transferred = figure.evaluate(
+        "el => ({value: el.getAttribute('tabindex'),"
+        " borrowed: el.hasAttribute('data-lf-lent-reach-stop')})"
+    )
     assert transferred == {"value": "5", "borrowed": False}
 
 
@@ -5609,20 +5477,17 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
     fields = page.locator("textarea")
 
     def capture():
-        return page.evaluate("""async()=>{
-          const A=await window.__lfCheckApi();
-          const P={...await window.__lfCheckApi(),...await window.__lfWidgetApi()};
-          return {
-            fields:[...document.querySelectorAll('textarea')].map(el=>{
-              const target=A.captured(A.aimTargetAt(el,{design:true}));
-              return {anchor:target.anchor,label:target.label,
-                exact:A.resolveAnchor(target.anchor).exact,
-                says:P.textNodesUnder(el).map(s=>s.node.data).join('')};
-            }),
-            button:A.captured(A.aimTargetAt(document.querySelector('#fields button'),{design:true})).anchor,
-            words:P.pageText().raw,
-          };
-        }""")
+        return {
+            "fields": [
+                {
+                    **anchoring.design_target(field),
+                    "says": "".join(page_words.text_under(field)),
+                }
+                for field in fields.all()
+            ],
+            "button": anchoring.design_target(page.locator("#fields button"))["anchor"],
+            "words": page_words.page_text(page),
+        }
 
     before = capture()
     fields.nth(0).fill("Changed live value.")

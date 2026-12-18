@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
+from in_page import render_startup
 from interact_support import (
     wait_for,
 )
@@ -35,7 +36,6 @@ from render_harness import (
     round_trip,
     select_words,
     sending,
-    ticked,
     told,
     watched,
     write,
@@ -48,6 +48,7 @@ from leaf.source.layer import served_layer
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -315,66 +316,16 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     browser, serve
 ):
     page = open_page(browser, serve(LONG_PAGE))
-    page.evaluate(
-        """async () => {
-          const {failSoft} = await window.__lfLibImport('failure.js');
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          window.clockVersion = 0;
-          // Each draws as the page's clock ticks, where what it shows has moved; a read
-          // that breaks reaches the page's error handler, a paint that breaks the
-          // element's render boundary, and work that breaks later its pending task.
-          const clockPaint = (paint) =>
-            class extends HTMLElement {
-              #drawn = null;
-              #stop = null;
-              #paint = () => {
-                if (this.#drawn === window.clockVersion) return;
-                this.#drawn = window.clockVersion;
-                paint(this);
-              };
-              connectedCallback() {
-                this.#paint();
-                void window.__lfCheckApi().then(({ onClockTick }) => {
-                  if (this.isConnected) this.#stop = onClockTick(this.#paint);
-                });
-              }
-              disconnectedCallback() {
-                this.#stop?.();
-                this.#stop = null;
-              }
-            };
-          customElements.define('lf-clock-read', clockPaint(() => {
-            if (window.clockVersion) throw new Error('read broke');
-          }));
-          customElements.define('lf-clock-paint', clockPaint((element) => {
-            if (window.clockVersion) failSoft(element, new Error('paint broke'));
-          }));
-          customElements.define('lf-clock-async', clockPaint((element) => {
-            if (!window.clockVersion) return;
-            const work = Promise.resolve().then(() => {
-              throw new Error('async broke');
-            });
-            element.dispatchEvent(new PendingTaskEvent(
-              work.then(() => undefined, (error) => failSoft(element, error)),
-            ));
-          }));
-          customElements.define('lf-clock-healthy', clockPaint(() => {
-            window.healthyClock = window.clockVersion;
-          }));
-          for (const stage of ['read', 'paint', 'async', 'healthy'])
-            document.body.append(document.createElement(`lf-clock-${stage}`));
-          window.clockVersion = 1;
-        }"""
-    )
+    render_startup.draw_clock_paints(page)
     ticked(page)
-    assert page.evaluate("window.healthyClock") == 1
+    assert render_startup.healthy_drew(page) == 1
     told(page)  # Error reports legitimately change the log and cause one state read.
     ticked(page)
     asked = _traffic(page).asked
-    page.evaluate("window.clockVersion = 2")
+    render_startup.move_clock_shows(page, 2)
     ticked(page)
     ticked(page)
-    assert page.evaluate("window.healthyClock") == 2
+    assert render_startup.healthy_drew(page) == 2
     assert _traffic(page).asked == asked
     consume_browser_errors(page, "read broke", "paint broke", "async broke")
     errors = [
@@ -489,9 +440,7 @@ export default defineWidget('lf-probe', Probe);"""
         wait_until="load",
     )
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-    page.evaluate(
-        """async()=>{const stage=document.querySelector('lf-probe [data-stage]');stage.shadowRoot.append(document.createTextNode('Broken author words'));const {textNodesUnder}=await window.__lfCheckApi();[...textNodesUnder(document.body)];}"""
-    )
+    render_startup.read_bare_staged_words(page.locator("lf-probe [data-stage]"))
     assert page.evaluate("document.documentElement.hasAttribute('data-lf-interactive')")
     expect(
         page.get_by_role("status").filter(has_text="Leaf couldn't start")

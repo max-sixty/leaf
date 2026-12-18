@@ -2,6 +2,7 @@
 
 from browser.controls.test_press_away import centre, drag, tap
 from browser.test_render_reactions import select_paragraph
+from in_page import controls_press_away
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -61,9 +62,7 @@ def test_a_press_survives_a_frame_return_but_ends_when_its_document_loses_input(
   window.addEventListener('blur', () => nativeBlurs.push(document.hasFocus()));
   document.querySelector('#handoff').addEventListener('mousedown', event => {
     event.preventDefault();
-    const sample = document.querySelector('#preview');
-    focusDestination(sample.querySelector('iframe'), 'return');
-    sample.restoreLocation = new AbortController().signal;
+    focusDestination(document.querySelector('#preview iframe'), 'return');
   });
 </script>
 """,
@@ -82,21 +81,17 @@ def test_a_press_survives_a_frame_return_but_ends_when_its_document_loses_input(
 
     # Losing the child document's input is a real departure, even while the parent
     # document stays active. Its held press must not complete when release arrives.
-    child.evaluate("""async () => {
-      const {onPressAway, onUserInput} = await import('/runtime/widget-api.js');
-      window.completed = 0;
-      window.inputBlurs = [];
-      onPressAway(() => true, () => completed++);
-      onUserInput(event => {
-        if (event.type === 'blur') inputBlurs.push(document.hasFocus());
-      });
-    }""")
+    preview = page.locator("#preview iframe").element_handle().content_frame()
+    assert preview
+    controls_press_away.hear_presses_away(preview)
     child.click()
-    child.evaluate("completed = 0; inputBlurs.length = 0")
+    controls_press_away.count_from_now(preview)
     page.mouse.move(*centre(child))
     page.mouse.down()
     parent.focus()
     assert child.evaluate("document.hasFocus()") is False
     page.mouse.up()
-    assert child.evaluate("inputBlurs") == [False]
-    assert child.evaluate("completed") == 0
+    assert controls_press_away.presses_heard(preview) == {
+        "completed": 0,
+        "inputBlurs": [False],
+    }

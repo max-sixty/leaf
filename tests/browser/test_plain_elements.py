@@ -9,6 +9,7 @@ command writes it.
 
 import pytest
 from click.testing import CliRunner
+from in_page import plain_elements
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -139,26 +140,15 @@ def test_an_event_that_reaches_nobody_is_its_elements_failure(browser, serve):
     the stage."""
     url = live_url(serve(leaf_page("Release 4.2", QUESTION), packages=(VERDICT,)))
     page = open_page(browser, url)
-    hold = """async ([options, staged]) => {
-      let origin = document.getElementById("verdict");
-      if (staged) {
-        const {shadowStage} = await window.__lfWidgetApi();
-        origin = document.createElement("lf-part");
-        shadowStage(document.getElementById("verdict"), [origin]);
-      }
-      const event = Object.assign(new Event("lf-hold", options), {
-        complete: Promise.resolve(),
-      });
-      origin.dispatchEvent(event);
-    }"""
+    verdict = page.locator("#verdict")
 
-    page.evaluate(hold, [{"bubbles": True, "composed": True}, False])
-    page.evaluate(hold, [{}, False])
+    plain_elements.dispatch_hold(verdict, {"bubbles": True, "composed": True}, False)
+    plain_elements.dispatch_hold(verdict, {}, False)
     [reported] = consume_browser_errors(page, '<lf-verdict id="verdict"> failed: ')
     assert "`lf-hold` did not reach Leaf" in said(reported)
 
-    page.evaluate(hold, [{"bubbles": True, "composed": True}, True])
-    page.evaluate(hold, [{"bubbles": True}, True])
+    plain_elements.dispatch_hold(verdict, {"bubbles": True, "composed": True}, True)
+    plain_elements.dispatch_hold(verdict, {"bubbles": True}, True)
     [reported] = consume_browser_errors(page, "<lf-part> failed: ")
     assert "`lf-hold` did not reach Leaf" in said(reported)
 

@@ -4,6 +4,7 @@ or moves to another location, and where Threads lists it."""
 import re
 
 import pytest
+from in_page import drafts_comment_targets
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
@@ -738,20 +739,14 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     draft_control(page, "edit", "local").click()
     expect(page.locator("#local leaf-text")).to_be_focused()
     rendered(page)
-    page.evaluate("""async()=>{
-      const {observeQueuedWork}=await window.__lfLibImport('queued-work.js');
-      window.closeJobs=new Set();window.captureClose=true;
-      window.stopCloseObserver=observeQueuedWork((phase,job)=>{
-        if(phase==='enqueue'&&captureClose)closeJobs.add(job);
-        if(phase==='finish'||phase==='cancel')closeJobs.delete(job);
-      });
-      window.holdFrames=true;
-    }""")
+    # The work Escape queues to close the draft, held behind the frames it waits on.
+    drafts_comment_targets.capture_queued_work(page)
+    page.evaluate("window.holdFrames=true")
     page.keyboard.press("Escape")
-    page.evaluate("window.captureClose=false")
+    drafts_comment_targets.end_capture(page)
     expect(page.locator("#local leaf-text")).to_have_count(0)
     page.wait_for_function("heldFrames.length>0", polling=20)
-    assert page.evaluate("closeJobs.size") > 0
+    assert drafts_comment_targets.work_waiting(page) > 0
     start, end = page.locator("#reading").evaluate("""p=>[2,24].map(at=>{
       const range=new Range();range.setStart(p.firstChild,at);range.setEnd(p.firstChild,at+1);
       const box=range.getBoundingClientRect();return [box.left+0.01,box.top+box.height/2];
@@ -764,12 +759,11 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     assert selected
     assert page.evaluate("document.activeElement===document.body")
     page.evaluate("releaseFrames()")
-    page.wait_for_function("closeJobs.size===0", polling=20)
+    drafts_comment_targets.work_done.wait(page, polling=20)
     rendered(page)
     assert page.evaluate("document.activeElement===document.body")
     # The shared selection owner may expand partial words; the newer passage remains.
     assert selected in page.evaluate("getSelection().toString()")
-    page.evaluate("stopCloseObserver()")
 
 
 @pytest.mark.parametrize("edited", [False, True], ids=["seed", "edited"])

@@ -100,24 +100,10 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
         """,
     )
     expect(page.locator("main")).to_be_visible()
-    tab_store = page.evaluate(
-        """async () => {
-          const { tabValue, tabEntryAt, documentRuntime, readAtom } =
-            await window.__lfCheckApi();
-          const kept = tabValue('refused');
-          const before = readAtom(kept) ?? null;
-          documentRuntime.registry.set(kept, 1);
-          return {
-            before,
-            after: readAtom(kept),
-            where: tabEntryAt('refused'),
-            scope: document.documentElement.dataset.lfPageScope,
-          };
-        }"""
-    )
+    tab_store = startup_readiness.kept_for_the_tab(page, "refused")
     # A served page keeps its browser state under its own scope (`data-lf-page-scope`),
     # and a tab whose storage is refused keeps it for the page's life.
-    scope = tab_store.pop("scope")
+    scope = page.locator("html").get_attribute("data-lf-page-scope")
     assert tab_store == {
         "before": None,
         "after": 1,
@@ -2457,9 +2443,7 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
         holding(page, held_icons, 1, "the arriving document's startup icon")
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
-        assert not page.evaluate(
-            "async () => (await window.__lfCheckApi()).anchoringIsReady()"
-        )
+        assert not startup_readiness.anchoring_is_ready(page)
 
     def answer_held(again):
         for route in held:
@@ -2854,7 +2838,7 @@ def test_the_first_startup_fault_names_the_page(browser, serve):
     page.wait_for_function("() => window.faulted")
     root = page.locator("html")
     expect(root).to_have_attribute("data-lf-startup-error", re.compile("first fault"))
-    assert root.evaluate("root => root.lfStartupException.message") == "first fault"
+    assert startup_readiness.startup_fault(page) == "first fault"
     expect(root).not_to_have_attribute("data-lf-interactive", "")
     reported_browser_errors(
         page, "Error: first fault", "Error: first fault", "Error: later fault"
@@ -2873,9 +2857,7 @@ def test_a_boot_that_fails_after_it_waits_names_the_startup_fault(browser, serve
     expect(root).to_have_attribute(
         "data-lf-startup-error", re.compile("dynamically imported module")
     )
-    assert "annotation-overlay" in root.evaluate(
-        "root => root.lfStartupException.message"
-    )
+    assert "annotation-overlay" in startup_readiness.startup_fault(page)
     consume_browser_errors(page, "dynamically imported module")
 
 

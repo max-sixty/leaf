@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
-from in_page import widgets_charts
+from in_page import walk_words, widgets_charts
 from interact_support import append_carried_log_record
 from model_folds import CELLS
 from playwright.sync_api import expect
@@ -520,14 +520,12 @@ def test_a_chart_that_fails_on_a_redraw_recovers_once_drawn_again(browser, serve
     chart.focus()
     page.keyboard.press("Home")
     expect(chart.locator(".lf-chart-at circle")).to_be_visible()
-    part = chart.evaluate("""el => {
-        const {id} = el.lfParts.at(el);
-        return el.lfParts.find(id).id;
-    }""")
+    part = widgets_charts.part_here(chart)
+    assert part
     resized(page, 480, 900)
     expect(chart.locator(".lf-error")).to_contain_text("Plot.barz")
     expect(chart.locator(":scope > pre")).to_be_visible()
-    assert chart.evaluate("(el, id) => el.lfParts?.find(id) ?? null", part) is None
+    assert not widgets_charts.finds_part(chart, part)
     resized(page, 1000, 900)
     expect(chart.locator(".lf-error")).to_be_visible()
     stamp_page(serve.page_dir, source("merged, relabelled"), "relabel the chart")
@@ -790,7 +788,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
         assert said(page) == words, key
     # Each step said its point's place in its series to the page, from the shape Plot
     # drew for the point, and a step onto the point the last one reached says it again.
-    page.wait_for_function("() => window.__lfWalksSaid.length >= 6")
+    walk_words.heard_at_least.wait(page, 6)
     assert walks_said(page) == [
         "Point 2 of 2",
         "Point 2 of 2",
@@ -995,13 +993,10 @@ def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, s
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
     assert "Point 2 of 12" in panel_says(page)
-    assert page.evaluate(
-        """async () => {
-          const walk = (await window.__lfCheckApi()).walkPosition();
-          const bars = document.querySelectorAll('#tall svg[role=img] g[data-lf-plot=bar] rect');
-          return walk?.target === bars[1];
-        }"""
-    ), "the walk stop stands somewhere other than the bar the step reached"
+    bar = tall.locator("svg[role=img] g[data-lf-plot=bar] rect").nth(1)
+    assert walk_words.stands_on(bar), (
+        "the walk stop stands somewhere other than the bar the step reached"
+    )
 
 
 def test_a_finger_on_a_chart_reads_no_point(browser, serve):

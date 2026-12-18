@@ -10,6 +10,7 @@ from render_cases_interaction import (
 )
 from render_harness import open_page, panel_field, told
 
+from browser.widgets import observe_live_region
 from leaf.agents import thread as thread_model
 
 
@@ -121,14 +122,20 @@ def test_initial_history_and_repeated_stage_readings_are_quiet(browser, serve):
     history = re.compile("The initial historical answer")
     said(page).not_to_have_attribute("placeholder", history)
 
-    # A fresh accepted status reading must not rediscover historical content.
+    # A fresh accepted status reading must not rediscover historical content. The
+    # history was news on the first reading, so the live region already holds it; what
+    # the region says after that is the status's own announcement alone.
+    observe_live_region(page)
     record_claim(serve.page_dir)
     working(serve.page_dir, "Checking")
     told(page)
     said(page).not_to_have_attribute("placeholder", history)
-    assert (
-        "The initial historical answer" not in page.locator(".lf-live").text_content()
-    )
+    expect(page.locator(".lf-live")).to_have_text(re.compile("^Checking"))
+    assert not [
+        words
+        for words in page.evaluate("window.__lfLiveRegionChanges")
+        if history.search(words)
+    ]
 
 
 def test_the_agent_starting_work_is_said_by_the_status_not_a_notice(browser, serve):

@@ -16,3 +16,11 @@ export function lists(prefix: string): boolean {
 export function listsNone(prefix: string): boolean {
   return !listed(prefix);
 }
+
+/** Whether a pick from `?` runs each command it lists whose id starts with `prefix`, in
+ *  its order: false for one it lists for its keys alone, which the browser answers. */
+export function picksRun(prefix: string): boolean[] {
+  return (keyReading(readAtom)?.reading.commands ?? [])
+    .filter(({ at }) => at.command.startsWith(prefix))
+    .map(({ runs }) => runs);
+}

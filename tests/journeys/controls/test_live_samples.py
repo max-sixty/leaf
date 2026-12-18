@@ -5,6 +5,7 @@ from browser.controls import LIVE_SAMPLES_PAGE
 from browser.controls.test_live_samples import REPLY_SAMPLE, RING_INK
 from browser.threads import open_panel_thread
 from click.testing import CliRunner
+from in_page import controls_live_samples
 from interact_support import response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
@@ -111,12 +112,7 @@ def test_tab_walks_into_and_out_of_a_full_view_sample(browser, serve):
     put_preview_away(page)
     page.keyboard.press("Escape")
     expect(sample.get_by_role("button", name="Full view", exact=True)).to_be_focused()
-    child.evaluate(
-        """async () => {
-          const { tabStops } = await window.__lfCheckApi();
-          tabStops(document).at(-1).focus();
-        }"""
-    )
+    controls_live_samples.stand_on_last_stop(child)
     expect(frame).to_be_focused()
     page.keyboard.press("Tab")
     expect(frame).not_to_be_focused()

@@ -449,8 +449,8 @@ CASES = (
     ),
     Case(
         "nested-list-marker",
-        "A full-width nested list item between full lines; its pin clears both words and"
-        " the CSS list marker bullet.",
+        "A full-width nested list item between full lines; its pin keeps off the CSS"
+        " list marker bullet beside it.",
         '<ul style="margin:0;padding-left:44px">'
         f"<li>{WORDS} {MORE}"
         '<ul style="margin:0;padding-left:28px">'
@@ -458,6 +458,11 @@ CASES = (
         f"<li>{MORE} {WORDS}</li>"
         "</ul></li></ul>",
         ({"element": "nested-list-marker-li"},),
+        allow={"words": ("phone",)},
+        why="On a phone every seat touching it is on words: its own lines, the full"
+        " lines above and below it, and on its left the bullet. So the pin covers the"
+        " fewest words, at the end of the line above, rather than the bullet, which"
+        " counts as a fault of its own (`markers`).",
     ),
 )
 
@@ -546,10 +551,10 @@ def _beside(block: dict, parts: list[dict]) -> bool:
 
 def faults(reading: dict) -> list[tuple[str, str]]:
     """Each fault in one case's reading, as its kind and the target it is about. A pin
-    is over `words`, `controls` or `drawings`; over another block level with its target
-    (`beside`), where it reads as that block's; out of reach of its target (`far`), past
-    the window's edge (`offscreen`), or over another pin (`overlap`); or a comment has
-    no pin shown at all (`hidden`)."""
+    is over `words`, a list's bullet (`markers`), `controls` or `drawings`; over another
+    block level with its target (`beside`), where it reads as that block's; out of reach
+    of its target (`far`), past the window's edge (`offscreen`), or over another pin
+    (`overlap`); or a comment has no pin shown at all (`hidden`)."""
     found = []
     seated = [
         (pin["row"], entry) for pin in reading["pins"] for entry in pin["entries"]
@@ -567,7 +572,7 @@ def faults(reading: dict) -> list[tuple[str, str]]:
             # this scroll and reached by scrolling, as its target is.
             if entry["left"] < 0 or entry["right"] > reading["width"]:
                 found.append(("offscreen", name))
-            for kind in ("words", "controls", "drawings"):
+            for kind in ("words", "markers", "controls", "drawings"):
                 if any(_meets(entry, box) for box in reading[kind]):
                     found.append((kind, name))
             if any(

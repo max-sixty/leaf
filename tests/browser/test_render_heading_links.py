@@ -272,15 +272,13 @@ def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins
     standing margin pins) and stacks below root-lane margin clusters so a pin always
     wins pointer hits when they overlap."""
     source = leaf_page(
-        "Narrow group with pin",
-        '<lf-group id="q-narrow">'
+        "Narrow section with pin",
+        # A section rather than a group, whose Comment mark (`<ThreadMark />`) would carry
+        # the comment on it in place of a margin pin.
+        '<section id="q-narrow">'
         '<h3 style="line-height: 1">How should a failed network fetch for a bundled widget module behave? (F9)</h3>'
         "<p>Fallback content stays readable beside the error.</p>"
-        '<lf-options id="q-narrow-choice">'
-        '<lf-option id="opt-a">Isolate in Seat</lf-option>'
-        '<lf-option id="opt-b">Retry startup</lf-option>'
-        "</lf-options>"
-        "</lf-group>"
+        "</section>"
         '<p style="margin: 0">Directly above the tight heading.</p>'
         '<div style="display: flex">'
         '<h3 id="tight" style="width: 48px; flex: none; margin: 0">Hi</h3>'

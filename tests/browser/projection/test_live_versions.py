@@ -33,7 +33,6 @@ from render_harness import (
     select_words,
     sending,
     take_browser_errors,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -43,6 +42,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

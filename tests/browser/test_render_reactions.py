@@ -4,7 +4,7 @@ import json
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, render_reactions, walk_words
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -72,6 +72,7 @@ from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.in_page import layout_passes
 
 # The keys of the bar's other responses, in each engine.
 ENGINES = pytest.mark.parametrize(
@@ -549,10 +550,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     page.keyboard.press("ArrowRight")
     expect(surface.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
     # The options stand whole around the ring, so a step says no position.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     assert (
         surface.locator(".lf-response-control:visible, .lf-react:visible").evaluate_all(
             """els => new Set(els.map(el => {
@@ -1041,16 +1039,6 @@ FIELD_BOX = """(t) => {
   return {w, h, r, over: intrusion - inset, scrolls: t.scrollHeight > t.clientHeight + 1};
 }"""
 
-# The band a float may stand in, in viewport terms: the window the page shows over the
-# columns it stands across, from its head to any chrome over those columns, such as the
-# panel's row under the page column (dom/geometry.js, `shownWindow`), inside the gutters.
-FLOAT_ROOM = """async (selector) => {
-  const {left, right} = document.querySelector(selector).getBoundingClientRect();
-  const shown = (await window.__lfWidgetApi()).shownWindow({across: {left, right}});
-  return {top: shown.top, bottom: shown.bottom,
-          right: Math.min(innerWidth, document.body.getBoundingClientRect().right) - 8};
-}"""
-
 
 def test_the_response_field_grows_across_its_box(browser, serve):
     """A one-line note uses the shared action corner. A longer one uses the width of
@@ -1084,7 +1072,7 @@ def test_the_response_field_grows_across_its_box(browser, serve):
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
     rendered(page)  # placeBox answers the input a frame later
-    room = page.evaluate(FLOAT_ROOM, ".lf-anchored-comment-box")
+    room = render_reactions.float_room(page.locator(".lf-anchored-comment-box"))
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
     assert bounds and room["top"] <= bounds["y"], (room, bounds)
@@ -1291,12 +1279,10 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     expect(page.locator("#frame")).not_to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    anchors = page.locator(".lf-visual-action").evaluate_all(
-        "controls => controls.map(control => control.lfAnchor)"
-    )
+    anchors = render_reactions.targets.all(page.locator(".lf-visual-action"))
     assert sorted(anchors, key=json.dumps) == sorted(
         [
-            {"element": "flow"},
+            {"element": "flow", "part": None},
             {"element": "flow", "part": "node:S"},
             {"element": "flow", "part": "node:H"},
             {"element": "flow", "part": "node:U"},
@@ -1488,7 +1474,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    assert proxies.evaluate("node => node.lfAnchor") == {"element": "unlinked"}
+    assert render_reactions.target(proxies) == {"element": "unlinked", "part": None}
     # Each press moves focus to an element beside which the empty box may rest where
     # the margin has room, as it does beside the slider at this width; a raised bar is
     # one that is not resting.
@@ -1784,13 +1770,8 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     )
     control.focus()
     control.evaluate("control => { window.lfRetainedVisualControl = control; }")
-    page.evaluate(
-        """async () => {
-          const visual = document.querySelector('#flow');
-          visual.parts.find(part => part.id === 'outer').label = 'Outer revised';
-          visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    visual = page.locator("#flow")
+    render_reactions.relabel_part(visual, "outer", "Outer revised")
 
     page.wait_for_function(
         "() => window.lfRetainedVisualControl.textContent.endsWith('Outer revised')"
@@ -1805,33 +1786,10 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     expect(page.locator("#flow #outer")).to_be_focused()
     page.evaluate("() => window.lfRetainedVisualControl.focus()")
 
-    page.evaluate(
-        """async () => {
-          const visual = document.querySelector('#flow');
-          visual.parts.reverse();
-          visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
-    page.wait_for_function(
-        """() => JSON.stringify(
-          [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.element === 'flow')
-            .map(node => node.lfAnchor.part ?? null)
-        ) === JSON.stringify([null, 'html', 'inner', 'outer'])"""
-    )
-    order = page.evaluate(
-        """() => [...document.querySelectorAll('.lf-visual-action')]
-                .filter(node => node.lfAnchor.element === 'flow')
-                .map(node => node.lfAnchor.part ?? null)"""
-    )
-    assert order == [None, "html", "inner", "outer"]
-    assert page.evaluate(
-        """() => window.lfRetainedVisualControl.isConnected &&
-          document.activeElement === window.lfRetainedVisualControl &&
-          [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.element === 'flow').at(-1) ===
-              window.lfRetainedVisualControl"""
-    )
+    render_reactions.reverse_parts(visual)
+    render_reactions.parts_for_are.wait(page, "flow", [None, "html", "inner", "outer"])
+    retained = page.evaluate_handle("window.lfRetainedVisualControl").as_element()
+    assert render_reactions.focused_last_for(retained, "flow")
 
 
 def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
@@ -1931,14 +1889,10 @@ def test_a_picture_a_control_comes_to_hold_loses_its_proxy_and_regains_it(
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    moved = """role => {
-      const wrap = document.querySelector('#wrap');
-      if (role) wrap.setAttribute('role', role); else wrap.removeAttribute('role');
-      wrap.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }"""
-    page.evaluate(moved, "button")
+    wrap = page.locator("#wrap")
+    render_reactions.take_role(wrap, "button")
     expect(proxies).to_have_count(0)
-    page.evaluate(moved, None)
+    render_reactions.take_role(wrap, None)
     expect(proxies).to_have_count(1)
 
 
@@ -2004,18 +1958,8 @@ export default defineWidget('lf-staged', Staged);
             },
         ),
     )
-    page.evaluate(
-        """async () => {
-          const root = document.querySelector('#patch').shadowRoot;
-          for (const id of ['shadow-first', 'shadow-second']) {
-            const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            picture.id = id;
-            picture.setAttribute('viewBox', '0 0 20 20');
-            root.append(picture);
-          }
-          document.querySelector('#patch').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    patch = page.locator("#patch")
+    render_reactions.stage_pictures(patch, ["shadow-first", "shadow-second"])
     controls = page.locator(".lf-visual-action")
     expect(controls).to_have_count(2)
     expect(page.locator(".lf-visual-actions")).to_have_count(1)
@@ -2023,11 +1967,7 @@ export default defineWidget('lf-staged', Staged);
     second.focus()
     expect(second).to_be_focused()
 
-    page.evaluate(
-        """async () => {
-          document.querySelector('#patch').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    layout_passes.layout_changed(patch)
     expect(second).to_be_focused()
 
 
@@ -2046,10 +1986,10 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # Narrower than any layout of the flow, so the drawing laid out for it still
     # scrolls in its box. That drawing wraps the boxes' labels, and their controls keep
     # the words' spaces.
-    page.evaluate("() => { window.lfDrawn = document.querySelector('#flow svg'); }")
+    page.evaluate("() => { window.drawnFlow = document.querySelector('#flow svg'); }")
     diagram.evaluate("element => { element.style.width = '100px'; }")
     page.wait_for_function(
-        "() => document.querySelector('#flow svg') !== window.lfDrawn"
+        "() => document.querySelector('#flow svg') !== window.drawnFlow"
     )
     expect(start.locator("tspan")).to_have_count(2)
 
@@ -2103,12 +2043,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # The registered provider declares geometry changes inside the same SVG host.
     # That publication invalidates the native attachment without a scroll callback.
     before_part, before_field = start.bounding_box(), bar.bounding_box()
-    page.evaluate("""async () => {
-      const diagram = document.querySelector('#flow');
-      const part = diagram.lfParts.read().find(part => part.id === 'node:S').element;
-      part.setAttribute('transform', (part.getAttribute('transform') ?? '') + ' translate(0 60)');
-      diagram.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }""")
+    render_reactions.move_part(page.locator("#flow"), "node:S")
     rendered(page)
     after_part, after_field = start.bounding_box(), bar.bounding_box()
     assert (
@@ -2123,10 +2058,12 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # replaces the part the field is about; the field keeps its draft and the user's
     # place in it (floating-response.js says where it stands).
     page.keyboard.type("Why here?")
-    page.evaluate("() => { window.lfDrawn = document.querySelector('#flow svg'); }")
+    page.evaluate("() => { window.drawnFlow = document.querySelector('#flow svg'); }")
     diagram.evaluate("element => { element.style.removeProperty('width'); }")
     rendered(page)
-    assert page.evaluate("() => document.querySelector('#flow svg') !== window.lfDrawn")
+    assert page.evaluate(
+        "() => document.querySelector('#flow svg') !== window.drawnFlow"
+    )
     expect(bar).to_be_visible()
     expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator(".lf-response-control")).to_have_js_property(
@@ -2248,12 +2185,7 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(part).to_be_focused()
     part.evaluate("node => { window.lfReturnedVisualTarget = node; }")
-    page.evaluate(
-        """() => new Promise(resolve => {
-          document.dispatchEvent(new CustomEvent('lf-layout'));
-          queueMicrotask(() => queueMicrotask(resolve));
-        })"""
-    )
+    layout_passes.layout_changed(page.locator("html"))
     assert page.evaluate(
         """() => window.lfReturnedVisualTarget.isConnected &&
           window.lfReturnedVisualTarget.matches(':focus')"""

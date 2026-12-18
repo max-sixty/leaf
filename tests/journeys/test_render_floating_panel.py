@@ -18,6 +18,7 @@ from browser.test_render_floating_panel import (
     settled,
 )
 from browser.threads import paste_image
+from in_page import render_floating_panel
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
 from render_harness import (
@@ -30,7 +31,6 @@ from render_harness import (
     panel_settled,
     resized,
     stamp_page,
-    ticked,
     write,
 )
 from render_harness import leaf_page as titled_page
@@ -38,6 +38,7 @@ from render_harness import leaf_page as titled_page
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
+from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
 
@@ -402,7 +403,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
     page.clock.set_fixed_time(now)
     ticked(page)
     assert peek.inner_text() == words
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Saved for later')")
+    render_floating_panel.notice(page, "Saved for later")
     expect(page.locator(".lf-fp-peek")).to_have_text("Saved for later")
 
 

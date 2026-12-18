@@ -3,7 +3,7 @@
 import time
 
 import pytest
-from in_page import focus
+from in_page import focus, widget_preparation
 from interact_support import served_thread
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -214,10 +214,8 @@ def _settled(page, child):
     work settled until it becomes visible; a visible child drains its reading pass.
     """
     rendered(page)
-    child.wait_for_function(
-        "() => Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)",
-        polling=PROBE_POLL_MS,
-        timeout=SERVED_TIMEOUT_MS,
+    widget_preparation.rendering_settled.wait(
+        child, polling=PROBE_POLL_MS, timeout=SERVED_TIMEOUT_MS
     )
 
 

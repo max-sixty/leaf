@@ -3,13 +3,13 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from browser.navigation.test_on_panel import expect_on_me
+from in_page import leaf_commands, work_items
 from playwright.sync_api import expect
 from render_harness import (
     clocked,
+    expect_on_me,
     expect_panel_says,
     holding,
-    issue,
     leaf_page,
     open_page,
     panel_settled,
@@ -53,20 +53,13 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("1")
     holding(page, held, 1, "the option answer")
-    pending = page.evaluate(
-        """async () => {
-          const {readAtom, readWork} = await window.__lfWidgetApi();
-          const reading = readWork(readAtom);
-          const item = reading.all.find(q => q.id === 'widget:only');
-          return {
-            value: item.answer.value,
-            state: item.state,
-            unanswered: reading.unanswered.some(q => q.id === item.id),
-          };
-        }"""
-    )
+    pending = work_items.question(page, "widget:only")
     # The press answers the question in its own task, before the server's reading.
-    assert pending == {"value": ["first"], "state": "ended", "unanswered": False}
+    assert (pending["answer"], pending["state"], pending["unanswered"]) == (
+        {"value": ["first"]},
+        "ended",
+        False,
+    )
     rendered(page)
     # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
@@ -97,24 +90,13 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     expect(done).to_contain_text("First")
     expect(page.locator('.lf-fp-on-item[data-lf-list="user"]')).to_have_count(0)
 
-    reading = page.evaluate(
-        """async () => {
-          const {readAtom, readWork} = await window.__lfWidgetApi();
-          const item = readWork(readAtom).all.find(q => q.id === 'widget:only');
-          return {
-            id: item.id,
-            source: item.source,
-            prompt: item.prompt,
-            value: item.answer.value,
-            answered: item.answered,
-          };
-        }"""
-    )
-    assert reading == {
-        "id": "widget:only",
-        "source": {"kind": "widget", "id": "only", "tag": "lf-options"},
+    reading = work_items.question(page, "widget:only")
+    assert {
+        key: reading[key] for key in ("widget", "prompt", "answer", "answered")
+    } == {
+        "widget": {"id": "only", "tag": "lf-options"},
         "prompt": {"text": "Pick one", "target": "only-decision"},
-        "value": ["first"],
+        "answer": {"value": ["first"]},
         "answered": True,
     }
 
@@ -132,5 +114,5 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     panel_settled(page, open=False)
 
     page.locator("h1").focus()
-    issue(page, "Navigate", {"to": {"work": "widget:only"}})
+    leaf_commands.go_to_work(page, "widget:only")
     expect(page.locator("#only-decision")).to_be_focused()

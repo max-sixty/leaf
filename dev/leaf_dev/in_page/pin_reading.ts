@@ -57,8 +57,11 @@ export async function read(anchors: readonly Anchor[]) {
     first - innerHeight / 2,
   );
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  // Every run of words the case draws, a formula's in its shadow root included.
+  // Every run of words the case draws, a formula's in its shadow root included, and
+  // apart from them each outside list bullet (`markers`), so a case can accept a pin
+  // over words where no seat is clear and still refuse one over a bullet.
   const words: Box[] = [];
+  const markers: Box[] = [];
   const readWords = (root: Node) => {
     const walk = document.createTreeWalker(
       root,
@@ -79,7 +82,7 @@ export async function read(anchors: readonly Anchor[]) {
               top: rect.top,
               bottom: rect.top + Math.min(line, rect.height),
             });
-            if (bullet) words.push(bullet);
+            if (bullet) markers.push(bullet);
           }
         }
         continue;
@@ -147,6 +150,7 @@ export async function read(anchors: readonly Anchor[]) {
     height: innerHeight,
     box: edges(box.getBoundingClientRect()),
     words,
+    markers,
     // A box the keyboard reaches only to scroll it takes no press a pin could miss.
     controls: all(
       "button, a[href], input, select, textarea, summary, [role=button], audio[controls]",

@@ -9,7 +9,7 @@ from browser.controls.test_focus import (
     RUN_SHORTFALL,
     edges_page,
 )
-from in_page import focus
+from in_page import controls_focus, focus
 from playwright.sync_api import expect
 from render_cases_layout import WIDE_DIFF_PAGE
 from render_cases_navigation import DIFF_PAGE
@@ -246,19 +246,12 @@ def test_a_press_away_from_the_command_reference_lands_on_its_opener_once(
     reference = page.get_by_role("dialog", name="Command reference")
     expect(reference).to_be_visible()
     rendered(page)
-    page.evaluate(
-        """async () => {
-          const { onCurrentLocation } = await window.__lfCheckApi();
-          window.__heard = [];
-          onCurrentLocation((node, cause) => window.__heard.push([
-            node?.matches('dialog') ? 'reference' : (node?.id ?? null), cause]));
-        }"""
-    )
+    controls_focus.listen_to_location(page)
     page.mouse.click(2, 2)
     expect(reference).to_be_hidden()
     expect(door).to_be_focused()
     rendered(page)
-    assert page.evaluate("() => window.__heard") == [
+    assert controls_focus.locations_heard(page) == [
         ["reference", "press"],
         ["door", "return"],
     ]

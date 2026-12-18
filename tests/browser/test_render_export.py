@@ -485,8 +485,8 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
 
 def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     """The images a data source owns travel with the offline export, the ones its
-    widget hasn't shown yet included: each of a recorded trace's images loads with no
-    network, and the image the trace shows draws."""
+    widget hasn't shown yet included: stepping a recorded trace through its timeline
+    with no network draws each of its images whole."""
     gallery = named_source("playwright-trace-gallery")
     serve(gallery)
     owned = json.loads(
@@ -502,21 +502,21 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     wait_until_ready(page)
     trace = page.locator("#release-trace")
     shown = trace.locator(".lf-trace-image img").first
-    expect(shown).to_have_js_property("complete", True)
-    assert shown.evaluate("image => image.naturalWidth") > 0
-    widths = page.evaluate(
-        """async urls => {
-          const {scopedMediaUrl} = await window.__lfWidgetApi();
-          return Promise.all(urls.map(url => new Promise(resolve => {
-            const image = new Image();
-            image.onload = () => resolve(image.naturalWidth);
-            image.onerror = () => resolve(0);
-            image.src = scopedMediaUrl(url);
-          })));
-        }""",
-        urls,
-    )
-    assert len(widths) > 1 and all(widths), widths
+    position = trace.locator(".lf-trace-position")
+    timeline = trace.get_by_role("group", name="Recording timeline", exact=True)
+    timeline.focus()
+    timeline.press("Home")
+    drawn, at = set(), None
+    # Each press steps to the next point until the timeline's end, where it stays.
+    while (now := position.inner_text()) != at:
+        rendered(page)
+        expect(shown).to_have_js_property("complete", True)
+        assert shown.evaluate("image => image.naturalWidth") > 0, now
+        drawn.add(shown.get_attribute("src"))
+        at = now
+        timeline.press("ArrowRight")
+        rendered(page)
+    assert len(drawn) == len(urls) > 1, drawn
     assert [url for url in requests() if not url.startswith(("blob:", "data:"))] == [
         out.as_uri()
     ]

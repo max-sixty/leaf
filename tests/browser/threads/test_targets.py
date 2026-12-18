@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from in_page import focus
+from in_page import focus, threads_targets
 from interact_support import response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -485,21 +485,14 @@ def test_a_boxless_widget_in_a_reply_still_shows_the_parts_it_paints(browser, se
     page = open_page(browser, url)
     resized(page, 1280, 900)
     open_panel_thread(page, "tv-decisioned")
-    parts = page.evaluate(
-        """async () => {
-             const { shownParts } = await window.__lfCheckApi();
-             const el = document.querySelector('.lf-fp-view #tv-decision');
-             return { boxless: el.getBoundingClientRect().height === 0,
-                      display: getComputedStyle(el).display,
-                      parts: shownParts(el).map((p) => p.id || p.localName) };
-           }"""
-    )
-    assert parts["boxless"], (
-        f"the widget draws as {parts['display']!r}, so it has a box of its own and "
+    widget = page.locator(".lf-fp-view #tv-decision")
+    drawn = threads_targets.drawing(widget)
+    assert drawn["height"] == 0, (
+        f"the widget draws as {drawn['display']!r}, so it has a box of its own and "
         "the fallback below was never reached — the project layer's rule lost to one "
         "the shipped theme states at a weight a bare tag selector cannot reach"
     )
-    assert parts["parts"], (
+    assert drawn["parts"], (
         "a widget an agent sent shows as nothing: no box of its own, and every part "
         "its contents paint read as the panel's apparatus"
     )
@@ -921,13 +914,11 @@ export default defineWidget('lf-quote-subject', QuoteSubject);
     page.evaluate(
         "window.quoteSubject.show('Old plan', 'The revised requirement uses automatic review.')"
     )
-    reading = page.evaluate(
-        """anchor => window.__lfCheckApi()
-          .then(({resolveAnchor}) => {const {kind, exact, status} = resolveAnchor(anchor);
-            return {kind, exact, status};})""",
-        comment["anchor"],
-    )
-    assert reading == {"kind": "element", "exact": False, "status": "fallback"}
+    assert threads_targets.anchor_reading(page, comment["id"]) == {
+        "kind": "element",
+        "exact": False,
+        "status": "fallback",
+    }
     card = open_from_threads(page, comment["id"])
     quote = card.locator(".lf-thread-quote")
     expect(card.locator(".lf-anchor-status")).to_have_text("Changed")

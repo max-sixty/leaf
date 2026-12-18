@@ -5,7 +5,7 @@ import re
 from itertools import pairwise
 
 import pytest
-from in_page import focus
+from in_page import anchors, focus, widgets_contents_and_glosses
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -136,12 +136,7 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
 
     # The title is a visible page label, while each repeated heading is the label of a
     # browser-owned link under .lf-ui. The authored heading remains the one passage.
-    spoken = page.locator("main").evaluate(
-        """async main => {
-          const {readAtom, says} = await window.__lfWidgetApi();
-          return says(readAtom, main);
-        }"""
-    )
+    spoken = widgets_contents_and_glosses.spoken(page.locator("main"))
     assert spoken.count("Prepare gradually") == 1
     assert spoken.count("Move the readers") == 1
     assert spoken.count("Verify") == 1
@@ -610,12 +605,7 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
     # A passage in the heading is addressed by the section the page wrote, which the
     # file can resolve too. The user selects the heading's words.
     page.locator("main h3").click(click_count=3)
-    anchor = page.evaluate(
-        """async () => {
-          const { selectionAnchor } = await window.__lfCheckApi();
-          return selectionAnchor(getSelection());
-        }"""
-    )
+    anchor = anchors.selected_anchor(page)
     assert anchor["quote"] == "Move one cohort", anchor
     assert not (anchor.get("element") or "").startswith("lf-"), anchor
 

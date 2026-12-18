@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -839,18 +840,6 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
         release(page, held)
 
 
-# What the restoration under way allows the routes it starts, a thread view's opening
-# without focus among them (records/thread/destination.js, `openPageThread`): whether its intent
-# is still available (records/history.js, `pendingRestoration`).
-HISTORY = """async () => {
-  const entry = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-  window.__lfHistory = await import(new URL('runtime/records/history.js', new URL(entry, location.href)).href);
-}"""
-RESTORATION_AVAILABLE = (
-    "() => window.__lfHistory.pendingRestoration()?.intent.available() ?? null"
-)
-
-
 @pytest.mark.parametrize(
     ("move", "engine"),
     [("key", "browser"), ("wheel", "browser"), ("wheel", "firefox_browser")],
@@ -875,13 +864,14 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
         page.reload(wait_until="commit")
         holding(page, held, 1, "the reload's first reading")
         wait_until_ready(page, through="upgraded")
-        page.evaluate(HISTORY)
-        assert page.evaluate(RESTORATION_AVAILABLE) is True
+        # What the restoration allows the routes it starts, a thread view's opening
+        # without focus among them (records/thread/destination.js, `openPageThread`).
+        assert navigation_arrival_record.restoration_available(page) is True
         if move == "key":
             page.keyboard.press("ArrowDown")
         else:
             page.mouse.move(400, 300)
             page.mouse.wheel(0, 200)
-        page.wait_for_function(f"() => ({RESTORATION_AVAILABLE})() === false")
+        navigation_arrival_record.restoration_ended.wait(page)
     finally:
         release(page, held)

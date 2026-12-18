@@ -5,7 +5,7 @@ import json
 import re
 
 import pytest
-from in_page import aims
+from in_page import aims, on_lists, reading_regions, widgets_playgrounds
 from interact_support import element_declaration, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -1207,30 +1207,15 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     preview = playground.locator(".notification-stage")
     presets = playground.get_by_role("group", name="Presets")
     actions = playground.locator(".lf-playground-actions")
-    reading = """async () => {
-      const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
-      const {readingRegionFor} = leaf;
+    boxes = """() => {
       const playground = document.querySelector('#notification-playground');
       const controls = playground.querySelector('.lf-playground-controls > aside');
-      const preview = playground.querySelector('.notification-stage');
-      const instruction = playground.querySelector('.lf-playground-actions');
-      const region = (body) => readingRegionFor(body);
-      // `named` is an Inline: a string, or an array when the words hold markup.
-      const {inlineText} = await import('/runtime/lib/inline.js');
       const railBox = playground.querySelector('.lf-playground-controls').getBoundingClientRect();
       const controlsBox = controls.getBoundingClientRect();
-      const previewBox = preview.getBoundingClientRect();
-      const instructionBox = instruction.getBoundingClientRect();
+      const previewBox = playground.querySelector('.notification-stage').getBoundingClientRect();
+      const instructionBox = playground.querySelector('.lf-playground-actions')
+        .getBoundingClientRect();
       return {
-        controlsId: region(controls).id,
-        previewId: region(preview).id,
-        instructionId: region(instruction).id,
-        scroll_behaviors: [controls, preview, instruction].map((body) =>
-          leaf.regionScrollBehavior(region(body))),
-        scrollers: [controls, preview, instruction].map((body) =>
-          leaf.scrollerFor(body) === body ? 'own' :
-          leaf.scrollerFor(body) === document.scrollingElement ? 'page' :
-          leaf.scrollerFor(body).contains(body) ? 'ancestor' : 'unrelated'),
         sideBySide: Math.abs(previewBox.top - railBox.top) < 1
           && railBox.left >= previewBox.right
           && Math.abs(instructionBox.left - controlsBox.left) < 1
@@ -1241,15 +1226,29 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         controlsSize: [controls.clientHeight, controls.scrollHeight],
         pageScrolls: document.scrollingElement.scrollHeight > innerHeight,
         questionDisplay: getComputedStyle(document.querySelector('#notification-ask')).display,
-        authoredWords: inlineText(leaf.named(leaf.readAtom, playground)).includes('Concurrent release events'),
-        spokenWords: leaf.says(leaf.readAtom, playground).includes('Concurrent release events'),
       };
     }"""
+
+    def reading():
+        regions = [
+            reading_regions.reading_of(body) for body in (controls, preview, actions)
+        ]
+        words = widgets_playgrounds.holds_words(playground, "Concurrent release events")
+        return {
+            **page.evaluate(boxes),
+            "controlsId": regions[0]["region"],
+            "previewId": regions[1]["region"],
+            "instructionId": regions[2]["region"],
+            "scroll_behaviors": [region["behavior"] for region in regions],
+            "scrollers": [region["scroller"] for region in regions],
+            "authoredWords": words["authored"],
+            "spokenWords": words["spoken"],
+        }
 
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     expect(actions).to_be_visible()
-    bounded = page.evaluate(reading)
+    bounded = reading()
     assert bounded == {
         **bounded,
         "controlsId": "lf-region:notification-playground:controls",
@@ -1342,7 +1341,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
 
     for width, height in [(1100, 300), (700, 500), (500, 900)]:
         resized(page, width, height)
-        flow = page.evaluate(reading)
+        flow = reading()
         # Too short to hold the regions is not too narrow to set them side by side.
         assert flow["stacked"] is (width < 1100), (width, height, flow)
         assert flow == {
@@ -2154,13 +2153,11 @@ def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, 
     expect(playground.locator("#playground-card")).to_have_css("border-radius", "12px")
     expect(playground.locator("#card-instruction")).to_contain_text("12px radius")
     assert _field_values(playground)["compact"] is False
-    assert playground.evaluate(
-        """async root => {
-          const {readingRegionFor} = await window.__lfCheckApi();
-          return readingRegionFor(root.querySelector('#playground-card')) === undefined
-            && !root.querySelector('[data-lf-reading-role]');
-        }"""
+    assert (
+        reading_regions.reading_of(playground.locator("#playground-card"))["region"]
+        is None
     )
+    expect(playground.locator("[data-lf-reading-role]")).to_have_count(0)
 
 
 def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subtests):
@@ -2248,12 +2245,7 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     )
     assert response.ok, response.text()
     wait_for(
-        lambda: playground.evaluate(
-            """async root => {
-              const { readWidget, readAtom } = await window.__lfCheckApi();
-              return readWidget(root, readAtom).state.tune?.detail?.values?.retired;
-            }"""
-        ),
+        lambda: widgets_playgrounds.tuned_value(playground, "retired"),
         lambda retired: retired == "kept",
         failure="the page never read the other tab's settings",
     )
@@ -2955,12 +2947,7 @@ def test_explore_playground_syncs_locally_without_actions_or_questions(browser, 
     before = len(events_model.read_events(serve.page_dir))
     expect(pg.locator(".lf-playground-actions")).to_have_count(0)
     expect(pg.locator("lf-playground-output")).to_have_count(0)
-    on_user = page.evaluate(
-        """async () => {
-          const { readApplication } = await window.__lfCheckApi();
-          return readApplication().effective.on_lists.on_user;
-        }"""
-    )
+    on_user = on_lists.on_lists(page)["onUser"]
     assert on_user == [], on_user
     expect(page.locator("#exp-readout")).to_have_text("Palette: light, model: soft.")
     expect(pg).to_have_attribute("data-lf-playground-field-palette", "light")

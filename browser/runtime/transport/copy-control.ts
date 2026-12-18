@@ -18,6 +18,11 @@ import { nativeLayerHolding } from "../lib/shadow-tree.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { Component, Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 
+// What a copy control says from its button once a copy settles: that it copied, with
+// the words, or that it could not.
+export const COPIED = "lf-copy" satisfies keyof DocumentEventMap;
+export const COPY_FAILED = "lf-copy-error" satisfies keyof DocumentEventMap;
+
 // How long a symbol copy button shows its check or cross before returning to its rest
 // icon, matching Web Awesome's default feedback window.
 const FEEDBACK_MS = 1000;
@@ -160,12 +165,8 @@ function wireCopy(
     onOutcome?.(copied ? "copied" : "error");
     button.dispatchEvent(
       copied
-        ? new CustomEvent("lf-copy", {
-            bubbles: true,
-            composed: true,
-            detail: { value },
-          })
-        : new Event("lf-copy-error", { bubbles: true, composed: true }),
+        ? new CustomEvent(COPIED, { bubbles: true, composed: true, detail: { value } })
+        : new Event(COPY_FAILED, { bubbles: true, composed: true }),
     );
   };
   const onClick = (event: MouseEvent) => {

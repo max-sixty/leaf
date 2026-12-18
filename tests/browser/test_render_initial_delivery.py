@@ -3,6 +3,7 @@
 import re
 
 from click.testing import CliRunner
+from in_page import render_initial_delivery
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -142,13 +143,7 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     page.wait_for_function("window.captureProbeRuns === 1")
     expect(page.locator("main")).to_be_visible()
-    assert (
-        page.evaluate(
-            """async () => (await window.__lfCheckApi()).readApplication()
-          .document.authored.get('choice').state.choose.value"""
-        )
-        == []
-    )
+    assert render_initial_delivery.chosen(page, "choice") == []
 
     stamp_page(
         serve.page_dir,

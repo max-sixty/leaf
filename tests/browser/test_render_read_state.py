@@ -5,6 +5,7 @@ import re
 import threading
 
 import pytest
+from in_page import adopted_state, render_read_state
 from interact_support import STATED_TIMEOUT, append_carried_log_record
 from journeys.test_render_read_state import (
     _CARD_BOXES,
@@ -178,13 +179,7 @@ def test_automatic_read_refusal_keeps_message_unread(browser, serve):
     request.fulfill(response=response)
     rendered(page)
     assert _read_events(serve.page_dir) == []
-    assert (
-        page.evaluate("""async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      return readApplication().authoritative.taken;
-    }""")
-        == answer["state"]["taken"]
-    )
+    assert adopted_state.taken(page) == answer["state"]["taken"]
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     cut.restore()
@@ -217,14 +212,11 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
         route.abort("connectionrefused")
 
     page.route("**/api/**", fail_api)
-    page.evaluate("async () => { window.__lfTestApi = await window.__lfCheckApi(); }")
     try:
         # Opening the thread while the server is down may fire at most one read
         # attempt before reach flips unreachable, and must not spin across frames.
         open_panel_thread(page, root)
-        page.wait_for_function(
-            '() => window.__lfTestApi.readApplication().reach.reach === "unreachable"'
-        )
+        render_read_state.unreachable.wait(page)
         page.evaluate("""() => new Promise(resolve => {
           let left = 8;
           const step = () => (--left ? requestAnimationFrame(step) : resolve());
@@ -238,9 +230,7 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
 
     # Once the server answers again, the visible unread message is marked read
     # automatically without another scroll or focus change.
-    page.wait_for_function(
-        '() => window.__lfTestApi.readApplication().reach.reach === "reached"'
-    )
+    render_read_state.reached.wait(page)
     round_trip(page)
     expect(
         page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"] .lf-new')
@@ -530,9 +520,7 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
         json.loads(page.locator("html").get_attribute("data-lf-traffic"))["pending"]
         == []
     )
-    assert page.evaluate(
-        "async () => (await window.__lfCheckApi()).readApplication().unresolved.length === 0"
-    )
+    assert render_read_state.unresolved(page) == 0
 
     # Resolving from the thread's view moves the user on to Threads, so the message
     # the refused read leaves unread is no longer on screen to show it.

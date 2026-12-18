@@ -14,7 +14,7 @@ from browser.test_render_anchors import (
     DRAWN_PARTS_PAGE,
 )
 from click.testing import CliRunner
-from in_page import focus
+from in_page import focus, page_words, render_anchors
 from interact_support import append_carried_log_record, record_claim, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -62,7 +62,7 @@ from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
-from leaf_dev.in_page import threads_in_panel
+from leaf_dev.in_page import layout_passes, threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -105,156 +105,7 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     # box, and its drawing replaces the source a sweep that started first had counted.
     rendered(page)
     wait_until_ready(page)
-    result = page.evaluate(
-        """async () => {
-        const {pageRange} = await window.__lfCheckApi();
-        const {TEXT_BLOCK} = await window.__lfCheckApi();
-        const {anchorForRange, resolveAnchor} =
-            await window.__lfCheckApi();
-        const {nextRender} = await window.__lfLibImport('frame-pass.js');
-        const {renderingState} = await window.__lfCheckApi();
-        const tick = () => new Promise(r => setTimeout(r, 0));
-        const rendered = async () => {
-            let timer;
-            const deadline = new Promise((_, reject) => {
-                timer = setTimeout(() => reject(
-                    new Error('Selection rendering did not settle')), 10000);
-            });
-            try {
-                await Promise.race([deadline, (async () => {
-                    await tick();
-                    await new Promise(resolve => nextRender(resolve));
-                    while (!Object.values(renderingState()).every(Boolean)) await tick();
-                })()]);
-            } finally {
-                clearTimeout(timer);
-            }
-        };
-        // The anchored comment box's field joins the page at its first open.
-        const commentField = () => document.querySelector('.lf-response-control');
-        const commentOffered = () => commentField()?.checkVisibility({visibilityProperty: true});
-        const speaks = el => {
-            const near = el.closest('.lf-ui, [data-lf-said]');
-            return !near || near.matches('[data-lf-said]');
-        };
-        // Native passage blocks come from the runtime. The composite roots are
-        // representative widgets whose direct prose otherwise has no native block;
-        // data-lf-said is the runtime's marker for generated words the page still says.
-        const compositeSelector = 'lf-option,lf-sample';
-        const blocks = [...document.querySelectorAll(
-            `${TEXT_BLOCK},${compositeSelector},[data-lf-said]`)]
-          .filter(b => speaks(b) && b.checkVisibility()
-                    && b.textContent.trim().length > 12);
-        const shape = block => {
-            const style = getComputedStyle(block);
-            const widgets = [];
-            for (let el = block.parentElement; el; el = el.parentElement)
-                if (el.localName.includes('-')) widgets.push(el.localName);
-            return [block.localName, block.hasAttribute('data-lf-said'),
-                    style.textTransform, style.whiteSpace, ...widgets].join(' ');
-        };
-        // Each block reaching into the next — a drag rarely stops tidily on a
-        // boundary, and spanning two blocks is where the joins show. A pair crosses
-        // both blocks' own words too, so a shape some pair resolved exactly needs no
-        // drag of its own. A shape whose every pair crosses a fence (a tab, an option,
-        // generated words) resolves no pair exactly, so it gets one drag across
-        // itself alone: otherwise nothing would check its mark.
-        const pairs = new Map();
-        blocks.forEach((block, i) => {
-            const next = blocks[i + 1];
-            if (!next) return;
-            const join = `${shape(block)} | ${shape(next)}`;
-            if (!pairs.has(join)) pairs.set(join, [block, next]);
-        });
-        const missed = [], skipped = [], astray = [], nonexact = [];
-        let attempted = 0, detached = 0, fallback = 0;
-        // Whether the drag's mark was checked: true once it resolved as one passage.
-        const drag = async (start, end) => {
-            attempted++;
-            // A mouse selection starts in page words and ends with the native
-            // pointer/mouse release pair; selectionchange alone does not snap.
-            const pointer = {bubbles: true, composed: true, isPrimary: true,
-                             pointerType: 'mouse', button: 0};
-            start.dispatchEvent(new PointerEvent('pointerdown', pointer));
-            let range = document.createRange();
-            range.setStart(start, 0);
-            range.setEnd(end, end.childNodes.length);
-            const sel = getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
-            end.dispatchEvent(new PointerEvent('pointerup', pointer));
-            end.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
-            await rendered();
-            // Mouse release snaps the native selection to word and sentence edges.
-            // The mark must match the selection the reader now sees.
-            range = pageRange(sel);
-            // Counted, not shrugged off: a selection the field declines to offer is
-            // a passage silently outside this sweep, and the sweep is the coverage.
-            if (!commentOffered()) {
-                skipped.push(range.toString().replace(/\\s+/g, ' ').trim().slice(0, 70));
-                return false;
-            }
-            const anchor = anchorForRange(range);
-            const resolved = resolveAnchor(anchor);
-            // A cross-cell selection remains a real native selection and a writable
-            // comment. It must not acquire an exact semantic highlight by ignoring
-            // the reading's fences. Generated wordless faces and
-            // identified data can also retain an element fallback.
-            if (!resolved?.exact || resolved.kind !== 'passage') {
-                nonexact.push(anchor);
-                if (anchor.detached) detached++;
-                else fallback++;
-                if (range.collapsed || !range.toString().trim())
-                    missed.push('unusable native selection: ' + range.toString().slice(0, 70));
-                sel.removeAllRanges();
-                await rendered();
-                return false;
-            }
-            const painted = CSS.highlights.get('lf-pending');
-            // The captured quote, read off the node whether or not the user can
-            // see it: the anchored comment box shows it only where the page has no mark to give,
-            // which is the very case this loop is counting.
-            const quoted = document.getElementById('lf-anchored-comment-box-quote').textContent;
-            if (!painted || ![...painted].map(r => r.toString()).join('').trim())
-                missed.push(quoted.slice(0, 70));
-            // Inside what was selected, not merely somewhere: a matcher that finds
-            // the right words in the wrong place paints, and paints a lie.
-            //
-            // A mark can now land inside a widget's shadow tree (`shadow`), and two
-            // ranges in different trees cannot be compared at all — comparing them
-            // throws rather than answering. So the question crosses the way the
-            // runtime's own does: the tree renders where its host stands, so a mark
-            // inside one is inside the selection exactly when the host is.
-            else if ([...painted].some(p => {
-                    const root = range.commonAncestorContainer.getRootNode();
-                    if (p.startContainer.getRootNode() === root)
-                        return p.compareBoundaryPoints(Range.START_TO_START, range) < 0
-                            || p.compareBoundaryPoints(Range.END_TO_END, range) > 0;
-                    let n = p.startContainer;
-                    while (n && n.getRootNode() !== root) n = n.getRootNode().host;
-                    return !n || !range.intersectsNode(n);
-                }))
-                astray.push(quoted.slice(0, 70));
-            // The next drag reads the Comment field's state afresh only once this
-            // selection's anchored comment box has closed; the rest of the page's rendering
-            // settles before that drag is read.
-            sel.removeAllRanges();
-            for (let i = 0; commentOffered() && i < 1000; i++) await tick();
-            if (commentOffered())
-                missed.push('Comment stayed open once the selection cleared');
-            return true;
-        };
-        const checked = new Set();
-        for (const [start, end] of pairs.values())
-            if (await drag(start, end)) checked.add(shape(start)).add(shape(end));
-        const alone = new Map();
-        for (const block of blocks)
-            if (!checked.has(shape(block)) && !alone.has(shape(block)))
-                alone.set(shape(block), block);
-        for (const block of alone.values()) await drag(block, block);
-        return {attempted, detached, fallback, missed, skipped, astray, nonexact};
-    }"""
-    )
+    result = render_anchors.drag_each_join(page)
     # Refusing a highlight needs evidence independent of browser resolution. A
     # regression that detaches prose the file's reading says once must fail this sweep.
     passages = passages_model.page_passages(
@@ -844,12 +695,7 @@ diff --git a/README.md b/README.md
     input_.focus()
     write(input_, "Review the whole added line.")
     input_.evaluate("input => input.setSelectionRange(7, 16)")
-    page.evaluate(
-        """() => {
-          document.querySelector('#patch').dispatchEvent(
-            new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-        }"""
-    )
+    layout_passes.layout_changed(page.locator("#patch"))
     expect(input_).to_be_focused()
     assert input_.evaluate("input => [input.selectionStart, input.selectionEnd]") == [
         7,
@@ -1324,7 +1170,9 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         "executed": False,
     }
 
-    result = page.evaluate("""async () => {
+    rename = "old-name.js → new-name.js"
+    rename_said = (rename in page_words.says(page), rename in page_words.named(page))
+    result = page.evaluate("""() => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
       const drawing = host.querySelector(':scope > [data-lf-gen]');
@@ -1332,7 +1180,6 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
-      const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.hasAttribute('data-lf-rendered'),
         error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
@@ -1351,8 +1198,6 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         lines: [...(drawing?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
-        saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
-        namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),
       };
     }""")
     assert result == {
@@ -1371,9 +1216,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         "bomFrom": "\ufeffold.js",
         "bomTo": "\ufeffnew.js",
         "lines": ["const value = 1;", "const value = 2;"],
-        "saysRename": True,
-        "namedRename": False,
     }
+    # The rename's words are said, as the change counts are, and named nowhere as the
+    # author's words.
+    assert rename_said == (True, False), rename_said
 
     result = page.evaluate("""() => {
       const host = document.querySelector('#final-empty-context-diff');

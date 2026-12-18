@@ -1,0 +1,118 @@
+/* Compiled from chrome_contracts.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_chrome_contracts.py does inside the page. */
+import {               stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import { renderingSettled } from "./widget_preparation.js";
+import {
+  annotationSheets,
+  chromeSheet,
+  marksSheet,
+  notice,
+  registerContribution,
+} from "/runtime/check-api.js";
+import { inlineText } from "/runtime/lib/inline.js";
+import { nameOf, readAtom, shadowStage } from "/runtime/widget-api.js";
+
+/** The page's title as its readers name it (panel/names.ts, `nameOf`), in plain
+ *  text. */
+export function pageName()         {
+  return inlineText(nameOf(readAtom, document));
+}
+
+const rules = (sheet               ) =>
+  [...sheet.cssRules].map((rule) => rule.cssText.replace(/url\([^)]*\)/g, "url()"));
+
+/** The sheets the document adopted for Leaf's chrome, its marks and the selected
+ *  annotation layer, beside each served file's text by the sheet's name (`chrome`,
+ *  `marks`, `annotation-chrome`): the rules each holds, its URLs blanked, the rules the
+ *  file parses to, whether the document adopted every sheet, whether a declared shadow
+ *  stage adopts the marks, and how many annotation sheets the document built. */
+export function deliveredSheets(files                        )
+
+
+
+
+  {
+  const delivered                                            = {
+    chrome: chromeSheet,
+    marks: marksSheet,
+    "annotation-chrome": annotationSheets[0],
+  };
+  const host = document.createElement("div");
+  document.querySelector("main")?.append(host);
+  const stage = shadowStage(host, [document.createTextNode("A declared shadow stage")]);
+  return {
+    adopted: [chromeSheet, marksSheet, ...annotationSheets].every((sheet) =>
+      document.adoptedStyleSheets.includes(sheet),
+    ),
+    stageAdoptsMarks: stage.adoptedStyleSheets.includes(marksSheet),
+    annotationSheets: annotationSheets.length,
+    sheets: Object.fromEntries(
+      Object.entries(files).map(([name, text]) => {
+        const sheet = delivered[name];
+        const served = new CSSStyleSheet();
+        served.replaceSync(text);
+        return [name, { delivered: sheet ? rules(sheet) : [], file: rules(served) }];
+      }),
+    ),
+  };
+}
+
+// Where an element stacks, as paint, chips and landings ask it (dom/geometry.ts):
+// Infinity in the top layer.
+export { stackLevel } from "/runtime/check-api.js";
+
+/** Stand an action labelled with its words on each element `labels` names by id. */
+export function offerActions(labels                        )       {
+  for (const [id, label] of Object.entries(labels))
+    stand(id, id, { entries: [{ key: "action", icon: "dot", label }] });
+}
+
+let moveOffer                      = null;
+
+/** Offer an action labelled `label` on the element `from`, which `move` moves to the
+ *  element `to` by the contribution's update, its target being where it stands now. */
+export function offerMoving(label        , from        , to        )       {
+  let at = from;
+  const moving = registerContribution({
+    key: "moving",
+    target: () => document.getElementById(at),
+    read: ()          => ({ entries: [{ key: "action", icon: "dot", label }] }),
+    activate: () => {},
+  });
+  moveOffer = () => {
+    at = to;
+    moving.update();
+  };
+}
+
+/** Move the action `offerMoving` stood. */
+export function move()       {
+  if (!moveOffer) throw new Error("no action is offered to move");
+  moveOffer();
+}
+
+let settledAtClick                 = null;
+
+/** Note whether the page's rendering has settled when the next click has passed every
+ *  listener before this one, for `settledOnClick`. */
+export function readOnNextClick()       {
+  settledAtClick = null;
+  addEventListener(
+    "click",
+    () => {
+      settledAtClick = renderingSettled();
+    },
+    { once: true },
+  );
+}
+
+/** Whether the page's rendering had settled at the click `readOnNextClick` watched for. */
+export function settledOnClick()          {
+  if (settledAtClick === null) throw new Error("no click was watched for");
+  return settledAtClick;
+}
+
+/** Give the user each notice in turn, by its words and whether it is a background one,
+ *  all in one task. */
+export function notify(notices                     )       {
+  for (const [words, background] of notices) notice(words, { background });
+}

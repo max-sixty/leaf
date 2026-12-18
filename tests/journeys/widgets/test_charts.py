@@ -8,6 +8,7 @@ from browser.widgets.test_charts import (
     _picked,
     _says_plot_s_rows,
 )
+from in_page import widgets_charts
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import PREVIEW, consume_browser_errors, open_page
@@ -73,9 +74,7 @@ def test_merge_film_inspection_has_touch_and_keyboard_routes(browser, serve):
     expect(inspector.locator("strong")).to_have_text("worktree ~/repo.feature")
     details = inspector.bounding_box()
     assert details["y"] >= 0
-    reading_bottom = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).shownWindow().bottom"
-    )
+    reading_bottom = widgets_charts.shown_foot(page)
     assert details["y"] + details["height"] <= reading_bottom
     assert inspect_next.bounding_box()["y"] >= 0
     play = film.locator(".film-play")

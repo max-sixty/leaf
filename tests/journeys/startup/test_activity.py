@@ -28,7 +28,6 @@ from render_harness import (
     expect_preview_words,
     open_page,
     panel_settled,
-    ticked,
     told,
 )
 
@@ -38,6 +37,7 @@ from leaf.base import state as cleanup_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
+from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed

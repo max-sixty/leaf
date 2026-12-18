@@ -6,6 +6,7 @@ import threading
 
 import pytest
 from click.testing import CliRunner
+from in_page import widget_verbs
 from interact_support import (
     ROOT,
     add_test_widget,
@@ -57,7 +58,6 @@ from render_harness import (
     round_trip,
     sending,
     stamp_page,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -77,7 +77,10 @@ from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.storage import layer_record
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    ticked,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -316,20 +319,21 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         }
         | {"ab-baffles", "ab-wren"}
     )
-    in_force = page.evaluate(
-        """async ids => {
-          const {readWidget, readAtom} = await window.__lfCheckApi();
-          return ids.flatMap(id => {
-            const widget = document.getElementById(id);
-            const state = readWidget(widget, readAtom).state;
-            return Object.entries(state).flatMap(([verb, value]) =>
-              (value.units ? Object.values(value.units) : [value])
-                .filter(({action}) => action)
-                .map(({action}) => [widget.id, widget.localName, verb, action]));
-          });
-        }""",
-        in_force_ids,
-    )
+    # Each action in force, on the whole widget or on one of its units.
+    in_force = [
+        (
+            widget,
+            page.locator(f"#{widget}").evaluate("el => el.localName"),
+            verb,
+            action,
+        )
+        for widget in in_force_ids
+        for verb, held in widget_verbs.verbs(page.locator(f"#{widget}")).items()
+        for action in (
+            held["units"].values() if held["units"] is not None else [held["action"]]
+        )
+        if action
+    ]
     page.close()
     registry = vocabulary_model.load_registry(serve.page_dir)
     declared = {
@@ -1130,15 +1134,16 @@ def test_activity_held_targets_follow_the_current_document(browser, serve, fresh
     executable = '<script type="module">void 0;</script>' if fresh else ""
     if fresh:
         page.add_init_script("""
+          // Read every frame until the test reads the list: the test holds the
+          // runtime that draws the target, so no frame count bounds when it appears.
           window.activityTargetFrames = [];
-          let remaining = 180;
           function readTarget() {
             const target = document.querySelector('#feed a.lf-activity-target');
             if (target) window.activityTargetFrames.push({
               href: target.getAttribute('href'), label: target.textContent,
               parsed: document.readyState !== 'loading'
             });
-            if (--remaining) requestAnimationFrame(readTarget);
+            requestAnimationFrame(readTarget);
           }
           requestAnimationFrame(readTarget);
         """)

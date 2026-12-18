@@ -4,7 +4,7 @@ the links and new tabs they open."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, navigation_go_to, notices, revealing, thread_reading
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -55,12 +55,9 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     link = page.locator("#ext")
     expect(link).to_have_attribute("data-lf-external", "")
     expect(page.locator("#ext ~ *")).to_have_count(0)
-    page.evaluate(
-        """async () => {
-          const { setChildren } = await window.__lfCheckApi();
-          const link = document.getElementById('ext');
-          setChildren(link, [document.createTextNode('the source')]);
-        }"""
+    # A widget drawing the link's words anew replaces the text it holds.
+    link.evaluate(
+        "link => link.replaceChildren(document.createTextNode('the cited source'))"
     )
     rendered(page)
     expect(link).to_have_attribute("data-lf-external", "")
@@ -83,20 +80,12 @@ def test_a_stage_built_before_its_host_arrives_marks_its_links(browser, serve):
     page = open_page(
         browser, serve(leaf_page("staged", '<h1 id="t">Staged</h1><p>Before.</p>'))
     )
-    marked = page.evaluate(
-        """async () => {
-          const { shadowStage } = await window.__lfWidgetApi();
-          const host = document.createElement('div');
-          const link = Object.assign(document.createElement('a'), {
-            href: 'https://example.com/staged', textContent: 'staged source'});
-          shadowStage(host, [link]);
-          document.querySelector('main').append(host);
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-          return link.hasAttribute('data-lf-external');
-        }"""
+    navigation_go_to.stage_link_before_host(
+        page, "https://example.com/staged", "staged source"
     )
-    assert marked
+    expect(page.get_by_role("link", name="staged source")).to_have_attribute(
+        "data-lf-external", ""
+    )
 
 
 def test_a_link_hint_leaves_a_newer_gesture_where_it_is(browser, serve):
@@ -119,21 +108,13 @@ def test_a_link_hint_leaves_a_newer_gesture_where_it_is(browser, serve):
         ),
     )
     # Revealing the holder waits for its update, which the test holds.
-    page.evaluate(
-        """() => {
-          const holder = document.getElementById('holder');
-          holder.hidden = 'until-found';
-          holder.addEventListener('beforematch', () => {
-            holder.updateComplete = new Promise((r) => (window.__release = r));
-          });
-        }"""
-    )
+    revealing.hold_reveal_of(page.locator("#holder"))
     go_to_address(page, "Link", "internal")
     page.wait_for_url(re.compile(r"#arrival$"))
-    page.wait_for_function("() => typeof window.__release === 'function'")
+    revealing.reveal_started.wait(page)
     expect(page.locator("#arrival")).not_to_be_in_viewport()
     page.locator("#elsewhere").click()
-    page.evaluate("() => window.__release()")
+    revealing.release_reveal(page)
     one_frame(page)
     one_frame(page)
     expect(page.locator("#elsewhere")).to_be_focused()
@@ -384,7 +365,7 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
     # The paint that can read a notice is the one taken while it shows, and only a
     # notice wide enough to reach under the hint could move it.
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Moved to Done.')")
+    notices.say(page, "Moved to Done.")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
@@ -968,21 +949,6 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_have_count(0)
 
 
-# What each gesture says it ran, and each afterimage confirming a key it adds.
-SAID_AND_CONFIRMED = """() => {
-  window.said = [];
-  document.addEventListener("lf-command-invoked", ({ detail }) =>
-    window.said.push([detail.id, detail.binding ?? null]));
-  window.confirmed = 0;
-  new MutationObserver((records) => {
-    for (const { addedNodes } of records)
-      for (const node of addedNodes)
-        if (node instanceof Element && node.matches(".lf-hint-confirm"))
-          window.confirmed += 1;
-  }).observe(document.documentElement, { childList: true, subtree: true });
-}"""
-
-
 def test_g_on_a_control_that_holds_escape_arms_go_to_over_it(browser, serve):
     """A control holding Escape for a step of its own, as a grabbed card does, still lets
     `g` arm Go-to, which stands over it: Escape closes Go-to first, and the next one is
@@ -1034,22 +1000,22 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     page.keyboard.press("d")
     scroll_settled(page)
     armed("g", "G")
-    page.evaluate(SAID_AND_CONFIRMED)
+    navigation_go_to.record_said_and_confirmed(page)
     page.keyboard.press("Shift+g")
     page.wait_for_function(foot)
     expect(jumps.locator("visible=true")).to_have_count(0)
-    assert page.evaluate("[window.said, window.confirmed]") == [
+    assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.bottom", "Shift+g"]],
         1,
     ]
     scroll_settled(page)
     armed("g")
-    page.evaluate("window.said = []; window.confirmed = 0")
+    navigation_go_to.record_said_and_confirmed(page)
     jumps.locator("visible=true").click()
     page.wait_for_function("() => scrollY === 0")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(jumps.locator("visible=true")).to_have_count(0)
-    assert page.evaluate("[window.said, window.confirmed]") == [
+    assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.top", None]],
         0,
     ]
@@ -1177,20 +1143,14 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
             ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
         )
     ).to_have_text(["g", "h", "r"])
-    assert not page.evaluate(
-        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
-        root,
-    )
+    assert not thread_reading.thread_resolved(page, root)
 
     view.focus()
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
     page.keyboard.press("r")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    page.wait_for_function(
-        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
-        arg=root,
-    )
+    thread_reading.thread_resolved.wait(page, root)
 
 
 def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):
@@ -1501,15 +1461,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     )
     # Named routes own their letters even when unavailable in this scene. Read the
     # declared grammar so a new destination cannot stale a copied alphabet or count.
-    reserved = page.evaluate(
-        """async () => {
-          const {keyReading, readAtom} = await window.__lfCheckApi();
-          const generated = 'navigation.target';
-          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go-to');
-          return [...new Set(scope.rows.filter(row => row.command !== generated)
-            .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
-        }"""
-    )
+    reserved = navigation_go_to.named_letters(page)
     assert reserved
     assert not set("".join(codes)) & set(reserved)
     single_letters = {code for code in codes if len(code) == 1}

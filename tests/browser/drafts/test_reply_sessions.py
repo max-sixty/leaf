@@ -4,6 +4,7 @@ box and a replaced outlet leave of its caret, focus, reading position and Send."
 import re
 
 import pytest
+from in_page import drafts_reply_sessions
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, panel_comment
@@ -254,16 +255,6 @@ def send_button(page, surface, thread):
     return holder.get_by_role("button", name="Send", exact=True)
 
 
-def reply_is_editing(page, key):
-    return page.evaluate(
-        """async key => {
-          const replies = await window.__lfCheckApi();
-          return replies.replyIsEditing(replies.readAtom, key);
-        }""",
-        key,
-    )
-
-
 @pytest.mark.parametrize(
     "surface, answer", [("panel", "refused"), ("margin", "accepted")]
 )
@@ -330,7 +321,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
         )
         return
     expect(field).to_have_js_property("value", "")
-    assert not reply_is_editing(page, root)
+    assert not drafts_reply_sessions.reply_editing(page, root)
     second = open_page(browser, url, context=one_user)
     _, other = open_reply(second, surface, root)
     next_words = "A saved reply written in the other tab."
@@ -344,7 +335,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     rendered(page)
     # The resolved thread still stands in the margin while it holds a draft, without
     # activating this tab's reply session; clearing the draft retires the card.
-    assert not reply_is_editing(page, root)
+    assert not drafts_reply_sessions.reply_editing(page, root)
     expect_resolved(page, surface, card, True)
     expect(field).not_to_be_focused()
     assert stored_draft_text(page, "reply:" + root) == next_words
@@ -537,7 +528,7 @@ def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
     else:
         # First Escape ends the reply editing session onto the standing resolved card;
         # second Escape closes the card while keeping the draft.
-        assert not reply_is_editing(page, root)
+        assert not drafts_reply_sessions.reply_editing(page, root)
         expect(field).not_to_be_focused()
         expect(field).to_have_js_property("value", words)
         page.keyboard.press("Escape")
@@ -617,7 +608,7 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
         expect(margin.locator('[data-lf-kinds="draft"]')).to_have_count(0)
         expect(margin.locator(".lf-unread-dot")).to_have_count(0)
         page.locator("#p3").click(position={"x": 10, "y": 10})
-        assert not reply_is_editing(page, root)
+        assert not drafts_reply_sessions.reply_editing(page, root)
         # Pressing away from the thread's target closes the card, while the resolved
         # thread keeps its own grey-dotted margin entry as long as its draft remains.
         page.locator("#p4").click(position={"x": 10, "y": 10})

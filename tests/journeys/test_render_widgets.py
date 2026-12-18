@@ -8,7 +8,7 @@ import pytest
 import turbohtml
 from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
-from in_page import focus
+from in_page import focus, reading_regions, render_widgets
 from interact_support import (
     _start,
     record_claim,
@@ -310,13 +310,8 @@ def test_an_ordinary_two_part_question_retains_document_flow(browser, serve):
         )
         != "0px"
     )
-    assert item.evaluate(
-        """async node => {
-          const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
-          return leaf.regionScrollBehavior(node) === 'flow'
-            && leaf.scrollerFor(node) === document.scrollingElement;
-        }"""
-    )
+    read = reading_regions.reading_of(item)
+    assert (read["behavior"], read["scroller"]) == ("flow", "page"), read
     page.close()
 
     held = source.replace("<h1>Session-store follow-ups</h1>\n", "").replace(
@@ -1399,11 +1394,12 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     )
     assert started.exit_code == 0, started.output
     told(page)
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"] .lf-margin-marker')
-    ).to_have_attribute(
-        "aria-description", re.compile("creating deployment-notification")
-    )
+    # The workspace leaves no rail, so the playground's activity row, a status-only
+    # row, is withheld rather than pinned over the configuration; the panel's leaf
+    # says what the agent is doing.
+    leaf = page.locator(".lf-fp-leaf")
+    creating = re.compile("creating deployment-notification")
+    expect(leaf).to_have_attribute("aria-label", creating)
 
     artifact = serve.page_dir / "deployment-notification.html"
     first_artifact = """<!doctype html>
@@ -1470,9 +1466,7 @@ body { font-family: system-ui, sans-serif; }
     )
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"]')
-    ).to_have_count(1)
+    expect(leaf).to_have_attribute("aria-label", creating)
     settled = CliRunner().invoke(
         cli_model.cli,
         ["task", "status", str(serve.page_dir), logged_action["id"], "done"],
@@ -1486,9 +1480,7 @@ body { font-family: system-ui, sans-serif; }
     expect(source_widget.locator("code")).to_contain_text(
         "<title>Checkout needs attention</title>"
     )
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"]')
-    ).to_have_count(0)
+    expect(leaf).not_to_have_attribute("aria-label", creating)
 
     configuration = page.locator("#notification-configuration")
     expect(configuration).to_have_attribute("open", "")
@@ -1929,34 +1921,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     assert values()["width"] == 4
     child.wait_for_function(back_in_sample)
     # Hold the child command until focus has moved to the parent's text field.
-    page.locator("script[data-lf-entry]").evaluate(
-        """entry => {
-          const port = entry.lfDocumentPort;
-          const post = port.postMessage;
-          port.postMessage = function (message, ...rest) {
-            if (message.method !== "restore-current-location")
-              return post.call(this, message, ...rest);
-            port.postMessage = post;
-            window.releaseRestore = () => {
-              const answered = ({data}) => {
-                if (data.type !== undefined || data.id !== message.id) return;
-                port.removeEventListener("message", answered);
-                window.restoreReply = data;
-              };
-              port.addEventListener("message", answered);
-              post.call(port, message, ...rest);
-            };
-          };
-        }"""
-    )
+    render_widgets.hold_restore(page)
     page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    page.wait_for_function("() => typeof window.releaseRestore === 'function'")
+    render_widgets.holds_restore.wait(page)
     note = page.get_by_role("textbox", name="Note")
     note.focus()
     expect(note).to_be_focused()
-    page.evaluate("window.releaseRestore()")
-    page.wait_for_function("() => window.restoreReply !== undefined")
-    assert page.evaluate("window.restoreReply.result") is False
+    render_widgets.release_restore(page)
+    render_widgets.restore_reply.wait(page)
+    assert render_widgets.restore_reply(page) == {"result": False}
     expect(note).to_be_focused()
     child_button.focus()
     playground.locator(".lf-playground-reset").click()

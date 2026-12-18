@@ -52,8 +52,8 @@ export const sourceRoots = async (directory) => [
 ];
 
 /** The code the suite and `leaf-dev` run in a page under test, which Python calls by
- * name (dev/leaf_dev/in_page/__init__.py). A copy of the tree without them, such as a
- * harness's plugin payload, has none. */
+ * name or installs before the page loads (dev/leaf_dev/in_page/__init__.py). A copy of
+ * the tree without them, such as a harness's plugin payload, has none. */
 const IN_PAGE = ["tests/in_page", "dev/leaf_dev/in_page"];
 const inPage = (name) => IN_PAGE.some((directory) => name.startsWith(`${directory}/`));
 
@@ -117,11 +117,8 @@ export async function typescriptOutputs(directory = root) {
   for (const name of await typescriptModules(directory)) {
     const source = await readFile(path.join(directory, name), "utf8");
     outputs.set(name.replace(/\.ts$/, ".js"), Buffer.from(compile(source, name)));
-    if (inPage(name))
-      outputs.set(
-        name.replace(/\.ts$/, ".py"),
-        Buffer.from(pythonCallers(source, name, banner(name, ".py"))),
-      );
+    const callers = inPage(name) && pythonCallers(source, name, banner(name, ".py"));
+    if (callers) outputs.set(name.replace(/\.ts$/, ".py"), Buffer.from(callers));
   }
   return outputs;
 }

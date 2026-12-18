@@ -15,7 +15,11 @@ import {
   type RestPress,
 } from "../records/comment-field.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { readPageControls } from "../base/page-controls.js";
+import {
+  PAGE_CONTROL_RANK,
+  readPageControls,
+  registerPageControl,
+} from "../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -78,7 +82,7 @@ import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
-import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
+import { addressOf, pressesOf, shortcutOf } from "./page-keys/touch-controls.js";
 import {
   type ObserveFeedbackFn,
   statusNodes,
@@ -125,10 +129,23 @@ const canRun = (press: FieldPress, get: AtomRead) =>
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
   canRun(press, get) && (press.command !== NEXT_THREAD.command || threadWalkLeads(get));
 // Make the command `id`'s press, as its key would, wherever the caret stands.
-const pressCommand = (id: string) => {
+const pressCommand = (id: string, binding: string | null = null) => {
   const at = addressOf(readAtom, id);
-  if (at) askKey(at);
+  if (at) askKey(at, binding);
 };
+
+// Borrows `comment.create`'s `c` badge while `c` runs on the page, falling back in
+// `menu-controller.ts` to `comment.page`'s `g C` while a mode locks the field.
+registerPageControl({
+  key: "command:comment.page",
+  rank: PAGE_CONTROL_RANK.comment,
+  command: "comment.page",
+  label: PAGE_FIELD_NAME,
+  shortcut: (get) => shortcutOf(get, "comment.create"),
+  group: "page",
+  offered: (get) => addressOf(get, "comment.page") !== null,
+  press: (_held, binding = null) => pressCommand("comment.page", binding),
+});
 
 // A notice's press, a walk's press, or a page's own (`pagePress`) stands at the field's
 // end as `pressReading` reads it through `get` (records/comment-field.js, `enters`): its

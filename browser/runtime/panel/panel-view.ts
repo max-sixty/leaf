@@ -1242,7 +1242,7 @@ export const PanelSearchField = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        keepFieldKeys(input);
+        keepFieldKeys(input, { prevented: "stays" });
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next: SearchFacts) =>
           Effect.gen(function* () {

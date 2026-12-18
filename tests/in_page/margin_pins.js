@@ -2,6 +2,10 @@
    page. */
 import { registerContribution } from "/runtime/check-api.js";
 
+// A row's registration reads its entries as it registers, so the row stands before it.
+
+
+
 
 const rows = new Map             ();
 
@@ -12,26 +16,32 @@ export function seatRows(keys                   , entries        )       {
     const held = rows.get(key);
     if (held) {
       held.entries = entries;
-      held.registration.update();
+      held.registration?.update();
       continue;
     }
     const target = document.getElementById(key);
     if (!target) throw new Error(`no element #${key}`);
-    const row      = {
-      entries,
-      registration: registerContribution({
-        key: `seat-${key}`,
-        target,
-        read: () => ({
-          entries: Array.from({ length: row.entries }, (_, i) => ({
-            key: `go${i}`,
-            glyph: String.fromCharCode(65 + i),
-            label: `Go ${key} ${i}`,
-          })),
-        }),
-        activate: () => {},
+    const row      = { entries, registration: null };
+    row.registration = registerContribution({
+      key: `seat-${key}`,
+      target,
+      read: () => ({
+        entries: Array.from({ length: row.entries }, (_, i) => ({
+          key: `go${i}`,
+          glyph: String.fromCharCode(65 + i),
+          label: `Go ${key} ${i}`,
+        })),
       }),
-    };
+      activate: () => {},
+    });
     rows.set(key, row);
   }
+}
+
+/** Withdraw the row `seatRows` stood on the element `key` names. */
+export function withdrawRow(key        )       {
+  const held = rows.get(key);
+  if (!held) throw new Error(`no row stands on #${key}`);
+  held.registration?.unregister();
+  rows.delete(key);
 }

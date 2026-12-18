@@ -244,7 +244,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     rows(["question"], entries=3)
     compare("a face grows")
 
-    page.evaluate("() => window.seatRows.get('line-1').registration.unregister()")
+    margin_pins.withdraw_row(page, "line-1")
     compare("a row leaves")
 
     # The pane scrolled to its foot puts words under the pin above the paragraph.

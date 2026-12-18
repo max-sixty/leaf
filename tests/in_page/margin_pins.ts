@@ -2,7 +2,11 @@
    page. */
 import { registerContribution } from "/runtime/check-api.js";
 
-type Row = { entries: number; registration: ReturnType<typeof registerContribution> };
+// A row's registration reads its entries as it registers, so the row stands before it.
+type Row = {
+  entries: number;
+  registration: ReturnType<typeof registerContribution> | null;
+};
 const rows = new Map<string, Row>();
 
 /** A row by contribution on each element `keys` names, holding `entries` actions; a
@@ -12,26 +16,32 @@ export function seatRows(keys: readonly string[], entries: number): void {
     const held = rows.get(key);
     if (held) {
       held.entries = entries;
-      held.registration.update();
+      held.registration?.update();
       continue;
     }
     const target = document.getElementById(key);
     if (!target) throw new Error(`no element #${key}`);
-    const row: Row = {
-      entries,
-      registration: registerContribution({
-        key: `seat-${key}`,
-        target,
-        read: () => ({
-          entries: Array.from({ length: row.entries }, (_, i) => ({
-            key: `go${i}`,
-            glyph: String.fromCharCode(65 + i),
-            label: `Go ${key} ${i}`,
-          })),
-        }),
-        activate: () => {},
+    const row: Row = { entries, registration: null };
+    row.registration = registerContribution({
+      key: `seat-${key}`,
+      target,
+      read: () => ({
+        entries: Array.from({ length: row.entries }, (_, i) => ({
+          key: `go${i}`,
+          glyph: String.fromCharCode(65 + i),
+          label: `Go ${key} ${i}`,
+        })),
       }),
-    };
+      activate: () => {},
+    });
     rows.set(key, row);
   }
+}
+
+/** Withdraw the row `seatRows` stood on the element `key` names. */
+export function withdrawRow(key: string): void {
+  const held = rows.get(key);
+  if (!held) throw new Error(`no row stands on #${key}`);
+  held.registration?.unregister();
+  rows.delete(key);
 }

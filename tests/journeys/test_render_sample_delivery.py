@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
+from in_page import render_sample_delivery
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -146,13 +147,7 @@ def interaction_records(page, page_dir, *, document=None):
             )
         )
     ):
-        (document or page).evaluate(
-            """async checkpoint => {
-              const {recordInteraction} = await window.__lfCheckApi();
-              recordInteraction('test-checkpoint', {checkpoint});
-            }""",
-            checkpoint,
-        )
+        render_sample_delivery.checkpoint(document or page, checkpoint)
     return [
         json.loads(line)
         for line in (page_dir / observation_model.OBSERVATIONS_FILE)
@@ -337,12 +332,7 @@ document.querySelector('#popup').addEventListener('click', () => {
     assert [row for row in reloaded if row["phase"] == "upgraded"][-1][
         "document"
     ] == documents[-1]["document"]
-    child.evaluate("""async () => {
-      const {registerSampleCommand} = await window.__lfCheckApi();
-      registerSampleCommand('thread', function rejectSampleCommand() {
-        throw new RangeError('Sample command failed');
-      });
-    }""")
+    render_sample_delivery.fail_thread_command(child)
     command_error = sample.evaluate("""sample => new Promise(resolve => {
       sample.addEventListener('error', ({error}) => resolve({
         name: error.name, message: error.message, stack: error.stack,
@@ -526,20 +516,14 @@ def test_sample_native_departure_keeps_destination_and_reset(
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     previous = child.url
-    child.evaluate("""async () => {
-      const {registerSampleCommand} = await window.__lfCheckApi();
-      registerSampleCommand('thread', () => {
-        window.waitingCommand = true;
-        return new Promise(() => {});
-      });
-    }""")
+    render_sample_delivery.hold_thread_command(child)
     sample.evaluate(
         """sample => sample.dispatchEvent(new CommandEvent('command', {
           command: '--show-thread',
           source: Object.assign(document.createElement('button'), { value: 'pending' }),
         }))"""
     )
-    child.wait_for_function("window.waitingCommand")
+    render_sample_delivery.thread_command_waits.wait(child)
     assert take_browser_errors(page) == []
     # Exercise departure while the real feed has a native read outstanding.
     # WebKit stops the old document's loads when navigation starts, before

@@ -53,7 +53,7 @@ from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, open_on_me
-from leaf_dev.in_page import IN_PAGE_PATH, route_modules
+from leaf_dev.in_page import route_modules
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 # The browsers a native layer's events and Escape across one are read in.
@@ -1867,11 +1867,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     # The browser's back stands before the page's watchers, as the open thread view
     # holds one before the rewrite opens, so the page stands it as it starts, importing
     # the module through the route its browser gives every page before it navigates.
-    watch = navigation_key_scopes.watch_browser_back
-    browser_back = (
-        f"import(new URL({IN_PAGE_PATH + watch.module!r}, location.href))"
-        f".then((module) => module[{watch.name!r}]())"
-    )
+    browser_back = navigation_key_scopes.watch_browser_back.on_load()
     browser = primed(browser, route_modules)
     if owner == "draft":
         page = open_page(

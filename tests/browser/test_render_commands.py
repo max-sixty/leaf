@@ -44,7 +44,7 @@ from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
 from leaf.source import render_probes as render_probes_model
 from leaf_dev.browser import PANEL_THREAD
-from leaf_dev.in_page import IN_PAGE_PATH, route_modules
+from leaf_dev.in_page import route_modules
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -179,8 +179,7 @@ export default defineWidget('lf-unlinked', Unlinked);
 # the gate has seen the runtime start. The page routes the in-page modules before it
 # navigates (`primed(browser, route_modules)`).
 LATE_MODULE = f"""
-await (await import(new URL({IN_PAGE_PATH + render_commands.readiness_asked.module!r},
-  location.href)))[{render_commands.readiness_asked.name!r}]();
+await {render_commands.readiness_asked.on_load()};
 await import('./lf-unlinked-import.js');
 """
 

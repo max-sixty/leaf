@@ -14,7 +14,7 @@ and Playwright keeps no HTTP cache for a page with routes. A module that imports
 runtime runs only in a page Leaf serves; one that imports none also runs in a document
 `set_content` writes (`IN_PAGE_PATH`). A page whose own code imports a module as it
 loads, as a widget's module can, routes the modules before it navigates
-(`route_modules`, `package_workspace` in tests/render_cases_interaction.py).
+(`route_modules`) and calls the module through `InPage.on_load`.
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
@@ -211,6 +211,16 @@ class InPage:
         route_modules(target.page)
         return target.evaluate_all(
             _CALL, {"module": self.module, "name": self.name, "args": list(args)}
+        )
+
+    def on_load(self) -> str:
+        """A JavaScript expression with which a page's own code, such as an init script
+        or a widget's module, calls the function with no arguments as the page loads,
+        for a promise of what it returns. The page routes the modules before it
+        navigates (`route_modules`)."""
+        return (
+            f"import(new URL({IN_PAGE_PATH + self.module!r}, location.href))"
+            f".then((module) => module[{self.name!r}]())"
         )
 
     def wait(self, target: Page | Frame, *args: Any, **options: Any) -> JSHandle:

@@ -181,7 +181,8 @@ export function replaceSlottedEditor(list         )                             
   if (!restore) throw new Error(`nothing in ${list.id} holds the focus`);
   const nextRow = row.cloneNode(true);
   const nextEditor = editor.cloneNode(true);
-  if (!(nextEditor instanceof HTMLInputElement)) throw new Error("an input copies as one");
+  if (!(nextEditor instanceof HTMLInputElement))
+    throw new Error("an input copies as one");
   nextRow.dataset.revision = "2";
   nextEditor.placeholder = "Updated draft";
   nextEditor.value = editor.value;

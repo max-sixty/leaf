@@ -35,6 +35,7 @@
 import {
   Atom,
   AtomRegistry,
+  Command,
   Component,
   Effect,
   Html,
@@ -256,7 +257,17 @@ const WidgetCommentable = UiAtom.family(
 );
 const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
 const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
-const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const MarkMessage = UiSchema.TaggedEnum({ Pressed: {}, Compose: {} });
+const PressMark = Command.make(
+  "ThreadMark.press",
+  { args: { widget: Schema.String } },
+  ({ widget }) =>
+    Effect.sync(() =>
+      getService(ThreadActions).pressMark?.(widget)
+        ? Component.noop
+        : MarkMessage.Compose(),
+    ),
+);
 
 const ThreadMarkControl = Html.component({
   name: "leaf/ThreadMarkControl",
@@ -278,7 +289,8 @@ const ThreadMarkControl = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) => $.run(ComposeThread.make({})),
+    Pressed: ($) => $.run(PressMark.make({ widget: $.props.widget })),
+    Compose: ($) => $.run(ComposeThread.make({})),
   },
   view: (h) => {
     if (!h.reads.commentable) return contents(h, []);

@@ -461,8 +461,10 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
     assert.equal(Locator.textOf(scene.get(Locator.attr("data-opened", ""))), "t1");
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("ThreadMark draws a Comment button when commentable, issues ComposeThread at rest, and registers its mark outlet", async () => {
+test("ThreadMark draws a Comment button when commentable, routes mark presses through pressMark before ComposeThread, and registers its mark outlet", async () => {
   const calls = [];
+  const markPresses = [];
+  let handled = false;
   const tag = nextTag();
   const Comp = Html.component({
     name: "MarkHost",
@@ -482,6 +484,10 @@ test("ThreadMark draws a Comment button when commentable, issues ComposeThread a
   await withMounted(
     {
       readThreads: (_get, id) => ({ commentable: Boolean(id) }),
+      pressMark: (widget) => {
+        markPresses.push(widget);
+        return handled;
+      },
       composeThread: (caller, datum) => {
         calls.push([caller.id, datum ?? null]);
       },
@@ -497,6 +503,12 @@ test("ThreadMark draws a Comment button when commentable, issues ComposeThread a
         assert.equal(markControl(null, offer.outlet), button);
         button.click();
         await settled();
+        assert.deepEqual(markPresses, ["mark-widget"]);
+        assert.deepEqual(calls, [["mark-widget", null]]);
+        handled = true;
+        button.click();
+        await settled();
+        assert.deepEqual(markPresses, ["mark-widget", "mark-widget"]);
         assert.deepEqual(calls, [["mark-widget", null]]);
       } finally {
         named.close();

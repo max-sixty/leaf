@@ -212,12 +212,11 @@ test("asymmetric FIFO promotes immediately and holds demotions until settled", (
   assert.equal(s3.order.b.band, "needs_attention");
 });
 
-test("park expires automatically when the page's signature changes and prunes stale entries", () => {
+test("park expires automatically when the page's signature changes", () => {
   const [p1] = normalizePages([livePage({ page_key: "p1" })], BASE);
-  const toggled = toggleParked([p1], { gone: "old|sig" }, p1);
+  const toggled = toggleParked([p1], {}, p1);
   assert.equal(toggled.nowParked, true);
   assert.equal(isParked(p1, toggled.parked), true);
-  assert.equal("gone" in toggled.parked, false);
 
   const [p1Changed] = normalizePages(
     [
@@ -229,6 +228,31 @@ test("park expires automatically when the page's signature changes and prunes st
     BASE,
   );
   assert.equal(isParked(p1Changed, toggled.parked), false);
+});
+
+test("toggling a park keeps parks of offline pages and drops parks a live page outgrew", () => {
+  const [a, b, c] = normalizePages(
+    [
+      livePage({ page_key: "a", title: "A" }),
+      livePage({ page_key: "b", title: "B" }),
+      livePage({ page_key: "c", title: "C" }),
+    ],
+    BASE,
+  );
+  let parked = toggleParked([a, b, c], {}, a).parked;
+  parked = toggleParked([a, b, c], parked, b).parked;
+  parked = toggleParked([a, b, c], parked, c).parked;
+
+  const [cChanged] = normalizePages(
+    [livePage({ page_key: "c", title: "C", activity: { ts: "2026-12-16T20:05:00Z" } })],
+    BASE,
+  );
+  // B is offline while A unparks; C is live with a new standing.
+  const toggled = toggleParked([a, cChanged], parked, a);
+  assert.equal(toggled.nowParked, false);
+  assert.equal(isParked(a, toggled.parked), false);
+  assert.equal(isParked(b, toggled.parked), true);
+  assert.equal("c" in toggled.parked, false);
 });
 
 test("dedupedUnreadThreads omits threads already surfaced in on_user_items", () => {

@@ -3374,7 +3374,7 @@ flowchart TD
                     <th scope="row">Answered (clears)</th>
                     <td>
                       Required answer recorded: a thread reply, or a stamped revision
-                      for a widget decision.
+                      for a widget question.
                     </td>
                   </tr>
                   <tr class="site-group-row">
@@ -3633,7 +3633,7 @@ flowchart TD
                 answered by the user’s reply there, in words or a reaction such as 👍.
                 The agent ends its promises with
                 <code>leaf task status ... done|failed|dropped</code>, settles a page
-                widget decision with
+                widget question with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread. Done history records the outcome, including
@@ -3746,9 +3746,8 @@ flowchart TD
                         >leaf task status … &lt;id&gt; running|done --text "…"</code
                       ></strong
                     >
-                    Names the current operation beside the thread or widget and in All
-                    pages, and settles a page widget decision (or finishes a promise)
-                    with
+                    Names the current operation beside the thread or widget, and settles
+                    a page widget question (or finishes a promise) with
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">

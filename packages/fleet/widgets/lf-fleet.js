@@ -940,6 +940,12 @@ const Fleet = Html.component({
               .attr("data-lf-gen", "1")
               .attr("tabindex", "-1")
               .children(
+                hasSeat
+                  ? h.div
+                      .class("lf-fleet-seat")
+                      .attr("data-lf-authored", "")
+                      .children(drawSource(h, triggerNodes))
+                  : null,
                 h.div
                   .class("lf-fleet-backdrop")
                   .attr("aria-hidden", "true")
@@ -949,51 +955,49 @@ const Fleet = Html.component({
                   .attr("aria-label", "Fleet pages")
                   .children(
                     h.div.class("lf-fleet-rail-head").children(
-                      h.span.class("lf-fleet-brand").children("Fleet"),
-                      h.span.class("lf-fleet-total").children(String(pages.length)),
-                      h.div.class("lf-fleet-head-actions").children(
-                        radioGroup(h, {
-                          className: "lf-fleet-group",
-                          label: "Group pages",
-                          items: GROUP_ITEMS,
-                          optionClass: "lf-fleet-group-btn",
-                          value: (item) => item.id,
-                          checked: (item) => item.id === model.railGroup,
-                          disabled: exhibit,
-                          onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
-                          render: (button, item) => button.children(item.label),
-                        }),
-                        actionPress(
-                          h,
-                          "symbol",
-                          "lf-fleet-rail-close",
-                          "Close sidebar",
-                          { action: "close", key: "rail-close", disabled: exhibit },
-                          (press) =>
-                            press
-                              .attr("disabled", exhibit ? "" : undefined)
-                              .on(
-                                "click",
-                                FleetMessage.ToggleRailOverlay({ open: false }),
-                              ),
-                        ),
-                        actionPress(
-                          h,
-                          "symbol",
-                          "lf-fleet-rail-toggle",
-                          "Hide sidebar",
-                          {
-                            action: "collapse",
-                            key: "rail-hide",
-                            disabled: exhibit,
-                          },
-                          (press) =>
-                            keys
-                              .control(press, "fleet.sidebar")
-                              .attr("disabled", exhibit ? "" : undefined)
-                              .on("click", FleetMessage.ToggleRailHidden()),
-                        ),
+                      actionPress(
+                        h,
+                        "symbol",
+                        "lf-fleet-rail-close",
+                        "Close sidebar",
+                        { action: "close", key: "rail-close", disabled: exhibit },
+                        (press) =>
+                          press
+                            .attr("disabled", exhibit ? "" : undefined)
+                            .on(
+                              "click",
+                              FleetMessage.ToggleRailOverlay({ open: false }),
+                            ),
                       ),
+                      actionPress(
+                        h,
+                        "symbol",
+                        "lf-fleet-rail-toggle",
+                        "Hide sidebar",
+                        {
+                          action: "sidebar",
+                          key: "rail-hide",
+                          disabled: exhibit,
+                        },
+                        (press) =>
+                          keys
+                            .control(press, "fleet.sidebar")
+                            .attr("disabled", exhibit ? "" : undefined)
+                            .on("click", FleetMessage.ToggleRailHidden()),
+                      ),
+                      hasSeat ? null : h.span.class("lf-fleet-brand").children("Fleet"),
+                      h.span.class("lf-fleet-total").children(String(pages.length)),
+                      radioGroup(h, {
+                        className: "lf-fleet-group",
+                        label: "Group pages",
+                        items: GROUP_ITEMS,
+                        optionClass: "lf-fleet-group-btn",
+                        value: (item) => item.id,
+                        checked: (item) => item.id === model.railGroup,
+                        disabled: exhibit,
+                        onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
+                        render: (button, item) => button.children(item.label),
+                      }),
                     ),
                     withKeys(
                       h,
@@ -1121,6 +1125,22 @@ const Fleet = Html.component({
                   ),
                 h.div.class("lf-fleet-stage-col").children(
                   h.div.class("lf-fleet-ribbon").children(
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-fleet-show-rail",
+                      "Show sidebar",
+                      {
+                        action: "sidebar",
+                        key: "rail-show",
+                        disabled: exhibit,
+                      },
+                      (press) =>
+                        keys
+                          .control(press, "fleet.sidebar")
+                          .attr("disabled", exhibit ? "" : undefined)
+                          .on("click", FleetMessage.ToggleRailHidden()),
+                    ),
                     h.button
                       .attrs(pressAttributes("word", "lf-fleet-ribbon-trigger"))
                       .attr("aria-expanded", model.railOverlayOpen ? "true" : "false")
@@ -1134,43 +1154,36 @@ const Fleet = Html.component({
                           ),
                         h.span.attr("aria-hidden", "true").children(" ▾"),
                       ),
-                    h.div.class("lf-fleet-ribbon-actions").children(
-                      h.button
-                        .attrs(pressAttributes("inline", "lf-fleet-show-rail"))
-                        .attr("disabled", exhibit ? "" : undefined)
-                        .on("click", FleetMessage.ToggleRailHidden())
-                        .children("Show sidebar"),
-                      visible.length > 1
-                        ? h.div.class("lf-fleet-nav-pair").children(
-                            actionPress(
-                              h,
-                              "symbol",
-                              "lf-fleet-step-btn",
-                              "Previous page",
-                              {
-                                action: "previous",
-                                key: "step-prev",
-                                disabled: exhibit,
-                              },
-                              (press) =>
-                                press
-                                  .attr("disabled", exhibit ? "" : undefined)
-                                  .on("click", FleetMessage.StepPage({ delta: -1 })),
-                            ),
-                            actionPress(
-                              h,
-                              "symbol",
-                              "lf-fleet-step-btn",
-                              "Next page",
-                              { action: "next", key: "step-next", disabled: exhibit },
-                              (press) =>
-                                press
-                                  .attr("disabled", exhibit ? "" : undefined)
-                                  .on("click", FleetMessage.StepPage({ delta: 1 })),
-                            ),
-                          )
-                        : null,
-                    ),
+                    visible.length > 1
+                      ? h.div.class("lf-fleet-nav-pair").children(
+                          actionPress(
+                            h,
+                            "symbol",
+                            "lf-fleet-step-btn",
+                            "Previous page",
+                            {
+                              action: "previous",
+                              key: "step-prev",
+                              disabled: exhibit,
+                            },
+                            (press) =>
+                              press
+                                .attr("disabled", exhibit ? "" : undefined)
+                                .on("click", FleetMessage.StepPage({ delta: -1 })),
+                          ),
+                          actionPress(
+                            h,
+                            "symbol",
+                            "lf-fleet-step-btn",
+                            "Next page",
+                            { action: "next", key: "step-next", disabled: exhibit },
+                            (press) =>
+                              press
+                                .attr("disabled", exhibit ? "" : undefined)
+                                .on("click", FleetMessage.StepPage({ delta: 1 })),
+                          ),
+                        )
+                      : null,
                   ),
                   h.div.class("lf-fleet-stage-wrap").children(
                     exhibit
@@ -1188,7 +1201,7 @@ const Fleet = Html.component({
                             focusSeq: model.focusSeq,
                           }),
                         ),
-                    selected === null || exhibit
+                    selected === null
                       ? h.div
                           .class("lf-fleet-stage-empty")
                           .children(
@@ -1205,12 +1218,6 @@ const Fleet = Html.component({
                       : null,
                   ),
                 ),
-                hasSeat
-                  ? h.div
-                      .class("lf-fleet-seat")
-                      .attr("data-lf-authored", "")
-                      .children(drawSource(h, triggerNodes))
-                  : null,
               ),
           ),
       ),

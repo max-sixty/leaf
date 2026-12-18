@@ -40,6 +40,7 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   session: 10,
   claimant: 15,
   preview: 20,
+  comment: 25,
   layer: 30,
   inspection: 32,
   share: 35,

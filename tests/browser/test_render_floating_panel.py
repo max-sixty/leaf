@@ -5692,6 +5692,22 @@ def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     expect(listed.filter(has_text="Restore selection")).to_have_count(1)
 
 
+def test_menu_comment_on_the_page_taps_into_field_without_key_badge(browser, serve):
+    """On a touch viewport, Menu offers `Comment on the page` without a key badge, and
+    tapping it closes Menu and focuses the page comment editor."""
+    touch_ctx = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    touch_page = open_page(browser, serve(LONG_PAGE), context=touch_ctx)
+    touch_menu = panel_menu(touch_page, touch=True)
+    touch_row = touch_menu.locator('.lf-fp-item[data-lf-row="command:comment.page"]')
+    expect(touch_row.locator(".lf-fp-label")).to_have_text("Comment on the page")
+    expect(touch_row.locator("kbd.lf-key-badge")).to_have_count(0)
+    touch_row.tap()
+    panel_settled(touch_page, open=False)
+    expect(field(touch_page)).to_be_focused()
+
+
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     """A menu row that opens a list opens it as a view over the menu, with its way back
     to Menu, a ‹ before its name, where every view's way back stands; it

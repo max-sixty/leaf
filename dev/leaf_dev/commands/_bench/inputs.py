@@ -735,10 +735,13 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 def open_annotations(tab: Tab) -> Goals:
     """Rest the pointer halfway down the page (`halfway`), then open the leaf's menu at
-    Annotations, so the next press chooses Capture area. The page finds each row
-    (`CENTRE`), as it finds everything on `side_documents`' pages."""
+    Annotations, so the next press chooses Capture area. Where the page hides the panel
+    behind its leaf, the first press only unfolds it, so the leaf is pressed twice. The
+    page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
     halfway(tab)
     *doors, row = MENU_ROWS
+    if not tab.page.locator(".lf-fp-field").first.is_visible():
+        doors = [doors[0], *doors]
     for door in doors:
         tab.page.mouse.click(*until(tab.page, CENTRE, f"{door} never showed", door))
     tab.target["row"] = until(tab.page, CENTRE, "Capture area never showed", row)

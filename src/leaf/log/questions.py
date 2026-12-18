@@ -5,7 +5,7 @@ and exact owning message locate thread sources without depending on a live rende
 A widget source owns identity; the group the author declares round it contributes
 only prompt words and arrival (`question_sources.widget_groups`). A widget that asks
 asks one question, identified by the widget's id.
-The inventory is complete even when a work queue hides a resolved thread or an
+The inventory is complete even when an On list hides a resolved thread or an
 older prompt.
 
 On the page, the user answers a question only through its source: a widget

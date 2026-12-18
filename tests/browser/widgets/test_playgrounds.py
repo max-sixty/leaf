@@ -21,6 +21,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    panel_settled,
     post_event,
     put_preview_away,
     reported_browser_errors,
@@ -1002,6 +1003,9 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
         page.keyboard.press(key)
         expect(target).to_be_focused()
         expect(panel).to_have_attribute("data-lf-rest", "mark")
+        # The row narrows toward the leaf as it folds, covering part of the control
+        # until the motion ends.
+        panel_settled(page, open=False)
         scroll_settled(page, "#tune")
         assert target.evaluate(UNCOVERED), (
             f"{key} left {target.get_attribute('aria-label')} covered"

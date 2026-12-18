@@ -268,11 +268,11 @@
 // before they credit travel, and credit nothing when no travel is left, so sub-pixel
 // drift of a box that stayed put is never excused (`laggedTravel`, `native_anchor`,
 // `native_camera`). A credit taken from scroll never exceeds the travel it follows or
-// runs against it (`clampTravel`). A floating surface's run is credited reading by
-// reading of its holder against its frame's scroll travel, so travel the surface
-// already followed cannot excuse a point written after it, a point written before the
-// surface follows the travel it answers is paid by that travel, and a scroll that
-// reverses keeps its credit (`native_camera`). A native
+// runs against it (`clampTravel`). A floating surface's run is credited in steps. Each
+// step ends at a reading of its holder that has followed its frame's scroll travel.
+// Travel the surface already followed cannot excuse a point written after it, a point
+// written before the surface follows the travel it answers is paid by that travel, and
+// a scroll that reverses keeps its credit (`native_camera`). A native
 // transition counts as the user's only when an open gesture or landing owns it, by the
 // rule `tick` uses, so a script that closes a `<details>` on its own fails while a fold
 // the user made is credited (`nativeClosures`). A new credit branch comes with two tests
@@ -3559,15 +3559,32 @@
         // Step through the holder's own readings rather than every frame's: a limiter
         // that writes its point in answer to a scroll before or after the frame that
         // drew it, but no later than the holder follows that scroll, lands in the same
-        // step as the travel it answers.
-        const times = [
-          from,
-          ...(placed.get(owner) ?? [])
-            .filter((reading) => reading.at > from && reading.at < to)
-            .map((reading) => reading.at),
-          to,
-        ];
+        // step as the travel it answers. Chrome can scroll the frame a frame or two
+        // before it carries the anchored holder, and a change of the holder's own,
+        // such as a card growing into place, can give it a reading in between. At that
+        // reading the holder's camera still stands apart from its frame, so the step
+        // stays open until the camera follows the scroll. A camera within a pixel of
+        // its frame has followed it: layout can round the two a fraction apart.
+        const readings = (placed.get(owner) ?? []).filter(
+          (reading) => reading.at > from && reading.at < to,
+        );
+        const follows = (reading, axis) => {
+          const camera = reading.nativeOrigin?.[axis];
+          const frame = boxAt(was.frame, reading.at)?.[axis];
+          return (
+            !Number.isFinite(camera) ||
+            !Number.isFinite(frame) ||
+            Math.abs(camera - frame) < 1
+          );
+        };
         for (const axis of ["left", "top"]) {
+          const times = [
+            from,
+            ...readings
+              .filter((reading) => follows(reading, axis))
+              .map((reading) => reading.at),
+            to,
+          ];
           if (
             !Number.isFinite(before?.[axis]) ||
             !Number.isFinite(after?.[axis]) ||

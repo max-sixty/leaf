@@ -47,7 +47,7 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread
+from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
@@ -2488,6 +2488,51 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
             expect(item).to_be_focused()
             page.keyboard.press("Escape")
             assert page.evaluate("document.activeElement === document.body")
+
+
+def test_comment_escape_from_a_widget_s_outlet_returns_to_its_line(browser, serve):
+    """A box a widget's outlet draws goes home as Escape puts it away, so the view that
+    drew it is gone by the time the user is handed on: they land back on the line the
+    box was about, heard once as a return, and the words they wrote wait for them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "diff",
+                '<h1 id="title">Review</h1><lf-diff view="patch" id="patch"><pre>'
+                f"{SEAT_DIFF}</pre></lf-diff>",
+            )
+        ),
+    )
+    line = page.locator(
+        'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+    )
+
+    def comment():
+        line.hover()
+        page.get_by_role(
+            "button", name="Comment on app.py · new line 1", exact=True
+        ).click()
+
+    comment()
+    box = page.locator("lf-diff .lf-diff-thread-outlet .lf-response-control")
+    expect(box).to_be_focused()
+    write(box, "Rename this")
+    page.evaluate(
+        """async () => {
+          const { onCurrentLocation } = await window.__lfCheckApi();
+          window.heard = [];
+          onCurrentLocation((node, cause) =>
+            window.heard.push([node?.matches('[data-lf-datum]') ? 'line' : null, cause]));
+        }"""
+    )
+    page.keyboard.press("Escape")
+    expect(line).to_be_focused()
+    expect(box).to_have_count(0)
+    rendered(page)
+    assert page.evaluate("() => window.heard") == [["line", "return"]]
+    comment()
+    expect(box).to_have_js_property("value", "Rename this")
 
 
 def test_a_page_element_named_host_leaves_the_keyboard_climb_at_the_document(

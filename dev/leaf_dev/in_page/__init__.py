@@ -20,8 +20,10 @@ Code that must run before the page loads, as an init script does, is a module th
 imports only types and exports nothing, which compiles to a script with no import or
 export, so it gets no Python module and a fixture installs its `.js` itself
 (`watch_runtime`, which the health watches read the runtime through; `painted`;
-`website`). It reaches the runtime's modules by a literal `import()` of their served
-path, which the page's import map answers with the page's own instance.
+`website`). It reaches the runtime's modules by importing their address on the page,
+`new URL(path, document.baseURI).href`, typed `typeof import(path)` with the same path,
+since WebKit resolves a rooted path in such a script against the script's own address;
+the page's import map answers the address with the page's own instance.
 
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a

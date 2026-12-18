@@ -6,9 +6,7 @@
    ports, and before the watches that read it as `window.lfWatchRuntime`
    (render_harness.watch_sources).
 
-   It imports only types, so it compiles to a script a page runs before any module, and
-   it reaches the page's runtime by the path the page serves it at, which the page's
-   import map answers with the page's own instance. */
+   It imports only types, so it compiles to a script a page runs before any module. */
 import type { typesText } from "/runtime/check-api.js";
 
 const entry = () => {
@@ -113,6 +111,12 @@ type Listen = (
   capture?: boolean,
 ) => void;
 
+// The page's check API. A script a page runs before its modules resolves a rooted path
+// against its own address in WebKit (`web-inspector://…`), so it imports the module by
+// its address on the page, which the page's import map answers with its own instance.
+const checkApi = (): Promise<typeof import("/runtime/check-api.js")> =>
+  import(new URL("/runtime/check-api.js", document.baseURI).href);
+
 const COMMAND_RAN = "lf-command-invoked" satisfies keyof DocumentEventMap;
 const BEFORE_EDIT = "lf-before-edit" satisfies keyof DocumentEventMap;
 
@@ -193,7 +197,7 @@ Object.assign(window, {
     async followReading(
       update: (continuous: boolean) => void,
     ): Promise<typeof typesText | null> {
-      const checks = await import("/runtime/check-api.js").catch(() => null);
+      const checks = await checkApi().catch(() => null);
       if (!checks) return null;
       if (!checks.readingIsContinuous()) update(false);
       checks.watchReadingContinuity(update);

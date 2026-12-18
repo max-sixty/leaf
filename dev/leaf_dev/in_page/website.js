@@ -18,9 +18,7 @@
  * thread holds the reply behind its notice, and a website's diagnostics stay in its
  * page's container, out of the journey's reach.
  *
- * It imports only types, so it compiles to a script a page runs before any module, and
- * imports the page's runtime modules by the paths the page serves them at, which the
- * page's import map answers with the page's own instances.
+ * It imports only types, so it compiles to a script a page runs before any module.
  */
                                                             ;
 
@@ -33,6 +31,15 @@
 
 
 (() => {
+  // The page's runtime modules. A script a page runs before its modules resolves a
+  // rooted path against its own address in WebKit (`web-inspector://…`), so it imports
+  // each by its address on the page, which the page's import map answers with the
+  // page's own instance.
+  const checkApi = ()                                                  =>
+    import(new URL("/runtime/check-api.js", document.baseURI).href);
+  const serverClientModule = (
+
+  ) => import(new URL("/runtime/transport/server-client.js", document.baseURI).href);
   const startedKey = "leaf-visible-reply-started";
   const shownKey = "leaf-reply-shown";
   let activationCount = 0;
@@ -162,7 +169,7 @@
         !document.querySelector("script[data-lf-server]")
       )
         return;
-      watch.applied = import("/runtime/check-api.js").then((checks) => {
+      watch.applied = checkApi().then((checks) => {
         apply(checks.readApplication());
         if (watch) watch.unsubscribe = checks.watchSemantic(apply);
       });
@@ -207,8 +214,8 @@
 
   async function serverClient() {
     const [{ getService }, { ServerClient }] = await Promise.all([
-      import("/runtime/check-api.js"),
-      import("/runtime/transport/server-client.js"),
+      checkApi(),
+      serverClientModule(),
     ]);
     return getService(ServerClient);
   }
@@ -226,7 +233,7 @@
     },
     async scopedMedia() {
       const script = serverScript();
-      const { scopedMediaUrl } = await import("/runtime/check-api.js");
+      const { scopedMediaUrl } = await checkApi();
       return {
         path: scopedMediaUrl("/media/0123456789abcdef.png"),
         root: script.dataset.lfPageRoot,

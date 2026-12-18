@@ -171,7 +171,9 @@ describe("published runtime bundle", () => {
         ),
         "utf8",
       );
-      const imported = [...verifier.matchAll(/import\("\/runtime\/([^"]+)\.js"\)/g)];
+      const imported = [
+        ...verifier.matchAll(/new URL\("\/runtime\/([^"]+)\.js", document\.baseURI\)/g),
+      ];
       expect(imported.length).toBeGreaterThan(0);
       for (const [, name] of imported) {
         expect(

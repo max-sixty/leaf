@@ -323,6 +323,14 @@ const inPageRuntime = runtimeImportsBesides([
   "transport/server-client.js",
 ]);
 const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
+// The one dynamic import in-page code makes: a module by its address on the page,
+// `new URL(path, document.baseURI).href`, with the path spelled out.
+const pageAddressed =
+  '[source.type="MemberExpression"][source.property.name="href"]' +
+  '[source.object.type="NewExpression"][source.object.callee.name="URL"]' +
+  '[source.object.arguments.0.type="Literal"]';
+// esquery's regex takes no `/`, which `\x2F` spells.
+const esqueryRegex = (regex) => `/${regex.replaceAll("/", "\\x2F")}/`;
 
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
@@ -1516,22 +1524,24 @@ export default [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
         {
-          selector: 'ImportExpression:not([source.type="Literal"])',
+          // A script a page runs before its modules can't import a module by its
+          // rooted path, which WebKit resolves against the script's own address, so it
+          // imports the page's address of a path it spells out (`pageAddressed`).
+          selector: `ImportExpression:not(${pageAddressed})`,
           message:
-            "Import by a literal path, so the type check reads what the import names.",
+            "Import statically, or before the page's modules by new URL(path, document.baseURI).href (dev/leaf_dev/in_page/__init__.py).",
         },
         {
-          // esquery's regex takes no `/`, which `\x2F` spells.
-          selector: `ImportExpression[source.value=/${inPageRuntime.replaceAll("/", "\\x2F")}/]`,
+          selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRuntime)}]`,
           message:
             "A test's page code uses the public API, the library or a diagnostic adapter.",
         },
         {
-          selector: `ImportExpression[source.value=/${inPageRelativeRuntime.replaceAll("/", "\\x2F")}/]`,
+          selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRelativeRuntime)}]`,
           message: "A test's page code imports the runtime by its served path.",
         },
         {
-          selector: 'ImportExpression[source.value="/leaf.js"]',
+          selector: 'ImportExpression[source.object.arguments.0.value="/leaf.js"]',
           message: "Import Leaf capabilities from /runtime/widget-api.js.",
         },
       ],

@@ -24,9 +24,7 @@
  * bench's runs. `met` reads one goal's fact once, without sampling, for a reader that
  * only waits for the result.
  *
- * It imports only types, so it compiles to a script a page runs before any module, and
- * imports the page's check API by the path the page serves it at, which the page's
- * import map answers with the page's own instance.
+ * It imports only types, so it compiles to a script a page runs before any module.
  */
 
 
@@ -68,10 +66,15 @@
     [...document.querySelectorAll(".lf-page-thread [data-lf-event]")].filter(
       (node) => node.textContent.includes(words) && shown(node),
     );
+  // The page's check API. A script a page runs before its modules resolves a rooted path
+  // against its own address in WebKit (`web-inspector://…`), so it imports the module by
+  // its address on the page, which the page's import map answers with its own instance.
+  const checkApi = ()                                                  =>
+    import(new URL("/runtime/check-api.js", document.baseURI).href);
   let semantic                                                = null;
   let stopWatching                         = null;
   async function diagnostics() {
-    semantic ??= await import("/runtime/check-api.js");
+    semantic ??= await checkApi();
     return semantic;
   }
   // A seated thread's messages, which a patch draws among its lines, as a page seats

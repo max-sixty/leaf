@@ -394,7 +394,9 @@ def test_no_test_ends_a_process_with_sigkill(path):
 # What Leaf hangs on a page's globals and elements, and the events it says, as their one
 # declaration states them (browser/types/runtime-globals.d.ts).
 _GLOBALS = (ROOT / "browser/types/runtime-globals.d.ts").read_text(encoding="utf-8")
-_RUNTIME_PROPERTIES = set(re.findall(r"^\s+(lf[A-Z]\w*)\??:", _GLOBALS, re.M))
+_RUNTIME_PROPERTIES = set(
+    re.findall(r"^\s+(?:readonly\s+)?(lf[A-Z]\w*)\??:", _GLOBALS, re.M)
+)
 _RUNTIME_EVENTS = {
     name
     for events in re.findall(
@@ -432,10 +434,11 @@ def test_a_page_script_reaches_the_runtime_through_an_in_page_module(path):
     and its init scripts, and to a helper's `init_script`, as literals, f-strings, sums
     and the names a module binds them to, for an import of a runtime module by its
     served path and for a name `browser/types/runtime-globals.d.ts` declares: a
-    property Leaf hangs on a page's globals or elements, or an event it says. A page's
-    own markup, a widget's source and a stand-in page that plays the runtime's part
-    are authored content the page runs as a page would, which this leaves alone; a
-    test of what an import path resolves to hands the path in as data."""
+    property Leaf hangs on a page's globals or elements, in its `lf` namespace, or an
+    event it says. A page's own markup, a widget's source and a stand-in page that
+    plays the runtime's part are authored content the page runs as a page would, which
+    this leaves alone; a test of what an import path resolves to hands the path in as
+    data."""
     assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.d.ts declared none"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     bound: dict[str, list[ast.expr]] = {}

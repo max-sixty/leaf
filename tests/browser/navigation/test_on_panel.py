@@ -5,7 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import leaf_commands, navigation_on_panel
+from in_page import leaf_commands, navigation_on_panel, revealing
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -889,26 +889,15 @@ def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, se
         },
     )
     page = open_page(browser, url)
-    page.evaluate(
-        """() => {
-          const held = new Promise(resolve => { window.releaseThreadReveal = resolve; });
-          held.then(() => { window.threadRevealSettled = true; });
-          // Revealing the thread's passage waits for its update, which the test holds.
-          const passage = document.querySelector('#cadence');
-          passage.hidden = 'until-found';
-          passage.addEventListener('beforematch', () => {
-            passage.updateComplete = held;
-            window.threadRevealStarted = true;
-          }, {once: true});
-        }"""
-    )
+    # Revealing the thread's passage waits for its update, which the test holds.
+    revealing.hold_reveal_of(page.locator("#cadence"))
 
     page.keyboard.press("m")
-    page.wait_for_function("window.threadRevealStarted === true")
+    revealing.reveal_started.wait(page)
     page.locator(".lf-fp-leaf").focus()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
-    page.evaluate("releaseThreadReveal()")
-    page.wait_for_function("window.threadRevealSettled === true")
+    revealing.release_reveal(page)
+    revealing.reveal_settled.wait(page)
     rendered(page)
 
     expect(page.locator(".lf-fp-leaf")).to_be_focused()

@@ -158,6 +158,8 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
+// What a copy control says once a copy settles.
+export { COPIED, COPY_FAILED } from "./transport/copy-control.js";
 // The ledger of the tab's trips the root carries (`data-lf-traffic`).
 export type { TrafficLedger } from "./transport/traffic.js";
 // The highlight names the comment marks and syntax colouring paint in.

@@ -2179,8 +2179,12 @@ def reported_browser_errors(page, *expected):
     still reaches the browser fixture's own reading.
 
     The wait is a Playwright call rather than a sleep, because the sync driver hands
-    console messages to this process only while it is inside one."""
+    console messages to this process only while it is inside one. Text only Chromium
+    writes (`ChromiumSays`) is no expectation of another engine's page."""
     assert expected, "expected browser problems cannot be empty"
+    expected = _said_here(page, expected)
+    if not expected:
+        return []
 
     def complete(errors):
         return len(errors) == len(expected) and all(map(is_problem, errors, expected))
@@ -2189,6 +2193,14 @@ def reported_browser_errors(page, *expected):
     errors = take_browser_errors(page)
     assert complete(errors), shown(errors)
     return errors
+
+
+def _said_here(page, expected):
+    """The problems of `expected` that `page`'s engine can report: all of them in
+    Chromium, and in another engine all but the text only Chromium writes."""
+    if page.context.browser.browser_type.name == "chromium":
+        return expected
+    return [wanted for wanted in expected if not isinstance(wanted, ChromiumSays)]
 
 
 def await_browser_errors(page, arrived):
@@ -2213,12 +2225,9 @@ def consume_browser_errors(page, *expected):
     Playwright call). Text only Chromium writes (`ChromiumSays`) is no expectation of
     another engine's page."""
     assert expected, "expected browser problems cannot be empty"
-    if page.context.browser.browser_type.name != "chromium":
-        expected = [
-            wanted for wanted in expected if not isinstance(wanted, ChromiumSays)
-        ]
-        if not expected:
-            return []
+    expected = _said_here(page, expected)
+    if not expected:
+        return []
     await_browser_errors(page, bool)
     errors = take_browser_errors(page)
     assert errors and all(

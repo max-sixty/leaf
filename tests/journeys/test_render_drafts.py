@@ -3,6 +3,7 @@
 import pytest
 from browser.margin import leave_card
 from browser.threads import open_panel_thread, seated_reply
+from in_page import tab_drafts
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -252,9 +253,7 @@ def test_executable_revision_does_not_restore_a_new_draft_generation(browser, se
     editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     write(editor, "Old reply generation with selected words.")
     editor.evaluate("el=>el.setSelectionRange(4,9,'backward')")
-    editing = page.evaluate(
-        "async () => (await window.__lfCheckApi()).captureDraftEditing()"
-    )
+    editing = tab_drafts.focused_draft(page)
     # Another tab writes the same words as a new generation, which this document hears
     # only when the next one arrives with it.
     page.route("**/api/drafts", refuse)
@@ -262,9 +261,7 @@ def test_executable_revision_does_not_restore_a_new_draft_generation(browser, se
     replace_editing_document(page, serve)
     # The entry's record still puts the user back in the reply, which now holds the
     # other tab's generation: the words come from the drafts store, never the handoff.
-    arrived = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing()"
-    )
+    arrived = tab_drafts.focused_draft(page)
     assert arrived["context"] == editing["context"]
     assert arrived["attempt"] == attempt
     assert arrived["words"] == editing["words"]

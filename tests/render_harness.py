@@ -123,7 +123,13 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import InPage, panel_seat, served_route, unserved
+from leaf_dev.in_page import (
+    InPage,
+    layout_passes,
+    panel_seat,
+    served_route,
+    unserved,
+)
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -140,43 +146,8 @@ WORDS_WATCH_SOURCE = Path(__file__).with_name("words_watch.js")
 INPUT_WORK_WATCH_SOURCE = Path(__file__).with_name("input_work_watch.js")
 SWAP_WATCH_SOURCE = Path(__file__).with_name("swap_watch.js")
 WATCH_PLATFORM_SOURCE = Path(__file__).with_name("watch_platform.js")
-
-
-def rendering_job_binding_source():
-    """Bind generic input scopes to the runtime's synchronous job lifecycle seam."""
-    return """Object.defineProperty(HTMLScriptElement.prototype, 'lfObserveQueuedWork', {
-      configurable: true,
-      set(observe) {
-        Object.defineProperty(this, 'lfObserveQueuedWork', {
-          value: observe, writable: true, enumerable: true, configurable: true,
-        });
-        const captured = new WeakMap(), entered = new WeakMap();
-        observe((phase, job) => {
-          if (phase === 'enqueue') captured.set(job, lfInputWork.captureScope());
-          else if (phase === 'run') entered.set(job, captured.get(job)());
-          else if (phase === 'finish') {
-            entered.get(job)();
-            entered.delete(job);
-            captured.delete(job);
-          } else if (phase === 'cancel') captured.delete(job);
-        });
-      },
-    });"""
-
-
-def document_port_binding_source():
-    """Enroll only endpoints their owner declares as private document channels."""
-    return """(() => {
-      const ports = new WeakMap();
-      Object.defineProperty(HTMLScriptElement.prototype, 'lfDocumentPort', {
-        configurable: true,
-        get() { return ports.get(this); },
-        set(port) {
-          ports.set(this, port);
-          lfInputWork.observeDocumentPort(port);
-        },
-      });
-    })();"""
+# What the watches read of the runtime (in_page/watch_runtime.ts), compiled to a script.
+WATCH_RUNTIME_SOURCE = Path(__file__).parent / "in_page" / "watch_runtime.js"
 
 
 @cache
@@ -1933,10 +1904,11 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     """Every sensor `watched` installs, as the one init script it registers.
 
     One script keeps them in the order they rely on: write tracking first, then cause
-    tracking before the words and swap subscribers, then the shift watch, which
-    installs after write_watch.js. Playwright does not promise an order between
-    separately registered scripts, and each registration is a round trip to the
-    browser for every page a test makes. Each sensor runs in a block of its own, so
+    tracking, then what the watches read of the runtime, which hands cause tracking
+    the runtime's queued work and private ports, before the words and swap
+    subscribers, then the shift watch, which installs after write_watch.js.
+    Playwright does not promise an order between separately registered scripts, and
+    each registration is a round trip to the browser for every page a test makes. Each sensor runs in a block of its own, so
     one that throws still reaches the page's error collector and the rest install,
     as they did as separate scripts. With `native_frames` the page takes the
     browser's own animation frames back from Playwright's clock before cause tracking
@@ -1949,35 +1921,12 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
             source.read_text()
             for source in (
                 INPUT_WORK_WATCH_SOURCE,
+                WATCH_RUNTIME_SOURCE,
                 WORDS_WATCH_SOURCE,
                 SWAP_WATCH_SOURCE,
             )
         ),
-        rendering_job_binding_source(),
-        document_port_binding_source(),
         *([shift_watch_source()] if shifts else []),
-        # Diagnostics join the captured graph through its compiled public entries.
-        # Tests cannot name a private source path or load a second runtime from the
-        # mutable layer.
-        """(() => {
-          const entry = path => {
-            const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-            return import(new URL(path, new URL(boot, location.href)).href);
-          };
-          window.__lfWidgetApi = () => entry('runtime/widget-api.js');
-          window.__lfThreadsApi = () => entry('runtime/threads.js');
-          window.__lfCheckApi = () => entry('runtime/check-api.js');
-          window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
-          window.__lfClientApi = async () => {
-            const [{ getService }, { ServerClient }] = await Promise.all([
-              entry('runtime/check-api.js'),
-              entry('runtime/transport/server-client.js'),
-            ]);
-            return getService(ServerClient);
-          };
-          window.__lfLibImport = name => entry(`runtime/lib/${name}`);
-          window.__lfVendorImport = name => entry(`vendor/${name}`);
-        })();""",
     ]
     return "\n".join(
         f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
@@ -3154,18 +3103,9 @@ def margins_laid_out(page):
     The public widget invalidation runs the normal observer/scheduler path. Its
     native completion event proves placement occurred; no private solver is invoked.
     """
-    page.evaluate(
-        """async () => {
-          window.__lfMarginLaidOut = false;
-          document.addEventListener('lf-margin-layout', () => {
-            window.__lfMarginLaidOut = true;
-          }, {once: true});
-          document.body.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
-    page.wait_for_function(
-        "() => window.__lfMarginLaidOut",
-        timeout=render_probes_model.SERVED_TIMEOUT_MS,
+    layout_passes.lay_out(page)
+    layout_passes.passes_counted.wait(
+        page, timeout=render_probes_model.SERVED_TIMEOUT_MS
     )
 
 

@@ -728,7 +728,7 @@ const AttachEditor = Mount.makeStream(
             );
             editor.addEventListener("focus", () => readBoxPlace(editor), options);
             editor.addEventListener(
-              "lf-before-edit",
+              "lf-before-edit" satisfies keyof DocumentEventMap,
               () => {
                 readBoxPlace(editor);
                 send(FieldMessage.CameBack());

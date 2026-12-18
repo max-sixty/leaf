@@ -22,6 +22,7 @@ import {
   seenRect,
   shownBox,
 } from "/runtime/check-api.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { landOn, band as pageBand } from "./landing.js";
 
@@ -86,14 +87,18 @@ export function jumpThenRead(target         )
   return placeRead();
 }
 
-/** Move `moved` by `transform`, tell the page from the box holding it that the layout
- *  there changed with no size changing (`lf-layout`), and read the blocks on screen in
- *  the same task. */
-export function relayoutThenRead(moved             , transform        )           {
+/** Move `moved` by `transform`, and tell the page from the box holding it that the
+ *  layout there changed with no size changing, as a widget says it (`layoutChanged`). */
+export function relayout(moved             , transform        )       {
   moved.style.transform = transform;
   const area = moved.parentElement;
   if (!area) throw new Error("the moved element stands in no box");
-  area.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
+  layoutChanged(area);
+}
+
+/** `relayout`, then read the blocks on screen in the same task. */
+export function relayoutThenRead(moved             , transform        )           {
+  relayout(moved, transform);
   return blocksOnScreenRead();
 }
 

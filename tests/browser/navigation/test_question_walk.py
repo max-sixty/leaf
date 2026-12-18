@@ -7,6 +7,7 @@ from in_page import (
     leaf_commands,
     navigation_question_walk,
     notices,
+    revealing,
     widget_preparation,
     work_items,
 )
@@ -385,29 +386,17 @@ def test_a_delayed_question_reveal_yields_to_programmatic_user_focus(browser, se
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_be_focused()
     expect_walk_position(page, "1 of 4 waiting on me")
-    page.evaluate(
-        """() => {
-          const held = new Promise(resolve => { window.releaseQuestionReveal = resolve; });
-          held.then(() => { window.questionRevealSettled = true; });
-          const source = document.querySelector('#sug-refill');
-          // Revealing the suggestion waits for its update, which the test holds.
-          source.hidden = 'until-found';
-          source.addEventListener('beforematch', () => {
-            Object.defineProperty(source, 'updateComplete', {value: held, configurable: true});
-            queueMicrotask(() => delete source.updateComplete);
-            window.questionRevealStarted = true;
-          }, {once: true});
-        }"""
-    )
+    # Revealing the suggestion waits for its update, which the test holds.
+    revealing.hold_reveal_of(page.locator("#sug-refill"))
 
     page.keyboard.press("m")
-    page.wait_for_function("window.questionRevealStarted === true")
+    revealing.reveal_started.wait(page)
     # Assistive technology and focus-management code can move the user without a
     # pointer, key, or input event. The retained navigation must read focus itself.
     page.locator(".lf-fp-leaf").focus()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
-    page.evaluate("releaseQuestionReveal()")
-    page.wait_for_function("window.questionRevealSettled === true")
+    revealing.release_reveal(page)
+    revealing.reveal_settled.wait(page)
     rendered(page)
 
     expect(page.locator(".lf-fp-leaf")).to_be_focused()

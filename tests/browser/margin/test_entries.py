@@ -1049,21 +1049,11 @@ def test_a_thread_s_margin_entry_follows_its_part_to_where_a_new_version_draws_i
     box = page.locator(f"#{picture}").bounding_box()
     # Nothing resizes, so what places the entry again is the picture saying its parts
     # moved (`lf-layout`) once it has drawn the part elsewhere.
-    page.evaluate(
-        """([picture, drawn, was]) => {
-          window.__saidMoved = false;
-          document.addEventListener("lf-layout", ({ target }) => {
-            const part = document.querySelector(drawn);
-            if (document.getElementById(picture).contains(target) && part)
-              window.__saidMoved ||= part.getBoundingClientRect().top !== was;
-          });
-        }""",
-        [picture, drawn, was],
-    )
+    margin_entries.hear_part_moved(page, picture, drawn, was)
     source = (serve.page_dir / "index.html").read_text()
     note = stamp_page(serve.page_dir, source.replace(before, after), "Moved a part.")
     wait_for_revision(page, note["revision"])
-    page.wait_for_function("() => window.__saidMoved")
+    margin_entries.part_said_moved.wait(page)
     page.wait_for_function(
         f"(args) => {{ const top = ({level})(args); return top !== null && top !== args[2]; }}",
         arg=[marker.element_handle(), drawn, was],
@@ -1145,10 +1135,7 @@ def test_a_row_follows_words_rewrapped_as_the_margin_begins_watching_their_box(
     # The page's own stylesheet narrows the box in the pass that seats the new row,
     # after that pass read the box and before the browser first reports it: a write the
     # margin's page observer does not hear.
-    page.evaluate("""() => document.addEventListener('lf-margin-layout', () => {
-      document.getElementById('narrowing').textContent =
-        '#box { padding-inline-start: 200px; }';
-    }, {once: true})""")
+    margin_entries.narrow_as_next_pass_ends(page)
     margin_entries.offer_go(page, "target")
     row = page.locator('[data-lf-margin-for="target"]')
     expect(row).to_have_count(1)

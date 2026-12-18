@@ -29,9 +29,6 @@ export default {
     "browser/leaf.js",
     "browser/runtime/{widget-api,effect-widget,threads}.js",
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery}.js",
-    // The suite's windows into a page, whose members Python names
-    // (`__lfCheckApi()`, `__lfOverlayApi()`).
-    "browser/runtime/{,annotations/annotation-overlay/}check-api.js",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
     // The render check's probes, which Python calls by name, and the script an export

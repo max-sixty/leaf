@@ -616,6 +616,7 @@ def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
     assert (actual["element"], actual["quote"]) == ("review", quote), actual
     assert "detached" not in actual, actual
     page.reload()
+    wait_until_ready(page)
     held = thread_head(page, comment_ids(serve.page_dir)[-1])
     expect(held.locator(".lf-thread-quote")).to_have_text(quote)
     expect(held).not_to_have_attribute("data-lf-detached", "")
@@ -5006,12 +5007,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         expect(row("folded")).to_be_visible()
         expect(row("direct-fold")).to_be_visible()
         # A pass while the popover stands open still finds no seat for it.
-        page.locator("#tip").evaluate(
-            """tip => {
-              tip.showPopover();
-              tip.dispatchEvent(new Event('lf-layout', {bubbles: true}));
-            }"""
-        )
+        render_anchors.show_popover(page.locator("#tip"))
         rendered(page)
         expect(row("tip")).to_be_hidden()
         page.locator("#tip").evaluate("tip => tip.hidePopover()")

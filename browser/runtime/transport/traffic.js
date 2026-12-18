@@ -38,6 +38,9 @@ import { setRuntimeRootAttribute } from "../state/root-state.js";
 
 
 
+/** The ledger as the root carries it (`data-lf-traffic`), for a reader outside the page. */
+
+
 
 
 
@@ -48,15 +51,7 @@ import { setRuntimeRootAttribute } from "../state/root-state.js";
 
 
 function createTraffic()                 {
-  const ledger
-
-
-
-
-
-
-
-    = {
+  const ledger                = {
     sends: 0,
     acked: 0,
     asked: 0,

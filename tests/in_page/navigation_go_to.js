@@ -1,6 +1,7 @@
 /* Compiled from navigation_go_to.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_go_to.py does inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
+import { record, said } from "./commands_ran.js";
 
 /** Fill a widget's shadow stage with a link to `href` while its host is still
  *  detached, as a widget may, then put the host in the page's `main`. */
@@ -24,4 +25,29 @@ export function namedLetters()           {
     .filter(({ command }) => command !== "navigation.target")
     .flatMap(({ keys }) => keys);
   return [...new Set(keys.filter((key) => /^[a-z]$/.test(key)))];
+}
+
+let confirmations                          = null;
+let confirmed = 0;
+
+/** Record what each gesture says it ran from here on, and count each afterimage
+ *  confirming a key (`.lf-hint-confirm`) it adds, forgetting any recorded. */
+export function recordSaidAndConfirmed()       {
+  record();
+  confirmed = 0;
+  confirmations ??= new MutationObserver((records) => {
+    for (const { addedNodes } of records)
+      for (const node of addedNodes)
+        if (node instanceof Element && node.matches(".lf-hint-confirm")) confirmed += 1;
+  });
+  confirmations.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+/** What each gesture since the last reading said it ran, by the command's id and the
+ *  binding it ran under, and how many afterimages confirming a key they added. */
+export function saidAndConfirmed()                                {
+  if (!confirmations) throw new Error("nothing counts the keys' afterimages");
+  const count = confirmed;
+  confirmed = 0;
+  return [said(), count];
 }

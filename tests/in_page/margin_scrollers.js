@@ -1,13 +1,22 @@
 /* Compiled from margin_scrollers.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_scrollers.py and its journeys namesake do inside the
    page: targets in scrollers, shadow trees and constrained boxes, each holding a
    contribution (contributions.ts, `standAt`), and where the row each one's controls
-   stand in sits beside it. A test's own scripts reach a scenario's boxes through
-   the window global the scenario names. */
+   stand in sits beside it; and the margin's passes (layout_passes.ts) over a scroll, a
+   write or a layout a widget says changed. A test's own scripts reach a scenario's
+   boxes through the window global the scenario names. */
 import {
 
   standAt,
   withdraw,
 } from "../../dev/leaf_dev/in_page/contributions.js";
+import {
+  countPasses,
+  layoutChanged,
+  nextPass,
+  passesCounted,
+} from "../../dev/leaf_dev/in_page/layout_passes.js";
+
+const frame = () => new Promise((done) => requestAnimationFrame(done));
 
 const byQuery = (selector        , scope             = document) => {
   const element = scope.querySelector(selector);
@@ -296,4 +305,84 @@ export function paneAndDeep()                                                 {
     shown:
       !pane.classList.contains("lf-withheld") && !row.classList.contains("lf-withheld"),
   };
+}
+
+/** Scroll `box` through `tops`, each a top or "end" for its scroll height, letting two
+ *  frames pass after each, and count the margin's passes meanwhile. */
+export async function scrollPasses(
+  box         ,
+  tops                             ,
+)                  {
+  countPasses();
+  for (const top of tops) {
+    box.scrollTop = top === "end" ? box.scrollHeight : top;
+    await frame();
+    await frame();
+  }
+  return passesCounted();
+}
+
+/** Scroll `#pane-top`'s scroller to `top`, letting two frames pass, and return how far
+ *  the pane comment's row stood below its target before and after, and how many passes
+ *  the margin made meanwhile. */
+export async function scrollPaneTop(
+  top        ,
+)                                                              {
+  const row = byQuery('[data-lf-margin-for="pane-top"]');
+  const target = byQuery("#pane-top");
+  const body = target.parentElement;
+  if (!body) throw new Error("#pane-top stands in no scroller");
+  const offset = () =>
+    row.getBoundingClientRect().top - target.getBoundingClientRect().top;
+  const before = offset();
+  const laidOut = await scrollPasses(body, [top]);
+  return { before, after: offset(), laidOut };
+}
+
+/** Scroll `code` to `top`, letting it end and two frames pass, and count the margin's
+ *  passes meanwhile. */
+export async function scrollCodePasses(code         , top        )                  {
+  countPasses();
+  const ended = new Promise((done) =>
+    code.addEventListener("scrollend", done, { once: true }),
+  );
+  code.scrollTop = top;
+  await ended;
+  await frame();
+  await frame();
+  return passesCounted();
+}
+
+/** Move `target` down by its `data-offset` rule, and say its layout changed. */
+export function offsetTarget(target         )       {
+  target.setAttribute("data-offset", "");
+  layoutChanged(target);
+}
+
+/** Write `#behind`, in a closed tab, as a document there draws, then in a later task
+ *  say the page's layout changed, and count the margin's passes until the pass that
+ *  follows ends. */
+export async function passesThroughClosedTabWrites()                  {
+  countPasses();
+  const behind = byQuery("#behind");
+  if (!(behind instanceof HTMLElement)) throw new Error("#behind is no HTML element");
+  behind.classList.add("drawn");
+  behind.style.marginTop = "120px";
+  await new Promise((done) => setTimeout(done));
+  const laidOut = nextPass();
+  layoutChanged(document.body);
+  await laidOut;
+  return passesCounted();
+}
+
+/** Write the tab's title `title` with a count, as On Me's count fills it, then
+ *  without, letting frames pass, and count the margin's passes meanwhile. */
+export async function passesThroughTitleWrites(title        )                  {
+  countPasses();
+  document.title = `(1) ${title}`;
+  await frame();
+  document.title = title;
+  await frame();
+  await frame();
+  return passesCounted();
 }

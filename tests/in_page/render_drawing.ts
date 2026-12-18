@@ -1,5 +1,7 @@
-/* What tests/browser/test_render_drawing.py reads inside the page. */
+/* What tests/browser/test_render_drawing.py reads inside the page, and the moves of a
+   drawing's target it makes, each said as a widget says its layout changed. */
 import { elementFrame } from "/runtime/check-api.js";
+import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
 
 // Each way of positioning an image's pixels the engine resolves in CSS math.
 const POSITIONS = [
@@ -52,4 +54,18 @@ export async function frames(image: HTMLImageElement): Promise<Reading[]> {
     }
   }
   return readings;
+}
+
+/** Pan `svg`'s camera to the view box `viewBox`, and say its layout changed. */
+export function panTo(svg: SVGSVGElement, viewBox: string): void {
+  svg.setAttribute("viewBox", viewBox);
+  layoutChanged(svg);
+}
+
+/** Transform `el` by `transform` from its top left corner, and say its layout
+ *  changed. */
+export function transformTo(el: HTMLElement | SVGElement, transform: string): void {
+  el.style.transformOrigin = "0 0";
+  el.style.transform = transform;
+  layoutChanged(el);
 }

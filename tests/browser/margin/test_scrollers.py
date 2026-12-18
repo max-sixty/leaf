@@ -56,30 +56,6 @@ def _row_in_scroller(page, row_selector, scroller_selector):
     )
 
 
-def _scroll_passes(page, selector, tops):
-    """Scroll `selector` through `tops` (a number or `'end'` for `scrollHeight`),
-    waiting two animation frames after each, and return the `lf-margin-layout` count."""
-    return page.evaluate(
-        """async ([selector, tops]) => {
-          const box = document.querySelector(selector);
-          let count = 0;
-          const onLayout = () => count++;
-          document.addEventListener('lf-margin-layout', onLayout);
-          try {
-            for (const top of tops) {
-              box.scrollTop = top === 'end' ? box.scrollHeight : top;
-              await new Promise(requestAnimationFrame);
-              await new Promise(requestAnimationFrame);
-            }
-            return count;
-          } finally {
-            document.removeEventListener('lf-margin-layout', onLayout);
-          }
-        }""",
-        [selector, list(tops)],
-    )
-
-
 def test_a_comment_follows_a_target_that_escapes_an_intermediate_clip(browser, serve):
     """An absolute target remains commentable when its containing block lies outside
     an overflow clip that does not clip the target's native paint."""
@@ -239,27 +215,7 @@ def test_a_pin_in_a_pane_scrolls_with_it_and_leaves_with_its_target(browser, ser
     )
     assert below_before["below"] and not below_before["hit"], below_before
     assert below_before["tabIndex"] == -1, below_before
-    moved = page.evaluate(
-        """async () => {
-          const row = document.querySelector('[data-lf-margin-for="pane-top"]');
-          const target = document.getElementById('pane-top');
-          const body = target.parentElement;
-          const offset = () =>
-            row.getBoundingClientRect().top - target.getBoundingClientRect().top;
-          const before = offset();
-          let laidOut = 0;
-          const onLayout = () => laidOut++;
-          document.addEventListener('lf-margin-layout', onLayout);
-          try {
-            body.scrollTop = 40;
-            await new Promise(requestAnimationFrame);
-            await new Promise(requestAnimationFrame);
-            return {before, after: offset(), laidOut};
-          } finally {
-            document.removeEventListener('lf-margin-layout', onLayout);
-          }
-        }"""
-    )
+    moved = margin_scrollers.scroll_pane_top(page, 40)
     assert moved["after"] == pytest.approx(moved["before"], abs=1), moved
     assert moved["laidOut"] == 0, moved
 
@@ -487,20 +443,7 @@ def test_a_pin_on_a_line_of_a_scrolling_code_block_marks_that_line(
     margins_laid_out(page)
     before = page.evaluate(PIN_ON_LINE, quote)
     assert before["shown"] and before["onLine"] and before["inBox"], before
-    laid_out = page.evaluate(
-        """async () => {
-          let laidOut = 0;
-          document.addEventListener('lf-margin-layout', () => laidOut++);
-          const code = document.querySelector('#listing code');
-          const ended = new Promise((done) =>
-            code.addEventListener('scrollend', done, {once: true}));
-          code.scrollTop = 40;
-          await ended;
-          await new Promise((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(done)));
-          return laidOut;
-        }"""
-    )
+    laid_out = margin_scrollers.scroll_code_passes(page.locator("#listing code"), 40)
     carried = page.evaluate(PIN_ON_LINE, quote)
     # A non-lane inner scroller (<code> inside <pre>) rides its CSS carrier through the
     # scroll and re-judges once at scrollend so scrolled-out lines can be withheld.
@@ -819,17 +762,13 @@ def test_a_bounded_region_reflows_its_margin_without_resizing_the_page(
     for change in ("size", "layout"):
         with subtests.test(change=change):
             before = page.evaluate(reading)
-            page.evaluate(
-                """async change => {
-                  const target = document.getElementById('pane-top');
-                  if (change === 'size') target.previousElementSibling.style.height = '224px';
-                  else {
-                    target.setAttribute('data-offset', '');
-                    await target.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-                  }
-                }""",
-                change,
-            )
+            target = page.locator("#pane-top")
+            if change == "size":
+                target.evaluate(
+                    "target => { target.previousElementSibling.style.height = '224px'; }"
+                )
+            else:
+                margin_scrollers.offset_target(target)
             rendered(page)
             after = page.evaluate(reading)
             assert after["height"] == before["height"]
@@ -985,8 +924,8 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
 
     initial = seat_offset()
     # Scrolling past the pin's top, down the tall section, and back lays out no margin pass.
-    laid_out = _scroll_passes(
-        page, "#tall-pane > .pane-body", [300, 700, 1200, 1700, 2200]
+    laid_out = margin_scrollers.scroll_passes(
+        page.locator("#tall-pane > .pane-body"), [300, 700, 1200, 1700, 2200]
     )
     assert laid_out == 0, laid_out
     away = _row_in_scroller(
@@ -1198,21 +1137,7 @@ def test_a_write_inside_a_closed_tab_lays_out_no_margin_pass(browser, serve):
     margins_laid_out(page)
     # A pass the writes asked for would run after their script, so before the pass a
     # layout announced in a later task runs, which is the one pass counted.
-    passes = page.evaluate(
-        """async () => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          const behind = document.querySelector('#behind');
-          behind.classList.add('drawn');
-          behind.style.marginTop = '120px';
-          await new Promise((resolve) => setTimeout(resolve));
-          const laidOut = new Promise((resolve) =>
-            document.addEventListener('lf-margin-layout', resolve, {once: true}));
-          document.body.dispatchEvent(new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-          await laidOut;
-          return passes;
-        }"""
-    )
+    passes = margin_scrollers.passes_through_closed_tab_writes(page)
     assert passes == 1, (
         f"{passes} margin passes, where only the announced layout's runs"
     )
@@ -1593,19 +1518,7 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
     )
     resized(page, 1440, 900)
     margins_laid_out(page)
-    passes = page.evaluate(
-        """async () => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          const frame = () => new Promise(requestAnimationFrame);
-          document.title = '(1) a moved paragraph';
-          await frame();
-          document.title = 'a moved paragraph';
-          await frame();
-          await frame();
-          return passes;
-        }"""
-    )
+    passes = margin_scrollers.passes_through_title_writes(page, "a moved paragraph")
     assert passes == 0
     top = "node => node.getBoundingClientRect().top"
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="t"]')
@@ -1687,12 +1600,12 @@ def test_a_quoted_passage_scrolled_out_of_its_pane_withholds_its_row(
     assert before["below"] and not before["hit"] and before["tabIndex"] == -1, before
     # Scrolling the quoted words into view and back out again clips the row in CSS
     # through the box's lane with no margin layout pass.
-    assert _scroll_passes(page, "#pane", ["end"]) == 0
+    assert margin_scrollers.scroll_passes(page.locator("#pane"), ["end"]) == 0
     shown = _row_in_scroller(page, '[data-lf-margin-for="long"]', "#pane")
     assert shown["inBand"] and shown["hit"], shown
     # Scrolling alone, with no layout announced, takes the words away again within a
     # frame or two rather than at some later pass.
-    assert _scroll_passes(page, "#pane", [0]) == 0
+    assert margin_scrollers.scroll_passes(page.locator("#pane"), [0]) == 0
     after = _row_in_scroller(page, '[data-lf-margin-for="long"]', "#pane")
     assert after["below"] and not after["hit"], after
     # The rail's tab stop leaves the row once the near-band observer reports the

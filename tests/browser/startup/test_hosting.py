@@ -5,6 +5,7 @@ Leaf website."""
 import re
 
 import pytest
+from in_page import sample_loads
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -280,14 +281,10 @@ def test_a_sample_the_reader_would_see_arrive_holds_presentation(browser, serve)
     page, release = held_sample_page(
         browser, serve, "<h1>Containing page</h1>" + live_sample("practice")
     )
-    page.evaluate("""() => {
-        document.querySelector('#practice').addEventListener('lf-sample-ready', () => {
-            window.presentedAtSampleReady = document.body.hasAttribute('data-lf-presented');
-        }, {once: true});
-    }""")
+    sample_loads.hear(page)
     release()
     wait_until_ready(page)
-    assert page.evaluate("presentedAtSampleReady") is False
+    assert sample_loads.presented_at_first_ready(page) is False
 
 
 # A sample document's registry, which its upgrade reads after the document loads.

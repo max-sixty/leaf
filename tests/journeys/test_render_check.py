@@ -178,36 +178,9 @@ def _layout_passes_batch_without_refolding_controls(page):
     rendered(page)
     with chromium_metrics(page) as metrics:
         before = metrics()
-        page.evaluate(
-            """async () => {
-              const rows = [...document.querySelectorAll('.lf-margin-cluster')];
-              const boxes = () => rows.map(row => {
-                const {x, y, width, height} = row.getBoundingClientRect();
-                return {x, y, width, height};
-              });
-              const before = boxes();
-              // Collected from the callback rather than by `takeRecords` alone:
-              // letting a frame settle passes a microtask checkpoint, which delivers
-              // the records to the callback and empties the queue a bare
-              // `takeRecords` would read.
-              const seen = [];
-              const observer = new MutationObserver(list => seen.push(...list));
-              observer.observe(document.body, {subtree: true, attributes: true,
-                attributeFilter: ['data-lf-margin-entry-primary']});
-              window.__lfFinishMarginPasses = () => {
-                const mutations = seen.length + observer.takeRecords().length;
-                observer.disconnect();
-                delete window.__lfFinishMarginPasses;
-                return {before, after: boxes(), mutations};
-              };
-              for (let i = 0; i < 5; i++) await new Promise(done => {
-                document.addEventListener('lf-margin-layout', done, {once: true});
-                document.body.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-              });
-            }"""
-        )
+        render_check.pass_five_times(page)
         rendered(page)
-        reading = page.evaluate("window.__lfFinishMarginPasses()")
+        reading = render_check.passes_made(page)
         after = metrics()
     assert reading["mutations"] == 0
     assert reading["after"] == reading["before"]

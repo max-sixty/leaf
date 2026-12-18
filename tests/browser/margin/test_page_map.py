@@ -6,7 +6,7 @@ import re
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from click.testing import CliRunner
-from in_page import focus, margin_page_map
+from in_page import commands_ran, focus, margin_page_map
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -379,17 +379,11 @@ def test_enter_in_the_page_map_s_search_says_its_row_then_runs_the_action(
     )
     search.fill("Apply probe")
     expect(dialog.get_by_role("button", name="Apply probe", exact=True)).to_be_visible()
-    page.evaluate(
-        """() => {
-          window.said = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.said.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
+    commands_ran.record(page)
     page.keyboard.press("Enter")
     margin_page_map.probe_applied.wait(page)
     rendered(page)
-    assert page.evaluate("window.said") == [["map.search.open", "Enter"]]
+    assert commands_ran.said(page) == [["map.search.open", "Enter"]]
     assert margin_page_map.applied_presses(page) == [
         ["probe.apply", False, "same task"]
     ]
@@ -932,11 +926,9 @@ def test_a_marker_scrolled_near_and_focused_at_once_answers_the_walk_keys(
     resized(page, 1440, 300)
     page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
     page_at_rest(page)
+    commands_ran.record(page)
     away = page.evaluate(
         """() => {
-          window.ran = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.ran.push(detail.id));
           const [top] = [...document.querySelectorAll('.lf-margin-marker')]
             .filter(marker => marker.checkVisibility({visibilityProperty: true}))
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
@@ -949,7 +941,7 @@ def test_a_marker_scrolled_near_and_focused_at_once_answers_the_walk_keys(
     assert away > 2, f"the first marker stood only {away:.1f} windows above"
     page.keyboard.press("End")
     expect(page.locator(".lf-margin-marker:focus")).to_have_count(1)
-    assert page.evaluate("() => window.ran") == ["margin.last"]
+    assert commands_ran.ids(page) == ["margin.last"]
 
 
 def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
@@ -1098,13 +1090,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     # The finger's route opens the leaf's menu first; that press says it ran the
     # leaf's own command, so the reading starts at the menu's row.
     row = panel_control(page, "map", at="navigate") if opener == "finger" else None
-    page.evaluate(
-        """() => {
-          window.said = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.said.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
+    commands_ran.record(page)
     if opener == "keyboard":
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
@@ -1114,7 +1100,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     expect(dialog).to_be_visible()
     sheet = dialog.bounding_box()
     assert abs(sheet["x"] - (390 - (sheet["x"] + sheet["width"]))) <= 1, sheet
-    assert page.evaluate("window.said") == (
+    assert commands_ran.said(page) == (
         [["navigation.go-to.open", "g"], ["navigation.page-map", "Shift+p"]]
         if opener == "keyboard"
         else [["navigation.page-map", None]]

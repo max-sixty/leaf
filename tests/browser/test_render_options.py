@@ -53,6 +53,7 @@ from render_harness import (
     hold_selection,
     holding,
     leaf_page,
+    margins_laid_out,
     open_page,
     panel_control,
     regions_side_by_side,
@@ -2894,13 +2895,8 @@ def test_a_sample_holds_a_wide_exhibit_inside_the_column(browser, serve):
         "</div></lf-sample>",
     )
     page = open_page(browser, serve(source))
-    page.evaluate(
-        """() => document.addEventListener('lf-margin-layout', () => {
-          window.lfMarginLayoutWidth = innerWidth;
-        })"""
-    )
     resized(page, 380, 900)
-    page.wait_for_function("() => window.lfMarginLayoutWidth === 380")
+    margins_laid_out(page)
     wide = page.evaluate(
         "() => [document.documentElement.clientWidth,"
         " Math.round(document.getElementById('spec').getBoundingClientRect().width),"

@@ -472,6 +472,10 @@ class Draft {
 export type LeafTextElement = LeafText;
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
+/** The event with which a field says it is about to take an edit of its own, from the
+ *  field, bubbling and composed. */
+export const BEFORE_EDIT = "lf-before-edit" satisfies keyof DocumentEventMap;
+
 class LeafText extends HTMLElement {
   // The field's one model. Until the field has first built an editor it is a Draft;
   // building the editor hands it to the view that edits it from then on (`#build`),
@@ -1000,7 +1004,7 @@ class LeafText extends HTMLElement {
   }
 
   #beforeEdit() {
-    this.#emit("lf-before-edit");
+    this.#emit(BEFORE_EDIT);
   }
 
   // A field put back anywhere in the task that took it out keeps its editor, as one an

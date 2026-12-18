@@ -19,7 +19,6 @@ from render_harness import (
 )
 
 from leaf_dev.example_data import authored_sources, named_source
-from leaf_dev.in_page import IN_PAGE_PATH
 
 # A page with an outline: three headings, and passages under each to hang threads on.
 # LONG_PAGE has one heading and sixty paragraphs, which cannot tell an order that
@@ -1031,6 +1030,7 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 -    return "plastic"
 +    return "steel"
 </pre></lf-diff>
+<lf-fleet id="ab-fleet"></lf-fleet>
 """,
 )
 
@@ -1073,6 +1073,7 @@ ACTIONS_IN_FORCE = [
         },
         ANSWERED,
     ),
+    ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",
@@ -1451,11 +1452,7 @@ def package_workspace(serve, *, before_reader="", primary=True, control_reader=F
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
-        expose = package_reader.expose_reader
-        module = (
-            f"await (await import(new URL({IN_PAGE_PATH + expose.module!r}, "
-            f"location.href)))[{expose.name!r}]();\n" + module
-        )
+        module = f"await {package_reader.expose_reader.on_load()};\n" + module
     url = serve(
         leaf_page(
             "Package reader",

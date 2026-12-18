@@ -17,27 +17,51 @@
  * diagnostics, but it cannot stand in for this reading: it records nothing while a
  * thread holds the reply behind its notice, and a website's diagnostics stay in its
  * page's container, out of the journey's reach.
+ *
+ * It imports only types, so it compiles to a script a page runs before any module.
  */
+import type * as Checks from "/runtime/check-api.js";
+import type * as ServerClient from "/runtime/transport/server-client.js";
+
+/** When each message came into view, each change of what a thread's notice in view
+ *  says with when, and when the page's applied state first held each event. */
+type Shown = {
+  messages: Record<string, number>;
+  notices: Record<string, [string | null, number][]>;
+  applied: Record<string, number>;
+};
+
 (() => {
+  // The page's runtime modules. A script a page runs before its modules resolves a
+  // rooted path against its own address in WebKit (`web-inspector://…`), so it imports
+  // each by its address on the page, which the page's import map answers with the
+  // page's own instance.
+  const checkApi = (): Promise<typeof Checks> =>
+    import(new URL("/runtime/check-api.js", document.baseURI).href);
+  const serverClientModule = (): Promise<typeof ServerClient> =>
+    import(new URL("/runtime/transport/server-client.js", document.baseURI).href);
   const startedKey = "leaf-visible-reply-started";
   const shownKey = "leaf-reply-shown";
   let activationCount = 0;
-  let watch = null;
+  let watch: {
+    mutations: MutationObserver;
+    intersections: IntersectionObserver;
+    applied?: Promise<void>;
+    unsubscribe?: () => unknown;
+  } | null = null;
   function serverScript() {
     const script = document.querySelector("script[data-lf-server]");
-    if (!script) throw new Error("Leaf server script is missing");
+    if (!(script instanceof HTMLScriptElement))
+      throw new Error("Leaf server script is missing");
     return script;
   }
 
-  // `messages`: when each message id came into view; `notices`: each change of what a
-  // thread's notice in view says, its going included; `applied`: when the page's
-  // applied state first held each event.
-  function shown() {
+  function shown(): Shown {
     return {
       messages: {},
       notices: {},
       applied: {},
-      ...JSON.parse(sessionStorage.getItem(shownKey) ?? "{}"),
+      ...(JSON.parse(sessionStorage.getItem(shownKey) ?? "{}") as Partial<Shown>),
     };
   }
 
@@ -54,13 +78,17 @@
     if (sessionStorage.getItem(startedKey) === null || watch) return;
     const found = shown();
     let dirty = false;
-    const inView = new Set();
-    const observed = new WeakSet();
+    const inView = new Set<Element>();
+    const observed = new WeakSet<Element>();
     // A message names its event by `data-lf-event` (records/thread/messages.js).
     const message = ".lf-msg[data-lf-author=agent][data-lf-event]";
     const selector = `${message}, .lf-thread-news`;
-    const note = (table, key, now) => {
-      if (table[key] !== undefined) return;
+    const note = (
+      table: Record<string, number>,
+      key: string | undefined,
+      now: number,
+    ) => {
+      if (key === undefined || table[key] !== undefined) return;
       table[key] = now;
       dirty = true;
     };
@@ -71,7 +99,7 @@
     };
     const record = () => {
       const now = Date.now();
-      const said = {};
+      const said: Record<string, string> = {};
       for (const node of inView) {
         if (!node.isConnected) {
           inView.delete(node);
@@ -80,7 +108,7 @@
         if (!node.checkVisibility()) continue;
         if (node.matches(message)) {
           if (node.querySelector(".lf-msg-text")?.textContent.trim())
-            note(found.messages, node.dataset.lfEvent, now);
+            note(found.messages, node.getAttribute("data-lf-event") ?? undefined, now);
         } else {
           const thread = drawnThread(node);
           if (thread) said[thread] = node.textContent.trim();
@@ -104,7 +132,7 @@
         else inView.delete(target);
       record();
     });
-    const adopt = (root) => {
+    const adopt = (root: Node) => {
       if (!(root instanceof Element)) return;
       const nodes = root.matches(selector) ? [root] : [];
       for (const node of [...nodes, ...root.querySelectorAll(selector)])
@@ -122,7 +150,7 @@
     });
     // The page's applied state is the runtime's own reading, which a reply joins, as a
     // message of its thread, when the page has it, whether or not it draws it.
-    const apply = (reading) => {
+    const apply = (reading: ReturnType<typeof Checks.readApplication>) => {
       const now = Date.now();
       for (const view of Object.values(reading.authoritative?.browser?.views ?? {}))
         for (const thread of view.thread.threads)
@@ -141,7 +169,7 @@
         !document.querySelector("script[data-lf-server]")
       )
         return;
-      watch.applied = runtimeModule("check-api").then((checks) => {
+      watch.applied = checkApi().then((checks) => {
         apply(checks.readApplication());
         if (watch) watch.unsubscribe = checks.watchSemantic(apply);
       });
@@ -158,22 +186,23 @@
   // The thread a node is drawn in: a card's, or the one the panel's view stands for
   // (records/thread/selectors.js, `THREAD`).
   const THREAD = ".lf-page-thread, [data-lf-thread-view]";
-  const drawnThread = (node) => node.closest(THREAD)?.dataset.lfThread ?? null;
+  const drawnThread = (node: Element) =>
+    node.closest(THREAD)?.getAttribute("data-lf-thread") ?? null;
 
   // When the page first showed the user reply `id` in `thread`, and by which sign: its
   // `message` or its thread's `notice`. A notice shows the reply before its message
   // comes into view, so the reading also says when the message itself did
   // (`message`, null while it has not).
-  function replyShown({ thread, id }) {
+  function replyShown({ thread, id }: { thread: string; id: string }) {
     const found = shown();
-    const signs = [["message", found.messages[id]]];
+    const signs: [string, number | undefined][] = [["message", found.messages[id]]];
     const applied = found.applied[id];
     if (applied !== undefined)
       for (const [said, at] of found.notices[thread] ?? [])
         if (said !== null && at >= applied) signs.push(["notice", at]);
     const [by, at] = signs
       .filter(([, at]) => at !== undefined)
-      .sort((a, b) => a[1] - b[1])[0] ?? [null, null];
+      .sort((a, b) => (a[1] ?? 0) - (b[1] ?? 0))[0] ?? [null, null];
     return by === null ? null : { at, by, message: found.messages[id] ?? null };
   }
 
@@ -183,22 +212,16 @@
     return document.querySelector(".lf-fp-leaf")?.getAttribute("aria-label") || null;
   }
 
-  async function runtimeModule(name) {
-    const script = serverScript();
-    const moduleUrl = new URL(
-      `runtime/${name}.js`,
-      new URL(script.dataset.lfEntry, location.origin),
-    );
-    return import(moduleUrl.href);
-  }
-
   async function serverClient() {
     const [{ getService }, { ServerClient }] = await Promise.all([
-      runtimeModule("check-api"),
-      runtimeModule("transport/server-client"),
+      checkApi(),
+      serverClientModule(),
     ]);
     return getService(ServerClient);
   }
+
+  const revision = () =>
+    document.querySelector('meta[name="lf-revision"]')?.getAttribute("content") ?? null;
 
   const api = {
     identity() {
@@ -208,11 +231,14 @@
         release: script.dataset.lfRelease,
       };
     },
-    async scopedMedia() {
+    async scopedMedia(): Promise<{
+      path: ReturnType<typeof Checks.scopedMediaUrl>;
+      root: string | undefined;
+    }> {
       const script = serverScript();
-      const media = await runtimeModule("records/media");
+      const { scopedMediaUrl } = await checkApi();
       return {
-        path: media.scopedMediaUrl("/media/0123456789abcdef.png"),
+        path: scopedMediaUrl("/media/0123456789abcdef.png"),
         root: script.dataset.lfPageRoot,
       };
     },
@@ -221,7 +247,7 @@
       const client = await serverClient();
       client.onSessionActive(() => activationCount++);
     },
-    async activateSession(activation) {
+    async activateSession(activation: string) {
       const client = await serverClient();
       const response = await fetch(activation, {
         headers: client.layerHeaders(),
@@ -250,12 +276,14 @@
     visibleReplyDebug() {
       return {
         // The view open in the floating panel: threads, a thread, or none.
-        view: document.querySelector(".lf-floating-panel")?.dataset.lfOpen ?? null,
+        view:
+          document.querySelector(".lf-floating-panel")?.getAttribute("data-lf-open") ??
+          null,
         visibility: document.visibilityState,
         presented: document.body.hasAttribute("data-lf-presented"),
         reading: document.body.dataset.lfReading ?? null,
         traffic: document.documentElement.dataset.lfTraffic ?? null,
-        revision: document.querySelector('meta[name="lf-revision"]')?.content ?? null,
+        revision: revision(),
         status: status(),
         // What each drawn thread shows of itself: a card, or the panel's view.
         threads: [...document.querySelectorAll(THREAD)].map((node) => ({
@@ -267,25 +295,23 @@
         shown: shown(),
         messages: [...document.querySelectorAll(".lf-msg")].map((node) => ({
           classes: [...node.classList],
-          mid: node.dataset.lfEvent ?? null,
-          attempt: node.dataset.lfAttempt ?? null,
+          mid: node.getAttribute("data-lf-event"),
+          attempt: node.getAttribute("data-lf-attempt"),
           busy: node.hasAttribute("aria-busy"),
           hasText: Boolean(node.querySelector(".lf-msg-text")?.textContent.trim()),
           visible: node.checkVisibility(),
         })),
       };
     },
-    revisionAtLeast(want) {
+    revisionAtLeast(want: number) {
+      const entry = document.querySelector("script[data-lf-entry]");
       return (
-        Number(document.querySelector('meta[name="lf-revision"]')?.content) >= want &&
-        document
-          .querySelector("script[data-lf-entry]")
-          ?.lfReadiness?.(null, "presented") === null
+        Number(revision()) >= want &&
+        entry instanceof HTMLScriptElement &&
+        entry.lfReadiness?.(null, "presented") === null
       );
     },
-    revision() {
-      return document.querySelector('meta[name="lf-revision"]')?.content ?? null;
-    },
+    revision,
     status,
   };
 

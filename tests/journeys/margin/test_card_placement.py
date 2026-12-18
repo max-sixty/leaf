@@ -461,12 +461,17 @@ def test_every_card_keeps_the_placement_rules(browser, serve, kind, width):
             target,
         )
         scrolled(target, "middle")
-        page.locator(f'[data-lf-margin-for="{target}"] .lf-margin-marker').click()
+        # A widget with a Comment control carries its thread's mark itself, and opens
+        # the card from it rather than from a margin marker (threads.ts, `ThreadMark`).
+        page.locator(
+            f'[data-lf-margin-for="{target}"] .lf-margin-marker,'
+            f" #{target} [data-lf-thread-mark][data-lf-has-threads]"
+        ).click()
         expect(card.locator(".lf-msg")).to_have_count(2)
         rendered(page)
 
     def closed():
-        # A click on the marker lands in the reply (records/thread/focus.js, `openingPart`);
+        # A click on the mark lands in the reply (records/thread/focus.js, `openingPart`);
         # Escape stands the user on the thread, from which the next takes the card down.
         expect(text_field(card, name="Reply", exact=True)).to_be_focused()
         page.keyboard.press("Escape")

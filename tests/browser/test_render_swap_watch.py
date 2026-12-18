@@ -9,6 +9,7 @@ from render_harness import (
     INPUT_WORK_WATCH_SOURCE,
     SWAP_WATCH_SOURCE,
     WATCH_PLATFORM_SOURCE,
+    WATCH_RUNTIME_SOURCE,
     consume_browser_errors,
     judge_watches,
     reported_browser_errors,
@@ -710,6 +711,7 @@ def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
             for source in (
                 WATCH_PLATFORM_SOURCE,
                 INPUT_WORK_WATCH_SOURCE,
+                WATCH_RUNTIME_SOURCE,
                 SWAP_WATCH_SOURCE,
             )
         )

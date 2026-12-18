@@ -3,7 +3,7 @@ import { getService, PageNavigation } from "/runtime/check-api.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { readAtom, readWork } from "/runtime/widget-api.js";
-import { fail, prepare } from "./widget_preparation.js";
+import { fail, finish, prepare, underWay } from "./widget_preparation.js";
 
 /** Travel to the datum `key` that the widget `#jump` names in its `for` field
  *  (`navigateToDatum`), as its link would, and return whether travel landed. */
@@ -87,18 +87,18 @@ export async function returningPaints()
     await leaveAndReturn(owner);
   }
   let paints = 0;
-  const finished = Promise.withResolvers      ();
+  const finished = underWay("returning paint");
   const owner = owned("pending-paint", (el) => {
     paints += 1;
     readWork(readAtom);
-    el.work = finished.promise;
+    el.work = finished;
   });
   owners.push(owner);
   await settle();
   await leaveAndReturn(owner);
   const interrupted = paints;
-  finished.resolve();
-  await finished.promise;
+  finish("returning paint");
+  await finished;
   await leaveAndReturn(owner);
   const kept = paints;
   for (const one of owners) one.remove();

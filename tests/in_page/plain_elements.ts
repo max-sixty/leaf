@@ -14,8 +14,13 @@ export function dispatchHold(
     origin = document.createElement("lf-part");
     shadowStage(widget, [origin]);
   }
-  const hold: DocumentEventMap[typeof HOLD] = Object.assign(new Event(HOLD, options), {
-    complete: Promise.resolve(),
-  });
+  const completion = { complete: Promise.resolve() } satisfies Pick<
+    DocumentEventMap[typeof HOLD],
+    "complete"
+  >;
+  const hold: DocumentEventMap[typeof HOLD] = Object.assign(
+    new Event(HOLD, options),
+    completion,
+  );
   origin.dispatchEvent(hold);
 }

@@ -1801,9 +1801,8 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
         """() => window.lfRetainedVisualControl.isConnected &&
           document.activeElement === window.lfRetainedVisualControl"""
     )
-    # The retained control is the one for the outer part, which now stands last.
     retained = page.evaluate_handle("window.lfRetainedVisualControl").as_element()
-    assert render_reactions.target(retained) == {"element": "flow", "part": "outer"}
+    assert render_reactions.stands_last_for(retained, "flow")
 
 
 def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(

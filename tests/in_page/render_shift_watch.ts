@@ -303,7 +303,6 @@ type PlaneReading = {
 };
 let planes: { to: (plane: Plane) => Promise<void>; read: () => PlaneReading } | null =
   null;
-let fault = "";
 
 const planeControl = () => {
   if (!planes) throw new Error("no box stands in a plane");
@@ -316,9 +315,8 @@ const planeControl = () => {
  *  (`injectFault`), or not at all with none. Where it stands (`planeReading`). */
 export async function standInPlane(
   initial: Plane,
-  named: string,
+  fault: string,
 ): Promise<PlaneReading> {
-  fault = named;
   const ui = await floatingUi();
   let plane = initial;
   const subject = byId("subject");
@@ -346,7 +344,7 @@ export async function standInPlane(
     to: async (destination) => {
       plane = destination;
       await placeAndKeep();
-      injectFault();
+      injectFault(fault);
     },
     read: () => {
       const current = selectionOf(holder);
@@ -367,7 +365,7 @@ export async function standInPlane(
 // Move the box or its field by 80px as the plane changes, on the axis `fault` names:
 // the holder (`holder_x`, `holder_y`), the field it holds (`child_x`, `child_y`), or
 // the holder's inset on its block edge (`inset_y`).
-function injectFault() {
+function injectFault(fault: string) {
   const holder = byId("holder");
   if (fault === "holder_x") holder.style.transform = "translateX(80px)";
   if (fault === "holder_y") holder.style.transform = "translateY(80px)";

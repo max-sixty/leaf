@@ -712,7 +712,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     ]
     page = open_page(browser, url)
     expect_showing(page, 2)
-    current = page.evaluate("() => fetch('api/state').then(r => r.json())")
+    current = site_page.served_versions(page, "api/state")
     assert current["active"]["revision"] == mappings[2]
     assert current["active"]["version"] == 2
     assert current["active"]["url"].startswith(
@@ -742,7 +742,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     assert (
         f'<meta name="lf-revision" content="{mappings[1]}" data-lf-runtime>' in markup
     )
-    pinned = page.evaluate("() => fetch('../api/state').then(r => r.json())")
+    pinned = site_page.served_versions(page, "../api/state")
     assert pinned["versions"] == versions
 
 
@@ -1202,8 +1202,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
             assert page.locator("lf-toc a").count() > 0, (
                 f"{name}: the table of contents has no links"
             )
-        state = page.evaluate("() => fetch('api/state').then(r => r.json())")
-        assert state["publication"] == {"agent": "Agent"}
+        assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
         if name == "how-it-works.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
@@ -1395,15 +1394,12 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     expect(page.locator(".sitenote")).to_have_count(0)
     # Unclaimed, the copy's agent is still on call: a comment starts it.
     assert page.locator(".lf-fp-leaf").get_attribute("data-lf-tone") == "ready"
-    state = page.evaluate("() => fetch('api/state').then(r => r.json())")
-    assert state["publication"] == {"agent": "Agent"}
-    assert not any(
-        item["source"]["kind"] == "promise"
-        for view in state["browser"]["views"].values()
-        for item in view["tasks"]
-    )
-    assert state["session_alive"] is None
-    assert not state["listening"]
+    assert site_page.served_claim(page) == {
+        "publication": {"agent": "Agent"},
+        "promised": False,
+        "sessionAlive": None,
+        "listening": False,
+    }
     assert not stored_file(page_dir / "service.json").exists()
 
     # The page backend answers the exact projection path the runtime asks for.

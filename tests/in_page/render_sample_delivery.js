@@ -96,5 +96,5 @@ export async function postComment(text        , attempt        )                
 /** Whether the state the sample's server serves holds an event saying `text`. */
 export async function servedHolds(text        )                   {
   const state = await servedState();
-  return state.events.some((event) => "text" in event && event.text === text);
+  return state.events.some((event) => event.kind === "comment" && event.text === text);
 }

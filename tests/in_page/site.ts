@@ -154,11 +154,61 @@ export function containedStore(): { liveRoot: boolean; pageScope: string } {
   return { liveRoot: readApplication().document.live === true, pageScope: PAGE_SCOPE };
 }
 
+// The state the page's server serves at `path`.
+const served = async (path: string) =>
+  (await (await fetch(path)).json()) as ServedState;
+
+/** The revision the server at `path` serves as active, by its number, version, address
+ *  and label, and each version it lists. */
+export async function servedVersions(path: string): Promise<{
+  active: {
+    revision: number;
+    version: number | null;
+    url: string;
+    label: string;
+  } | null;
+  versions: { version: number; revision: number; url: string }[];
+}> {
+  const { active, versions } = await served(path);
+  return {
+    active: active && {
+      revision: active.revision,
+      version: active.version,
+      url: active.url,
+      label: active.label,
+    },
+    versions: versions.map(({ version, revision, url }) => ({
+      version,
+      revision,
+      url,
+    })),
+  };
+}
+
+/** Who the served state says the page is published by, whether any view it serves
+ *  holds a promised task, whether an agent's session is alive and whether one listens. */
+export async function servedClaim(): Promise<{
+  publication: { agent: string } | null;
+  promised: boolean;
+  sessionAlive: boolean | null;
+  listening: boolean;
+}> {
+  const state = await served("api/state");
+  return {
+    publication: state.publication ?? null,
+    promised: Object.values(state.browser?.views ?? {}).some((view) =>
+      view.tasks.some((task) => task.source.kind === "promise"),
+    ),
+    sessionAlive: state.session_alive,
+    listening: state.listening,
+  };
+}
+
 /** The page's server's answer to the projection the runtime asks for, the view of the
  *  active revision through the browser's basis: its status and the revision the view's
  *  document draws. */
 export async function viewAnswer(): Promise<{ status: number; revision: number }> {
-  const state = (await (await fetch("api/state")).json()) as ServedState;
+  const state = await served("api/state");
   const revision = state.active?.revision;
   const through = state.browser?.basis.through_seq;
   if (revision === undefined || through === undefined)

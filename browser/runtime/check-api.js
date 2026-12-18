@@ -36,6 +36,10 @@ export {
 } from "./readings/anchor-resolution.js";
 // What a trip to a widget's place comes to, as travel asks it (`revealAddressed`).
 export { askWidget } from "./readings/widget-reveals.js";
+// The part of a message or the page a node stands under, as a card's outline reads it,
+// and what a link's preview names a place.
+export { partOver } from "./records/thread/placement.js";
+export { readPlace } from "./annotations/place-preview.js";
 export {
   shownBand,
   shownBox,
@@ -98,6 +102,11 @@ export {
   textNodesUnder,
 } from "./readings/passages.js";
 export { shallowSigs } from "./records/projection/presentation.js";
+// What the page's kept reading says of an element, beside the registry a test adopts
+// anew to make the same reading afresh.
+export { elementReading } from "./readings/passages.js";
+export { addressableLabel } from "./readings/addressable-names.js";
+export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // What each drawing of a question offers as its answers.
 export { offered } from "./records/questions/offered.js";

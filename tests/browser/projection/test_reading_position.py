@@ -6,7 +6,7 @@ import json
 import re
 
 import pytest
-from in_page import landing
+from in_page import landing, projection_reading_position
 from interact_support import add_test_widget
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -171,10 +171,10 @@ def test_a_revision_keeps_the_paragraph_under_a_focused_stuck_tab(browser, serve
     scroll_settled(page)
     rendered(page)
     expect(tab).to_be_focused()
-    assert tab.evaluate("""async tab => {
-        const {stuckBox, seenRect} = await window.__lfCheckApi();
-        return Boolean(stuckBox(tab) && seenRect(tab, new Map()));
-    }"""), "the tab strip did not stick over the panel"
+    stuck = projection_reading_position.stuck_in(tab)
+    assert stuck["box"] is not None and stuck["seen"], (
+        "the tab strip did not stick over the panel"
+    )
     landmark = page.evaluate("""() => [...document.querySelectorAll('#first p')].find(
         p => p.getBoundingClientRect().top >= 200).id""")
     reading = page.locator(f"#{landmark}")
@@ -218,11 +218,10 @@ def test_a_box_fixed_in_the_window_rides_every_scroll_and_an_anchored_one_does_n
     )
     page.evaluate("document.scrollingElement.scrollTop = 0")
     rendered(page)
-    assert page.evaluate("""async () => {
-        const {stuckBox} = await window.__lfCheckApi();
-        const ask = (id) => stuckBox(document.querySelector(`#${id} button`))?.id ?? null;
-        return [ask("column"), ask("card"), ask("held")];
-    }""") == ["column", None, None]
+    assert [
+        projection_reading_position.stuck_in(page.locator(f"#{box} button"))["box"]
+        for box in ("column", "card", "held")
+    ] == ["column", None, None]
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -359,25 +358,8 @@ def test_taking_back_a_place_just_read_moves_nothing(browser, serve, edge):
         ),
     )
     resized(page, 900, 700)
-    moved = page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          const cut = document.getElementById('cut');
-          const edge = api.landingBand(document.scrollingElement).top;
-          const words = document.createRange();
-          words.selectNodeContents(cut);
-          const last = [...words.getClientRects()].filter((r) => r.height).at(-1);
-          // The edge stands a third of the way down the block's last line of text.
-          document.scrollingElement.scrollBy({
-            top: last.top + last.height / 3 - edge, behavior: 'instant',
-          });
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const before = document.scrollingElement.scrollTop;
-          api.restorePlace(api.capturePlace(null), null);
-          await new Promise((r) => requestAnimationFrame(r));
-          return document.scrollingElement.scrollTop - before;
-        }"""
-    )
+    # The edge stands a third of the way down the block's last line of text.
+    moved = projection_reading_position.place_round_trip(page.locator("#cut"))
     assert moved == pytest.approx(0, abs=1)
 
 
@@ -401,28 +383,8 @@ def test_a_place_in_a_wrapped_heading_follows_the_line_the_user_saw(browser, ser
         ),
     )
     resized(page, 900, 700)
-    moved = page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          const cut = document.getElementById('cut');
-          const text = cut.firstChild;
-          const edge = api.landingBand(document.scrollingElement).top;
-          const at = text.data.indexOf('ends here');
-          const tail = document.createRange();
-          tail.setStart(text, at);
-          tail.setEnd(text, at + 'ends here'.length);
-          const line = tail.getClientRects()[0];
-          document.scrollingElement.scrollBy({
-            top: line.top + line.height / 3 - edge, behavior: 'instant',
-          });
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const before = tail.getClientRects()[0].top;
-          const place = api.capturePlace(null);
-          cut.style.maxWidth = 'none';
-          api.restorePlace(place, null);
-          await new Promise((r) => requestAnimationFrame(r));
-          return tail.getClientRects()[0].top - before;
-        }"""
+    moved = projection_reading_position.place_through_rewrap(
+        page.locator("#cut"), "ends here"
     )
     assert moved == pytest.approx(0, abs=1)
 
@@ -836,17 +798,7 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
     if newer_reading:
         # Interleave at the announced handover, before its deferred restoration. The
         # platform input supersedes that restoration just as a trackpad gesture does.
-        page.evaluate("""async () => {
-          const regions = await window.__lfCheckApi();
-          const stop = regions.watchReadingRegionTransitions(({phase, shifted}) => {
-            if (phase !== 'shift' || !shifted.some(({region}) => region?.host.id === 'reading'))
-              return;
-            stop();
-            document.body.dispatchEvent(new WheelEvent('wheel', {deltaY: 500, bubbles: true}));
-            scrollTo({top: 1900, behavior: 'instant'});
-            window.laterReading = scrollY;
-          });
-        }""")
+        projection_reading_position.scroll_at_handover(page, "reading", 1900)
 
     resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#reading"), "flow")
@@ -854,8 +806,9 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
 
     expect(control).to_be_focused()
     if newer_reading:
-        assert page.evaluate("() => window.laterReading") > 1000
-        assert page.evaluate("() => scrollY === window.laterReading"), (
+        later = projection_reading_position.later_reading(page)
+        assert later > 1000
+        assert page.evaluate("() => scrollY") == later, (
             "a queued scroll behavior restore must yield to the user's later reading"
         )
         return
@@ -1177,20 +1130,7 @@ second line of the notes document, also long enough to quote as a place
         )
     )
     page = open_page(browser, url)
-    moved = page.evaluate(
-        """async () => {
-          const entry = new URL(document.querySelector("script[data-lf-entry]").dataset.lfEntry, location.href);
-          const R = await import(new URL("runtime/readings/reading-place.js", entry).href);
-          const chart = document.getElementById("chart");
-          scrollTo(0, chart.getBoundingClientRect().top + scrollY + 100);
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const before = chart.getBoundingClientRect().top;
-          const place = R.capturePlace(null);
-          document.getElementById("notes").style.paddingBottom = "2000px";
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          R.restorePlace(place, null, () => true);
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return Math.round(chart.getBoundingClientRect().top - before);
-        }"""
+    moved = projection_reading_position.place_through_growth_below(
+        page.locator("#chart"), "notes"
     )
     assert moved == 0, f"restoring the place moved the chart {moved}px"

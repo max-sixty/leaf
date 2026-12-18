@@ -4,6 +4,7 @@ conditions, replay and undo, and suggestion settlements retiring their slots."""
 import json
 
 import pytest
+from in_page import projection_widget_actions, widget_verbs
 from interact_support import (
     add_test_widget,
     append_carried_log_record,
@@ -197,14 +198,8 @@ export default defineWidget("lf-tally", Tally);
     expect(page.locator("#tally-fitted")).to_have_attribute("seen", "9")
     expect(page.locator("#tally-seen")).to_have_attribute("count", "5")
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "3")
-    kept = page.evaluate(
-        """async () => {
-          const {readWidget, readAtom} = await window.__lfCheckApi();
-          const {state} = readWidget(document.getElementById('tally-fitted'), readAtom);
-          return [state.set.value, state.observe.value];
-        }"""
-    )
-    assert kept == ["7", "9"]
+    kept = widget_verbs.verbs(page.locator("#tally-fitted"))
+    assert [kept["set"]["value"], kept["observe"]["value"]] == ["7", "9"]
 
     original = page.locator("#tally-seen").element_handle()
     page.keyboard.press("ControlOrMeta+z")
@@ -481,17 +476,10 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
     page = open_page(browser, url)
     expect(page.locator("#zone-b > #piece")).to_have_count(1)
     expect(page.locator("#piece")).to_have_attribute("pinned", "yes")
-    kept = page.evaluate(
-        """async () => {
-          const {readWidget, readAtom} = await window.__lfCheckApi();
-          return ['owner', 'piece'].map(id => {
-            const widget = document.getElementById(id);
-            const {state} = readWidget(widget, readAtom);
-            return [id, (state.move.units?.piece ?? state.move).action];
-          });
-        }"""
-    )
-    assert kept == [["owner", "move"], ["piece", "move"]]
+    # The owner holds the move for each piece it places, the piece its own.
+    owner = widget_verbs.verbs(page.locator("#owner"))["move"]
+    piece = widget_verbs.verbs(page.locator("#piece"))["move"]
+    assert (owner["units"]["piece"], piece["action"]) == ("move", "move")
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "2")
 
 
@@ -638,19 +626,7 @@ def test_replay_signatures_exclude_settlement_and_other_runtime_paint(browser, s
     page = open_page(browser, url)
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
 
-    signatures = page.evaluate("""async () => {
-        const { shallowSigs } = await window.__lfCheckApi();
-        const widget = document.getElementById("sug-refill");
-        const read = () => shallowSigs(document.body).get(widget.id);
-        const decided = read();
-        widget.setAttribute("data-lf-user-override", "probe");
-        const painted = read();
-        widget.setAttribute("data-lf-space", "wide");
-        const marked = read();
-        widget.removeAttribute("data-lf-state");
-        const undecided = read();
-        return { decided, painted, marked, undecided };
-    }""")
+    signatures = projection_widget_actions.paint_signatures(page.locator("#sug-refill"))
     assert signatures["decided"] == signatures["painted"], (
         "runtime-owned pending paint became authored state in the replay signature"
     )
@@ -660,29 +636,7 @@ def test_replay_signatures_exclude_settlement_and_other_runtime_paint(browser, s
     assert signatures["decided"] == signatures["undecided"], (
         "rendered settlement paint became authored state in the replay signature"
     )
-    positions = page.evaluate("""async () => {
-        const { shallowSigs } = await window.__lfCheckApi();
-        const root = document.createElement("div");
-        root.id = "signature-root";
-        root.innerHTML = '<i></i><div id="first"><b id="nested"></b></div>' +
-            '<div class="lf-ui" id="runtime-control"></div>' +
-            '<div class="lf-ui" id="runtime-parent">' +
-                '<lf-options id="thread-widget"></lf-options></div>' +
-            '<i></i><div id="second"></div>';
-        const before = Object.fromEntries(shallowSigs(root));
-        root.insertBefore(document.createElement("i"), root.firstElementChild);
-        root.querySelector("#runtime-parent").id = "replacement-runtime-parent";
-        root.querySelector("#runtime-control").replaceWith(
-            Object.assign(document.createElement("div"), {
-                className: "lf-ui",
-                id: "replacement-runtime-control",
-            }),
-        );
-        const painted = Object.fromEntries(shallowSigs(root));
-        root.prepend(root.lastElementChild);
-        const moved = Object.fromEntries(shallowSigs(root));
-        return { before, painted, moved };
-    }""")
+    positions = projection_widget_actions.position_signatures(page)
     assert positions["before"] == positions["painted"]
     assert set(positions["before"]) == {
         "signature-root",
@@ -958,30 +912,8 @@ after.</p></section>
 """,
 )
 
-# What the page's reading answers of the elements above, and the same answers from a
-# reading made afresh: a vocabulary adopted anew forgets every kept piece.
-READINGS = """async () => {
-  const entry = document.querySelector("script[data-lf-entry]").dataset.lfEntry;
-  const at = (path) => import(new URL(`runtime/${path}`, new URL(entry, location.href)).href);
-  const passages = await at("readings/passages.js");
-  const { readAtom } = await at("base/state-atom.js");
-  const names = await at("readings/addressable-names.js");
-  const { adoptRegistry, registry } = await at("state/registry.js");
-  const ids = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"];
-  const read = () => {
-    const els = ids.map((id) => document.getElementById(id));
-    const { raw, fences, segments } = passages.pageText();
-    return JSON.stringify({
-      page: [raw, fences, segments.map(({ node, start, end }) => [node.data, start, end])],
-      says: els.map((el) => passages.elementReading(readAtom, el, "says")),
-      labels: els.map((el) => names.addressableLabel(el)),
-      away: els.map((el) => passages.settledAway(readAtom, el)),
-    });
-  };
-  const scoped = read();
-  adoptRegistry({ $layer: { ...registry.$layer, generation: `fresh-${performance.now()}` } });
-  return { scoped, fresh: read(), says: passages.elementReading(readAtom, document.getElementById("a-p"), "says") };
-}"""
+# The elements above whose reading a settlement must keep as a fresh reading makes it.
+READ = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"]
 
 
 def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
@@ -992,24 +924,11 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
     written elsewhere and a suggestion moved to another section."""
     page = open_page(browser, serve(SETTLED_PARTS_PAGE))
     expect(page.locator("#sug-a")).to_have_attribute("id", "sug-a")
-    decide = """async ([id, outcome]) => {
-      const { getService, CommandDispatch } = await window.__lfCheckApi();
-      getService(CommandDispatch).recordWidgetAction(
-        { id, tag: "lf-suggestion", scope: { kind: "page" } },
-        { verb: "decide", detail: { outcome } },
-      );
-    }"""
-    take_back = """async (id) => {
-      const { getService, CommandDispatch } = await window.__lfCheckApi();
-      getService(CommandDispatch).takeBackWidgetAction(
-        { id, tag: "lf-suggestion", scope: { kind: "page" } },
-        { verb: "decide" },
-      );
-    }"""
+    decide = projection_widget_actions.decide_suggestion
     steps = [
-        ("accept a", lambda: page.evaluate(decide, ["sug-a", "accept"])),
-        ("accept b", lambda: page.evaluate(decide, ["sug-b", "accept"])),
-        ("undo b", lambda: page.evaluate(take_back, "sug-b")),
+        ("accept a", lambda: decide(page, "sug-a", "accept")),
+        ("accept b", lambda: decide(page, "sug-b", "accept")),
+        ("undo b", lambda: projection_widget_actions.take_back_decision(page, "sug-b")),
         (
             "words written outside",
             lambda: page.evaluate(
@@ -1024,13 +943,13 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
         ),
         (
             "reject b where it stands now",
-            lambda: page.evaluate(decide, ["sug-b", "reject"]),
+            lambda: decide(page, "sug-b", "reject"),
         ),
     ]
     for step, change in steps:
         change()
         rendered(page)
-        reading = page.evaluate(READINGS)
+        reading = projection_widget_actions.readings(page, READ, "a-p")
         assert reading["scoped"] == reading["fresh"], step
         if step == "accept a":
             assert "old words" not in reading["says"], (

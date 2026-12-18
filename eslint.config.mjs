@@ -1313,7 +1313,12 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    files: [
+      "browser/**/*.ts",
+      "packages/*/**/*.ts",
+      "tests/in_page/*.ts",
+      "dev/leaf_dev/in_page/*.ts",
+    ],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1539,6 +1544,46 @@ export default [
             {
               regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
               message: "Do not create a relative edge to the entry or public facade.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/in_page/*.ts", "dev/leaf_dev/in_page/*.ts"],
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      // What the type check holds a test's page code to stays held: no suppression,
+      // no `any`, and no cast through `unknown` (dev/leaf_dev/in_page/__init__.py).
+      "architecture/no-ts-suppression": "error",
+      "architecture/no-unsafe-cast": "error",
+      "no-restricted-syntax": [
+        "error",
+        { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
+      ],
+      // A test's page code reads the page through Leaf's public entries, as a probe
+      // does, the overlay's diagnostic adapter and the client that speaks to the
+      // page's server; every other owner stays private.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "/leaf.js",
+              message: "Import Leaf capabilities from /runtime/widget-api.js.",
+            },
+          ],
+          patterns: [
+            {
+              regex:
+                "^/runtime/(?!widget-api\\.js$|effect-widget\\.js$|threads\\.js$|check-api\\.js$|annotations/annotation-overlay/check-api\\.js$|transport/server-client\\.js$|lib/[^/\\\\%]+$)",
+              message:
+                "A test's page code uses the public API, the library or a diagnostic adapter.",
+            },
+            {
+              regex: "^\\.{1,2}/(?:.*/)?runtime/",
+              message: "A test's page code imports the runtime by its served path.",
             },
           ],
         },

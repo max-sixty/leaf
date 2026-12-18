@@ -8,11 +8,11 @@ from browser.margin.test_pins import (
     ROWS,
     SEATS,
 )
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_widgets import RAIL_BAND_PAGE
 from render_harness import (
     CHROME_ROOT,
-    RELEASE_FOCUS,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -62,7 +62,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     page.wait_for_function(f"() => ({marked})() === {passage!r}")
     before = page.evaluate(boxes)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+H")
     expect(page.locator(CHROME_ROOT)).to_have_attribute(
@@ -91,7 +91,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     expect(field).to_have_attribute(
         "placeholder", re.compile(r"^Annotations hidden · \S")
     )
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("w")
     expect(field).to_have_attribute(
         "placeholder", re.compile(r"^Annotations hidden · \S")
@@ -107,7 +107,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     expect(page.locator("#sug-card")).to_be_focused()
     rendered(page)
     expect(pin).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     expect(pin).to_be_hidden()
     expect(page.locator(CHROME_ROOT)).to_have_attribute(
         "data-lf-annotations-hidden", ""

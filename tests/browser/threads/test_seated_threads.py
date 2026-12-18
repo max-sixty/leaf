@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import focus
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
@@ -14,7 +15,6 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     FAKE_RECOGNITION,
     PANEL,
-    RELEASE_FOCUS,
     await_browser_errors,
     command_reference_rows,
     consume_browser_errors,
@@ -728,7 +728,7 @@ def test_r_settles_the_thread_seated_under_the_diff_line_the_user_stands_on(
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")  # The file's comment control.
     page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
     expect(page.locator("lf-diff summary")).to_be_focused()
@@ -750,7 +750,7 @@ def test_the_reference_beside_a_seated_thread_lists_its_copy_keys_in_order(
     opening one's Copy link."""
     url, _root = seated_thread(serve, "diff", 2, line='["app.py","old",1]')
     page = open_page(browser, url)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")  # The file's comment control.
     page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
     expect(page.locator("lf-diff summary")).to_be_focused()

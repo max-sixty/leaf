@@ -4,6 +4,7 @@ what the diff marks, and the decision a thread follows."""
 import re
 
 import pytest
+from in_page import focus
 from interact_support import append_command, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -19,7 +20,6 @@ from render_cases_navigation import (
     actions,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     close_panel_menu,
     compare_with,
     expect_preview_words,
@@ -588,7 +588,7 @@ def test_the_thread_follows_the_decision_that_still_stands(browser, serve):
     # were in is not something the log records, and not something a withdrawal
     # could turn on. The widget goes back to the markup and the surviving log is
     # replayed onto it, so what the press restores is the accept, not a blank slate.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     expect(page.locator("#sug-fix")).to_have_attribute("data-lf-state", "accept")
     # The open thread says it is resolved, and Threads lists it under Resolved.

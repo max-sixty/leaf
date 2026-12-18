@@ -5,8 +5,7 @@ is an expression returning named callbacks, or a factory consuming another
 file's callbacks through ``using``. ``browser_function`` evaluates the sources
 in the same call as its selected callback, without installing page globals
 (`leaf_dev.browser.page_function`). Playwright passes the callback's inputs
-through its normal argument channel. Small case-specific expressions stay beside
-their Python assertions.
+through its normal argument channel.
 """
 
 from functools import cache

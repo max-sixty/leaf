@@ -487,8 +487,7 @@ export async function offeredAims({
       ' .lf-chrome [role="checkbox"], .lf-chrome [role="tab"], .lf-chrome .lf-btn',
   )) {
     const style = getComputedStyle(el);
-    if (!["pointer", "grab"].includes(style.cursor))
-      continue;
+    if (!["pointer", "grab"].includes(style.cursor)) continue;
     // A box that takes no press is not an aim, however its cursor reads.
     if (style.pointerEvents === "none") continue;
     // An overlaid native select (such as `.lf-fp-chooser > select`) sits transparent

@@ -120,7 +120,10 @@ const PaintTab = Mount.make(
       const svg = yield* client
         .get(runtimeResource("/icon.svg"))
         .pipe(Effect.flatMap((response) => response.text));
-      const icon = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+      const icon = new DOMParser().parseFromString(
+        svg,
+        "image/svg+xml",
+      ).documentElement;
       yield* Stream.runForEach(changes, () =>
         Effect.sync(() =>
           keeps(tabLink, "href", iconUrl(icon, getComputedStyle(mark).backgroundColor)),

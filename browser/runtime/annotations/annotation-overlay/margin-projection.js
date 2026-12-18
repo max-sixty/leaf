@@ -1156,14 +1156,22 @@ export function createMarginProjection({
   ) {
     const held = always || currentLocationIn(readAtom, preview());
     const intent = retainUserIntent();
-    // A row the rail hasn't drawn has no control to hand back to.
+    // A row the rail hasn't drawn has no control to hand back to; a ThreadMark owns its
+    // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
+    const markBack =
+      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : null;
     Atom.batch(() => {
-      card.close(held && !back ? { places: [], from, intent } : null);
+      card.close(
+        held && !back ? { places: markBack ? [markBack] : [], from, intent } : null,
+      );
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
+    // `card.close` notifies `onClose` inside this batch while `shownCardAtom` still reads
+    // the pre-close selection; refresh the highlight and open-mark state once committed.
+    previewChanged();
   }
   function retirePreviewDisclosure(
     previous                   ,

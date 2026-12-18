@@ -904,25 +904,19 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
     page.mouse.wheel(0, sample.bounding_box()["y"] - 100)
     expect(sample).to_be_in_viewport()
     child = sample.frame_locator("iframe")
-    # The receipt reads Sent, and Waiting for delivery two minutes after the gallery
-    # opened, which a slow runner can reach by now; either pins the same way.
+    # Without a rail, status-only receipts stay omitted off-rail while the floating Leaf
+    # badge carries delivery status and the board keeps its width.
     status = child.locator(
         '.lf-margin-entry:is([data-lf-kinds="sent"], [data-lf-kinds="waiting"])'
     )
-    expect(status).to_be_visible()
-    expect(status.locator("..")).to_have_attribute("data-lf-place", "pin")
     expect(child.locator(".lf-fp-leaf")).to_be_visible()
+    expect(status).to_be_hidden()
     for width in (720, 390):
         resized(page, width, 900)
         sample.scroll_into_view_if_needed()
-        expect(status).to_be_visible()
-        assert status.evaluate(
-            """el => {
-              const r = el.getBoundingClientRect();
-              const board = document.querySelector('lf-board');
-              return r.left >= 0 && r.right <= innerWidth && r.top >= 0
-                && r.bottom <= innerHeight && board.scrollWidth <= board.clientWidth;
-            }"""
+        expect(status).to_be_hidden()
+        assert child.locator("lf-board").evaluate(
+            "board => board.scrollWidth <= board.clientWidth"
         )
 
 

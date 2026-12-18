@@ -1221,3 +1221,197 @@ def test_lf_group_undo_button(browser, serve):
           };
         }""")
         assert reaches["undo"]["right"] <= reaches["comment"]["left"] + 0.5, reaches
+
+
+def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser, serve):
+    """`ThreadMark` on `lf-group` and `lf-shot` unifies Comment + thread state:
+    neutral at rest; owns 1+ standing threads with accent/user-turn color, unread/draft
+    dot, count badge, card toggle, Escape/Close focus return, and zero duplicate margin
+    pin (alone or beside `On Me`); quoted passages stay in the margin; resolving returns
+    the button to neutral Comment."""
+    before, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    url = serve(
+        leaf_page(
+            "ThreadMark lifecycle",
+            f"""<h1>ThreadMark lifecycle</h1>
+            <lf-group id="notes-g">
+              <h2>Release notes</h2>
+              <p id="notes-p">Keep the release notes concise and verifiable.</p>
+            </lf-group>
+            <lf-group id="ship-q">
+              <h2>Ship the patch?</h2>
+              <lf-options id="ship-choice">
+                <lf-option id="opt-a" value="ship">Ship now</lf-option>
+                <lf-option id="opt-b" value="wait">Wait</lf-option>
+              </lf-options>
+            </lf-group>
+            <lf-shot id="shot-compare" before="{before}" after="{after}" alt="rail"></lf-shot>""",
+        ),
+        media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+    )
+    page = open_page(browser, url)
+
+    notes_mark = page.locator("#notes-g > .lf-group-controls > .lf-group-comment")
+    ship_mark = page.locator("#ship-q > .lf-group-controls > .lf-group-comment")
+    shot_mark = page.locator("#shot-compare .lf-shot-comment")
+    editor = page.locator(".lf-response-control")
+    preview = page.locator("#lf-margin-preview")
+
+    # 1. Rest state: neutral Comment buttons, no thread badge, no margin row on notes-g/shot.
+    expect(notes_mark).to_have_attribute("aria-label", "Comment")
+    expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+    expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
+    expect(page.locator('[data-lf-margin-for="ship-q"]')).to_have_count(1)
+
+    # 2. 0 -> 1 thread on #notes-g: mark owns thread state and suppresses margin pin.
+    notes_mark.click()
+    expect(editor).to_be_focused()
+    write(editor, "First note on release notes")
+    editor.press("ControlOrMeta+Enter")
+    round_trip(page)
+
+    expect(notes_mark).to_have_attribute("data-lf-has-threads", "")
+    expect(notes_mark).to_have_attribute("aria-controls", "lf-margin-preview")
+    expect(notes_mark).to_have_attribute("aria-expanded", "true")
+    expect(preview).to_be_visible()
+    expect(preview).to_contain_text("First note on release notes")
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+
+    # Clicking the mark toggles the thread card closed, and clicking again reopens it.
+    notes_mark.click()
+    expect(preview).not_to_be_visible()
+    expect(notes_mark).to_have_attribute("aria-expanded", "false")
+
+    notes_mark.click()
+    expect(preview).to_be_visible()
+    expect(notes_mark).to_have_attribute("aria-expanded", "true")
+
+    # Clicking card Close returns focus straight to the ThreadMark button.
+    preview.get_by_role("button", name="Close").click()
+    expect(preview).not_to_be_visible()
+    expect(notes_mark).to_be_focused()
+
+    # Opening and pressing Escape while focused on the mark dismisses the card.
+    notes_mark.click()
+    expect(preview).to_be_visible()
+    notes_mark.focus()
+    page.keyboard.press("Escape")
+    expect(preview).not_to_be_visible()
+
+    # 3. Agent unread reply asking the user lights up user turn + unread dot; a second
+    #    thread adds count pill "2" — still zero margin row on #notes-g.
+    first_thread_id = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom, "notes-g").threads[0]?.id ?? null;
+    }""")
+    assert first_thread_id is not None
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": first_thread_id,
+            "revision": 1,
+            "text": "Should we include the benchmark numbers?",
+            "question": True,
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Second note on release notes",
+            "anchor": {"element": "notes-g"},
+        },
+    )
+    told(page)
+
+    expect(notes_mark).to_have_attribute("data-lf-turn", "user")
+    expect(notes_mark.locator(".lf-badges > .lf-unread-dot")).to_be_visible()
+    expect(notes_mark.locator(".lf-badges > .lf-badge-count")).to_have_text("2")
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+
+    # 4. Alongside On Me on #ship-q: when a standing thread is on #ship-q while its
+    #    question still waits on the user, ThreadMark owns the thread while the margin
+    #    row keeps only On Me (no thread entry or More toggle).
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Context on shipping timing",
+            "anchor": {"element": "ship-q"},
+        },
+    )
+    told(page)
+    expect(ship_mark).to_have_attribute("data-lf-has-threads", "")
+    ship_row = page.locator('[data-lf-margin-for="ship-q"]')
+    expect(ship_row).to_have_count(1)
+    expect(ship_row.locator(".lf-margin-marker")).to_have_attribute(
+        "data-lf-kinds", "on-me"
+    )
+    expect(ship_row.locator(".lf-margin-more")).not_to_be_visible()
+
+    # 5. Quoted passage inside #notes-g stays in the margin (only widget-level threads
+    #    belong to ThreadMark).
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Word choice check",
+            "anchor": {"element": "notes-p", "quote": "concise and verifiable"},
+        },
+    )
+    told(page)
+    expect(page.locator('[data-lf-margin-for="notes-p"]')).to_have_count(1)
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+
+    # 6. Resolving every thread on #notes-g returns its mark to neutral Comment.
+    thread_ids = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const { readAtom } = await window.__lfWidgetApi();
+      return readThreads(readAtom, "notes-g").threads
+        .filter((t) => t.anchor?.element === "notes-g")
+        .map((t) => t.id);
+    }""")
+    for tid in thread_ids:
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "resolve", "author": "user", "thread": tid, "revision": 1},
+        )
+    told(page)
+    expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
+    expect(notes_mark).to_have_attribute("aria-label", "Comment")
+    expect(notes_mark.locator(".lf-badges")).to_have_count(0)
+
+    # 7. Put-away draft on lf-shot shows a draft dot on the shot's ThreadMark with zero
+    #    margin pin, resumes on click, and transitions cleanly to an open thread on send.
+    shot_mark.click()
+    expect(editor).to_be_focused()
+    write(editor, "Draft about screenshot contrast")
+    editor.press("Escape")
+    expect(editor).not_to_be_visible()
+    expect(
+        shot_mark.locator(".lf-badges > .lf-unread-dot[data-lf-drafts]")
+    ).to_be_visible()
+    expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
+
+    shot_mark.click()
+    expect(editor).to_be_focused()
+    assert (
+        stored_draft_text(page, 'comment:[["element","shot-compare"]]')
+        == "Draft about screenshot contrast"
+    )
+    editor.press("ControlOrMeta+Enter")
+    round_trip(page)
+    expect(shot_mark).to_have_attribute("data-lf-has-threads", "")
+    expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
+    expect(preview).to_be_visible()
+    expect(preview).to_contain_text("Draft about screenshot contrast")

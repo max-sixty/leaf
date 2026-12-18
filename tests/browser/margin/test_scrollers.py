@@ -180,7 +180,7 @@ def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve
     question's row and card stand in view once the scroll lands, keeping focus on
     the question."""
     item = (
-        '<lf-group id="work" label="Choose"><h2 id="work-h">Choose</h2><lf-options id="options">'
+        '<lf-group id="work" label="Choose"><lf-options id="options">'
         '<lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option>'
         "</lf-options></lf-group>"
     )
@@ -857,14 +857,14 @@ SEATED_PANE_PAGE = leaf_page(
     '<lf-pane id="seat-pane" label="Left"><div>'
     + _PARAGRAPH
     * 2
-    + '<lf-group id="seat-ask" label="Should the nightly export keep writing one file per'
-    ' tenant or roll every tenant up into one archive tonight">'
+    + '<section id="seat-ask">'
     '<h3 id="seat-ask-h">Should the nightly export keep writing one file per'
     " tenant or roll every tenant up into one archive tonight</h3>"
+    '<lf-group id="seat-group" label="Nightly export">'
     '<lf-options id="seat-choice">'
     '<lf-option id="sa" label="One file per tenant"><strong>One file per tenant</strong></lf-option>'
     '<lf-option id="sb" label="One archive"><strong>One archive</strong></lf-option>'
-    "</lf-options></lf-group>" + _PARAGRAPH * 8 + "</div></lf-pane>"
+    "</lf-options></lf-group></section>" + _PARAGRAPH * 8 + "</div></lf-pane>"
     '<lf-pane id="seat-beside" label="Right"><div><p>A short pane beside it.</p></div>'
     "</lf-pane></div>",
     head="<style>#seat-panes { display: grid; grid-template-columns: 1fr 1fr;"
@@ -876,11 +876,11 @@ SEATED_PANE_PAGE = leaf_page(
 def test_a_pin_in_a_pane_takes_one_seat_at_every_scroll(browser, serve):
     """A pin whose corner covers words is seated beside its target, and in a pane that
     seat is found in the pane's whole content, not the part it shows: seated against the
-    shown part and the pane header's controls, the same question's pin stood 28px above its
-    heading at one scroll and 55px down inside the question at another. Seated outside its
+    shown part and the pane header's controls, the same target's pin stood 28px above its
+    heading at one scroll and 55px down inside the section at another. Seated outside its
     target, a pin can leave the pane while its target is still in view, so it is
     withheld by where it stands rather than by where its target does."""
-    page = open_page(browser, serve(SEATED_PANE_PAGE))
+    page = open_page(browser, serve(SEATED_PANE_PAGE, events=[_comment_on("seat-ask")]))
     resized(page, 1024, 600)
     body = page.locator("#seat-pane > div")
     pane_scroll_behavior(page, page.locator("#seat-pane"), "bounded")

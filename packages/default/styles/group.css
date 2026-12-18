@@ -22,18 +22,20 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   inset-inline-end: calc(anchor(end, 0px) + var(--lf-block-control-inset));
 }
 @media screen {
-  lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+  lf-group[id]:not(:has(> .lf-group-controls:empty))
+    > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
     padding-inline-end: calc(
       var(--lf-block-control-inset) + var(--lf-aim-floor) + var(--lf-clear)
     );
   }
-  lf-group[id]:has(> .lf-group-controls)
+  lf-group[id]:has(> .lf-group-controls:not(:empty))
     > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
     box-sizing: border-box;
     min-block-size: calc(var(--lf-block-control-inset) + var(--lf-group-bar));
   }
   /* Keep `hgroup` at `align-content: normal` so its child margins still collapse. */
-  lf-group[id]:has(> .lf-group-controls) > :is(h1, h2, h3, h4, h5, h6):first-child {
+  lf-group[id]:has(> .lf-group-controls:not(:empty))
+    > :is(h1, h2, h3, h4, h5, h6):first-child {
     align-content: center;
   }
   lf-group[id]:has(> .lf-group-controls > .lf-group-undo)

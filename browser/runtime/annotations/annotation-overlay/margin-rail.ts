@@ -70,6 +70,7 @@ import {
   hasDrafts,
   markerFace,
   primaryReading,
+  railChoices,
   readingBehavior,
   readingContext,
   readingFace,
@@ -249,7 +250,7 @@ export function rowFaces(reading: RowReading) {
 // marker, while it shows a thread reading, else the thread reading among the options.
 export function threadControl(entry: Entry, faces: ReturnType<typeof rowFaces>) {
   if (faces.markerShown && primaryReading(entry)?.kind === "comment") return MARKER;
-  const choice = entry.choices.find((one) => one.kind === "comment");
+  const choice = railChoices(entry).find((one) => one.kind === "comment");
   return choice ? readingId(choice) : null;
 }
 

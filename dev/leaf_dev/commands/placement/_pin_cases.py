@@ -447,6 +447,18 @@ CASES = (
         + "</div>",
         ({"element": "keypad-d"},),
     ),
+    Case(
+        "nested-list-marker",
+        "A full-width nested list item between full lines; its pin clears both words and"
+        " the CSS list marker bullet.",
+        '<ul style="margin:0;padding-left:44px">'
+        f"<li>{WORDS} {MORE}"
+        '<ul style="margin:0;padding-left:28px">'
+        f'<li id="nested-list-marker-li">{WORDS} {MORE}</li>'
+        f"<li>{MORE} {WORDS}</li>"
+        "</ul></li></ul>",
+        ({"element": "nested-list-marker-li"},),
+    ),
 )
 
 

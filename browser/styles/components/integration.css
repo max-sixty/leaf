@@ -62,6 +62,9 @@
   display: flex;
   gap: max(2px, var(--lf-aim-floor) - var(--lf-mark-size));
 }
+.lf-mark-bar:empty {
+  display: none;
+}
 /* Multi-mark bars carry inline padding equal to half the extra touch gap
    (`0px` on fine pointers, where `--lf-aim-floor - --lf-mark-size` is 4px),
    balancing the outer marks against the wider gap and keeping their `::after`

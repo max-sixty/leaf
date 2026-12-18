@@ -422,13 +422,13 @@ button.lf-inline-action,
 :where(button.lf-inline-action)::after,
 :where(button.lf-mark-action)::after,
 :where(button.lf-answer)::after,
-:where(.lf-margin-marker)::after {
+:where(.lf-margin-entry)::after {
   content: "";
   position: absolute;
   inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
 }
-/* Only a compact touch marker paints inside a larger target (annotation-theme.css). */
-.lf-margin-marker::after {
+/* Only a compact touch pin entry paints inside a larger target (annotation-theme.css). */
+.lf-margin-entry::after {
   content: none;
 }
 /* A native summary retains its list marker and centers its content within the

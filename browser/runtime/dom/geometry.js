@@ -444,10 +444,12 @@ const edgeInset = (
   !scrollContainer(scroller) || el === scroller
     ? 0
     : insetAt(slotHolder(el, scroller), scroller, ...edge);
-const headerInset = (el         , scroller         ) => edgeInset(el, scroller, TOP);
+export const headerInset = (el         , scroller         ) =>
+  edgeInset(el, scroller, TOP);
 // The same reading at the foot, for a box sticking there (`--lf-bottom`, base.css):
 // how far above the bottom of `scroller`'s band the view of `el` ends.
-const footerInset = (el         , scroller         ) => edgeInset(el, scroller, FOOT);
+export const footerInset = (el         , scroller         ) =>
+  edgeInset(el, scroller, FOOT);
 export function visibleBand(scroller         , item                 = null) {
   const band = shownBand(scroller);
   if (!band || !item) return band;
@@ -585,7 +587,7 @@ function stickLines(sticky         , style                     ) {
   };
 }
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
-function sticks(
+export function sticks(
   sticky         ,
   style                      = getComputedStyle(sticky),
 ) {
@@ -851,7 +853,7 @@ export const shownExtent = (el         ) =>
 // which keeps to its own edge. What a target draws (`inkedBox`), where its marks stand
 // (`markedBox`) and the marks a box draws round itself (element-marks.css,
 // `[data-lf-beside-marker]`) all reach by this.
-function markerReach(box         )                                  {
+export function markerReach(box         )                                  {
   const none = { left: 0, right: 0 };
   const own = getComputedStyle(box);
   if (own.display.startsWith("inline")) return none;

@@ -50,7 +50,7 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
-from browser_sources import browser_function, unserved
+from browser_sources import browser_function, served_route, unserved
 from click.testing import CliRunner
 from interact_support import (
     STATED_TIMEOUT,
@@ -3084,7 +3084,10 @@ def _arm(page):
 def _arming_page(self, url, handler, **kwargs):
     __tracebackhide__ = True
     _arm(self)
-    return _route_page(self, url, handler, **kwargs)
+    _route_page(self, url, handler, **kwargs)
+    if (served := served_route(self)) and served[1] is not handler:
+        self.unroute(*served)
+        _route_page(self, *served)
 
 
 def _arming_context(self, url, handler, **kwargs):

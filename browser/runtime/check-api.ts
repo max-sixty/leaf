@@ -85,6 +85,9 @@ export {
   preserveReadingRegions,
   watchReadingRegionTransitions,
 } from "./readings/reading-regions.js";
+// The mount that makes a box a reading region, as `asReadingRegion` puts it on a box a
+// view draws, for a box a test holds as a package's view would.
+export { ReadingRegion } from "./readings/reading-regions.js";
 export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
 export {
   layoutBox,
@@ -99,6 +102,8 @@ export {
 } from "./readings/passages.js";
 export { shallowSigs } from "./records/projection/presentation.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
+// A key binding as the keys Leaf shows spell it on this platform.
+export { spell } from "./dom/keyboard/bindings.js";
 // What each drawing of a question offers as its answers.
 export { offered } from "./records/questions/offered.js";
 // A press of the command at an address, as a finger asks for it from the page's controls,
@@ -118,6 +123,8 @@ export {
   typesText,
 } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
+// A query under a root and every shadow tree a stage declares beneath it.
+export { queryAllUnder } from "./dom/shadow.js";
 export { move } from "./dom/dom-move.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";

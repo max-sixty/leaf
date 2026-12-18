@@ -59,9 +59,8 @@ tree. When no website release names the runtime, each served document carries it
 `data-lf-runtime-identity`, its assets are served under it, and every response carries
 the server's identity in `Leaf-Runtime`. A tab opened before a restart under an updated
 Leaf therefore rejects mismatched responses and reloads rather than reading newer server
-state with older browser code. Served state also reports the layer's `fingerprint` and
-this Leaf as its `producer` (`layer.served_layer`), which the panel menu's **Copy Leaf
-version** displays.
+state with older browser code. Served state also names this Leaf as the layer's
+`producer` (`layer.running_leaf`), which About this page shows as **Leaf version**.
 
 A served page's bootstrap (`runtime/bootstrap.js`) reloads the tab when the server
 incarnation (`Leaf-Server`), the layer generation, or the website release changes. It
@@ -71,8 +70,8 @@ generation, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol (`$events.protocol` in `kernel-registry.json`) is a page's only version:
-a Leaf installation serves and writes only pages at its own protocol number. Bump it for
+The page protocol (`$events.protocol` in `kernel-registry.json`) decides who serves a
+page: a Leaf installation serves and writes only pages at its own number. Bump it for
 any logged event change that the build rejects below, or whenever a Leaf at the current
 number would misread an event logged by another Leaf at that number (for example, when an
 existing logged value takes a new meaning). Records that Leaf keeps outside a page's log

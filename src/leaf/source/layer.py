@@ -719,18 +719,9 @@ class LayerComposition:
     # Every file the layer serves, by its rooted page path.
     files: dict[str, bytes]
 
-    def served(self, metadata: dict) -> dict:
-        """The selected layer as About this page names it."""
-        return {**metadata, "fingerprint": self.fingerprint, "producer": running_leaf()}
-
-    @cached_property
-    def fingerprint(self) -> str:
-        return layer_fingerprint(self)
-
     @cached_property
     def files_digest(self) -> str:
-        """Identify the bytes the layer serves (`files`), which a browser runs,
-        without the instructions `fingerprint` names too."""
+        """Identify the bytes the layer serves (`files`), which a browser runs."""
         return files_identity(self.files)
 
 
@@ -795,11 +786,6 @@ def layer_widgets(vocabulary: LayerVocabulary) -> list[str]:
     )
 
 
-def served_layer(metadata: dict, page_dir: Path) -> dict:
-    """Resolve the page's selection against the packages installed now."""
-    return selected_layer(metadata, page_dir).served(metadata)
-
-
 class _Layers(Stamped):
     """Layers by the inputs they compose (`_held`)."""
 
@@ -848,29 +834,6 @@ def files_identity(files: dict[str, bytes]) -> str:
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
     return f"sha256:{digest.hexdigest()}"
-
-
-def layer_fingerprint(composition: LayerComposition) -> str:
-    """Identify the complete composed layer independently of its generation."""
-    return files_identity(
-        {
-            **{
-                path.removeprefix("/"): data for path, data in composition.files.items()
-            },
-            "registry.json": json.dumps(
-                composition.vocabulary.registry,
-                ensure_ascii=False,
-                separators=(",", ":"),
-                sort_keys=True,
-            ).encode(),
-            # Keep package order; composed_instructions sorts audiences.
-            "instructions.json": json.dumps(
-                composition.vocabulary.instructions,
-                ensure_ascii=False,
-                separators=(",", ":"),
-            ).encode(),
-        }
-    )
 
 
 def payload_python_inputs(root: Path) -> list[Path]:

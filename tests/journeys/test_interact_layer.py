@@ -777,16 +777,12 @@ def test_package_instructions_do_not_change_a_revisions_browser_address(
     (page / "index.html").write_text(PLAIN_PAGE)
     assert activate_source(page).error is None
     artifact = read_artifact(page, 1)
-    record = json.loads(artifact.manifest)["layer"]
-    first_layer = layer_model.selected_layer(record, page)
     first = executing(artifact)
 
     (custom / "instructions" / "author.md").write_text("Revised instructions.\n")
     assert CliRunner().invoke(cli_model.cli, init).exit_code == 0
-    second_layer = layer_model.selected_layer(record, page)
     second = executing(artifact)
 
-    assert second_layer.fingerprint != first_layer.fingerprint
     assert second.package_copies != first.package_copies
     assert second.resources == first.resources
     assert second.identity == first.identity

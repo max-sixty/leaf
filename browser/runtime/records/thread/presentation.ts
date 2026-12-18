@@ -92,7 +92,6 @@ type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
 
 export function createThreadPresentation({
   surfaceView,
-  drawingPaint,
   pageGeometry,
   readDraft,
   read,
@@ -101,7 +100,6 @@ export function createThreadPresentation({
   surfaceView: ThreadCommands & {
     composition: CompositionSurface;
   };
-  drawingPaint: { paint: () => unknown };
   pageGeometry: { pageShifted: () => unknown };
   readDraft: (get: AtomRead) => ThreadDraft;
   read: Pick<ReturnType<typeof createReadTracking>, "begin" | "present" | "abort">;
@@ -112,7 +110,10 @@ export function createThreadPresentation({
 
   // The comment box's draft, and the box where it is open, each one value while its
   // parts stand as they were.
-  const draftAtom = Atom.make(readDraft).pipe(Atom.withEquality(sameFields));
+  const draftAtom = Atom.make((get) => {
+    const { open, anchor } = readDraft(get);
+    return { open, anchor };
+  }).pipe(Atom.withEquality(sameFields));
   const composingAtom = Atom.make(surfaceView.composition.active).pipe(
     Atom.withEquality(sameFields),
   );
@@ -129,17 +130,15 @@ export function createThreadPresentation({
     );
     return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.element) });
   });
-  // The saved comment drafts, each by its context, the words it is about, which
-  // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
-  // which still reads the drawings itself as it paints). A reply's or a rewrite's draft
+  // The saved comment drafts, each by its context and the words it is about, which
+  // placement places. A reply's or a rewrite's draft
   // is about no place on the page, so one starting or ending, as a reply's first words
   // do, moves nothing here.
   const savedAtom = Atom.make((get) =>
     get(draftsAtom).flatMap((draft) => {
       const anchor = draftAnchor(draft);
       if (!anchor || draft.part !== "comment") return [];
-      const drawing = draft.payload?.drawing ?? null;
-      return [{ context: draft.context, anchor, drawing }];
+      return [{ context: draft.context, anchor }];
     }),
   ).pipe(Atom.withEquality(alike));
   // The stage's reading, each field one value the paint draws from, so a reading that
@@ -237,10 +236,7 @@ export function createThreadPresentation({
       read.begin();
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
-      const placeTargets = () => {
-        placeThreads({ threads, draft, saved });
-        drawingPaint.paint();
-      };
+      const placeTargets = () => placeThreads({ threads, draft, saved });
       placeTargets();
       const primaryCandidate = primary?.owner.isConnected
         ? primary.reader.prepare(

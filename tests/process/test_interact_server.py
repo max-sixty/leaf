@@ -4416,20 +4416,29 @@ def test_a_local_session_is_served_on_loopback(page_dir, monkeypatch):
 def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch):
     """The `host` setting names the host a user reaches every page by, so a page
     with no record takes it as `--host` would give it, over what SSH_CONNECTION
-    derives. A record keeps its own address, since an open tab polls it. A
-    setting that is no hostname, or a key Leaf doesn't read, refuses naming the
-    file, rather than leaving pages on the address it was meant to replace."""
+    derives. A record keeps its own address, since an open tab polls it. Unknown
+    keys (including non-string ones) are ignored, while malformed TOML, a
+    non-string `host`, or a value that is no hostname refuses naming the file."""
     monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
     config = machine_model.settings_path()
     config.parent.mkdir(parents=True)
-    config.write_text('hots = "box.tailnet.example"\n')
-    with pytest.raises(Refused, match=r"config\.toml: Leaf reads no 'hots'"):
+    config.write_text(
+        'hots = "box.tailnet.example"\nfuture_list = ["a"]\n\n[future]\nx = 1\n'
+    )
+    assert machine_model.settings() == {}
+    assert server_model.page_access(page_dir)["host"] == "10.20.30.40"
+    config.write_text("host = [\n")
+    with pytest.raises(Refused, match=r"config\.toml:"):
+        server_model.page_access(page_dir)
+    config.write_text("host = 123\n")
+    with pytest.raises(Refused, match=r"config\.toml: host takes a string, not 123"):
         server_model.page_access(page_dir)
     config.write_text('host = "box:8443"\n')
     with pytest.raises(Refused, match=r"config\.toml: host box:8443: not a hostname"):
         server_model.page_access(page_dir)
 
-    config.write_text('host = "box.tailnet.example"\n')
+    config.write_text('host = "box.tailnet.example"\nfuture_list = ["a"]\n')
+    assert machine_model.settings() == {"host": "box.tailnet.example"}
     access = server_model.page_access(page_dir)
     assert (access["host"], access["bind"]) == ("box.tailnet.example", "::")
 

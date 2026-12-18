@@ -1,7 +1,7 @@
 /* Compiled from icon-paths.ts by build/typescript.mjs; edit that file. */ /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and both Effect UI (`iconSvg`, `actionSvg`) and plain DOM
-   (`iconElement`, `setIcon`, `showAction`) drawings of them. It has no
+   (`setIcon`, `showAction`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
    in a renderer. A press that shows a symbol names its action rather than an icon
    (`offerAction`, `actionPress`, `nameAction`, controls.js), so each action looks the
@@ -190,18 +190,18 @@ const buildShape = (shape          )             => {
   return node;
 };
 
-/** Replace `svg`'s drawn shapes with `icon` and mark `data-lf-icon`. */
-export function setIcon(svg         , icon        ) {
-  svg.replaceChildren(...iconShapes(icon).map(buildShape));
-  svg.setAttribute("data-lf-icon", icon);
-}
-
-export function iconElement(icon        , className         = "lf-margin-entry-icon") {
+function iconElement(icon        , className        ) {
   const svg = document.createElementNS(SVG, "svg");
   for (const [name, value] of Object.entries(iconAttributes(icon, className)))
     svg.setAttribute(name, value);
   svg.append(...iconShapes(icon).map(buildShape));
   return svg;
+}
+
+/** Replace `svg`'s drawn shapes with `icon` and mark `data-lf-icon`. */
+export function setIcon(svg         , icon        ) {
+  svg.replaceChildren(...iconShapes(icon).map(buildShape));
+  svg.setAttribute("data-lf-icon", icon);
 }
 
 // Each action a press can show as a symbol, and the symbol and name it shows wherever

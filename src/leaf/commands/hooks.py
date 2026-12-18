@@ -269,7 +269,7 @@ def reload_skill(session_id: str) -> str | None:
     """What a compaction tells an agent holding pages: to reread the skill if its full
     text isn't in context, to reread any references or widget instructions the work
     in progress needs, which compaction drops, and `instructions` from `config.toml`
-    when set (omitted on `Refused`, so a config typo never exits a hook non-zero and
+    when set (omitted on `Refused`, so an invalid config never exits a hook non-zero and
     pauses Claude Code's hooks module; the next `leaf` command reports it).
 
     Claude Code keeps a model-written summary, the last few files read and the skills

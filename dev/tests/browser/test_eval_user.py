@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 
+import pytest
 from render_cases_interaction import live_url
 from render_harness import leaf_page
 
@@ -10,17 +11,25 @@ from leaf_dev import eval_user
 from leaf_dev.browser import WINDOWS
 
 
+@pytest.mark.parametrize("anchored", [False, True], ids=["corner", "panel-trigger"])
 def test_comment_on_passage_unfolds_a_folded_page_with_questions(
-    browser, monkeypatch, serve, subtests
+    browser, monkeypatch, serve, subtests, anchored
 ):
     """A custom-layout page (no `layout-column`) starts with the panel folded to the
     leaf, and an open question makes pressing the leaf open On Me as it unfolds.
-    `comment_on_passage` unfolds and clears the open view so both selection comments
-    and page-level fallback comments succeed on desktop and touch."""
+    With `<lf-panel-trigger>`, closing that view folds straight back to the seat.
+    `comment_on_passage` stands the bare row in both cases so selection comments and
+    page-level fallback comments succeed on desktop and touch."""
     monkeypatch.setattr(eval_user, "headless_shell", lambda: nullcontext(browser))
+    trigger = (
+        '<lf-panel-trigger id="seat" '
+        'style="display:inline-block;width:44px;height:44px"></lf-panel-trigger>'
+        if anchored
+        else ""
+    )
     source = leaf_page(
         "Custom dashboard",
-        """<h1 id="title">Rollout dashboard</h1>
+        f"""{trigger}<h1 id="title">Rollout dashboard</h1>
         <p id="summary">The cache ttl stays at five minutes during canary.</p>
         <lf-group id="pick" label="Approve canary">
           <h2 id="pick-h">Approve canary</h2>

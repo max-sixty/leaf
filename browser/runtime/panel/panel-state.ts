@@ -348,13 +348,13 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true };
     case "ToggleOpenItem":
-      if (state.trail.at(-1)?.view !== "queue") return state;
+      if (state.trail.at(-1)?.view !== "on-list") return state;
       return {
         ...state,
         openItem: state.openItem === action.key ? null : action.key,
       };
     case "SetOpenItem":
-      if (action.key !== null && state.trail.at(-1)?.view !== "queue") return state;
+      if (action.key !== null && state.trail.at(-1)?.view !== "on-list") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
     case "RefuseCopy":
       return state.copyRefused ? state : { ...state, copyRefused: true };

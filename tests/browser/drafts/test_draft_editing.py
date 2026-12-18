@@ -39,6 +39,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    stored_draft_text,
     undo,
     wait_for_revision,
     word_point,
@@ -2217,6 +2218,59 @@ def test_an_open_edit_back_to_the_authored_text_survives_reload(browser, serve):
     wait_until_ready(page)
     expect(draft.locator("leaf-text")).to_have_js_property("value", "Authored words.")
     expect(draft.locator(".lf-draft-body")).to_have_text("Saved words.")
+
+
+def test_unsent_draft_restores_saved_caret_in_a_new_tab_and_save_clears_it(
+    browser, serve, one_user
+):
+    """Opening a page with an unsent lf-draft in a new tab restores the saved caret on
+    mount without tab-local checkpoint focus, and saving clears it so Edit starts at
+    the end again."""
+    url = serve(
+        leaf_page(
+            "Draft caret",
+            '<h1>Draft caret</h1><lf-draft id="note"><pre>Alpha beta.</pre></lf-draft>',
+        )
+    )
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+    page = open_page(browser, url, context=one_user)
+    draft = page.locator("#note")
+    draft_control(page, "edit", "note").click()
+    editor = draft.locator("leaf-text")
+    write(editor, "Alpha beta gamma.")
+    for _ in range(len(" beta gamma.")):
+        page.keyboard.press("ArrowLeft")
+    assert editor.evaluate(caret) == [5, 5]
+    wait_for(
+        lambda: stored_draft_text(page, "widget:edit:note"),
+        lambda text: text == "Alpha beta gamma.",
+        failure="the lf-draft edit never reached the server",
+    )
+    page.close()
+
+    reopened = open_page(browser, url, context=one_user)
+    reopened_editor = reopened.locator("#note leaf-text")
+    expect(reopened_editor).to_have_js_property("value", "Alpha beta gamma.")
+    expect(reopened_editor).not_to_be_focused()
+    assert reopened_editor.evaluate(caret) == [5, 5]
+    for _ in range(10):
+        reopened.keyboard.press("Tab")
+        if reopened.evaluate(
+            "() => document.activeElement?.matches('#note leaf-text')"
+        ):
+            break
+    expect(reopened_editor).to_be_focused()
+    reopened.keyboard.type("Z")
+    expect(reopened_editor).to_have_js_property("value", "AlphaZ beta gamma.")
+
+    press_draft_control(reopened, "save", "note")
+    round_trip(reopened)
+    reopened.reload()
+    wait_until_ready(reopened)
+    draft_control(reopened, "edit", "note").click()
+    expect(reopened_editor).to_be_focused()
+    end = len("AlphaZ beta gamma.")
+    assert reopened_editor.evaluate(caret) == [end, end]
 
 
 @pytest.mark.parametrize("android", [False, True])

@@ -89,9 +89,18 @@ words, about 24 characters, so a browser tab shows it whole, and put the full he
 or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes. Close
 custom tags explicitly.
 
-Write CSS in `<style>`. A theme gives ordinary HTML a coordinated
-look that page styles can override. Without one, start from browser defaults.
-Leaf’s widgets, classes and panel keep their styling either way. Set
+Write CSS in `<style>`, or in `page/` linked from `<head>` as
+`<link rel="stylesheet" href="/page/styles.css">`. Linked `page/` stylesheets are
+captured with each revision, embedded in static and `--runtime` exports, and update
+open pages in place without reloading. Past a short single-file draft, keep CSS and
+scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits touch
+only the changed file.
+
+A theme gives ordinary HTML a coordinated look that page styles can override. Without
+one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
+either way. Scope page CSS rules to your own classes or widget ids (`#triage button`).
+Leaf’s panel and thread cards resist selectors up to one class (`button`, `.card`),
+while heavier selectors (`button:hover`, `!important`) reach them unless scoped. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
 single-scheme palette so controls, status text and syntax colours match. The font tokens
@@ -105,8 +114,9 @@ independently scrolling regions and a pinned header and footer. You can also
 omit a Layout and write your own wider layout, or stay on `layout-column` and
 give wide comparisons, charts, or diagrams `data-width="available"`
 (`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
-the window and reserves no space. See `page-layout.md` for geometry and styling
-controls.
+the window and reserves no space. See `page-layout.md` for geometry, and
+`page-margins-and-layers.md` when adding cascade layers, a CSS reset or framework,
+or rules targeting Leaf’s controls.
 
 ## Markup
 

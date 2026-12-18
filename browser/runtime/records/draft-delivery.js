@@ -239,11 +239,11 @@ export function sendMessage(
   // the thread key before and after admission. Continue there, with an empty reply.
   // Refusal returns to the same original editor unless a later edit chose another.
   const previousPlace = currentWritingPlace();
-  const sentPlace                      =
+  const sentPlace =
     previousPlace?.context === ctx
       ? {
           context: isReply(ctx) ? ctx : replyContext(current.attempt),
-          selection: [0, 0],
+          selection: null,
           generation: previousPlace.generation,
         }
       : null;

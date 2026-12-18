@@ -1264,7 +1264,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     expect(page.locator(".lf-fp-tab", has_text="Menu")).to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    expect(panel).to_have_attribute("data-lf-open", "queue")
+    expect(panel).to_have_attribute("data-lf-open", "on-list")
 
 
 def test_a_menu_row_a_go_to_key_runs_wears_that_key(browser, serve):
@@ -1311,7 +1311,7 @@ def test_go_to_armed_as_a_panel_view_replaces_another_names_the_arriving_view(
     panel = page.locator(".lf-floating-panel")
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    expect(panel).to_have_attribute("data-lf-open", "queue")
+    expect(panel).to_have_attribute("data-lf-open", "on-list")
     rendered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")

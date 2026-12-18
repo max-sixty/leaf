@@ -20,7 +20,6 @@ from render_cases_interaction import (
     live_url,
     serve_questions,
 )
-from render_cases_layout import token_colour
 from render_cases_navigation import (
     ADDRESSED_PAGE,
     CHIPS,
@@ -276,7 +275,7 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     page = open_page(browser, serve_questions(serve))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     item = page.locator("#live-question-decision")
     item.evaluate("el => { el.tabIndex = -1; el.focus(); }")
     expect(item).to_be_focused()
@@ -644,10 +643,10 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     surface then opens and shows the gallery's own content: its question in On Me, its
     open, resolved, and media threads in Threads, its earlier version, and at phone width
     its Page Map. Live external data and the Threads tab's
-    presets operating a sample's panel are real journeys on it too. The gallery also
-    draws every kind of margin entry at once, so the same page holds the margin
-    readings: the unchanged refresh watch, the margin entry atlas, and the
-    rail-and-pins sample.
+    presets operating a sample's panel are real journeys on it too. The gallery's
+    margin holds many kinds of row at once, so the same page holds the margin
+    readings: the unchanged refresh watch, its live entry's projection into the Page
+    Map, and the rail-and-pins sample.
 
     One page carries all of them because opening the gallery, watched, is the suite's
     most expensive page open, which puts this test over the `browser/` tier's budget;
@@ -712,19 +711,12 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         "measurement is behind its source"
     )
 
-    # The gallery draws the margin entries the corpus has none of, and the writers that
-    # only run for those are watched nowhere else: readings whose move is made wear the
-    # `status` behavior on a span seat rather than a button.
+    # The gallery's margin holds many kinds of row, and a refresh restates nothing in
+    # them.
     resized(page, 1440, 900)
     margins_laid_out(page)
-    _refreshes_restate_no_margin_name(
-        page,
-        {
-            ".lf-margin-cluster": 10,
-            '.lf-margin-entry[data-lf-behavior="status"]': 2,
-        },
-    )
-    _the_atlas_shows_every_margin_entry_face_in_its_treatment(page)
+    _refreshes_restate_no_margin_name(page, {".lf-margin-cluster": 10})
+    _the_gallery_s_entry_projects_into_the_margin_and_the_page_map(page)
     _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page)
 
     # The core chrome, each surface showing the gallery's own content.
@@ -734,7 +726,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · .+ · \S")
     )
-    panel_control(page, "queue").click()
+    panel_control(page, "on-list").click()
     map_question = page.locator(".lf-fp-on-item").filter(
         has_text="Which map should the sample team carry?"
     )
@@ -852,165 +844,14 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     expect(page_map).to_be_hidden()
 
 
-def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
-    """The atlas samples every declared behavior, tone and rank, each face in the
-    treatment its state takes, and its projection through the Page Map."""
+def _the_gallery_s_entry_projects_into_the_margin_and_the_page_map(page):
+    """The gallery's live margin entry stands at its margin with its preview, and the
+    same contributed control stands in the Page Map as a full labeled row, either
+    press opening what it discloses."""
     page.locator("#bg-gallery-tabs").get_by_role("tab", name="Page & layout").click()
 
     atlas = page.locator("#bg-margin-controls-samples")
     expect(atlas).to_be_visible()
-
-    def sample(name):
-        return atlas.locator(f'[data-margin-entry-sample="{name}"] > .lf-margin-entry')
-
-    for name in ("label + context", "hover or focus", "open"):
-        expect(sample(name)).to_have_css("cursor", "pointer")
-    for name in (
-        "save",
-        "cancel",
-        "accept",
-        "reject",
-        "thread",
-        "more",
-        "sent",
-        "waiting for delivery",
-        "queued",
-        "update stale",
-        "turn ended",
-        "glyph face",
-        "count badge",
-        "delivered",
-        "working",
-        "working · fallback",
-        "resting",
-        "selected",
-    ):
-        expect(sample(name)).to_have_css("cursor", "default")
-
-    axes = atlas.locator(".lf-margin-entry").evaluate_all(
-        """buttons => ({
-          behaviors: buttons.map(button => button.dataset.lfBehavior),
-          tones: buttons.map(button => button.dataset.lfTone),
-          ranks: buttons.map(button => button.dataset.lfRank),
-        })"""
-    )
-    grammar = page.evaluate(
-        """async () => {
-          const {CONTRIBUTION_ENTRY_SCHEMA} =
-            await window.__lfCheckApi();
-          return CONTRIBUTION_ENTRY_SCHEMA;
-        }"""
-    )
-    for axis in ("behaviors", "tones", "ranks"):
-        assert set(axes[axis]) == set(grammar[axis]), (
-            f"the gallery shows {sorted(set(axes[axis]))} of the declared "
-            f"{axis} {grammar[axis]}"
-        )
-
-    glyph = sample("glyph face")
-    expect(glyph.locator(".lf-margin-entry-glyph")).to_have_text("🤔")
-    count = sample("count badge")
-    expect(count.locator(":scope > .lf-badges > .lf-badge-count")).to_have_text("3")
-    # A margin entry's preview is the browser's own tooltip, its label then its context.
-    expect(sample("label + context")).to_have_attribute(
-        "title", "Label + context · Patch ready"
-    )
-
-    resting = sample("resting")
-    picked_up = sample("delivered")
-    working = sample("working")
-    stale = sample("update stale")
-    fallback = sample("working · fallback")
-    expect(resting).not_to_have_attribute("data-lf-agent-workflow", re.compile(".+"))
-    expect(resting).not_to_have_attribute("data-lf-turn", re.compile(".+"))
-    expect(sample("my turn")).to_have_attribute("data-lf-turn", "user")
-    expect(picked_up).to_have_attribute("data-lf-agent-workflow", "delivered")
-    expect(picked_up).to_have_css(
-        "border-top-color",
-        resting.evaluate("node => getComputedStyle(node).borderTopColor"),
-    )
-    expect(picked_up).to_have_css(
-        "background-color",
-        resting.evaluate("node => getComputedStyle(node).backgroundColor"),
-    )
-    expect(picked_up).to_have_css("box-shadow", "none")
-    picked_up_icon = picked_up.locator(".lf-margin-entry-icon")
-    expect(picked_up_icon).to_have_attribute("data-lf-icon", "comment")
-    expect(picked_up_icon).to_have_css("color", token_colour(page, "--lf-accent"))
-    for control in (working, fallback):
-        expect(control).to_have_attribute("data-lf-agent-workflow", "working")
-        expect(control).to_have_css(
-            "border-top-color",
-            resting.evaluate("node => getComputedStyle(node).borderTopColor"),
-        )
-        expect(control).to_have_css(
-            "background-color",
-            resting.evaluate("node => getComputedStyle(node).backgroundColor"),
-        )
-        expect(control).to_have_css("box-shadow", "none")
-    expect(working.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "comment"
-    )
-    expect(fallback.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "activity"
-    )
-    expect(stale).not_to_have_attribute("data-lf-agent-workflow", re.compile(".+"))
-    expect(stale.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "activity"
-    )
-    for name, icon in (
-        ("sent", "sent"),
-        ("waiting for delivery", "waiting"),
-        ("queued", "pickup"),
-        ("turn ended", "waiting"),
-    ):
-        status = sample(name)
-        expect(status).to_have_attribute("role", "status")
-        expect(status.locator(".lf-margin-entry-icon")).to_have_attribute(
-            "data-lf-icon", icon
-        )
-    not_selected = sample("resting")
-    selected = sample("selected")
-    expect(not_selected).not_to_have_attribute(
-        "data-lf-target-selected", re.compile(".*")
-    )
-    expect(selected).to_have_attribute("data-lf-target-selected", "")
-    expect(selected).to_have_css("border-top-color", token_colour(page, "--lf-ok"))
-    expect(selected).to_have_css(
-        "border-top-width",
-        not_selected.evaluate("node => getComputedStyle(node).borderTopWidth"),
-    )
-    expect(selected).to_have_css("box-shadow", "none")
-    expect(working.locator(".lf-margin-entry-icon")).to_have_css(
-        "color", token_colour(page, "--lf-accent")
-    )
-
-    interactive = sample("hover or focus")
-    interactive.hover()
-    expect(interactive).to_have_css("background-color", token_colour(page, "--lf-chip"))
-    expect(interactive).to_have_css(
-        "border-top-color", token_colour(page, "--lf-accent")
-    )
-    expect(interactive).to_have_attribute(
-        "title", "Hover or focus · Inspect the source"
-    )
-    page.mouse.move(0, 0)
-    interactive.focus()
-    page.keyboard.press("Tab")
-    page.keyboard.press("Shift+Tab")
-    expect(interactive).to_be_focused()
-    expect(interactive).to_have_css("outline-style", "solid")
-
-    opened = sample("open")
-    opened_result = atlas.locator(
-        '[data-margin-entry-sample="open"] .margin-entry-gallery-disclosure'
-    )
-    expect(opened).to_have_attribute("aria-expanded", "true")
-    expect(opened).to_have_css("border-top-color", token_colour(page, "--lf-accent"))
-    expect(opened_result).to_be_visible()
-    opened.click()
-    expect(opened).to_have_attribute("aria-expanded", "false")
-    expect(opened_result).to_be_hidden()
 
     projection = page.locator(
         '[data-lf-margin-for="bg-margin-controls-samples"]'
@@ -1420,7 +1261,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     # The On Me sequence follows the same contract: the view opens on its first card.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     expect(page.locator(".lf-fp-on-item").first).to_be_focused()
     expect(page.locator(CHIPS)).to_have_count(0)
 
@@ -1438,7 +1279,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     # where it was.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     sheet = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -1460,7 +1301,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     )
     page.keyboard.press("Escape")
     page.wait_for_function("() => window.__lfPageMapClosed")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 

@@ -32,7 +32,7 @@ test("single-stop settled stay-put and in-flight reuse", () => {
   // Explicit stay: false (e.g. `m` from thread wrapper to a specific message inside it)
   // still runs arrival instead of staying put.
   const forceArrive = beginStep(IDLE, {
-    walk: "queue",
+    walk: "on-list",
     dir: 1,
     stops: ["thread:t1"],
     nextToken,
@@ -46,7 +46,7 @@ test("single-stop settled stay-put and in-flight reuse", () => {
 
   // Second press while already arriving at the only stop reuses the active flight.
   const reused = beginStep(forceArrive.state, {
-    walk: "queue",
+    walk: "on-list",
     dir: 1,
     stops: ["thread:t1"],
     nextToken,
@@ -267,7 +267,7 @@ test("in-flight retirement on modifiers, walk switch, non-walk input, and disapp
   // Switching walks or losing the target stop falls back to resolveSettled.
   let settledCalled = false;
   const switched = beginStep(s1, {
-    walk: "queue",
+    walk: "on-list",
     dir: 1,
     stops: ["q1", "q2"],
     nextToken,

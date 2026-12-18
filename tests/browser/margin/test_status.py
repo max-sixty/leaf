@@ -776,10 +776,10 @@ def test_a_thread_an_open_task_holds_says_so_beside_the_page(browser, serve):
     # Until the agent answers, On the agent lists the answer it owes by the same name.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.locator(".lf-floating-panel .lf-fp-filters button").nth(2).click()
-    queue = page.locator(panel_view("queue"))
-    owed = queue.locator('.lf-fp-on-item[data-lf-list="agent"]')
+    view = page.locator(panel_view("on-list"))
+    owed = view.locator('.lf-fp-on-item[data-lf-list="agent"]')
     expect(owed).to_have_count(1)
     expect(owed.get_by_role("button").locator(".lf-fp-label")).to_have_text(named)
     page.keyboard.press("Escape")

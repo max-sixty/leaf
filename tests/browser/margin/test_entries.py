@@ -1,7 +1,6 @@
 """How each margin entry is drawn, labelled and kept through repaints. The bounds on a
-repaint's work are held on the corpus (`journeys/test_render_check.py`), and the feature
-gallery's margin atlas is read on the gallery's one journey
-(`journeys/test_render_navigation.py`)."""
+repaint's work are held on the corpus (`journeys/test_render_check.py`), and every face
+an entry wears is reviewed with `uv run leaf-dev margin-entries`."""
 
 import re
 
@@ -32,7 +31,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply, open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, contribute
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -140,27 +139,131 @@ def _refreshes_restate_no_margin_name(page, population):
     assert refresh["pageBoxes"] > 0, refresh
 
 
-@pytest.mark.parametrize("annotations", ["overlay", "page"])
-def test_an_inline_contribution_name_needs_no_physical_margin(
-    browser, serve, annotations
+def test_a_contributed_control_says_its_name_and_what_its_context_and_title_add(
+    browser, serve
 ):
-    """The shared control says its name, with what its title adds, to a resting pointer
-    and to a screen reader wherever a page seats it."""
-    source = leaf_page("Inline names", '<button id="inline">Read</button>').replace(
-        "<body>", f'<body data-annotations="{annotations}">'
+    """The control Leaf draws for a contribution says its name, with what its context
+    and title add, to a resting pointer, and its name to a screen reader. Every surface
+    draws a contribution's control the same way (`contributedControl`)."""
+    page = open_page(
+        browser, serve(leaf_page("Entry names", '<p id="target">Read it.</p>'))
     )
-    page = open_page(browser, serve(source))
-    page.evaluate(
-        """async () => {
-          const {presentContributionEntry} =
-            await window.__lfWidgetApi();
-          presentContributionEntry(document.getElementById('inline'),
-            {key: 'inline', icon: 'dot', label: 'Read inline name',
-              title: 'Reads at once'});
-        }"""
+    contribute(
+        page,
+        {
+            "target": {
+                "icon": "dot",
+                "label": "Read inline name",
+                "context": "Patch ready",
+                "title": "Reads at once",
+                "behavior": "disclosure",
+            }
+        },
     )
     control = page.get_by_role("button", name="Read inline name", exact=True)
-    expect(control).to_have_attribute("title", "Read inline name · Reads at once")
+    expect(control).to_have_attribute(
+        "title", "Read inline name · Patch ready · Reads at once"
+    )
+
+
+def test_a_refresh_restates_nothing_on_a_status_entry(browser, serve):
+    """A status entry, which nothing presses, stands on a span seat rather than a
+    button, and a refresh restates none of what that seat's writer wrote."""
+    page = open_page(
+        browser, serve(leaf_page("A status", '<p id="target">Recorded.</p>'))
+    )
+    resized(page, 1440, 900)
+    contribute(
+        page, {"target": {"icon": "sent", "label": "Sent", "behavior": "status"}}
+    )
+    status = page.locator('.lf-margin-entry[data-lf-behavior="status"]')
+    expect(status).to_have_attribute("role", "status")
+    margins_laid_out(page)
+    _refreshes_restate_no_margin_name(
+        page, {'.lf-margin-entry[data-lf-behavior="status"]': 1}
+    )
+
+
+FACES_PAGE = leaf_page(
+    "Face treatments",
+    '<lf-group id="ask" label="Keep the store?"><h2>Keep the store?</h2>'
+    '<lf-options id="ask-choice"><lf-option id="keep">Keep</lf-option>'
+    '<lf-option id="drop">Drop</lf-option></lf-options></lf-group>'
+    '<p id="open">An open disclosure.</p>'
+    '<p id="shut">A shut disclosure.</p>'
+    '<p id="glyph">A glyph.</p>'
+    '<p id="held">An action that waits.</p>'
+    '<p id="delivered">An entry the agent took in.</p>',
+)
+
+
+def test_a_face_wears_what_its_entry_and_the_user_s_place_say(browser, serve):
+    """An open disclosure wears the accent border, a disclosure under the pointer the
+    chip ground and accent border with the pointer hand, and one the keyboard is on a
+    solid ring; an entry that takes no press wears the plain arrow, one the agent took
+    in its icon in the accent with no shadow, and a glyph stands in place of an icon.
+    The marker of the question the user arrived at wears the user's green, at the width
+    it had, with no shadow."""
+    page = open_page(browser, serve(FACES_PAGE))
+    resized(page, 1440, 900)
+    contribute(
+        page,
+        {
+            "open": {
+                "icon": "inbox",
+                "label": "Open",
+                "behavior": "disclosure",
+                "relation": {"kind": "element", "id": "open", "expanded": True},
+            },
+            "shut": {"icon": "comment", "label": "Shut", "behavior": "disclosure"},
+            "glyph": {"glyph": "🤔", "label": "Thinking", "behavior": "disclosure"},
+            "held": {"icon": "check", "label": "Held", "disabled": True},
+            "delivered": {
+                "icon": "comment",
+                "label": "Delivered",
+                "behavior": "disclosure",
+                "workflowReceipt": {
+                    "id": "delivered",
+                    "subject": {"kind": "widget", "id": "delivered"},
+                    "state": "waiting",
+                    "reason": None,
+                    "taken_in": True,
+                },
+            },
+        },
+    )
+    accent = token_colour(page, "--lf-accent")
+    opened = page.get_by_role("button", name="Open", exact=True)
+    expect(opened).to_have_attribute("aria-expanded", "true")
+    expect(opened).to_have_css("border-top-color", accent)
+    glyph = page.get_by_role("button", name="Thinking", exact=True)
+    expect(glyph.locator(".lf-margin-entry-glyph")).to_have_text("🤔")
+    expect(page.get_by_role("button", name="Held", exact=True)).to_have_css(
+        "cursor", "default"
+    )
+    shut = page.get_by_role("button", name="Shut", exact=True)
+    shut.hover()
+    expect(shut).to_have_css("cursor", "pointer")
+    expect(shut).to_have_css("background-color", token_colour(page, "--lf-chip"))
+    expect(shut).to_have_css("border-top-color", accent)
+    page.mouse.move(0, 0)
+    shut.focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(shut).to_be_focused()
+    expect(shut).to_have_css("outline-style", "solid")
+    delivered = page.get_by_role("button", name="Delivered", exact=True)
+    expect(delivered).to_have_attribute("data-lf-agent-workflow", "delivered")
+    expect(delivered.locator(".lf-margin-entry-icon")).to_have_css("color", accent)
+    expect(delivered).to_have_css("box-shadow", "none")
+
+    marker = page.locator('[data-lf-margin-for="ask"] .lf-margin-marker')
+    width = marker.evaluate("node => getComputedStyle(node).borderTopWidth")
+    page.keyboard.press("m")
+    expect(marker).to_have_attribute("data-lf-target-selected", "")
+    expect(marker).to_have_css("border-top-color", token_colour(page, "--lf-ok"))
+    expect(marker).to_have_css("border-top-width", width)
+    expect(marker).to_have_css("box-shadow", "none")
 
 
 QUESTION_MARKERS_PAGE = leaf_page(

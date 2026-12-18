@@ -13,7 +13,7 @@
    neither the question nor its answer.
 
    Focus, through records/current-target.js, determines which question wears the location
-   ring. The m/M work walk visits the user's current queue; an answered question can
+   ring. The m/M walk visits On Me; an answered question can
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
@@ -259,7 +259,7 @@ export function createQuestionView({
   //
   // The question and every box it shows through wear its stamp and its ring
   // (readings/target-paint.js, `paintLocation`): the question is what carries the id
-  // captureView writes down and the place the queue walk measures from, while a landing
+  // captureView writes down and the place the m/M walk measures from, while a landing
   // keeps the ring's room at a scroller's edge round each box it lands on (chrome.css).
   function markHere() {
     const held = focused(readAtom);
@@ -418,7 +418,7 @@ export function createQuestionView({
     );
   }
 
-  // Being on one question: what m and Shift+m do once the queue walk has decided on a question
+  // Being on one question: what m and Shift+m do once their walk has decided on a question
   // (panel/on-list-walk.js), what an On Me row does, and what a Page Map entry does having
   // been told outright. One
   // function because it is one act — a second would be a second answer to "how do I put

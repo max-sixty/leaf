@@ -854,6 +854,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-authoring.md",
         "skills/leaf/references/page-behavior.md",
         "skills/leaf/references/page-layout.md",
+        "skills/leaf/references/page-margins-and-layers.md",
         "skills/leaf/references/live-samples.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
@@ -4653,7 +4654,8 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
 def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     """`instructions` in `config.toml` is returned stripped as `user_instructions` on
     `cmd_init` and `handoff_page` (shared by `page claim` and non-persistent
-    `server start`), stays absent when unset or blank, and refuses invalid config
+    `server start`), stays absent when unset or blank, ignores unknown keys
+    (including non-string ones), and refuses malformed TOML or a non-string value
     before creating a page directory."""
     config = machine_model.settings_path()
     page = tmp_path / "page"
@@ -4667,13 +4669,20 @@ def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
 
     config.write_text(
         "instructions = '''\n  Load the leaf-preferences skill.\nPrefer ui.\n'''\n"
+        'instruction = "typo"\n'
+        'future_list = ["a"]\n'
+        "\n[future]\nx = 1\n"
     )
     expected = "Load the leaf-preferences skill.\nPrefer ui."
     assert vendoring_model.cmd_init(page)["user_instructions"] == expected
     assert hosting_model.handoff_page(page)["user_instructions"] == expected
 
     uncreated = tmp_path / "never-made"
-    config.write_text('instruction = "typo"\n')
-    with pytest.raises(Refused, match=r"config\.toml"):
-        vendoring_model.cmd_init(uncreated)
-    assert not uncreated.exists()
+    for invalid, pattern in (
+        ("instructions = 123\n", r"config\.toml: instructions takes a string, not 123"),
+        ("instructions = [\n", r"config\.toml:"),
+    ):
+        config.write_text(invalid)
+        with pytest.raises(Refused, match=pattern):
+            vendoring_model.cmd_init(uncreated)
+        assert not uncreated.exists()

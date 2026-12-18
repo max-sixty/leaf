@@ -28,10 +28,10 @@ something anywhere in the package:
   `harness.owner_lives` (or `service.claim_is_active` for a page claim);
 - a setting the user states once for every Leaf on the machine, such as the host new
   pages are served on, is a key of the config file `machine.settings` reads, since each
-  harness starts Leaf from an environment of its own. A setting only one harness's
-  module reads is that harness's plugin option instead, such as Claude Code's
-  `userConfig`, which a Leaf whose manifest lacks it ignores, where an older Leaf
-  refuses a config-file key it doesn't know.
+  harness starts Leaf from an environment of its own; `machine.settings` ignores keys
+  it doesn't know so a newer Leaf can add one without breaking an older copy sharing
+  the file. A setting only one harness's module reads is that harness's plugin option
+  instead, such as Claude Code's `userConfig`.
 
 Where the agent's work stands has one vocabulary (`base/standing.py`), and Python
 decides it once for every surface: `records/activity.py` for the page and

@@ -23,8 +23,9 @@ conventions below keep the runtime's names on the module's side of the call. A m
 follows them, though the checks don't all hold them:
 
 - A function takes the test's intent in the test's own terms, such as an id, words, a
-  flag or one of the runtime's values the test picks, such as a tone, and returns what
-  the test asserts on in the same terms. The module builds the runtime's objects and
+  flag or one of the runtime's values the test picks, such as a tone, and returns the
+  test's question answered, or what the test asserts on in the same terms, rather than
+  a runtime value for Python to compare. The module builds the runtime's objects and
   reads its answers, so a renamed field fails `tsc` in the module rather than passing
   `ty` in a Python dict. `leaf_commands.reply(page, thread, text)` builds the
   `ThreadAction` a widget issues; `comment_capture.selected_passage` returns the quote
@@ -36,8 +37,9 @@ follows them, though the checks don't all hold them:
 - `tsc` checks an object literal against the runtime's type only where the literal
   meets that type directly: as an argument, an annotated variable or an annotated
   return. A literal a callback returns, or one merged in through a conditional spread,
-  is inferred first and passes unchecked. So a module hands the runtime its objects as
-  values (`contributions.stand` takes the reading itself rather than a callback that
+  is inferred first and passes unchecked, as does one the module types itself. So a
+  module passes a runtime record, such as an argument object, straight to the call
+  that takes it, hands the runtime its objects as values (`contributions.stand` takes the reading itself rather than a callback that
   builds it), writes an optional field as a property with `undefined` for none, or
   assigns it to the typed object afterwards where its type takes no `undefined`
   (`contributions.contributeControls`), and gives a field the runtime types loosely,
@@ -55,7 +57,9 @@ follows them, though the checks don't all hold them:
   claim rather than a line-for-line port: an existing module call, a reading of the
   DOM the user sees, or a test of the owning module in `tests/runtime/`. It keeps page
   execution, in a module, where layout, ordering, identity or several owners working
-  together is the claim. `diff_landing` hands a DOM-only reading the band's top from
+  together is the claim, and then one call reads all that one assertion compares and
+  awaits each step the script awaited: two calls can see different frames, and lose
+  the order of the steps between them. `diff_landing` hands a DOM-only reading the band's top from
   `landing.band`, and `left_alone` asks the product's own `render_probes.leaf_frame`.
 - A value one call leaves for a later one is module state, set by one export and read
   by another (`posts.ts`, `navigation_threads.returnSubject`). Where a module must
@@ -82,6 +86,12 @@ follows them, though the checks don't all hold them:
   gets a re-export in `browser/runtime/check-api.ts`, the suite's diagnostic entry, as
   `RUNTIME_PAINT_ATTRIBUTE` does for `render_aim.pageMarkup`. Where running in the page
   adds no evidence, the pure function is tested beside its owning module instead.
+- A name a module matches or dispatches, such as a message type or an event, comes
+  from its owner rather than a string literal: imported (`LAYOUT`, through
+  `layout_passes.layoutChanged`), its type imported where loading the owner would
+  change the page (`SAMPLE_READY` from the `lf-sample` widget, in `sample_loads`),
+  or, for a name only `browser/types/runtime-globals.d.ts` declares, `satisfies` that
+  declaration (`commands_ran`), which also types the event's `detail`.
 """
 
 import re

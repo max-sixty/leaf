@@ -123,7 +123,13 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import InPage, panel_seat, served_route, unserved
+from leaf_dev.in_page import (
+    InPage,
+    layout_passes,
+    panel_seat,
+    served_route,
+    unserved,
+)
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -3154,19 +3160,8 @@ def margins_laid_out(page):
     The public widget invalidation runs the normal observer/scheduler path. Its
     native completion event proves placement occurred; no private solver is invoked.
     """
-    page.evaluate(
-        """async () => {
-          window.__lfMarginLaidOut = false;
-          document.addEventListener('lf-margin-layout', () => {
-            window.__lfMarginLaidOut = true;
-          }, {once: true});
-          document.body.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
-    page.wait_for_function(
-        "() => window.__lfMarginLaidOut",
-        timeout=render_probes_model.SERVED_TIMEOUT_MS,
-    )
+    layout_passes.lay_out(page)
+    layout_passes.laid_out.wait(page, timeout=render_probes_model.SERVED_TIMEOUT_MS)
 
 
 def margin_entry(owner: str, key: str | None = None) -> str:

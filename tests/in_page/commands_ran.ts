@@ -1,0 +1,36 @@
+/* What the page says it ran: the `lf-command-invoked` each command's run ends with
+   (dom/keyboard/key-scopes.ts, `sayRan`), recorded from `record` on. Each reading takes
+   what it returns, so the next one starts after it. */
+
+const INVOKED = "lf-command-invoked" satisfies keyof DocumentEventMap;
+type Said = DocumentEventMap[typeof INVOKED]["detail"];
+
+let recorded: Said[] | null = null;
+
+/** Record each command the page says it ran from here on, forgetting any recorded. */
+export function record(): void {
+  const list: Said[] = (recorded = []);
+  document.addEventListener(INVOKED, ({ detail }) => list.push(detail));
+}
+
+const take = (): Said[] => {
+  if (!recorded) throw new Error("nothing records the commands the page runs");
+  return recorded.splice(0);
+};
+
+/** Each command the page said it ran since the last reading, by its id and the binding
+ *  it ran under, or null for none, such as a press. */
+export function said(): [string, unknown][] {
+  return take().map(({ id, binding }) => [id, binding ?? null]);
+}
+
+/** The id of each command the page said it ran since the last reading. */
+export function ids(): string[] {
+  return take().map(({ id }) => id);
+}
+
+/** The title each command the page said it ran since the last reading ran under, as
+ *  the interaction log names its step. */
+export function titles(): string[] {
+  return take().map(({ title }) => title);
+}

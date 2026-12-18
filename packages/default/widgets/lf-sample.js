@@ -358,8 +358,12 @@ const LivePage = Mount.makeStream(
 );
 
 const FullButton = Html.ref("Sample.full", "button");
-// Tells page scripts the sample's page loaded (`lf-sample-ready`) or failed
-// (`lf-sample-failed`, with the failure), from the sample's own element.
+/** What a sample tells page scripts, from its own element, once its page loaded. */
+export const SAMPLE_READY = "lf-sample-ready";
+/** What a sample tells page scripts, with the failure, once its page failed. */
+export const SAMPLE_FAILED = "lf-sample-failed";
+// Tells page scripts the sample's page loaded (`SAMPLE_READY`) or failed
+// (`SAMPLE_FAILED`, with the failure), from the sample's own element.
 export const TellLoad = Command.make(
   "TellSampleLoad",
   { args: { failure: Schema.NullOr(Schema.String) } },
@@ -368,7 +372,7 @@ export const TellLoad = Command.make(
       const refs = yield* Renderer.Refs;
       const sample = Option.getOrNull(yield* refs.lookup(SampleRoot));
       sample?.dispatchEvent(
-        new CustomEvent(failure === null ? "lf-sample-ready" : "lf-sample-failed", {
+        new CustomEvent(failure === null ? SAMPLE_READY : SAMPLE_FAILED, {
           bubbles: true,
           composed: true,
           detail: failure === null ? { sample } : { sample, failure },

@@ -18,6 +18,7 @@ export {
   whenApplicationPresented,
   whenApplicationRegionsPresented,
   whenDocumentPresented,
+  widgetRegion,
 } from "./state/semantic-state.js";
 export {
   USER_VIEW_RESTORE_CASES,

@@ -1,0 +1,67 @@
+/* Work a widget says it has under way (lib/pending-task.js, `PendingTaskEvent`), held
+   and settled by a test, and the page's presentation and rendering that wait on it. */
+import {
+  readApplicationPresentation,
+  renderingState,
+  widgetRegion,
+} from "/runtime/check-api.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+
+type Held = { finish: () => void; fail: (error: Error) => void; settled: boolean };
+const work = new Map<string, Held>();
+
+const named = (name: string): Held => {
+  const held = work.get(name);
+  if (!held) throw new Error(`no work named ${name} is under way`);
+  return held;
+};
+
+/** Say from `element`, inside a widget, that the work `name` is under way, as the
+ *  widget says of its own preparation: the page holds its presentation on it until
+ *  `finish` or `fail` settles it. */
+export function prepare(element: Element, name: string): void {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const held: Held = { finish: resolve, fail: reject, settled: false };
+  const settle = () => {
+    held.settled = true;
+  };
+  promise.then(settle, settle);
+  work.set(name, held);
+  element.dispatchEvent(new PendingTaskEvent(promise));
+}
+
+/** Let the work `name` land. */
+export function finish(name: string): void {
+  named(name).finish();
+}
+
+/** Let the work `name` fail with `message`. */
+export function fail(name: string, message: string): void {
+  named(name).fail(new Error(message));
+}
+
+/** Whether the work `name` has landed or failed. */
+export function settled(name: string): boolean {
+  return named(name).settled;
+}
+
+/** The regions whose presentation the page still waits on. */
+export function presentationPending(): string[] {
+  return [...readApplicationPresentation().pending];
+}
+
+/** How many of the regions the page still waits on draw the widget `id`: its own and
+ *  each drawing's under it. */
+export function drawingsPending(id: string): number {
+  const region = widgetRegion(id);
+  return presentationPending().filter(
+    (pending) => pending === region || pending.startsWith(`${region}:`),
+  ).length;
+}
+
+/** Whether the page's rendering has settled: no update queued and no preparation
+ *  waiting (base/rendering.ts, `renderingState`). */
+export function renderingSettled(): boolean {
+  const { updatesSettled, preparationsSettled } = renderingState();
+  return updatesSettled && preparationsSettled;
+}

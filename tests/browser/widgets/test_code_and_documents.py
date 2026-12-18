@@ -2230,7 +2230,7 @@ def test_a_code_note_can_start_end_or_stand_inside_a_comment_quote(
     assert page.evaluate(
         """async quote => {
           const {resolveAnchor} = await window.__lfCheckApi();
-          const resolved = resolveAnchor({section: 'code', quote});
+          const resolved = resolveAnchor({element: 'code', quote});
           return resolved?.exact && resolved.kind === 'passage'
             && resolved.segments.every(({node}) =>
               node.parentElement.closest('.lf-code-line[data-lf-line="1"]'));

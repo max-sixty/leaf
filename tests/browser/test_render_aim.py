@@ -1131,9 +1131,11 @@ def test_a_comment_on_a_whole_target_stands_by_the_row_it_was_pointed_at(
     )
 
 
+# The group opens with words rather than a heading, so it draws no Comment mark of its
+# own (`<ThreadMark />`), which would carry the comments on it in place of margin rows.
 TALL_QUESTION_PAGE = leaf_page(
     "A tall Ask",
-    '<h1>Route</h1><lf-group id="way" label="Which way?"><h2 id="way-h">Which way?</h2>'
+    '<h1>Route</h1><lf-group id="way" label="Which way?"><p>Which way?</p>'
     + "".join(
         f"<p>Consideration {n} about the route, at length.</p>" for n in range(30)
     )
@@ -1421,15 +1423,16 @@ POINTED_WITHIN = {
     ),
     # A target's first line: its own row stands there already, so a comment pointed at
     # it joins that row, a question's marker's, rather than standing pushed below it.
-    # The group is named by `aria-label`, so its heading carries no id and points at the
-    # group rather than being a target of its own.
+    # The group opens with words rather than a heading, so it draws no Comment mark of
+    # its own (`<ThreadMark />`), which would carry its comments in place of a margin
+    # row, and those words carry no id, so they point at the group.
     "first line": (
         (
-            '<lf-group id="within" label="Which way?"><h2>Which way?</h2><lf-options id="route">'
+            '<lf-group id="within" label="Which way?"><p>Which way?</p><lf-options id="route">'
             '<lf-option id="north">North</lf-option><lf-option id="south">South'
             "</lf-option></lf-options></lf-group>"
         ),
-        ["#within h2"],
+        ["#within > p"],
         0,
     ),
 }

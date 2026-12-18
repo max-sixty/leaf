@@ -53,7 +53,7 @@ from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
-from leaf.source.render_probes import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.in_page import route_modules
 
@@ -784,7 +784,9 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     page.unroute("**/api/event")
 
     local = page.locator("#page-local")
-    assert render_application_boundary.undo(local, "not-a-candidate", "choose") is None
+    assert render_application_boundary.undo(local, "not-a-candidate", "choose", 1) == [
+        {"sent": False, "value": None}
+    ]
     # A verb the widget does not send throws rather than vanishing without a word.
     refused = render_application_boundary.action_refusal(local, "chose")
     assert refused and 'cannot dispatch "chose"' in refused
@@ -801,10 +803,12 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     undo = []
     page.route("**/api/event", lambda route: undo.append(route))
     target = render_application_boundary.undo_targets(local, "choose")[0]
-    # The reading Leaf answers the undo with draws it already; the same undo again
-    # sends nothing, as it stands taken back.
-    assert render_application_boundary.undo(local, target, "choose") == "idle"
-    assert render_application_boundary.undo(local, target, "choose") is None
+    # The reading Leaf answers the undo with draws it already, and the same undo again
+    # in the same task sends nothing, as it stands taken back.
+    assert render_application_boundary.undo(local, target, "choose", 2) == [
+        {"sent": True, "value": "idle"},
+        {"sent": False, "value": None},
+    ]
     holding(page, undo, 1, "the undo of the accepted choose")
     assert len(undo) == 1
     undo_attempt = undo[0].request.post_data_json["attempt"]
@@ -1003,8 +1007,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     expect(page.locator("#page-local .lf-error-reason")).to_have_text(
         "deliberate render failure"
     )
-    widget_preparation.watch_presented(page, None)
-    widget_preparation.presented_since.wait(page, None)
+    widget_preparation.application_presented.wait(page)
     assert page.evaluate("window.__failedLocalRenders") == 1
     failure = 'leaf: <lf-local id="page-local"> failed: deliberate render failure'
     reported_browser_errors(page, failure)
@@ -1034,11 +1037,11 @@ def test_preparation_waits_for_each_piece_of_work(browser, serve):
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     widget_preparation.prepare(button, "sibling")
     widget_preparation.fail(page, "failing", "deliberate preparation failure")
-    one_frame(page)
+    # The page retires the failed work before it reports it.
+    consume_browser_errors(page, "deliberate preparation failure")
     assert not widget_preparation.preparations_settled(page)
     widget_preparation.finish(page, "sibling")
     rendered(page)
-    consume_browser_errors(page, "deliberate preparation failure")
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
 
 
@@ -1432,7 +1435,7 @@ def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
     entries = page.evaluate("history.length")
     package_reader.hold_next_reveal(page)
     render_application_boundary.open_reply(page, "opening", True)
-    package_reader.reveal_asked(page)
+    package_reader.reveal_asked.wait(page)
     page.keyboard.press("Tab")
     page.evaluate("""() => {
       let active = document.activeElement;
@@ -1765,7 +1768,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     assert render_application_boundary.compose_on(actions)
     expect(page.locator(".lf-response-control")).to_be_focused()
     assert render_application_boundary.readings_held_apart(page) == {
-        "separatePlaces": True,
+        "emptyPlacesApart": True,
         "anchorFrozen": True,
         "anchoredTo": "actions",
     }
@@ -2181,8 +2184,12 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
     ) == [2, 8, "backward"]
     assert editor.bounding_box() == before
+    # Leaf tells the package the reading it shows, which holds the reply back.
+    assert package_reader.told_of(page, "answer")
     assert not package_reader.told_of(page, "later-answer")
     package_reader.redraw(page, False)
+    assert package_reader.told_of(page, "answer")
+    assert not package_reader.told_of(page, "later-answer")
     if mode != "Reply only":
         expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
             "One paragraph."
@@ -2309,7 +2316,6 @@ def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, 
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    render_application_boundary.created_delivered(page)
     rendered(page)
     assert pending_part.evaluate(
         """(node, attempt) => node.isConnected &&

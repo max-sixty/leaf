@@ -26,4 +26,3 @@ reads_within = InPage("tests/in_page/render_application_boundary.js", "readsWith
 offer_messages_on_press = InPage("tests/in_page/render_application_boundary.js", "offerMessagesOnPress")
 start_thread_on_press = InPage("tests/in_page/render_application_boundary.js", "startThreadOnPress")
 created_key = InPage("tests/in_page/render_application_boundary.js", "createdKey")
-created_delivered = InPage("tests/in_page/render_application_boundary.js", "createdDelivered")

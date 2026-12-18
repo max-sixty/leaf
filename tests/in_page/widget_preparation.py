@@ -13,4 +13,5 @@ drawings_pending = InPage("tests/in_page/widget_preparation.js", "drawingsPendin
 rendering_settled = InPage("tests/in_page/widget_preparation.js", "renderingSettled")
 watch_presented = InPage("tests/in_page/widget_preparation.js", "watchPresented")
 presented_since = InPage("tests/in_page/widget_preparation.js", "presentedSince")
+application_presented = InPage("tests/in_page/widget_preparation.js", "applicationPresented")
 preparations_settled = InPage("tests/in_page/widget_preparation.js", "preparationsSettled")

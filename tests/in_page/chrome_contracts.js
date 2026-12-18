@@ -7,7 +7,6 @@ import {
   marksSheet,
   notice,
   registerContribution,
-  stackLevel as levelOf,
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { nameOf, readAtom, shadowStage } from "/runtime/widget-api.js";
@@ -57,11 +56,9 @@ export function deliveredSheets(files                        )
   };
 }
 
-/** Where `element` stacks, as paint, chips and landings ask it (dom/geometry.ts,
- *  `stackLevel`): Infinity in the top layer. */
-export function stackLevel(element         )         {
-  return levelOf(element);
-}
+// Where an element stacks, as paint, chips and landings ask it (dom/geometry.ts):
+// Infinity in the top layer.
+export { stackLevel } from "/runtime/check-api.js";
 
 /** Stand an action labelled with its words on each element `labels` names by id. */
 export function offerActions(labels                        )       {

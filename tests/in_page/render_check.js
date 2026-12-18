@@ -5,7 +5,6 @@ import {
   attachApplicationPresentation,
   capturePlace,
   focused,
-  keyReading,
   placeNode,
   readAtom,
   readingRegions,
@@ -17,6 +16,7 @@ import {
 } from "/runtime/check-api.js";
 import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
+import { availableCommands } from "./keyboard.js";
 
 const scrollers = () =>
   new Set([
@@ -80,9 +80,11 @@ export function askedOfSkipped(
     return box;
   };
   const held = boxes.map(byId);
-  const skipped = held.every(
-    (box) => !box.querySelector("p")?.checkVisibility({ contentVisibilityAuto: true }),
-  );
+  const skipped = held.every((box) => {
+    const words = box.querySelector("p");
+    if (!words) throw new Error(`#${box.id} holds no paragraph to skip`);
+    return !words.checkVisibility({ contentVisibilityAuto: true });
+  });
   const asked = new Set         ();
   const element = Element.prototype;
   const { checkVisibility, getBoundingClientRect, getClientRects } = element;
@@ -231,9 +233,7 @@ export function handedDecisions()                            {
 export function commentsOnItemHere()          {
   const at = focused(readAtom);
   if (!at || !closestAcross(at, "main")) return false;
-  return (keyReading(readAtom)?.reading.bindings ?? []).some(
-    ({ binding, to }) => binding === "c" && to.command === "comment.create",
-  );
+  return availableCommands()["comment.create"]?.includes("c") ?? false;
 }
 
 /** Where the focus stands in a thread, by the runtime's own selectors
@@ -252,4 +252,26 @@ export function focusInThread()                          {
   });
   if (!at || !thread || !drawn || !seenRect(at, new Map())) return null;
   return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? "reply" : "card";
+}
+
+/** Whether the render driver has marked a rendering turn it asked for presented by the
+ *  time an IntersectionObserver that turn delivers to runs (`requestFrame`,
+ *  `framePresented`, src/leaf/source/render-probes/driver.js). */
+export function turnPresentedAtObserver()                   {
+  const driver = globalThis.__leafRenderDriver;
+  const turn = driver.requestFrame();
+  return new Promise((resolve) => {
+    const observer = new IntersectionObserver(() => {
+      observer.disconnect();
+      resolve(driver.framePresented(turn));
+    });
+    observer.observe(document.body);
+  });
+}
+
+/** The id of each part `visual` declares itself (`lfParts.read`), admitted or not. */
+export function declaredParts(visual             )           {
+  const read = visual.lfParts?.read;
+  if (!read) throw new Error(`#${visual.id} declares no parts`);
+  return [...read()].map((part) => part.id);
 }

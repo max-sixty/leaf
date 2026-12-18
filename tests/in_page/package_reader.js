@@ -14,6 +14,7 @@ import { threadRow } from "./thread_reading.js";
 
 
 
+
 // The spec the presentation calls through, so replacing one of its `parts`, `held` or
 // `reveal` steers the presentation, and the presentation Leaf returned.
 let reader                                                    = null;
@@ -74,32 +75,26 @@ export function failNextDrawing(message        )                   {
   );
 }
 
-let reveal
+let reveal                                                            = null;
 
-
-         = null;
-
-/** Hold the reader's next reveal of a thread until `releaseReveal`; `revealAsked` waits
- *  for Leaf to ask it. */
+/** Hold the reader's next reveal of a thread until `releaseReveal`; `revealAsked` says
+ *  whether Leaf has asked for it. */
 export function holdNextReveal()       {
   const { spec } = exposed();
   const present = spec.reveal;
-  const held = {
-    asked: Promise.withResolvers      (),
-    go: Promise.withResolvers      (),
-  };
+  const held = { asked: false, go: Promise.withResolvers      () };
   reveal = held;
   spec.reveal = (...args) => {
     spec.reveal = present;
-    held.asked.resolve();
+    held.asked = true;
     return held.go.promise.then(() => present(...args));
   };
 }
 
-/** Wait until Leaf asks the reader for the reveal `holdNextReveal` holds. */
-export function revealAsked()                {
+/** Whether Leaf has asked the reader for the reveal `holdNextReveal` holds. */
+export function revealAsked()          {
   if (!reveal) throw new Error("no reveal is held");
-  return reveal.asked.promise;
+  return reveal.asked;
 }
 
 /** Let the held reveal go on. */
@@ -138,7 +133,7 @@ export function offerReplyAlone(region         , id        )                {
   const outlet = document.createElement("div");
   outlet.id = `${id}-reply-outlet`;
   region.replaceChildren(outlet);
-  exposed().spec.parts = () => [
+  exposed().spec.parts = ()         => [
     { outlet: outlet.id, part: "reply", thread: row.key, message: null },
   ];
   return redraw(true);
@@ -148,11 +143,11 @@ export function offerReplyAlone(region         , id        )                {
  *  the threads hold them or, with `reversed`, the reverse, and draw the reader again. */
 export function offerMessages(outlet         , reversed         )                {
   if (!outlet.id) throw new Error("an outlet is offered by its id");
-  exposed().spec.parts = (get) => {
+  exposed().spec.parts = (get)         => {
     const messages = readThreads(get).threads.flatMap((thread) =>
-      thread.turns.map((message) => ({
+      thread.turns.map((message)                 => ({
         outlet: outlet.id,
-        part: "message"         ,
+        part: "message",
         thread: thread.key,
         message: message.key,
       })),

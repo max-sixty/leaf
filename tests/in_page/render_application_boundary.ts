@@ -77,7 +77,7 @@ export function standing(): {
  *  tests/render_cases_widgets.py, reads `__heldLocalPresentations`). */
 export function prepareOnMount(id: string, name: string): void {
   const held: unknown = Reflect.get(globalThis, "__heldLocalPresentations");
-  const work = held instanceof Map ? held : new Map<string, Promise<void>>();
+  const work: Map<string, Promise<void>> = held instanceof Map ? held : new Map();
   work.set(id, underWay(name));
   Object.assign(globalThis, { __heldLocalPresentations: work });
 }
@@ -115,18 +115,23 @@ export function readingRefusal(owner: Element): string | null {
  *  the attempt or id that names it. */
 export function undoTargets(owner: Element, verb: string): string[] {
   return (readWidget(owner).actions[verb]?.undo ?? []).map((candidate) =>
-    "attempt" in candidate && typeof candidate.attempt === "string"
-      ? candidate.attempt
-      : candidate.id,
+    "attempt" in candidate ? (candidate.attempt ?? candidate.id) : candidate.id,
   );
 }
 
-/** Take back `target` from `owner`'s widget as its own Undo does (`dispatchWidget`):
- *  the value the reading Leaf answers with gives `verb`, or null where it sent
- *  nothing. */
-export function undo(owner: Element, target: string, verb: string): unknown {
-  const sent = dispatchWidget(owner, { kind: "undo", target });
-  return sent ? (sent.reading.state[verb]?.value ?? null) : null;
+/** Take back `target` from `owner`'s widget `times` times in one task, as its own Undo
+ *  does (`dispatchWidget`): for each, whether it sent anything, and the value the
+ *  reading Leaf answered with gives `verb`. */
+export function undo(
+  owner: Element,
+  target: string,
+  verb: string,
+  times: number,
+): { sent: boolean; value: unknown }[] {
+  return Array.from({ length: times }, () => {
+    const sent = dispatchWidget(owner, { kind: "undo", target });
+    return { sent: sent !== null, value: sent?.reading.state[verb]?.value ?? null };
+  });
 }
 
 /** The id of the first work item waiting on the user that a widget asks
@@ -200,11 +205,11 @@ export function threadsHeldOnce(): boolean {
   return readThreads(readAtom).threads === readThreads(readAtom).threads;
 }
 
-/** What the page's threads reading lets a caller keep: whether two regions' readings
- *  each hold places of their own, whether the open comment box's anchor is frozen,
- *  and the element it is anchored to. */
+/** What the page's threads reading lets a caller keep: whether two regions that hold
+ *  no thread each read empty places of their own, whether the open comment box's
+ *  anchor is frozen, and the element it is anchored to. */
 export function readingsHeldApart(): {
-  separatePlaces: boolean;
+  emptyPlacesApart: boolean;
   anchorFrozen: boolean;
   anchoredTo: string | null;
 } {
@@ -212,7 +217,8 @@ export function readingsHeldApart(): {
   const second = readThreads(readAtom, document.createElement("div"));
   const { composing } = readThreads(readAtom);
   return {
-    separatePlaces: first.places !== second.places,
+    emptyPlacesApart:
+      first.places !== second.places && !first.places.size && !second.places.size,
     anchorFrozen: composing !== null && Object.isFrozen(composing.anchor),
     anchoredTo: composing?.anchor.element ?? null,
   };
@@ -244,31 +250,22 @@ export function offerMessagesOnPress(outlet: Element, key: string): void {
   document.addEventListener("keydown", offer);
 }
 
-let created: { key: string; delivery: Promise<unknown> } | null = null;
+let created: string | null = null;
 
 /** On the next press of `key`, start a thread of `text` as a package's control does
- *  (`threadActions.create`); `createdKey` and `createdDelivered` follow it. */
+ *  (`threadActions.create`), which `createdKey` names. */
 export function startThreadOnPress(key: string, text: string): void {
   const start = (event: KeyboardEvent) => {
     if (event.key !== key) return;
     document.removeEventListener("keydown", start);
-    created = getService(ThreadActions).threadActions.create({ text });
+    created = getService(ThreadActions).threadActions.create({ text })?.key ?? null;
   };
   document.addEventListener("keydown", start);
 }
 
-const started = () => {
-  if (!created) throw new Error("no thread was started");
-  return created;
-};
-
 /** The key of the thread `startThreadOnPress` started, which its message's
  *  `data-lf-attempt` names until the log admits it. */
 export function createdKey(): string {
-  return started().key;
-}
-
-/** Wait for the delivery of the thread `startThreadOnPress` started to end. */
-export async function createdDelivered(): Promise<void> {
-  await started().delivery;
+  if (!created) throw new Error("no thread was started");
+  return created;
 }

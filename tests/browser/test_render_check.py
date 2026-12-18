@@ -1351,18 +1351,7 @@ def test_a_rendering_turn_ends_after_its_intersection_observer_deliveries(
     `rendered` read the page before those callbacks ran."""
     page = open_page(browser, serve(LONG_PAGE))
     rendered(page)
-    marked_first = page.evaluate(
-        """() => new Promise(resolve => {
-          const driver = globalThis.__leafRenderDriver;
-          const turn = driver.requestFrame();
-          const observer = new IntersectionObserver(() => {
-            observer.disconnect();
-            resolve(driver.framePresented(turn));
-          });
-          observer.observe(document.body);
-        })"""
-    )
-    assert marked_first is False
+    assert render_check.turn_presented_at_observer(page) is False
 
 
 def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch):
@@ -1725,17 +1714,13 @@ flowchart TD
     )
     expect(page.locator("#life svg")).to_contain_text("Preparing order")
     expect(page.locator("#exchange svg")).to_contain_text("Order handshake")
-    assert set(
-        page.locator("#life").evaluate("e => e.lfParts.read().map(part => part.id)")
-    ) == {
+    assert set(render_check.declared_parts(page.locator("#life"))) == {
         "node:A",
         "node:B",
         "node:Fetch",
         "node:Build",
     }
-    assert page.locator("#exchange").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#exchange")) == [
         "node:User",
         "node:Server",
     ]
@@ -1777,9 +1762,7 @@ flowchart TD
         assert all(p["contrast"] >= 4.5 for p in paint), (scheme, paint)
         assert svg.evaluate("e => e === document.querySelector('#exchange svg')")
 
-    assert page.locator("#identities").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#identities")) == [
         "node:123",
         "node:%CE%A9",
     ]

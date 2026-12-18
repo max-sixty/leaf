@@ -13,6 +13,7 @@ type Register = Context.Service.Shape<
 >["registerThreadPresentation"];
 type Spec = Parameters<Register>[1];
 type Registration = ReturnType<Register>;
+type Offers = ReturnType<Spec["parts"]>;
 
 // The spec the presentation calls through, so replacing one of its `parts`, `held` or
 // `reveal` steers the presentation, and the presentation Leaf returned.
@@ -74,32 +75,26 @@ export function failNextDrawing(message: string): Promise<boolean> {
   );
 }
 
-let reveal: {
-  asked: PromiseWithResolvers<void>;
-  go: PromiseWithResolvers<void>;
-} | null = null;
+let reveal: { asked: boolean; go: PromiseWithResolvers<void> } | null = null;
 
-/** Hold the reader's next reveal of a thread until `releaseReveal`; `revealAsked` waits
- *  for Leaf to ask it. */
+/** Hold the reader's next reveal of a thread until `releaseReveal`; `revealAsked` says
+ *  whether Leaf has asked for it. */
 export function holdNextReveal(): void {
   const { spec } = exposed();
   const present = spec.reveal;
-  const held = {
-    asked: Promise.withResolvers<void>(),
-    go: Promise.withResolvers<void>(),
-  };
+  const held = { asked: false, go: Promise.withResolvers<void>() };
   reveal = held;
   spec.reveal = (...args) => {
     spec.reveal = present;
-    held.asked.resolve();
+    held.asked = true;
     return held.go.promise.then(() => present(...args));
   };
 }
 
-/** Wait until Leaf asks the reader for the reveal `holdNextReveal` holds. */
-export function revealAsked(): Promise<void> {
+/** Whether Leaf has asked the reader for the reveal `holdNextReveal` holds. */
+export function revealAsked(): boolean {
   if (!reveal) throw new Error("no reveal is held");
-  return reveal.asked.promise;
+  return reveal.asked;
 }
 
 /** Let the held reveal go on. */
@@ -138,7 +133,7 @@ export function offerReplyAlone(region: Element, id: string): Promise<void> {
   const outlet = document.createElement("div");
   outlet.id = `${id}-reply-outlet`;
   region.replaceChildren(outlet);
-  exposed().spec.parts = () => [
+  exposed().spec.parts = (): Offers => [
     { outlet: outlet.id, part: "reply", thread: row.key, message: null },
   ];
   return redraw(true);
@@ -148,11 +143,11 @@ export function offerReplyAlone(region: Element, id: string): Promise<void> {
  *  the threads hold them or, with `reversed`, the reverse, and draw the reader again. */
 export function offerMessages(outlet: Element, reversed: boolean): Promise<void> {
   if (!outlet.id) throw new Error("an outlet is offered by its id");
-  exposed().spec.parts = (get) => {
+  exposed().spec.parts = (get): Offers => {
     const messages = readThreads(get).threads.flatMap((thread) =>
-      thread.turns.map((message) => ({
+      thread.turns.map((message): Offers[number] => ({
         outlet: outlet.id,
-        part: "message" as const,
+        part: "message",
         thread: thread.key,
         message: message.key,
       })),

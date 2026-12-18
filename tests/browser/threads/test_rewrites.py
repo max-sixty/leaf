@@ -760,6 +760,11 @@ def test_a_package_feed_keeps_a_rewrite_where_a_card_would(browser, serve):
     page, workspace, message = _rewrite_surface(browser, serve, "feed")
     mine = message.get_attribute("data-lf-event")
     feed = workspace.get_by_role("button", name="Feed", exact=True)
+    # Each of the reader's outlets holds the one part it offers.
+    outlets = workspace.locator(".reader > div")
+    expect(outlets).to_have_count(3)
+    for outlet in outlets.all():
+        expect(outlet.locator(".lf-primary-part")).to_have_count(1)
     expect(
         workspace.locator(".lf-msg[data-lf-author=agent] .lf-msg-edit")
     ).to_have_count(0)

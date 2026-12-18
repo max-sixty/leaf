@@ -459,7 +459,7 @@ Each document-pass stage goes in the PR that removes its last user.
     two `closeLayer` calls with their opener record and `mount()`, the list's
     `declareKeys`, `setReact`'s repair branch and `pressControl`'s owner fold.
   - **F, the rest**, in three PRs, the last deleting the owners:
-    - **The margin's closes: done (#PR1).** The thread card closes by its draw: a close
+    - **The margin's closes: done (#10113).** The thread card closes by its draw: a close
       names where it hands on a user the card holds (`close`, `CardLanding`), and once
       the draw that closed the card has committed, its view hands them on through
       `handOn`, unless a newer gesture or the close's own act has placed them (`Leave`,
@@ -687,7 +687,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the margin's
-  closes (#PR1).
+  closes (#10113).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

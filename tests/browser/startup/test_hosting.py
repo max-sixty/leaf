@@ -284,7 +284,7 @@ def test_a_sample_the_reader_would_see_arrive_holds_presentation(browser, serve)
     sample_loads.hear(page)
     release()
     wait_until_ready(page)
-    assert sample_loads.presented_when_ready(page.locator("#practice")) is False
+    assert sample_loads.presented_at_first_ready(page) is False
 
 
 # A sample document's registry, which its upgrade reads after the document loads.

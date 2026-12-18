@@ -38,6 +38,9 @@ import { setRuntimeRootAttribute } from "../state/root-state.js";
 
 export type TrafficKey = "sends" | "acked" | "asked" | "heard" | "received" | "applied";
 
+/** The ledger as the root carries it (`data-lf-traffic`), for a reader outside the page. */
+export type TrafficLedger = Record<TrafficKey, number> & { pending: string[] };
+
 export type TrafficPending = Readonly<{
   subscribe: (listener: (attempts: readonly string[]) => void) => () => void;
 }>;
@@ -48,15 +51,7 @@ export type TrafficService = Readonly<{
 }>;
 
 function createTraffic(): TrafficService {
-  const ledger: {
-    sends: number;
-    acked: number;
-    asked: number;
-    heard: number;
-    received: number;
-    applied: number;
-    pending: string[];
-  } = {
+  const ledger: TrafficLedger = {
     sends: 0,
     acked: 0,
     asked: 0,

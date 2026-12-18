@@ -5,7 +5,7 @@
    element's `data-runs`, which the test reads with `expect`. */
 import { nativeLayers, onCurrentLocation } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
-import { ids, onRan } from "./commands_ran.js";
+import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 
 const counted = (element: HTMLElement) => () => {
@@ -294,30 +294,15 @@ export function answeredAndRan(): [number, string[]] {
   return [answered, ids()];
 }
 
-let back: { taken: number } | null = null;
-
-/** Stand a close watcher for the browser's own back before any the page makes from here
- *  on, counting each close request in which Leaf took no step. Chromium puts a watcher
- *  made with no user interaction since the last close request into the group before
- *  it, as Leaf's can be after a back gesture, and closes a whole group at once, so this
- *  one can close in the same request as Leaf's, which goes nowhere in the browser. */
-export function watchBrowserBack(): void {
-  const watched = (back = { taken: 0 });
-  let stepped = false;
-  onRan(() => {
-    stepped = true;
-    setTimeout(() => (stepped = false));
-  });
-  new CloseWatcher().addEventListener("close", () => {
-    if (!stepped) watched.taken += 1;
-  });
-}
-
-/** How many close requests the browser's own back, which `watchBrowserBack` stood,
- *  has taken. */
+/** How many close requests the browser's own back has taken, which the test's init
+ *  script `browser_back` stands for and counts. */
 export function browserBacks(): number {
-  if (!back) throw new Error("nothing stands for the browser's own back");
-  return back.taken;
+  const back: unknown = Reflect.get(window, "lfBrowserBack");
+  const taken: unknown =
+    back instanceof Object ? Reflect.get(back, "taken") : undefined;
+  if (typeof taken !== "number")
+    throw new Error("nothing stands for the browser's own back");
+  return taken;
 }
 
 /** Whether the page's selection is gone, or the browser's own back took the close

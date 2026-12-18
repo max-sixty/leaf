@@ -48,9 +48,12 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
     page.locator("#show-panel").click()
     render_sample_delivery.thread_command_waits.wait(child)
     sample_loads.hear(page)
+    before = sample.element_handle()
     with child.expect_navigation(wait_until="domcontentloaded"):
         child.evaluate("location.reload()")
-    sample_loads.said_ready.wait(page, sample.element_handle())
+    sample_loads.heard_ready.wait(page)
+    # The sample that says its reloaded page is ready is the one that held it before.
+    assert sample_loads.first_ready_from(page, before)
     _expect_sample_ready(sample)
     expect(child.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-open", "threads"

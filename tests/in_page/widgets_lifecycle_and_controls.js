@@ -1,8 +1,9 @@
 /* Compiled from widgets_lifecycle_and_controls.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/widgets/test_lifecycle_and_controls.py does inside the page,
    including what a diagram tells the page's scripts of a click on a named box
-   (`NODE_CLICK`, which the `lf-diagram` widget's module names). The page loads that
-   module as a diagram draws, so this module takes only its type, which holds the name
-   it spells here to the widget's. */
+   (`NODE_CLICK`, with the box in its detail, `NodeClicked`, which the `lf-diagram`
+   widget's module names). The page loads that module as a diagram draws, so this
+   module takes only its types, which hold the name it spells here, and the detail it
+   reads, to the widget's. */
 
 import { draft } from "/runtime/widget-api.js";
 
@@ -22,11 +23,9 @@ let clicked                 = null;
 export function hearNodeClicks()       {
   const list          = (clicked = []);
   document.addEventListener(CLICK, (event) => {
-    const detail          = event instanceof CustomEvent ? event.detail : null;
-    list.push({
-      id: detail instanceof Object && "id" in detail ? detail.id : null,
-      target: event.target instanceof Element ? event.target.id : null,
-    });
+    if (!(event instanceof CustomEvent)) return;
+    const { id }              = event.detail;
+    list.push({ id, target: event.target instanceof Element ? event.target.id : null });
   });
 }
 

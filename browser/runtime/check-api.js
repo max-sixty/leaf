@@ -158,6 +158,8 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
+// The ledger of the tab's trips the root carries (`data-lf-traffic`).
+
 // The highlight names the comment marks and syntax colouring paint in.
 export {
   MARK as COMMENT_MARK,

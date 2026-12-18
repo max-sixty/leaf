@@ -3,7 +3,6 @@
 
 from leaf_dev.in_page import InPage
 
-on_ran = InPage("tests/in_page/commands_ran.js", "onRan")
 record = InPage("tests/in_page/commands_ran.js", "record")
 said = InPage("tests/in_page/commands_ran.js", "said")
 ids = InPage("tests/in_page/commands_ran.js", "ids")

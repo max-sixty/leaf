@@ -6,16 +6,11 @@ const INVOKED = "lf-command-invoked"                                 ;
 
 
 let recorded                = null;
-
-/** Call `then` each time the page says a command ran, from here on. */
-export function onRan(then            )       {
-  document.addEventListener(INVOKED, () => then());
-}
+document.addEventListener(INVOKED, ({ detail }) => recorded?.push(detail));
 
 /** Record each command the page says it ran from here on, forgetting any recorded. */
 export function record()       {
-  const list         = (recorded = []);
-  document.addEventListener(INVOKED, ({ detail }) => list.push(detail));
+  recorded = [];
 }
 
 const take = ()         => {

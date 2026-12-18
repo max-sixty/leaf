@@ -28,7 +28,7 @@
  * imports the page's check API by the path the page serves it at, which the page's
  * import map answers with the page's own instance.
  */
-import type { readApplication } from "/runtime/check-api.js";
+import type { readApplication, TrafficLedger } from "/runtime/check-api.js";
 
 /** A goal as `painted.py` arms it, with when its first frame met it. */
 type Goal = { name: string; at: number | null; attempt?: string } & (
@@ -40,15 +40,7 @@ type Goal = { name: string; at: number | null; attempt?: string } & (
   | { fact: "searching"; arg?: undefined }
   | { fact: "revision"; arg: { revision: number; id: string; words: string } }
 );
-/** The runtime's ledger of the tab's trips (transport/traffic.ts), read off the root. */
-type Ledger = {
-  sends: number;
-  acked?: number;
-  asked: number;
-  heard?: number;
-  pending?: string[];
-};
-type Watch = { goals: Goal[]; document: string; ledger: Ledger };
+type Watch = { goals: Goal[]; document: string; ledger: TrafficLedger };
 
 (() => {
   if (window !== window.top || location.protocol === "about:") return;
@@ -175,7 +167,8 @@ type Watch = { goals: Goal[]; document: string; ledger: Ledger };
         );
       }
       default:
-        return goal satisfies never;
+        goal satisfies never;
+        throw new TypeError(`painted.js knows no fact ${JSON.stringify(goal)}`);
     }
   };
   // What `painted.py` armed, parsed from where this document or the one it replaced
@@ -232,11 +225,12 @@ type Watch = { goals: Goal[]; document: string; ledger: Ledger };
       });
     frame();
   }
-  // The runtime's ledger, painted on the root as JSON (transport/traffic.ts).
+  // The runtime's ledger, painted on the root as JSON (transport/traffic.ts), or none
+  // counted before the runtime paints one.
   const ledger = () =>
     JSON.parse(
       document.documentElement.dataset.lfTraffic ?? '{"sends":0,"asked":0}',
-    ) as Ledger;
+    ) as TrafficLedger;
   // The long-frame reader `main_thread.js` installs beside this script, where it does.
   const mainThread = (): unknown => Reflect.get(window, "__leafMainThread");
   const call = (name: string): unknown => {

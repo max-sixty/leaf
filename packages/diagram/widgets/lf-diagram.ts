@@ -218,6 +218,8 @@ type DiagramMsg = typeof DiagramMessage.Type;
 const DiagramRoot = Renderer.ref<HTMLElement>("Diagram.root");
 /** What a diagram tells page scripts, from its own element, of a click on a named box. */
 export const NODE_CLICK = "lf-node-click";
+/** The detail of a diagram's word of a click: the box it names. */
+export type NodeClicked = { id: string };
 // Tells page scripts of a click on a named box with a bubbling `NODE_CLICK` from the
 // diagram's element, whose detail names the box (`{ id }`).
 const NodeClick = Command.make(
@@ -227,7 +229,7 @@ const NodeClick = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       Option.getOrNull(yield* refs.lookup(DiagramRoot))?.dispatchEvent(
-        new CustomEvent(NODE_CLICK, {
+        new CustomEvent<NodeClicked>(NODE_CLICK, {
           bubbles: true,
           composed: true,
           detail: { id },

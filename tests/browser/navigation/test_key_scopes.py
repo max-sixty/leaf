@@ -1,6 +1,8 @@
 """Which keyboard scope answers a key, and how Escape unwinds the layers in front of the
 user."""
 
+from pathlib import Path
+
 import pytest
 from in_page import commands_ran, navigation_key_scopes, revealing, widget_preparation
 from interact_support import append_carried_log_record
@@ -37,7 +39,6 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
-    primed,
     refuse,
     resized,
     round_trip,
@@ -53,8 +54,11 @@ from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, open_on_me
-from leaf_dev.in_page import route_modules
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
+
+# The browser's own back, standing before any close watcher the page makes
+# (in_page/browser_back.ts), as an init script.
+BROWSER_BACK = (Path(__file__).parents[2] / "in_page" / "browser_back.js").read_text()
 
 # The browsers a native layer's events and Escape across one are read in.
 ENGINES = pytest.mark.parametrize(
@@ -1776,8 +1780,9 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
     )
-    page = open_page(browser, serve(INLINE_PAGE), context=context)
-    navigation_key_scopes.watch_browser_back(page)
+    page = open_page(
+        browser, serve(INLINE_PAGE), context=context, init_script=BROWSER_BACK
+    )
 
     page.locator(".lf-fp-leaf").tap()
     panel_settled(page)
@@ -1806,8 +1811,7 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
     answers is spent before it reaches the watcher, so the key still takes one step: the
     view goes, the selection beside it stays for the next. With nothing left to take, the
     gesture is the browser's."""
-    page = open_page(browser, serve(INLINE_PAGE))
-    navigation_key_scopes.watch_browser_back(page)
+    page = open_page(browser, serve(INLINE_PAGE), init_script=BROWSER_BACK)
 
     with subtests.test(case="a step inside a modal before the modal"):
         open_threads(page)
@@ -1865,10 +1869,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     opening it again finding them. Back must still get the user out, rather than holding
     them in the editor."""
     # The browser's back stands before the page's watchers, as the open thread view
-    # holds one before the rewrite opens, so the page stands it as it starts, importing
-    # the module through the route its browser gives every page before it navigates.
-    browser_back = navigation_key_scopes.watch_browser_back.on_load()
-    browser = primed(browser, route_modules)
+    # holds one before the rewrite opens.
     if owner == "draft":
         page = open_page(
             browser,
@@ -1879,7 +1880,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
                     "</pre></lf-draft>",
                 )
             ),
-            init_script=browser_back,
+            init_script=BROWSER_BACK,
         )
         editor = page.locator("#d leaf-text")
 
@@ -1887,7 +1888,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
             draft_control(page, "edit", "d").click()
     else:
         page, _, message = _rewrite_surface(
-            browser, serve, "panel", init_script=browser_back
+            browser, serve, "panel", init_script=BROWSER_BACK
         )
         editor = message.locator(".lf-msg-editor leaf-text")
         kept = message.locator(".lf-msg-kept")

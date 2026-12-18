@@ -3104,7 +3104,9 @@ def margins_laid_out(page):
     native completion event proves placement occurred; no private solver is invoked.
     """
     layout_passes.lay_out(page)
-    layout_passes.laid_out.wait(page, timeout=render_probes_model.SERVED_TIMEOUT_MS)
+    layout_passes.passes_counted.wait(
+        page, timeout=render_probes_model.SERVED_TIMEOUT_MS
+    )
 
 
 def margin_entry(owner: str, key: str | None = None) -> str:

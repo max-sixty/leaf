@@ -22,6 +22,5 @@ arrivals_heard = InPage("tests/in_page/navigation_key_scopes.js", "arrivalsHeard
 answer_keys = InPage("tests/in_page/navigation_key_scopes.js", "answerKeys")
 answer_key_redrawn = InPage("tests/in_page/navigation_key_scopes.js", "answerKeyRedrawn")
 answered_and_ran = InPage("tests/in_page/navigation_key_scopes.js", "answeredAndRan")
-watch_browser_back = InPage("tests/in_page/navigation_key_scopes.js", "watchBrowserBack")
 browser_backs = InPage("tests/in_page/navigation_key_scopes.js", "browserBacks")
 selection_gone_or_back = InPage("tests/in_page/navigation_key_scopes.js", "selectionGoneOrBack")

@@ -508,7 +508,7 @@ def announce_layout(tab: Tab) -> Goals:
     """Start in the middle of the page and wait for the margin to handle the change."""
     halfway(tab)
     layout_passes.lay_out(tab.page)
-    layout_passes.laid_out.wait(tab.page, timeout=DEADLINE_MS)
+    layout_passes.passes_counted.wait(tab.page, timeout=DEADLINE_MS)
     return {}
 
 

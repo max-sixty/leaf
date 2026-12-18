@@ -4,5 +4,6 @@
 from leaf_dev.in_page import InPage
 
 hear = InPage("tests/in_page/sample_loads.js", "hear")
-said_ready = InPage("tests/in_page/sample_loads.js", "saidReady")
-presented_when_ready = InPage("tests/in_page/sample_loads.js", "presentedWhenReady")
+heard_ready = InPage("tests/in_page/sample_loads.js", "heardReady")
+first_ready_from = InPage("tests/in_page/sample_loads.js", "firstReadyFrom")
+presented_at_first_ready = InPage("tests/in_page/sample_loads.js", "presentedAtFirstReady")

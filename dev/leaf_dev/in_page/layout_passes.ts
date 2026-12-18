@@ -11,10 +11,8 @@ export { layoutChanged };
 const PASS = "lf-margin-layout" satisfies keyof DocumentEventMap;
 
 let passes = 0;
-let laid = false;
 document.addEventListener(PASS, () => {
   passes += 1;
-  laid = true;
 });
 
 /** Run `then` as the margin's next pass ends, in the task that says it ended. */
@@ -30,21 +28,16 @@ export function countPasses(): void {
   passes = 0;
 }
 
-/** How many passes the margin has made since `countPasses`. */
+/** How many passes the margin has made since `countPasses` or `layOut`. */
 export function passesCounted(): number {
   return passes;
 }
 
 /** Say the page's layout changed, from its body, as a widget says of its own, so the
- *  margin lays its rows out again; `laidOut` says when it has. */
+ *  margin lays its rows out again, counting its passes from here (`passesCounted`). */
 export function layOut(): void {
-  laid = false;
+  passes = 0;
   layoutChanged(document.body);
-}
-
-/** Whether the margin has made a pass since `layOut`. */
-export function laidOut(): boolean {
-  return laid;
 }
 
 /** Say the margin laid out its rows, as it says once a pass ends, so what listens for

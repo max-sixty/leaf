@@ -39,14 +39,6 @@
 
 
 
-
-/** The runtime's ledger of the tab's trips (transport/traffic.ts), read off the root. */
-
-
-
-
-
-
  ;
 
 
@@ -175,7 +167,8 @@
         );
       }
       default:
-        return goal                ;
+        goal                ;
+        throw new TypeError(`painted.js knows no fact ${JSON.stringify(goal)}`);
     }
   };
   // What `painted.py` armed, parsed from where this document or the one it replaced
@@ -232,11 +225,12 @@
       });
     frame();
   }
-  // The runtime's ledger, painted on the root as JSON (transport/traffic.ts).
+  // The runtime's ledger, painted on the root as JSON (transport/traffic.ts), or none
+  // counted before the runtime paints one.
   const ledger = () =>
     JSON.parse(
       document.documentElement.dataset.lfTraffic ?? '{"sends":0,"asked":0}',
-    )          ;
+    )                 ;
   // The long-frame reader `main_thread.js` installs beside this script, where it does.
   const mainThread = ()          => Reflect.get(window, "__leafMainThread");
   const call = (name        )          => {

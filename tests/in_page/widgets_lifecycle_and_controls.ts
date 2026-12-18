@@ -1,9 +1,10 @@
 /* What tests/browser/widgets/test_lifecycle_and_controls.py does inside the page,
    including what a diagram tells the page's scripts of a click on a named box
-   (`NODE_CLICK`, which the `lf-diagram` widget's module names). The page loads that
-   module as a diagram draws, so this module takes only its type, which holds the name
-   it spells here to the widget's. */
-import type { NODE_CLICK } from "/widgets/lf-diagram.js";
+   (`NODE_CLICK`, with the box in its detail, `NodeClicked`, which the `lf-diagram`
+   widget's module names). The page loads that module as a diagram draws, so this
+   module takes only its types, which hold the name it spells here, and the detail it
+   reads, to the widget's. */
+import type { NODE_CLICK, NodeClicked } from "/widgets/lf-diagram.js";
 import { draft } from "/runtime/widget-api.js";
 
 /** Save `words` as the user's unsent draft for the widget `widget`'s verb `verb`, as
@@ -14,7 +15,7 @@ export function saveDraft(widget: string, verb: string, words: string): void {
 
 const CLICK: typeof NODE_CLICK = "lf-node-click";
 
-type Click = { id: unknown; target: string | null };
+type Click = { id: string; target: string | null };
 let clicked: Click[] | null = null;
 
 /** Hear each click a diagram tells the page's scripts of from here on: the box it
@@ -22,11 +23,9 @@ let clicked: Click[] | null = null;
 export function hearNodeClicks(): void {
   const list: Click[] = (clicked = []);
   document.addEventListener(CLICK, (event) => {
-    const detail: unknown = event instanceof CustomEvent ? event.detail : null;
-    list.push({
-      id: detail instanceof Object && "id" in detail ? detail.id : null,
-      target: event.target instanceof Element ? event.target.id : null,
-    });
+    if (!(event instanceof CustomEvent)) return;
+    const { id }: NodeClicked = event.detail;
+    list.push({ id, target: event.target instanceof Element ? event.target.id : null });
   });
 }
 

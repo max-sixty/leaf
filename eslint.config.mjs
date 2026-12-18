@@ -313,6 +313,15 @@ const publicRuntimeSyntax = [
 const diagnosticEntries = ["widget-api.js", "threads.js", "check-api.js"];
 const runtimeImportsBesides = (entries) =>
   `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
+// What a test's page code imports of the runtime, statically or by a literal
+// `import()`: the public entries, the library, the overlay's diagnostic adapter and the
+// client that speaks to the page's server; every other owner stays private.
+const inPageRuntime = runtimeImportsBesides([
+  ...diagnosticEntries,
+  "effect-widget.js",
+  "annotations/annotation-overlay/check-api.js",
+  "transport/server-client.js",
+]);
 
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
@@ -1510,10 +1519,15 @@ export default [
           message:
             "Import by a literal path, so the type check reads what the import names.",
         },
+        {
+          // esquery's regex takes no `/`, which `\x2F` spells.
+          selector: `ImportExpression[source.value=/${inPageRuntime.replaceAll("/", "\\x2F")}/]`,
+          message:
+            "A test's page code uses the public API, the library or a diagnostic adapter.",
+        },
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe
-      // does, the overlay's diagnostic adapter and the client that speaks to the
-      // page's server; every other owner stays private.
+      // does; every other owner stays private.
       "no-restricted-imports": [
         "error",
         {
@@ -1525,12 +1539,7 @@ export default [
           ],
           patterns: [
             {
-              regex: runtimeImportsBesides([
-                ...diagnosticEntries,
-                "effect-widget.js",
-                "annotations/annotation-overlay/check-api.js",
-                "transport/server-client.js",
-              ]),
+              regex: inPageRuntime,
               message:
                 "A test's page code uses the public API, the library or a diagnostic adapter.",
             },

@@ -30,11 +30,11 @@
 
    The margin's chrome draws it (`WritingBeacon`, margin-card.js) while the user's keys
    type into a floating box (`Writing`): the view draws the beacon, shown toward the box
-   or hidden, with its entry's face (`entryFace`), and one Mount on it (`StandBeacon`)
-   follows the caret from box to box, measures where the box stands, writes where the
-   beacon stands as styles on it and tells the view which way it points. The Mount
-   writes the beacon's entry attributes as every margin face's are written
-   (features/contribution-controls.js, `presentContributionHost`).
+   or hidden, with its entry's face and attributes as every margin entry's are drawn
+   (features/contribution-controls.js, `entryFace`, `entryAttributes`), and one Mount on
+   it (`StandBeacon`) follows the caret from box to box, measures where the box stands,
+   writes where the beacon stands as styles on it and tells the view which way it
+   points.
 
    It is fixed at the window's edge rather than following content, so a script stands
    it: each rendering pass that a change in what the window shows (dom/geometry.js,
@@ -59,11 +59,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  entryFace,
-  presentContributionHost,
-  withoutOffer,
-} from "../../features/contribution-controls.js";
+import { entryAttributes, entryFace } from "../../features/contribution-controls.js";
 import { contributionEntry, KINDS } from "../../base/contribution-model.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
@@ -106,12 +102,11 @@ const beaconEntry = (towards: Towards) =>
 const ENTRIES = { up: beaconEntry("up"), down: beaconEntry("down") };
 
 // Stands the beacon toward the box holding the caret while the user sees none of it
-// (header), reporting which way it points, or null where it stands nowhere; and writes
-// on it the entry of the way the view draws it pointing (`towards`).
+// (header), reporting which way it points, or null where it stands nowhere.
 const StandBeacon = Mount.makeStream(
   "WritingBeacon.stand",
-  { args: { towards: Towards } },
-  (beacon: HTMLElement, _first, changes) =>
+  { args: {} },
+  (beacon: HTMLElement) =>
     Stream.callback<Towards | null, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
@@ -166,15 +161,6 @@ const StandBeacon = Mount.makeStream(
             box.top + box.bottom < view.top + view.bottom ? "up" : "down",
           );
         }
-
-        yield* Stream.runForEach(changes, ({ towards }) =>
-          Effect.sync(() =>
-            presentContributionHost(beacon, ENTRIES[towards], {
-              writesRelation: false,
-              writesSeat: false,
-            }),
-          ),
-        );
       }),
     ).pipe(Stream.changes),
 );
@@ -209,26 +195,34 @@ export const WritingBeacon = Html.component({
   view: (h, towards) => {
     // Hidden, it keeps a face, which nobody sees.
     const way = towards ?? "up";
-    return h.span
-      .attrs(
-        withoutOffer(
+    return (
+      h.span
+        .attrs(
           offerAttributes(
             "span",
             actionClass("entry", "lf-writing-beacon lf-margin-entry"),
           ),
-        ),
-      )
-      .attr("aria-hidden", "true")
-      .attr("data-lf-kinds", "comment")
-      .attr("data-lf-towards", towards ?? undefined)
-      .attr("hidden", towards ? undefined : "")
-      .on("mousedown", () => undefined, { preventDefault: "always" })
-      .on("click", BeaconMessage.Pressed())
-      .onMount(
-        StandBeacon({ towards: way }).pipe(
-          Mount.map((towards) => BeaconMessage.Stood({ towards })),
-        ),
-      )
-      .children(entryFace(h, ENTRIES[way]));
+        )
+        // It holds no keyboard stop, and the face says where it points, not what it opens.
+        .attrs(
+          entryAttributes(ENTRIES[way], {
+            element: "span",
+            relation: false,
+            seat: false,
+          }),
+        )
+        .attr("aria-hidden", "true")
+        .attr("data-lf-kinds", "comment")
+        .attr("data-lf-towards", towards ?? undefined)
+        .attr("hidden", towards ? undefined : "")
+        .on("mousedown", () => undefined, { preventDefault: "always" })
+        .on("click", BeaconMessage.Pressed())
+        .onMount(
+          StandBeacon({}).pipe(
+            Mount.map((towards) => BeaconMessage.Stood({ towards })),
+          ),
+        )
+        .children(entryFace(h, ENTRIES[way]))
+    );
   },
 });

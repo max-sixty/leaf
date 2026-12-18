@@ -22,6 +22,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_view,
+    refuse,
     round_trip,
     select,
     told,
@@ -352,14 +353,17 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
         expect(field).to_be_focused()
 
 
+# What both engines' rejection of an import whose module did not load says: Chromium's
+# "Failed to fetch dynamically imported module", Firefox's "error loading dynamically
+# imported module".
+FAILED_IMPORT = "dynamically imported module"
+
+
 def runtime_reports_failed_import(message):
     """Whether a console message is the runtime's own report (`reportPageError`) of a
     failed module import. It follows the uncaught rejection by a task, so a step that
     waits only for the `pageerror` can consume before it arrives."""
-    return (
-        message.text.startswith("leaf: ")
-        and "Failed to fetch dynamically imported module" in message.text
-    )
+    return message.text.startswith("leaf: ") and FAILED_IMPORT in message.text
 
 
 def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser, serve):
@@ -369,11 +373,9 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
     url = serve(LONG_PAGE)
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     watched(page)
-    page.route("**/vendor/codemirror.esm.js", lambda route: route.abort())
+    page.route("**/vendor/codemirror.esm.js", refuse)
     page.goto(url, wait_until="load")
     wait_until_ready(page)
-    failed = ("Failed to fetch dynamically imported module", "net::ERR_FAILED")
-    consume_browser_errors(page, *failed)
 
     page.evaluate(RELEASE_FOCUS)
     field = page.locator('.lf-fp-field leaf-text[name="comment"]')
@@ -382,8 +384,8 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.keyboard.press("c")
-    assert failed[0] in str(raised.value)
-    consume_browser_errors(page, *failed)
+    assert FAILED_IMPORT in str(raised.value)
+    consume_browser_errors(page, FAILED_IMPORT)
     expect(field).to_be_focused()
     page.keyboard.type("Written")
     page.keyboard.press("Shift+Enter")
@@ -396,9 +398,9 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.keyboard.press("Enter")
-    assert failed[0] in str(raised.value)
+    assert FAILED_IMPORT in str(raised.value)
     expect(page.locator(".lf-live")).to_have_text("Message added")
-    consume_browser_errors(page, *failed)
+    consume_browser_errors(page, FAILED_IMPORT)
 
 
 def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
@@ -410,11 +412,9 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     url = serve(LONG_PAGE, anchored=[("p3", "Paragraph 3.")])
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     watched(page)
-    page.route("**/vendor/floating-ui.esm.js", lambda route: route.abort())
+    page.route("**/vendor/floating-ui.esm.js", refuse)
     page.goto(url, wait_until="load")
     wait_until_ready(page)
-    failed = ("Failed to fetch dynamically imported module", "net::ERR_FAILED")
-    consume_browser_errors(page, *failed)
 
     page.evaluate(RELEASE_FOCUS)
     with (
@@ -422,19 +422,19 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.keyboard.press("t")
-    assert failed[0] in str(raised.value)
+    assert FAILED_IMPORT in str(raised.value)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    consume_browser_errors(page, *failed)
+    consume_browser_errors(page, FAILED_IMPORT)
 
     with (
         page.expect_event("pageerror") as raised,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.locator("#p10").click(modifiers=["Alt"])
-    assert failed[0] in str(raised.value)
+    assert FAILED_IMPORT in str(raised.value)
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
-    consume_browser_errors(page, *failed)
+    consume_browser_errors(page, FAILED_IMPORT)
 
 
 def test_a_page_with_a_diff_loads_the_renderer_when_it_draws_lines(browser, serve):

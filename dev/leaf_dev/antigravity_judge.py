@@ -19,7 +19,7 @@ from pathlib import Path
 from leaf_dev.arms import JUDGE_MODELS
 from leaf_dev.eval_antigravity import run_antigravity_stream
 from leaf_dev.sandbox import child_home
-from leaf_dev.traces import read_trace, trace_result
+from leaf_dev.traces import read_trace, token_usage, trace_result, trace_summary
 
 JUDGE_TIMEOUT = 15 * 60
 # `agy` truncates a single user message near 190 KiB; spill larger prompts into
@@ -162,7 +162,8 @@ def run_judge(prompt: str, config: dict) -> dict:
         )
         if turn.timed_out:
             return {"error": f"Antigravity judge timed out after {JUDGE_TIMEOUT}s"}
-        result = trace_result(read_trace(out))
+        trace = read_trace(out)
+        result = trace_result(trace)
         stderr = err.read_text()
     if not result or result["is_error"]:
         detail = (
@@ -177,20 +178,13 @@ def run_judge(prompt: str, config: dict) -> dict:
         if structured is not None
         else str(result.get("result") or "")
     )
-    token_usage = {}
-    if usage := result.get("usage"):
-        cached = usage["cache_read_input_tokens"]
-        prompt_tokens = usage["input_tokens"] + cached
-        completion_tokens = usage["output_tokens"]
-        token_usage = {
-            "prompt": prompt_tokens,
-            "completion": completion_tokens,
-            "cached": cached,
-            "total": prompt_tokens + completion_tokens,
-        }
+    summary = trace_summary(trace)
+    usage = token_usage([summary], include_total=True)
+    cost = summary["cost_usd"]
     return {
         "output": output,
-        **({"tokenUsage": token_usage} if token_usage else {}),
+        **({"cost": cost} if cost is not None else {}),
+        **({"tokenUsage": usage} if usage else {}),
         "metadata": {
             "harness": "antigravity",
             "model": model,

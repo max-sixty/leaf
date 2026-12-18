@@ -2018,12 +2018,10 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
     )
     widget.get_by_role("radio", name="Page 1", exact=True).click()
     expect(widget.locator(".lf-trace-position")).to_have_text(before_scope)
-    assert (
-        widget.locator(".lf-trace-body").evaluate(
-            "e => e.getBoundingClientRect().top + scrollY"
-        )
-        == before_origin
-    )
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert widget.locator(".lf-trace-body").evaluate(
+        "e => e.getBoundingClientRect().top + scrollY"
+    ) == pytest.approx(before_origin, abs=0.01)
     expect(moments).to_have_count(20)
     resized(user, 390, 844)
     visible_marks()

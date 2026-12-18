@@ -24,11 +24,13 @@ export function readingOf(target: Element): {
   scrollerId: string | null;
 } {
   const scroller = scrollerFor(target);
-  const region = readingRegionFor(target)?.id ?? null;
+  const region = readingRegionFor(target);
   return {
-    region,
+    region: region?.id ?? null,
     behavior: regionScrollBehavior(target),
-    listed: unconcealedReadingRegions().some(({ id }) => id === region),
+    listed: unconcealedReadingRegions().some(
+      ({ id, body }) => id === region?.id && body === region.body,
+    ),
     scroller:
       scroller === target
         ? "own"

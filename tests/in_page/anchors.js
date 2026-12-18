@@ -2,7 +2,12 @@
    `resolveAnchor`) and the anchor it captures for a range. An anchor is the log's own
    record, which the server captures and stores, so it crosses whole, typed as the log
    types it. */
-import { anchorForRange, pageRange, resolveAnchor } from "/runtime/check-api.js";
+import {
+  anchorForRange,
+  pageRange,
+  resolveAnchor,
+  selectionAnchor,
+} from "/runtime/check-api.js";
 
 
 /** Where `anchor` stands: its status, whether it stands exactly, whether the element
@@ -37,11 +42,10 @@ export function anchorForWords(target         )                {
 }
 
 /** The anchor the page captures for the user's selection, as `c` takes it for a
- *  comment from the range the user drew (dom/native-selection.ts, `pageRange`), or null
- *  where the selection is a caret or holds no words of the page. */
+ *  comment (annotations/composing/capture.ts, `selectionAnchor`), or null where the
+ *  range the user drew (`pageRange`) is a caret or holds no words of the page. */
 export function selectedAnchor()                {
   const selection = getSelection();
-  if (!selection?.rangeCount) return null;
-  const range = pageRange(selection);
-  return range.collapsed ? null : anchorForRange(range);
+  if (!selection?.rangeCount || pageRange(selection).collapsed) return null;
+  return selectionAnchor(selection);
 }

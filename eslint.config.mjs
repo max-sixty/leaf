@@ -308,6 +308,13 @@ const publicRuntimeSyntax = [
   },
 ];
 
+/** A pattern refusing every runtime import but `entries` and the shared library, for
+ * page-side diagnostics: render probes, and a test's page code, which also reads the
+ * effect services and the overlay's adapter. */
+const diagnosticEntries = ["widget-api.js", "threads.js", "check-api.js"];
+const runtimeImportsBesides = (entries) =>
+  `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
+
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
   "no-restricted-syntax": ["error", ...publicRuntimeSyntax],
@@ -1532,8 +1539,7 @@ export default [
           ],
           patterns: [
             {
-              regex:
-                "^/runtime/(?!widget-api\\.js$|threads\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
+              regex: runtimeImportsBesides(diagnosticEntries),
               message:
                 "Render probes use the public API, the library or the diagnostic adapter.",
             },
@@ -1576,8 +1582,12 @@ export default [
           ],
           patterns: [
             {
-              regex:
-                "^/runtime/(?!widget-api\\.js$|effect-widget\\.js$|threads\\.js$|check-api\\.js$|annotations/annotation-overlay/check-api\\.js$|transport/server-client\\.js$|lib/[^/\\\\%]+$)",
+              regex: runtimeImportsBesides([
+                ...diagnosticEntries,
+                "effect-widget.js",
+                "annotations/annotation-overlay/check-api.js",
+                "transport/server-client.js",
+              ]),
               message:
                 "A test's page code uses the public API, the library or a diagnostic adapter.",
             },

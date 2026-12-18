@@ -118,7 +118,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import InPage, unserved
+from leaf_dev.in_page import InPage, served_route, unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -2930,7 +2930,10 @@ def _arm(page):
 def _arming_page(self, url, handler, **kwargs):
     __tracebackhide__ = True
     _arm(self)
-    return _route_page(self, url, handler, **kwargs)
+    _route_page(self, url, handler, **kwargs)
+    if (served := served_route(self)) and served[1] is not handler:
+        self.unroute(*served)
+        _route_page(self, *served)
 
 
 def _arming_context(self, url, handler, **kwargs):

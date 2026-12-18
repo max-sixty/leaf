@@ -116,12 +116,16 @@ export { elementReading } from "./readings/passages.js";
 export { addressableLabel } from "./readings/addressable-names.js";
 export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
+// A key binding as the keys Leaf shows spell it on this platform.
+export { spell } from "./dom/keyboard/bindings.js";
 // What each drawing of a question offers as its answers.
 export { offered } from "./records/questions/offered.js";
 // A press of the command at an address, as a finger asks for it from the page's controls,
 // and the door an owner outside Effect UI gives its commands through.
 export { askKey, declareKeys } from "./dom/keyboard/outside-keys.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
+// A comment's draft as the comment box keeps it, which a test writes as a visit left it.
+export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
@@ -135,6 +139,8 @@ export {
   typesText,
 } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
+// A query under a root and every shadow tree a stage declares beneath it.
+export { queryAllUnder } from "./dom/shadow.js";
 export { move } from "./dom/dom-move.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // The target a visual action's proxy stands for, as its view draws it.

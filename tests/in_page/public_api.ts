@@ -2,15 +2,7 @@
    through the public API a package reads (widget-api.ts) and the diagnostic entry. */
 import { reveal as revealElement } from "/runtime/check-api.js";
 import { readAtom, retainUserIntent, says } from "/runtime/widget-api.js";
-
-// The write watch hands the page `lfUnwatched` (tests/write_watch.js), a window global
-// because the watch is an init script: what a synchronous reading inside it writes is
-// the reader's, not the page's.
-const unwatched = <T>(read: () => T): T => {
-  const watch: unknown = Reflect.get(window, "lfUnwatched");
-  if (typeof watch !== "function") throw new Error("the write watch is not installed");
-  return watch(read);
-};
+import { unwatched } from "./write_watch.js";
 
 /** For each case, the markup by its name: the lines `says` reads from it in the lines
  *  format, and the words the browser shows for it (`innerText`) without Leaf's own

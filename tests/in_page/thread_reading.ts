@@ -1,6 +1,7 @@
 /* The page's own reading of its threads (threads.ts, `readThreads`). */
 import { readAtom, threadCounts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
+import type { Anchor } from "../../browser/types/domain.js";
 
 /** How many open threads the page's reading holds, the number the Threads tab says
  *  (state/thread/model.ts, `threadCounts`): those not resolved; null until the saved
@@ -66,4 +67,20 @@ export function rootWords(id: string): string {
  *  words they have yet to read. */
 export function unread(id: string): { message: string; version: string }[] {
   return thread(id).unread.map(({ message, version }) => ({ message, version }));
+}
+
+/** The anchor of the comment the user is writing, in the form the log records it, or
+ *  null while they write none or one about the whole page. */
+export function composingAnchor(): Anchor | null {
+  return readThreads(readAtom).composing?.anchor ?? null;
+}
+
+/** Each thread the page's reading holds in the region `region` (a section or a widget
+ *  by its id): its id, and the id of the element its anchor names, or null for one about
+ *  the whole page. */
+export function threadsIn(region: string): { id: string; element: string | null }[] {
+  return readThreads(readAtom, region).threads.map((one) => ({
+    id: one.id,
+    element: one.anchor?.element ?? null,
+  }));
 }

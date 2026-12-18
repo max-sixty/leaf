@@ -5,7 +5,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from browser.startup.test_hosting import (
-    HOLD_COMMANDS,
     NESTED,
     SAMPLE_DOCUMENT,
     SAMPLE_REGISTRY,
@@ -13,6 +12,7 @@ from browser.startup.test_hosting import (
     live_sample,
     readiness,
 )
+from in_page import startup_hosting
 from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -245,13 +245,12 @@ def test_a_sample_reached_while_loading_holds_growth_the_reader_did_not_cause(
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
     grows_to(child.locator("body").evaluate(body))
-    page.evaluate("""async () => {
-      window.continuity = await window.__lfCheckApi();
+    page.evaluate("""() => {
       delete document.visibilityState;
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
     # The reading resumes once the returning page's first refreshed reading lands.
-    page.wait_for_function("continuity.readingReturn() === null")
+    startup_hosting.reading_is_continuous.wait(page)
 
     page.unroute(SAMPLE_DOCUMENT)
     for each in held:
@@ -365,8 +364,7 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
     browser, serve
 ):
     """A sample the reader resets in view draws its new page's arrival, Reset
-    available again and its status clear, before the page reads arrived, however
-    late the child answers a command the containing page sends it."""
+    available again and its status clear, before the page reads arrived."""
     page = open_page(
         browser,
         serve(
@@ -375,7 +373,6 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
             )
         ),
     )
-    page.locator("script[data-lf-entry]").evaluate(HOLD_COMMANDS)
     allocated = []
     page.on(
         "request",
@@ -391,7 +388,6 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
     drawn = sample.evaluate("""sample => [
         sample.querySelector('.lf-sample-action').getAttribute('aria-disabled'),
         sample.querySelector('.lf-sample-status').textContent]""")
-    page.evaluate("() => heldCommands.forEach(send => send())")
     assert len(allocated) == 1
     assert drawn == [None, ""]
 

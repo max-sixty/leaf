@@ -4,3 +4,4 @@
 from leaf_dev.in_page import InPage
 
 held_edge = InPage("tests/in_page/anchored_box.js", "heldEdge")
+bring_back = InPage("tests/in_page/anchored_box.js", "bringBack")

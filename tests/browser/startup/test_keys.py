@@ -166,12 +166,7 @@ def test_a_failed_first_read_stays_unpresented_across_the_retry_clock(browser, s
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile("^Latest changes not shown — reload")
     )
-    assert (
-        page.evaluate(
-            "async () => (await window.__lfCheckApi()).readApplication().phase"
-        )
-        == "waiting"
-    )
+    assert startup_keys.application_phase(page) == "waiting"
     gate["open"] = True
     for route in held:
         route.continue_()

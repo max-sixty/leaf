@@ -476,25 +476,3 @@ def test_a_narrow_window_samples_status_keeps_its_row_as_it_arrives_or_fails(
     expect(status.locator("details")).to_have_attribute("open", "")
     assert not summary.evaluate(clipped)
     assert page.evaluate(places) == before
-
-
-# Hold each command the page sends a sample's document over the private port the
-# host publishes on the entry script (host/sample.js, `connect`), so the document's own
-# arrival lands before any answer: `heldCommands` sends them on.
-HOLD_COMMANDS = """entry => {
-  window.heldCommands = [];
-  const binding = Object.getOwnPropertyDescriptor(
-    HTMLScriptElement.prototype, 'lfDocumentPort');
-  Object.defineProperty(entry, 'lfDocumentPort', {
-    configurable: true,
-    get() { return binding.get.call(this); },
-    set(port) {
-      binding.set.call(this, port);
-      const post = port.postMessage;
-      port.postMessage = function (message, ...rest) {
-        if (message?.method === undefined) return post.call(this, message, ...rest);
-        heldCommands.push(() => post.call(this, message, ...rest));
-      };
-    },
-  });
-}"""

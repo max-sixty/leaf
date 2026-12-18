@@ -18,11 +18,6 @@ import { readWork, scrollerFor } from "/runtime/widget-api.js";
 import { beforeLandingFrame } from "./landing.js";
 import { offerMessages } from "./package_reader.js";
 import { threadRow } from "./thread_reading.js";
-import {
-  drawingsPending,
-  presentationPending,
-  underWay,
-} from "./widget_preparation.js";
 
 let requestedAt                = null;
 
@@ -70,24 +65,6 @@ export function standing()
     pending: [...pending],
     presented: applicationPresented(),
   };
-}
-
-/** The work `name` (widget_preparation.ts) as the preparation the test page's
- *  `lf-local` widget `id` says it has under way as it mounts (`PAGE_WIDGET`,
- *  tests/render_cases_widgets.py, reads `__heldLocalPresentations`). */
-export function prepareOnMount(id        , name        )       {
-  const held          = Reflect.get(globalThis, "__heldLocalPresentations");
-  const work                             = held instanceof Map ? held : new Map();
-  work.set(id, underWay(name));
-  Object.assign(globalThis, { __heldLocalPresentations: work });
-}
-
-/** Whether the page has yet to present its region `region` and a drawing of each
- *  widget `ids` names. */
-export function waitsOn(region        , ids          )          {
-  return (
-    presentationPending().includes(region) && ids.every((id) => drawingsPending(id) > 0)
-  );
 }
 
 const refusal = (attempt               )                => {

@@ -621,12 +621,14 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     own, and the buffer CodeMirror puts after a widget let Chromium hang the mark past
     the line's end, where the prose carries the link's words to the next line with
     their mark. With the draft as wide as the link's words but not their mark, opening
-    it leaves the link and the word after it where the prose drew them."""
+    it leaves the link and the word after it where the prose drew them. Chromium
+    carries the whole address to the next line and Firefox only its last part, since
+    Firefox may break an address after a slash."""
     url = serve(
         leaf_page(
             "Draft link mark",
             '<h1>Draft link mark</h1><lf-draft id="ending">'
-            "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
+            "<pre>Read on at https://foo.net/a/bravo tail</pre></lf-draft>"
             '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
             "</pre></lf-draft>",
         )
@@ -644,9 +646,9 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
       const over = body.getBoundingClientRect().right - (end + mark / 2);
       draft.style.width = `${draft.getBoundingClientRect().width - over}px`;
     }""")
-    words = ["Read", "https", "tail"]
+    words = ["Read", "https", "bravo", "tail"]
     shown = draft.evaluate(DRAFT_AS_DRAWN, words)
-    assert shown["https"][1] > shown["Read"][1], shown
+    assert shown["bravo"][1] > shown["Read"][1], shown
     draft_control(page, "edit", "ending").click()
     expect(draft.locator("leaf-text")).to_be_focused()
     rendered(page)
@@ -2272,10 +2274,15 @@ def test_unsent_draft_restores_saved_caret_in_a_new_tab_and_save_clears_it(
     assert reopened_editor.evaluate(caret) == [end, end]
 
 
-@pytest.mark.parametrize("android", [False, True])
+# Chrome for Android: its user agent puts CodeMirror on EditContext, which only
+# Chromium has, so Firefox would take Android's paths without it.
+@pytest.mark.parametrize(
+    ("engine", "android"), [("browser", False), ("chromium_browser", True)]
+)
 def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
-    browser, serve, android
+    engine, request, serve, android
 ):
+    browser = request.getfixturevalue(engine)
     context = browser.new_context(
         user_agent=(
             "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 "
@@ -2351,7 +2358,7 @@ def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
     # On the one blank line between two paragraphs.
     editor.evaluate("field => field.setSelectionRange(7, 7)")
     editor.press("Enter")
-    page.keyboard.insert_text("x")
+    page.keyboard.type("x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
     # Before a paragraph's first words: pushes down one line, and Backspace reverses it.
     editor.evaluate("field => field.setSelectionRange(11, 11)")

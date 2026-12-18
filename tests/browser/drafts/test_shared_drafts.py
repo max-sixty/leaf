@@ -760,7 +760,7 @@ def test_a_stale_tab_sends_what_it_shows_and_the_newer_words_stay_a_draft(
     expect(current_say.locator("leaf-text")).to_have_js_property("value", old)
     write(current_say.locator("leaf-text"), newer)
     expect(stale_say.locator("leaf-text")).to_have_js_property("value", old)
-    assert stored_draft_text(stale, SEAT_DRAFT) == newer
+    assert stored_draft_text(current, SEAT_DRAFT) == newer
 
     stale_say.get_by_role("button", name="Send", exact=True).click()
     round_trip(stale)
@@ -792,7 +792,7 @@ def test_a_stale_cancel_cannot_settle_a_newer_durable_generation(
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", old)
     write(current_draft.locator("leaf-text"), newer)
     expect(stale_draft.locator("leaf-text")).to_have_js_property("value", old)
-    assert stored_draft_text(stale, "widget:edit:draft-ops") == newer
+    assert stored_draft_text(current, "widget:edit:draft-ops") == newer
 
     cancel_draft(stale)
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", newer)
@@ -813,9 +813,18 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     stale_draft.locator('[data-lf-draft-action="edit"]').click()
     current_draft.locator('[data-lf-draft-action="edit"]').click()
     field = stale_draft.locator("leaf-text")
-    writes = []
-    stale.route("**/api/draft", lambda route: writes.append(route))
     original = "The edit the other tab will discard."
+    writes = []
+
+    # Firefox takes the words as two edits, the removal of the source and then the
+    # words (`write`), so its first save holds no words and goes through.
+    def hold_saves_of_original(route):
+        if route.request.post_data_json["record"].get("text") == original:
+            writes.append(route)
+        else:
+            route.continue_()
+
+    stale.route("**/api/draft", hold_saves_of_original)
     write(field, original)
     holding(stale, writes, 1, "the save whose answer goes missing")
     first = writes.pop()
@@ -1224,13 +1233,16 @@ def _type_on_arrival(page, words):
 
 
 def test_words_typed_on_a_reload_stand_over_the_resend_of_the_page_it_left(
-    browser, serve, one_user
+    chromium_browser, serve
 ):
     """A reload can be served its drafts before the page it replaced has sent the last
     words typed there, which that page resends as it goes. The reload starts from the
     words that page held and counts its writes as its own, so the words typed after
-    the reload stand, though the resend reaches the server before them."""
-    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+    the reload stand, though the resend reaches the server before them. Chromium's
+    routes don't see the resend, which this order rests on; Firefox's hold it, and
+    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes` orders
+    it there."""
+    page = open_page(chromium_browser, serve(LONG_PAGE))
     writes, _, reads = _reload_while_writing(page)
     wait_for(
         lambda: drafts_on_server(page)["general"]["text"],

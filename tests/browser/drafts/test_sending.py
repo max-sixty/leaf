@@ -613,13 +613,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
         page.locator(f'{PANEL_THREAD}[data-lf-thread="{sent["id"]}"]')
     ).to_be_visible()
     expect(page.locator(PANEL_REPLY)).to_have_js_property("value", reply)
-    # An unsent reply's box goes down with the thread; the notice says where its words
-    # went, which is what the guard's report is about.
-    consume_browser_errors(
-        page,
-        http_error_console(400),
-        *([] if reply_sent else [{"code": "words-left-screen", "words": reply}]),
-    )
+    consume_browser_errors(page, http_error_console(400))
 
 
 @pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])

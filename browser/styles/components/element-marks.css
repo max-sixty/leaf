@@ -64,32 +64,36 @@
 :where(svg) :where(:not(foreignObject *)) {
   --lf-band-room: var(--lf-focus-ring-w);
 }
-/* A control whose focus is drawn by an enclosing face (`data-lf-focus-face`) hides its own ring,
-   and an overlay face (`data-lf-focus-face="over"`) draws its ring on `::after` (surfaces.css).
-   Unwrapped from `:where()` so it outranks `:where([data-lf-mark])` when a focus mark is stamped. */
+/* Tier 1 — Here: every visible focus destination wears the layer's 2px band unless an
+   explicit suppression below or a higher-layer carrier replaces it. Controls and reading
+   destinations follow the browser's `:focus-visible`, so pointer focus can reveal controls
+   without drawing a ring, and a shadow host, which holds focus only for a control inside
+   it, gets no band. Leaf's text field (`leaf-text`) rings from its own `:focus`, because a
+   field shows its focus however the user arrived and its host never matches
+   `:focus-visible`. At no weight, so a carrier's band or a page's focus rule wins. */
+:where(:focus-visible),
+:where(leaf-text:focus) {
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-band-gap);
+}
+/* Targets that do not wear the focus floor suppress the browser's default ring explicitly
+   rather than opting out of the rule above, so none can fall through to the UA outline:
+   - `body` holding focus is the user standing nowhere, and wears none.
+   - A target wearing `data-lf-projected-mark` (annotations/visual-mark-paint.js) projects
+     its focus mark onto another node (an SVG frame or a visual surface); kept at no weight
+     so `:where([data-lf-mark])` below still paints when the target carries its own mark,
+     and so a page's own focus rule keeps precedence. */
+:where(body:focus-visible),
+:where([data-lf-projected-mark]:focus-visible) {
+  outline: none;
+}
+/* A control whose focus is drawn by an enclosing face (`data-lf-focus-face="control"`)
+   hides its own ring, and an overlay face (`data-lf-focus-face="over"`) draws its ring on
+   `::after` (surfaces.css). Unwrapped from `:where()` so it outranks `:where([data-lf-mark])`
+   when a focus mark is stamped. */
 [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
 [data-lf-focus-face="over"]:focus-visible {
   outline: none;
-}
-/* Tier 1 — Here: a visible focus destination wears the layer's 2px band unless its own
-   rule supplies a carrier or a projected comment mark carries it (`[data-lf-projected-mark]`,
-   annotations/visual-mark-paint.js). Controls and reading destinations follow the browser's
-   `:focus-visible`, so pointer focus can reveal controls without drawing a ring, and a
-   shadow host, which holds focus only for a control inside it, gets no band. Leaf's
-   text field (`leaf-text`) rings from its own `:focus`, as a field shows its focus
-   however the user arrived, since its host never matches `:focus-visible`. The page
-   itself, `body`, holding focus is the user standing nowhere, and wears none.
-   At no weight, so a carrier's band wins. */
-:where(
-  :is(:focus-visible, leaf-text:focus):not(
-    body,
-    [data-lf-projected-mark],
-    [data-lf-focus-face="control"],
-    [data-lf-focus-face="over"]
-  )
-) {
-  outline: var(--lf-focus-ring);
-  outline-offset: var(--lf-band-gap);
 }
 /* A boxless question wrapper (`display: contents`, such as an inline `lf-suggestion`)
    draws no outline of its own when focused; `paintLocation` stamps `data-lf-question`

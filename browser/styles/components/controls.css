@@ -2104,13 +2104,13 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-radio-group > [role="radio"]:focus-visible {
   z-index: 2;
 }
-/* Only the selected radio has a fill, even when the pointer is on another one. */
+/* Unselected options lift to full ink on a faint slot wash under the pointer; the
+   raised thumb's border and accent ink keep selection distinct. The user chose this
+   over an underline under the pointer. */
 @media (hover: hover) {
   .lf-radio-group > [aria-checked="false"]:enabled:hover {
-    background-color: transparent;
+    background-color: var(--lf-radio-hover);
     color: var(--lf-ink);
-    text-decoration: underline;
-    text-underline-offset: var(--lf-link-underline-offset);
   }
 }
 

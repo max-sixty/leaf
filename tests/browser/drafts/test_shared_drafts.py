@@ -970,6 +970,77 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
     expect(page_comment(again)).to_have_js_property("value", typed)
 
 
+def test_writing_place_syncs_across_tabs_without_clobbering_carets(
+    browser, serve, one_user
+):
+    """Writing places live in a shared cross-tab store: another tab sees a newly edited
+    draft and its caret live, moving the caret in an earlier draft there does not
+    overwrite the newer tab's entry, and discarding in one tab updates Resume writing in
+    the other."""
+    url = serve(JOURNEY_V1)
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+    comment_ctx = 'comment:[["element","p-filler"]]'
+    first = open_page(browser, url, context=one_user)
+    second = open_page(browser, url, context=one_user)
+
+    second.bring_to_front()
+    write(page_comment(second), "Page comment in second")
+    for _ in range(5):
+        second.keyboard.press("ArrowLeft")
+    second.locator("h1").click()
+
+    first.bring_to_front()
+    heard_draft(first, "general", "Page comment in second")
+    choose_comment_target(first, "#p-filler")
+    first_box = first.locator(".lf-response-control")
+    write(first_box, "Alpha beta gamma")
+    for _ in range(12):
+        first.keyboard.press("ArrowLeft")
+    assert first_box.evaluate(caret) == [4, 4]
+    first.keyboard.press("Escape")
+
+    second.bring_to_front()
+    heard_draft(second, comment_ctx, "Alpha beta gamma")
+    second.keyboard.press("g")
+    second.keyboard.press("i")
+    second_box = second.locator(".lf-response-control")
+    expect(second_box).to_be_focused()
+    assert second_box.evaluate(caret) == [4, 4]
+    second.keyboard.press("Escape")
+
+    # Moving the caret in second's earlier page draft updates it in place without
+    # dropping first's newer comment entry from lf-writing-place.
+    page_comment(second).click()
+    second.keyboard.press("ArrowLeft")
+    reopened = open_page(browser, url, context=one_user)
+    reopened.locator("h1").click()
+    reopened.keyboard.press("g")
+    reopened.keyboard.press("i")
+    reopened_box = reopened.locator(".lf-response-control")
+    expect(reopened_box).to_be_focused()
+    expect(reopened_box).to_have_js_property("value", "Alpha beta gamma")
+    assert reopened_box.evaluate(caret) == [4, 4]
+    reopened.close()
+
+    # Discarding an lf-draft edit in first drops it across tabs so g i in second falls
+    # back to the earlier comment draft instead of reopening the discarded editor.
+    first.bring_to_front()
+    first.locator('#draft-ops [data-lf-draft-action="edit"]').click()
+    write(first.locator("#draft-ops leaf-text"), "Unsent draft edit.")
+    second.bring_to_front()
+    heard_draft(second, "widget:edit:draft-ops", "Unsent draft edit.")
+    first.bring_to_front()
+    cancel_draft(first)
+    second.bring_to_front()
+    heard_draft_settled(second, "widget:edit:draft-ops")
+    second.locator("h1").click()
+    second.keyboard.press("g")
+    second.keyboard.press("i")
+    expect(second_box).to_be_focused()
+    assert second_box.evaluate(caret) == [4, 4]
+    expect(second.locator("#draft-ops leaf-text")).to_have_count(0)
+
+
 def _open_box(page, box):
     """Open the `box` the user writes in on the question page's one thread and its
     page, with the caret in it, and return its field: the comment box on a passage,

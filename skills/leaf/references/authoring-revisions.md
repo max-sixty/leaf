@@ -16,7 +16,7 @@ stored source's value with `leaf data set`. `files` names each file bound with
 `leaf file bind`, by its binding: the label the page shows and the path on disk.
 
 Read the author instructions for the page's packages and the widgets you are revising
-(`page-authoring.md`, "Read the registry"). They own how each widget keeps the user's
+(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the user's
 answer and presents it after you have acted on it.
 
 ## Stamp several authored files together

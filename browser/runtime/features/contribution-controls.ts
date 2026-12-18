@@ -29,14 +29,11 @@
    it carries the question's name among its key scopes (state/questions/source.ts,
    `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { iconElement, iconSvg, setIcon } from "../lib/icon-paths.js";
-import { el } from "../lib/elements.js";
-import { move } from "../dom/dom-move.js";
-import { setChildren } from "../dom/dom-children.js";
+import { iconSvg } from "../lib/icon-paths.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
-import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
+import { keeps, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
 import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
 import { drawn } from "../dom/focus-targets.js";
@@ -51,13 +48,8 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
 import { declarationFor } from "../state/registry.js";
 import { questionScope } from "../state/questions/source.js";
-import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
 import { wordsText } from "../base/voice.js";
-import type {
-  ContributionEntry,
-  EntryInput,
-  OwnedEntry,
-} from "../base/contribution-model.js";
+import type { ContributionEntry, OwnedEntry } from "../base/contribution-model.js";
 import type {
   ContributionOffer,
   ContributionSource,
@@ -84,7 +76,6 @@ type HostOptions = {
   relatedControlIds?: readonly string[];
   writesRelation?: boolean;
   writesSeat?: boolean;
-  selected?: boolean;
 };
 type AgentDescription = {
   description: string | null;
@@ -235,10 +226,6 @@ function syncContributionAgentWorkflow(
   paintAgentDescription(control);
 }
 
-function syncContributionSelection(control: Element, selected: boolean | undefined) {
-  control.toggleAttribute("data-lf-target-selected", Boolean(selected));
-}
-
 // Whose word a reading is waiting on. Projection state like agent workflow, and written
 // the same way: the projection decides it, both surfaces paint the same attribute, and a
 // carrier that stops waiting loses it rather than keeping a stale colour. Only the
@@ -246,13 +233,11 @@ function syncContributionSelection(control: Element, selected: boolean | undefin
 // the agent already says so through pickup and work.
 function syncContributionTurn(control: Element, awaitsUser: boolean) {
   keeps(control, "data-lf-turn", awaitsUser ? "user" : null);
-  const dot = faces.get(control)?.dot;
-  if (dot) keeps(dot, "data-lf-turn", awaitsUser ? "user" : null);
 }
 
 export function presentContributionHost(
   control: Element,
-  offered: EntryInput | PresentedEntry,
+  record: PresentedEntry,
   {
     accessibleLabel = null,
     relatedControlIds = [],
@@ -260,9 +245,6 @@ export function presentContributionHost(
     writesSeat = true,
   }: HostOptions = {},
 ) {
-  const record: PresentedEntry = isContributionEntry(offered)
-    ? offered
-    : contributionEntry(offered);
   if (control instanceof HTMLButtonElement && record.behavior === "status")
     throw new TypeError("A status margin entry needs a stable span host");
   records.set(control, record);
@@ -317,18 +299,16 @@ export function presentContributionHost(
   }
   keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
   // The keys that answer its question with it where the user is now, as its face wears
-  // the first (`paintFace`).
+  // the first (`entryFace`).
   keeps(control, "aria-keyshortcuts", ariaKeys(record.keys) ?? null);
   syncAgentDescriptionBase(control, record.description || null);
-  return record;
 }
 
 // A control's receipts are seat state, not entry semantics: the seat that shows a
 // control paints what its projection chose, on every pass, so a control keeps no
 // receipt from the seat or the projection it last stood in. A control a view draws
 // takes the host's and the receipts' writers from the Mount on it, which also stands
-// it on its surface (`standContributionControl`); a face painted by hand passes
-// `receipt` and `awaitsUser` to `presentContributionEntry`.
+// it on its surface (`standContributionControl`).
 export function presentContributionReceipts(
   control: Element,
   receipt: Workflow | null | undefined,
@@ -338,87 +318,16 @@ export function presentContributionReceipts(
   syncContributionTurn(control, awaitsUser);
 }
 
-// The nodes of each control's face (`presentContributionEntry`), kept so a face
-// presented again unchanged writes nothing.
-type Face = {
-  mark: Element | null;
-  badges: HTMLElement;
-  key: HTMLElement;
-  dot: HTMLElement;
-  count: HTMLElement;
-};
-const faces = new WeakMap<Element, Face>();
-function paintFace(
-  control: HTMLElement,
-  record: Entry,
-  unread: boolean,
-  unreadOnUser: boolean,
-) {
-  let face = faces.get(control);
-  if (!face) {
-    const badges = el("span", "lf-badges");
-    badges.setAttribute("aria-hidden", "true");
-    face = {
-      mark: null,
-      badges,
-      key: el("kbd", "lf-key-badge"),
-      dot: el("span", "lf-unread-dot"),
-      count: el("span", "lf-badge-count"),
-    };
-    faces.set(control, face);
-  }
-  const { icon, glyph } = record;
-  let mark = face.mark;
-  if (icon) {
-    // Another icon keeps its <svg>, so a press that started on it still ends on it.
-    if (!mark?.hasAttribute("data-lf-icon")) mark = iconElement(icon);
-    else if (mark.getAttribute("data-lf-icon") !== icon) setIcon(mark, icon);
-  } else {
-    if (!mark?.classList.contains("lf-margin-entry-glyph")) {
-      mark = el("span", "lf-margin-entry-glyph");
-      mark.setAttribute("aria-hidden", "true");
-    }
-    keepsText(mark, glyph);
-  }
-  // The face goes after whatever the caller put in the control, so the caller's nodes
-  // don't move, and its nodes go in or out only where they change, so an unchanged face
-  // writes nothing (dom/dom-children.js, `setChildren`, which reads no selection for a
-  // list that stands as given).
-  if (mark !== face.mark) {
-    if (face.mark?.parentNode === control) face.mark.replaceWith(mark);
-    else control.append(mark);
-    face.mark = mark;
-  }
-  const counted = record.count > 1;
-  if (counted) keepsText(face.count, record.count);
-  const { badges, key, dot, count } = face;
-  // An entry that answers a question names the command, and wears the key that runs it
-  // where the user is now in Leaf's key face, empty where none does or where the page
-  // shows no keys (`showsKeys`), as a widget's own answer does
-  // (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`). Its `aria-keyshortcuts` keeps
-  // them (`presentContributionHost`) for a keyboard someone attaches.
-  const { command } = record;
-  if (command) {
-    const [binding] = record.showsKeys ? record.keys : [];
-    keepsText(key, binding === undefined ? "" : spell(binding));
-    keeps(key, "data-lf-key-for", command);
-  }
-  keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
-  setChildren(badges, [
-    ...(command ? [key] : []),
-    ...(unread ? [dot] : []),
-    ...(counted ? [count] : []),
-  ]);
-  if (command || unread || counted) move(control, badges, mark.nextSibling);
-  else badges.remove();
-}
-
-/** An entry's face as a view draws it, the nodes `paintFace` writes by hand into a
- *  retained control: its icon, or its glyph where it has none, then its badges where it
- *  has any (`presentContributionEntry` says what each badge says). The dot also stands
- *  for a draft the user put away when nothing is unread, which unread news outranks,
- *  matching the leaf (controls.css). Every surface draws its contributed controls' faces
- *  so (header). */
+/** An entry's face as a view draws it: its icon, or its glyph where it has none, then
+ *  its badges in one row on its top edge where it has any (`.lf-badges`, controls.css):
+ *  the key that answers its question with it where the user is now, in Leaf's key face,
+ *  empty where none does or where the page shows no keys (`showsKeys`), as a widget's
+ *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
+ *  unread agent content (the same Thread `unread` the panel paints), which also stands
+ *  for a draft the user put away when nothing is unread, as the leaf's does; and its
+ *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
+ *  (`presentContributionHost`) for a keyboard someone attaches. Every surface draws its
+ *  contributed controls' faces so (header). */
 export const entryFace = <Msg>(
   h: Html.H<Msg>,
   record: Entry,
@@ -461,43 +370,6 @@ export const entryFace = <Msg>(
       : null,
   ];
 };
-
-// An entry's face is its icon, or its glyph where it has none, and its badges in one
-// row on its top edge (`.lf-badges`, controls.css): the key that answers its question
-// with it where the user is now, the dot, for unread agent content (the same Thread
-// `unread` the panel paints), and its count where it stands for more than one. A view
-// draws it (`entryFace`); this writes it by hand into a retained node, as the writing
-// beacon (annotations/annotation-overlay/writing-beacon.js) and a widget that paints a
-// face itself do (widget-api.js). A face presented unchanged writes nothing. Like
-// `selected`, each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`,
-// is painted where the options carry it, and otherwise left as the seat last painted
-// it.
-export function presentContributionEntry(
-  control: HTMLElement,
-  offered: EntryInput | PresentedEntry,
-  options: HostOptions & {
-    unread?: boolean;
-    receipt?: Workflow | null;
-    awaitsUser?: boolean;
-  } = {},
-) {
-  const record = presentContributionHost(control, offered, options);
-  if (Object.hasOwn(options, "selected"))
-    syncContributionSelection(control, options.selected);
-  if (Object.hasOwn(options, "receipt"))
-    syncContributionAgentWorkflow(control, options.receipt);
-  if (Object.hasOwn(options, "awaitsUser"))
-    keeps(control, "data-lf-turn", options.awaitsUser ? "user" : null);
-  control.classList.toggle("lf-margin-entry", true);
-  paintFace(
-    control,
-    record,
-    Boolean(options.unread),
-    control.getAttribute("data-lf-turn") === "user",
-  );
-  paintAgentDescription(control);
-  return control;
-}
 
 // How a surface puts the user on its controls where `focusDestination` alone would
 // not: the margin's way reveals the pin a hidden annotation layer hides

@@ -12,11 +12,13 @@ Status lines have no read receipt.
 
 ## The user's view
 
-`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs (or the
-single newest tab if all are stale; pass `--all` for the last day), giving viewport,
-usable area after Leaf chrome, color scheme, pointer, scroll position, visible regions,
-and `checks` (browser-measured layout issues — context, not a substitute for
-`leaf page check --render` per `page-checkpoints.md`, "Pre-handover review"). `visible`
+`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs, or
+the single newest tab when all are stale. Each entry reports viewport, usable area after
+Leaf chrome, color scheme, pointer, scroll position, visible regions, and `checks`
+(browser-measured layout issues — context, not a substitute for `leaf page check --render`
+per `page-checkpoints.md`, "Pre-handover review"). By default, `checks` omits
+`reading.layout.arrangement`, `place` locators, and `identity` when it matches the
+tab's `identity`; pass `--all` for the last day's uncompacted records. `visible`
 reports visibility at the last report, `freshness` turns `stale` after 45 s, and
 `matches_active_revision` checks whether the tab shows the active revision. An empty list
 means no browser reported; a region on screen doesn't mean the user read it.
@@ -79,15 +81,19 @@ Update the line whenever your phase changes (reading → editing → testing), n
 action and subject in plain user words ("checking the fix in Firefox") rather than generic
 filler ("Working on it"), task titles, commit hashes, ids, or CI mechanics.
 
-Open a task for work asked in chat or begun on your own (on its widget/element or `page`;
-on a new page, open and start it before authoring; skip tasks for housekeeping like
-packages, restarts, or merges):
+Open a task for work asked in chat or begun on your own that runs past the current turn
+(on its widget, element, or `page`; skip tasks for work finishing inside the turn and for
+housekeeping like packages, restarts, or merges):
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-# After authoring and passing leaf page check:
+# Once the work finishes, after leaf page check:
 leaf task status <page> <task> done --text "<where the result is>"
 ```
+
+End a task of your own with `leaf task status <page> <task> done|failed|dropped`, and
+settle a press on a page widget with `leaf task status <page> <event-id> done` (pass
+`--text "<line>"` for a short note).
 
 When work spans multiple steps and extends past the current turn (especially when steps
 wait on the user), write a plan via `leaf task plan <page>` before starting the first step
@@ -111,19 +117,6 @@ When input arrives:
 1. Post the progress message for each update asking for work; answer already-settled
    questions immediately and make any related page revision after replying.
 2. If it interrupted other work, restart that item so panel status reflects what resumes.
-
-## Page availability and handoff
-
-Reconcile both On lists ("The On lists") before handing over. Page availability puts
-nothing on On Me. Tell the user what they can do on the page per your harness contract: from
-the first handoff on, every turn's final response includes the exact page URL (progress
-messages omit it; exports give their file URL; harnesses with an embedded panel use their
-handoff link). When finished with the page, call `leaf page close <page>`
-(`page-checkpoints.md`, "Ending").
-
-End a task of your own with `leaf task status <page> <task> done|failed|dropped`, and
-settle a press on a page widget with `leaf task status <page> <event-id> done` (pass
-`--text "<line>"` for a short note).
 
 ## Long-running work
 
@@ -162,8 +155,7 @@ session ends. Add `--gates widget:<id>` (repeatable, on `--task`, `task create`,
 `leaf task status`. Move existing tasks between `waiting`, `later`, and `on_hold` with
 `leaf task status` (clearing their starts; `later` and `on_hold` get no reminders).
 Put the page and task id in a worker's or handoff session's brief so it updates progress
-and ends the task (`done`, `failed`, or `dropped`). Work finishing inside the turn needs
-no task.
+and ends the task (`done`, `failed`, or `dropped`).
 
 For work on another page, `leaf page list` gives its directory and `claim_session`.
 Ask its agent through your harness for the task id and a message when the work ends.
@@ -174,6 +166,13 @@ reason for waiting. You can check the result later even if the other server stop
 leaf task status <your-page> <your-id> on_hold --text "<what>" --follow <other-page> <other-id>
 leaf task show <other-page> <other-id>
 ```
+
+## Activity from several contributors
+
+When several workers report to one orchestrator, write a page-owned adapter that declares
+their report verbs and reads task and worker state from the public work projection. A page
+several people revisit, such as a working board or long review, can show recent changes in
+an activity feed (such as `lf-activity`).
 
 ## The On lists
 

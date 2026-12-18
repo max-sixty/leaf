@@ -18,10 +18,10 @@ hunks still have commentable rows. A source-bound patch:
 <lf-diff id="review-patch" source="review-patch"></lf-diff>
 ```
 
-Pipe the patch through this package's producer script (`leaf page instructions <page>
---contract unified-diff | jq -er '.producer'`), which splits the patch into one record
-per file — so `lf-diff` refuses only a file it cannot draw rather than the whole patch —
-and includes modified files' preimages for expanding hidden lines:
+Pipe the patch, with Git's default `a/` and `b/` prefixes, through this package's producer
+script. The script splits the patch into one record per file, so `lf-diff` refuses only a
+file it cannot draw rather than the whole patch, and it includes modified files' preimages
+for expanding hidden lines:
 
 ```bash
 git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set <page> review-patch

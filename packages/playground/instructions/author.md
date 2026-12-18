@@ -73,7 +73,7 @@ starting with a letter or digit. Range and number inputs send numbers,
 checkboxes send booleans, multiple selects send arrays, and other fields
 send strings. A radio group with no selection sends `null`. Place
 `<output for="NAME">` beside the label. For a working CSS preview see
-the `lf-playground` example in `leaf page vocabulary <page>`.
+the `lf-playground` example in `leaf page reference <page>`.
 
 Write the task to carry out in `lf-playground-output` as ordinary HTML (its
 registry entry covers line breaks), unless a child widget sets the instruction.

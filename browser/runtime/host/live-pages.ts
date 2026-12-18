@@ -3,10 +3,14 @@
    The list is the machine's, not the page's, so it travels apart from the page's
    state: `/api/pages` answers it, and nothing this page reads waits for it or agrees
    with it. Each news look names the list's reading beside the page's own
-   (state-feed.js), and the list is asked for again only when that names another
-   reading than the one it was last asked for (`hearPages`). So another page's
-   change re-reads this list alone, and never this page's state. */
+   (state-feed.js, `hearPages`). This service fetches `/api/pages` only while a reactive
+   reader holds `watched` and the reading differs from the one last asked for; while
+   unwatched, it retains the latest reading so the first reader fetches at once without
+   waiting for the next news look. So another page's change re-reads this list alone, and
+   never this page's state. */
 import {
+  Atom,
+  AtomRegistry,
   Context,
   Effect,
   FiberHandle,
@@ -36,9 +40,25 @@ class PagesReadError extends Schema.TaggedError<
 const NONE: readonly LivePage[] = Object.freeze([]);
 // The live neighbours, in title order (presence.py).
 const neighbours = createStateAtom(NONE);
+const syncs = new Set<() => void>();
 
-/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`). */
-export const readLivePages = (get: AtomRead) => get(neighbours.atom);
+// Mounted only while a reactive reader follows it; Effect deletes the node before its
+// finalizer runs on the next task after the last reader unsubscribes.
+const watched = Atom.make((get) => {
+  for (const sync of syncs) sync();
+  get.addFinalizer(() => {
+    for (const sync of syncs) sync();
+    neighbours.set(NONE);
+  });
+});
+
+/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`).
+ *  One-shot reads (`readAtom`, lacking `addFinalizer` as in `followKeys`) return the list
+ *  already held without starting a fetch. */
+export const readLivePages = (get: AtomRead) => {
+  if ("addFinalizer" in get) get(watched);
+  return get(neighbours.atom);
+};
 
 export class LivePages extends Context.Service<LivePages, LivePagesService>()(
   "leaf/LivePages",
@@ -48,13 +68,13 @@ export class LivePages extends Context.Service<LivePages, LivePagesService>()(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
+      const registry = yield* AtomRegistry.AtomRegistry;
       const runPages = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
-      // The list's reading it was last asked for, null for none live, or undefined
-      // before the first look, after a look that heard nothing and after a read that
-      // failed, so the next look asks again.
-      let asked: string | null | undefined;
+      let heard: string | null | undefined;
+      // Cleared on failure or unwatch so the next look or subscriber fetches again.
+      let asked: string | undefined;
 
       // Interrupting the fiber aborts its fetch signal before or during JSON parsing
       // and skips the failure handler, so a read superseded by a newer reading neither
@@ -86,24 +106,29 @@ export class LivePages extends Context.Service<LivePages, LivePagesService>()(
         ),
       );
 
-      /** Take in what a news look heard of the list: the reading it names, null for none
-       *     live, or undefined for a look that heard nothing. Another reading than the one
-       *     last asked for ends the read still out, whose answer could only be older, and
-       *     none live empties the list without a read; a new reading is read at once. A
-       *     look that heard nothing ends the read too, as the feed ends its state reads
-       *     then (state-feed.js, `abandonReads`), and leaves the list as it stands for
-       *     the next look to name. */
-      const hearPagesFn = (heard: string | null | undefined) => {
-        if (heard === asked) return;
-        asked = heard;
-        runPages(Effect.void);
+      const sync = () => {
+        const want =
+          typeof heard === "string" && registry.getNodes().has(watched)
+            ? heard
+            : undefined;
         if (heard === null) neighbours.set(NONE);
-        else if (heard !== undefined) runPages(readPages);
+        if (want === asked) return;
+        asked = want;
+        runPages(want === undefined ? Effect.void : readPages);
       };
 
+      /** Record a news look's token, null for none live, or undefined when the look heard
+       *  nothing (ending any read still out as the feed does in `abandonReads`, while
+       *  leaving the list standing). */
+      const hearPagesFn = (next: string | null | undefined) => {
+        heard = next;
+        sync();
+      };
+
+      syncs.add(sync);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          asked = undefined;
+          syncs.delete(sync);
           neighbours.set(NONE);
         }),
       );

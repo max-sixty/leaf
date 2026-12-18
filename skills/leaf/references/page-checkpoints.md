@@ -3,29 +3,47 @@
 ## Pre-handover review
 
 `SKILL.md`, "Check and review", says when to review. Start with the browser
-check, which includes the markup check. Fix every failure.
+check, which includes the markup check.
 
 ```bash
 leaf page check <page> --render
 ```
+
+Fix every `error` finding (markup errors refuse the revision; browser errors fail
+the check). `advice` findings never fail the check; weigh unscoped `advice` on its
+merits, and scope width-scoped `advice` (`widths` / `at …px wide`) and
+`browser.screens` captures to the task:
+
+- **Widths:** Cover every size the request names or its reader needs (such as a
+  phone for mobile use or reading on the go), or all captured widths when sizes
+  are left open. When the task restricts sizes (such as a desktop-only request),
+  weigh only width-scoped `advice` overlapping those sizes and inspect only
+  matching captures, skipping out-of-range `advice` and captures (such as `phone`,
+  `widest`, and `*-arrangement`).
+- **Colour scheme:** Inspect the alternate-scheme capture when present, unless the
+  task excludes it.
 
 Try the reader’s task from the first screen. What takes hunting, scrolling
 back, or remembering? Can they tell what an action did and still see what
 they need for their next move? Check the result against the original request
 and evidence, including after changing a default.
 
-Inspect the captures in `browser.screens` at the sizes and colour schemes the
-check tried. Desktop and phone captures cover up to eight screens down, so
-check the end of a longer page yourself. The widest window and alternate
-colour scheme take one top screen, and arrangement breakpoints capture up to
-three widths. Follow navigation by pointer and keyboard on desktop and check
-it on a phone. For On Me items, review the first eight `m` stops against
-`authoring-on-me.md`, "On the page".
+Desktop and phone captures cover up to eight screens down, so check the end of
+a longer page yourself. The widest window and alternate colour scheme take one
+top screen, and arrangement breakpoints capture up to three widths. Follow
+navigation by pointer and keyboard across the sizes the task covers. For On Me
+items, review the first eight `m` stops against `authoring-on-me.md`,
+"On the page". When iterating after review, edit only the affected lines or
+file rather than rewriting a whole file unless redesigning it, and reopen only
+the captures that edit could change.
 
 Keep test actions out of the user’s log. For recorded actions, use `leaf
 page init` with the same packages in a fresh directory, copy the authored
 files there and [serve that copy without an agent claim](serving-pages.md#page-lifetime).
 Leaf’s Python environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`).
+A visible served page polls continuously for updates, so `networkidle` waits
+time out; pass `wait_until="domcontentloaded"` or use the default load state,
+then wait for the rendered element you are checking.
 
 A fresh reader given just the request, captures and working page can spot
 what your own knowledge fills in. Use one for durable records, shared pages

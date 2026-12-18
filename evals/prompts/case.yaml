@@ -1,7 +1,7 @@
 # Single-turn authoring prompts for fast Leaf-vs-HTML comparisons.
 # Runs through `authoring_eval` (no simulated multi-turn phases or workflow judge),
 # saving pages, traces and arrival captures ready for live inspection or
-# `leaf-dev eval run --from RUN --judge discovery|pair --model gpt-6.2-sol`.
+# `leaf-dev eval run --from RUN --judge discovery|pair`.
 # Add new prompt templates here (inline or `file://`) as variants.
 metadata:
   purpose: Author a single-turn page from a reusable prompt template under Leaf and plain HTML.
@@ -90,6 +90,11 @@ variants:
   # bus, and neither timetable settles the date of the last service.
   night-bus:
     description: prompts/night-bus
+    metadata:
+      tags:
+        - authoring
+        - prompts
+        - held-out
     vars:
       prompt: file://prompts/night-bus.md
   # Modelled on the public roster and email handoff at
@@ -100,6 +105,11 @@ variants:
   # draft with club number 0042, then return to the unchanged roster.
   saturday-roster:
     description: prompts/saturday-roster
+    metadata:
+      tags:
+        - authoring
+        - prompts
+        - held-out
     vars:
       prompt: file://prompts/saturday-roster.md
   # Technical design review comparing three retry-store options on outage failure mode,

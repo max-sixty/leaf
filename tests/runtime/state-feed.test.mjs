@@ -16,7 +16,9 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Layer } = await import("/vendor/effect-ui.js");
+const { Atom, Layer } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { readLivePages } = await import("/runtime/widget-api.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -41,6 +43,18 @@ const startFeed = (t, options, present, initialRead) => {
   const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
   getService(StateFeed).startFeed(present, initialRead);
+};
+const watchLivePages = (t) => {
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => readLivePages(get)),
+    () => {},
+  );
+  const release = async () => {
+    stop();
+    await setImmediate();
+  };
+  t.after(release);
+  return release;
 };
 // The feed's answers are adopted into one identified document.
 applicationState.identify(1);
@@ -397,7 +411,7 @@ test("a read waits while the news answers and ends when a look does not", async 
   assert.equal(applicationState.peek().reach.reach, "unreachable");
 });
 
-test("another page's change reads the list of pages, never this page's state", async (t) => {
+test("another page's change reads the list of pages only while subscribed, never this page's state", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
   const add = document.addEventListener.bind(document);
@@ -414,7 +428,6 @@ test("another page's change reads the list of pages, never this page's state", a
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  const { readLivePages } = await import("/runtime/widget-api.js");
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",
@@ -428,11 +441,15 @@ test("another page's change reads the list of pages, never this page's state", a
   });
   let pages = null;
   let listed = [];
+  let failPages = false;
   t.mock.method(globalThis, "fetch", async (url) => {
     const path = new URL(url).pathname;
     if (path === "/api/news")
       return Response.json({ reading: "initial", pages, drafts: DRAFTS });
-    if (path === "/api/pages") return Response.json(listed);
+    if (path === "/api/pages") {
+      if (failPages) return new Response(null, { status: 500 });
+      return Response.json(listed);
+    }
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     return Response.json(state("initial"));
   });
@@ -457,8 +474,8 @@ test("another page's change reads the list of pages, never this page's state", a
   await setImmediate();
   assert.equal(asked("/api/pages"), 0, "a page alone on the machine asked for a list");
 
-  // A neighbour arrives, then its agent starts work: each moves the list's reading
-  // alone, and the page reads the list again, never its own state.
+  // With no reactive reader subscribed, neighbour changes and one-shot reads fetch
+  // nothing, while the latest reading is kept for the first subscriber.
   for (const [reading, title] of [
     ["one", "Arrived"],
     ["two", "Working"],
@@ -467,20 +484,58 @@ test("another page's change reads the list of pages, never this page's state", a
     listed = [neighbour(title)];
     looks.at(-1)();
     await setImmediate();
-    await setImmediate();
-    assert.deepEqual(titles(), [title]);
+    assert.deepEqual(titles(), []);
   }
+  assert.equal(asked("/api/pages"), 0, "an unsubscribed page fetched /api/pages");
+
+  // Subscribing fetches the retained reading at once without waiting for another look.
+  const stop = watchLivePages(t);
+  await setImmediate();
+  assert.equal(asked("/api/pages"), 1);
+  assert.deepEqual(titles(), ["Working"]);
+
+  // A new reading fetches again; a failed read retries on the next look even when the
+  // token is unchanged.
+  pages = "three";
+  listed = [neighbour("Retried")];
+  failPages = true;
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
   assert.equal(asked("/api/pages"), 2);
+  assert.deepEqual(titles(), ["Working"]);
+  failPages = false;
+  looks.at(-1)();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(asked("/api/pages"), 3);
+  assert.deepEqual(titles(), ["Retried"]);
+
   // A look naming the reading it already read asks for nothing.
   looks.at(-1)();
   await setImmediate();
-  assert.equal(asked("/api/pages"), 2);
+  assert.equal(asked("/api/pages"), 3);
+
+  // Unsubscribing clears the held list and skips further fetches until a subscriber
+  // returns, which reads the retained reading immediately without waiting for a look.
+  await stop();
+  assert.deepEqual(titles(), []);
+  pages = "four";
+  listed = [neighbour("Returned")];
+  looks.at(-1)();
+  await setImmediate();
+  assert.equal(asked("/api/pages"), 3);
+  watchLivePages(t);
+  await setImmediate();
+  assert.equal(asked("/api/pages"), 4);
+  assert.deepEqual(titles(), ["Returned"]);
+
   // The last neighbour gone empties the list without a read.
   pages = null;
   looks.at(-1)();
   await setImmediate();
   assert.deepEqual(readLivePages(readAtom), []);
-  assert.equal(asked("/api/pages"), 2);
+  assert.equal(asked("/api/pages"), 4);
   assert.equal(asked("/api/state"), 0, "another page's change read this page's state");
 });
 
@@ -501,7 +556,6 @@ test("a read of the list still out ends when the news names another or hears not
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  const { readLivePages } = await import("/runtime/widget-api.js");
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",
@@ -513,6 +567,7 @@ test("a read of the list still out ends when the news names another or hears not
     threads: { open: 0, unread: 0 },
     unread_threads: [],
   });
+  const stop = watchLivePages(t);
   let pages = null;
   let hearing = true;
   // Each read of the list, held until the test answers it or the page ends it.
@@ -586,6 +641,17 @@ test("a read of the list still out ends when the news names another or hears not
   await look();
   assert.ok(held[4].signal.aborted);
   assert.deepEqual(titles(), []);
+
+  // Unsubscribing while a read is out aborts it, clears the list, and lets a later
+  // subscriber ask for the same token again.
+  pages = "departing";
+  await look();
+  assert.equal(held.length, 6);
+  await stop();
+  assert.ok(held[5].signal.aborted, "unsubscribing left the list's read standing");
+  assert.deepEqual(titles(), []);
+  watchLivePages(t);
+  assert.equal(held.length, 7);
 });
 
 test("a matching response completes from its held data after a newer admission", async (t) => {
@@ -943,8 +1009,7 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
     return Response.json(state("initial"));
   });
 
-  const { readLivePages } = await import("/runtime/widget-api.js");
-  const { readAtom } = await import("/runtime/base/state-atom.js");
+  watchLivePages(t);
   const { looks } = (() => {
     const callbacks = [];
     t.mock.method(globalThis, "setTimeout", (cb, delay) => {

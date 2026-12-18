@@ -25,8 +25,7 @@ from pathlib import Path
 from leaf.base.refusals import Refused
 from leaf.base.state import PLUGIN_ROOT, state_home
 
-# The keys `settings` reads, each holding a string.
-SETTINGS = ("host", "instructions")
+SETTINGS: dict[str, type] = {"host": str, "instructions": str}
 
 
 def settings_path() -> Path:
@@ -46,9 +45,11 @@ def settings() -> dict:
     variables the plugin lists. Leaf reads this file wherever it runs, so a setting
     written here reaches every Leaf, whichever harness or launcher started it.
 
-    A key Leaf doesn't read, or a value that isn't a string, refuses rather than
-    passing silently: a mistyped key would otherwise leave the user's pages on the
-    address it was written to replace."""
+    Keys outside `SETTINGS` are ignored without inspecting their values, so a
+    newer Leaf can add a key (including a non-string value) without breaking an
+    older copy sharing `config.toml`; a mistyped key name is ignored too.
+    Malformed TOML and a known key whose value has the wrong type refuse naming
+    the file; callers refuse invalid values for the keys they read."""
     path = settings_path()
     try:
         stated = tomllib.loads(path.read_text())
@@ -56,12 +57,16 @@ def settings() -> dict:
         return {}
     except tomllib.TOMLDecodeError as error:
         raise Refused(f"{path}: {error}") from None
+    resolved = {}
     for key, value in stated.items():
-        if key not in SETTINGS:
-            raise Refused(f"{path}: Leaf reads no {key!r}, only {', '.join(SETTINGS)}")
-        if not isinstance(value, str):
-            raise Refused(f"{path}: {key} takes a string, not {value!r}")
-    return stated
+        expected = SETTINGS.get(key)
+        if expected is None:
+            continue
+        if type(value) is not expected:
+            kind = "a string" if expected is str else expected.__name__
+            raise Refused(f"{path}: {key} takes {kind}, not {value!r}")
+        resolved[key] = value
+    return resolved
 
 
 def user_instructions() -> str | None:

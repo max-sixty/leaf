@@ -53,8 +53,7 @@ pnpm run eval:view
   `--judge-harness codex` to cross-check with `JUDGE_MODELS["codex"]`). The
   hill-climbing playbook owns judge selection. `--model MODEL` overrides the author model
   (or the judge model when passed with `--from`), for example
-  `--harness claude-code --model claude-fable-5-2` or
-  `--from RUN --judge discovery --model gpt-6.2-sol`.
+  `--harness claude-code --model claude-fable-5-2`.
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
@@ -175,11 +174,17 @@ goes under `judgments/` in the new run, so judging the same samples again adds a
 comparison rather than replacing one. Render the report from the judging run and
 the runs it judged.
 
-Single-turn `pair` judgments (`pair_single`) hide Leaf's floating panel (and any
-`<lf-panel-trigger>` seat) in the judge's browser context so the judge focuses on each page's presentation and
-in-page controls rather than live agent chrome. This is an eval-only aberration:
-production Leaf and every other judge (multi-turn or decision-task `pair`,
-`authoring`, `discovery`, and `page_defects`) keep it visible.
+Single-turn `pair` judgments (`pair_single`, used for `prompts/*`) hide Leaf's session
+and commenting chrome in the judge's browser context (`HIDE_SESSION_CHROME_SCRIPT` in
+`dev/leaf_dev/eval_pages.py`) while leaving authored markup, themes, and in-page widgets
+intact, so the judge compares presentation and in-page controls against plain HTML with
+no live agent session behind the page. Multi-turn `arrangement_eval` tasks keep full Leaf
+chrome visible and default to `--condition leaf` (with `--condition both` and
+`--judge pair` available for multi-turn HTML comparisons); Leaf-only workflow suites
+(`usability_eval`, `delivery_eval`, `website_eval`, `fork_eval`) run without HTML pairs.
+Hiding session chrome is eval-only and applies only to `pair_single`: production Leaf
+and every other judge (multi-turn or decision-task `pair`, `authoring`, `discovery`, and
+`page_defects`) keep all Leaf chrome visible.
 
 ### Explore a saved sample
 
@@ -247,8 +252,9 @@ To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 - `file="/absolute/path"` (optional `label`) — embeds an image or `.diff` in place, or links other files.
 - `links` — renders inline links instead of captures/embeds.
 
-The report selects the `reading`, `diff` and `diagram` packages and keeps any already on the page;
-select another with `leaf page init PAGE --package NAME` before regenerating it.
+A new report selects `ui`, `diff`, and `diagram`. On an existing page, the report keeps
+the packages already selected and adds `diff` and `diagram`; run
+`leaf page init PAGE --package NAME` before regenerating to change them.
 
 `pnpm run eval:view` opens Promptfoo's diagnostic viewer on every run recorded on
 this machine, each named by branch, commits and cases. It shows each sample's
@@ -491,8 +497,9 @@ static screenshot rubrics, live authoring judges, and `--judge pair|discovery`),
 starting with the `dashboard/reader-*` calibration, on the original authored
 pages and runtimes. When an Antigravity-only run defaults `--judge pair` to `antigravity`, re-run Leaf
 losses with `--judge-harness codex` before acting on them. Because the pair rubrics in
-`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome, a second model
-family separates shared defects from how one judge weighs floating chrome against
+`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome (including Leaf's
+chrome in multi-turn `pair` and authored bars in `pair_single`), a second model
+family separates shared defects from how one judge weighs fixed chrome against
 layout and reload persistence, spending Codex quota only on the re-checked pairs.
 Both live and pair judges receive each author's recorded decision handover alongside
 the common task: the actual page events or copied/typed message can differ from the

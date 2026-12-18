@@ -263,10 +263,12 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
 
 
 def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):
-    """A code file's long lines draw whole and wrap inside the diff, as every file's
-    do, and the rows after a line's first hang two characters past the line's own
-    indent, as an lf-code block's do. `overflow="scroll"` keeps each line on one row
-    and scrolls the file sideways instead."""
+    """A code file's long lines draw whole and wrap inside the diff above 34rem, and the
+    rows after a line's first hang two characters past the line's own indent, as an
+    lf-code block's do. At 34rem and narrower, default diffs scroll sideways, drop the
+    hover-opener reserve, and omit the hover `+` badge so it stays clear of the line
+    numbers (wrapping again in print). `overflow="scroll"` scrolls at every width;
+    `overflow="wrap"` keeps wrapping when narrow."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
     line = "    " + "A changed line should stay within the reader's width. " * 20
 
@@ -286,6 +288,7 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
                     for name, path, attribute in (
                         ("code", "src/app.py", ""),
                         ("scroll", "src/app.py", ' overflow="scroll"'),
+                        ("wrap", "src/app.py", ' overflow="wrap"'),
                     )
                 ),
             )
@@ -293,19 +296,19 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
     )
     resized(page, 800, 900)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 3"
     )
     added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
       diff => diff.querySelector('[data-line][data-line-type="change-addition"]')
         .textContent)""")
-    assert added == [line] * 2, [len(text) for text in added]
+    assert added == [line] * 3, [len(text) for text in added]
     modes = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('lf-diff')].map(diff => {
         const code = diff.querySelector('code[data-code]');
         return [diff.id, code.scrollWidth > code.clientWidth + 1];
       })
     )""")
-    assert modes == {"code": False, "scroll": True}, modes
+    assert modes == {"code": False, "scroll": True, "wrap": False}, modes
     # Each row's first painted glyph, in characters from the line's first.
     rows = page.locator('#code [data-line][data-line-type="change-addition"]').evaluate("""(line) => {
       const range = document.createRange();
@@ -358,6 +361,25 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
     code_line.hover()
     page.locator("lf-diff#code .lf-diff-line-comment").last.click()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    opener = page.locator("lf-diff#code .lf-diff-line-comment").first
+    wide_gutter = opener.bounding_box()["width"]
+    assert opener.evaluate("el => getComputedStyle(el, '::before').content") != "none"
+    resized(page, 390, 844)
+    narrow = page.evaluate(
+        """() => Object.fromEntries(
+          [...document.querySelectorAll('lf-diff')].map(diff => {
+            const code = diff.querySelector('code[data-code]');
+            return [diff.id, code.scrollWidth > code.clientWidth + 1];
+          })
+        )"""
+    )
+    assert narrow == {"code": True, "scroll": True, "wrap": False}, narrow
+    assert opener.bounding_box()["width"] < wide_gutter
+    assert opener.evaluate("el => getComputedStyle(el, '::before').content") == "none"
+    page.emulate_media(media="print")
+    assert page.locator("lf-diff#code code[data-code]").evaluate(
+        "el => el.scrollWidth <= el.clientWidth + 1"
+    )
 
 
 # Scrolls the box with the given id 400px down and reads how far below the top of its

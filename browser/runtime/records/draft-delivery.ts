@@ -47,7 +47,7 @@ import {
   firstEditorForContext,
   watchDraft,
 } from "./draft-editors.js";
-import type { ActiveDraft, DraftPayload, WritingPlace } from "./drafts.js";
+import type { ActiveDraft, DraftPayload } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
 export type Discarded = {
@@ -239,11 +239,11 @@ export function sendMessage(
   // the thread key before and after admission. Continue there, with an empty reply.
   // Refusal returns to the same original editor unless a later edit chose another.
   const previousPlace = currentWritingPlace();
-  const sentPlace: WritingPlace | null =
+  const sentPlace =
     previousPlace?.context === ctx
       ? {
           context: isReply(ctx) ? ctx : replyContext(current.attempt),
-          selection: [0, 0],
+          selection: null,
           generation: previousPlace.generation,
         }
       : null;

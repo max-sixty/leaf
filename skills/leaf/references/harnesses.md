@@ -1,19 +1,10 @@
-# Harness handoff and delivery
+# Harness delivery and sandboxes
 
-## Shared contract
+Serving, claiming, and handing over a page, including the final chat reply and the
+`claude agents` last line, live in `handoff.md`.
 
-Serve a page with `leaf server start <page>`: it activates saved source, connects
-delivery for this session, prints JSON with the keyed `url`, the On lists' counts
-(`on_user`, `on_agent`) and `source_error`, and returns. Do not run `leaf server run` in an
-agent turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`,
-"Page availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys,
-and lifetimes). Run `leaf page claim <page>` to take ownership of a page this session did
-not serve. Both refuse a second claim while this session holds another page unless
-`--alongside` is passed (close a finished page with `leaf page close <page>` first, or
-pass `--lifetime persistent` on `server start` to serve unclaimed).
+## Delivery contract
 
-Once the page is handed over, end your turn and do not run `leaf wait`. Your harness watches
-every page this session holds and delivers input mid-turn or by waking an idle session.
 Handle each delivery's `ack` state per `conversation-loop.md`, "Delivered event
 batches". Follow every event's `handling` and post replies with
 `leaf thread reply <answer.ref>` — chat replies stay in the harness and never reach the
@@ -25,18 +16,6 @@ Claude Code puts `${CLAUDE_SKILL_DIR}/../../bin/leaf` on `PATH` and watches page
 Stop hook. Unanswered updates return once in a turn of their own and again on the next user
 prompt; when nothing was watching (e.g., after an interrupted turn), Leaf delivers a notice
 through session messaging naming the page.
-
-At first handoff, when Claude Desktop offers its built-in Browser pane (`preview_start`
-with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. Still include
-the URL in the final chat reply (`conversation-loop.md`), and if the pane is unavailable or
-the user declines access, move on with the chat link rather than retrying.
-
-**Session list (`claude agents`)** files a session by the last line of its final chat
-message (`needs input:` under Needs input, `result:` under Completed; prose like "the page
-will pick up comments" reads as in progress). When On Me holds anything, end with
-`needs input: <what you want back>` naming those items; end with `result: <what you
-delivered>` only when nothing waits on the user or running work (≤200 chars, own line,
-outside a code block).
 
 ### Subagents
 
@@ -61,12 +40,6 @@ doing>"` before moving on, since the line fork's progress message in the thread 
 start it.
 
 ## Codex
-
-Applies to desktop, IDE, terminal, and hosted Codex. When Codex offers `open_in_codex`, open
-the keyed URL as a browser target beside the task (still follow `conversation-loop.md` for
-the final chat reply; a host starting the task on the page has already handed it over).
-`leaf server start` connects delivery even when already running and restarts a stopped
-adapter; follow any refusal before handing over.
 
 A retried delivery's `leaf delivery read` or `leaf delivery ack` says if an earlier turn
 picked it up and what it still owes — do not redo that work. Codex without `codex queue`

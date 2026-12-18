@@ -2355,18 +2355,25 @@ def test_a_compaction_sends_the_agent_back_to_the_skill(claimed, capsys):
     )
     assert skill not in capsys.readouterr().out
 
-    # Configured `instructions` inline on compaction; a malformed config.toml
-    # is omitted so the hook exits cleanly instead of pausing Claude Code's module.
+    # Configured `instructions` inline on compaction (ignoring unknown keys); an
+    # invalid config.toml is omitted so the hook exits cleanly instead of pausing
+    # Claude Code's module.
     config = machine_model.settings_path()
     config.parent.mkdir(parents=True)
-    config.write_text("instructions = 'Prefer ui for technical reviews.'\n")
+    config.write_text(
+        "instructions = 'Prefer ui for technical reviews.'\n"
+        "instruction = 'typo'\n"
+        "future = { enabled = true }\n"
+    )
     compact = start_context("compact")
     assert str(config) in compact
     assert "Prefer ui for technical reviews." in compact
-    config.write_text("instruction = 'typo'\n")
-    fallback = start_context("compact")
-    assert skill in fallback
-    assert "typo" not in fallback
+    assert "typo" not in compact
+    for invalid in ("instructions = [\n", "instructions = 123\n"):
+        config.write_text(invalid)
+        fallback = start_context("compact")
+        assert skill in fallback
+        assert str(config) not in fallback
 
 
 def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot):

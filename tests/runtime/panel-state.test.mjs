@@ -52,11 +52,11 @@ test("Open pushes over allowed parents preserving parent identity, or uses pathT
   assert.deepEqual(s3.trail, [{ view: "threads" }, thread]);
   assert.equal(s3.openingId, 4);
 
-  // Opening another thread from queue preserves the exact queue parent route.
-  const queue = { view: "queue" };
-  const q1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: queue });
+  // Opening another thread from On Me preserves the exact On-list parent route.
+  const onList = { view: "on-list" };
+  const q1 = reducePanel(INITIAL_PANEL_STATE, { _tag: "Open", route: onList });
   const q2 = reducePanel(q1, { _tag: "Open", route: thread });
-  assert.equal(q2.trail[0], queue);
+  assert.equal(q2.trail[0], onList);
   assert.equal(q2.trail[1], thread);
 });
 
@@ -89,9 +89,13 @@ test("Open with replace swaps top route, preserves parent, and normalizes single
   // Replacing top with the same route key does not advance openingId.
   const q1 = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "Open",
-    route: { view: "queue" },
+    route: { view: "on-list" },
   });
-  const q2 = reducePanel(q1, { _tag: "Open", route: { view: "queue" }, replace: true });
+  const q2 = reducePanel(q1, {
+    _tag: "Open",
+    route: { view: "on-list" },
+    replace: true,
+  });
   assert.equal(q2.openingId, q1.openingId);
 });
 
@@ -151,7 +155,7 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   // ClearRow preserves unfolded, while Close clears unfolded.
   let openState = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "Open",
-    route: { view: "queue" },
+    route: { view: "on-list" },
   });
   openState = reducePanel(openState, { _tag: "ToggleFoldGroup", key: "done:you" });
   const cleared = reducePanel(openState, { _tag: "ClearRow" });
@@ -268,7 +272,7 @@ test("queryEdit advances on each change to the query, including a change back to
   assert.equal(reducePanel(menuQuery, { _tag: "OpenThreadsSearch" }).queryEdit, 2);
 });
 
-test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or queue-tab transitions", () => {
+test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or On-list tab transitions", () => {
   // OfferUnread ignores a stale opening, holds once offered, and resets as the view's
   // opening changes, a thread the reading puts there included.
   const t1 = composed(INITIAL_PANEL_STATE, primaryReading("t-1"));
@@ -286,13 +290,13 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
     "an offer for the opening left behind is ignored",
   );
 
-  // openItem only writes while queue is on top, toggles/sets idempotently, clears on
-  // queue tab switch, and resets when openingId advances.
+  // openItem only writes while the On-list view is on top, toggles/sets idempotently, clears on
+  // On-list tab switch, and resets when openingId advances.
   assert.equal(reducePanel(t1, { _tag: "ToggleOpenItem", key: "item-1" }), t1);
   assert.equal(reducePanel(t1, { _tag: "SetOpenItem", key: "item-1" }), t1);
   const q1 = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "Open",
-    route: { view: "queue" },
+    route: { view: "on-list" },
   });
   const q2 = reducePanel(q1, { _tag: "ToggleOpenItem", key: "item-1" });
   assert.equal(q2.openItem, "item-1");
@@ -420,14 +424,14 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
 
     // Opened from On Me, it stands over On Me, keeping the list's route; an act that
     // leaves the trail as it was keeps the thread.
-    store.dispatch({ _tag: "Open", route: { view: "queue" } });
-    const queue = store.peek().trail[0];
+    store.dispatch({ _tag: "Open", route: { view: "on-list" } });
+    const onList = store.peek().trail[0];
     opens("t-2");
-    assert.deepEqual(trail(), ["queue", "t-2"]);
-    assert.equal(store.peek().trail[0], queue);
+    assert.deepEqual(trail(), ["on-list", "t-2"]);
+    assert.equal(store.peek().trail[0], onList);
     store.dispatch({ _tag: "ToggleExpand" });
     assert.equal(store.peek().threadExpanded, true);
-    assert.deepEqual(trail(), ["queue", "t-2"]);
+    assert.deepEqual(trail(), ["on-list", "t-2"]);
 
     // Another thread the reading puts there stands over Threads, as one opened from a
     // thread does.
@@ -496,11 +500,11 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
     Atom.batch(() => {
       store.dispatch({ _tag: "SetQuery", query: "" });
       store.dispatch({ _tag: "SelectOnListTab", tab: "user" });
-      store.dispatch({ _tag: "Open", route: { view: "queue" } });
-      assert.deepEqual(trail(), ["queue"]);
+      store.dispatch({ _tag: "Open", route: { view: "on-list" } });
+      assert.deepEqual(trail(), ["on-list"]);
     });
-    assert.deepEqual(trail(), ["queue"]);
-    assert.deepEqual(heard, [["queue"]]);
+    assert.deepEqual(trail(), ["on-list"]);
+    assert.deepEqual(heard, [["on-list"]]);
     assert.deepEqual(let_go, ["t-1", "t-4"]);
 
     // The way back from a thread moved to the page lets the move finish, leaving the

@@ -70,6 +70,10 @@ _RENDERING_SETTLED = """facts => {
   return (facts ?? Object.keys(state)).every(fact => state[fact])
     && (!window.lfInputRenderingOpen || !window.lfInputRenderingOpen());
 }"""
+_FRAME_AND_SETTLED = (
+    "({asked, facts}) => globalThis.__leafRenderDriver.framePresented(asked)"
+    f" && ({_RENDERING_SETTLED})(facts)"
+)
 
 
 # Every context and page Leaf's code opens outside the suite, a developer tool's
@@ -301,6 +305,14 @@ def _wait_for_driver(page, fact: str, arg, missing: str) -> None:
         raise PlaywrightTimeout(f"{missing} within {timeout_ms}ms") from error
 
 
+def _request_frame(page) -> int:
+    requested = page.evaluate(_REQUEST_FRAME)
+    if requested is None:
+        _ensure_driver(page)
+        requested = page.evaluate(_REQUEST_FRAME)
+    return requested
+
+
 def one_frame(page) -> None:
     """Wait until one whole rendering update has run since the call, its observer
     deliveries included (`requestFrame` in render-probes/driver.js).
@@ -308,11 +320,9 @@ def one_frame(page) -> None:
     Wait here only where one update is itself the claim: the turn a resize is heard in,
     or the turn that delivers an observer's notice. A read of what the runtime renders
     waits for `rendered`."""
-    requested = page.evaluate(_REQUEST_FRAME)
-    if requested is None:
-        _ensure_driver(page)
-        requested = page.evaluate(_REQUEST_FRAME)
-    _wait_for_driver(page, _FRAME_PRESENTED, requested, "no rendering update arrived")
+    _wait_for_driver(
+        page, _FRAME_PRESENTED, _request_frame(page), "no rendering update arrived"
+    )
 
 
 def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
@@ -331,13 +341,30 @@ def rendered(page, *, facts: tuple[str, ...] | None = None) -> None:
     Work that re-queues itself on every update never settles: a fold held
     mid-animation keeps its place hold correcting each frame. Wait `one_frame` there.
 
-    Both waits poll a synchronous fact from the driver, so their deadline holds even
-    against a compositor that stops drawing or a page whose main thread is held, and
-    they need no probe module, so they hold on a page served without one."""
-    one_frame(page)
-    _wait_for_driver(
-        page, _RENDERING_SETTLED, facts, "the page's rendering never settled"
-    )
+    The wait polls one synchronous fact from the driver (short-circuiting on frame
+    presentation before reading renderingState), so its deadline holds even against a
+    compositor that stops drawing or a page whose main thread is held, and it needs no
+    probe module, so it holds on a page served without one."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    requested = _request_frame(page)
+    try:
+        _wait_for_driver(
+            page,
+            _FRAME_AND_SETTLED,
+            {"asked": requested, "facts": facts},
+            "the page's rendering never settled",
+        )
+    except PlaywrightTimeout as error:
+        check = (
+            "() => [Boolean(globalThis.__leafRenderDriver"
+            f"?.framePresented({int(requested)}))]"
+        )
+        if _bounded_read(page, check) != [True]:
+            raise PlaywrightTimeout(
+                f"no rendering update arrived within {_timeout(page, None)}ms"
+            ) from error.__cause__
+        raise
 
 
 # Where the page stands on its way to readiness: 'ready', or the first stage it has yet

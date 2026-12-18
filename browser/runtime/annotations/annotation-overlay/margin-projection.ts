@@ -183,8 +183,6 @@ import { AtomRegistry, Atom, Effect, Equal, Layer, Option } from "/vendor/effect
 import { seatedThreadsAtom } from "../../records/thread/outlets.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 
-import { createWritingBeacon } from "./writing-beacon.js";
-
 import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -366,9 +364,6 @@ export function createMarginProjection({
   // which the card's opener reads (`openerControl`).
   const controls: Map<string, HTMLElement> = new Map();
   const controlKey = (entry: string, id: string) => `margin-control:${entry}|${id}`;
-
-  // At the window's edge, toward a comment box holding the caret that a scroll carried away.
-  createWritingBeacon();
 
   // Whether the row shows the control `id`: the marker as it stands, an option while the
   // options stand open.

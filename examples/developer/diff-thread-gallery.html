@@ -48,10 +48,12 @@
       <lf-diff id="dfg-lines" source="dfg-lines-source"></lf-diff>
       <h2>Long lines in a patch</h2>
       <p>
-        A long line wraps, its later rows hanging past the line's indent. The second
-        file asks to scroll sideways instead, keeping each line on one row.
+        A long line wraps above 34rem (its later rows hanging past the line's indent)
+        and scrolls sideways in narrower panes. The first file asks to keep wrapping at
+        every width; the second asks to scroll sideways instead, keeping each line on
+        one row.
       </p>
-      <lf-diff id="dfg-wrap">
+      <lf-diff id="dfg-wrap" overflow="wrap">
         <pre>
 diff --git a/src/message.py b/src/message.py
 --- a/src/message.py

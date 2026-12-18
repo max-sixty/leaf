@@ -7,11 +7,11 @@
  * Words, availability and the press all come from the same reports as the keys, and a
  * press asks for the command by its address, as its key does.
  *
- * Each row is registered the first time the reading lists its command, in the repaint
- * frame (`paintTouchControls`), and from then on reads the reading through `get` where
- * the menu reads it, so a row says what its owner reports now.
+ * Each row is registered the first time the reading lists its command
+ * (`touchControlsLayer`), and from then on reads the reading through `get` where the menu
+ * reads it, so a row says what its owner reports now.
  */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { returnPlace } from "../../records/history.js";
@@ -129,11 +129,22 @@ function placeModeExit() {
   });
 }
 
-/** Register a row for each command the reading lists for a finger that has none yet. */
-export function paintTouchControls() {
-  const reading = keyReading(readAtom)?.reading;
-  if (!reading) return;
-  if (!modeRegistered) placeModeExit();
-  for (const { at } of reading.touch)
-    if (!registered.has(at.command)) place(at.command);
-}
+const touchCommands = Atom.make((get) => {
+  const reading = keyReading(get)?.reading;
+  return reading ? reading.touch.map(({ at }) => at.command) : null;
+}).pipe(Atom.withEquality(Equal.equals));
+
+/** Register a row for each command the reading lists for a finger that has none yet, and
+ *  for the active mode's exit, whenever the keyboard reading changes. */
+export const touchControlsLayer = Layer.effectDiscard(
+  Atom.toStream(touchCommands).pipe(
+    Stream.runForEach((commands) =>
+      Effect.sync(() => {
+        if (!commands) return;
+        if (!modeRegistered) placeModeExit();
+        for (const command of commands) if (!registered.has(command)) place(command);
+      }),
+    ),
+    Effect.forkScoped({ startImmediately: true }),
+  ),
+);

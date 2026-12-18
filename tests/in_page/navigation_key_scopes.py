@@ -11,7 +11,6 @@ give_repeated_control = InPage("tests/in_page/navigation_key_scopes.js", "giveRe
 give_one_step = InPage("tests/in_page/navigation_key_scopes.js", "giveOneStep")
 give_two_meanings = InPage("tests/in_page/navigation_key_scopes.js", "giveTwoMeanings")
 ran = InPage("tests/in_page/navigation_key_scopes.js", "ran")
-reveal_unfocused = InPage("tests/in_page/navigation_key_scopes.js", "revealUnfocused")
 stage_children = InPage("tests/in_page/navigation_key_scopes.js", "stageChildren")
 open_modal_from_focus = InPage("tests/in_page/navigation_key_scopes.js", "openModalFromFocus")
 close_ordered_modals = InPage("tests/in_page/navigation_key_scopes.js", "closeOrderedModals")

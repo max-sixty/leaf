@@ -2,8 +2,8 @@
    gives elements of its own (keyboard.ts, `giveKeys`) and what their presses ran, the
    native layers it opens, and where it hears the user go. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
-import { nativeLayers, onCurrentLocation, reveal } from "/runtime/check-api.js";
-import { retainUserIntent, shadowStage } from "/runtime/widget-api.js";
+import { nativeLayers, onCurrentLocation } from "/runtime/check-api.js";
+import { shadowStage } from "/runtime/widget-api.js";
 import { giveKeys } from "./keyboard.js";
 
 const counted = (element: HTMLElement) => () => {
@@ -146,12 +146,6 @@ export function giveTwoMeanings(
 /** What the commands `giveTwoMeanings` gave have run, in order. */
 export function ran(): string[] {
   return recorded;
-}
-
-/** Reveal `view` as travel to it does while the user stays where they stand, which
- *  leaves focus there. */
-export function revealUnfocused(view: Element): void {
-  reveal(view, retainUserIntent());
 }
 
 /** Move `host`'s children into a widget's shadow stage on it (`shadowStage`), which

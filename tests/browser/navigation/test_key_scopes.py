@@ -2,7 +2,7 @@
 user."""
 
 import pytest
-from in_page import navigation_key_scopes, widget_preparation
+from in_page import navigation_key_scopes, revealing, widget_preparation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
@@ -416,7 +416,7 @@ def test_a_widget_that_renames_its_role_keeps_the_press_offer_gave_it(browser, s
     def reveal_other():
         # Reveal the other panel without moving focus: each press must select a
         # different tab, rather than merely reaffirm the already selected one.
-        navigation_key_scopes.reveal_unfocused(page.locator("#tab-bath"))
+        revealing.reveal_held(page.locator("#tab-bath"))
         rendered(page)
         expect(tabs.first).to_be_focused()
         expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")

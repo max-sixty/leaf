@@ -11,19 +11,24 @@ import { scrollerFor } from "/runtime/widget-api.js";
 
 /** Where `target` is read: the id of the reading region it stands in (null outside
  *  any), whether that region scrolls its own body (`bounded`) or flows with the box
- *  that carries it (`flow`), and the box that scrolls `target` (`scrollerFor`): `own`
- *  where it scrolls itself, `page` for the document's scroller, else `ancestor` or
- *  `unrelated`, with that box's id where it has one. */
+ *  that carries it (`flow`), whether the regions a reading of the screen samples list
+ *  it (`listed`, which leaves out one nothing shows, as in a closed popover), and the
+ *  box that scrolls `target` (`scrollerFor`): `own` where it scrolls itself, `page` for
+ *  the document's scroller, else `ancestor` or `unrelated`, with that box's id where
+ *  it has one. */
 export function readingOf(target: Element): {
   region: string | null;
   behavior: "bounded" | "flow";
+  listed: boolean;
   scroller: "own" | "page" | "ancestor" | "unrelated";
   scrollerId: string | null;
 } {
   const scroller = scrollerFor(target);
+  const region = readingRegionFor(target)?.id ?? null;
   return {
-    region: readingRegionFor(target)?.id ?? null,
+    region,
     behavior: regionScrollBehavior(target),
+    listed: unconcealedReadingRegions().some(({ id }) => id === region),
     scroller:
       scroller === target
         ? "own"

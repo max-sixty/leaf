@@ -37,9 +37,7 @@ export {
 } from "./readings/anchor-resolution.js";
 // What a trip to a widget's place comes to, as travel asks it (`revealAddressed`).
 export { askWidget } from "./readings/widget-reveals.js";
-// The part of a message or the page a node stands under, as a card's outline reads it,
-// and what a link's preview names a place.
-export { partOver } from "./records/thread/placement.js";
+// What a link's preview names a place.
 export { readPlace } from "./annotations/place-preview.js";
 // The messages a sample's host and its page send each other on the sample's port.
 export type { ChildMessage, ParentMessage } from "./base/sample-protocol.js";

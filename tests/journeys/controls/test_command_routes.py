@@ -5,7 +5,7 @@ offered native controls get."""
 import re
 
 import pytest
-from in_page import keyboard
+from in_page import controls_command_routes
 from playwright.sync_api import expect
 from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
@@ -365,15 +365,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     expect(page.locator(".lf-margin-projection")).to_have_count(
         int(annotation_mode == "overlay")
     )
-    keyboard.lend_to_window(page)
-    page.evaluate(
-        """() => {
-          window.outer = 0;
-          window.__lfKeys(document.querySelector('main'), { title: 'Outside the widget',
-            rows: [{ command: 'probe.outer', title: 'Outer digit', keys: ['1'],
-              run: () => { window.outer += 1; } }] });
-        }"""
-    )
+    controls_command_routes.give_outer_digit(page.locator("main"))
     widget = page.locator("#probe")
     result = widget.locator("output")
     badge = widget.locator("kbd")
@@ -382,7 +374,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     rendered(page)
     expect(badge).to_be_hidden()
     page.keyboard.press("1")
-    page.wait_for_function("() => window.outer === 1")
+    controls_command_routes.outer_runs.wait(page)
     page.keyboard.press("Tab")
     expect(widget.get_by_role("button", name="Apply", exact=True)).to_be_focused()
     page.keyboard.press("1")
@@ -406,7 +398,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     page.locator("#outside").focus()
     rendered(page)
     expect(badge).to_be_hidden()
-    assert page.evaluate("() => window.outer") == 1
+    assert controls_command_routes.outer_runs(page) == 1
 
 
 def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, serve):
@@ -529,17 +521,7 @@ def test_an_unavailable_command_keeps_its_key_beside_an_enabled_sibling(browser,
             layer_widgets={"lf-keyboard-probe.js": ROUTE_MODULE},
         ),
     )
-    keyboard.lend_to_window(page)
-    page.evaluate(
-        """() => {
-          window.outer = 0;
-          window.__lfKeys(document.querySelector('section'), {
-            title: 'Outside parameterized actions',
-            rows: [{ command: 'probe.outer', keys: ['1'], title: 'Apply the outer action',
-              run: () => { window.outer += 1; } }],
-          });
-        }"""
-    )
+    controls_command_routes.give_outer_digit(page.locator("section"))
     first = page.get_by_role("button", name="First action")
     second = page.get_by_role("button", name="Second action")
     result = page.locator("#probe output")
@@ -557,7 +539,7 @@ def test_an_unavailable_command_keeps_its_key_beside_an_enabled_sibling(browser,
     page.keyboard.press("1")
     page.keyboard.press("2")
     expect(result).to_have_text("Second applied")
-    assert page.evaluate("() => window.outer") == 0
+    assert controls_command_routes.outer_runs(page) == 0
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(

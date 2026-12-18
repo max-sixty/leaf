@@ -18,6 +18,7 @@ export {
   whenApplicationPresented,
   whenApplicationRegionsPresented,
   whenDocumentPresented,
+  widgetRegion,
 } from "./state/semantic-state.js";
 export {
   USER_VIEW_RESTORE_CASES,
@@ -121,6 +122,7 @@ export { move } from "./dom/dom-move.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, renderingState } from "./base/rendering.js";
+export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,

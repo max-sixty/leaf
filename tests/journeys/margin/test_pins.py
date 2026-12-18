@@ -5,10 +5,9 @@ import re
 import pytest
 from browser.margin import _comment_on
 from browser.margin.test_pins import (
-    ROWS,
     SEATS,
 )
-from in_page import focus
+from in_page import focus, margin_pins
 from playwright.sync_api import expect
 from render_cases_widgets import RAIL_BAND_PAGE
 from render_harness import (
@@ -22,6 +21,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -217,7 +217,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
             ]
 
     def rows(keys, entries=1):
-        page.evaluate(ROWS, {"keys": keys, "entries": entries})
+        margin_pins.seat_rows(page, keys, entries)
 
     rows(["line-1", "line-2", "heading", "words", "question", "below"])
     rows(["gridded"], entries=2)
@@ -245,7 +245,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     rows(["question"], entries=3)
     compare("a face grows")
 
-    page.evaluate("() => window.seatRows.get('line-1').registration.unregister()")
+    contributions.withdraw(page, "seat-line-1")
     compare("a row leaves")
 
     # The pane scrolled to its foot puts words under the pin above the paragraph.

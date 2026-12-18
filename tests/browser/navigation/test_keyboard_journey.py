@@ -4,7 +4,7 @@ thread itself, and the command reference opened from it."""
 import re
 
 import pytest
-from in_page import navigation_keyboard_journey
+from in_page import leaf_commands, navigation_keyboard_journey
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -13,7 +13,6 @@ from render_harness import (
     back_gesture,
     command_reference_rows,
     consume_browser_errors,
-    issue,
     leaf_page,
     open_page,
     panel_field,
@@ -175,11 +174,7 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
 
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    issue(
-        page,
-        "ThreadAction",
-        {"action": {"kind": "resolve", "thread": roots[0], "resolved": True}},
-    )
+    leaf_commands.resolve_thread(page, roots[0], True)
     expect(page.locator(".lf-fp-head .lf-reopen")).to_have_count(1)
     ran(page)
     resolve.click()

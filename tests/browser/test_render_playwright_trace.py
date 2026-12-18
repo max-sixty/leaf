@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+from in_page import landing
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
@@ -262,20 +263,31 @@ STILL = """
   }
 """
 STILL_TREE = f"async () => {{ {STILL} return tree.scrollTop; }}"
-LANDED_ROW = (
+_LANDED_ROW = (
     "async () => {"
     + STILL
     + """
-  const {landingBand} = await window.__lfCheckApi();
   const rows = tree.querySelectorAll('.lf-trace-node');
   const row = rows[rows.length - 1].getBoundingClientRect();
   const box = tree.getBoundingClientRect();
-  const band = landingBand(document.scrollingElement);
-  const top = Math.max(band.top, box.top + tree.querySelector('summary').offsetHeight);
-  const bottom = Math.min(band.bottom, box.top + tree.clientTop + tree.clientHeight);
-  return {open: tree.open, row: [row.top, row.bottom], shown: [top, bottom]};
+  return {open: tree.open, row: [row.top, row.bottom],
+          inner: [box.top + tree.querySelector('summary').offsetHeight,
+                  box.top + tree.clientTop + tree.clientHeight]};
 }"""
 )
+
+
+def landed_row(page):
+    """Where the trace tree's last row stands once every scroller has stood still, and
+    the part of the tree the reader sees then: below its summary and inside the band the
+    page lands targets in (`landing.band`), read after the stillness too."""
+    tree = page.evaluate(_LANDED_ROW)
+    band = landing.band(page)
+    top, bottom = tree.pop("inner")
+    return {
+        **tree,
+        "shown": [max(band["top"], top), min(band["bottom"], bottom)],
+    }
 
 
 def scrolled_closed_tree(browser, serve, motion):
@@ -374,7 +386,7 @@ def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
         " row.scrollIntoView({block: 'nearest'});"
         " const {top, bottom} = row.getBoundingClientRect(); return [top, bottom]; }"
     )
-    landed = user.evaluate(LANDED_ROW)
+    landed = landed_row(user)
     user.context.close()
     assert landed["open"]
     assert landed["row"] == pytest.approx(revealed, abs=1), (landed, revealed)

@@ -185,6 +185,10 @@ import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 
 import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
+import {
+  MARGIN_REACTIONS,
+  standingReactions,
+} from "../composing/anchored-comment-box.js";
 import { inChrome } from "../../base/ui-marks.js";
 
 
@@ -234,7 +238,11 @@ export function createMarginProjection({
   openInPanel,
   drawn,
   opening,
+  yieldReactions,
 }
+
+
+
 
 
 
@@ -253,7 +261,7 @@ export function createMarginProjection({
   // its key, read through `get`. Paper takes every injected control out of the page, so
   // the contributions' visibility reads empty there and would fold every cluster to
   // nothing: while the page prints (lib/paper.js), the rail stands as the screen last
-  // read it, as the annotations' pass does (application.js).
+  // read it.
   const railAtom = Atom.make((get) => {
     const before = get.self             ();
     if (get(onPaper) && Option.isSome(before)) return before.value;
@@ -302,25 +310,35 @@ export function createMarginProjection({
     }),
   );
 
-  // Which entry's options a gesture stood open (`key`), and the one contribution an
-  // explicit mode focuses inside the target's existing cluster (`owner`): the rail then
-  // shows that owner's complete control set without spending margin entries on readings
-  // in force or unrelated actions; Page Map still reads the whole entry. Only gestures
-  // write it; everything reads `openOptions`.
-  const optionsOpen = createStateAtom         (CLOSED, { equals: sameOptions });
-  // The options that stand open: the gesture's, while its entry has a row and that row
-  // holds options. Escape's step over the margin reads it through `get` (`optionsRung`).
+  // Which entry's options a gesture stood open. Only gestures write it; everything reads
+  // `openOptions`.
+  const optionsOpen = createStateAtom               (null);
+  // The options that stand open, while their entry has a row and that row holds options:
+  // the reactions `e` raised on a target, while they stand (composing/
+  // anchored-comment-box.js, `standingReactions`), in place of the cluster's choices
+  // (`owner`), so the rail shows their controls alone and Page Map still reads the whole
+  // entry; else the gesture's. The gesture's come back as the reactions go, as they
+  // stood. Escape's step over the margin reads it through `get` (`optionsRung`).
   const openOptions = Atom.make((get)          => {
-    const stored = get(optionsOpen.atom);
-    if (stored.key === null) return CLOSED;
-    const entry = get(railAtom).byKey.get(stored.key);
+    const reactions = get(standingReactions);
+    const borrowing = reactions
+      ? get(railAtom).entries.find(
+          (entry) =>
+            targetFor(entry) === reactions.target &&
+            entry.offers.some(({ key }) => key === MARGIN_REACTIONS),
+        )
+      : null;
+    const key = borrowing ? borrowing.key : get(optionsOpen.atom);
+    const owner = borrowing ? MARGIN_REACTIONS : null;
+    if (key === null) return CLOSED;
+    const entry = get(railAtom).byKey.get(key);
     if (!entry || !entryHasMarginHost(entry)) return CLOSED;
     return clusterProjection(entry, {
-      expandedKey: stored.key,
-      expandedOwner: stored.owner,
-      folded: foldedAt(get, stored.key),
+      expandedKey: key,
+      expandedOwner: owner,
+      folded: foldedAt(get, key),
     }).hasOptions
-      ? stored
+      ? { key, owner }
       : CLOSED;
   }).pipe(Atom.withEquality(sameOptions));
   const options = () => readAtom(openOptions);
@@ -757,10 +775,8 @@ export function createMarginProjection({
     {
       land = null,
       focusOption = null,
-      owner = null,
       preservePreview = false,
     }
-
 
 
 
@@ -771,31 +787,35 @@ export function createMarginProjection({
   ) {
     // A close lets go of what a gesture left open, standing or not, so options a resize
     // took off the row don't come back with a later resize. A close for an entry closes
-    // that entry's options alone; for none, whichever stand open.
-    const previous = open ? options() : optionsOpen.peek();
+    // that entry's options alone; for none, whichever stand open. The reactions standing
+    // in an entry's options stand open there, standing or not.
+    const shown = options();
+    const reacting = shown.owner === MARGIN_REACTIONS;
+    const previous =
+      open || reacting ? shown : { key: optionsOpen.peek(), owner: null };
     if (!open && entry && previous.key !== entry.key) return;
     const nextKey = open ? (entry?.key ?? null) : null;
-    const nextOwner = open ? owner : null;
-    if (previous.key === nextKey && previous.owner === nextOwner) return;
+    if (previous.key === nextKey && previous.owner === null) return;
+    // A gesture that changes the options the reactions stand in is newer than the
+    // press that raised them, and puts them away with no way back (reactions.js).
+    if (reacting) yieldReactions();
     if (card.isOpen() && !preservePreview) closePreview();
     // Folding is closing a layer (dom/focus-layers.js, `closeLayer`): the fold moves no one,
     // and a closer that names a landing, as the fold's own Escape does, puts the user there.
     if (open) {
-      optionsOpen.set({ key: nextKey, owner: nextOwner });
+      optionsOpen.set(nextKey);
       if (focusOption && nextKey) postLanding(nextKey, focusOption);
     } else
       closeLayer(
-        () => optionsOpen.set(CLOSED),
+        () => optionsOpen.set(null),
         land && previous.key !== null && entry ? landOnToggle(entry) : null,
       );
-    if (previous.owner === "responses")
-      document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
   }
 
   // Closes the options another entry than `entry` left open, as acting on `entry` leaves
   // them.
   function closeOtherOptions(entry       ) {
-    const open = optionsOpen.peek().key;
+    const open = optionsOpen.peek();
     if (open !== null && open !== entry.key) setOptionsOpen(null, false);
   }
 
@@ -804,34 +824,18 @@ export function createMarginProjection({
   const presentedControl = (control         ) =>
     control.checkVisibility() ? control : contributionControlShown(control, "margin");
 
-  // Stand one contributor's options open at a target. Decided on the entries before
-  // anything paints, so the cluster renders once, already open, rather than shut and
-  // then opened in the same task.
-  function openMarginEntryOptions(target         , owner        ) {
-    const entry = pageInventory().find(
-      (candidate) =>
-        targetFor(candidate) === target &&
-        candidate.offers.some((offered) => offered.key === owner),
-    );
-    if (!entry || !entryHasMarginHost(entry)) return null;
-    // A preview can own this entry's disclosure. Closing it may retire that fold,
-    // so read the state to restore only after the preview has let it go.
+  // What the reactions `e` raises ask of the margin (reactions.js): the card put away
+  // before they stand, since it can own their entry's disclosure and its close retires
+  // that fold, which would put them away again; whether the margin shows them at their
+  // target now; and the user they covered put back on the control they left, as the row
+  // draws it again (`restoreEntryFocus`).
+  const closeCard = () => {
     if (card.isOpen()) closePreview();
-    const alreadyOpen = openKey() === entry.key;
-    const previousOwner = alreadyOpen ? openOwner() : null;
-    setOptionsOpen(entry, true, { owner });
-    // The caller borrows this disclosure. Its release restores a fold already open
-    // on this entry, or closes the fold it opened, and puts the user it names back on
-    // their control once the restored options draw it. A later gesture can take
-    // ownership or move to another entry; releasing this borrow must leave that
-    // gesture alone.
-    return ({ land = null }                            = {}) => {
-      if (openKey() !== entry.key || openOwner() !== owner) return;
-      setOptionsOpen(alreadyOpen ? entry : null, alreadyOpen, {
-        owner: previousOwner,
-      });
-      if (land) restoreEntryFocus(entry, savedEntry(land), retainUserIntent());
-    };
+  };
+  const reactionsShown = () => openOwner() === MARGIN_REACTIONS;
+  function returnToCovered(target         , control         ) {
+    const entry = pageInventory().find((candidate) => targetFor(candidate) === target);
+    if (entry) restoreEntryFocus(entry, savedEntry(control), retainUserIntent());
   }
 
   function visibleMarginEntries() {
@@ -907,11 +911,10 @@ export function createMarginProjection({
   };
 
   function unfoldOpenThreadOwner(entry       , carry         ) {
-    const previousOwner = openOwner();
-    optionsOpen.set({ key: entry.key, owner: null });
+    // A newer gesture than the reactions' press, as a close is (`setOptionsOpen`).
+    if (openOwner() === MARGIN_REACTIONS) yieldReactions();
+    optionsOpen.set(entry.key);
     if (carry) postLanding(entry.key, "thread");
-    if (previousOwner === "responses")
-      document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
   }
 
   // One gesture can move the trace's source more than once: a close that clears it and
@@ -1332,13 +1335,7 @@ export function createMarginProjection({
 
   // A contributed control's press: its contribution's activation.
   function pressControl(control         ) {
-    const consumesFocusedOwner =
-      openKey() && openOwner() === contributionEntryRecord(control).owner;
-    const activated = pressContributionControl(control);
-    // A disclosed contributor is a route to an action, not a mode that survives that
-    // action. Its next immutable reading decides whether the resulting controls remain
-    // open.
-    if (activated && consumesFocusedOwner) optionsOpen.set(CLOSED);
+    pressContributionControl(control);
   }
 
   function openThreadChoice(entry       , button         ) {
@@ -1856,7 +1853,7 @@ export function createMarginProjection({
             focusDestination(target, "return");
           if (previewOpen()) closePreview();
           awaitingRow = null;
-          optionsOpen.set(CLOSED);
+          optionsOpen.set(null);
         }
         roving.clearReveal();
         roving.noteRowsChanged();
@@ -2062,7 +2059,7 @@ export function createMarginProjection({
     // away from the card, or from the cluster whose options stand unfolded, puts it away.
     onPressAway(pressedAway, () => closePreview());
     const unfolded = () => {
-      const key = optionsOpen.peek().key;
+      const key = optionsOpen.peek();
       return key === null ? null : (rows.get(key)?.element ?? null);
     };
     onPressAway(
@@ -2092,7 +2089,9 @@ export function createMarginProjection({
     marginEntryContextContains,
     focusForNavigation: roving.focusForNavigation,
     presentedControl,
-    openMarginEntryOptions,
+    closeCard,
+    reactionsShown,
+    returnToCovered,
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,

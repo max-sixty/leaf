@@ -72,16 +72,21 @@ const standsOn = (place            ) => {
 
 /** Hand the user on from `layer`, which the update that issued this drew closed or away,
  *  read through `get`: once that draw has committed, let go of a field in it that still
- *  holds focus, since the browser's focus fixup comes later, and `land` them. */
+ *  holds focus, since the browser's focus fixup comes later, and `land` them. A `null`
+ *  layer is one whose drawing owner, another view, removed its nodes in that draw, so
+ *  nothing is left to blur, as the margin's row does the reactions it stood in place of
+ *  a cluster's choices (annotations/reactions.js). */
 export const handOn =                    (
   get          ,
-  layer                 ,
+  layer                        ,
   land               ,
 ) =>
   Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const shown = Option.getOrNull(yield* refs.lookup(layer));
-    if (currentLocationIn(get, shown)) blurFocused();
+    if (layer) {
+      const refs = yield* Renderer.Refs;
+      const shown = Option.getOrNull(yield* refs.lookup(layer));
+      if (currentLocationIn(get, shown)) blurFocused();
+    }
     land();
   });
 

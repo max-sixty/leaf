@@ -1623,18 +1623,15 @@ def _role_classes():
     return faces, placed - faces
 
 
-# The sheets a role's own rules stand in: Leaf's, and the library's generated onto the
-# faces it takes from Web Awesome (build/styles.mjs).
-FACE_HOMES = ("controls.css", "webawesome-native.css")
+# The sheet a role's own rules stand in.
+FACE_HOMES = ("controls.css",)
 
 
 def test_a_press_wears_its_role_s_face_alone():
     """A press built by a role (`architecture/press-role`) looks as its role
     draws it, and two presses of one role differ only by a variant the role declares
     (browser/AGENTS.md, "A control wears its role's face"). Every face is drawn in
-    controls.css, and the word, symbol and commit in the library's rules generated for
-    them (styles/vendor/webawesome-native.css, build/styles.mjs), keyed by the role's
-    face class and the attributes a press declares,
+    controls.css, keyed by the role's face class and the attributes a press declares,
     such as a tone (`data-lf-tone`) or news (`data-lf-news`); `js_facts.mjs dressings`
     reads the classes builders write beside a role, which place a press and never
     restyle it. The reading sees the classes a builder's call spells. A class a wrapper
@@ -1656,7 +1653,7 @@ def test_a_press_wears_its_role_s_face_alone():
         sheet
         for root in (schema_model.ASSETS, schema_model.BUNDLED_PACKAGES)
         for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts or sheet.name in FACE_HOMES
+        if "vendor" not in sheet.parts
     ]
     refused = _face_overrides(sheets, faces, placed, FACE_HOMES)
     assert not refused, (

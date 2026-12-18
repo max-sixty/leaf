@@ -223,9 +223,10 @@ standard library, in prototypes too. Leaf's own code holds product-specific beha
 and the integration of its dependencies, and implements a mechanism itself only when
 no existing one meets a concrete requirement. In the browser, use the platform's
 layout, cascade and focus model first (`browser/AGENTS.md`, "The browser answers
-first"). A control's look starts from the UI library Leaf ships, themed through its
-tokens; draw Leaf's own only where that fails a requirement such as legibility. Build
-browser dependencies in Leaf's build pipeline and ship the built assets.
+first"). A control's look starts from an established UI library's design, drawn in
+Leaf's tokens; design Leaf's own only where that fails a requirement such as
+legibility. Build browser dependencies in Leaf's build pipeline and ship the built
+assets.
 
 ## Repository map
 

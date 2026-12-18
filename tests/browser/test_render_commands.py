@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 from conftest import LEAF_COMMAND
+from in_page import render_commands
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -272,13 +273,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     shot = page.locator("lf-shot")
 
     def assert_source_words():
-        reading = shot.evaluate("""async node => {
-          const {readAtom, says} = await import('/runtime/widget-api.js');
-          const labels = [...node.querySelectorAll('.lf-shotcap')]
-            .filter(label => label.checkVisibility());
-          return {whole: says(readAtom, node), visible: labels.map(label =>
-            ({text: label.textContent, said: says(readAtom, label)}))};
-        }""")
+        reading = render_commands.source_words(shot)
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(
             label["text"] for label in reading["visible"]

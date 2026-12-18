@@ -129,9 +129,9 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
   `stored_draft`, `event_log.read_events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Code that runs in
-  the page and names anything of Leaf's goes in a `tests/in_page/` module, so the type
-  check holds it to what it names (`browser_sources.py`); a short expression that
-  names nothing of Leaf's stays beside its assertion.
+  the page and calls the runtime, or reads data it serves or posts, goes in a
+  `tests/in_page/` module, so the type check holds it to what it reads
+  (`browser_sources.py`); a DOM read may stay beside its assertion.
 - A corpus source gets its own case only when its content is the cause under test; put
   a probe's independent faults on one composed page beside clean controls, and test a
   reading made from declarations on a widget that declares them (`serve`'s

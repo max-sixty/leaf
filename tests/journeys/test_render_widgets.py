@@ -1803,9 +1803,14 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
         if (event.source !== parent || !event.ports.length || event.lfHeld) return;
         event.stopImmediatePropagation();
         setTimeout(() => {
-          const held = new MessageEvent('message', {
-            data: event.data, source: event.source, ports: [...event.ports],
-          });
+          let held = event;
+          // Firefox refuses a cross-origin source in a constructed event, and delivers
+          // the stopped one again, which Chromium keeps stopped for every listener.
+          try {
+            held = new MessageEvent('message', {
+              data: event.data, source: event.source, ports: [...event.ports],
+            });
+          } catch {}
           held.lfHeld = true;
           window.dispatchEvent(held);
         }, 200);

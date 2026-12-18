@@ -5275,7 +5275,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             '<lf-option id="pick-one-a" label="Option A">Option A</lf-option>'
             "</lf-options></lf-group>"
             '<lf-group id="card-two" label="Second decision">'
-            "<p>Second card prose.</p>"
+            "<p>Second card prose with enough words to reach across the card.</p>"
             '<lf-options id="pick-two">'
             '<lf-option id="pick-two-a" label="Option B">Option B</lf-option>'
             "</lf-options></lf-group>"
@@ -5327,19 +5327,17 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     page = open_page(browser, url)
     resized(page, 800, 800)
 
-    # Forward steps in authored order, so two steps reach card three.
+    # Forward steps in authored order: one step reaches card two (comment pin).
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-two")).to_be_visible()
-    page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
 
     def row(key):
         return page.locator(f'.lf-margin-cluster[data-lf-margin-for="{key}"]')
 
-    # Both hidden cards' markers stay withheld; only the active card's On Me shows.
+    # Hidden cards' markers stay withheld; the active card's comment pin shows.
     expect(row("card-one")).to_be_hidden()
-    expect(row("card-two")).to_be_hidden()
-    active_marker = row("card-three").locator(".lf-margin-marker")
+    expect(row("card-three")).to_be_hidden()
+    active_marker = row("card-two").locator(".lf-margin-marker")
     expect(active_marker).to_be_visible()
     # The arriving card slides in tilted unless the steps came faster than its motion, as
     # they do on a fast machine, and the margin places the marker by the card it measures.
@@ -5349,7 +5347,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
         ".some((el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'paused'))"
     )
     margins_laid_out(page)
-    active_card = page.locator("#card-three").bounding_box()
+    active_card = page.locator("#card-two").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
     # The marker stands where it can be pressed, not under the deck's sticky bar.
     assert active_marker.evaluate(
@@ -5360,6 +5358,13 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
           return marker.contains(hit);
         }"""
     )
+
+    # Stepping to card three (uncommented, status-only On Me off-rail) withholds all three.
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-three")).to_be_visible()
+    expect(row("card-one")).to_be_hidden()
+    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
     # Opening card one's thread from the Threads panel reveals card one with both its
     # thread and On Me entries, and withholds card three.

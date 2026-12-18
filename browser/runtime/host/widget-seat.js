@@ -1263,7 +1263,10 @@ const SeatRoot = Html.component({
     const { scope, id } = seatIdentity(node, drawing);
     return SeatOutlets(h, {
       key: "outlets",
-      props: { widget: scope.kind === "page" ? id : null, seat: node.key },
+      props: {
+        widget: scope.kind === "page" ? id : null,
+        seat: node.key,
+      },
       onEmit: { Unnamed: () => SeatMsg.Unnamed() },
       view: () =>
         WidgetReveal(h, {

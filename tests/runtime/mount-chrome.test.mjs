@@ -1473,16 +1473,11 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
 
 test("overlay boot publishes documentEntries once and draws the floating panel and MarginCard under its root in DevTools", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
-  const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
   const { mountApplication } = await import("/runtime/application.js");
   const annotationRenderer =
     await import("/runtime/annotations/annotation-overlay/index.js");
   let closeDocument = () => Promise.resolve();
-  t.after(async () => {
-    await closeDocument();
-    chromeForeground.replaceChildren();
-    chromeRoot.replaceChildren();
-  });
+  t.after(() => closeDocument());
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
 
@@ -1562,7 +1557,6 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
   assert.ok(publishedEntry);
   assert.deepEqual(registeredPaths, ["/leaf/Document[document]"]);
 
-  chromeRoot.append(chromeForeground);
   const chrome = app.mountChrome();
   chrome.floatingPanel.mount();
   app.overlay?.mount();

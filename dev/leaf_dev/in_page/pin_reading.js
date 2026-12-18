@@ -65,7 +65,25 @@ export async function read(anchors                   ) {
       NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     );
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      if (node instanceof Element && node.shadowRoot) readWords(node.shadowRoot);
+      if (node instanceof Element) {
+        if (node.shadowRoot) readWords(node.shadowRoot);
+        if (node.tagName === "LI" && node.checkVisibility()) {
+          const style = getComputedStyle(node);
+          if (style.listStyleType !== "none" && style.listStylePosition === "outside") {
+            const rect = node.getBoundingClientRect();
+            const line =
+              parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || 18;
+            const bullet = clipped(node.parentElement ?? node, {
+              left: rect.left - 16,
+              right: rect.left - 4,
+              top: rect.top,
+              bottom: rect.top + Math.min(line, rect.height),
+            });
+            if (bullet) words.push(bullet);
+          }
+        }
+        continue;
+      }
       if (node.nodeType !== Node.TEXT_NODE || !node.nodeValue?.trim()) continue;
       const tree = node.getRootNode();
       const holder =

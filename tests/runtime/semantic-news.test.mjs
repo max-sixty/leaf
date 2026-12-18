@@ -584,7 +584,7 @@ test("held producer batches preserve interrupted news and merge later arrivals",
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { getService, provideDocumentLayer } =
     await import("/runtime/base/document-context.js");
-  const { Notifications, NOTICE_MS, noticeReadingAtom, liveEl } =
+  const { Notifications, NOTICE_MS, noticeReadingAtom, announcementAtom } =
     await import("/runtime/transport/notifications.js");
   t.after(
     provideDocumentLayer(
@@ -601,14 +601,13 @@ test("held producer batches preserve interrupted news and merge later arrivals",
   t.after(() => window.happyDOM.cancelAsync());
   const announcements = [];
   let delivered;
-  const observer = new MutationObserver(() => {
-    const words = liveEl.textContent;
-    if (!words) return;
-    announcements.push(words);
-    delivered?.resolve();
-  });
-  observer.observe(liveEl, { childList: true, subtree: true });
-  t.after(() => observer.disconnect());
+  t.after(
+    documentRuntime.registry.subscribe(announcementAtom, (said) => {
+      if (!said?.words) return;
+      announcements.push(said.words);
+      delivered?.resolve();
+    }),
+  );
   const news = ["a", "b", "a", "b"].map((thread, index) => ({
     kind: "agent_content",
     key: `content:queued-${index}`,

@@ -189,20 +189,20 @@ CHOICES = (
     Face(
         "queued",
         "A choice queued for the agent (Sent, in the old catalogue)",
-        (choice("queued-1", "queued"),),
+        (choice("queued-1", "queued-options"),),
     ),
     Face(
         "stale",
         "A choice no agent took in, gone stale: the clock every stalled receipt wears,"
         " as Waiting for delivery and Turn ended did",
         # Old enough that no agent would still take it in.
-        (choice("stale-1", "stale", ts="2026-01-01T00:00:00Z"),),
+        (choice("stale-1", "stale-options", ts="2026-01-01T00:00:00Z"),),
     ),
     Face(
         "on-it",
         "A choice the agent is at work on: its dot in the accent (Working · fallback,"
         " in the old catalogue)",
-        (choice("on-it-1", "on-it"),),
+        (choice("on-it-1", "on-it-options"),),
         working="on-it-1",
     ),
 )
@@ -295,9 +295,9 @@ SPACED = (
 
 def fixture() -> str:
     """The page every face's row stands beside: a labelled question the user is asked
-    and one for each choice, whose rows are their group's and their options' own, and
-    a paragraph for each thread and each contributed control. The question comes
-    first, ahead of the thread that waits on the user's answer."""
+    and one for each choice, each standing on its group, and a paragraph for each thread
+    and each contributed control. The question comes first, ahead of the thread that
+    waits on the user's answer."""
 
     def question(group: str, options: str, says: str) -> str:
         return (
@@ -310,7 +310,7 @@ def fixture() -> str:
 
     blocks = [
         question(ASKED.name, f"{ASKED.name}-options", ASKED.says),
-        *(question(f"{face.name}-ask", face.name, face.says) for face in CHOICES),
+        *(question(face.name, f"{face.name}-options", face.says) for face in CHOICES),
         *(f'<p id="{face.name}">{escape(face.says)}</p>' for face in THREADS),
         *(f'<p id="{face.name}">{escape(face.says)}</p>' for face in CONTRIBUTED),
     ]

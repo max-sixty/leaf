@@ -723,6 +723,7 @@ function createApplication({
   }
   const composeThread = (caller: WidgetIdentity, datum?: string) =>
     composeThreadAt(caller, datum, threadSurfaceCommands);
+  const pressMark = (widget: string) => overlay?.marginCard.pressMark(widget) ?? false;
 
   // Goes to a question or task by its id, which is also its row's on an On list: a
   // task at its row's arrival, a question asked in words at its message, and any other
@@ -908,6 +909,7 @@ function createApplication({
   const threadActionsLayer = Layer.succeed(ThreadActions, {
     readThreads: readThreadsWithComposing,
     composeThread,
+    pressMark,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     startThread,
     threadActions,

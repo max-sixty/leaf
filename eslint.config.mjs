@@ -35,7 +35,6 @@ const publicRuntimeModules = publicRuntimeEntries
 // but import no owner, which the rule naming them below holds.
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
-  "base/chrome.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
   "dom/dom-children.js",

@@ -51,10 +51,17 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     Rails and pins keep that priority in both color schemes, including a target
     whose authored question has been handed to the agent by its comment.
     """
+    source = (
+        QUESTION_PAGE.replace(
+            '<h2 id="bracket-decision-h">Which bracket should we use?</h2>', ""
+        )
+        if target == "bracket-decision"
+        else QUESTION_PAGE
+    )
     comment = {**COMMENT_ON_QUESTION, "anchor": {"element": target}}
     page = open_page(
         browser,
-        live_url(serve(QUESTION_PAGE, events=[comment])),
+        live_url(serve(source, events=[comment])),
         color_scheme=scheme,
     )
     resized(page, 1440, 900)
@@ -256,7 +263,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     record_claim(page_dir)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    marker = page.locator('[data-lf-margin-for="jobs"] > .lf-margin-marker')
+    marker = page.locator('[data-lf-margin-for="jobs-decision"] > .lf-margin-marker')
 
     with sending(page, "the mounts choice"):
         page.locator("#job-mounts").click()
@@ -350,7 +357,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
             for key in ("background", "border", "ink", "iconInk", "opacity")
         }
         control.hover()
-        traced = page.locator("#jobs")
+        traced = page.locator("#jobs-decision")
         expect(traced).to_have_attribute("data-lf-traced", "")
         hovered = face(control)
         assert {
@@ -358,17 +365,16 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
             for key in ("background", "border", "ink", "iconInk", "opacity")
         } == resting_surface
         # A rectangular trace wears the subordinate 1.5px warm-grey open brackets where the
-        # box says its marks stand (a joined option group, which draws its own frame, on
-        # that frame).
+        # box says its marks stand (the group's `--lf-band-gap`).
         mark = traced.evaluate(MARK)
         stands_at = traced.evaluate(
-            "box => parseFloat(getComputedStyle(box).getPropertyValue('--lf-ring-at'))"
+            "box => parseFloat(getComputedStyle(box).getPropertyValue('--lf-band-gap'))"
         )
         leader = page.evaluate(
             "() => getComputedStyle(document.querySelector('.lf-margin-cluster'),"
             " '::before').content"
         )
-        assert mark and mark["offset"] == stands_at == 0, (mark, stands_at)
+        assert mark and mark["offset"] == stands_at, (mark, stands_at)
         assert (mark["style"], mark["color"], mark["brackets"]) == (
             "solid",
             resolved_color("--lf-target-trace-ink"),
@@ -447,7 +453,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
           const {registerContribution} =
             await window.__lfCheckApi();
           window.lfReceiptSecondary = registerContribution({
-            key: 'workflow-primary-probe', target: document.querySelector('#jobs'),
+            key: 'workflow-primary-probe', target: document.querySelector('#jobs-decision'),
             read: () => ({entries: [{
               key: 'edit', icon: 'edit', label: 'Edit', behavior: 'disclosure'
             }]}), activate: () => {}
@@ -465,7 +471,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         "data-lf-icon", "edit"
     )
     expect(
-        page.locator('[data-lf-margin-for="jobs"] .lf-margin-entry:visible')
+        page.locator('[data-lf-margin-for="jobs-decision"] .lf-margin-entry:visible')
     ).to_have_count(1)
     carrier.focus()
     page.keyboard.press("g")
@@ -520,12 +526,12 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     stamped = stamp_page(page_dir, honored, "Honor the mounts choice")
     wait_for_revision(page, stamped["revision"])
     # A revision alone leaves the pick owed; the agent settles it by name.
-    expect(page.locator('[data-lf-margin-for="jobs"]')).to_have_count(1)
+    expect(page.locator('[data-lf-margin-for="jobs-decision"]')).to_have_count(1)
     settled = CliRunner().invoke(
         cli_model.cli,
         ["task", "status", str(page_dir), logged_action["id"], "done"],
     )
     assert settled.exit_code == 0, settled.output
     told(page)
-    expect(page.locator('[data-lf-margin-for="jobs"]')).to_have_count(0)
+    expect(page.locator('[data-lf-margin-for="jobs-decision"]')).to_have_count(0)
     expect(page.locator("#job-mounts[selected]")).to_have_count(1)

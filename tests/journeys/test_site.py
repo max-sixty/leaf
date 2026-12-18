@@ -794,17 +794,8 @@ def test_published_typed_media_loads_from_its_page(served_example, browser):
     record = json.loads(
         (ROOT / "examples/developer/playwright-trace-gallery.data.json").read_text()
     )[trace.get_attribute("source")]
-    widths = page.evaluate(
-        """async urls => {
-          const {scopedMediaUrl} = await window.__lfWidgetApi();
-          return Promise.all(urls.map(url => new Promise(resolve => {
-            const image = new Image();
-            image.onload = () => resolve(image.naturalWidth);
-            image.onerror = () => resolve(0);
-            image.src = scopedMediaUrl(url);
-          })));
-        }""",
-        list(dict.fromkeys(image["url"] for image in record["images"])),
+    widths = site_page.loaded_widths(
+        page, list(dict.fromkeys(image["url"] for image in record["images"]))
     )
     assert len(widths) > 1 and all(widths), widths
 
@@ -1079,22 +1070,20 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
                 page.route(pattern, passive_session)
             page.goto(address, wait_until="load")
             wait_until_ready(page)
+            site_page.count_activations(page)
             page.evaluate(
-                """async () => {
-                  window.__leafActivated = 0;
+                """() => {
                   window.__activationBarrier = false;
-                  const client = await window.__lfClientApi();
-                  client.onSessionActive(() => window.__leafActivated++);
                   window.__sessionChannel.addEventListener('message', event => {
                     if (event.data.activationBarrier) window.__activationBarrier = true;
                   });
                 }"""
             )
         names = [page.evaluate("window.__sessionChannel.name") for page in pages[1:]]
+        site_page.admit_active_session(leader, 200)
+        # After the activation, so each recipient hears it before the barrier.
         leader.evaluate(
-            """async names => {
-              const client = await window.__lfClientApi();
-              client.admitResponse(new Response(null, {headers: {'Leaf-Session': 'active'}}));
+            """names => {
               for (const name of new Set(names)) {
                 const sender = window.__sessionChannel.name === name
                   ? window.__sessionChannel : new BroadcastChannel(name);
@@ -1106,18 +1095,18 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
         )
         for page in pages[1:]:
             page.wait_for_function("window.__activationBarrier")
-        assert [page.evaluate("window.__leafActivated") for page in pages] == [
+        assert [site_page.session_activations(page) for page in pages] == [
             1,
             1,
             0,
             0,
         ]
-        assert [
-            page.evaluate(
-                "async () => (await window.__lfClientApi()).sessionIsActive()"
-            )
-            for page in pages
-        ] == [True, True, False, False]
+        assert [site_page.session_is_active(page) for page in pages] == [
+            True,
+            True,
+            False,
+            False,
+        ]
 
 
 def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
@@ -1164,24 +1153,16 @@ def test_freshness_checks_preserve_session_activation_without_rebroadcasting(
     # An active error envelope still establishes the session.
     # Later freshness responses may come from another serving process, while the
     # same durable record and browser session continue.
-    page.evaluate(
-        """async()=>{
-          const client=await window.__lfClientApi();
-          window.__activations=0;
-          client.onSessionActive(()=>window.__activations++);
-          client.admitResponse(new Response('', {status:503, headers:{
-            'Leaf-Session':'active'
-          }}));
-        }"""
-    )
+    site_page.count_activations(page)
+    site_page.admit_active_session(page, 503)
     page.wait_for_function("window.__sessionBroadcasts.length===1")
     for _ in range(4):
         with page.expect_response("**/api/news"):
             pass
     assert len(looks) >= 4
-    assert page.evaluate("window.__activations") == 1
+    assert site_page.session_activations(page) == 1
     assert page.evaluate("window.__sessionBroadcasts") == [{"active": True}]
-    assert page.evaluate("async () => (await window.__lfClientApi()).sessionIsActive()")
+    assert site_page.session_is_active(page)
 
 
 def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
@@ -1311,49 +1292,16 @@ def test_a_sample_keeps_ephemeral_storage_and_presents_uploaded_media(serve, bro
     page = open_page(browser, serve(source))
     sample = page.locator("#practice")
     frame = sample.locator("iframe")
-    child = frame.content_frame.locator("html")
     assert frame.evaluate("frame => frame.contentDocument === null")
-    result = child.evaluate(
-        """async () => {
-          const {tabValue, chromeRest, documentRuntime, readAtom} =
-            await window.__lfCheckApi();
-          const {uploadMedia} = await window.__lfClientApi();
-          const {scopedMediaUrl} = await window.__lfWidgetApi();
-          const denied = ['localStorage', 'sessionStorage'].every(name => {
-            try { window[name]; return false; } catch { return true; }
-          });
-          const kept = tabValue('isolation-test');
-          documentRuntime.registry.set(kept, 'child');
-          const retained = readAtom(kept) === 'child';
-          const rest = readAtom(chromeRest);
-          documentRuntime.registry.set(chromeRest, rest === 'mark' ? 'row' : 'mark');
-          const preferred = readAtom(chromeRest) !== rest;
-          const canvas = document.createElement('canvas');
-          canvas.width = canvas.height = 2;
-          canvas.getContext('2d').fillRect(0, 0, 2, 2);
-          const bytes = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-          const path = await uploadMedia(new File([bytes], 'practice.png', {type: bytes.type}));
-          const image = document.createElement('img');
-          image.src = scopedMediaUrl(path);
-          document.body.append(image);
-          await image.decode();
-          return {denied, retained, preferred, rest, path, url: image.src,
-            shown: image.naturalWidth === 2 && image.naturalHeight === 2};
-        }"""
-    )
+    result = site_page.sample_keeps(frame.element_handle().content_frame())
     assert result["denied"] and result["retained"] and result["preferred"]
     assert result["shown"]
     assert result["path"].startswith("/media/")
     assert result["url"].startswith(f"{sample_address(frame)}media/")
     sample.get_by_role("button", name="Reset", exact=True).click()
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
-    assert child.evaluate(
-        """async (_, rest) => {
-          const {tabValue, chromeRest, readAtom} = await window.__lfCheckApi();
-          return readAtom(tabValue('isolation-test')) === undefined
-            && readAtom(chromeRest) === rest;
-        }""",
-        result["rest"],
+    assert site_page.sample_reset(
+        frame.element_handle().content_frame(), result["rest"]
     )
 
 
@@ -1704,21 +1652,7 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
             "() => document.doctype?.name === 'html' && Boolean(document.scrollingElement)"
         )
         page.evaluate("sessionStorage.setItem('lf-view', 'outer reading')")
-        storage = contained_document.evaluate(
-            """async () => {
-                const {readApplication} = await window.__lfCheckApi();
-                const {PAGE_SCOPE, tabValue, documentRuntime, readAtom} =
-                    await window.__lfCheckApi();
-                const kept = tabValue('isolation-test');
-                documentRuntime.registry.set(kept, 'kept');
-                if (readAtom(kept) !== 'kept')
-                    throw new Error('the tab store did not retain sample working state');
-                documentRuntime.registry.set(kept, undefined);
-                if (readAtom(kept) !== undefined)
-                    throw new Error('the tab store did not clear its retained state');
-                return {liveRoot: readApplication().document.live, pageScope: PAGE_SCOPE};
-            }"""
-        )
+        storage = site_page.contained_store(frame.element_handle().content_frame())
         assert storage["liveRoot"] is True
         assert "/api/samples/" in storage["pageScope"]
         interaction_url = f"{sample_address(frame)}api/interaction"

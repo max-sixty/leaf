@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from in_page import comment_capture
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_layout import AIMED, DRAFT_MARK
@@ -61,15 +62,15 @@ def test_selection_snap_stops_at_explicit_table_line_break(browser, serve):
     }""")
     page.mouse.up()
     rendered(page)
-    after, quote = page.evaluate("""async () => {
+    after = page.evaluate("""() => {
       const first = document.querySelector('td strong').firstChild;
       const next = document.querySelector('td span').firstChild;
       const selection = getSelection();
       const after = selection.toString();
       selection.setBaseAndExtent(first, 0, next, 4);
-      const {anchorForRange} = await window.__lfCheckApi();
-      return [after, anchorForRange(selection.getRangeAt(0)).quote];
+      return after;
     }""")
+    quote = comment_capture.selected_passage(page)["quote"]
     assert before == "Short label here\n"
     assert after == before
     assert quote == "Short label here Then"

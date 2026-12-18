@@ -4,7 +4,7 @@ import json
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, render_reactions, walk_words
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -548,10 +548,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     page.keyboard.press("ArrowRight")
     expect(surface.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
     # The options stand whole around the ring, so a step says no position.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     assert (
         surface.locator(".lf-response-control:visible, .lf-react:visible").evaluate_all(
             """els => new Set(els.map(el => {
@@ -1040,16 +1037,6 @@ FIELD_BOX = """(t) => {
   return {w, h, r, over: intrusion - inset, scrolls: t.scrollHeight > t.clientHeight + 1};
 }"""
 
-# The band a float may stand in, in viewport terms: the window the page shows over the
-# columns it stands across, from its head to any chrome over those columns, such as the
-# panel's row under the page column (dom/geometry.js, `shownWindow`), inside the gutters.
-FLOAT_ROOM = """async (selector) => {
-  const {left, right} = document.querySelector(selector).getBoundingClientRect();
-  const shown = (await window.__lfWidgetApi()).shownWindow({across: {left, right}});
-  return {top: shown.top, bottom: shown.bottom,
-          right: Math.min(innerWidth, document.body.getBoundingClientRect().right) - 8};
-}"""
-
 
 def test_the_response_field_grows_across_its_box(browser, serve):
     """A one-line note uses the shared action corner. A longer one uses the width of
@@ -1083,7 +1070,7 @@ def test_the_response_field_grows_across_its_box(browser, serve):
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
     rendered(page)  # placeBox answers the input a frame later
-    room = page.evaluate(FLOAT_ROOM, ".lf-anchored-comment-box")
+    room = render_reactions.float_room(page.locator(".lf-anchored-comment-box"))
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
     assert bounds and room["top"] <= bounds["y"], (room, bounds)
@@ -2102,12 +2089,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # The registered provider declares geometry changes inside the same SVG host.
     # That publication invalidates the native attachment without a scroll callback.
     before_part, before_field = start.bounding_box(), bar.bounding_box()
-    page.evaluate("""async () => {
-      const diagram = document.querySelector('#flow');
-      const part = diagram.lfParts.read().find(part => part.id === 'node:S').element;
-      part.setAttribute('transform', (part.getAttribute('transform') ?? '') + ' translate(0 60)');
-      diagram.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }""")
+    render_reactions.move_part(page.locator("#flow"), "node:S")
     rendered(page)
     after_part, after_field = start.bounding_box(), bar.bounding_box()
     assert (

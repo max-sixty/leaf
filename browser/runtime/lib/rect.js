@@ -89,9 +89,8 @@ export function nearestScrollBy(start        , end        , low        , high   
 // per axis; paint containment and content visibility clip both even when overflow computes
 // visible. Each names the values that clip rather than the one that does not, so an engine
 // that computes no value for a property, as WebKit before 18 does for `content-visibility`,
-// reads as not clipping rather than clipping every box. The function names nothing outside
-// itself: the shift watch carries its source into the page under test (`shift_watch_source`
-// in tests/render_harness.py).
+// reads as not clipping rather than clipping every box. Leaf's suite bundles this into an
+// init script (tests/in_page/watch_runtime.ts).
 export const clippingAxes = (
   style
 

@@ -35,7 +35,6 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
-    Traffic,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
@@ -755,7 +754,6 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
     sample = page.locator("#first-practice")
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     child_url = child.url
     parent_before = events_model.read_events(serve.page_dir)
     full = sample.get_by_role("button", name="Full view", exact=True)
@@ -1999,7 +1997,6 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     child_url = urlsplit(child.url)._replace(fragment="").geturl()
     assert child.url != other.url
     # A child's startup does not take focus from the page it arrives in.

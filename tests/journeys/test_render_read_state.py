@@ -9,7 +9,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
-    Traffic,
     _traffic,
     expect_preview_words,
     leaf_page,
@@ -128,7 +127,7 @@ def _sample_reading_page(browser, serve, body, style):
     """A page holding one live sample whose child page is taller than the window and
     carries one agent message, so the thread panel it opens stands the message near the
     frame's top. `style` places the sample; the returned child is its page, which keeps
-    a log and a ledger of trips of its own (`Traffic`)."""
+    a log and a ledger of trips of its own (`_traffic`)."""
     page = open_page(
         browser,
         serve(
@@ -159,7 +158,6 @@ def _sample_reading_page(browser, serve, body, style):
     )
     frame = page.locator("#read-practice iframe")
     child = frame.element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     _expect_news(child)
     return page, frame, child
 

@@ -4,12 +4,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { transformSync } from "esbuild";
 import { JSDOM } from "jsdom";
 
-const source = readFileSync(new URL("../words_watch.js", import.meta.url), "utf8");
-// What the watch reads of the runtime (in_page/watch_runtime.ts): no field here takes an
-// edit of its own.
-const watchRuntime = { onBeforeEdit: () => {} };
+// The watch as a script, handed what it reads of the runtime (in_page/watch_runtime.ts):
+// no field here takes an edit of its own.
+const source =
+  transformSync(readFileSync(new URL("../words_watch.js", import.meta.url), "utf8"), {
+    format: "iife",
+    globalName: "watch",
+  }).code + "watch.watchWords({ onBeforeEdit: () => {} });";
 
 test("a form named host cannot trap the words watch's ancestry climb", () => {
   const dom = new JSDOM(
@@ -35,7 +39,6 @@ test("a form named host cannot trap the words watch's ancestry climb", () => {
     subscribe: (run) => (window.checkpoint = run),
     dispatching: () => false,
   };
-  window.lfWatchRuntime = watchRuntime;
   window.__leafWatchFinding = (finding) => findings.push(finding);
   const field = window.document.querySelector("textarea");
   // Layout isn't part of this reading: this field remains drawn until removed.
@@ -101,7 +104,6 @@ for (const [foreignFirst, reported] of [
       subscribe: (run) => (checkpoint = run),
       dispatching: () => false,
     };
-    window.lfWatchRuntime = watchRuntime;
     window.__leafWatchFinding = (finding) => findings.push(finding);
     const field = window.document.querySelector("textarea");
     field.checkVisibility = () => field.isConnected;
@@ -158,7 +160,6 @@ for (const replaced of [false, true]) {
       subscribe: () => {},
       dispatching: () => false,
     };
-    window.lfWatchRuntime = watchRuntime;
     window.__leafWatchFinding = (finding) => findings.push(finding);
     const field = window.document.querySelector("textarea");
     field.checkVisibility = () => field.isConnected;

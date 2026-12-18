@@ -1,13 +1,11 @@
 """Everyday browser contracts for shared chrome."""
 
-import json
 import time
 from types import SimpleNamespace
 
 import pytest
 from browser.test_chrome_contracts import _ProblemPage
 from render_harness import (
-    Traffic,
     _until,
     clean_browser,
     consume_browser_errors,
@@ -73,15 +71,12 @@ def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):
 
         def evaluate(self, _script):
             self.reads += 1
-            return json.dumps(
-                {"sends": self.reads, "acked": 0, "asked": 0, "heard": 0, "pending": []}
-            )
+            return {"painted": f"paint {self.reads}"}
 
         def wait_for_function(self, *_args, **_kwargs):
             raise AssertionError("the expired wait listened for another paint")
 
     page = BusyPage()
-    monkeypatch.setattr(page, "lf_traffic", Traffic(page), raising=False)
     expired = SERVED_TIMEOUT_MS / 1000 + 1
     times = iter((0, expired, expired, expired))
     monkeypatch.setattr(time, "monotonic", lambda: next(times))

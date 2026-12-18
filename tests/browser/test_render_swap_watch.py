@@ -7,12 +7,11 @@ from urllib.parse import quote
 import pytest
 from render_harness import (
     INPUT_WORK_WATCH_SOURCE,
-    SWAP_WATCH_SOURCE,
     WATCH_PLATFORM_SOURCE,
-    WATCH_RUNTIME_SOURCE,
     consume_browser_errors,
     judge_watches,
     reported_browser_errors,
+    watches_source,
 )
 
 from leaf.source.render_probes import one_frame
@@ -701,18 +700,16 @@ def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
     """A press that takes a measured holder off the page and then, in a microtask, takes
     its row out of the detached holder leaves the row's removal unheard. The watch lets
     go of the row and its occupant once that frame is judged, with no further input,
-    so the page can collect them. The page carries the swap watch alone: the shift
-    watch keeps a frame's nodes until it has judged the frame."""
+    so the page can collect them. The page goes without the shift watch, which keeps a
+    frame's nodes until it has judged the frame."""
     page = browser.unwatched.new_page()
     page.expose_binding("__leafWatchFinding", lambda _source, found: None)
     page.add_init_script(
         script="\n".join(
-            source.read_text()
-            for source in (
-                WATCH_PLATFORM_SOURCE,
-                INPUT_WORK_WATCH_SOURCE,
-                WATCH_RUNTIME_SOURCE,
-                SWAP_WATCH_SOURCE,
+            (
+                WATCH_PLATFORM_SOURCE.read_text(),
+                INPUT_WORK_WATCH_SOURCE.read_text(),
+                watches_source(shifts=False),
             )
         )
     )

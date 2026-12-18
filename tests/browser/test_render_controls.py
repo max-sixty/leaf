@@ -8,7 +8,6 @@ from journeys.test_render_controls import (
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
-    Traffic,
     holding,
     leaf_page,
     open_page,
@@ -611,7 +610,6 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     sample = page.locator("#first-practice")
     expect(sample.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     held = []
     event_url = child.evaluate("new URL('api/event', document.baseURI).href")
     page.route(event_url, lambda route: held.append(route))

@@ -1351,17 +1351,11 @@ def test_drawing_ink_follows_pixels_inside_their_ancestor_viewport(browser, serv
     mark = page.locator(".lf-drawing-pending")
     expect(mark).to_have_count(1)
     expect(page.locator(".lf-response-control")).to_be_focused()
-    # The page says each pan (`lf-layout`), as a rearrangement inside an unchanged box
-    # does: Firefox's anchor positioning leaves an anchor's transform out, so there the
-    # ink moves only when Leaf measures again on that word.
+    # The page says each pan, as a rearrangement inside an unchanged box does: Firefox's
+    # anchor positioning leaves an anchor's transform out, so there the ink moves only
+    # when Leaf measures again on that word.
     for pan in (-100, 180):
-        target.evaluate(
-            """(el, x) => {
-              el.style.transform = `translateX(${x}px)`;
-              el.dispatchEvent(new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-            }""",
-            pan,
-        )
+        render_drawing.transform_to(target, f"translateX({pan}px)")
         rendered(page)
         viewport = page.locator("#viewport").bounding_box()
         pixels = target.bounding_box()

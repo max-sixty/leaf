@@ -56,8 +56,7 @@ def test_restoring_a_reading_start_paints_its_continuation_before_the_frame(
     )
     reading = page.locator("#reading")
     expect(reading).to_have_attribute("data-lf-more-below", "")
-    navigation_reading_place.note_place(reading)
-    navigation_reading_place.scroll_noted_box_to_end(page)
+    navigation_reading_place.scroll_away_from(reading)
     expect(reading).not_to_have_attribute("data-lf-more-below", "")
     # A resize restoration happens after this frame's native scroll delivery.
     # Read in its microtask checkpoint: waiting for a frame hides the stale cue.
@@ -1040,7 +1039,7 @@ def test_a_reading_made_as_a_jump_lands_reads_the_words_it_brought(browser, serv
     rendered(page)
     navigation_reading_place.block_read(page)
     rendered(page)
-    landed = navigation_reading_place.jump_then_read(page, "p250")
+    landed = navigation_reading_place.jump_then_read(page.locator("#p250"))
     assert landed["block"] == "p250"
     assert landed["quote"].startswith("Paragraph 250 ")
 
@@ -1285,14 +1284,10 @@ def test_a_reading_after_a_widget_says_its_layout_changed_reads_it_anew(browser,
         }"""
     )
     assert navigation_reading_place.block_read(page) == "incoming"
-    page.evaluate(
-        """() => {
-          const area = document.getElementById("area");
-          document.getElementById("later").style.transform = "translateY(-2300px)";
-          area.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
-        }"""
+    later = page.locator("#later")
+    assert "later" in navigation_reading_place.relayout_then_read(
+        later, "translateY(-2300px)"
     )
-    assert "later" in navigation_reading_place.blocks_on_screen_read(page)
 
 
 def test_a_reading_in_a_scaled_pane_follows_its_scroll(browser, serve):
@@ -1491,7 +1486,7 @@ def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subte
     for conceal, quote in cases:
         with subtests.test(conceal=conceal, quote=quote):
             result = navigation_reading_place.restore_concealed(
-                page, f"landmark-{conceal}-{quote:d}", words, conceal, quote
+                page.locator(f"#landmark-{conceal}-{quote:d}"), words, conceal, quote
             )
             assert result["visible"] == pytest.approx(result["band"], abs=2)
             assert result["before"] == result["after"]

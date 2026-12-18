@@ -427,6 +427,7 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     assert page.evaluate(
         "() => document.activeElement === document.body && getSelection().focusNode === null"
     )
+    assert navigation_threads.reading_in_shadow(page) == shadow
     page.keyboard.press("t")
     expect(
         page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{roots[1]}"]')

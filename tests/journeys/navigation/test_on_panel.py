@@ -55,11 +55,7 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     holding(page, held, 1, "the option answer")
     pending = work_items.question(page, "widget:only")
     # The press answers the question in its own task, before the server's reading.
-    assert (pending["value"], pending["state"], pending["unanswered"]) == (
-        ["first"],
-        "ended",
-        False,
-    )
+    assert (pending["answer"], pending["state"]) == ({"value": ["first"]}, "ended")
     rendered(page)
     # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
@@ -91,10 +87,12 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     expect(page.locator('.lf-fp-on-item[data-lf-list="user"]')).to_have_count(0)
 
     reading = work_items.question(page, "widget:only")
-    assert {key: reading[key] for key in ("widget", "prompt", "value", "answered")} == {
+    assert {
+        key: reading[key] for key in ("widget", "prompt", "answer", "answered")
+    } == {
         "widget": {"id": "only", "tag": "lf-options"},
         "prompt": {"text": "Pick one", "target": "only-decision"},
-        "value": ["first"],
+        "answer": {"value": ["first"]},
         "answered": True,
     }
 

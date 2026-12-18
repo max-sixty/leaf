@@ -722,13 +722,13 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     expect_questions_answered(page, "1/2")
     first, second = questions()
     assert first["answered"]
-    assert first["value"] == ["first-a"]
-    assert second["value"] is None
+    assert first["answer"]["value"] == ["first-a"]
+    assert second["answer"] is None
     page.keyboard.press("m")
     expect(page.locator("#second")).to_be_focused()
     page.keyboard.press("2")
     expect_questions_answered(page, "2/2")
-    assert questions()[1]["value"] == ["second-b"]
+    assert questions()[1]["answer"]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
         leaf_commands.go_to_work(page, f"widget:{source}")
@@ -754,7 +754,8 @@ def test_digits_leave_a_question_the_user_scrolled_away_from(browser, serve):
     )
 
     def answer():
-        return work_items.question(page, "widget:routes")["value"]
+        held = work_items.question(page, "widget:routes")["answer"]
+        return held and held["value"]
 
     def scroll(down):
         page.mouse.move(400, 400)

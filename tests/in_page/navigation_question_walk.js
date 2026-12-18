@@ -32,6 +32,9 @@ export function placeFor(node         )                {
 }
 
 const REVEAL = "question reveal";
+// The promise a reveal waits on for each element it opens (dom/widget-elements.ts,
+// `reveal`).
+const UPDATE = "updateComplete"                        ;
 let revealing                                  = null;
 
 /** Hide `suggestion` until the browser's find reaches it, and hold the reveal that
@@ -47,11 +50,8 @@ export function holdRevealOf(suggestion             )       {
       const said = suggestion.querySelector("lf-new");
       if (!said) throw new Error("the suggestion holds no lf-new");
       prepare(said, REVEAL);
-      Object.defineProperty(suggestion, "updateComplete", {
-        value: promise,
-        configurable: true,
-      });
-      queueMicrotask(() => Reflect.deleteProperty(suggestion, "updateComplete"));
+      Object.defineProperty(suggestion, UPDATE, { value: promise, configurable: true });
+      queueMicrotask(() => Reflect.deleteProperty(suggestion, UPDATE));
     },
     { once: true },
   );

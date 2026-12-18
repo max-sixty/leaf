@@ -26,7 +26,7 @@ import {
   unconcealedReadingRegions,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/widget-api.js";
-import { band as pageBand } from "./landing.js";
+import { landOn, band as pageBand } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;
 type Place = NonNullable<ReturnType<typeof capturePlace>>;
@@ -39,10 +39,8 @@ const find = <T extends Element = HTMLElement>(selector: string): T => {
 const bandOf = (box: Element) => {
   const band = landingBand(box);
   if (!band) throw new Error("the box has no landing band");
-  return band;
+  return { top: band.top, bottom: band.bottom };
 };
-const land = (target: Element, block: ScrollLogicalPosition = "nearest") =>
-  scrollIntoView(target, { block, behavior: "instant" });
 const seenHeight = (target: Element) => {
   const seen = seenRect(target, new Map());
   return seen ? Math.round(seen.bottom - seen.top) : 0;
@@ -81,31 +79,39 @@ export function placeRead(within?: Element): {
   };
 }
 
-/** Jump the page to the element `id` names and read the reader's place in the same
- *  task, before the browser lays the page out again. */
-export function jumpThenRead(id: string): {
+/** Jump the page to `target` and read the reader's place in the same task, before the
+ *  browser lays the page out again. */
+export function jumpThenRead(target: Element): {
   block: string | null;
   quote: string | null;
 } {
-  const top = find(`#${CSS.escape(id)}`).getBoundingClientRect().top + scrollY;
-  scrollTo({ top, behavior: "instant" });
+  scrollTo({ top: target.getBoundingClientRect().top + scrollY, behavior: "instant" });
   return placeRead();
 }
 
-let noted: { place: Place | null; region: Region | null; box: Element | null } | null =
-  null;
+/** Move `moved` by `transform`, tell the page from the box holding it that the layout
+ *  there changed with no size changing (`lf-layout`), and read the blocks on screen in
+ *  the same task. */
+export function relayoutThenRead(moved: HTMLElement, transform: string): string[] {
+  moved.style.transform = transform;
+  const area = moved.parentElement;
+  if (!area) throw new Error("the moved element stands in no box");
+  area.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
+  return blocksOnScreenRead();
+}
 
-/** Note the reader's place in the region `within` stands in or the page's, as a
- *  checkpoint does: the datum it names, the words it quotes, and the top of the
- *  datum's element in the window, each null where it has none. */
-export function notePlace(within?: Element): {
+let noted: Place | null = null;
+
+/** Note the reader's place on the page, as a checkpoint does: the datum it names, the
+ *  words it quotes, and the top of the datum's element in the window, each null where
+ *  it has none. */
+export function notePlace(): {
   datum: string | null;
   quote: string | null;
   datumTop: number | null;
 } {
-  const region = regionOf(within);
-  const place = capturePlace(region);
-  noted = { place, region, box: within ?? null };
+  const place = capturePlace();
+  noted = place;
   const datum = place?.datum ?? null;
   return {
     datum,
@@ -116,31 +122,29 @@ export function notePlace(within?: Element): {
   };
 }
 
-const notedPlace = () => {
-  if (!noted) throw new Error("no place was noted");
-  return noted;
-};
-
 /** Restore the place `notePlace` noted, as a checkpoint read back from storage does:
  *  serialized, so no live node stands in for what it names. */
 export function restoreNotedPlace(): void {
-  const { place, region } = notedPlace();
-  restorePlace(place && (JSON.parse(JSON.stringify(place)) as Place), region);
+  if (!noted) throw new Error("no place was noted");
+  restorePlace(JSON.parse(JSON.stringify(noted)) as Place);
 }
 
-/** Scroll the box `notePlace` noted a place in to its end. */
-export function scrollNotedBoxToEnd(): void {
-  const { box } = notedPlace();
-  if (!box) throw new Error("the place was noted on the page, not in a box");
+let away: { box: HTMLElement; place: Place | null; region: Region } | null = null;
+
+/** Note the reader's place in `box`'s reading region, then scroll `box` to its end. */
+export function scrollAwayFrom(box: HTMLElement): void {
+  const region = regionOf(box);
+  if (!region) throw new Error("the box stands in no reading region");
+  away = { box, place: capturePlace(region), region };
   box.scrollTop = box.scrollHeight;
 }
 
-/** Restore the place `notePlace` noted in its box as the box next resizes, in the
- *  resize's own delivery, after its native scroll, and read in that microtask where the
- *  box stands and whether it says more lies below it (`data-lf-more-below`). */
+/** Restore the place `scrollAwayFrom` noted as its box next resizes, in the resize's
+ *  own delivery, after its native scroll, and read in that microtask where the box
+ *  stands and whether it says more lies below it (`data-lf-more-below`). */
 export function restoreAsTheBoxResizes(): Promise<{ top: number; more: boolean }> {
-  const { place, region, box } = notedPlace();
-  if (!(box instanceof HTMLElement)) throw new Error("the place was noted in no box");
+  if (!away) throw new Error("no box was scrolled away from");
+  const { box, place, region } = away;
   return new Promise((resolve) => {
     let started = false;
     const observer = new ResizeObserver(() => {
@@ -186,26 +190,24 @@ export function lineToTop(pre: Element, line: number): boolean {
   return Boolean(rows[0]?.checkVisibility({ contentVisibilityAuto: true }));
 }
 
-/** Restore a checkpoint naming the section `identity` and, with `quote`, its `words`,
- *  then conceal the section by `conceal` ("display" or "visibility") and restore it
- *  again from 800px down: where the landmark stood after the first (`visible`), the
- *  band's top it should stand at, and the page's scroll before and after the second. */
+/** Restore a checkpoint naming `section` and, with `quote`, its `words`, then conceal
+ *  the section by `conceal` ("display" or "visibility") and restore it again from
+ *  800px down: where the landmark stood after the first (`visible`), the band's top it
+ *  should stand at, and the page's scroll before and after the second. */
 export function restoreConcealed(
-  identity: string,
+  section: HTMLElement,
   words: string,
   conceal: "display" | "visibility",
   quote: boolean,
 ): { visible: number; band: number; before: number; after: number } {
-  const section = find(`#${CSS.escape(identity)}`);
-  const place = (
-    quote
-      ? { element: section.id, elementTop: 0, quote: words, quoteTop: 0 }
-      : { element: section.id, elementTop: 0 }
-  ) as Place;
+  // A checkpoint holding only the fields a restore reads.
+  const place = (quote
+    ? { element: section.id, elementTop: 0, quote: words, quoteTop: 0 }
+    : { element: section.id, elementTop: 0 }) satisfies Partial<Place> as Place;
   restorePlace(place);
   const range = document.createRange();
   const first = section.firstElementChild;
-  if (!first) throw new Error(`#${identity} holds nothing`);
+  if (!first) throw new Error(`#${section.id} holds nothing`);
   range.selectNodeContents(first);
   const visible = quote ? range.getBoundingClientRect().top : shownBox(section).top;
   const band = pageBand().top;
@@ -240,7 +242,7 @@ export function aligned(
 /** From 100px down, land `#fixed`, a box fixed in the window: where the page stands. */
 export function landFixed(): number {
   scrollTo({ top: 100, behavior: "instant" });
-  land(find("#fixed"));
+  landOn(find("#fixed"));
   return scrollY;
 }
 
@@ -251,7 +253,7 @@ export function landCarried() {
   scrollTo({ top: 0, behavior: "instant" });
   const carried = find("#carried");
   const before = carried.getBoundingClientRect().top;
-  land(carried);
+  landOn(carried);
   return {
     before,
     bottom: carried.getBoundingClientRect().bottom,
@@ -274,7 +276,7 @@ export function landPartlyShown() {
   };
   const tall = find("#tall");
   const readings = [partly(find("#box")), partly(tall)];
-  land(tall);
+  landOn(tall);
   return {
     readings,
     landed: alreadyShown(tall),
@@ -297,7 +299,7 @@ export function landWholeInPane() {
     shown: alreadyShown(box),
     bottom: box.getBoundingClientRect().bottom,
   };
-  land(box);
+  landOn(box);
   return {
     before,
     after: alreadyShown(box),
@@ -321,7 +323,7 @@ export function landLongerThanPane() {
     seen: seenHeight(box),
     top: Math.round(box.getBoundingClientRect().top),
   };
-  land(box);
+  landOn(box);
   return {
     before,
     pane: pane.scrollTop,
@@ -385,7 +387,7 @@ export function landBesideThePanel() {
   const margin = Number.parseFloat(getComputedStyle(stuck).scrollMarginTop);
   const y = scrollY;
   const shown = alreadyShown(stuck);
-  land(stuck);
+  landOn(stuck);
   const moved = scrollY - y;
   stuck.remove();
   return {
@@ -413,7 +415,7 @@ export function landInClippingGroup() {
   });
   const y = scrollY;
   const shown = alreadyShown(row);
-  land(row);
+  landOn(row);
   return {
     room: Number.parseFloat(getComputedStyle(row).scrollMarginTop),
     shown,
@@ -432,7 +434,7 @@ export function landInMirroredPane() {
   const gap = () =>
     button.getBoundingClientRect().left - pane.getBoundingClientRect().left;
   const before = { gap: gap(), shown: alreadyShown(button) };
-  land(button);
+  landOn(button);
   return {
     before,
     gap: gap(),
@@ -446,7 +448,7 @@ export function landInMirroredPane() {
  *  its foot and height, and the landing band and scroll of each box `boxes` names,
  *  then the page's band. */
 export function landEnd(target: Element, boxes: readonly string[]) {
-  land(target, "end");
+  scrollIntoView(target, { block: "end", behavior: "instant" });
   const { bottom, height } = target.getBoundingClientRect();
   const around = boxes.map((selector) => find(selector));
   return {
@@ -483,7 +485,7 @@ export function scrollAcrossAndFocus(target: HTMLElement) {
 
 /** Land `target` by `block`, as Leaf lands a destination. */
 export function landBy(target: Element, block: ScrollLogicalPosition): void {
-  land(target, block);
+  scrollIntoView(target, { block, behavior: "instant" });
 }
 
 /** Where `target` stands and the page's band, each box around `target` but the page's
@@ -511,7 +513,7 @@ export function selects(words: string): boolean {
 }
 
 /** Start a navigation to `#slow` that never ends, ask for a rename to `#renamed`
- *  meanwhile, then navigate to `#other`, and wait for both navigations to finish. */
+ *  meanwhile, then navigate to `#other`, and wait for both navigations to end. */
 export async function renameDuringNavigation(): Promise<void> {
   navigation.addEventListener("navigate", (event) => {
     if (event.destination.url.endsWith("#slow"))
@@ -519,9 +521,10 @@ export async function renameDuringNavigation(): Promise<void> {
   });
   const slow = navigation.navigate("#slow");
   replaceEntry(new URL("#renamed", location.href));
-  await navigation.navigate("#other").committed;
+  // The rename waits on the slow navigation, which the next one aborts before it
+  // finishes.
+  await navigation.navigate("#other").finished;
   await slow.finished.catch(() => {});
-  await new Promise((resolve) => setTimeout(resolve));
 }
 
 /** Start a push navigation that never ends, then, in a later task, reload at the

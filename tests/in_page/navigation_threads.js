@@ -1,7 +1,12 @@
 /* Compiled from navigation_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_threads.py does inside the page. */
-import { walkOrigin } from "/runtime/check-api.js";
+import { readingBlock, walkOrigin } from "/runtime/check-api.js";
 import { askCommand } from "./keyboard.js";
 import { beforeLandingFrame } from "./landing.js";
+
+/** Whether the block the reader is on stands in a shadow tree. */
+export function readingInShadow()          {
+  return readingBlock()?.getRootNode() instanceof ShadowRoot;
+}
 
 /** Whether the walk goes on from the place with `id`. */
 export function walkGoesOnFrom(id        )          {

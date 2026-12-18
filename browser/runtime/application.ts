@@ -460,14 +460,10 @@ function createApplication({
   const onListActions = createOnListActions({
     arrive: (item) => onListWalk.arriveAtItem(item),
   });
-  // The box's target, which the comment box's surface sets as its box stands
-  // (annotations/composing/surface.js, `boxAnchor`) and the thread presenter, made
-  // before that surface, reads.
-  const boxTarget = (get: AtomRead) => get(boxAnchor.atom);
   // The anchor of an open box, not a box that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get: AtomRead) =>
-    get(anchoredCommentBoxOpen.atom) ? boxTarget(get) : null;
+    get(anchoredCommentBoxOpen.atom) ? boxAnchor(get) : null;
   const compositionSurface = {
     active: (get: AtomRead) => {
       const anchor = composingAnchor(get);

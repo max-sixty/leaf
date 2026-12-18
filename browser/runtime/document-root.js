@@ -117,7 +117,9 @@ import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
 import {
   AnchoredCommentBox,
+  BoxLeaving,
   CommentSeat,
+  LeaveBox,
 } from "./annotations/composing/anchored-comment-box.js";
 import { ServerClock } from "./state/clock.js";
 import {
@@ -186,6 +188,8 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedMap: { key: Schema.Number },
   // The image viewer opened as `key` has closed.
   ClosedViewer: { key: Schema.Number },
+  // A close put the comment box away with a user to hand on.
+  LeftBox: {},
 });
 
 export class ReportAboutError extends Command.Service                  ()(
@@ -286,6 +290,13 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
+    // Where the close that put the comment box away hands on the user it held, once
+    // that close's draw has committed (annotations/composing/anchored-comment-box.js,
+    // `LeaveBox`).
+    leaving: {
+      provider: BoxLeaving,
+      onChange: (landing) => (landing ? ChromeMessage.LeftBox() : undefined),
+    },
     reactions: RaisedReactions,
   },
 }).make({
@@ -302,6 +313,8 @@ export const ChromeRoot = Html.component({
         : $.model,
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
+    LeftBox: ($) =>
+      $.reads.leaving ? $.run(LeaveBox.make({ landing: $.reads.leaving })) : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>

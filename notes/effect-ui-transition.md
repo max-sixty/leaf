@@ -473,9 +473,24 @@ Each document-pass stage goes in the PR that removes its last user.
       `landOnToggle` with their `layerLanding` wraps, `activate`'s Page Map half with
       `leavePageMap` and its landing on the marker the press had already focused,
       `mapControlPlaces`, and the release's `letGoes` guard.
-    - **The composing surface and Select mode**: the box's four closes (`putAwayBox`,
-      `letGoOfBox`, `takeDownBox`, `standDown`) and `landingFromBox`'s `layerLanding`;
-      Select mode's close.
+    - **The composing surface and Select mode: done (#PR).** The comment box closes by
+      its draw: a close writes where it hands on a user the box held into the record of
+      what the box stands for (`boxSubject`, `BoxLanding`), and every write that stands
+      the box again names none. Once the draw that took the box away has committed, the
+      chrome hands them on through `handOn`, unless a newer gesture or the close's own
+      act has placed them (`LeaveBox`, `ChromeRoot`;
+      `annotations/composing/anchored-comment-box.ts`, the header is the contract). The
+      chrome does it, since a box a widget's outlet drew is gone by then and the one at
+      its home is drawn afresh. Escape hands a user in the box back to its subject, the
+      box going with its subject or its settled draft lets them go, a press away or a
+      page mode lets go only of a user still in the box, and a send's close names none.
+      Select mode's way out writes its hand-back to the opener into the record of what
+      the picker shows, which its keys' view hands on once its draw has committed
+      (`PickerKeys`, `annotations/composing/select-mode.ts`). It deleted the box's four
+      `closeLayer` calls (`putAwayBox`, `letGoOfBox`, `takeDownBox`, `standDown`),
+      `landingFromBox` with its `layerLanding` wrap, Select mode's `closeLayer`, and
+      `application.ts`'s `boxTarget`. Nothing in `annotations/` calls `closeLayer` and
+      nothing calls `layerLanding`.
     - **Page inspection, the layer stack, and the deletion**: page inspection's two
       closes onto `handOn`, and the layer stack's close as the platform's own, its
       return inside a live sample admitted by `layer-returns`; then the deletion of
@@ -687,7 +702,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
   drawing and Capture area (#10077), reactions' margin form (#10094), the margin's
-  closes (#10113).
+  closes (#10113), the composing surface and Select mode (#PR).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

@@ -35,7 +35,7 @@
 // pixels, negative where it crosses. Chrome, a widget's control and the band a clip
 // shows are the page's own check API's readings, as its runtime has them.
 import { inChrome, shownBand, uiInside } from "/runtime/check-api.js";
-import { shadowHost } from "/runtime/lib/shadow-tree.js";
+import { renderedParent } from "/runtime/lib/shadow-tree.js";
 
 
 
@@ -59,25 +59,24 @@ const CORNERS = [
 ]         ;
 
 
+// The pixels a length may be off by.
+const slack = 0.5;
+
 /** The edge findings of the page as it stands, with `idioms` the `lf-` classes an
- *  author may write, and `slack` the pixels a length may be off by. */
-export function findings({
-  idioms,
-  slack = 0.5,
-}
-
-
- )            {
+ *  author may write. */
+export function findings({ idioms }                               )            {
   const authored = new Set(idioms);
 
-  const parentOf = (el         ) =>
-    el.assignedSlot ?? el.parentElement ?? shadowHost(el.getRootNode());
   const ancestors = function* (el         ) {
-    for (let a = parentOf(el); a && a !== document.documentElement; a = parentOf(a))
+    for (
+      let a = renderedParent(el);
+      a && a !== document.documentElement;
+      a = renderedParent(a)
+    )
       yield a;
   };
   const nearest = (el         , selector        ) => {
-    for (let a                 = el; a; a = parentOf(a))
+    for (let a                 = el; a; a = renderedParent(a))
       if (a.matches(selector)) return a;
     return null;
   };
@@ -141,7 +140,7 @@ export function findings({
     return !!timeline && !["auto", "none"].includes(timeline);
   };
   const inDrawing = (el         ) => {
-    const parent = parentOf(el);
+    const parent = renderedParent(el);
     return !!parent && cs(parent).getPropertyValue("--lf-drawing").trim() === "1";
   };
   // A box the top layer lifts out of the boxes it is written in.

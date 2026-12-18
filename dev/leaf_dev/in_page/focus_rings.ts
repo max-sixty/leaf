@@ -8,7 +8,7 @@
 // said, and measuring the padding box with the scrollbar's gutter still in it. These
 // are the page's own check API, as its runtime has it.
 import { fitsWhole, ringBox, shownBand } from "/runtime/check-api.js";
-import { isHTML, shadowHost } from "/runtime/lib/shadow-tree.js";
+import { isHTML, renderedParent, renderedUnder } from "/runtime/lib/shadow-tree.js";
 import { named } from "./control_name.js";
 
 type Edges = { top: number; left: number; bottom: number; right: number };
@@ -34,12 +34,10 @@ function deepFocus(): Element | null {
   return e;
 }
 
-// The box a node is laid out and painted inside: its slot where it is slotted, else its
-// parent, else the host of the shadow tree it is the top of. A control slotted into a
-// field stands inside the field's own shadow tree, whose frame draws the ring for it;
-// the DOM parent skips that frame for the host.
-const flatParent = (n: Element): Element | null =>
-  n.assignedSlot ?? n.parentElement ?? shadowHost(n.getRootNode());
+// A node is laid out and painted inside its rendered parent (`renderedParent`): its slot
+// where it is slotted. A control slotted into a field stands inside the field's own
+// shadow tree, whose frame draws the ring for it; the DOM parent skips that frame for
+// the host.
 
 // The focus ring where a box casts it as a shadow rather than drawing it as an outline,
 // and how far past its edge that band reaches. Two rules in the layer draw it that way —
@@ -214,7 +212,7 @@ export function ringCandidates(): { pseudo: Pseudo; carrier: Carrier }[] {
   // draws the open part's ring that way. Such a pseudo is shown where its parent is.
   const shown = (el: Element, pseudo: boolean): boolean =>
     pseudo && getComputedStyle(el).display === "contents"
-      ? shown(flatParent(el)!, false)
+      ? shown(renderedParent(el)!, false)
       : el.checkVisibility({
           contentVisibilityAuto: true,
           opacityProperty: true,
@@ -263,10 +261,6 @@ type RingReading = {
 // `rectangles` holds the border box of each candidate's pseudo-element, and null for
 // each candidate that is no pseudo-element.
 export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
-  const holds = (a: Element | null, b: Element | null) => {
-    for (let n = b; n; n = flatParent(n)) if (n === a) return true;
-    return false;
-  };
   const focused = deepFocus();
   // The face the focused control names (`ringBox`, dom/focus-box.js), as a choice's
   // label is its checkbox's: it wears the focused control's ring.
@@ -329,7 +323,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
     // the whole of what this says about them.
     const cuts: string[] = [];
     let scrolled = false;
-    const above = flatParent;
+    const above = renderedParent;
     // One side, one message, named for the innermost box that took it. A scroll region's
     // edge is often the window's to the pixel — a list flush with a window-edge panel
     // shares its right edge, which is innerWidth — and one ring reported twice reads as
@@ -549,11 +543,11 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
       if (!orderedAt(x, y)) continue;
       for (const over of document.elementsFromPoint(x, y)) {
-        if (over === el || holds(over, el)) break;
+        if (over === el || renderedUnder(el, over)) break;
         // The box the kit places a tooltip in reaches its control, so the pointer can
         // cross onto the face inside it, and paints nothing itself.
         if (over.matches(".lf-preview")) continue;
-        if (holds(el, over)) {
+        if (renderedUnder(over, el)) {
           if (!lifted(over)) break;
           if (!paints(over, x, y)) continue;
           // A hit on a pseudo-element names its host, whose styles don't say what the
@@ -593,11 +587,11 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         // The same surface counts, not only the same box: a page control under the open
         // Threads panel, where it overlays a narrow window, can have its ring's run under
         // one card's title while the stepped-in point lands on the card's body.
-        const front = inside.findIndex((n) => n === el || holds(el, n));
+        const front = inside.findIndex((n) => n === el || renderedUnder(n, el));
         if (
           inside
             .slice(0, front < 0 ? inside.length : front)
-            .some((n) => holds(n, over) && !holds(n, el))
+            .some((n) => renderedUnder(over, n) && !renderedUnder(el, n))
         )
           break;
         // Or the other way about: a box the control itself paints over. An outline is
@@ -627,11 +621,11 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         // what the grip's `z-index: 1` says: nothing painting there can reach its ring,
         // whatever holds it. A control that names none shares the layer, and a neighbour
         // lifted into it can stand over the ring, so the reading reports it.
-        const control = inside.findIndex((n) => n === el || holds(el, n));
+        const control = inside.findIndex((n) => n === el || renderedUnder(n, el));
         // Whether this box stands clear of the layer a box with no z-index of its own
         // paints in, read up to the box that holds them both.
         const clears = (n: Element) => {
-          for (let a: Element | null = n; a && !holds(a, over); a = above(a)) {
+          for (let a: Element | null = n; a && !renderedUnder(over, a); a = above(a)) {
             const z = parseFloat(getComputedStyle(a).zIndex);
             if (!Number.isNaN(z)) return z > 0;
           }
@@ -661,7 +655,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
           let z = 0;
           for (
             let a: Element | null = n;
-            a && !(holds(a, el) && holds(a, over));
+            a && !(renderedUnder(el, a) && renderedUnder(over, a));
             a = above(a)
           ) {
             const s = getComputedStyle(a);
@@ -677,7 +671,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
           // two sides inside the box holding both: a control whose side paints at a
           // higher level paints over the cover. A shot's rail, sticky at z-index 1, is
           // the case: its buttons' rings run onto the image the rail stands above.
-          if (holds(a, el)) {
+          if (renderedUnder(el, a)) {
             under = level(el) > level(over);
             break;
           }
@@ -690,7 +684,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
           }
           if (acs.zIndex !== "auto") {
             let context = above(a);
-            while (context && !holds(context, el) && !forms(context))
+            while (context && !renderedUnder(el, context) && !forms(context))
               context = above(context);
             a = context;
             hoisted = false;
@@ -721,7 +715,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         const meetY: Point = [Math.max(o.top, b.top), Math.min(o.bottom, b.bottom)];
         if (meetX[0] <= meetX[1] && meetY[0] <= meetY[1]) {
           const stack = document.elementsFromPoint(mid(...meetX), mid(...meetY));
-          const control = stack.findIndex((n) => n === el || holds(n, el));
+          const control = stack.findIndex((n) => n === el || renderedUnder(el, n));
           const covering = stack.indexOf(over);
           if (control >= 0 && covering >= 0 && control < covering) break;
         }
@@ -752,7 +746,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
     // the one rectangle the runs follow.
     const runs: { side: string; points: Point[] }[] = [];
     let opacity = 1;
-    for (let a: Element | null = el; a; a = flatParent(a))
+    for (let a: Element | null = el; a; a = renderedParent(a))
       opacity *= +getComputedStyle(a).opacity;
     const readable =
       here && opacity === 1 && scale === 1 && el.getClientRects().length === 1;
@@ -783,8 +777,8 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         const front = document.elementsFromPoint(x, y)[0];
         if (!front || front === el) return true;
         const press = front.closest("button, a[href]");
-        if (press && press !== el && holds(el, press)) return false;
-        return holds(el, front) || holds(front, el);
+        if (press && press !== el && renderedUnder(press, el)) return false;
+        return renderedUnder(front, el) || renderedUnder(el, front);
       };
       const lines: [string, number, boolean][] = [
         ["top", ring.top + w / 2, true],
@@ -823,8 +817,8 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
       sample:
         el === focused ||
         carriesFocus(el) ||
-        holds(el, focused) ||
-        holds(focused, el) ||
+        renderedUnder(focused, el) ||
+        renderedUnder(el, focused) ||
         el.hasAttribute("data-lf-ring-sample"),
       scrolled,
       cuts,
@@ -944,7 +938,7 @@ export function seenStop(): { lost: string; carriers: Pseudo[] } | null {
       if (ringed(getComputedStyle(child))) carriers.push([child, null]);
       overlaid(child);
     }
-  for (let el = flatParent(e); el; el = flatParent(el)) {
+  for (let el = renderedParent(e); el; el = renderedParent(el)) {
     const up = getComputedStyle(el);
     if (up.outlineStyle === "auto") return null;
     if (ringed(up)) carriers.push([el, null]);

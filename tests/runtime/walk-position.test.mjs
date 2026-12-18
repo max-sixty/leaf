@@ -150,16 +150,21 @@ test("a place goes as focus leaves a stop that held it", async (t) => {
   const [inside, also, away] = [stopIn(t, stop), stopIn(t, stop), stopIn(t)];
   inside.focus();
   const walk = await stand(t, stop, hunk(3));
-  // Focus that moves within the stop is the user still at it.
+  // Focus that moves within the stop is the user still at it. The walk hears each move
+  // once the script that made it ends.
   also.focus();
+  await Promise.resolve();
   assert.equal(said(), "Hunk 3 of 7");
   away.focus();
+  await Promise.resolve();
   assert.equal(said(), null);
   // A widget may stand its stop before it moves focus there.
   await walk.to(hunk(4));
   inside.focus();
+  await Promise.resolve();
   assert.equal(said(), "Hunk 4 of 7");
   away.focus();
+  await Promise.resolve();
   assert.equal(said(), null);
 });
 

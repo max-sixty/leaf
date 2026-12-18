@@ -2026,8 +2026,7 @@ export function createMarginProjection({
     });
     // A drop is the change's own to put right: the margin follows where the user is.
     onCurrentLocation((_node, cause) => {
-      if (cause === "drop") return;
-      queueMicrotask(followCurrentLocation);
+      if (cause !== "drop") followCurrentLocation();
     });
     // Ahead of the document, where a mode claims its presses before anyone else hears
     // them: whatever a press becomes, it is still the user's attention moving. A press

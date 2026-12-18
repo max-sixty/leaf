@@ -383,14 +383,16 @@ Each document-pass stage goes in the PR that removes its last user.
     lands them on the thread's marker. The Page Map, the image viewer and the command
     reference land so. The `layer-returns` lint admits a hand-back in `handOn`'s `land`,
     since it can't tell a Command issued for a gesture from one issued for a reading or
-    a mount. A let-go keeps its mute (`withoutFocusEvents`): without it, the let-go's
-    passing focus on the block where Tab will start reaches the readers, and the walk
-    cursor (`records/current-target.ts`) takes it for an arrival and drops a parked
-    walk, so `t` after a look at Threads, `?` or the Page Map starts over; no platform
-    call sets where Tab starts without a focus in Chromium. Tests:
+    a mount. Every reader of where the user is hears a move once the script that made it
+    ends, and only that script's last move (`dom/focus.ts`, `onCurrentLocation`, #10114),
+    so a let-go's passing focus on the block where Tab will start reaches no reader
+    and needs no mute, and a reader keeps no wait of its own for a move to settle; a
+    reading through `get` still moves inside the `focus()`. No platform call sets where
+    Tab starts without a focus in Chromium. Tests:
     `journeys/margin/test_page_map.py` (the map over a cluster's unfolded options, a
     thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
-    dialogs' `closeLayer` and `layerLanding`. The margin's card-plus-map nesting gets
+    dialogs' `closeLayer` and `layerLanding`, and the let-go's `withoutFocusEvents`
+    with its counter, the panel's and the margin's own waits for a move to settle. The margin's card-plus-map nesting gets
     its proof where D and F's rest cut it over.
   - **C. Drawing and Capture area: done (#10077).** `DrawingInk`
     (`annotations/composing/drawing-ink.ts`, the header is the contract), which
@@ -701,10 +703,6 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
-- **Open:** whether to retire the let-go's mute (`withoutFocusEvents`,
-  `dom/focus-layers.ts`, `landAtReading`). Retiring it lets every reader of where the
-  user is hear the let-go's passing focus on the reading block; the walk cursor then
-  needs to read where the user stands once the script ends, as the panel's fold does.
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
   `#11909`, and `#11931` (merged, not yet released), which restores scroll between
   same-URL history entries. Standalone-reproduced `Works around Effect:` entries go

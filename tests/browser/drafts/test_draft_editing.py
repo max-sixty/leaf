@@ -621,12 +621,14 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     own, and the buffer CodeMirror puts after a widget let Chromium hang the mark past
     the line's end, where the prose carries the link's words to the next line with
     their mark. With the draft as wide as the link's words but not their mark, opening
-    it leaves the link and the word after it where the prose drew them."""
+    it leaves the link and the word after it where the prose drew them. Chromium
+    carries the whole address to the next line and Firefox only its last part, since
+    Firefox may break an address after a slash."""
     url = serve(
         leaf_page(
             "Draft link mark",
             '<h1>Draft link mark</h1><lf-draft id="ending">'
-            "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
+            "<pre>Read on at https://foo.net/a/bravo tail</pre></lf-draft>"
             '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
             "</pre></lf-draft>",
         )
@@ -644,9 +646,9 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
       const over = body.getBoundingClientRect().right - (end + mark / 2);
       draft.style.width = `${draft.getBoundingClientRect().width - over}px`;
     }""")
-    words = ["Read", "https", "tail"]
+    words = ["Read", "https", "bravo", "tail"]
     shown = draft.evaluate(DRAFT_AS_DRAWN, words)
-    assert shown["https"][1] > shown["Read"][1], shown
+    assert shown["bravo"][1] > shown["Read"][1], shown
     draft_control(page, "edit", "ending").click()
     expect(draft.locator("leaf-text")).to_be_focused()
     rendered(page)

@@ -66,7 +66,7 @@ export function stackLevel(element: Element): number {
 /** Stand an action labelled with its words on each element `labels` names by id. */
 export function offerActions(labels: Record<string, string>): void {
   for (const [id, label] of Object.entries(labels))
-    stand(id, id, () => ({ entries: [{ key: "action", icon: "dot", label }] }));
+    stand(id, id, { entries: [{ key: "action", icon: "dot", label }] });
 }
 
 let moveOffer: (() => void) | null = null;

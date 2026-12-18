@@ -11,9 +11,9 @@ import { offerAction } from "/runtime/lib/controls.js";
 /** Stand one margin entry labelled `label` on `target`, as a package's contribution
  *  does, keyed `review-capture`. */
 export function offerReview(target: Element, label: string): void {
-  stand("review-capture", target, () => ({
+  stand("review-capture", target, {
     entries: [{ key: "review", glyph: "R", label }],
-  }));
+  });
 }
 
 /** The id of the box the page lays its work out in now (readings/passages.ts,

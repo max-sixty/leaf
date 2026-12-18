@@ -1,7 +1,7 @@
-/* Compiled from anchors.ts by build/typescript.mjs; edit that file. */ /* Where the page stands a comment's anchor (readings/anchor-resolution.ts,
-   `resolveAnchor`) and the anchor it captures for a range. An anchor is the log's own
-   record, which the server captures and stores, so it crosses whole, typed as the log
-   types it. */
+/* Compiled from anchors.ts by build/typescript.mjs; edit that file. */ /* The anchors the page captures for a comment, what they name, and where the page
+   stands them (readings/anchor-resolution.ts). An anchor is the log's own record, so one
+   reaches a test whole only to be put on the log, compared with the one the log holds,
+   or handed to another call here; what it names, `reading` says. */
 import {
   anchorForRange,
   pageRange,
@@ -10,11 +10,33 @@ import {
 } from "/runtime/check-api.js";
 
 
-/** Where `anchor` stands: its status, whether it stands exactly, whether the element
- *  it lands on is the one the anchor names (`named`), the datum that element draws
- *  (null where it draws none), and that element's words. Null where it stands nowhere
- *  on the page. */
+/** What `anchor` names: the element by its id, the control by its name, the words quoted
+ *  with those before them, and the datum with the page source it is drawn from and the
+ *  revision of that source, each null where it names none; whether it stands detached
+ *  from the place it was taken at; and whether the element and the name are all it
+ *  holds (`bare`). */
+export function reading(anchor        ) {
+  const { element, name, ...rest } = anchor;
+  return {
+    element: element ?? null,
+    name: name ?? null,
+    quote: rest.quote ?? null,
+    prefix: rest.prefix ?? null,
+    datum: rest.datum ?? null,
+    source: rest.source ?? null,
+    revision: rest.source_revision ?? null,
+    detached: rest.detached ?? false,
+    bare: Object.keys(rest).length === 0,
+  };
+}
+
+
+/** Where `anchor` stands: whether on a passage rather than an element, its status,
+ *  whether it stands exactly, the element it lands on or the place its passage stands
+ *  in, by its id, the datum that element draws (null where it draws none), and that
+ *  element's words, trimmed. Null where it stands nowhere on the page. */
 export function resolved(anchor        )
+
 
 
 
@@ -25,27 +47,32 @@ export function resolved(anchor        )
   if (!target) return null;
   const element = target.kind === "element" ? target.element : target.place;
   return {
+    passage: target.kind === "passage",
     status: target.status,
     exact: target.exact,
-    named: Boolean(element && anchor.element && element.id === anchor.element),
+    element: element?.id ?? null,
     datum: element?.getAttribute("data-lf-datum") ?? null,
     words: element?.textContent.trim() ?? null,
   };
 }
 
-/** The anchor the page captures for all the words `target` holds, as a selection of
- *  them would give a comment. */
-export function anchorForWords(target         )                {
+/** What the anchor the page captures for all `target` holds names, as a selection of
+ *  it would give a comment, and whether the page stands that anchor exactly. */
+export function contentsReading(target         )                                     {
   const range = document.createRange();
   range.selectNodeContents(target);
-  return anchorForRange(range);
+  const anchor = anchorForRange(range);
+  if (!anchor) throw new Error(`#${target.id}'s contents capture no anchor`);
+  return { ...reading(anchor), exact: resolved(anchor)?.exact ?? false };
 }
 
-/** The anchor the page captures for the user's selection, as `c` takes it for a
- *  comment (annotations/composing/capture.ts, `selectionAnchor`), or null where the
- *  range the user drew (`pageRange`) is a caret or holds no words of the page. */
-export function selectedAnchor()                {
+/** What the anchor the page captures for the user's selection names, as `c` takes it
+ *  for a comment (annotations/composing/capture.ts, `selectionAnchor`), with the anchor
+ *  itself to pass on. Null where the range the user drew (`pageRange`) is a caret or
+ *  lies in nothing a comment can be about. */
+export function selectedPassage()                                              {
   const selection = getSelection();
   if (!selection?.rangeCount || pageRange(selection).collapsed) return null;
-  return selectionAnchor(selection);
+  const anchor = selectionAnchor(selection);
+  return anchor && { ...reading(anchor), anchor };
 }

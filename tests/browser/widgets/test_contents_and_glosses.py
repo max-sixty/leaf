@@ -604,9 +604,9 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
     # A passage in the heading is addressed by the section the page wrote, which the
     # file can resolve too. The user selects the heading's words.
     page.locator("main h3").click(click_count=3)
-    anchor = anchors.selected_anchor(page)
-    assert anchor["quote"] == "Move one cohort", anchor
-    assert not (anchor.get("element") or "").startswith("lf-"), anchor
+    passage = anchors.selected_passage(page)
+    assert passage["quote"] == "Move one cohort", passage
+    assert not (passage["element"] or "").startswith("lf-"), passage
 
 
 # The stretch of the map's spine from the "Prepare the readers" marker to the next one.

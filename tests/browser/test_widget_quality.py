@@ -8,6 +8,7 @@ from click.testing import CliRunner
 from interact_support import add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
+from render_cases_widgets import UNLINKED_MODULE
 from render_harness import ROOT, consume_browser_errors
 
 from leaf.commands import cli as cli_model
@@ -70,22 +71,7 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
         cli_model.cli, ["package", "init", str(package), "--widget", "lf-unlinked"]
     )
     assert made.exit_code == 0, made.output
-    (package / "widgets/lf-unlinked.js").write_text("""\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { notExported } from "/runtime/widget-api.js";
-const Unlinked = Html.component({
-  name: "Unlinked",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
-});
-export default defineWidget("lf-unlinked", Unlinked);
-""")
+    (package / "widgets/lf-unlinked.js").write_text(UNLINKED_MODULE)
     monkeypatch.setattr(
         render_command_model,
         "run_in_browser",

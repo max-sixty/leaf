@@ -1,7 +1,10 @@
 /* Compiled from render_aim.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_aim.py and its journeys namesake read inside the
    page. */
 import {
+  aimTargetAt,
+  aimTargets,
   anchorForRange,
+  captured,
   findQuote,
   markedParts,
   pageText,
@@ -14,11 +17,12 @@ import {
   WORKS,
 } from "/runtime/check-api.js";
 import { offerAction } from "/runtime/lib/controls.js";
+import { inlineText } from "/runtime/lib/inline.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
-import { retainUserIntent } from "/runtime/widget-api.js";
-
+import { anchorLabel, readAtom, retainUserIntent } from "/runtime/widget-api.js";
 import { quoteRange } from "../../dev/leaf_dev/in_page/quotes.js";
 import { bringBack } from "./anchored_box.js";
+import {                     reading, resolved } from "./anchors.js";
 import { scrollGesture } from "./scrolling.js";
 
 /** Scroll `box` as `scrollGesture` does, reading on each frame the top of each
@@ -121,8 +125,8 @@ export function offerDeleteRow(rows           )       {
   }
 }
 
-/** The anchor a range over the first run of `words` in `element` captures, and
- *  whether the page resolves it to the very words the range held. */
+/** What the anchor a range captures over the first run of `words` in `element` names,
+ *  and whether the page resolves it to the very words the range held. */
 export function capturedWords(
   element         ,
   words        ,
@@ -134,11 +138,59 @@ export function capturedWords(
     );
   const anchor = anchorForRange(range);
   if (!anchor) throw new Error(`the range over “${words}” captures no anchor`);
-  const resolved = resolveAnchor(anchor);
+  const target = resolveAnchor(anchor);
   const wanted = spanIn(pageText(), segmentsIn(range));
-  const found =
-    resolved?.kind === "passage" ? spanIn(pageText(), resolved.segments) : null;
-  return { anchor, resolvesThere: JSON.stringify(found) === JSON.stringify(wanted) };
+  const found = target?.kind === "passage" ? spanIn(pageText(), target.segments) : null;
+  return {
+    ...reading(anchor),
+    resolvesThere: JSON.stringify(found) === JSON.stringify(wanted),
+  };
+}
+
+
+
+const designReading = (target           ) => {
+  const at = resolved(target.anchor);
+  return {
+    ...reading(target.anchor),
+    anchor: target.anchor,
+    label: target.label,
+    exact: at?.exact ?? null,
+    status: at?.status ?? null,
+  };
+};
+
+/** Each target Design mode offers the picker, as its capture commits it: what its
+ *  anchor names, the anchor itself, for comparing with the log's, the words it is
+ *  announced by, and how the page resolves that anchor. */
+export function designOffers() {
+  return aimTargets({ design: true }).map((offer) => designReading(captured(offer)));
+}
+
+/** The target a press on `control` reads in Design mode, as its capture commits it
+ *  (as `designOffers` gives one), or null where it reads none; with the names Threads
+ *  gives its anchor as a comment's and as a design comment's, what the picker's entry
+ *  for that same control names as offered, how many offers share its element and name,
+ *  and that entry's anchor and announcement as captured. */
+export function designTarget(control         ) {
+  const target = captured(aimTargetAt(control, { design: true }));
+  if (!target) return null;
+  const inventory = aimTargets({ design: true });
+  const identity = (one           ) => one.controlElement ?? one.element;
+  const listed = inventory.find((offer) => identity(offer) === identity(target));
+  const chosen = captured(listed);
+  return {
+    ...designReading(target),
+    ordinary: inlineText(anchorLabel(readAtom, target.anchor)),
+    design: inlineText(anchorLabel(readAtom, target.anchor, "design")),
+    listed: listed ? reading(listed.anchor) : null,
+    offers: inventory.filter(
+      (offer) =>
+        offer.anchor.element === target.anchor.element &&
+        offer.anchor.name === target.anchor.name,
+    ).length,
+    chosen: chosen ? { anchor: chosen.anchor, label: chosen.label } : null,
+  };
 }
 
 /** For each of `quotes`, whether the page's reading finds it within `within`

@@ -4,7 +4,7 @@ what the diff marks, and the decision a thread follows."""
 import re
 
 import pytest
-from in_page import anchoring, focus, gestures
+from in_page import anchors, focus, gestures
 from interact_support import append_command, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -287,10 +287,10 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
         "reword the card",
     )
     page = open_page(browser, url.replace("v1.html", "v2.html"))
-    resolved = anchoring.resolution(
+    at = anchors.resolved(
         page, {"element": "card-x", "quote": "session delete One line"}
     )
-    assert resolved and resolved["passage"], resolved
+    assert at and at["passage"], at
     compare_with(page)
     expect(page.locator("#card-x")).to_have_attribute("data-lf-ins-block", "")
 

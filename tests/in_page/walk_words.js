@@ -35,3 +35,8 @@ export function heard()           {
   if (!said) throw new Error("hear before reading what the walk said");
   return said;
 }
+
+/** Whether `hear` has recorded at least `count` places, a reading to wait on. */
+export function heardAtLeast(count        )          {
+  return heard().length >= count;
+}

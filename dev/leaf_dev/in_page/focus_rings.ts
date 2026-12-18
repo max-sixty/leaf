@@ -543,7 +543,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
       if (!orderedAt(x, y)) continue;
       for (const over of document.elementsFromPoint(x, y)) {
-        if (over === el || renderedUnder(el, over)) break;
+        if (renderedUnder(el, over)) break;
         // The box the kit places a tooltip in reaches its control, so the pointer can
         // cross onto the face inside it, and paints nothing itself.
         if (over.matches(".lf-preview")) continue;
@@ -587,7 +587,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         // The same surface counts, not only the same box: a page control under the open
         // Threads panel, where it overlays a narrow window, can have its ring's run under
         // one card's title while the stepped-in point lands on the card's body.
-        const front = inside.findIndex((n) => n === el || renderedUnder(n, el));
+        const front = inside.findIndex((n) => renderedUnder(n, el));
         if (
           inside
             .slice(0, front < 0 ? inside.length : front)
@@ -621,7 +621,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         // what the grip's `z-index: 1` says: nothing painting there can reach its ring,
         // whatever holds it. A control that names none shares the layer, and a neighbour
         // lifted into it can stand over the ring, so the reading reports it.
-        const control = inside.findIndex((n) => n === el || renderedUnder(n, el));
+        const control = inside.findIndex((n) => renderedUnder(n, el));
         // Whether this box stands clear of the layer a box with no z-index of its own
         // paints in, read up to the box that holds them both.
         const clears = (n: Element) => {
@@ -715,7 +715,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
         const meetY: Point = [Math.max(o.top, b.top), Math.min(o.bottom, b.bottom)];
         if (meetX[0] <= meetX[1] && meetY[0] <= meetY[1]) {
           const stack = document.elementsFromPoint(mid(...meetX), mid(...meetY));
-          const control = stack.findIndex((n) => n === el || renderedUnder(el, n));
+          const control = stack.findIndex((n) => renderedUnder(el, n));
           const covering = stack.indexOf(over);
           if (control >= 0 && covering >= 0 && control < covering) break;
         }
@@ -815,7 +815,6 @@ export function ringsDrawn(rectangles: (Edges | null)[]): RingReading[] {
       carrier: outlined ? "outline" : "box-shadow",
       focused: own,
       sample:
-        el === focused ||
         carriesFocus(el) ||
         renderedUnder(focused, el) ||
         renderedUnder(el, focused) ||

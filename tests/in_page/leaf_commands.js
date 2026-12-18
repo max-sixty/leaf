@@ -5,6 +5,7 @@ import { Navigate } from "/runtime/effect-widget.js";
 import { ThreadAction } from "/runtime/threads.js";
 import { Effect } from "/vendor/effect-ui.js";
 
+
 /** What became of a recorded gesture, in the words `ThreadAction` answers with. */
 
 
@@ -47,7 +48,7 @@ export function startThread(
   return issue({
     kind: "start",
     text,
-    ...(about === null ? {} : { anchor: { element: about } }),
+    anchor: about === null ? undefined : ({ element: about }                 ),
   });
 }
 
@@ -62,7 +63,7 @@ export function reply(
     kind: "reply",
     thread,
     text,
-    ...(attempt === null ? {} : { attempt }),
+    attempt: attempt ?? undefined,
   });
 }
 

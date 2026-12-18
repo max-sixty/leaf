@@ -754,6 +754,30 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
     expect(accept).to_be_focused()
 
 
+def test_the_reactions_hand_the_user_back_to_the_option_they_stood_in_place_of(
+    browser, serve
+):
+    """Reactions raised from an option other than the cluster's primary hand the user
+    back to that option as they go, by Escape or by a reaction pressed. A press whose
+    reaction opens a thread there, which folds the option behind More, lands on More."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    resized(page, 1440, 900)
+    item = page.locator('[data-lf-margin-for="sug-refill"]')
+    reject = item.locator('[data-lf-margin-entry-key="reject"]')
+    item.locator('[data-lf-margin-entry-key="accept"]').focus()
+    page.keyboard.press("ArrowRight")
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    page.keyboard.press("Escape")
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    with sending(page, "the reaction 2 chose"):
+        page.keyboard.press("2")
+    expect(item.locator(":scope > .lf-margin-more")).to_be_focused()
+
+
 def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, serve):
     """The reactions unfold a folded pin, whose face then hides the toggle the user
     pressed `e` on. They land on the first choice and the choices stay up, rather than

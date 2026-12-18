@@ -201,7 +201,7 @@ def test_a_page_read_from_its_top_stays_at_its_top_as_the_window_narrows(
         top = page.locator("#part-plan-stages h2").evaluate(
             "heading => heading.getBoundingClientRect().top"
         )
-        return top - landing.landing_top(page)
+        return top - landing.band(page)["top"]
 
     resized(page, 1200, 800)
     rendered(page)
@@ -601,7 +601,7 @@ def at_band(page, reading, step):
     """What `reading`, a page expression `(step, band)`, reads on `step` against the
     landing band's top."""
     return page.evaluate(
-        f"([step, band]) => ({reading})(step, band)", [step, landing.landing_top(page)]
+        f"([step, band]) => ({reading})(step, band)", [step, landing.band(page)["top"]]
     )
 
 
@@ -952,7 +952,7 @@ def test_a_width_change_keeps_what_stands_at_the_landing_edge(browser, serve, sh
     rendered(page)
     if "setup" in case:
         page.evaluate(case["setup"])
-    distance = page.evaluate(case["distance"], landing.landing_top(page))
+    distance = page.evaluate(case["distance"], landing.band(page)["top"])
     if case["pointer"]:
         box = page.locator(case["pointer"]).bounding_box()
         page.mouse.move(box["x"] + 10, 400)

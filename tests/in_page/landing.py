@@ -4,5 +4,5 @@
 from leaf_dev.in_page import InPage
 
 land_on = InPage("tests/in_page/landing.js", "landOn")
-landing_top = InPage("tests/in_page/landing.js", "landingTop")
+band = InPage("tests/in_page/landing.js", "band")
 before_landing_frame = InPage("tests/in_page/landing.js", "beforeLandingFrame")

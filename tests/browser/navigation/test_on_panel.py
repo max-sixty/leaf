@@ -97,9 +97,7 @@ def test_m_keeps_its_position_at_a_chrome_stop_without_a_page_target(browser, se
         "id => document.activeElement.closest('[data-lf-thread]')?.dataset.lfThread === id",
         comment["id"],
     )
-    position = walk_position(page)
-    assert position is not None
-    assert position["text"] == "1 of 1 waiting on me"
+    assert walk_position(page) == "1 of 1 waiting on me"
 
 
 MOVED_SECTIONS = (

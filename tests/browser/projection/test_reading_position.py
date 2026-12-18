@@ -125,7 +125,7 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
           return {word: match[0], top: rect.top};
       }
     }"""
-    before = page.evaluate(word_at_band, [None, landing.landing_top(page)])
+    before = page.evaluate(word_at_band, [None, landing.band(page)["top"]])
     # The revision lands once the resize's rendering has ended, so it reads as news.
     rendered(page)
     (serve.page_dir / "index.html").write_text(second)
@@ -133,7 +133,7 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
     expect(page).to_have_title("Live second")
     expect(page.locator("#live-new-4")).to_contain_text("New finding 4")
     rendered(page)
-    after = page.evaluate(word_at_band, [before.get("word"), landing.landing_top(page)])
+    after = page.evaluate(word_at_band, [before.get("word"), landing.band(page)["top"]])
     assert after["top"] == pytest.approx(
         before["top"], abs=0.01 if where == "figure" else 4
     ), (before, after)
@@ -1144,9 +1144,12 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
         expect(
             page.get_by_role("textbox", name="File contents", exact=True)
         ).to_contain_text("Line 59 of the notes.")
-    landed = page.locator("#arrival").evaluate(
-        "arrival => arrival.getBoundingClientRect().top"
-    ) - landing.landing_top(page)
+    landed = (
+        page.locator("#arrival").evaluate(
+            "arrival => arrival.getBoundingClientRect().top"
+        )
+        - landing.band(page)["top"]
+    )
     assert abs(landed) < 2, f"the section stands {landed}px from the landing edge"
 
 

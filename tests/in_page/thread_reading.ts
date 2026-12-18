@@ -1,0 +1,51 @@
+/* The page's own reading of its threads (threads.ts, `readThreads`). */
+import { readAtom, threadCounts } from "/runtime/check-api.js";
+import { readThreads } from "/runtime/threads.js";
+
+/** How many open threads the page's reading holds, the number the Threads tab says
+ *  (state/thread/model.ts, `threadCounts`): those not resolved; null until the saved
+ *  inventory has arrived. */
+export function openThreadCount(): number | null {
+  const reading = readThreads(readAtom);
+  return reading.phase === "ready" ? threadCounts(reading.threads).open : null;
+}
+
+/** Whether the page's reading holds `count` open threads. */
+export function holdsOpenThreads(count: number): boolean {
+  return openThreadCount() === count;
+}
+
+/** The thread whose id or key is `id` as Threads lists it: the key its row goes by,
+ *  which for a thread this tab started is the attempt that sent it
+ *  (state/thread/model.ts, `threadKey`), whether it is resolved, and whether it is
+ *  about a passage rather than the whole page. Null while the reading holds no such
+ *  thread, as before the server's reading of a send has arrived. */
+export function threadRow(
+  id: string,
+): { key: string; resolved: boolean; anchored: boolean } | null {
+  const thread = readThreads(readAtom).threads.find(
+    (one) => one.id === id || one.key === id,
+  );
+  return thread
+    ? {
+        key: thread.key,
+        resolved: Boolean(thread.resolved),
+        anchored: Boolean(thread.anchor),
+      }
+    : null;
+}
+
+/** Whether the page's reading holds the thread `id`. */
+export function holdsThread(id: string): boolean {
+  return threadRow(id) !== null;
+}
+
+/** Whether the page's reading holds the thread `id`, resolved. */
+export function threadResolved(id: string): boolean {
+  return threadRow(id)?.resolved ?? false;
+}
+
+/** The id of each thread the page's reading holds. */
+export function threadIds(): string[] {
+  return readThreads(readAtom).threads.map((thread) => thread.id);
+}

@@ -914,7 +914,7 @@ DIFF_PRESS = """() => {
 }"""
 
 # Where a press in a diff landed, beside the top of the page's landing band
-# (`landing.landing_top`), which the caller hands it.
+# (`landing.band`), which the caller hands it.
 _DIFF_LANDING = """(bandTop) => {
     const diff = document.querySelector('lf-diff');
     const at = diff.contains(document.activeElement) && document.activeElement !== diff
@@ -934,7 +934,7 @@ def diff_landing(page):
     """Where the press focus stands on in the page's diff landed: the stop and its line,
     the file it is in and where that file's header stands, beside the top of the band
     the page lands targets in, below whatever chrome covers the window's top edge."""
-    return page.evaluate(_DIFF_LANDING, landing.landing_top(page))
+    return page.evaluate(_DIFF_LANDING, landing.band(page)["top"])
 
 
 # main's content box, body's, the page's own box, and where each named element stands in

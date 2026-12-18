@@ -41,10 +41,11 @@ from leaf_dev.browser import (
     scroll_settled,
     settle,
     text_field,
+    ticked,
     unfold_row,
 )
 from leaf_dev.corpus import sources as corpus_sources
-from leaf_dev.in_page import clock, raised_errors, state_drives, threads_in_panel
+from leaf_dev.in_page import raised_errors, state_drives, threads_in_panel
 from leaf_dev.serving import PageClient, served_page
 
 # A thread the user opens stands where the window has room for it: a margin card beside
@@ -1447,8 +1448,7 @@ def clock_at(page: Page, now: datetime) -> None:
 
     page.route("**/api/state*", aged_state)
     page.clock.set_fixed_time(now)
-    clock.await_tick(page)
-    clock.has_ticked.wait(page)
+    ticked(page)
     settle(page)
 
 

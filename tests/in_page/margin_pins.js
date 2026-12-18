@@ -1,0 +1,37 @@
+/* Compiled from margin_pins.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_pins.py and its journeys namesake do inside the
+   page. */
+import { registerContribution } from "/runtime/check-api.js";
+
+
+const rows = new Map             ();
+
+/** A row by contribution on each element `keys` names, holding `entries` actions; a
+ *  key already holding a row redraws it with that many. */
+export function seatRows(keys                   , entries        )       {
+  for (const key of keys) {
+    const held = rows.get(key);
+    if (held) {
+      held.entries = entries;
+      held.registration.update();
+      continue;
+    }
+    const target = document.getElementById(key);
+    if (!target) throw new Error(`no element #${key}`);
+    const row      = {
+      entries,
+      registration: registerContribution({
+        key: `seat-${key}`,
+        target,
+        read: () => ({
+          entries: Array.from({ length: row.entries }, (_, i) => ({
+            key: `go${i}`,
+            glyph: String.fromCharCode(65 + i),
+            label: `Go ${key} ${i}`,
+          })),
+        }),
+        activate: () => {},
+      }),
+    };
+    rows.set(key, row);
+  }
+}

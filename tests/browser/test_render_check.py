@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from in_page import aims, thread_counts
+from in_page import aims, render_check, thread_reading
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -2242,7 +2242,7 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(thread_counts.open_thread_count(page))
+    return bool(thread_reading.open_thread_count(page))
 
 
 # Where the focus stands in a thread, by the runtime's own selectors
@@ -2399,24 +2399,9 @@ def resize_findings(page, path):
     def at_width(width):
         resized(page, width, 900)
         rendered(page)
-        page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const boxes = new Set([document.scrollingElement, ...readingRegions().map(region => region.body)]);
-            for (const box of boxes) box.scrollTo({left: 0, top: 0, behavior: 'instant'});
-        }"""
-        )
+        render_check.scroll_to_start(page)
         rendered(page)
-        positions = page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const position = box => [box.scrollLeft, box.scrollTop];
-            return Object.fromEntries([
-                ['$page', position(document.scrollingElement)],
-                ...readingRegions().map(region => [region.id, position(region.body)]),
-            ]);
-        }"""
-        )
+        positions = render_check.scroll_positions(page)
         return [
             *reader_state(page),
             "scroll positions: " + json.dumps(positions, sort_keys=True),
@@ -2450,25 +2435,13 @@ def untouched_resize_findings(page):
     own, since every other journey scrolls the page it reads."""
     assert page.viewport_size["width"] == RESIZE_PATH[0]
     rendered(page)
-    landmark = page.evaluate_handle(
-        "async () => { const api = await window.__lfCheckApi();"
-        " return api.placeNode(api.capturePlace()); }"
-    )
-    if not landmark.evaluate("node => Boolean(node)"):
+    if not render_check.note_place(page):
         return []
     resized(page, RESIZE_PATH[-1], 900)
     rendered(page)
-    shown = landmark.evaluate(
-        """node => {
-        const range = document.createRange();
-        range.selectNode(node);
-        const {top, bottom} = range.getBoundingClientRect();
-        return bottom > 0 && top < innerHeight;
-    }"""
-    )
-    if shown:
+    if render_check.place_shown(page):
         return []
-    said = landmark.evaluate("node => node.textContent.trim().slice(0, 60)")
+    said = render_check.place_words(page)
     scrolled = page.evaluate("() => document.scrollingElement.scrollTop")
     return [
         (

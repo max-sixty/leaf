@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from in_page import comment_capture, focus
+from in_page import comment_capture, focus, render_anchors, thread_reading
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -117,27 +117,9 @@ def thread_head(page, thread_id):
     its route without travel (`ThreadActions.threadActions.open`), so reading its head moves and
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
-    page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          window.__lfReadThreads = () => readThreads(readAtom);
-        }"""
-    )
-    page.wait_for_function(
-        "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
-        arg=thread_id,
-    )
+    thread_reading.holds_thread.wait(page, thread_id)
     threads_in_panel.choose(page)
-    page.evaluate(
-        """async (id) => {
-          const { getService, ThreadActions } = await window.__lfCheckApi();
-          const {open: openThread} = getService(ThreadActions).threadActions;
-          const thread = window.__lfReadThreads().threads.find((t) => t.id === id);
-          await openThread(thread.key, { part: "thread", travel: false });
-        }""",
-        thread_id,
-    )
+    render_anchors.open_without_travel(page, thread_id)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
     expect(view).to_be_visible()
     panel_settled(page, view="thread")
@@ -159,15 +141,8 @@ def show_on_page(page, *, key=False):
 def stranded_quotes(page):
     """The quote of each thread the page reads whose passage it finds nowhere, read in
     the panel's view of every thread, which is put away again."""
-    ids = page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads.map((thread) => thread.id);
-        }"""
-    )
     stranded = []
-    for thread_id in ids:
+    for thread_id in thread_reading.thread_ids(page):
         quote = thread_head(page, thread_id)
         if quote.count() and quote.get_attribute("data-lf-detached") is not None:
             stranded.append(quote.inner_text())

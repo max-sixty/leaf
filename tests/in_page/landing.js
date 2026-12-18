@@ -10,13 +10,13 @@ export function landOn(target         )       {
   scrollIntoView(target, { block: "nearest", behavior: "instant" });
 }
 
-/** The top of the band the page lands a target in (dom/geometry.ts, `landingBand`):
- *  below whatever chrome covers the window's top edge, which with the floating panel at
- *  the foot is the window's own top. */
-export function landingTop()         {
-  const band = landingBand(document.scrollingElement ?? document.documentElement);
-  if (!band) throw new Error("the page has no landing band");
-  return band.top;
+/** The band the page lands a target in (dom/geometry.ts, `landingBand`), by its top
+ *  and bottom in the window: clear of whatever chrome covers the window's edges, which
+ *  with the floating panel at the foot leaves the window's own top. */
+export function band()                                  {
+  const shown = landingBand(document.scrollingElement ?? document.documentElement);
+  if (!shown) throw new Error("the page has no landing band");
+  return { top: shown.top, bottom: shown.bottom };
 }
 
 /** Run `then` once, before the next trip's first frame. A trip adds its return stop and

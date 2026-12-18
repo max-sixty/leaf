@@ -245,9 +245,12 @@ def held_sample_page(
 
 
 def readiness(frame):
-    return frame.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfReadiness(null)"
+    """The first stage of readiness the page has yet to state, as the render check reads
+    it (`render_probes.OUTSTANDING`), or None once it is ready."""
+    stage = frame.evaluate(
+        render_probes_model.OUTSTANDING, {"held": None, "through": None}
     )
+    return None if stage == "ready" else stage
 
 
 def live_sample(sample_id, attributes="", content="<p>Practice</p>"):

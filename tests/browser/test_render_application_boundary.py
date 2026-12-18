@@ -5,7 +5,7 @@ import re
 from itertools import pairwise
 
 import pytest
-from in_page import leaf_commands
+from in_page import leaf_commands, thread_reading
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -1178,17 +1178,7 @@ def long_thread(page_dir, thread_id, text):
 def arrived(page, thread_id):
     """Wait until the page's thread reading holds `thread_id`, and return it. A page
     whose presentation is held can't be `told`, which waits for it."""
-    page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          window.__lfReadThreads = () => readThreads(readAtom);
-        }"""
-    )
-    page.wait_for_function(
-        "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
-        arg=thread_id,
-    )
+    thread_reading.holds_thread.wait(page, thread_id)
     return thread_id
 
 

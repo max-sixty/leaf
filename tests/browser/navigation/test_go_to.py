@@ -4,7 +4,7 @@ the links and new tabs they open."""
 import re
 
 import pytest
-from in_page import focus
+from in_page import focus, thread_reading
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -1156,20 +1156,14 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
             ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
         )
     ).to_have_text(["g", "h", "r"])
-    assert not page.evaluate(
-        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
-        root,
-    )
+    assert not thread_reading.thread_resolved(page, root)
 
     view.focus()
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
     page.keyboard.press("r")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    page.wait_for_function(
-        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
-        arg=root,
-    )
+    thread_reading.thread_resolved.wait(page, root)
 
 
 def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):

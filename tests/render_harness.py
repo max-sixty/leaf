@@ -62,7 +62,7 @@ from in_page import (
     rest,
     scrolling,
     tab_drafts,
-    thread_counts,
+    thread_reading,
     version_picker,
 )
 from interact_support import (
@@ -123,7 +123,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
-from leaf_dev.in_page import InPage, clock, panel_seat, served_route, unserved
+from leaf_dev.in_page import InPage, panel_seat, served_route, unserved
 from leaf_dev.page_fixtures import (
     example_media,
     leaf_in_process,
@@ -1358,15 +1358,6 @@ def nudge(page_dir):
     os.utime(page_dir / "revisions")
 
 
-def ticked(page):
-    """Wait for the shared clock and any deferred projection to finish a tick.
-
-    This is independent of network reads and does not imply a state repaint.
-    """
-    clock.await_tick(page)
-    clock.has_ticked.wait(page)
-
-
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
 # can't run while the page holds a gesture no log read has accounted for — this press's
 # own trip included (records/undo.ts, `available`). Every other press acts on what is
@@ -2427,17 +2418,17 @@ def band_over(row):
 
 def expect_open_threads(page, count):
     """Wait until the page's reading holds `count` open threads
-    (`thread_counts.open_thread_count`).
+    (`thread_reading.open_thread_count`).
 
     The count stands on the Threads tab, behind a press on the leaf, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
     try:
-        thread_counts.holds_open_threads.wait(
+        thread_reading.holds_open_threads.wait(
             page, count, polling=render_probes_model.PROBE_POLL_MS
         )
     except PlaywrightTimeout as error:
-        held = thread_counts.open_thread_count(page)
+        held = thread_reading.open_thread_count(page)
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 

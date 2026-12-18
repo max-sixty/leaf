@@ -34,7 +34,6 @@ from render_harness import (
     select,
     select_words,
     sending,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -49,6 +48,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

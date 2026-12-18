@@ -1272,26 +1272,3 @@ SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row
     width: Math.round(box.width),
   };
 })"""
-# Rows by contribution on the elements `keys` name, each with `entries` actions; a key
-# already holding a row redraws it with that many.
-ROWS = """async ({keys, entries}) => {
-  const {registerContribution} = await window.__lfCheckApi();
-  window.seatRows ??= new Map();
-  for (const key of keys) {
-    const held = window.seatRows.get(key);
-    if (held) {
-      held.entries = entries;
-      held.registration.update();
-      continue;
-    }
-    const row = {entries};
-    row.registration = registerContribution({
-      key: `seat-${key}`,
-      target: document.getElementById(key),
-      read: () => ({entries: Array.from({length: row.entries}, (_, i) =>
-        ({key: `go${i}`, glyph: String.fromCharCode(65 + i), label: `Go ${key} ${i}`}))}),
-      activate: () => {},
-    });
-    window.seatRows.set(key, row);
-  }
-}"""

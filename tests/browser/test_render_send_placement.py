@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from in_page import anchored_box
+from in_page import anchored_box, render_send_placement
 from interact_support import wait_for
 from model_folds import leaf_page
 from PIL import Image, ImageDraw
@@ -380,12 +380,7 @@ def sent(browser, serve, name, shots):
     words, block = on.line(page), page.evaluate(RECT, on.block)
     touch_room = None
     if name == "touch-passage":
-        touch_room = page.evaluate("""async () => {
-          const {commentBoundary, COMMENT_GAP} =
-            await window.__lfOverlayApi();
-          const {top, bottom, height} = commentBoundary();
-          return {top, bottom, height, gap: COMMENT_GAP};
-        }""")
+        touch_room = render_send_placement.comment_room(page)
     scrolled = page.evaluate("scrollY")
     before = page.screenshot()
 

@@ -169,7 +169,7 @@ const reading = ({ status, model }             )          => ({
 
 /** What one reading of the status tells: the error it holds, the words it announces and
  *  whether the leaf answers the agent picking up work. */
-export class TellStatus extends Command.Service            ()("PageStatus.tell", {
+class TellStatus extends Command.Service            ()("PageStatus.tell", {
   args: {
     blocked: Schema.NullOr(Schema.String),
     announce: Schema.NullOr(Schema.String),

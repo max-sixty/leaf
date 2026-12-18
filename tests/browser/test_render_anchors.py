@@ -5101,6 +5101,14 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         Boolean(at.closest('.lf-diff-thread-outlet .lf-page-thread'));
     }"""
 
+    def press_marker(section, row):
+        # The marker stands in a fixed box anchored to the row it stands by. Chromium
+        # scrolls the page to bring such a box into view, Firefox doesn't, so the row
+        # comes into view first and the page draws the marker beside it.
+        row.scroll_into_view_if_needed()
+        rendered(page)
+        page.locator(marker.format(section)).click()
+
     with subtests.test(case="walk"):
         entries = page.evaluate("history.length")
         page.keyboard.press("t")
@@ -5113,7 +5121,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator("#walked .lf-diff-file summary")).to_be_in_viewport()
 
     with subtests.test(case="press"):
-        page.locator(marker.format("pressed")).click()
+        press_marker("pressed", page.locator("#pressed .lf-diff-file summary"))
         drawn = page.locator(f"#pressed [data-lf-datum='{line}']")
         expect(drawn).to_be_in_viewport()
         expect(drawn).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
@@ -5122,10 +5130,9 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator("#pressed .lf-diff-file summary")).to_be_in_viewport()
 
     with subtests.test(case="earlier data"):
-        page.locator(marker.format("earlier")).click()
-        expect(
-            page.locator("#earlier .lf-diff-file > details").nth(1)
-        ).to_have_attribute("open", "")
+        file = page.locator("#earlier .lf-diff-file > details").nth(1)
+        press_marker("earlier", file.locator("summary"))
+        expect(file).to_have_attribute("open", "")
         expect(page.locator(".lf-margin-preview .lf-anchor-status")).to_have_text(
             "Earlier data"
         )

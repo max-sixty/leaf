@@ -1229,6 +1229,10 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
                 "node => node.getAttribute('data-lf-datum') !== window.focusedCapture"
             )
             expect(viewport).to_be_focused()
+            # Space needs room below, wherever focusing the viewport left the page:
+            # Chromium's focus scroll centers it, and Firefox's leaves the page at the
+            # foot PageDown brought it to.
+            user.evaluate("scrollTo(0, 0)")
             before_space = user.evaluate("scrollY")
             viewport.press("Space")
             user.wait_for_function("before => scrollY > before", arg=before_space)

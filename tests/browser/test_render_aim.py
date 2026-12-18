@@ -4855,7 +4855,9 @@ def test_design_paint_in_a_pane_paints_in_the_frame_its_target_scrolls(
         serve(
             DESIGN_PANE_PAGE.replace(
                 "</head>",
-                f"<style>#pane-target {{ background:{SUBJECT_MARK}; }} {follower}"
+                # The aim's fill would tint the colour the frames are read for.
+                f"<style>#pane-target {{ background:{SUBJECT_MARK};"
+                f" box-shadow:none !important; }} {follower}"
                 ".lf-legend-tag { display: none; }</style></head>",
             )
         ),

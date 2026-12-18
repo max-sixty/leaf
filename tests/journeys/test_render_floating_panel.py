@@ -18,6 +18,7 @@ from browser.test_render_floating_panel import (
     settled,
 )
 from browser.threads import paste_image
+from in_page import render_floating_panel
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
 from render_harness import (
@@ -402,7 +403,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
     page.clock.set_fixed_time(now)
     ticked(page)
     assert peek.inner_text() == words
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Saved for later')")
+    render_floating_panel.notice(page, "Saved for later")
     expect(page.locator(".lf-fp-peek")).to_have_text("Saved for later")
 
 

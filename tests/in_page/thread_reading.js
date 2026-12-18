@@ -2,6 +2,7 @@
 import { readAtom, threadCounts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 
+
 /** How many open threads the page's reading holds, the number the Threads tab says
  *  (state/thread/model.ts, `threadCounts`): those not resolved; null until the saved
  *  inventory has arrived. */
@@ -43,4 +44,20 @@ export function threadResolved(id        )          {
 /** The id of each thread the page's reading holds. */
 export function threadIds()           {
   return readThreads(readAtom).threads.map((thread) => thread.id);
+}
+
+/** The anchor of the comment the user is writing, in the form the log records it, or
+ *  null while they write none or one about the whole page. */
+export function composingAnchor()                {
+  return readThreads(readAtom).composing?.anchor ?? null;
+}
+
+/** Each thread the page's reading holds in the region `region` (a section or a widget
+ *  by its id): its id, and the id of the element its anchor names, or null for one about
+ *  the whole page. */
+export function threadsIn(region        )                                           {
+  return readThreads(readAtom, region).threads.map((thread) => ({
+    id: thread.id,
+    element: thread.anchor?.element ?? null,
+  }));
 }

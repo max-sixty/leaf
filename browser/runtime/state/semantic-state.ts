@@ -24,10 +24,10 @@ const presentation = createPresentationCoordinator({
 });
 presentation.seal(presentation.begin());
 
-// The order of the document-wide stages that depend on one another: threads resolve
-// passages and commit seats, and annotations measure those targets. Any stage no other stage reads stays off this list
-// and paints after these (`createDocumentPass`).
-const DOCUMENT_STAGES = ["thread", "annotations"] as const;
+// The order of the document-wide stages that others read: threads resolve passages and
+// commit seats. Any stage no other stage reads stays off this list and paints after
+// these (`createDocumentPass`).
+const DOCUMENT_STAGES = ["thread"] as const;
 
 const documentPass = createDocumentPass({
   stages: DOCUMENT_STAGES,
@@ -127,7 +127,7 @@ documentRuntime.registry.subscribe(documentPassAtom, ({ readings }) => {
   sealActivePresentation();
 });
 
-/** Register one document-wide stage (`thread`, `annotations`).
+/** Register one document-wide stage (`thread`).
  * `reading(get)` derives what the stage paints (compared with `sameFields`, or `null`
  * when nothing is to paint). Registration records the initial reading without painting.
  * `present()` forces a pass with the current reading; `committed()` resolves after the

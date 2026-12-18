@@ -50,7 +50,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Context } from "/vendor/effect-ui.js";
 
-import { keepFieldKeys } from "../base/field-keys.js";
+import { asSearchField } from "../dom/control-labels.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -318,6 +318,7 @@ const PanelBadgesProps = Schema.Struct({
   newsOnUser: Schema.Boolean,
   kept: Schema.Number,
   onUser: Schema.Number,
+  cleared: Schema.optional(Schema.Boolean),
 });
 
 
@@ -1211,7 +1212,7 @@ export const PanelSearchField = Mount.makeStream(
     Stream.unwrap(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        keepFieldKeys(input);
+        asSearchField(input);
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next             ) =>
           Effect.gen(function* () {
@@ -1881,6 +1882,7 @@ export function panelLeafView     (
             press
               .onMount(ActiveLeaf({ seated }))
               .attr("data-lf-tone", leaf.tone || undefined)
+              .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
               .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
@@ -1907,8 +1909,17 @@ export function panelLeafView     (
                       .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
-                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
-                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
+                      .attr(
+                        "data-lf-shown",
+                        badges.onUser > 0 || badges.cleared ? "" : undefined,
+                      )
+                      .children(
+                        badges.onUser > 0
+                          ? String(badges.onUser)
+                          : badges.cleared
+                            ? iconSvg(h, "check", "lf-action-icon")
+                            : undefined,
+                      ),
                   ),
               ),
             LEAF,
@@ -2322,6 +2333,7 @@ export const FloatingPanelView = Html.component({
         "data-lf-offers": props.offers ? "" : undefined,
         "data-lf-tone": leaf.tone || undefined,
         "data-lf-asks": props.asks ? "" : undefined,
+        "data-lf-cleared": badges.cleared ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-unfocused": props.unfocused ? "" : undefined,
         [KEY_SCOPE]: "panel",

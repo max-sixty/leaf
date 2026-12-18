@@ -5,6 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, live_url
@@ -41,7 +42,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import contribute, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -75,38 +76,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const tones = ['neutral', 'positive', 'negative'];
-          let currentState = 'idle';
-          let stage = null;
-          const registrations = tones.map((tone, index) =>
-            registerContribution({
-              key: `tone-${tone}`, target: document.querySelector(`#${tone}-target`),
-              read: () => ({entries: [{
-                key: tone, icon: 'check', label: tone, tone, state: currentState,
-                disabled: currentState === 'busy', workflowReceipt: stage ? {
-                  id: `tone-${index}`,
-                  subject: {kind: 'widget', id: `${tone}-target`},
-                  state: stage === 'working' ? 'running' : 'waiting',
-                  reason: null,
-                  taken_in: true,
-                } : null
-              }]}), activate: () => {}
-            })
-          );
-          window.setToneState = state => {
-            currentState = state;
-            registrations.forEach(registration => registration.update());
-          };
-          window.setToneReceiptPhase = next => {
-            stage = next;
-            registrations.forEach(registration => registration.update());
-          };
-        }"""
-    )
+    margin_status.contribute_tones(page)
     buttons = [
         page.get_by_role("button", name=tone, exact=True)
         for tone in ("neutral", "positive", "negative")
@@ -138,10 +108,10 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
             page.mouse.move(0, 0)
             page.evaluate(RELEASE_FOCUS)
             # What a case that failed partway can leave standing for the next.
-            page.evaluate("() => window.setToneReceiptPhase(null)")
+            margin_status.set_tone_receipt_stage(page, None)
             buttons[0].evaluate("button => { delete button.dataset.lfAgentWorkflow; }")
             for state in ("idle", "engaged", "busy", "failed"):
-                page.evaluate("state => window.setToneState(state)", state)
+                margin_status.set_tone_state(page, state)
                 for button in buttons:
                     expect(button).to_have_attribute("data-lf-state", state)
                     expect(button).to_have_css(
@@ -156,16 +126,16 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                 assert all(reading["animation"] == animation for reading in readings)
                 assert_icon_only(readings)
 
-            page.evaluate("() => window.setToneState('busy')")
+            margin_status.set_tone_state(page, "busy")
             buttons[0].evaluate(
                 "button => { button.dataset.lfAgentWorkflow = 'working'; }"
             )
             expect(buttons[0]).to_have_css("opacity", "0.5")
             buttons[0].evaluate("button => { delete button.dataset.lfAgentWorkflow; }")
 
-            page.evaluate("() => window.setToneState('idle')")
+            margin_status.set_tone_state(page, "idle")
             ordinary = [button.evaluate(read) for button in buttons]
-            page.evaluate("() => window.setToneReceiptPhase('delivered')")
+            margin_status.set_tone_receipt_stage(page, "delivered")
             picked_up = [button.evaluate(read) for button in buttons]
             assert [reading["shell"] for reading in picked_up] == [
                 reading["shell"] for reading in ordinary
@@ -175,7 +145,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                 ordinary[1]["icon"],
                 ordinary[2]["icon"],
             ]
-            page.evaluate("() => window.setToneReceiptPhase('working')")
+            margin_status.set_tone_receipt_stage(page, "working")
             working = [button.evaluate(read) for button in buttons]
             assert [reading["shell"] for reading in working] == [
                 reading["shell"] for reading in ordinary
@@ -185,7 +155,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                 ordinary[1]["icon"],
                 ordinary[2]["icon"],
             ]
-            page.evaluate("() => window.setToneReceiptPhase(null)")
+            margin_status.set_tone_receipt_stage(page, None)
 
             hovered = []
             focused = []
@@ -396,24 +366,7 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
     page.keyboard.press("Escape")
     # Two contributed actions fold the Thread control behind More. The visible
     # primary must retain the workflow, and its own accessible description survives it.
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      let cancelReceipt = null;
-      window.agentContribution = registerContribution({
-        key: 'carrier-probe', target: document.querySelector('#bracket'),
-        read: () => ({entries: [
-          {key: 'edit', icon: 'edit', label: 'Edit',
-            description: 'Edit the proposed bracket', behavior: 'disclosure'},
-          {key: 'cancel', icon: 'cross', label: 'Cancel',
-            rank: 'secondary', workflowReceipt: cancelReceipt},
-        ]}), activate: () => {}
-      });
-      window.setAgentCancelReceipt = receipt => {
-        cancelReceipt = receipt;
-        window.agentContribution.update();
-      };
-    }""")
+    margin_status.contribute_carrier(page)
     carrier = cluster.get_by_role("button", name="Edit", exact=True)
     expect(carrier).to_be_visible()
     expect(carrier).to_have_attribute("data-lf-agent-workflow", "working")
@@ -426,21 +379,13 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
         "moving the same work claim to another semantic carrier replayed its arrival"
     )
     # A secondary entry can publish the same canonical workflow receipt.
-    page.evaluate("""async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const receipt = readApplication().effective.workflows.find(
-        item => item.state === 'running'
-      );
-      window.setAgentCancelReceipt(receipt);
-    }""")
+    margin_status.carry_running_receipt_on_cancel(page)
     cluster.locator(":scope > .lf-margin-more").click()
     proxy = cluster.locator('[data-lf-margin-entry-key="cancel"]')
     expect(proxy).to_be_visible()
     expect(proxy).to_have_attribute("aria-description", f"On it · {detail}")
     assert workflow_text_mutations(proxy) == []
-    page.evaluate("""async () => {
-      window.agentContribution.unregister();
-    }""")
+    margin_status.withdraw_carrier(page)
     expect(marker).to_be_visible()
     resized(page, 390, 760)
     working_thread = open_panel_thread(page, roots[0]["id"])
@@ -500,28 +445,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
     expect(seat.locator(":scope > .lf-margin-marker")).to_have_attribute(
         "data-lf-agent-workflow", "working"
     )
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      const {readApplication} = await window.__lfCheckApi();
-      const ownReceipt = readApplication().effective.workflows.find(
-        item => item.state === 'waiting' && item.taken_in
-      );
-      let approving = false;
-      const contribution = registerContribution({
-        key: 'receipt-probe', target: document.querySelector('#bracket'),
-        read: () => ({entries: [
-          ...(approving ? [{key: 'approve', icon: 'check',
-            label: 'Approve', rank: 'complete'}] : []),
-          {key: 'edit', icon: 'edit', label: 'Edit',
-            workflowReceipt: ownReceipt},
-        ]}), activate: () => {}
-      });
-      window.offerApproval = () => {
-        approving = true;
-        contribution.update();
-      };
-    }""")
+    margin_status.contribute_receipt_probe(page)
 
     def receipts():
         seated = {
@@ -550,7 +474,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
         "data-lf-agent-workflow", "working"
     )
     assert receipts() == (carrying, carrying)
-    page.evaluate("window.offerApproval()")
+    margin_status.offer_approval(page)
     expect(seat.locator('[data-lf-margin-entry-key="approve"]')).to_have_count(1)
     displaced = {"approve": "working", "edit": "delivered"}
     assert receipts() == (displaced, displaced)
@@ -997,17 +921,16 @@ def test_status_hover_trace_uses_a_registered_visual_surface(browser, serve):
     )
     page = open_page(browser, url)
     resized(page, 1280, 720)
-    page.evaluate(
-        """async () => {
-              const {registerContribution} =
-                await window.__lfCheckApi();
-          registerContribution({
-            key: 'shape-status', target: document.querySelector('#outer'),
-            read: () => ({entries: [{
-              key: 'shape-status', icon: 'pickup', label: 'Delivered', behavior: 'status'
-            }]}), activate: () => {}
-          });
-        }"""
+    contribute(
+        page,
+        {
+            "outer": {
+                "key": "shape-status",
+                "icon": "pickup",
+                "label": "Delivered",
+                "behavior": "status",
+            }
+        },
     )
     margins_laid_out(page)
 

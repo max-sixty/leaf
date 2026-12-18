@@ -239,12 +239,9 @@ CONTROL_ARCHETYPES = (
 )
 
 
-# The layer's focus floor (surfaces.css), which rings every box holding visible focus
-# where no carrier wears the ring for it: the panel's own controls and rows among them.
-FLOOR_RING = (
-    ":is(:focus-visible, leaf-text:focus)"
-    ':not(body, [data-lf-projected-mark], [data-lf-focus-face="control"], [data-lf-focus-face="over"])'
-)
+# The layer's focus floor (element-marks.css), which rings every box holding visible focus
+# unless an explicit suppression or carrier replaces it: the panel's own controls and rows among them.
+FLOOR_RING = ":where(:focus-visible)"
 FACE_RING = '[data-lf-focus-face=""]'
 OVER_RING = '[data-lf-focus-face="over"]'
 
@@ -1202,9 +1199,9 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     assert search.evaluate(
         "input => input.ariaControlsElements?.[0] === document.querySelector('.lf-command-reference-results')"
     )
-    # The editor is inside Web Awesome's shadow root while its grid is outside it.
-    # Chromium exposes the element-reference relationship to assistive technology;
-    # axe reads only an aria-controls IDREF attribute, which cannot name across roots.
+    # The search names its results by element reference rather than an aria-controls
+    # IDREF, so the relationship is read where assistive technology reads it, from
+    # Chromium's accessibility tree.
     cdp = page.context.new_cdp_session(page)
     try:
         nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
@@ -1223,18 +1220,6 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
         for prop in combobox["properties"]
     )
     violations, report = serious_axe_violations(page)
-    violations = [
-        violation
-        for violation in violations
-        if not (
-            violation["id"] == "aria-required-attr"
-            and len(violation["nodes"]) == 1
-            and violation["nodes"][0]["target"]
-            == [[".lf-command-reference-search", "#input"]]
-            and [check.get("data") for check in violation["nodes"][0]["any"]]
-            == [["aria-controls"]]
-        )
-    ]
     assert violations == [], f"in the command reference: {report}"
     page.keyboard.press("Escape")
     expect(page.locator(".lf-command-reference")).to_be_hidden()

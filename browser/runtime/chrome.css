@@ -29,7 +29,7 @@
 
    The comment box (`.lf-anchored-comment-box`): its field (`.lf-response-control`) and every
    choice (the response face, controls.css) stand on one baseline with one type,
-   border, corner and elevation; the bar keeps its DOM owner and accessible name while
+   border, corner and elevation; the box keeps its DOM owner and accessible name while
    its contents change. */
 /* Page-attached chrome is absolute against the chrome's root, so the page's scroll
    carries it with the passage it stands beside. The root stands at the document's
@@ -238,7 +238,7 @@ html[data-lf-draw-mode] {
   /* Page paint belongs under the chrome. Paint whose target is inside the chrome belongs
      above it, including when the same aim or comment box moves between the two. The
      target owner states the plane; document order keeps the aim, with the design name
-     standing in its stand, under the comment box within it. Over a page target the bar
+     standing in its stand, under the comment box within it. Over a page target the box
      floats higher, just under the thread card (annotation-chrome.css). */
   :is(.lf-page-paint, .lf-target-paint) {
     z-index: var(--lf-z-page-paint);

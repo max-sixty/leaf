@@ -38,10 +38,10 @@ from leaf.serving.http_assets import (
 )
 from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
 from leaf.serving.media import MediaUploadError, store_uploaded_media
+from leaf.serving.reader import observe_reader
 from leaf.serving.revision_delivery import DeliveryAddress, deliver_resource
 from leaf.serving.samples import Samples
 from leaf.serving.served_state.service import PageSource, PageStateService
-from leaf.serving.user_views import observe_user_view
 from leaf.source.file_bindings import (
     FileBindingError,
     StaleFileError,
@@ -386,7 +386,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         return endpoint.json(comparison)
     if path == "/api/inspect":
-        from leaf.serving.page_inspection import inspect_artifact, inspection_views
+        from leaf.serving.page_inspection import inspect_artifact
 
         try:
             revision = requested_view_revision(endpoint.query, endpoint.headers)
@@ -398,7 +398,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         artifact = endpoint.source.artifact(revision)
         report = inspect_artifact(artifact, revision)
-        report["views"] = inspection_views(endpoint.page_dir, artifact.digest)
         endpoint.response_layer = revision_layer(
             endpoint.source, endpoint.layer, revision
         )
@@ -519,20 +518,13 @@ def write_draft_route(endpoint: RouteEndpoint) -> Response:
         return endpoint.refuse(str(error))
 
 
-def observe_user_view_route(endpoint: RouteEndpoint) -> Response:
+def observe_reader_route(endpoint: RouteEndpoint) -> Response:
     endpoint.housekeeping = True
-    # Captured render previews are instruments, not the user's reading.
+    # Captured render previews are instruments, not the reader's browser.
     if not endpoint.source.writable:
         return endpoint.content(204, "text/plain", b"")
-    revision = endpoint.posted.get("revision")
-    revisions = endpoint.source.revision_names
-    if type(revision) is not int or revision not in revisions:
-        return endpoint.refuse("unknown user view revision")
-    checks = endpoint.posted.get("checks")
-    if isinstance(checks, dict) and checks.get("revision") not in revisions:
-        return endpoint.refuse("unknown user view checks revision")
     try:
-        observe_user_view(endpoint.page_dir, endpoint.posted)
+        observe_reader(endpoint.page_dir, endpoint.posted)
     except ValueError as error:
         return endpoint.refuse(str(error))
     return endpoint.content(204, "text/plain", b"")
@@ -648,7 +640,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
         save_file_route,
         (live_files_gate, same_origin_gate, body_gate),
     ),
-    "/api/user-view": PostRoute(observe_user_view_route, (body_gate,)),
+    "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),
     "/api/interaction": PostRoute(record_interactions, (body_gate,)),
     "/api/samples": PostRoute(create_sample, (layer_gate, body_gate)),

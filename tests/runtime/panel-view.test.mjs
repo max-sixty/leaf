@@ -779,6 +779,31 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
   );
 });
 
+test("leaf cleared confirmation reuses the count badge for a check mark", () => {
+  scene(
+    baseProps({
+      badges: {
+        unseen: false,
+        news: 0,
+        newsOnUser: false,
+        kept: 0,
+        onUser: 0,
+        cleared: true,
+      },
+    }),
+    (s) => {
+      const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      const badge = s.get(Locator.attr("class", "lf-fp-badge lf-badge-count"));
+      assert.equal(leaf.attrs["data-lf-cleared"], "");
+      assert.equal(badge.attrs["data-lf-shown"], "");
+      assert.equal(
+        s.get(Locator.attr("data-lf-icon", "check")).attrs["data-lf-icon"],
+        "check",
+      );
+    },
+  );
+});
+
 test("story: list walk skips rules, disabled menu rows, and folded items", () => {
   story(
     baseProps({

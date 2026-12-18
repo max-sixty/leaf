@@ -6,6 +6,7 @@ import re
 from itertools import pairwise
 
 import pytest
+from in_page import gestures
 from interact_support import append_command, stamp
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, live_url
@@ -26,7 +27,6 @@ from render_harness import (
     tab_onto,
     told,
     undo,
-    wait_for_check_api,
     wait_for_revision,
 )
 
@@ -74,7 +74,7 @@ def test_a_revision_waits_for_a_held_card(browser, hand, serve):
         grip.focus()
         page.keyboard.press("Enter")
         page.keyboard.press("ArrowRight")
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
 
     stamp_page(
         serve.page_dir,
@@ -113,7 +113,7 @@ def test_a_board_a_script_moves_lets_go_of_a_held_card_and_drags_again(browser, 
     page.locator("#card-heater .lf-grip").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("ArrowRight")
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     page.evaluate(
         """() => {
           window.__lfMovedBoard = document.querySelector('lf-board');
@@ -123,7 +123,7 @@ def test_a_board_a_script_moves_lets_go_of_a_held_card_and_drags_again(browser, 
     page.evaluate("() => document.querySelector('main').append(window.__lfMovedBoard)")
     page.locator("#card-heater .lf-grip").focus()
     page.keyboard.press("Escape")
-    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    gestures.drag_is_released.wait(page)
     expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
     expect(page.locator(".lf-lift")).to_have_count(0)
 
@@ -652,7 +652,7 @@ def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
     page.keyboard.press("Tab")
     expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
     expect(page.locator(".lf-live")).to_have_text("Heated perch — move cancelled")
-    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    gestures.drag_is_released.wait(page)
     expect(page.locator(".lf-lift")).to_have_count(0)
     assert not posts
 

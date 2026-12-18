@@ -41,6 +41,9 @@ export default {
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
     "tests/{page_scripts,fixtures}/**/*.js",
+    // The suite's in-page modules, whose exports Python calls by name
+    // (tests/browser_sources.py).
+    "tests/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",

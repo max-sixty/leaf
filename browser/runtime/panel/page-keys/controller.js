@@ -35,6 +35,7 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
+import { landArrival } from "../../readings/landing-scroll.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 
@@ -67,6 +68,9 @@ export function mountCapturedKeys() {
   window.addEventListener(
     "keydown",
     (ev) => {
+      // A Tab's arrival that still waits for its render lands first, so the let-go
+      // reads the page as it stands after the frame (readings/landing-scroll.js).
+      landArrival();
       wentFrom = letsGo(ev) ? ev : null;
       if (wentFrom) letGo();
     },

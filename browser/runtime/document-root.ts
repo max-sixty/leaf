@@ -84,6 +84,7 @@ import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import { CaptureArea } from "./annotations/composing/capture-area.js";
+import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
 import type { OpenThread } from "./host/leaf-services.js";
 import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -116,8 +117,10 @@ import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
 import {
   AnchoredCommentBox,
+  BoxLeaving,
   CommentSeat,
 } from "./annotations/composing/anchored-comment-box.js";
+import { Leave } from "./records/dialog-opening.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -185,6 +188,8 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedMap: { key: Schema.Number },
   // The image viewer opened as `key` has closed.
   ClosedViewer: { key: Schema.Number },
+  // A close put the comment box away with a user to hand on.
+  LeftBox: {},
 });
 
 export class ReportAboutError extends Command.Service<ReportAboutError>()(
@@ -285,6 +290,15 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
+    // Where the close that put the comment box away hands on the user it held, once
+    // that close's draw has committed (annotations/composing/anchored-comment-box.js;
+    // records/dialog-opening.js, `Leave`). Either way the landing takes focus off a
+    // field the draw hid, so it names no layer to blur.
+    leaving: {
+      provider: BoxLeaving,
+      onChange: (landing) => (landing ? ChromeMessage.LeftBox() : undefined),
+    },
+    reactions: RaisedReactions,
   },
 }).make({
   init: () => null,
@@ -300,6 +314,8 @@ export const ChromeRoot = Html.component({
         : $.model,
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
+    LeftBox: ($) =>
+      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -346,6 +362,14 @@ export const ChromeRoot = Html.component({
         // Capture area's way in and the capture standing, over the foreground
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),
+        // The reactions `e` raised in the margin: their keys while they stand, and the
+        // user handed back as they go (annotations/reactions.js).
+        h.reads.reactions
+          ? MarginReactions(h, {
+              key: `reactions:${h.reads.reactions.key}`,
+              props: h.reads.reactions,
+            })
+          : null,
         FloatingPanel(h, { key: "panel" }),
         h.reads.about
           ? AboutView(h, {

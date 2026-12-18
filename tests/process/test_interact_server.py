@@ -201,13 +201,13 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         )[0]
         == 401
     )
-    from model.test_user_views import report as user_view_report
+    from model.test_reader import snapshot as reader_snapshot
 
     assert fetch(f"{server}/api/pages")[0] == 200
     assert (
         fetch(
-            f"{server}/api/user-view",
-            data=json.dumps(user_view_report(tab=tab, revision=1)).encode(),
+            f"{server}/api/reader",
+            data=json.dumps(reader_snapshot()).encode(),
         )[0]
         == 204
     )
@@ -239,7 +239,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         ("GET", "/missing", 404),
     }
     assert ("POST", "/api/interaction", 204) not in server_triples
-    assert ("POST", "/api/user-view", 204) not in server_triples
+    assert ("POST", "/api/reader", 204) not in server_triples
     assert ("GET", "/api/pages", 200) not in server_triples
     assert all("?" not in row["path"] and row["durationMs"] >= 0 for row in server_rows)
     assert fetch(f"{server}/observations.jsonl")[0] == 404

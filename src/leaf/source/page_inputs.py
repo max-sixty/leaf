@@ -33,9 +33,8 @@ from leaf.base.schema import (
     DRAFTS_LOCK,
     OBSERVATIONS_ARCHIVE_DIR,
     OBSERVATIONS_FILE,
+    READER_FILE,
     SESSION_FILES,
-    USER_VIEWS_FILE,
-    USER_VIEWS_LOCK,
 )
 from leaf.base.service import page_claim
 from leaf.base.sessions import SESSION, SESSION_SUFFIX
@@ -43,17 +42,16 @@ from leaf.base.state import EVENTS_FILE, flocked, record_name, session_file
 from leaf.source.file_bindings import bound_paths, observed
 
 # Diagnostic writes cannot move application state. The server writes
-# `user-views.json` as a tab reports its view and `observations.jsonl` for every
-# request it answers; counting either would make a read say it changed itself, and
-# waking on either would rouse every watcher of a page a tab is merely looking at.
-# `drafts.json` is the user's typing, which tabs hear on their own (`drafts.py`) and
-# the agent never reads.
+# `reader.json` as a tab reports its window, color scheme and browser, and
+# `observations.jsonl` for every request it answers; counting either would make a
+# read say it changed itself, and waking on either would rouse every watcher of a
+# page a tab is merely looking at. `drafts.json` is the user's typing, which tabs
+# hear on their own (`drafts.py`) and the agent never reads.
 UNWATCHED = frozenset(
     {
         OBSERVATIONS_FILE,
         OBSERVATIONS_ARCHIVE_DIR,
-        USER_VIEWS_FILE,
-        USER_VIEWS_LOCK,
+        READER_FILE,
         DRAFTS_FILE,
         DRAFTS_LOCK,
     }

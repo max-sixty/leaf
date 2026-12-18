@@ -640,10 +640,11 @@ lf-playground[controls="rail"] {
     }
   }
   @media (hover: hover) {
-    :where(:scope button[aria-pressed="false"]):hover {
+    :where(:scope button[aria-pressed="false"]:enabled):hover {
       color: var(--lf-ink);
-      text-decoration-line: underline;
-      text-underline-offset: var(--lf-link-underline-offset);
+    }
+    :where(:scope button[aria-pressed="false"]:enabled):hover::before {
+      background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
     }
   }
   :scope fieldset > label:has(> input[type="radio"][data-lf-playground-aimed]) {

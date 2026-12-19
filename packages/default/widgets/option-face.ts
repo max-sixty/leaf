@@ -1,7 +1,7 @@
 /* Controls and view helpers for each `lf-option` drawn inside `lf-options`: key badge,
  * mark (`OptionMark`), authored children directly under `<lf-option>`, and § reference.
  * `lf-option` itself is a module-less declared tag — `lf-options` draws each authored
- * and added `<lf-option>` directly via `drawSource` / `OptionItem`. */
+ * and added `<lf-option>` via `OptionItem`. */
 import {
   Atom,
   Component,
@@ -254,31 +254,50 @@ const Reference = <Msg>(
     `${option}:${target}`,
   ).children(drawInline(h, text));
 
-const optionChrome = <Msg>(
+/** Authored options keep their source nodes. Added options carry rendered Markdown. */
+export type OptionSource = Readonly<
+  { id: string; key: string } & (
+    | { node: SourceElement; wordsHtml?: never }
+    | { node?: never; wordsHtml: string }
+  )
+>;
+
+export const OptionItem = <Msg>(
   h: Html.H<Msg>,
   {
     keys,
     pick,
     walk,
-    id,
+    option,
     groupId,
     offered,
     face,
-    authoredContent,
+    collapsed,
+    filteredOut,
   }: {
     keys: WidgetKeys;
     pick: (id: string) => Msg;
     walk: (binding: string) => Msg;
-    id: string;
+    option: OptionSource;
     groupId: string;
     offered: boolean;
     face: Face;
-    authoredContent: readonly unknown[];
+    collapsed: boolean;
+    filteredOut: boolean;
   },
 ) => {
+  const { id, key, node, wordsHtml } = option;
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
-  return [
+  const attrs = {
+    selected: face.checked ? "" : undefined,
+    hidden: collapsed || filteredOut ? "until-found" : undefined,
+    "data-lf-filter-hidden": filteredOut ? key : undefined,
+    "data-lf-form": face.form,
+    "data-lf-settled": face.settled ? "" : undefined,
+    "data-lf-focus-face": pressable && !face.settled ? "" : undefined,
+  };
+  const children = [
     pressable ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
@@ -286,117 +305,31 @@ const optionChrome = <Msg>(
           key: `mark:${id}`,
           props: { option: id, groupId, offered, face, picks: keys.keys(answer) },
           onEmit: {
-            Picked: ({ id: option }) => pick(option),
+            Picked: ({ id }) => pick(id),
             Walked: ({ binding }) => walk(binding),
           },
         })
       : face.mark === "image"
         ? StaticMark(h, face)
         : null,
-    ...authoredContent,
-    face.ref ? Reference(h, { option: id, ...face.ref }) : null,
-  ] as never;
-};
-
-/** Render an authored `<lf-option>` decorated with its mark, badge, and § reference. */
-export const OptionItem = <Msg>(
-  h: Html.H<Msg>,
-  {
-    keys,
-    pick,
-    walk,
-    node,
-    groupId,
-    offered,
-    face,
-    collapsed,
-    filteredOut = false,
-  }: {
-    keys: WidgetKeys;
-    pick: (id: string) => Msg;
-    walk: (binding: string) => Msg;
-    node: SourceElement;
-    groupId: string;
-    offered: boolean;
-    face: Face;
-    collapsed: boolean;
-    filteredOut?: boolean;
-  },
-) =>
-  drawSource(h, node, {
-    attrs: {
-      selected: face.checked ? "" : null,
-      hidden: collapsed || filteredOut ? "until-found" : null,
-      "data-lf-filter-hidden": filteredOut ? node.key : null,
-      "data-lf-form": face.form,
-      "data-lf-settled": face.settled ? "" : null,
-      "data-lf-focus-face": face.mark === "press" && !face.settled ? "" : null,
-    },
-    children: optionChrome(h, {
-      keys,
-      pick,
-      walk,
-      id: node.attrs.id ?? node.key,
-      groupId,
-      offered,
-      face,
-      authoredContent: drawSource(h, node.children),
-    }),
-  });
-
-/** Render a user-added `<lf-option>` created by an `add` action in force. */
-export const AddedOptionItem = <Msg>(
-  h: Html.H<Msg>,
-  {
-    keys,
-    pick,
-    walk,
-    id,
-    wordsHtml,
-    groupId,
-    offered,
-    face,
-    collapsed,
-    filteredOut = false,
-  }: {
-    keys: WidgetKeys;
-    pick: (id: string) => Msg;
-    walk: (binding: string) => Msg;
-    id: string;
-    wordsHtml: string;
-    groupId: string;
-    offered: boolean;
-    face: Face;
-    collapsed: boolean;
-    filteredOut?: boolean;
-  },
-) =>
-  h
-    .el("lf-option")
-    .key(`added:${id}`)
-    .attr("id", id)
-    .attr("data-lf-added", "")
-    .attr("data-lf-form", face.form)
-    .attr("data-lf-settled", face.settled ? "" : undefined)
-    .attr("data-lf-focus-face", face.mark === "press" && !face.settled ? "" : undefined)
-    .attr("selected", face.checked ? "" : undefined)
-    .attr("hidden", collapsed || filteredOut ? "until-found" : undefined)
-    .attr("data-lf-filter-hidden", filteredOut ? `added:${id}` : undefined)
-    .children(
-      optionChrome(h, {
-        keys,
-        pick,
-        walk,
-        id,
-        groupId,
-        offered,
-        face,
-        authoredContent: [
+    ...(node
+      ? drawSource(h, node.children)
+      : [
           h.span
-            .key(`added:${id}:words`)
+            .key(`${key}:words`)
             .class("lf-option-words")
             .attr("data-lf-markdown-words", "")
             .prop("innerHTML", wordsHtml),
-        ],
-      }),
-    );
+        ]),
+    face.ref ? Reference(h, { option: id, ...face.ref }) : null,
+  ];
+  return node
+    ? drawSource(h, node, { attrs, children })
+    : h
+        .el("lf-option")
+        .key(key)
+        .attr("id", id)
+        .attr("data-lf-added", "")
+        .attrs(attrs)
+        .children(children);
+};

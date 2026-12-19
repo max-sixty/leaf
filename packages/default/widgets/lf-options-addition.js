@@ -27,8 +27,7 @@ const AdditionProps = Schema.Struct({
   group: Schema.String,
   picked: Schema.Array(Schema.String),
   chose: Schema.NullOr(Schema.Array(Schema.String)),
-  added: Schema.Array(Schema.String),
-  authoredIds: Schema.Array(Schema.String),
+  optionIds: Schema.Array(Schema.String),
   multiple: Schema.Boolean,
   canChoose: Schema.Boolean,
   canAdd: Schema.Boolean,
@@ -83,9 +82,7 @@ const draftChoice = (addition          , payload         )           => {
     !payload.value.every((id)               => typeof id === "string")
   )
     return [...addition.picked];
-  return payload.value.filter(
-    (id) => addition.added.includes(id) || addition.authoredIds.includes(id),
-  );
+  return payload.value.filter((id) => addition.optionIds.includes(id));
 };
 
 /* The generation of the draft holding the words names the option, so a resend after

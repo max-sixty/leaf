@@ -185,14 +185,19 @@ const codemirrorAdaptations = (fullViewport = false) => [
         "CodeMirror line break after a wrapper's last line",
       );
       // CodeMirror measured inside its scroll listener, which writes what the measure
-      // finds: where the cursor and selection stand, a gutter's height, the width of
+      // finds: the heights of the content and of the gaps standing in for undrawn
+      // lines, where the cursor and selection stand, a gutter's height, the width of
       // the probe line it sizes in an empty field. Gecko reads a place or size written
       // through a style property during a scroll event as a box tracking the scroll,
       // and warns that the page "appears to use a scroll-linked positioning effect",
       // though each of these boxes stays put in the editor that scrolls. The listener
-      // asks for the measure instead, which both engines run in the same rendering
-      // update, since a frame asked for during a scroll event comes before its paint.
-      // CodeMirror 6.44.3.
+      // asks for the measure in the next animation frame instead. Its flush has
+      // usually asked for that frame already, and the synchronous measure cancelled
+      // it. A scroll event runs before the animation-frame callbacks of its own
+      // rendering update, so the lines a scroll brings into view still draw before
+      // that update paints. CodeMirror's maintainer takes the warning as the cost of
+      // viewporting (https://code.haverbeke.berlin/codemirror/dev/issues/1678), so the
+      // seam stays until an upgrade's listener stops measuring. CodeMirror 6.44.3.
       edited = seam(
         edited,
         `        this.view.inputState.runHandlers("scroll", e);

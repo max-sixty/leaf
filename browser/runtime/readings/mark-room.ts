@@ -16,7 +16,7 @@
  * wrapper, which never wears a mark and would otherwise push the surface out.
  *
  * The design label is no such surface: it names the aim's ring and stands on it
- * (target-paint.js, `labelAim`). */
+ * (annotations/design.js, `AimLabel`). */
 
 import { focusBox } from "../dom/focus-box.js";
 import { markedBox } from "../dom/geometry.js";

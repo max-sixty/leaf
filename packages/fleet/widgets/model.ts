@@ -226,7 +226,7 @@ export function buildPageTargetUrl(
 }
 
 export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boolean {
-  return page.activity.reason === "terminal";
+  return page.activity.intervention === "terminal";
 }
 
 function waitingOn(page: ServedLivePage): Waiting {
@@ -256,27 +256,22 @@ export function waitingChanged(
 }
 
 /** Whether a session sits idle until the user answers: a question waits in its
- *  terminal, or something waits on them and nothing is the agent's move. */
+ *  terminal, or something waits on them while the agent is idle or awaits a nudge. */
 function waitsOnlyOnReader(page: ServedLivePage): boolean {
   return (
     isTerminalBlocked(page) ||
-    (page.on_user_items.length > 0 && page.activity.next_actor !== "agent")
+    (page.on_user_items.length > 0 &&
+      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
   );
 }
 
 function pageParkSignature(page: ServedLivePage, waiting: Waiting): string {
   const act = page.activity;
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${waiting.on_user.join(",")}|${waiting.unread.join(",")}`;
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.on_user.join(",")}|${waiting.unread.join(",")}`;
 }
 
 export function describeStanding(page: ServedLivePage): Standing {
   const act = page.activity;
-  const silence = (mark: StandingMark): Standing =>
-    act.reason === "stopped"
-      ? { mark, text: "Stopped", dated: Boolean(act.ts) }
-      : act.ts
-        ? { mark, text: "Last checked in", dated: true }
-        : { mark, text: "Haven’t checked in yet", dated: false };
   const said = (mark: StandingMark, text: string): Standing => ({
     mark,
     text,
@@ -287,18 +282,18 @@ export function describeStanding(page: ServedLivePage): Standing {
   if (isTerminalBlocked(page)) {
     return said("terminal", "Question waiting in the terminal");
   }
-  if (act.state === "stalled") return silence("stalled");
+  if (act.state === "stalled") {
+    return act.reason === "stopped"
+      ? { mark: "stalled", text: "Stopped", dated: Boolean(act.ts) }
+      : act.ts
+        ? { mark: "stalled", text: "Last checked in", dated: true }
+        : said("stalled", "Haven’t checked in yet");
+  }
   if (act.state === "running") return said("running", act.detail || "Working");
   if (page.on_user_items.length > 0) {
     return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
   }
-  if (act.presence === "here") {
-    return said(
-      "idle",
-      act.state === "done" && act.detail ? "Finished" : "Idle · 0 On Me",
-    );
-  }
-  if (act.next_actor === "user") return silence("stalled");
+  if (act.presence === "here") return said("idle", "Idle · 0 On Me");
   return said("idle", "Away");
 }
 
@@ -324,7 +319,6 @@ function urgencyRank(page: ServedLivePage): number {
   const act = page.activity;
   const onUser = page.on_user_items.length;
   const unread = page.threads.unread;
-  const strandedAway = act.presence === "away" && act.next_actor === "user";
 
   if (act.presence === "gone") {
     if (onUser > 0) return 8;
@@ -335,7 +329,6 @@ function urgencyRank(page: ServedLivePage): number {
   if (onUser > 0) return 2;
   if (act.state === "stalled") return 3;
   if (unread > 0) return 4;
-  if (strandedAway) return 5;
   if (act.state === "running") return 6;
   if (act.presence === "here") return 7;
   return 10;
@@ -711,18 +704,13 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
 }
 
 /** The lines a row's tooltip adds to its title: where the page is and what waits on
- *  the user there, then where its agent's work and its session disagree. The view
- *  ends the first line with the page's live age. */
+ *  the user there. The view ends the first line with the page's live age. */
 export function rowTooltipDetail(page: FleetPage): readonly string[] {
   const meta = [...pageMetaParts(page)];
   if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
   if (page.on_user_items.length > 0) meta.push(`${page.on_user_items.length} On Me`);
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  const lines = [meta.join(" · ")];
-  if (page.activity.state === "running" && page.activity.presence === "gone") {
-    lines.push("Working, with no session holding the page");
-  }
-  return lines;
+  return [meta.join(" · ")];
 }
 
 /** What waits on the user across the rail's unparked pages, for the top bar a hidden

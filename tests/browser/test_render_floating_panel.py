@@ -7,6 +7,7 @@ folding the panel to the Leaf icon in the window's corner and back."""
 import base64
 import json
 import re
+from contextlib import contextmanager
 
 import pytest
 from click.testing import CliRunner
@@ -93,6 +94,7 @@ from leaf_dev.browser import (
     open_on_me,
     panel_tab,
 )
+from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 from leaf_dev.in_page import raised_errors, threads_in_panel
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
 from leaf_dev.rings import ring_faults, rings_drawn
@@ -1115,6 +1117,51 @@ SEATS = """() => {
 }"""
 
 
+@contextmanager
+def head_held(page, press):
+    """Require every frame the page draws from the block's start until its last act
+    has settled to show the head line's presses (`SEATS`) and `press`, while it shows,
+    where they stood: a press on the head line holds the view's height before the draw
+    that grows it, so no frame shows the head carried up (leaf_dev/frames.js reads
+    each frame once it has drawn)."""
+    page.evaluate(FRAMES_SCRIPT.read_text())
+    inputs = page.evaluate("() => lfFrames.inputs()")
+    stood = page.evaluate(
+        f"""(press) => {{
+          const read = () => {{
+            const shown = document.querySelector(press);
+            return {{
+              seats: ({SEATS})(),
+              press: shown?.checkVisibility() ? shown.getBoundingClientRect().top : null,
+            }};
+          }};
+          lfFrames.begin(read);
+          return read();
+        }}""",
+        press,
+    )
+    yield
+    settled(page)
+    frames = page.evaluate("() => lfFrames.end()")
+    assert any(frame["inputs"] > inputs for frame in frames), "no frame drew the press"
+    carried = [
+        frame["read"]
+        for frame in frames
+        if frame["read"]["seats"] != stood["seats"]
+        or frame["read"]["press"] not in (None, stood["press"])
+    ]
+    assert not carried, (stood, carried[:3])
+
+
+def press_on(page, press, by):
+    """Press `press` by a pointer, or by Enter with focus on it."""
+    if by == "key":
+        page.locator(press).focus()
+        page.keyboard.press("Enter")
+    else:
+        page.locator(press).click()
+
+
 def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     """A thread's controls each stand where they stood while the thread changes. Retitled
     long or short, the name over the view gives or takes room at its own end, and Back,
@@ -1550,12 +1597,14 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 )
 
 
-def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
+@pytest.mark.parametrize("press", ["pointer", "key"])
+def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve, press):
     """News arriving while the user writes in an open thread waits behind a notice on
     the view's head line, before its presses. It reads whole, and no press and nothing
-    in the messages moves; no message head carries it. Pressing it shows what was
-    held inside the view, which holds its height, so the presses beside the notice stay
-    under the pointer, and the first reply it held comes into sight."""
+    in the messages moves; no message head carries it. Pressing it, by a pointer or by
+    Enter, shows what was held inside the view, which holds its height, so in no frame
+    do the presses beside the notice move, and the first reply it held comes into
+    sight."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir,
@@ -1598,10 +1647,10 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
     assert page.evaluate(HELD_READING) == reading
     expect(view.locator(".lf-msg-head .lf-thread-news")).to_have_count(0)
 
-    notice.click()
-    expect(view.locator(".lf-msg")).to_have_count(3)
-    expect(notice).to_be_hidden()
-    settled(page)
+    with head_held(page, ".lf-fp-head .lf-thread-news"):
+        press_on(page, ".lf-fp-head .lf-thread-news", press)
+        expect(view.locator(".lf-msg")).to_have_count(3)
+        expect(notice).to_be_hidden()
     assert page.evaluate(SEATS) == seats
     assert view.locator(".lf-msg", has_text="The export job first").evaluate(
         """message => {
@@ -2840,11 +2889,7 @@ def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve,
     settled(page)
     toggle = ".lf-fp-view .lf-summary-checkpoint .lf-summary-expand"
     stood = page.evaluate(PRESS_AND_HEAD, toggle)
-    if press == "key":
-        page.locator(toggle).focus()
-        page.keyboard.press("Enter")
-    else:
-        page.locator(toggle).click()
+    press_on(page, toggle, press)
     expect(page.locator(toggle)).to_have_attribute("aria-expanded", "true")
     settled(page)
     assert page.evaluate(PRESS_AND_HEAD, toggle) == pytest.approx(stood, abs=0.5)
@@ -2941,12 +2986,15 @@ def test_a_thread_s_view_opens_on_the_summary_holding_its_first_unread_reply(
     expect(summary).to_be_in_viewport(ratio=1)
 
 
-def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve):
+@pytest.mark.parametrize("press", ["pointer", "key"])
+def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve, press):
     """Next unread reaching a reply a closed fold holds opens the fold in the view and
-    lands on the reply inside it. The press stands on the view's head line, which the
-    view's growth would carry, so the view holds its height, and the press and the head
-    stay where they were while what opened goes on inside the view. The fold is taller
-    than the view, since a fold seen whole reads the replies it folds."""
+    lands on the reply inside it, by a pointer as by Enter. The press stands on the
+    view's head line, which the view's growth would carry, so the view holds its
+    height, and in no frame do the press and the head move while what opened goes on
+    inside the view. The fold is taller than the view, since a fold seen whole reads
+    the replies it folds. Back from there leaves the hold with the thread: Threads
+    stands as tall as the one thread it lists."""
     from browser.threads import summarize_thread
 
     url = serve(LONG_PAGE)
@@ -2961,17 +3009,27 @@ def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve)
     page.locator("body").focus()
     page.keyboard.press("t")
     unread = ".lf-fp-head .lf-next-unread"
-    press = page.locator(unread)
-    expect(press).to_be_visible()
+    expect(page.locator(unread)).to_be_visible()
     settled(page)
-    stood = page.evaluate(PRESS_AND_HEAD, unread)
-    press.click()
     reply = page.locator(".lf-fp-view .lf-msg", has_text="The mounts come first.")
-    expect(reply).to_be_focused()
-    expect(reply).to_be_in_viewport(ratio=1)
+    with head_held(page, unread):
+        press_on(page, unread, press)
+        expect(reply).to_be_focused()
+        expect(reply).to_be_in_viewport(ratio=1)
+    held = page.locator(panel_view("thread")).evaluate("view => view.style.height")
+    assert held, "the press held no height"
+
+    press_on(page, ".lf-fp-head .lf-fp-back", press)
+    listed = page.locator(panel_view("threads"))
+    expect(listed.locator(".lf-fp-thread")).to_have_count(1)
     settled(page)
-    after = page.evaluate(PRESS_AND_HEAD, unread)
-    assert after == stood, (stood, after)
+    below, row = listed.evaluate(
+        """view => {
+          const row = view.querySelector('.lf-fp-thread').getBoundingClientRect();
+          return [view.getBoundingClientRect().bottom - row.bottom, row.height];
+        }"""
+    )
+    assert below < row, f"Threads stands {below:.0f}px under its row, held at {held}"
 
 
 def test_next_unread_never_shows_for_a_reply_the_opening_reads(browser, serve):

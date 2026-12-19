@@ -3912,9 +3912,9 @@ def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
         "agent": agent,
         "activity": {
             "presence": "here",
-            "state": "waiting",
+            "state": "idle",
             "reason": None,
-            "next_actor": "user",
+            "intervention": None,
             "detail": "",
             "observed": "",
             "observed_kind": None,
@@ -3977,10 +3977,12 @@ def fleet_row_marks(page: Page) -> None:
             "Claude",
             0,
             1,
-            reason="terminal",
+            state="running",
+            intervention="terminal",
+            observed_kind="terminal",
         ),
         fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1),
-        fleet_row(origin, "survey", "Feeder survey notes", "Codex", 0, 2, state="done"),
+        fleet_row(origin, "survey", "Feeder survey notes", "Codex", 0, 2, state="idle"),
     ]
     serve_fleet_listing(page, pages)
 
@@ -3992,11 +3994,11 @@ def fleet_agent_order(page: Page) -> None:
     attention with the agent's reason as its second line; below them, one working with
     nothing waiting."""
     origin = page.evaluate("location.origin")
-    working = {"state": "running", "next_actor": "agent"}
+    working = {"state": "running"}
     pages = [
         fleet_row(origin, "release", "Ship the importer release", "Claude", 1, 0),
         fleet_row(origin, "schema", "Schema review", "Codex", 1, 0, **working),
-        fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="done"),
+        fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="idle"),
         fleet_row(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
         fleet_row(
             origin, "docs", "Docs sweep", "Codex", 0, 0, detail="Rewording", **working

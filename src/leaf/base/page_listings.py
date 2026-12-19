@@ -23,7 +23,7 @@ PAGE_LISTINGS_DIR = "page-listings"
 ACTIVITY_FIELDS = frozenset(
     read_json(
         Path(__file__).parents[1] / "serving" / "served_state" / "state.schema.json"
-    )["$defs"]["LivePage"]["properties"]["activity"]["required"]
+    )["$defs"]["CompactActivity"]["required"]
 )
 COUNT_FIELDS = frozenset({"running", "waiting", "stalled", "undelivered"})
 
@@ -127,7 +127,7 @@ PAGE_LISTING = Record(
             }
         ),
     ),
-    since=2,
+    since=3,
 )
 
 

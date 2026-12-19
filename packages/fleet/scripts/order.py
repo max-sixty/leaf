@@ -165,7 +165,7 @@ def agent_doing(activity: dict, now: datetime.datetime) -> str:
     when it last acted."""
     if activity["presence"] == "gone":
         doing = "its session has left the page"
-    elif activity["reason"] == "terminal":
+    elif activity["intervention"] == "terminal":
         doing = "stopped at a question in its terminal"
     elif activity["state"] == "stalled":
         doing = "owes work but has gone quiet"

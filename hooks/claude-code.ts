@@ -203,6 +203,8 @@ import type {
   UiPressArgument,
 } from "claude-code";
 
+import type { ServedCompactActivity } from "../browser/types/contract.js";
+
 // Claude Code's process, read once by `sessionOf`.
 let claudePid = "";
 // Whether the user reached this machine over SSH, read once by the band.
@@ -225,12 +227,7 @@ type Leaf = {
   on_user: number;
   on_user_names: string[];
   threads: { open: number; unread: number };
-  activity: {
-    presence: string;
-    state: string;
-    reason: string | null;
-    detail: string;
-  };
+  activity: ServedCompactActivity;
 };
 
 // An instruction Leaf gives the module (`src/leaf/agents/instructions.py`, whose header holds the
@@ -255,22 +252,24 @@ type Listing = { pages: Leaf[]; do: Instruction[]; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
 // (`activity.py`), in Claude Code's theme: the tone the page's floating panel paints
-// the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), muted
-// where no session holds the page or the agent closed it.
-function toneOf({ presence, state }: Leaf["activity"]) {
+// the Leaf icon (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), warning
+// when the agent is away or updates wait on an unheld page (`reclaim`), and muted
+// otherwise where no session holds the page.
+function toneOf({ presence, state, intervention }: Leaf["activity"]) {
   if (state === "running") return "suggestion";
   if (presence === "here") return state === "stalled" ? "warning" : "success";
-  return presence === "away" ? "warning" : "inactive";
+  return presence === "away" || intervention === "reclaim" ? "warning" : "inactive";
 }
 
-/** What a line says of the agent's work, in the band's own few words: the agent's
- * sentence while it works, Quiet or Away when it has gone silent, and nothing while
- * it is ready, the usual case, which the tone already says. */
+/** What a line says of the agent's work, in the band's own few words: its sentence while
+ * it works, Quiet or Away when it has gone silent, and nothing while it is ready, the
+ * usual case, which the tone already says. */
 function statusOf({ presence, state, detail }: Leaf["activity"]) {
-  const stated = (word: string) => (detail ? `${word} — ${detail}` : word);
   // The agent's own sentence, or none: the tone of the word Leaf says it works.
   if (state === "running") return detail;
-  if (presence === "here") return state === "stalled" ? stated("Quiet") : "";
+  if (presence === "here") {
+    return state === "stalled" ? (detail ? `Quiet — ${detail}` : "Quiet") : "";
+  }
   return presence === "away" ? "Away" : "";
 }
 

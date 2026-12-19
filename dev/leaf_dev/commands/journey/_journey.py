@@ -1041,7 +1041,7 @@ class Terminal:
         )
         presence, state = activity(page)
         require(
-            presence == "here" and state in {"waiting", "done"},
+            presence == "here" and state in {"waiting", "idle"},
             f"escape: the page reads {presence} and {state}, not here and idle, "
             "after Escape",
         )

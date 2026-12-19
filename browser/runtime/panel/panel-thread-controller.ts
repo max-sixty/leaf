@@ -80,7 +80,7 @@ export interface PanelThreadControllerOptions {
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   replyInput: () => Element | null;
   fieldInput: () => Element | null;
-  holdThread: (height: number | null, options?: { immediate?: boolean }) => boolean;
+  holdThread: (height: number | null) => boolean;
   refit: () => void;
   observeThreadView: (view: Element, outlet: Element | null) => () => void;
   getTrail: () => readonly PanelRoute[];
@@ -266,12 +266,12 @@ export function createPanelThreadController({
   // The press holds the view's height and reads the messages drawn before the news shows,
   // since the card draws what it held in the press's own task: the view lands at the
   // first message the news showed (`setNewsLanding`), and the presses beside the notice
-  // stay under the pointer (box-motion-controller.ts, `head`).
+  // stay under the pointer (box-motion-controller.ts, `headPress`).
   function showNews(id: string) {
     const top = getTrail().at(-1);
     const view = openView();
     if (top?.thread && view) {
-      holdThread(heightOf(view), { immediate: true });
+      holdThread(heightOf(view));
       setNewsLanding(top.thread, view);
     }
     showHeld(id);
@@ -282,10 +282,10 @@ export function createPanelThreadController({
   // the card it resolves or reopens, after holding the view's height: resolving moves on to the
   // next thread (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
-  // in the field. Enter on Resolve runs the thread's command before any click, so the
-  // press holds the view here as a pointer's does on the head line (`head`).
+  // in the field. `r` runs the thread's command with no click, so the command holds the
+  // view here as a press on the head line does (box-motion-controller.ts, `headPress`).
   function resolving(key: string, reopen: boolean) {
-    holdThread(heightOf(openView()), { immediate: true });
+    holdThread(heightOf(openView()));
     return {
       node:
         viewContents()?.outlet.querySelector<HTMLElement>(":scope > .lf-page-thread") ??

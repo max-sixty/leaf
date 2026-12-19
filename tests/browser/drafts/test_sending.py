@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import posts, tab_drafts, thread_reading
-from interact_support import add_test_widget, append_carried_log_record
+from interact_support import WIDGET_FIXTURES, add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -1590,65 +1590,8 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
     expect(box).to_have_js_property("value", given)
 
 
-# A package's own widget whose verb declares the words it records (a body record): a
-# box kept in the draft Leaf keeps for that verb, and Save recording the verb with the
-# draft's generation. It holds no code for undo.
-NOTE_WIDGET = """\
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { draft } from "/runtime/widget-api.js";
-import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const NoteBox = Mount.make(
-  "test/NoteBox",
-  { args: { id: Schema.String } },
-  (box, { id }) =>
-    Effect.gen(function* () {
-      const record = yield* RecordAction;
-      const words = draft(id, "write");
-      const field = box.querySelector("textarea");
-      field.value = words.read()?.text ?? "";
-      field.addEventListener("input", () => words.save(field.value));
-      box.querySelector("button").addEventListener("click", () => {
-        const generation = words.read();
-        if (generation)
-          void Effect.runPromise(
-            record({
-              verb: "write",
-              detail: { value: generation.text },
-              attempt: generation.attempt,
-            }),
-          );
-      });
-      const stop = words.watch((value) => (field.value = value ?? ""), {
-        input: field,
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(stop));
-      return Component.noop;
-    }),
-);
-
-const Note = Html.component({
-  name: "Note",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.p.class("note-saved").children(String(h.props.state?.write?.value ?? "")),
-      h.div
-        .onMount(NoteBox({ id: h.props.id ?? "" }))
-        .children(
-          h.textarea.attr("aria-label", "Note"),
-          h.button.attr("type", "button").children("Save"),
-        ),
-    ))),
-});
-
-export default defineWidget("lf-note", Note);
-"""
+# A package's own widget whose verb declares the words it records, with no code for undo.
+NOTE_WIDGET = (WIDGET_FIXTURES / "note-box.js").read_text()
 
 
 def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(

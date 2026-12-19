@@ -8,7 +8,7 @@ import struct
 from collections import Counter
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from PIL import Image, ImageChops, ImageCms
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, live_url
@@ -1189,9 +1189,7 @@ def test_a_comment_leaves_its_block_as_the_page_wrote_it(browser, serve):
     assert page.evaluate(read) == before
 
 
-# A widget that stages a sentence into its declared shadow root, inside an element of its
-# own there.
-SHADOW_WORDS = "Words a widget stages in its shadow root."
+# A widget that stages a sentence into its declared shadow root.
 SHADOW_WORDS_DECLARATION = {
     "description": "A widget whose shadow root holds a sentence.",
     "attributes": {"properties": {}, "required": ["id"]},
@@ -1199,36 +1197,7 @@ SHADOW_WORDS_DECLARATION = {
     "shadow": True,
     "example": '<lf-staged-words id="example"></lf-staged-words>',
 }
-SHADOW_WORDS_MODULE = f"""
-import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-import {{ shadowStage }} from '/runtime/widget-api.js';
-
-const StageWords = Mount.make('test/StagedWords', {{ args: {{}} }}, (node) =>
-  Effect.sync(() => {{
-    const host = node.closest('lf-staged-words');
-    if (!host || host.shadowRoot) return Component.noop;
-    const words = document.createElement('p');
-    words.id = 'staged';
-    words.textContent = '{SHADOW_WORDS}';
-    shadowStage(host, [words]);
-    return Component.noop;
-  }}),
-);
-
-const StagedWords = Html.component({{
-  name: 'StagedWords',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(StageWords({{}})))),
-}});
-
-export default defineWidget('lf-staged-words', StagedWords);
-"""
+SHADOW_WORDS_MODULE = (WIDGET_FIXTURES / "staged-words.js").read_text()
 
 
 def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(

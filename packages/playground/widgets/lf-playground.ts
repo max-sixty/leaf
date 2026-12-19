@@ -1,8 +1,8 @@
 /* lf-playground: one form's working configuration, with an optional durable decision.
  *
  * The author writes ordinary HTML directly inside `<lf-playground>`:
- * - A direct `<form method="dialog">` holds local preview/scene controls excluded from
- *   submission and Reset, styled as a detached Preview bar and forwarded to `<lf-sample>`.
+ * - A direct `<form method="dialog">` holds local scene controls excluded from
+ *   submission and Reset, styled as a detached Scene bar and forwarded to `<lf-sample>`.
  * - A direct `<aside>` holds shared submitted controls, wrapped with presets and actions
  *   in one `.lf-playground-controls` deck so all three stick and respond to container
  *   width as one unit: row 1 above the stage by default, or column 2 on the right at

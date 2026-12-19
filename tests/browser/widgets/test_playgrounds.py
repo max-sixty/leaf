@@ -2266,7 +2266,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
 ):
     """By default, a playground keeps `<form method="dialog">`, `<aside>`, and the stage
     as unwrapped direct children: `<form method="dialog">` stands as a detached neutral
-    Preview bar above the sticky accent Choice bar with docked actions, keeps local
+    Scene bar below the sticky accent Choice bar with docked actions, keeps local
     controls out of submitted values and Reset, keeps `<select>` width-stable, and keeps
     `lf-gloss` pins working in uppercase legends and candidate labels."""
     source = leaf_page(
@@ -2319,7 +2319,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     preview = playground.locator("#tb-candidates")
     submit = playground.get_by_role("button", name="Build selected")
 
-    # Preview and stage stay unwrapped direct children; `<aside>` sits in the shared
+    # Scene bar and stage stay unwrapped direct children; `<aside>` sits in the shared
     # `.lf-playground-controls` deck above them with Submit docked at its right edge.
     assert page.evaluate(
         """() => {
@@ -2333,6 +2333,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
             && Boolean(aside.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING);
         }"""
     )
+    assert bar_labels(playground) == ['"Choice"', '"Scene"']
     pg_box = playground.bounding_box()
     lens_box = lens.bounding_box()
     head_box = choice_head.bounding_box()
@@ -2577,7 +2578,7 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
             '#focus-playground form[method="dialog"] input[type="radio"]'
         ).first
     ).to_have_css("opacity", "0")
-    # Choice and Preview align their legends and controls identically (zero offset on select).
+    # Choice and Scene align their legends and controls identically (zero offset on select).
     indicator_legend = page.locator(
         "#focus-playground #focus-model > legend"
     ).bounding_box()
@@ -2909,6 +2910,15 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     expect(compact).to_be_focused()
 
 
+def bar_labels(playground):
+    """The words heading the playground's `<aside>` bar and its Scene bar, in that order."""
+    return playground.evaluate(
+        """p => [p.querySelector(':scope > .lf-playground-controls > aside'),
+                p.querySelector(':scope > form[method=dialog]')]
+          .map(bar => getComputedStyle(bar, '::before').content)"""
+    )
+
+
 def test_explore_playground_syncs_locally_without_actions_or_questions(browser, serve):
     """An `explore` playground omits Submit, Reset, and `<lf-playground-output>`, posts
     no `tune` or `choose` log events, places no On Me question, and still updates
@@ -2948,6 +2958,8 @@ def test_explore_playground_syncs_locally_without_actions_or_questions(browser, 
     before = len(events_model.read_events(serve.page_dir))
     expect(pg.locator(".lf-playground-actions")).to_have_count(0)
     expect(pg.locator("lf-playground-output")).to_have_count(0)
+    # Nothing here is sent, so the `<aside>` bar claims no choice.
+    assert bar_labels(pg) == ["none", '"Scene"']
     on_user = on_lists.on_lists(page)["onUser"]
     assert on_user == [], on_user
     expect(page.locator("#exp-readout")).to_have_text("Palette: light, model: soft.")
@@ -3680,9 +3692,9 @@ def test_narrow_rail_column_flex_aside_scrolls_vertically_without_wrapping(
 
 
 def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, serve):
-    """Below `44rem`, a stacked `controls="rail"` playground separates its deck, Preview
+    """Below `44rem`, a stacked `controls="rail"` playground separates its deck, Scene
     bar, and stage with `row-gap` without adding a top margin; at `>= 44rem` it returns
-    to single margins without doubling gaps. A neutral Preview radio thumb stays distinct
+    to single margins without doubling gaps. A neutral Scene radio thumb stays distinct
     from its track, and under a coarse pointer a short radio capsule centers its label
     inside its 44 px tap target."""
     source = leaf_page(

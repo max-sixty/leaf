@@ -1,9 +1,8 @@
-Use `lf-playground` for an interactive comparison or live preview, where
-the reader judges candidates by operating them (tuning settings, stepping
-candidates through the same states, dragging a width) and picks with the
-same controls. With `explore` it steps through states without asking for
-a choice. A choice the reader judges from each option's still pictures
-and words can use `lf-options` instead.
+Use `lf-playground` for an interactive comparison or live preview. The reader
+can tune settings, step alternatives through the same states or drag a width,
+then pick with the same controls. With `explore` the reader can try settings
+without making a choice. You can use `lf-options` when still pictures and words
+let the reader judge each option.
 
 ## What the reader is deciding
 
@@ -40,7 +39,7 @@ stage container so the preview and controls fill the window (especially with
 `controls="rail"`). Use `data-width="available"` when embedding a playground
 inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
-change. Set side-by-side candidates in a `.lf-compare` container (its
+change. Set side-by-side alternatives in a `.lf-compare` container (its
 vocabulary entry says how) so their headers, captions and previews stay
 level when one wraps. Direct stage children stay unwrapped inside `<lf-playground>`; the
 `lf-playground` registry entry covers `<aside>`, `<form method="dialog">`, and
@@ -49,13 +48,13 @@ it for wide fixed-width comparisons. A preview that adapts to its width with
 `@container` gives itself a container.
 
 Let the reader compare alternatives together and inspect one closely.
-For tall candidates, let them switch between a scaled overview and
+For tall alternatives, let them switch between a scaled overview and
 actual size. Give each alternative its own radio in its card, so the
 reader picks it where they see it, and show the selection on the design
 itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
-Give each `<fieldset>`, option `<label>` or candidate card, and
+Give each `<fieldset>`, option `<label>` or card, and
 `<lf-playground-preset>` its own `id` (not just the inner `<input>`) so the
 reader can comment directly on each control or option.
 Name each option in a few words, and say what it means and costs in a
@@ -112,7 +111,7 @@ structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported fro
 - Declare structured slices in that read, with
   `report: () => ({ slices: { filters: { default: DEFAULT_FILTERS } } })`. Add
   `editor: "query-editor"` when a slice has an interactive editor whose focus should stay
-  independent of visual candidates, keep slice names distinct from field names, and leave
+  independent of the previews, keep slice names distinct from field names, and leave
   `name` off slice editor controls. Add `actions: true` in `report` when the widget draws
   its own Submit/Undo and Reset controls (omitting Leaf's footer bar and leaving
   `<lf-playground-output>` inline), and mark its submit button with

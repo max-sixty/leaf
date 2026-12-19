@@ -1,10 +1,10 @@
 /* Compiled from panel-thread-controller.ts by build/typescript.mjs; edit that file. */ /* Chrome thread presentation, thread handoff, and revision continuity for the floating
    panel (`floating-panel.ts`):
 
-   - Registers as the page's primary thread presentation
-     (`registerChromeThreadPresentation`), whose reader finds the open thread's card,
-     which the view draws (records/thread/card.js); the panel draws the messages On Me
-     shows itself (on-list-view.ts), so its reader draws no parts.
+   - Registers, while the panel's box stands (`bind`), as the page's primary thread
+     presentation (`registerChromeThreadPresentation`), whose reader finds the open
+     thread's card, which the view draws (records/thread/card.js); the panel draws the
+     messages On Me shows itself (on-list-view.ts), so its reader draws no parts.
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what opening a thread in the view shows
      (`showOpened`), what the view does once the card has drawn (`drawn`), and the head
@@ -70,6 +70,12 @@ const NO_PARTS                   = Object.freeze([]);
 
 
 
+// The nodes of the panel's box the thread's view stands among, while the box stands.
+
+
+
+
+
 
 
 
@@ -106,10 +112,7 @@ const NO_PARTS                   = Object.freeze([]);
 
 
 export function createPanelThreadController({
-  host,
-  head,
-  stage,
-  field,
+  box,
   replyOutlet,
   threadActions,
   registerChromeThreadPresentation,
@@ -156,7 +159,7 @@ export function createPanelThreadController({
   let landing                       = null;
 
   const openView = ()                     =>
-    stage.querySelector             (".lf-fp-view[data-lf-thread-view]");
+    box()?.stage.querySelector             (".lf-fp-view[data-lf-thread-view]") ?? null;
 
   const viewContents = () => {
     const view = openView();
@@ -322,11 +325,14 @@ export function createPanelThreadController({
     reply: (view) => (openIn(view) ? replyInput() : null),
     resolution: (view) =>
       openIn(view)
-        ? head.querySelector(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
+        ? (box()?.head.querySelector(
+            ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
+          ) ?? null)
         : null,
-    move: (view) => (openIn(view) ? head.querySelector(".lf-thread-move") : null),
+    move: (view) =>
+      openIn(view) ? (box()?.head.querySelector(".lf-thread-move") ?? null) : null,
     whole: (view) => (openIn(view) ? openView() : null),
-    controls: (view) => (openIn(view) ? head : null),
+    controls: (view) => (openIn(view) ? (box()?.head ?? null) : null),
   });
   const declareView = (view                     ) =>
     view && declareThreadParts(view, viewParts);
@@ -352,36 +358,11 @@ export function createPanelThreadController({
       stopFit?.();
     };
   }
-  declareView(head);
   // The field's outlet for the reply, as the view draws it (panel-view.ts).
   const mountReplyOutlet = (outlet             ) => {
     declareView(outlet);
     return () => {};
   };
-
-  // A thread's view, its head and its reply stand at what the thread is about, and an On
-  // card at the question it shows (records/current-target.js, `declareSide`), as the side
-  // panel's thread cards and On rows did. So an ask a thread or card in the panel is
-  // about wears its ring and takes its digits there, whether the thread is open or
-  // resolved. In a thread's view the thread's own keys stay its own, so only `m`, where
-  // the thread is not a stop of its own, steps from the ask; from an On card `m`, `t`,
-  // `c` and `e` all start at its question. An ask in a reply stands for itself. The
-  // panel shows them beside the page, so the user in it has not arrived at the ask
-  // (`beside`).
-  declareSide(
-    (get, node) => {
-      const part = [openView(), head, replyOutlet()].find(
-        (at) => at && under(node, at),
-      );
-      const thread = part && openIn(part);
-      if (thread) return placedThread(get, thread.id)?.place ?? null;
-      const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
-      const id = card?.getAttribute("data-lf-question-id");
-      const record = id ? readWork(get).byId.get(id) : null;
-      return record ? questionPlace(record, get(workAtom), card).node : null;
-    },
-    { beside: true },
-  );
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
   // its reply as a row's opening does (floating-panel.js, `focusThread`), or on the thread a send starts
@@ -424,7 +405,8 @@ export function createPanelThreadController({
     const intent = retainUserIntent();
     const part = coarsePointer.matches ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
-      if (!landed || !intent() || renderedUnder(landed, host)) return;
+      const at = box()?.host;
+      if (!landed || !intent() || (at && renderedUnder(landed, at))) return;
       if (getTrail().length) close();
     });
   }
@@ -443,9 +425,10 @@ export function createPanelThreadController({
     if (thread && !wanted) return Promise.resolve(false);
     const top = getTrail().at(-1);
     const shown = threadOf(top, readAtom(threadStateAtom))?.key;
+    const field = box()?.field;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      (currentLocationIn(readAtom, field) ||
+      ((field && currentLocationIn(readAtom, field)) ||
         loadDraft(draftAt(fieldInput()) ?? "")?.text.trim())
     )
       return Promise.resolve(false);
@@ -520,7 +503,7 @@ export function createPanelThreadController({
     const top = getTrail().at(-1);
     const view = openView();
     if (!top?.thread || !view) return null;
-    const inView = [view, head].some(
+    const inView = [view, box()?.head].some(
       (part) => at && at !== document.body && renderedUnder(at, part),
     );
     // Where the user is in the thread, on its view, a message or its head line, whose
@@ -581,8 +564,36 @@ export function createPanelThreadController({
   const takes = (get          , key        ) =>
     !threadByKey(key, get(threadStateAtom))?.anchor || threadsInPanel(get);
 
-  function mount() {
-    presentation = registerChromeThreadPresentation(host, {
+  // The view's work while the panel's box stands (floating-panel.js, `bind`), which goes
+  // with the box: its head line declared its thread's own, where the panel's asks
+  // stand, and the panel registered as the page's primary thread presentation, whose
+  // reader names the panel's host as its owner.
+  function bind({ host, head, stage }                  ) {
+    declareView(head);
+    // A thread's view, its head and its reply stand at what the thread is about, and an On
+    // card at the question it shows (records/current-target.js, `declareSide`), as the side
+    // panel's thread cards and On rows did. So an ask a thread or card in the panel is
+    // about wears its ring and takes its digits there, whether the thread is open or
+    // resolved. In a thread's view the thread's own keys stay its own, so only `m`, where
+    // the thread is not a stop of its own, steps from the ask; from an On card `m`, `t`,
+    // `c` and `e` all start at its question. An ask in a reply stands for itself. The
+    // panel shows them beside the page, so the user in it has not arrived at the ask
+    // (`beside`).
+    const unside = declareSide(
+      (get, node) => {
+        const part = [openView(), head, replyOutlet()].find(
+          (at) => at && under(node, at),
+        );
+        const thread = part && openIn(part);
+        if (thread) return placedThread(get, thread.id)?.place ?? null;
+        const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
+        const id = card?.getAttribute("data-lf-question-id");
+        const record = id ? readWork(get).byId.get(id) : null;
+        return record ? questionPlace(record, get(workAtom), card).node : null;
+      },
+      { beside: true },
+    );
+    const registered = registerChromeThreadPresentation(host, {
       parts: () => NO_PARTS,
       // A reader the page's package registers later takes the thread open here, and
       // the user's place in it where they were in the panel, read before the panel's
@@ -616,6 +627,12 @@ export function createPanelThreadController({
       takes,
       reveal: (() => Promise.resolve(arrive()).then(() => {}))                      ,
     });
+    presentation = registered;
+    return () => {
+      unside();
+      if (presentation === registered) presentation = null;
+      registered.unregister();
+    };
   }
 
   return {
@@ -636,6 +653,6 @@ export function createPanelThreadController({
     showOnPage,
     captureCurrentLocation,
     restoreCurrentLocation,
-    mount,
+    bind,
   };
 }

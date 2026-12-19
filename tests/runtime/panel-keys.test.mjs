@@ -5,10 +5,11 @@
    goes down. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { Component, Layer, Stream } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { FloatingPanelView } from "/runtime/panel/panel-view.js";
+import { FloatingPanelView, PanelActs } from "/runtime/panel/panel-view.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 // The keyboard the document's root hosts, which the panel's own root reports to.
@@ -89,7 +90,12 @@ async function panel(props) {
   document.body.append(host);
   const state = createStateAtom(props);
   const emitted = /** @type {any[]} */ ([]);
-  const root = mountChrome(FloatingPanelView, host, state.atom, {
+  // Told nothing from outside the view (panel-host.js, `PanelActs`).
+  const view = Component.provide(
+    FloatingPanelView,
+    Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+  );
+  const root = mountChrome(view, host, state.atom, {
     onEmit: (event) => emitted.push(event),
   });
   await settled();

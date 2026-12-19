@@ -30,7 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { counted } from "../../lib/words.js";
-import { holdWords, keeps } from "../../lib/keeps.js";
+import { holdWords } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import {
   type AtomRead,
@@ -160,8 +160,6 @@ type SelectModeOptions = {
   readTargets: () => PickerTarget[];
   armChanged: () => unknown;
   searchPanel: {
-    previous: HTMLElement;
-    next: HTMLElement;
     present: () => unknown;
   };
 };
@@ -502,14 +500,16 @@ const pickerScopes = Atom.make((get): readonly KeyScope[] => {
 }).pipe(Atom.withEquality(Equal.equals));
 
 const PickerScopes = UiAtom.share(pickerScopes, { name: "PickerScopes" });
-/** A press of one of the picker's rows, with the key that pressed it. */
-class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicker", {
+/** A press of one of the picker's rows, with the key that pressed it, as the panel's
+ *  steps through the page search's matches press theirs (panel/panel-view.js,
+ *  `PageMatchSteps`). */
+export class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicker", {
   args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 }) {}
 /** The picker's Command and the measuring of its map's scene, which the application
- *  provides. The picker is the chrome's (`createSelectMode`), which the application
- *  makes once the document's root has mounted, so each asks for it as it runs, and the
- *  map's layer measures nothing before the picker stands. */
+ *  provides from the picker it makes with the chrome's other controllers
+ *  (`createSelectMode`), asked for as each runs; it becomes a service this Layer
+ *  requires (notes/effect-ui-transition.md, C1b). */
 export const pickerLayer = (
   picker: () =>
     | Pick<ReturnType<typeof createSelectMode>, "pressRow" | "measureHints">
@@ -530,8 +530,8 @@ export const pickerLayer = (
   );
 /** The search's marks (`searchMarks`), and the open search finding its matches again as
  *  the walk hears the page's words change (readings/passages.js, `PageWalk`), which can
- *  take its matches' words away, which the application provides from the picker the
- *  chrome makes (`createSelectMode`), as `pickerLayer` is. */
+ *  take its matches' words away, which the application provides from its picker
+ *  (`createSelectMode`), as `pickerLayer` is. */
 export const searchLayer = (
   picker: () => Pick<ReturnType<typeof createSelectMode>, "pageChanged"> | undefined,
 ) =>
@@ -1271,14 +1271,7 @@ export function createSelectMode({
     return new StaticRange({ startContainer, startOffset, endContainer, endOffset });
   }
 
-  const syncSearchControls = () => {
-    const disabled = searchStands(readAtom) ? null : "true";
-    keeps(searchPanel.previous, "aria-disabled", disabled);
-    keeps(searchPanel.next, "aria-disabled", disabled);
-  };
-
   function publishSearch() {
-    syncSearchControls();
     if (!pageSearchOpen(readAtom)) {
       publishedFrom = null;
       publishedRanges = [];
@@ -1362,13 +1355,6 @@ export function createSelectMode({
       "click",
     ];
     for (const type of mouseEvents) document.addEventListener(type, pressMatch, true);
-    searchPanel.previous.addEventListener("click", () => {
-      if (searchStands(readAtom)) moveMatch(-1);
-    });
-    searchPanel.next.addEventListener("click", () => {
-      if (searchStands(readAtom)) moveMatch(1);
-    });
-    syncSearchControls();
     document.addEventListener(LAYOUT, refreshMatchWalk);
   }
   // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.

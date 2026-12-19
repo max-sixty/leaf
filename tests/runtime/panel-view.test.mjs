@@ -18,6 +18,7 @@ import {
   FloatingPanelView,
   PanelAct,
   PanelActs,
+  PageMatchSteps,
   PanelFocus,
   PanelSearchField,
   PanelWalk,
@@ -25,7 +26,9 @@ import {
   panelWalkModel,
   SettleThreads,
 } from "/runtime/panel/panel-view.js";
-import { drawPanel, FloatingPanel } from "/runtime/panel/panel-host.js";
+import { FloatingPanel, panelControllerLayer } from "/runtime/panel/panel-host.js";
+import { PressPicker } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch } from "/runtime/state/page-search.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -33,6 +36,13 @@ import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box
 import { PanelSeat } from "/runtime/panel/leaf-icon.js";
 import { settled } from "./keyboard-host.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
+
+// The panel's view as its host draws it, told nothing from outside it (panel-host.js,
+// `PanelActs`).
+const PanelViewHere = Component.provide(
+  FloatingPanelView,
+  Layer.succeed(PanelActs, PanelActs.of({ acts: Stream.never })),
+);
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -190,12 +200,40 @@ test("live drawing draws page search and renders the resolved mark", () => {
       const opened = s.get(Locator.attr("class", "lf-fp-opened"));
       assert.equal(opened.attrs["data-lf-resolved"], "");
       s.expect(HtmlLocator.role("searchbox", { name: "Search page text" })).toExist();
-      s.expect(HtmlLocator.role("button", { name: "Next match" })).toExist();
       s.expect(Locator.attr("class", "lf-fp-mode")).toExist();
       s.click(HtmlLocator.role("button", { name: "Close search" }));
       s.emitted({ _tag: "PressedExit" });
     },
   );
+});
+
+// The page search's steps back and ahead stand disabled until a search answers a step,
+// and each is the press of the picker's row for it (panel-view.js, `PageMatchSteps`).
+test("the page search's steps stand until a search answers them, and press the picker's rows", () => {
+  const next = HtmlLocator.role("button", { name: "Next match" });
+  const previous = HtmlLocator.role("button", { name: "Previous match" });
+  const search = (matches, finding) => ({
+    open: true,
+    query: "word",
+    finding,
+    active: matches.length ? 0 : -1,
+    matches,
+  });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PageMatchSteps, {});
+    s.shared(PageSearch, search([], false));
+    s.expect(next).toHaveAttribute("aria-disabled", "true");
+    s.expect(previous).toHaveAttribute("aria-disabled", "true");
+    s.shared(PageSearch, search([], true));
+    s.expect(next).toHaveAttributes({ "aria-disabled": false });
+    s.shared(PageSearch, search([{}], false));
+    s.expect(previous).toHaveAttributes({ "aria-disabled": false });
+    s.click(next)
+      .expectExact(
+        PressPicker.make({ command: "page.search.match.next", binding: null }),
+      )
+      .resolve(PressPicker, undefined);
+  }).pipe(Effect.scoped, Effect.runSync);
 });
 
 test("renders Errors view inline and emits its events directly", () => {
@@ -452,7 +490,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
 test("expanded thread head and row expand controls both use the collapse icon", async () => {
   const host = document.createElement("div");
   const root = mountChrome(
-    FloatingPanelView,
+    PanelViewHere,
     host,
     Atom.make(
       baseProps({
@@ -525,7 +563,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
       },
     }),
   );
-  const root = mountChrome(FloatingPanelView, host, props.atom, {
+  const root = mountChrome(PanelViewHere, host, props.atom, {
     onEmit: (event) => events.push(event),
   });
   try {
@@ -730,7 +768,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
   const settles = [];
   const root = mountChrome(
     Component.provide(
-      FloatingPanelView,
+      PanelViewHere,
       SettleThreads.toLayer(({ inResolved }) =>
         Effect.sync(() => settles.push(inResolved)),
       ),
@@ -1376,7 +1414,7 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
       ),
     }),
   );
-  const root = mountChrome(FloatingPanelView, host, props.atom);
+  const root = mountChrome(PanelViewHere, host, props.atom);
   try {
     const input = host.querySelector("input.lf-fp-search");
     const listbox = host.querySelector('.lf-fp-stage [role="listbox"]');
@@ -1440,7 +1478,7 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
 test("mountChrome preserves .lf-fp-editors and the field's editor across stage open and close", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps({ field: pageField, stage: null }));
-  const root = mountChrome(FloatingPanelView, host, props.atom);
+  const root = mountChrome(PanelViewHere, host, props.atom);
   const editorIn = (seat) => seat?.querySelector(":scope > .lf-fp-box leaf-text");
   try {
     const seatBefore = host.querySelector(".lf-fp-editors");
@@ -1477,7 +1515,7 @@ test("mountChrome preserves .lf-fp-editors and the field's editor across stage o
 test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
-  const root = mountChrome(FloatingPanelView, host, props.atom);
+  const root = mountChrome(PanelViewHere, host, props.atom);
   const onListItem = (key, list, card) => ({
     key,
     list,
@@ -1750,8 +1788,8 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
 // A press of Threads' notice settles the list through the panel's host alone
 // (panel-host.js, `SettleThreads`), and the view lands on the first row the notice named
 // once the draw that shows it has committed, at every join: from the notice the keyboard
-// stands on, then from the row the first landing left the user on, with no
-// floating-panel controller behind the host.
+// stands on, then from the row the first landing left the user on, with a controller
+// that only settles the list behind the host.
 test("each press of Threads' notice settles the list through the panel's host and lands on the row it named", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1771,8 +1809,9 @@ test("each press of Threads' notice settles the list through the panel's host an
     });
   const props = createStateAtom(propsOf());
   const settles = [];
-  drawPanel({
+  const controller = panelControllerLayer({
     props: props.atom,
+    bind: () => () => {},
     before: () => {},
     after: () => {},
     heard: () => {},
@@ -1786,8 +1825,13 @@ test("each press of Threads' notice settles the list through the panel's host an
       drawn: () => undefined,
       resolving: () => ({ node: null, landing: null }),
     },
+    acts: Stream.never,
   });
-  const root = mountChrome(FloatingPanel, host, Atom.make({}));
+  const root = mountChrome(
+    Component.provide(FloatingPanel, controller),
+    host,
+    Atom.make({}),
+  );
   const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
   try {

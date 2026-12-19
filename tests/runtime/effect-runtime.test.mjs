@@ -34,7 +34,7 @@ import {
   registerPageControl,
 } from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
-import { FloatingPanel } from "/runtime/panel/panel-host.js";
+import { FloatingPanel, panelControllerLayer } from "/runtime/panel/panel-host.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import {
@@ -293,15 +293,11 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     press: () => {},
   });
 
-  // The document's root draws the panel (panel-host.js); a chrome root stands for it here.
-  const container = document.createElement("div");
-  document.body.append(container);
-  const view = mountChrome(FloatingPanel, container, Atom.make({}));
   const panel = createFloatingPanel({
     pageSearchOpen: () => false,
     searchPageText: () => {},
     threadActions: {},
-    registerChromeThreadPresentation: () => () => {},
+    registerChromeThreadPresentation: () => ({ primary: true, unregister: () => {} }),
     onListActions: { open: () => Promise.resolve(false) },
     withdraw: () => Promise.resolve(false),
     read: {
@@ -330,21 +326,29 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
+  // The document's root draws the panel from its controller (panel-host.js); a chrome
+  // root stands for it here.
+  const container = document.createElement("div");
+  document.body.append(container);
+  const view = mountChrome(
+    Component.provide(FloatingPanel, panelControllerLayer(panel.drawing)),
+    container,
+    Atom.make({}),
+  );
   t.after(() => {
     view.close();
     container.remove();
   });
 
-  panel.mount();
   await new Promise((resolve) => setTimeout(resolve));
-  panel.host.querySelector(".lf-fp-leaf")?.click();
+  container.querySelector(".lf-fp-leaf")?.click();
   await new Promise((resolve) => setTimeout(resolve));
-  assert.match(panel.host.textContent ?? "", /initial-row-value/);
+  assert.match(container.textContent ?? "", /initial-row-value/);
 
   // Updating only the row's createStateAtom must repaint the open menu automatically.
   liveCount.set("updated-row-value");
   await new Promise((resolve) => setTimeout(resolve));
-  assert.match(panel.host.textContent ?? "", /updated-row-value/);
+  assert.match(container.textContent ?? "", /updated-row-value/);
 });
 
 test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onward", async (t) => {

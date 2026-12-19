@@ -272,7 +272,6 @@ const whereTo = (thread                              ) =>
 
 export function createFieldController({
   host,
-  field,
   threadActions,
   observeFeedback,
   getStatus,
@@ -288,7 +287,12 @@ export function createFieldController({
   focusPageField,
   resumeDraft,
 }                        ) {
-  const { registry } = documentRuntimeFor(host.ownerDocument);
+  const { registry } = documentRuntimeFor(document);
+  // Whether the user is in the panel, which holds no one while its box doesn't stand.
+  const inPanel = (get          ) => {
+    const at = host();
+    return at !== null && currentLocationIn(get, at);
+  };
   // The draft of the box standing in the row now, the page's or the open thread's
   // reply, which still shows its words while a search takes the keys, or none while a
   // thread's view stands for a thread gone from the reading.
@@ -508,7 +512,7 @@ export function createFieldController({
   // it as it presses its head line's Reopen (panel-view.ts, `PressedReopen`).
   const reopenPress = (get          )           => ({
     word: actionName(REOPEN_THREAD.action),
-    keys: currentLocationIn(get, host) ? pressKeys(REOPEN_THREAD, get) : [],
+    keys: inPanel(get) ? pressKeys(REOPEN_THREAD, get) : [],
     reopens: true,
   });
 
@@ -602,7 +606,7 @@ export function createFieldController({
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    if (reading.pips && !currentLocationIn(get, host)) return null;
+    if (reading.pips && !inPanel(get)) return null;
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = drawn.resolved
       ? settled
@@ -773,7 +777,8 @@ export function createFieldController({
     if (loadDraft(PAGE_DRAFT)?.text.trim()) {
       if (!parkPageDraft(readCaret(pageField()))) return;
       noticeDraftKept();
-      letGo(host);
+      const at = host();
+      if (at) letGo(at);
       return;
     }
     const saved = latestSavedPageDraft();
@@ -783,12 +788,6 @@ export function createFieldController({
     }
     void resumeDraft(saved, { travel: false });
   }
-
-  // The page's box goes while a thread's view holds the field, and comes back as that
-  // view goes (panel-view.ts, `fieldBoxes`): the panel keeps the page draft's editing
-  // session for its life, so the box drawn again takes up the caret and history the
-  // last held (records/editor-sessions.js), as the comment box keeps its own.
-  const keepPageSession = () => getService(EditorSessions).keep(PAGE_DRAFT);
 
   // Resume writing (`g i`) comes back to the page's words here, in the panel, whose box
   // the panel's view stands once it opens for the page, and waits for the box to stand
@@ -802,36 +801,22 @@ export function createFieldController({
       pageBox = Promise.withResolvers      ();
     };
   };
-  registerDraftHost(PAGE_DRAFT, {
-    destination: () => ({
-      where: pageField() ?? host,
-      input: pageField,
-      open: openPageField,
-      present: () => pageBox.promise,
-    }),
-  });
-
   // The boxes the panel's view draws in its field: the page's, and the open thread's
   // reply; the one standing in the row now, which still shows its words while a search
   // takes the keys (`standingInput`); and the one the user writes in, which is none
   // while search owns the field (`fieldInput`). Each is read through `get`, or once.
   const pageField = () =>
-    host.querySelector                                    (`.lf-fp-box ${TEXT_FIELD}`);
+    host()?.querySelector                                    (
+      `.lf-fp-box ${TEXT_FIELD}`,
+    ) ?? null;
   const replyInput = () =>
-    host.querySelector            (`.lf-fp-reply-outlet ${TEXT_FIELD}`);
+    host()?.querySelector            (`.lf-fp-reply-outlet ${TEXT_FIELD}`) ?? null;
   const standingInput = (get           = readAtom) => {
     const draft = standingDraft(get);
     return draft === null ? null : draft === PAGE_DRAFT ? pageField() : replyInput();
   };
   const fieldInput = (get           = readAtom) =>
     hasActiveSearch(get) ? null : standingInput(get);
-
-  // Holding the caret, the slot runs to the panel's edges and wears the ring there
-  // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
-  // focus the words hold.
-  field.addEventListener("mousedown", (event) => {
-    if (event.target === event.currentTarget) event.preventDefault();
-  });
 
   // A press on the page's editor while words stand selected on the page comments on
   // them, as its placeholder says, rather than writing on the page (`selectedWords`).
@@ -864,44 +849,72 @@ export function createFieldController({
     fieldReading(null).says === "selection"
       ? selectedWords.peek()
       : null;
-  field.addEventListener(
-    "pointerdown",
-    (event) => {
+
+  // The field's work while the panel's box stands (floating-panel.js, `bind`), which
+  // goes with the box: its presses and edits, Resume writing's way to the page's box,
+  // and the page draft's editing session.
+  function bind(at                                           ) {
+    const { field } = at;
+    // Holding the caret, the slot runs to the panel's edges and wears the ring there
+    // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
+    // focus the words hold.
+    const holdCaret = (event            ) => {
+      if (event.target === event.currentTarget) event.preventDefault();
+    };
+    const pressWords = (event              ) => {
       if (!event.isPrimary || !onPageField(event)) return;
       const words = quotedWords();
       if (!words) return;
       pressedWords.keep(event, words);
       event.preventDefault();
-    },
-    true,
-  );
-  field.addEventListener("pointerup", (event) => {
-    const words = pressHolds(event) && pressedWords.kept();
-    if (!words || !onPageField(event)) return;
-    claimReleaseClick();
-    words.comment();
-  });
-  // The user's first edit in the field passes every error it could say to the menu's
-  // list, read before the edit changes what it could say. The user chose this. The pass
-  // waits for the edit's `input`: Firefox inserts typed words before it runs what the
-  // `beforeinput` queued, and the repaint the pass makes would land before CodeMirror
-  // reads the words, whose update throws away a DOM change it hasn't read.
-  let passing           = [];
-  field.addEventListener(
-    "beforeinput",
-    () => {
+    };
+    const releaseWords = (event              ) => {
+      const words = pressHolds(event) && pressedWords.kept();
+      if (!words || !onPageField(event)) return;
+      claimReleaseClick();
+      words.comment();
+    };
+    // The user's first edit in the field passes every error it could say to the menu's
+    // list, read before the edit changes what it could say. The user chose this. The
+    // pass waits for the edit's `input`: Firefox inserts typed words before it runs what
+    // the `beforeinput` queued, and the repaint the pass makes would land before
+    // CodeMirror reads the words, whose update throws away a DOM change it hasn't read.
+    let passing           = [];
+    const readPassing = () => {
       passing = sayable().map((error) => error.id);
-    },
-    { capture: true },
-  );
-  field.addEventListener(
-    "input",
-    () => {
+    };
+    const pass = () => {
       getService(Errors).passErrors(passing);
       passing = [];
-    },
-    { capture: true },
-  );
+    };
+    field.addEventListener("mousedown", holdCaret);
+    field.addEventListener("pointerdown", pressWords, true);
+    field.addEventListener("pointerup", releaseWords);
+    field.addEventListener("beforeinput", readPassing, { capture: true });
+    field.addEventListener("input", pass, { capture: true });
+    const unhost = registerDraftHost(PAGE_DRAFT, {
+      destination: () => ({
+        where: pageField() ?? at.host,
+        input: pageField,
+        open: openPageField,
+        present: () => pageBox.promise,
+      }),
+    });
+    // The page's box goes while a thread's view holds the field, and comes back as that
+    // view goes (panel-view.ts, `fieldBoxes`): the panel keeps the page draft's editing
+    // session while it stands, so the box drawn again takes up the caret and history
+    // the last held (records/editor-sessions.js), as the comment box keeps its own.
+    const letSessionGo = getService(EditorSessions).keep(PAGE_DRAFT);
+    return () => {
+      field.removeEventListener("mousedown", holdCaret);
+      field.removeEventListener("pointerdown", pressWords, true);
+      field.removeEventListener("pointerup", releaseWords);
+      field.removeEventListener("beforeinput", readPassing, { capture: true });
+      field.removeEventListener("input", pass, { capture: true });
+      unhost();
+      letSessionGo();
+    };
+  }
 
   // The page's comment box in this chrome, as `c`, `g C`, and Resume writing find it
   // (annotations/composing/surface.js, `commentDestination`), and the selected words a
@@ -934,7 +947,7 @@ export function createFieldController({
     fieldInput,
     standingInput,
     pageComment,
-    keepPageSession,
     mountPageBox,
+    bind,
   };
 }

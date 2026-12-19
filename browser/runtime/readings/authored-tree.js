@@ -482,19 +482,23 @@ const showsWords = (node            )          =>
 
 
 /** Tree-level `Renderer.onFlush` subscription running the hook `makeHook` gives, from
- *  the tree's atom registry, before and after each draw, `before` hearing whether
- *  `sourceAtom` changed since the last flush: the page's source, where that is a live
- *  revision, or what a surface draws, such as Page Map's entries. */
-export const flushSubscription = (
+ *  the tree's atom registry or as an Effect of the services the tree provides, before
+ *  and after each draw, `before` hearing whether `sourceAtom` changed since the last
+ *  flush: the page's source, where that is a live revision, or what a surface draws, such
+ *  as Page Map's entries. */
+export const flushSubscription =            (
   name        ,
-  makeHook                                                    ,
+  makeHook
+
+                                                     ,
   sourceAtom                    ,
-)                                                              =>
+)                                                                  =>
   Subscription.make(name, [], () =>
     Effect.scoped(
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        const hook = makeHook(registry);
+        const made = makeHook(registry);
+        const hook = Effect.isEffect(made) ? yield* made : made;
         let lastSeen = registry.get(sourceAtom);
         yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
         yield* Renderer.onFlush({

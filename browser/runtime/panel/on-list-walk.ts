@@ -300,9 +300,9 @@ const OnListWalkScope = UiAtom.share(
 class WalkOnMe extends Command.Service<WalkOnMe>()("leaf/WalkOnMe", {
   args: { dir: Schema.Literals([1, -1]) },
 }) {}
-/** The On Me walk's Command, which the application provides. The walk is the chrome's
- *  (`createOnListWalk`), which the application makes once the document's root has
- *  mounted, after the root's layers are built, so the Command asks for it at the press. */
+/** The On Me walk's Command, which the application provides from the walk it makes
+ *  with the chrome's other controllers (`createOnListWalk`), asked for at the press; it
+ *  becomes a service this Layer requires (notes/effect-ui-transition.md, C1b). */
 export const walkOnMeLayer = (
   walks: () => Pick<ReturnType<typeof createOnListWalk>, "walk">,
 ) =>

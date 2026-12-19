@@ -16,7 +16,10 @@
      view stood at before the change it guards, and `holdThread` writes it at once,
      before any frame shows that change; a press on the head line holds before the
      draw it causes, so a landing after that draw scrolls the view at the height it
-     holds. `syncRoom` is the one writer of a view's height. */
+     holds. `syncRoom` is the one writer of a view's height.
+
+   The panel makes it as its box mounts and ends it as the box goes (floating-panel.js,
+   `bind`): every listener, observer and declaration it makes goes with it (`release`). */
 import { afterSettling } from "../base/rendering.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
@@ -24,7 +27,7 @@ import { onCurrentLocation } from "../dom/focus.js";
 import { announceRoom, declareCover, declareRestClip } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { createHeightTransition, playMotion, tweenMotion } from "../dom/motion.js";
-import { nextRender, sizeObserver } from "../lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
@@ -167,13 +170,11 @@ const inRewrite = (node             )          =>
 
 
 
-
 export function createBoxMotionController({
   restBox,
   host,
   card,
   head,
-  stage,
   getTop,
   getOpening,
   listed,
@@ -451,10 +452,14 @@ export function createBoxMotionController({
   // The box stands over the window's foot, the row and any view open above it: what it
   // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
   // of where it comes to rest (`footCover` there).
-  declareCover(host, () => closedRowRect() ?? card.getBoundingClientRect(), restRect);
+  const uncover = declareCover(
+    host,
+    () => closedRowRect() ?? card.getBoundingClientRect(),
+    restRect,
+  );
   // Union live and resting rects so opening animations still unveil `seenRect` up to
   // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
-  declareRestClip(card, () => {
+  const unclip = declareRestClip(card, () => {
     if (!heightMotion.active() && !boxMotion) return null;
     const rect = card.getBoundingClientRect();
     const { left, top, right, bottom } = restRect();
@@ -650,6 +655,11 @@ export function createBoxMotionController({
     };
   }
   let pressed                             = null;
+  // The panel judges the press as each draw of the document's root commits
+  // (panel-host.js, `PanelFlush`): what a press changes draws in its own task, after its
+  // handlers, so the first draw after it is the press's. A press whose task ends having
+  // drawn nothing goes with that task, as a press's record does (dom/press.js), so a
+  // later draw, as news arriving, judges no press of its.
   function judgePress() {
     const press = pressed;
     pressed = null;
@@ -668,20 +678,22 @@ export function createBoxMotionController({
   // before the views' own handlers draw what it changes, which they do in its task
   // (`headPress`, `pressAt`): on the document as the click comes down to the panel,
   // ahead of the listener of the root drawing the panel by where the document stands,
-  // whatever order the listeners were added in. Its judge waits for the microtask the
-  // root's draw commits in, which comes before one the click queues as it bubbles up
-  // from the view.
-  document.addEventListener(
-    "click",
-    (event) => {
-      const target = event.target;
-      if (!(target instanceof Node) || !host.contains(target)) return;
-      if (head.contains(target)) headPress(target);
-      else pressed = pressAt(target);
-    },
-    { capture: true },
-  );
-  stage.addEventListener("click", () => queueMicrotask(judgePress));
+  // whatever order the listeners were added in.
+  const readPress = (event            ) => {
+    const target = event.target;
+    if (!(target instanceof Node) || !host.contains(target)) return;
+    if (head.contains(target)) {
+      headPress(target);
+      return;
+    }
+    const press = pressAt(target);
+    pressed = press;
+    if (press)
+      setTimeout(() => {
+        if (pressed === press) pressed = null;
+      });
+  };
+  document.addEventListener("click", readPress, { capture: true });
 
   // A modal over the panel, such as the image viewer opened from a rewrite's attachment,
   // is a layer the user steps into from the panel, which hands them back as it closes:
@@ -689,7 +701,7 @@ export function createBoxMotionController({
   // rewrite behind the modal and on the way back.
   const overPanel = (node                )          =>
     Boolean(node && nativeModalAdmits(node) && !nativeModalAdmits(host));
-  onCurrentLocation((node, cause) => {
+  const unhear = onCurrentLocation((node, cause) => {
     const top = getTop();
     if (!top?.thread || cause === "drop" || overPanel(node)) return;
     const view = openView();
@@ -776,9 +788,24 @@ export function createBoxMotionController({
     };
   }
 
-  function mount() {
-    follow.observe(card);
-    addEventListener("resize", announceReach);
+  follow.observe(card);
+  addEventListener("resize", announceReach);
+
+  // The box goes: what it held and what it heard go with it.
+  function release() {
+    host.removeEventListener("input", cancelMotion);
+    document.removeEventListener("click", readPress, { capture: true });
+    window.removeEventListener("resize", announceReach);
+    unhear();
+    uncover();
+    unclip();
+    follow.disconnect();
+    fit.disconnect();
+    cancelMotion();
+    gesturing?.cancel();
+    if (roomFrame) cancelRender(roomFrame);
+    roomFrame = 0;
+    pressed = null;
   }
 
   return {
@@ -794,6 +821,7 @@ export function createBoxMotionController({
     holdRoom,
     refit,
     observeThreadView,
-    mount,
+    judgePress,
+    release,
   };
 }

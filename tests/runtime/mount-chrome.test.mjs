@@ -1540,8 +1540,6 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
   assert.ok(publishedEntry);
   assert.deepEqual(registeredPaths, ["/leaf/Document[document]"]);
 
-  const chrome = app.mountChrome();
-  chrome.floatingPanel.mount();
   app.overlay?.mount();
 
   assert.equal(captureDocumentEntry(document), publishedEntry);

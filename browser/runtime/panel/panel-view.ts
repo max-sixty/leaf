@@ -111,6 +111,7 @@ import {
   VERSIONS_COMPARE_COMMAND,
 } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
+import { PressPicker } from "../annotations/composing/select-mode.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import {
@@ -724,7 +725,7 @@ const EditorsRef = Html.ref("FloatingPanel.editors", "div");
 // view holds the field, the thread's reply box, in an outlet that stands for the thread
 // (records/thread/selectors.js, `threadPart`). The page's draft keeps its editing
 // session while its box stands aside, so the box drawn again as the thread's view goes
-// takes up its caret and history (field-controller.ts, `keepPageSession`). Each box
+// takes up its caret and history (field-controller.ts, `bind`). Each box
 // says what the panel's reading says of the field and tells the panel what the user
 // asked of it.
 const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | null) => {
@@ -1607,6 +1608,52 @@ export const PageMatchCount = Html.component({
   },
 });
 
+// The page search's steps back and ahead, each the press of the picker's row for it
+// (annotations/composing/select-mode.js, `PressPicker`), as `Shift+Tab` and `Tab` step
+// in the search's field. They stand disabled while no search answers a step: one with
+// matches in, or one still finding them.
+const STEPS = [
+  { action: "previous-match", command: "page.search.match.previous" },
+  { action: "next-match", command: "page.search.match.next" },
+] as const;
+const PageMatchStepMessage = UiSchema.TaggedEnum({
+  Stepped: { command: Schema.String },
+});
+export const PageMatchSteps = Html.component({
+  name: "PageMatchSteps",
+  props: Schema.Struct({}),
+  model: Schema.Null,
+  message: PageMatchStepMessage,
+  reads: { search: PageSearch },
+}).make({
+  init: () => null,
+  update: {
+    Stepped: ($, { command }) => $.run(PressPicker.make({ command, binding: null })),
+  },
+  view: (h) => {
+    const { matches, finding } = h.reads.search;
+    const stands = matches.length > 0 || finding;
+    return contents(
+      h,
+      STEPS.map(({ action, command }) =>
+        actionPress(
+          h,
+          "symbol",
+          `lf-page-search-step lf-fp-${action}`,
+          undefined,
+          { action, key: action },
+          (press) =>
+            press
+              .attr("tabindex", "-1")
+              .attr("aria-disabled", stands ? undefined : "true")
+              .on("mousedown", () => undefined, keepsFocus)
+              .on("click", PageMatchStepMessage.Stepped({ command })),
+        ),
+      ),
+    );
+  },
+});
+
 // What waits and the page's status in the Leaf icon's tooltip, as they read when the tooltip
 // opened: the status's ages go on with the clock, and words that changed under a resting
 // pointer would move there.
@@ -1645,15 +1692,11 @@ const threadStop = (stage: PanelStageProps, key: string): string | null => {
   return null;
 };
 
-// The view hears the acts while it stands; one no panel tells hears none.
+// The view hears the acts while it stands.
 const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
   Stream.unwrap(
-    Effect.map(Effect.serviceOption(PanelActs), (told) =>
-      Option.match(told, {
-        onNone: () => Stream.empty,
-        onSome: ({ acts }) =>
-          Stream.map(acts, (act) => FloatingPanelMessage.Acted({ act })),
-      }),
+    Effect.map(PanelActs, ({ acts }) =>
+      Stream.map(acts, (act) => FloatingPanelMessage.Acted({ act })),
     ),
   ),
 );
@@ -2476,19 +2519,7 @@ export const FloatingPanelView = Html.component({
                             searchMode === "page"
                               ? PageMatchCount(h, { key: "count", props: {} })
                               : null,
-                            (["previous-match", "next-match"] as const).map((action) =>
-                              actionPress(
-                                h,
-                                "symbol",
-                                `lf-page-search-step lf-fp-${action}`,
-                                undefined,
-                                { action, key: action },
-                                (press) =>
-                                  press
-                                    .attr("tabindex", "-1")
-                                    .on("mousedown", () => undefined, keepsFocus),
-                              ),
-                            ),
+                            PageMatchSteps(h, { key: "steps", props: {} }),
                           ),
                       ),
                     // The anchored comment box's home on a page that draws its own

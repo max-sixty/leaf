@@ -688,7 +688,7 @@ consumers left on `whenDocumentPresented`:
   2. **The thread stage goes with every consumer still on it**, in two steps, since
      a wait still on the pass once the reader leaves it resolves before a package
      reader's parts commit.
-     1. **Placement and read tracking leave the stage.** _Done (#PR):_ placement
+     1. **Placement and read tracking leave the stage.** _Done (#10246):_ placement
         follows the application's state it places itself
         (`records/thread/anchor-placement.ts`, the header is the contract): the threads,
         the comment box's draft and the saved comment drafts, as a stream of the atom

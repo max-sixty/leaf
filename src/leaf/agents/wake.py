@@ -88,9 +88,11 @@ def _due_backoff(wake: dict | None, ending: str, now: float) -> bool:
     return retry_at is None or now >= retry_at
 
 
-def _clear_backoff(page: PageTransaction, ending: str) -> None:
-    """Drop a `backoff` wake on `page`'s claim while it still targets `ending`."""
-    page.clear_wake(lambda cur: _backoff_for(cur, ending) is not None)
+def _skip_wake(page: PageTransaction, claim: dict) -> bool:
+    """No nudge needed. Retire a due retry so the server stops scheduling it."""
+    if _due_backoff(claim.get("wake"), turn_ending(claim), time.time()):
+        page.update_wake(None)
+    return False
 
 
 def wake_due(wake: dict | None, ending: str, now: float) -> bool:
@@ -266,21 +268,19 @@ def _record_wake_failure(
         contextlib.suppress(FileNotFoundError, OSError),
         PageTransaction(page_dir) as txn,
     ):
-        txn.update_wake(lambda current: mark_failed(current, mark, now=time.time()))
+        if (claim := txn.claim) and (
+            failed := mark_failed(claim.get("wake"), mark, now=time.time())
+        ):
+            txn.update_wake(failed)
 
 
-def _wake_nudged(claim: dict, ending: str) -> bool:
-    wake = claim.get("wake")
-    return wake is not None and wake["ending"] == ending and wake["state"] == "nudged"
-
-
-def _sibling_nudged(session_id: str, page_dir: Path, ending: str) -> bool:
-    """Whether another claim held by `session_id` already stands `nudged` for
-    `ending`."""
-    target = page_dir.resolve()
+def _nudged(claims: list[dict], ending: str) -> bool:
+    """Whether any page has already woken this session for this turn ending."""
     return any(
-        Path(sibling["page"]).resolve() != target and _wake_nudged(sibling, ending)
-        for sibling in claim_records(session_id)
+        (wake := claim.get("wake"))
+        and wake["ending"] == ending
+        and wake["state"] == "nudged"
+        for claim in claims
     )
 
 
@@ -293,51 +293,50 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
     nudge as due (`activity.nudge_due`): the claimant takes no input because its
     turn was seen to end, closed by Stop or interrupted as its harness's record
     says. Each ending gets one nudge across the session (`wake`, checked against
-    sibling claims), so a user acting across pages queues one turn rather than
+    all its claims), so a user acting across pages queues one turn rather than
     several, while a turn interrupted again after a new prompt is messaged again.
 
-    Runs under the page's lock so `update_wake` is exact."""
+    The caller's page lock keeps the claim's wake state fixed. The session lock
+    spans the check, send and mark so two pages cannot both send before either
+    records its nudge."""
     claim, page_dir = page.active_claim, page.page_dir
     if not claim:
         return False
     mark = turn_ending(claim)
     now = time.time()
-    in_due_backoff = _due_backoff(claim.get("wake"), mark, now)
-    if wait_is_live(page_dir, claim["id"]):
-        if in_due_backoff:
-            _clear_backoff(page, mark)
+    wake = claim.get("wake")
+    if not wake_due(wake, mark, now):
         return False
+
+    if wait_is_live(page_dir, claim["id"]):
+        return _skip_wake(page, claim)
     present, turn = claimant_reading(page_dir, page.events)
     if not nudge_due(present, turn):
-        if in_due_backoff:
-            _clear_backoff(page, mark)
+        return _skip_wake(page, claim)
+    if (harness := claim_harness(claim)) is None:
         return False
-    if _sibling_nudged(claim["id"], page_dir, mark):
-        if in_due_backoff:
-            _clear_backoff(page, mark)
-        return False
-    if (
-        not wake_due(claim.get("wake"), mark, now)
-        or (harness := claim_harness(claim)) is None
-    ):
-        return False
-    harness_name = harness.name
-    if not harness.nudge(
-        lambda: (
-            NUDGE_OPENING + (left_line(page, left) if left else _unwatched_input(page))
-        ),
-        title="Leaf: reminder" if left else "Leaf: new input",
-        on_failure=lambda code, detail: _record_wake_failure(
-            page_dir, mark, harness_name, code, detail
-        ),
-    ):
-        if in_due_backoff:
-            page.update_wake(
-                lambda cur: mark_failed(cur, mark, now=now, allow_backoff=True)
-            )
-        return False
-    page.update_wake(lambda current: mark_nudged(current, mark))
-    return True
+    with flocked(session_lock_path(claim["id"])):
+        current = page.active_claim
+        if current is None or turn_ending(current) != mark:
+            return False
+        if _nudged(claim_records(claim["id"]), mark):
+            return _skip_wake(page, claim)
+        harness_name = harness.name
+        if not harness.nudge(
+            lambda: (
+                NUDGE_OPENING
+                + (left_line(page, left) if left else _unwatched_input(page))
+            ),
+            title="Leaf: reminder" if left else "Leaf: new input",
+            on_failure=lambda code, detail: _record_wake_failure(
+                page_dir, mark, harness_name, code, detail
+            ),
+        ):
+            if _backoff_for(wake, mark):
+                page.update_wake(mark_failed(wake, mark, now=now, allow_backoff=True))
+            return False
+        page.update_wake(mark_nudged(wake, mark))
+        return True
 
 
 def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool:
@@ -356,25 +355,17 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         claim = page.active_claim
         if claim is None:
             return False
-        mark = turn_ending(claim)
-        due_backoff = _due_backoff(claim.get("wake"), mark, time.time())
-
-        def settle_backoff() -> bool:
-            if due_backoff:
-                _clear_backoff(page, mark)
-            return False
-
         harness = claim_harness(claim)
         if only_interrupted and turn_closed(claim):
             if harness is None or harness.watches_between_turns():
-                return settle_backoff()
+                return _skip_wake(page, claim)
         work = read_work(page_dir, page.events)
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
         left = left_owed(page, work)
         if left and (left.updates or left.promises):
             return wake_page(page, Left(left.updates, left.promises, []))
-        return settle_backoff()
+        return _skip_wake(page, claim)
 
 
 def _wake_queued_locked(session_id: str) -> bool:
@@ -388,7 +379,7 @@ def _wake_queued_locked(session_id: str) -> bool:
         return False
     claims = [claim for claim in claim_records(session_id) if claim_is_active(claim)]
     ending = turn_ending(record)
-    if any(_wake_nudged(claim, ending) for claim in claims):
+    if _nudged(claims, ending):
         return False
     harness = next(
         (h for claim in claims if (h := claim_harness(claim)) is not None),
@@ -462,4 +453,4 @@ def note_woken(session_id: str) -> None:
         with contextlib.suppress(FileNotFoundError), PageTransaction(page_dir) as page:
             if claim := page.active_claim:
                 mark = turn_ending(claim)
-                page.update_wake(lambda current, m=mark: mark_nudged(current, m))
+                page.update_wake(mark_nudged(claim.get("wake"), mark))

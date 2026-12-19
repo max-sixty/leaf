@@ -486,7 +486,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     mark = presence_model.turn_ending(claim)
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": mark,
                 "state": "backoff",
                 "attempts": 1,
@@ -542,7 +542,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     )
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": mark,
                 "state": "backoff",
                 "attempts": 1,
@@ -557,7 +557,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     # A stale backoff from an older turn ending never arms `wake_retry_at` or spins.
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": "old-turn@2026-12-01T00:00:00Z",
                 "state": "backoff",
                 "attempts": 1,

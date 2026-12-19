@@ -1783,7 +1783,13 @@ export function createFloatingPanel({
   // drafts the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and
   // pressing the Leaf icon opens Threads, which lists them (`leafOpens`). The user asked for
   // both, so a put-away draft stays in sight without opening Threads. A draft whose box
-  // is open doesn't count, so typing in a box doesn't dot the Leaf icon.
+  // is open doesn't count, so typing in a box doesn't dot the Leaf icon. The page's own
+  // draft is on no list, since the field shows it, so it counts while the folded panel
+  // hides the field (`keptDrafts`), as a draft put away elsewhere on the page does.
+  function keptDrafts(get          ) {
+    const folded = isFolded(get(store.atom), get);
+    return get(putAwayDraftsAtom).length + (folded && hasFieldDraft(get) ? 1 : 0);
+  }
   function leafCounts(get           = readAtom) {
     const news = newCount(get);
     const agent = news > 0 ? get(agentAtom) : "";
@@ -1795,7 +1801,7 @@ export function createFloatingPanel({
         threads(get).some(
           (thread) => isNews(thread) && threadLeading(thread, agent)?.turn === "user",
         ),
-      kept: news ? 0 : get(putAwayDraftsAtom).length,
+      kept: news ? 0 : keptDrafts(get),
     };
   }
   // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead
@@ -1816,15 +1822,15 @@ export function createFloatingPanel({
   // menu while a page mode stands (so the Leaf icon acts as its launcher interrupt without
   // leaving the mode) or while an error waits unseen in its Errors list, so the dotted
   // Leaf icon opens to the dotted row; else On Me while anything waits on the user; else
-  // Threads while a thread holds a reply they have not read or a draft they put away;
-  // else the menu.
+  // Threads while a thread holds a reply they have not read or a draft they put away, or
+  // the fold hides the page's, which the field under Threads shows; else the menu.
   function leafOpens(
     reading                                        ,
     get           = readAtom,
   )                            {
     if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "user";
-    return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
+    return newCount(get) || keptDrafts(get) ? "threads" : "menu";
   }
   // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
   // them.

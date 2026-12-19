@@ -84,10 +84,7 @@ def definitions(module: Path) -> dict[str, set[str]]:
 
 
 def get_assert(output: str, context: dict) -> dict:
-    response = context["providerResponse"]
-    if response.get("error"):
-        return {"pass": False, "score": 0.0, "reason": f"unscored: {response['error']}"}
-    page = Path(response["metadata"]["work"]) / "page"
+    page = Path(context["providerResponse"]["metadata"]["work"]) / "page"
     index = page / "index.html"
     placed = (
         {record["tag"] for record in SourceDocument(index.read_text()).lf_elements}

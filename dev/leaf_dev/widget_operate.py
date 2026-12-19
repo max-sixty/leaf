@@ -1,36 +1,78 @@
-"""Shared browser operation helpers for deterministic widget eval graders.
-
-Used by `widget_rating.py` and `widget_review_surface.py` so every stateful widget
-grader exercises the full action -> log admission -> visible update -> reload
-persistence -> `history.undo` -> undo admission -> visible revert cycle without
-copying Playwright boilerplate.
-"""
+"""Run widget graders on disposable live copies of the saved eval page."""
 
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
+from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.log.event_log import read_events
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import settle
+from leaf_dev import ROOT
+from leaf_dev.browser import headless_shell, load, settle, tab
 from leaf_dev.in_page import key_routes
-from leaf_dev.serving import PageClient, ServedPage
+from leaf_dev.serving import PageClient, ServedPage, live_copies
 
-CONTROL_SELECTOR = "button, [role='button'], [role='radio'], input[type='radio']"
 EVENT_TIMEOUT_MS = 8000
+Verdict = tuple[bool, str, dict]
 
-SNAPSHOT_JS = f"""(el) => {{
-  const selector = {json.dumps(CONTROL_SELECTOR)};
-  const roots = el.shadowRoot ? [el.shadowRoot, el] : [el];
-  const seen = new Set();
-  const controls = [];
-  for (const root of roots) {{
-    for (const node of root.querySelectorAll(selector)) {{
-      if (seen.has(node)) continue;
-      seen.add(node);
-      const cs = getComputedStyle(node);
-      controls.push({{
+
+def grade_widget(
+    context: dict, name: str, operate: Callable[[Page, ServedPage], Verdict]
+) -> dict:
+    metadata = context["providerResponse"]["metadata"]
+    page = Path(metadata["work"]) / "page"
+    payload = Path(metadata["payload"]) if metadata.get("payload") else ROOT
+
+    def run(served: ServedPage) -> Verdict:
+        errors: list[str] = []
+        with headless_shell() as browser, tab(browser) as view:
+            view.on("pageerror", lambda error: errors.append(str(error)))
+            load(view, served.address)
+            passed, reason, details = operate(view, served)
+        if errors:
+            problem = f"page errors: {'; '.join(errors)}"
+            return (
+                False,
+                problem if passed else f"{reason}; {problem}",
+                {**details, "pageerrors": errors},
+            )
+        return passed, reason, details
+
+    if not (page / "index.html").is_file() or not (page / "events.jsonl").is_file():
+        passed, reason, details = False, f"no initialized page at {page}", {}
+    else:
+        try:
+            # Playwright's sync API needs a thread without a running event loop.
+            with (
+                live_copies([page], payload, plain=False) as (served,),
+                ThreadPoolExecutor(1) as pool,
+            ):
+                passed, reason, details = pool.submit(run, served).result()
+        except Exception as error:
+            passed, reason, details = False, f"could not run {name}: {error}", {}
+    return {
+        "pass": passed,
+        "score": float(passed),
+        "reason": reason,
+        "metadata": {name: details},
+    }
+
+
+def controls(widget: Locator) -> Locator:
+    return widget.locator(
+        "button, [role='button'], [role='radio'], input[type='radio']"
+    )
+
+
+def snapshot(widget: Locator) -> dict:
+    # The index chosen here must address the same button in controls(widget).nth().
+    return {
+        "text": widget.evaluate("""el => [el.shadowRoot, el]
+            .map(root => root?.textContent?.trim() || "").join(" ").trim()"""),
+        "controls": controls(widget).evaluate_all("""nodes => nodes.map(node => ({
         tag: node.tagName.toLowerCase(),
         text: (node.textContent || "").trim(),
         ariaLabel: node.getAttribute("aria-label") || "",
@@ -45,7 +87,7 @@ SNAPSHOT_JS = f"""(el) => {{
         ariaDisabled: node.getAttribute("aria-disabled"),
         disabled: Boolean(node.disabled),
         inert: Boolean(node.closest("[inert]")),
-        pointerEvents: cs.pointerEvents,
+        pointerEvents: getComputedStyle(node).pointerEvents,
         checked: Boolean(node.checked),
         dataSelected:
           node.getAttribute("data-selected") ??
@@ -53,16 +95,8 @@ SNAPSHOT_JS = f"""(el) => {{
           node.getAttribute("data-state"),
         className: typeof node.className === "string" ? node.className : "",
         style: node.getAttribute("style") || "",
-      }});
-    }}
-  }}
-  const text = roots.map((root) => (root.textContent || "").trim()).join(" ").trim();
-  return {{
-    controls,
-    text,
-    inExhibit: el.matches("[data-lf-exhibit] *"),
-  }};
-}}"""
+      }))"""),
+    }
 
 
 def event_post(kind: str, widget_id: str | None = None):
@@ -81,24 +115,24 @@ def event_post(kind: str, widget_id: str | None = None):
 
 
 def verify_action_reload_undo(
-    view,
-    client: PageClient,
     served: ServedPage,
     *,
     tag: str,
     widget_id: str,
-    locator,
+    locator: Locator,
     control_index: int,
     initial: dict,
-    action_label: str = "control",
+    action_label: str,
     verify_detail: Callable[[dict], str | None] | None = None,
-) -> tuple[dict | None, str | None]:
+) -> tuple[dict, str | None]:
     """Click `control_index` inside `locator`, then verify action admission, visible
     update, reload persistence, Undo admission (`undoes == action.id`), and revert.
 
     Returns `(details, None)` on success or `(partial_details, error_message)` on failure.
     """
-    control = locator.locator(CONTROL_SELECTOR).nth(control_index)
+    view = locator.page
+    client = PageClient(served.address)
+    control = controls(locator).nth(control_index)
     control.scroll_into_view_if_needed()
     rendered(view)
     try:
@@ -143,7 +177,7 @@ def verify_action_reload_undo(
 
     view.evaluate("() => document.activeElement?.blur()")
     rendered(view)
-    after_click = locator.evaluate(SNAPSHOT_JS)
+    after_click = snapshot(locator)
     if after_click["controls"] != initial["controls"]:
         surface = "controls"
     elif after_click["text"] != initial["text"]:
@@ -155,12 +189,8 @@ def verify_action_reload_undo(
 
     view.reload()
     settle(view)
-    reloaded = view.locator(f"{tag}[id={json.dumps(widget_id)}]").first
-    after_reload = reloaded.evaluate(SNAPSHOT_JS)
-    if (
-        after_reload[surface] != after_click[surface]
-        or after_reload[surface] == initial[surface]
-    ):
+    after_reload = snapshot(locator)
+    if after_reload[surface] != after_click[surface]:
         return {"action": admitted, "surface": surface}, (
             f"recorded action on <{tag} id={widget_id}> did not survive reload"
         )
@@ -211,19 +241,10 @@ def verify_action_reload_undo(
 
     view.evaluate("() => document.activeElement?.blur()")
     rendered(view)
-    after_undo = reloaded.evaluate(SNAPSHOT_JS)
-    if (
-        after_undo[surface] != initial[surface]
-        or after_undo[surface] == after_click[surface]
-    ):
+    after_undo = snapshot(locator)
+    if after_undo[surface] != initial[surface]:
         return {"action": admitted, "undo": admitted_undo, "surface": surface}, (
             f"<{tag} id={widget_id}> did not revert after Undo"
         )
 
-    return {
-        "action": admitted,
-        "undo": admitted_undo,
-        "surface": surface,
-        "after_undo": after_undo,
-        "locator": reloaded,
-    }, None
+    return {"action": admitted, "undo": admitted_undo, "surface": surface}, None

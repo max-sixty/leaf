@@ -5,7 +5,7 @@ import subprocess
 
 from conftest import LEAF_COMMAND
 
-from leaf_dev import ROOT, arms, widget_rating
+from leaf_dev import ROOT, arms, widget_operate, widget_rating
 
 REGISTRY = {
     "lf-rating": {
@@ -73,3 +73,29 @@ def test_widget_rating_operates_saved_page_copy(tmp_path):
     assert {
         path: path.read_bytes() for path in page.rglob("*") if path.is_file()
     } == saved_before
+
+
+def test_rating_with_slotted_and_nested_controls(browser):
+    """The button identified as 4 must still be 4 when Playwright clicks it."""
+    view = browser.new_page()
+    view.set_content("""
+        <lf-rating>
+          <button>Reset</button>
+          <template shadowrootmode="open">
+            <slot></slot>
+            <div>
+              <template shadowrootmode="open">
+                <button>1</button><button>2</button><button>3</button>
+                <button>4</button><button>5</button>
+              </template>
+            </div>
+          </template>
+        </lf-rating>
+    """)
+    rating = view.locator("lf-rating")
+    snapshot = widget_operate.snapshot(rating)
+    choice = widget_rating._choose_button(snapshot["controls"])
+    assert isinstance(choice, tuple), choice
+    index, digit, _ = choice
+    button = widget_operate.controls(rating).nth(index)
+    assert button.inner_text() == digit == "4"

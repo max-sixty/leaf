@@ -23,7 +23,7 @@ from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
-from leaf.base.state import now_iso, state_home
+from leaf.base.state import now_iso, page_key, state_home
 from leaf.records.activity import (
     Turn,
     blocking_answers,
@@ -187,9 +187,7 @@ def unlisted_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]
     server = running_server(page_dir)
     if server is not None:
         listing = read_page_listing(page_dir, server)
-        if listing is None:
-            return None, True, server["url"]
-        return {**listing, "url": server["url"]}, False, server["url"]
+        return listing, listing is None, server["url"]
     if service := _restarting_service(page_dir):
         return None, True, page_url(service["host"], service["port"], host_key())
     return None, False, None
@@ -233,16 +231,7 @@ def live_pages(among: set[Path] | None = None) -> list:
         try:
             listing = read_page_listing(candidate, info, record=record)
             if listing is not None:
-                leaves.append(
-                    (
-                        candidate,
-                        {
-                            **listing,
-                            "page_key": record["page_key"],
-                            "url": info["url"],
-                        },
-                    )
-                )
+                leaves.append((candidate, listing))
         except Exception:
             continue
     return sorted(leaves, key=lambda leaf: leaf[1]["title"].lower())
@@ -291,6 +280,7 @@ def page_list() -> list[dict]:
         listed.append(
             {
                 "page": str(page),
+                "page_key": page_key(page),
                 "title": title,
                 "url": url,
                 "on_user": on_user,

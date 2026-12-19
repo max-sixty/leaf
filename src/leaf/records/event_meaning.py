@@ -7,7 +7,7 @@ referenced element still changes containment without changing an old event.
 
 from functools import cached_property
 
-from leaf.log.events import event_document, thread_structure
+from leaf.log.events import event_document
 from leaf.log.projection import page_reading
 from leaf.log.questions import action_answers
 from leaf.source.passages import enclosing_of
@@ -164,14 +164,13 @@ def admit_widget_event(sender, event: dict, readings: AdmissionReadings) -> dict
     """Stamp server-owned meaning after command validation, under the append lock.
 
     `sender` is the authored document of the revision the command names."""
-    events, registry = readings.events, readings.registry
     record = sender.by_id.get(event["widget"])
     scope = "page"
     if record is None:
-        record = thread_structure(events).by_id[event["widget"]]
+        record = readings.thread.by_id[event["widget"]]
         scope = "thread"
     admitted = dict(event)
-    admitted["meaning"] = state_meaning(event, record, registry, scope)
+    admitted["meaning"] = state_meaning(event, record, readings.registry, scope)
     answers, closes = answer_meaning(record, admitted, readings)
     if answers:
         admitted["meaning"]["answer"] = closes

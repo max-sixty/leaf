@@ -73,10 +73,10 @@ PAGE_LISTING = Record(
 def read_page_listing(
     page_dir: Path, service: Mapping[str, object], *, record=None
 ) -> dict | None:
-    """The listing this live service's own incarnation published for the page, from
-    `record` where the caller has already read it."""
+    """The live page as its neighbours see it, with the key its server published
+    and the URL at which that same server is running."""
     if record is None:
         record = PAGE_LISTING.read(page_listing_path(page_dir))
     if record is None or record["server_id"] != service["server_id"]:
         return None
-    return record["listing"]
+    return {**record["listing"], "page_key": record["page_key"], "url": service["url"]}

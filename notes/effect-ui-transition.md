@@ -291,7 +291,7 @@ have landed. "Completed items" below lists the PRs.
          `paintSearchMatches`, the Go-to and mode words of `paintStatusContext` and its
          store, `setNoticeContext`, the hint session's repaints for the Go-to words and
          its `offered`, and the field's `modeStands`.
-         - **Its second PR, the walk's position: done (#PR).** Every walk's reader
+         - **Its second PR, the walk's position: done (#10332).** Every walk's reader
            reads what it counts through `get`, so where the walk stands is a reading
            (`records/walk-position.ts`, `walkPosition`), which commands read as it
            stands. One host Layer publishes it for the panel once per frame

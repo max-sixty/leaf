@@ -1378,6 +1378,25 @@ test("message line starts keep their promises through typing and Backspace", asy
       }
     }
   }
+  // Splitting at the first word adds an empty item above it. Count the bullets
+  // too, since a dash read as part of the paragraph would take the same space.
+  for (const [marker, split] of [
+    ["- ", "- \n- "],
+    ["1. ", "1. \n2. "],
+    ["- [x] ", "- \n- [x] "],
+  ]) {
+    const source = `Prose\n${marker}Start\n- `;
+    const field = await draftField(source, source.indexOf("Start"));
+    const after = field.type("⏎");
+    const { state } = field.view;
+    assert.equal(after, `Prose\n${split}Start\n- `);
+    assert.equal(state.selection.main.head, after.indexOf("Start"));
+    assert.equal(
+      previewInfo(state).boxes.filter((box) => box.cls.includes("lf-md-listed")).length,
+      3,
+      after,
+    );
+  }
   // Removing the marker from either side leaves the words on their own line.
   const table = "| a | b |\n| - | - |\n| c | d |";
   for (const marker of [...markers, "> "]) {
@@ -1582,7 +1601,8 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at th
 //   formats (structural keys conserve all; word typing adds one char; Backspace/Delete
 //   never leaks markup or drops more than one word char; file edits never leak `\`).
 // - R4 (Framing): untouched outer blocks strictly before/after an edit keep path, kind,
-//   text, and inline formats.
+//   text, and inline formats. In a message a single edit changes the number of lines
+//   on either side of the selection by at most one, apart from pasted line breaks.
 // - R5 (Caret offset): shown-regime structural keys keep `shownNonWsBefore(caret)` fixed
 //   and word typing advances it by 1.
 // - R6 (Liveness / focus): Enter and Shift+Enter are never silent no-ops; Backspace and
@@ -2078,8 +2098,8 @@ function classifyStep(state, key, message, blocks) {
   };
 }
 
-// A line holding only a bare list or task marker (which standalone `renderMarkdown` shows
-// literally until words follow; `field-editor-reading.ts`).
+// A list or task marker without words can read differently at the end of a draft,
+// where the editor anticipates the next word (`field-editor-reading.ts`).
 const BARE_ITEM = /(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*(\n|$)/;
 
 /** Check R1–R6 for a single executed step. */
@@ -2116,6 +2136,21 @@ function checkStepInvariants({
         `${label}: [${undoneSel.anchor},${undoneSel.head}] !== [${beforeSel.anchor},${beforeSel.head}]`,
       );
     field.view.state = after;
+  }
+
+  // R4: Count from each end so replacing a selection costs nothing and a split
+  // between paired brackets can open one line on each side of the caret.
+  if (message) {
+    const above = (s) => s.doc.lineAt(s.selection.main.from).number - 1;
+    const below = (s) => s.doc.lines - s.doc.lineAt(s.selection.main.to).number;
+    const pasted = keyGroup === "paste" ? key.split("\n").length - 1 : 0;
+    const top = above(after) - above(before) - pasted;
+    const bottom = below(after) - below(before);
+    if (Math.abs(top) > 1 || Math.abs(bottom) > 1)
+      recordFailure(
+        "R4 message lines",
+        `${label}: ${top} above, ${bottom} below, left ${JSON.stringify(now)}`,
+      );
   }
 
   // R6: Enter and Shift-Enter are never silent unhandled no-ops on an editable field.
@@ -2528,6 +2563,7 @@ async function checkGeneratedEdit(n, next, label) {
 const ENUMERATED_DRAFTS = [
   "",
   "Alpha bravo",
+  "Para.\n- Start\n- ",
   "Alpha.\n\nBravo.",
   "Alpha.\n\n\nBravo.",
   "Alpha\\\nBravo",

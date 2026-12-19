@@ -110,6 +110,18 @@
     "words": "- * # 1. done -"
   },
   {
+    "source": "Prose\n- \n- Start\n- ",
+    "html": false,
+    "elements": ["p", "ul", "li", "li", "li"],
+    "words": "Prose Start"
+  },
+  {
+    "source": "Prose\n2. \n١. \n1. \n2. Start",
+    "html": false,
+    "elements": ["p", "br", "br", "ol", "li", "li"],
+    "words": "Prose 2. ١. Start"
+  },
+  {
     "source": "- - one\n- 2. two\nafter\n\n> - quoted\nreply",
     "html": false,
     "elements": ["ul", "li", "li", "p", "blockquote", "ul", "li", "p"],

@@ -145,7 +145,7 @@ def test_a_start_holds_until_its_generation_ends():
 
     interrupted = activity_model.claimant_turn(
         present(live_turn={"state": "idle", "since": iso(7)}),
-        iso(6),
+        [{"kind": "start", "ts": iso(6)}],
         base + timedelta(minutes=8),
     )
     assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)

@@ -1320,7 +1320,9 @@ def test_end_on_a_row_stops_before_a_code_span_the_next_row_opens(
     either, by the engine's measure of the row, and a letter typed after the backtick
     went into the code. End stops before the backtick, so the letter goes before the
     code."""
-    words = " ".join(f"word{i} `alpha{i}`" for i in range(40))
+    # Equal-width pairs can put a word at the start of nearly every row.
+    # Vary the span lengths so several wraps land just before a backtick.
+    words = " ".join(f"word{i} `{'x' * i}`" for i in range(1, 25))
     url = serve(
         leaf_page(
             "End", f'<h1>End</h1><lf-draft id="spans"><pre>{words}</pre></lf-draft>'

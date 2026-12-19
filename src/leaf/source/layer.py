@@ -847,19 +847,25 @@ def forget_layers() -> None:
 def layer_identity(roots: list[Path]) -> str:
     """Identify what a layer composed from `roots` gives an open document to run, so
     a tab whose layer this no longer names reloads (`layer-registry.md`, "Layer
-    identity"): each root's name, in order, and the files of each root Leaf doesn't
-    ship (`package_files`), an installed package's snapshot or a page's copy of a
-    package, wherever either stands. A root Leaf ships, the kernel's or a bundled
-    package, adds its name alone, since its bytes change only with Leaf itself,
-    which a server names apart (`runtime_selection.ServingRuntime.identity`). An
-    installed package that takes a bundled one's name is the user's, and adds its
-    files."""
+    identity"): each root's name, in order, and the files a browser receives of each
+    root Leaf doesn't ship (`package_files`, less the agent instructions), an
+    installed package's snapshot or a page's copy of a package, wherever either
+    stands. A root Leaf ships, the kernel's or a bundled package, adds its name
+    alone, since its bytes change only with Leaf itself, which a server names apart
+    (`runtime_selection.ServingRuntime.identity`). An installed package that takes a
+    bundled one's name is the user's, and adds its files."""
     return files_identity(
         {
             f"{index}:{root.name}": (
                 b""
                 if root == ASSETS or root.parent == BUNDLED_PACKAGES
-                else files_identity(package_files(root)).encode()
+                else files_identity(
+                    {
+                        path: data
+                        for path, data in package_files(root).items()
+                        if not path.startswith(f"{INSTRUCTIONS_DIR}/")
+                    }
+                ).encode()
             )
             for index, root in enumerate(roots)
         }

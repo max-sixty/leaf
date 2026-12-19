@@ -47,8 +47,9 @@ protocol ("Page protocol"):
 ## Layer identity
 
 An open document speaks the identity of the layer it runs under (`layer.layer_identity`):
-a digest of the composed packages' names, in order, and of the files of each package Leaf
-doesn't ship, an installed package's snapshot or a page's copy. A package Leaf ships, the
+a digest of the composed packages' names, in order, and of the files a browser receives
+of each package Leaf doesn't ship, an installed package's snapshot or a page's copy; the
+packages' agent instructions are left out. A package Leaf ships, the
 kernel's or a bundled one, adds only its name, since its bytes change only with Leaf,
 which the runtime identity covers. No file stores the identity: every Leaf computes it
 from a selection as it composes the layer, so a `package install` of a selected name, or

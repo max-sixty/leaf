@@ -701,10 +701,6 @@ const presentedControls = (offered                    ) =>
     ...controls.values(),
   ]);
 
-export function contributionContains(offered                    , node             ) {
-  return presentedControls(offered).some((control) => renderedUnder(node, control));
-}
-
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered                    ) =>
   presentedControls(offered).some((control) => currentLocationIn(readAtom, control));

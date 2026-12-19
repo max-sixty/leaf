@@ -605,7 +605,7 @@ Each document-pass stage goes in the PR that removes its last user.
       carry its opening's intent. The fix keeps the element and the intent in a host
       record of the opening, as a `Leaving` is kept, so the messages and the event name
       only the opening and `ShowOnPage` reads the record.
-  - **Design mode's aim label (1d C): done (#PRNUM).** The name under the pointer is a
+  - **Design mode's aim label (1d C): done (#10244).** The name under the pointer is a
     view's (`AimLabel`, `annotations/design.ts`; the comment over it is the contract),
     drawn by the placement contract in a paint set of its own: the view binds the label
     once and draws it in its home, or unseen at the window's corner until a placement

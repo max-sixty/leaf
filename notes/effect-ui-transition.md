@@ -145,10 +145,10 @@ have landed. "Completed items" below lists the PRs.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
-- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 have landed and the
-  document pass is gone. What remains: the boot's waits and `anchoringReady`,
-  `dom/repaint.ts`, the `afterDraw`/`afterScript` callers outside `partView` that stand
-  in for a draw's commit, and `browser/leaf.ts`'s imperative boot runners. Keep
+- **2a. Item 12 (Stage scheduler & orphaned glue).** Steps 1 and 2 and step 3's startup
+  waits have landed, and the document pass is gone. What remains, in step 3's entries
+  below: `dom/repaint.ts`, the `afterDraw`/`afterScript` callers outside `partView` that
+  stand in for a draw's commit, and `browser/leaf.ts`'s imperative boot runners. Keep
   end-of-script coalescing for browser observers and delivery, as a refused gesture's
   error waits for every answer listener (`host/delivery.ts`). Keep region and rendering
   completion (`base/presentation.ts`, `createPresentationCoordinator`;
@@ -181,13 +181,58 @@ have landed. "Completed items" below lists the PRs.
        press's result first.
   3. **Boot and readiness.** Keep an explicit owner for the wait before authored
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
-     lazy rendering and region completion. Widget startup waits for whole-app
-     presentation (`records/widget-loader.ts`), which this step takes.
+     lazy rendering and region completion. Its entries land in this order:
+     - **Startup's waits: done (#PRNUM).** The page's script runner owns the one wait
+       before the page's scripts and the fact that they have run (`runHeadScripts`;
+       `state/page-source.ts`, `pageScriptsRan`): it waits for whole-app presentation,
+       which counts a seat only once the draw that shows its widget has committed, runs
+       the scripts, and says they have run. Anchoring is a reading of that fact
+       (`readings/anchor-resolution.ts`, `anchoringIsReady`), which placement follows,
+       placing every anchor as it opens (`records/thread/anchor-placement.ts`). The
+       render check's replay (`host/widget-seat.ts`, `replayWidgets`) and the coverage
+       stamp (`records/projection/presentation.ts`) read what the draw they wait for left
+       with no further wait, since a write queues the root's flush ahead of any wait
+       that starts after it. It deleted `upgradeWidgets` with its two waits, the
+       hand-set `anchoringReady` with boot's writes, its rollback and its `placeAgain`,
+       and the `afterDraw`s before the page's scripts, the replay's answer and the
+       stamp. `startPage` and `presentPage` keep the rest of the sequence until C2.
      - Component requirements drop out on their way to `mountDocument` in four places:
        `ChromeRoot`'s `R` is `any`, `contents` returns `never`, `drawRoot` drops a
        widget's child `R`, and `mountRoot` supplies `R` by a cast. Once they carry it,
        omitting the view's entire Command Layer, or #10255's `SettleThreads` from the
        panel view's Layer, fails to type-check.
+     - **E. Reveal and travel land on what the reveal drew.** `reveal` waits for
+       whole-app presentation once a widget-drawn `<details>` toggles
+       (`dom/widget-elements.ts`, `presentedAfterDraw`), so travel into a widget waits on
+       unrelated busy widgets and tasks; it waits on the revealed widgets' own regions,
+       and travel's `afterDraw` on `ready` (`features/anchor-travel.ts`,
+       `scrollToElement`, `scrollToRange`) goes with it.
+     - **F. The panel's head-press hold.** A press on the thread view's head writes the
+       room it holds once the press's script ends (`panel/box-motion-controller.ts`,
+       `headPress`, `afterScript(syncRoom)`); it lands from the view's commit instead.
+     - **D. `dom/repaint.ts`.** Each painter that boot hands `mountRepaint`
+       (`application.ts`, `liveRepaintPainters`) becomes a reading that its view or host
+       service follows, which deletes `mountRepaint`, `repaint` and the painter list. It
+       lands before C1, since the list is one of `mountChrome`'s outputs.
+     - **C1. The chrome's controllers join the root's Layer.** `mountChrome` and the
+       `.mount()` and `declare*` calls after it (`browser/leaf.ts`), most of which add
+       document listeners they never release, become Layers built and released in the
+       root's scope, and the panel's gesture subscription (`floating-panel.ts`,
+       `playGesture`) lives as long as the panel. Deletes `mountChrome` and boot's list
+       of mounts.
+     - **C2. The startup sequence joins the root.** `startPage` and `presentPage` become a
+       host service the root starts, which presents the page once its first answer is
+       applied and drawn, following the application's phase and whole-app presentation,
+       rather than as the state feed calls it on each read, tick and return. Deletes
+       `startFeed`'s `present` parameter and its calls (`host/state-feed.ts`), and boot's
+       hand dispatch of `lf-presentation` (`readings/presentation.ts`, `PRESENTATION`), a
+       one-time event that stands in for the page having presented; its listeners
+       (`records/questions/view.ts`, `lf-toc`) follow that fact instead. Needs C1's
+       controllers.
+     - **G, only if no entry above takes it.** A seat holds its region a microtask past
+       publishing its outputs, so its consumers' claims join it (`host/widget-seat.ts`,
+       `PublishOutputs`, `afterDraw`); by the startup waits' reading of the root's flush
+       the hold may be unneeded, which a probe at the moment the region presents shows.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

@@ -27,7 +27,8 @@ type Box = { left: number; top: number; bottom: number; width?: number };
 
 /** Where the open draft's caret stands (`phase: "before"`), or where the letter just
  *  typed there drew (`phase: "after"`, given the line and column the first reading
- *  returned), with the markup its line hides or dims; null when the draft is closed. */
+ *  returned), with its line's hidden or dimmed markup and inline widgets. Returns
+ *  null when the draft is closed. */
 export function caretProbe(
   draft: HTMLElement,
   {
@@ -52,14 +53,13 @@ export function caretProbe(
   for (const d of view.state.facet(EditorView.decorations)) {
     const set = typeof d === "function" ? d(view) : d;
     set.between(line.from, line.to, (from, to, val) => {
-      // CodeMirror types `spec`, the config each decoration was made from, as `any`;
-      // this reads the two fields a mark or line decoration's config may set.
+      // CodeMirror types the decoration's config as `any`.
       const spec: Pick<Parameters<typeof Decoration.mark>[0], "class" | "attributes"> =
         val.spec;
       if (
-        // `isReplace` is CodeMirror's own field on a decoration, outside its declared
-        // types; no declared field tells a replace decoration from a widget.
-        ("isReplace" in val && val.isReplace) ||
+        // A replacement spans source. A widget beside it, like the picture after
+        // its Markdown, can also disappear on typing and rewrap the words.
+        (val.point && (from !== to || "widget" in spec)) ||
         /\blf-md-(unseen|mark)\b/.test(spec.class ?? "") ||
         spec.attributes?.part === "lf-external-mark"
       ) {
@@ -99,16 +99,23 @@ export function caretProbe(
   };
   if (phase === "before") {
     if (!sel.empty) return { skipped: "selection" };
-    // Prefer the native collapsed selection rect when laid out: at the end of an
-    // inclusive mark wearing `::after` (such as an external link), CodeMirror's
-    // `coordsAtPos` in Chromium reports past the icon while the native caret stands
-    // before it, where typed letters land.
+    // A collapsed DOM range can report the end of the row before a wrap even
+    // when Home put the caret at the next row's start. CodeMirror's association
+    // picks the row. Within it prefer the native caret, since CodeMirror can
+    // report the position past an external link's icon in Chromium.
     const nativeSel = root.getSelection?.() ?? document.getSelection();
     const nativeRect = nativeSel?.rangeCount
       ? nativeSel.getRangeAt(0).getBoundingClientRect()
       : null;
+    const row = view.coordsAtPos(sel.head, sel.assoc || 1);
     const coords =
-      nativeRect && nativeRect.height > 0 ? nativeRect : view.coordsAtPos(sel.head);
+      nativeRect &&
+      nativeRect.height > 0 &&
+      (!sel.assoc ||
+        !row ||
+        (row.top < nativeRect.bottom && row.bottom > nativeRect.top))
+        ? nativeRect
+        : row;
     if (!coords) return { skipped: "unmeasured" };
     const content = view.contentDOM.getBoundingClientRect();
     const prev = sel.head > line.from ? charRect(sel.head - 1) : null;

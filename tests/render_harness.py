@@ -3211,10 +3211,9 @@ def press_draft_control(scope, key: str, draft_id: str):
 def caret_truthful_probe(page, draft):
     """Verify the painted caret matches where a typed letter lands, then undo cleanly.
 
-    Returns None when truthful (or when the selection is non-empty or hidden/revealed
-    syntax spans on the caret's line changed on typing, after shifting downstream
-    decoration offsets by the inserted length), or a diagnostic string explaining the
-    discrepancy.
+    Returns a diagnostic for a discrepancy, otherwise None. Only compare a collapsed
+    caret on a line whose visible syntax and inline widgets stay the same, allowing
+    downstream decorations to shift by the inserted length.
     """
     before = draft_drawing.caret_probe(draft, {"phase": "before"})
     if not before or "skipped" in before:

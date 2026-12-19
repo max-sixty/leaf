@@ -559,6 +559,7 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
       roomHeldCalls += 1;
     },
   });
+  t.after(controller.release);
 
   // Initial hold locks the list's natural height without needing a follow-up paint.
   assert.equal(controller.holdRoom({ fit: false }), true);
@@ -579,4 +580,72 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
   assert.equal(opening.room, 140);
   assert.equal(view.style.height, "140px");
   assert.equal(roomHeldCalls, 1);
+});
+
+// A press in a thread's view is judged as the draw it causes commits, which the panel
+// runs from its flush (box-motion-controller.js, `judgePress`): where what it grows
+// stands below the press, the view holds the height it stood at. A press whose task
+// ends having drawn nothing is judged by no later draw, as news arriving.
+test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
+  const host = document.createElement("div");
+  const card = document.createElement("div");
+  const head = document.createElement("div");
+  const stage = document.createElement("div");
+  const view = document.createElement("div");
+  const pressed = document.createElement("p");
+  const below = document.createElement("div");
+  view.append(pressed, below);
+  stage.append(view);
+  card.append(head, stage);
+  host.append(card);
+  document.body.append(host);
+  t.after(() => host.remove());
+
+  const box = (top, height) => ({
+    top,
+    left: 0,
+    width: 320,
+    height,
+    right: 320,
+    bottom: top + height,
+  });
+  let grown = 0;
+  view.getBoundingClientRect = () =>
+    box(0, view.style.height ? Number.parseFloat(view.style.height) : 200);
+  pressed.getBoundingClientRect = () => box(10, 20);
+  below.getBoundingClientRect = () => box(40, 100 + grown);
+
+  const opening = createOpening(1);
+  const controller = createBoxMotionController({
+    restBox: host,
+    host,
+    card,
+    head,
+    getTop: () => ({ view: "thread", thread: "t" }),
+    getOpening: () => opening,
+    listed: () => true,
+    openView: () => view,
+    shownView: () => view,
+    readCorner: () => {},
+    onRoomHeld: () => {},
+    isAnchored: () => false,
+    isFlipped: () => false,
+    isFolded: () => false,
+    getLeaf: () => null,
+  });
+  t.after(controller.release);
+
+  pressed.click();
+  grown = 50;
+  controller.judgePress();
+  assert.equal(view.style.height, "200px");
+
+  opening.room = null;
+  controller.syncRoom(view);
+  assert.equal(view.style.height, "");
+  pressed.click();
+  await new Promise((resolve) => setTimeout(resolve));
+  grown = 120;
+  controller.judgePress();
+  assert.equal(view.style.height, "");
 });

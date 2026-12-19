@@ -281,23 +281,15 @@ const withLayoutRest = (t, layout) => {
   return set;
 };
 
-test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
-  withLayoutRest(t, "column");
-  const liveCount = createStateAtom("initial-row-value");
-  registerPageControl({
-    key: "test:dynamic-atom-row",
-    rank: PAGE_CONTROL_RANK.commands,
-    label: "Dynamic atom row",
-    value: (get) => get(liveCount.atom),
-    group: "page",
-    press: () => {},
-  });
-
-  const panel = createFloatingPanel({
+// A floating panel's controller over a page with no thread, list or search of its own,
+// registering as the page's primary thread presentation through `register`, which
+// returns what unregisters it.
+const floatingPanel = (register = () => () => {}) =>
+  createFloatingPanel({
     pageSearchOpen: () => false,
     searchPageText: () => {},
     threadActions: {},
-    registerChromeThreadPresentation: () => ({ primary: true, unregister: () => {} }),
+    registerChromeThreadPresentation: () => ({ primary: true, unregister: register() }),
     onListActions: { open: () => Promise.resolve(false) },
     withdraw: () => Promise.resolve(false),
     read: {
@@ -326,6 +318,20 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
+
+test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
+  withLayoutRest(t, "column");
+  const liveCount = createStateAtom("initial-row-value");
+  registerPageControl({
+    key: "test:dynamic-atom-row",
+    rank: PAGE_CONTROL_RANK.commands,
+    label: "Dynamic atom row",
+    value: (get) => get(liveCount.atom),
+    group: "page",
+    press: () => {},
+  });
+
+  const panel = floatingPanel();
   // The document's root draws the panel from its controller (panel-host.js); a chrome
   // root stands for it here.
   const container = document.createElement("div");
@@ -349,6 +355,36 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   liveCount.set("updated-row-value");
   await new Promise((resolve) => setTimeout(resolve));
   assert.match(container.textContent ?? "", /updated-row-value/);
+});
+
+// The panel's work on its box binds as the document's root draws the box and goes with
+// it (panel-host.js, `PanelHost`): the panel stands as the page's primary thread
+// presentation while its box stands, and a box drawn again binds again.
+test("the floating panel's work on its box lives as long as the box", async (t) => {
+  let standing = 0;
+  const panel = floatingPanel(() => {
+    standing += 1;
+    return () => (standing -= 1);
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  t.after(() => container.remove());
+  const draw = () =>
+    mountChrome(
+      Component.provide(FloatingPanel, panelControllerLayer(panel.drawing)),
+      container,
+      Atom.make({}),
+    );
+  const first = draw();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(standing, 1);
+  first.close();
+  assert.equal(standing, 0);
+  const again = draw();
+  t.after(() => again.close());
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(standing, 1);
+  assert.ok(container.querySelector("leaf-floating-panel"));
 });
 
 test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onward", async (t) => {

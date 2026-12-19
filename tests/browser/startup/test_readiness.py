@@ -2425,7 +2425,8 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         startup_readiness.anchoring_is_ready.wait(page)
     else:
         # The panel mounts in the task that begins the document's arrival (leaf.js),
-        # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
+        # while holding `/icon.svg` holds the page's presentation, so its scripts, and
+        # anchoring with them, wait (records/leaf-root.js, `runHeadScripts`).
         holding(page, held_icons, 1, "the arriving document's startup icon")
         page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
         assert not startup_readiness.anchoring_is_ready(page)

@@ -11,7 +11,6 @@ import {
   selectPart,
   whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
-import { afterDraw } from "../../readings/effect-root.js";
 import { authored } from "../../readings/passages.js";
 import { isPagePaint } from "../../readings/declared-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
@@ -19,14 +18,16 @@ import { keeps } from "../../lib/keeps.js";
 
 export function createProjectionPresentation() {
   // The stamp keeps the last complete coverage. It waits only for the widgets whose
-  // events it covers (both owner and member unit) to paint, plus one Effect UI flush so
-  // declarative origin marks on already-settled Seats have committed. A live revision
-  // keeps that reading until its next projection completes. Current document readiness
-  // belongs to the presentation coordinator, whose document:revision region holds the
-  // revision (records/leaf-root.js), rather than to erasing and restoring this count.
-  // The selection compares coverage records structurally (`Equal.equals`), so a
-  // presentation that moves no widget event, such as a thread's repaint, waits for
-  // nothing and walks no log.
+  // events it covers (both owner and member unit) to paint. A seat that stands settled
+  // claims nothing and draws its origin marks in the root's flush, which the publication
+  // queues as the seat's reads hear it, in the task this subscriber hears it in; the
+  // wait's answer reaches the stamp a microtask after its look, so behind that flush.
+  // A live revision keeps that reading until its next projection completes. Current
+  // document readiness belongs to the presentation coordinator, whose document:revision
+  // region holds the revision (features/version.js), rather than to erasing and
+  // restoring this count. The selection compares coverage records structurally
+  // (`Equal.equals`), so a presentation that moves no widget event, such as a thread's
+  // repaint, waits for nothing and walks no log.
   const covered = selectPart((root) =>
     root.phase === "waiting" || root.authoritative === null
       ? null
@@ -45,11 +46,8 @@ export function createProjectionPresentation() {
     });
     void whenProjectionRegionsPresented(widgets, () => latest === records).then(
       (outcome) => {
-        if (outcome !== "presented") return;
-        void afterDraw(() => {
-          if (latest === records)
-            keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
-        });
+        if (outcome === "presented" && latest === records)
+          keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
       },
     );
   });

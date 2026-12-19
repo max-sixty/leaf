@@ -1,7 +1,7 @@
 /* Compiled from words_survey.ts by build/typescript.mjs; edit that file. */ /* What `leaf-dev words` reads in the page after each press (commands/words.py): what
    the panel's seat says, what the live region said since the last press, the walk's
    position, and where focus stands. */
-import { readAtom, walkPosition } from "/runtime/check-api.js";
+import { walkPosition } from "/runtime/check-api.js";
 import { shadowHost } from "/runtime/lib/shadow-tree.js";
 import { panelSays } from "./panel_seat.js";
 
@@ -71,7 +71,7 @@ export function read() {
           .filter(Boolean)
           .join(" ")
       : null,
-    walk: walkPosition(readAtom)?.text ?? null,
+    walk: walkPosition()?.text ?? null,
     typed: box?.value ?? "",
     heard: heard.splice(0),
     focus: focus().name,

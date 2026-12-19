@@ -597,18 +597,18 @@ export function createOnListWalk({
   // The stops of a walk within `region`: every On Me stop whose item `region`
   // holds (`readWork(get, region).user`), in page order whatever On Me's grouping,
   // as the region is read on the page.
-  function stopsWithin(region         , get           = readAtom) {
-    const held = new Set(readWork(get, region).user.map((item) => item.id));
+  function stopsWithin(region         ) {
+    const held = new Set(readWork(readAtom, region).user.map((item) => item.id));
     return stopsAmong(
-      get,
+      readAtom,
       inWalkOrder(
-        get(onListsAtom).on_user.filter((item) => held.has(item.id)),
-        seatsWith(get),
+        readAtom(onListsAtom).on_user.filter((item) => held.has(item.id)),
+        seatsWith(readAtom),
       ),
     );
   }
-  const stopsOf = (region                            , get           = readAtom) =>
-    region ? stopsWithin(region, get) : get(stopsAtom);
+  const stopsOf = (region                            ) =>
+    region ? stopsWithin(region) : readAtom(stopsAtom);
 
   // The item the user is on, if any: the thread holding them, else the question that
   // thread asks them (`questionAsked`, records/current-target.js), else the innermost of the
@@ -749,15 +749,15 @@ export function createOnListWalk({
   // Where the walk stands in the list, named by the list since it counts every kind.
   // The item the user stands on is in front of them and shows what it is, so the
   // position names neither it nor its kind, as an On Me card names no kind.
-  function position(region                , get          )                      {
-    const stops = stopsOf(region, get);
+  function position(region                )                      {
+    const stops = stopsOf(region);
     if (!stops.list.length) return null;
-    const origin = currentLocationOrigin(get);
-    const current = currentLocationStop(stops, origin, get);
+    const origin = currentLocationOrigin();
+    const current = currentLocationStop(stops, origin);
     const onQuestion =
-      Boolean(origin && questionIn(get, origin.node)) &&
+      Boolean(origin && questionIn(readAtom, origin.node)) &&
       (!region || Boolean(origin?.place && under(origin.place, region)));
-    if (!current && !onQuestion && !walkCursorHolds("on-list", get)) return null;
+    if (!current && !onQuestion && !walkCursorHolds("on-list")) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -765,17 +765,14 @@ export function createOnListWalk({
       target: current?.key ?? null,
       position: index + 1,
       total: stops.list.length,
-      qualifier: qualifier(region, stops.list, get),
+      qualifier: qualifier(region, stops.list),
       marks: stops.marks,
     };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
-  const qualifier = (
-    region                ,
-    list                       ,
-    get           = readAtom,
-  ) => (region && list.length < stopsOf(null, get).list.length ? WITHIN : QUALIFIER);
+  const qualifier = (region                , list                       ) =>
+    region && list.length < stopsOf(null).list.length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
   function walk(
@@ -808,7 +805,7 @@ export function createOnListWalk({
       arrive: arriveAt,
       position: {
         noun: null,
-        read: (get) => position(region, get),
+        read: () => position(region),
         qualifier: qualifier(region, list),
         press: region === null ? NEXT_ON_ME : null,
         jump: (index) => walk(1, region, undefined, null, index),
@@ -832,10 +829,10 @@ export function createOnListWalk({
       if (!arrived) return false;
       // Begin the walk only where the user landed on this question's own waiting stop,
       // and clear any prior walk otherwise so a position another stop declared ends here.
-      const landedOnOwn = position(null, readAtom)?.target === key;
+      const landedOnOwn = position(null)?.target === key;
       const said =
         (landedOnOwn
-          ? beginWalk("on-list", (get) => position(null, get), {
+          ? beginWalk("on-list", () => position(null), {
               press: NEXT_ON_ME,
               jump: (index) => walk(1, null, undefined, null, index),
             })

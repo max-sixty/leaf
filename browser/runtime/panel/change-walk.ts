@@ -35,7 +35,7 @@ import {
   type Change,
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import {
   Atom,
@@ -53,7 +53,6 @@ import {
   currentLocationOrigin,
   stepFrom,
   stepWalk,
-  type WalkOrigin,
 } from "../records/current-target.js";
 import { focusDestination } from "../dom/focus.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
@@ -76,7 +75,7 @@ const landing = (change: Change) =>
   change.blocks[0] ?? removalProxy(change) ?? change.at;
 
 // The change the user's current location is on, if any.
-const currentChange = (list: readonly Change[], origin: WalkOrigin | null) =>
+const currentChange = (list: readonly Change[], origin = currentLocationOrigin()) =>
   origin?.kind === "current-location"
     ? (list.find((change) =>
         change.blocks.length
@@ -106,12 +105,12 @@ const changeMarks = (list: readonly Change[]): StopMark[] | undefined =>
           : addressableLabel(change.blocks[0]) || "Changed block",
       }))
     : undefined;
-const position = (get: AtomRead): WalkPosition | null => {
-  const base = get(comparisonBaseAtom);
+const position = (): WalkPosition | null => {
+  const base = readAtom(comparisonBaseAtom);
   if (!base) return null;
-  const list = comparisonChanges(get);
+  const list = comparisonChanges(readAtom);
   if (!list.length) return null;
-  const current = currentChange(list, currentLocationOrigin(get));
+  const current = currentChange(list);
   const index = current
     ? list.findIndex((change) => landing(change) === landing(current))
     : -1;
@@ -217,14 +216,13 @@ const comparisonKeys = Atom.make((get): readonly KeyScope[] => {
 export const changeWalkLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const read: AtomRead = (atom) => registry.get(atom);
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         registry.subscribe(
           comparisonChangesAtom,
           (changes) => {
             const base = registry.get(comparisonBaseAtom);
-            if (changes.length && base && walkPosition(read)?.target !== base) {
+            if (changes.length && base && walkPosition()?.target !== base) {
               beginWalk("change", position, {
                 about: "comparison",
                 press: NEXT_CHANGE,

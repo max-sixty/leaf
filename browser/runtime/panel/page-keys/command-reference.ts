@@ -77,6 +77,7 @@ import {
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
+import { repaint } from "../../dom/repaint.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -689,7 +690,7 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
 });
 
 // Where the chosen command stands among the commands the search shows, which the
-// reference's walk reads through `get`, while the reference stands (`PlaceWalk`).
+// reference's walk reads, while the reference stands (`PlaceWalk`).
 const referencePlace = createStateAtom<{
   readonly ids: readonly string[];
   readonly chosen: string | null;
@@ -700,7 +701,7 @@ const referencePlace = createStateAtom<{
 // go on saying it as the search narrows them, while that command stays chosen
 // (records/walk-position.js, `beginWalk`). The Mount publishes the place its args name
 // now (`referencePlace`), which the walk reads, and takes it away as the reference
-// closes, which ends the walk.
+// closes, which ends the walk once the frame paints the walk's position again.
 export const PlaceWalk = Mount.make(
   "CommandReference.walk",
   {
@@ -727,6 +728,7 @@ export const PlaceWalk = Mount.make(
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           if (referencePlace.peek() === place) referencePlace.set(null);
+          repaint();
         }),
       );
       yield* Stream.runForEach(changes, (next) =>
@@ -738,8 +740,8 @@ export const PlaceWalk = Mount.make(
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];
           beginWalk(
             "shortcut-command",
-            (get) => {
-              const at = get(referencePlace.atom);
+            () => {
+              const at = referencePlace.peek();
               return at && listWalkPosition(at.ids, at.chosen, { noun: "Command" });
             },
             { list: () => ends },

@@ -75,7 +75,6 @@ import { keyCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { currentTargetInputsLayer } from "./records/current-target.js";
-import { walkRetirement } from "./records/walk-position.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
@@ -727,13 +726,11 @@ export async function acquireEnvironment                        (
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
  *  root provides as the page shows: the count, the scroll an input aims, the walk's
- *  cursor, the walk's end once the user has left it, and the carets a key goes down
- *  at. */
+ *  cursor and the carets a key goes down at. */
 export const pageInputsLayer = Layer.mergeAll(
   userInputsLayer,
   scrollAimLayer,
   currentTargetInputsLayer,
-  walkRetirement,
   keyCaretsLayer,
 );
 

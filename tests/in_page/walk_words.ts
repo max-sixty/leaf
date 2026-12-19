@@ -1,17 +1,12 @@
 /* What a keyboard walk says of where it stands (records/walk-position.ts): the words
    the panel shows in its field's place, and each place a widget's walk stop says. */
-import {
-  documentRuntime,
-  readAtom,
-  walkPosition,
-  widgetPlace,
-} from "/runtime/check-api.js";
+import { documentRuntime, walkPosition, widgetPlace } from "/runtime/check-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 
 /** The walk's position in words ("1 of 4 waiting on me"), or null with no walk under
  *  way. */
 export function position(): string | null {
-  return walkPosition(readAtom)?.text ?? null;
+  return walkPosition()?.text ?? null;
 }
 
 /** Whether the walk's position reads `text`, or with null whether no walk is under
@@ -22,7 +17,7 @@ export function positionIs(text: string | null): boolean {
 
 /** Whether the walk's stop stands on `target`. */
 export function standsOn(target: Element): boolean {
-  return walkPosition(readAtom)?.target === target;
+  return walkPosition()?.target === target;
 }
 
 let said: string[] | null = null;

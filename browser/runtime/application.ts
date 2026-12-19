@@ -119,6 +119,7 @@ import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
+import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { CommandHintsHost } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
@@ -817,6 +818,8 @@ function createApplication({
     });
 
     const liveRepaintPainters = [
+      // The walk's position in the status.
+      paintStatusContext,
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
       responseSurface.letBoxRest,

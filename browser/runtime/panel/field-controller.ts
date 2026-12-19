@@ -82,6 +82,7 @@ import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
+import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
   type ObserveFeedbackFn,
@@ -198,7 +199,7 @@ function passingFacts(
   { pressless = false } = {},
 ) {
   const notice = get(noticeReadingAtom);
-  const { goTo } = get(statusContextAtom);
+  const goTo = goToWords(get);
   const walk = activeWalk(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);

@@ -1,9 +1,9 @@
 /* Compiled from select-mode.ts by build/typescript.mjs; edit that file. */ /* This module owns Select mode and whole-page text search. Its transient hints
  * are the hint session's chips (readings/key-badges/hints.js). The search's state is
  * its list of matches, the match it stands on and whether it stands open: its marks
- * (`searchMarks`) and its walk's place follow that state, and it publishes it for
- * widgets (state/page-search.js). */
-import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
+ * follow that state (`searchMarks`), its walk's place is read from it in the repaint
+ * frame (dom/repaint.js), and it publishes it for widgets (state/page-search.js). */
+import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import {
   bindingEnabledFor,
@@ -229,10 +229,10 @@ const matches = createStateAtom         ([]);
 // it can be answered as it would be with every match in (`settle`).
 const pending = createStateAtom                               (null);
 // Moves as a slice adds matches to the array `matches` holds, which grows in place, so
-// a reading that counts them, as the walk's total and the marks do, follows each slice.
+// a reading that counts them, as the marks do, follows each slice.
 const matchesGrew = invalidation();
 // The match the search stands on, by its index in `matches`, or -1 where it stands on
-// none, which the walk and the marks read through `get`.
+// none, which the marks follow.
 const activeMatch = createStateAtom(-1);
 // Whether a match's segments still stand where the search found them.
 const matchIsRangeable = (segments       ) =>
@@ -878,21 +878,14 @@ export function createSelectMode({
     }));
   }
 
-  // Where the search's walk stands, read through `get`: it follows the list as each
-  // slice adds to it (`matchesGrew`), the match the search stands on, the search
-  // opening and closing, and the selection an accepted search owns.
-  function matchWalkPosition(get          , query        ) {
-    get(matchesGrew);
-    const found = get(matches.atom);
-    const active = get(activeMatch.atom);
+  function matchWalkPosition(query        ) {
+    const found = matches.peek();
+    const active = activeMatch.peek();
     const selected = found[active];
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
     // selection instead; leaving that selection retires both its readout and refresh.
-    if (!pageSearchOpen(get)) {
-      get(selectionAtom);
-      if (!selectionIs(selected)) return null;
-    }
+    if (!pageSearchOpen(readAtom) && !selectionIs(selected)) return null;
     return {
       target: matchIdentity(query, selected),
       position: active + 1,
@@ -904,7 +897,7 @@ export function createSelectMode({
   }
 
   const beginMatchWalk = (query        , press                    = null) =>
-    beginWalk("page-search", (get) => matchWalkPosition(get, query), {
+    beginWalk("page-search", () => matchWalkPosition(query), {
       press,
       jump: (next) => jumpToMatch(query, next),
     }) ?? matchPlace();
@@ -922,6 +915,7 @@ export function createSelectMode({
     getService(Notifications).announce(
       `${said}: ${sentence(matchDescription(selected))}`,
     );
+    repaint();
   }
 
   // Starts a search for `query`, landing as `to` says, or nowhere without it, and takes
@@ -939,7 +933,7 @@ export function createSelectMode({
       landing = query ? to : null;
       matches.set([]);
       activeMatch.set(-1);
-      findMore();
+      findMore(true);
     });
   }
 
@@ -956,8 +950,10 @@ export function createSelectMode({
   }
 
   // One slice of the standing search, and the next asked for while it stands. Each slice
-  // publishes the count, and the marks and the walk follow the matches it adds.
-  function findMore()       {
+  // publishes the count, and the marks follow the matches it adds; the walk's position
+  // is painted again on the first slice, when matches arrive, when the search lands and
+  // when it ends.
+  function findMore(first          = false)       {
     const search = pending.peek();
     if (search && pageText() !== matchesIn) {
       // A search the field no longer shows, as after Enter, stops where the page
@@ -968,8 +964,10 @@ export function createSelectMode({
       }
       return restart();
     }
-    if (search) take(() => false, performance.now() + SLICE_MS);
+    const before = matches.peek().length;
+    const landed = search !== null && take(() => false, performance.now() + SLICE_MS);
     publishSearch();
+    if (landed || !pending.peek() || first || matches.peek().length > before) repaint();
     if (pending.peek()) setTimeout(() => pending.peek() === search && findMore());
   }
 
@@ -1060,7 +1058,9 @@ export function createSelectMode({
   // Layout invalidation refreshes an active search walk's reading when the page changed
   // under it. The read handed to the shared walk remains a cheap cached lookup.
   function refreshMatchWalk() {
-    if (walkPosition(readAtom)?.kind === "page-search") refreshMatches();
+    if (walkPosition()?.kind !== "page-search") return;
+    refreshMatches();
+    repaint();
   }
 
   function search(value        ) {
@@ -1134,6 +1134,7 @@ export function createSelectMode({
     getService(Notifications).announce(
       `${said}: ${sentence(matchDescription(selected))}`,
     );
+    repaint();
   }
 
   // The match in the words around it. A match inside a word, as "the" in "rather",
@@ -1207,7 +1208,7 @@ export function createSelectMode({
       repeatedSearch = null;
       activeMatch.set(-1);
       getService(Notifications).notice(`No matches left for “${repetition.query}”`);
-      return;
+      return repaint();
     }
     const from = Math.min(index, found.length - 1);
     if (stillFinding(from, direction))

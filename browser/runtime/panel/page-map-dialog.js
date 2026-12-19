@@ -76,7 +76,7 @@ import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom,               } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { drawInline } from "../lib/inline.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
@@ -647,20 +647,20 @@ const LandOnRow = UiCommand.make(
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(RowRef.at(at)), Option.getOrNull);
       const search = Option.getOrNull(yield* refs.lookup(SearchRef));
-      const stops = (get          ) =>
-        stopKeys(get(sheetAtom).groups, needle(search?.value ?? ""));
+      const stops = () =>
+        stopKeys(registry.get(sheetAtom).groups, needle(search?.value ?? ""));
       const to = yield* row(key);
       if (!to) return Component.noop;
-      const shown = stops((atom) => registry.get(atom));
+      const shown = stops();
       const ends = [yield* row(shown[0]), yield* row(shown.at(-1))];
       landOn(to, {
         id: "map",
         noun: "Entry",
         // The sheet is read only while the user is on a row, and so while the map
         // stands to draw it.
-        position: (get) => {
-          const at = get(focusedRowAtom);
-          return at === null ? null : listWalkPosition(stops(get), at);
+        position: () => {
+          const at = registry.get(focusedRowAtom);
+          return at === null ? null : listWalkPosition(stops(), at);
         },
         list: () => ends,
       });

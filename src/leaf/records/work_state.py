@@ -39,6 +39,26 @@ class WorkState(NamedTuple):
     def answers(self) -> list[dict]:
         return self.activity["answers"]
 
+    @property
+    def answer_by_input(self) -> dict[str, dict]:
+        """The answer address of each input that owns one (`tasks.answer_address`).
+        An input a newer one in its thread covers opens no task and owns none."""
+        return {item["input"]: item["answer"] for item in self.answers}
+
+    def reply_owed(self, thread: str) -> dict | None:
+        """The thread's one reply address, even when a later pick on a widget in
+        the thread supersedes the message it answers (`workflows.handed_over`)."""
+        names = self.durable.thread.thread_by_name
+        return next(
+            (
+                answer
+                for item in self.answers
+                if (answer := item["answer"])["kind"] == "reply"
+                and names[answer["parent"]] == thread
+            ),
+            None,
+        )
+
     def activity_state(self) -> dict:
         """The combined presence and activity reading that `activity`'s queries of
         what the agent owes (`blocking_answers`, `turn_answers`, `answers_left`,

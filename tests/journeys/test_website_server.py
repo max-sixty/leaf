@@ -22,7 +22,8 @@ from render_harness import (
     write,
 )
 
-from leaf.agents.delivery import answer_addresses, current_answers
+from leaf.agents.delivery import answer_addresses
+from leaf.agents.presence import read_work
 from leaf.agents.thread import cmd_resolve, post_answer
 from leaf.log.event_log import read_events
 from leaf.records.activity import WORKING_GRACE
@@ -145,7 +146,9 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         # The user's new thread stands in the view, so the answer shows nowhere yet.
         expect(other_thread).to_be_visible()
         expect(thread).to_have_count(0)
-        assert set(current_answers(page_dir, read_events(page_dir))) == {other["id"]}
+        assert set(read_work(page_dir, read_events(page_dir)).answer_by_input) == {
+            other["id"]
+        }
         [elsewhere] = [
             event
             for event in read_events(page_dir)
@@ -197,7 +200,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         )
         assert shown["message"] is not None
         assert committed <= shown["at"] <= shown["message"]
-        assert current_answers(page_dir, read_events(page_dir)) == {}
+        assert read_work(page_dir, read_events(page_dir)).answer_by_input == {}
     [answer] = [
         event
         for event in read_events(page_dir)

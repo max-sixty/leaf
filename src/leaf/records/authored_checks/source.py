@@ -4,8 +4,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
-from leaf.log.events import build_threads
-from leaf.log.thread_context import placed_thread, thread_ids, thread_names
+from leaf.log.thread_context import (
+    active_threads,
+    placed_thread,
+    thread_ids,
+    thread_names,
+)
 from leaf.records.authored_checks.documents import (
     authored_document_checks,
     sample_errors,
@@ -33,7 +37,6 @@ from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.storage import IncompatibleLayer
 from leaf.source.revision_artifact import (
     RevisionArtifact,
-    active_enclosing,
     capture_artifact,
     document_drops,
     page_files,
@@ -124,7 +127,7 @@ def moved_threads(
     for event in events:
         if event["kind"] != "comment" and (thread := placed_thread(event, names)):
             placed[thread] = event
-    threads = build_threads(events, active_enclosing(page_dir))
+    threads = active_threads(page_dir, events)
     recorded = [
         Finding(
             "relocated-anchor",
@@ -164,7 +167,7 @@ def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[F
     if registry is None:
         return []
     found = []
-    for thread, record in build_threads(events, active_enclosing(page_dir)).items():
+    for thread, record in active_threads(page_dir, events).items():
         anchor = record["anchor"] or {}
         quote, element, source = (anchor.get(k) for k in ("quote", "element", "source"))
         if (

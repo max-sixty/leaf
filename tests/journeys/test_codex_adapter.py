@@ -59,6 +59,7 @@ from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
@@ -207,9 +208,9 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         def answer(comment, text):
             response = next(
                 key
-                for key, expected in delivery_model.current_answers(
+                for key, expected in read_work(
                     page, events_model.read_events(page)
-                ).items()
+                ).answer_by_input.items()
                 if expected["kind"] == "reply" and expected["parent"] == comment["id"]
             )
             thread_model.post_reply(page, {"responds": response}, text)

@@ -11,9 +11,9 @@ from typing import NamedTuple, Never
 from leaf.agents.delivery import (
     DeliveryRefused,
     answer_address,
-    current_answers,
     record_pickup,
 )
+from leaf.agents.presence import read_work
 from leaf.agents.thread_titles import (
     fallback_title,
     title_event,
@@ -37,14 +37,13 @@ from leaf.log.events import (
 )
 from leaf.log.projection import page_reading
 from leaf.log.questions import questions_in_words
-from leaf.log.thread_context import thread_message, thread_names
+from leaf.log.thread_context import active_threads, thread_message, thread_names
 from leaf.records.activity import answer_command
 from leaf.records.authored_checks.admission import (
     check_markup,
     checked_text,
     logged_id,
     message_reading,
-    thread_answer_owed,
 )
 from leaf.records.authored_checks.source import (
     SourceCheck,
@@ -54,7 +53,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.tasks import TaskReading, start_event, task_fields
+from leaf.records.tasks import start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -66,7 +65,6 @@ from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import (
     RevisionArtifact,
-    active_enclosing,
     read_revision,
 )
 from leaf.source.structure import SourceDocument, shown_in
@@ -104,7 +102,7 @@ def asking_widget(fragment, registry: dict) -> dict | None:
 
 
 def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
-    held = logged_id(page_dir, events, name, current_answers(page_dir, events))
+    held = logged_id(page_dir, read_work(page_dir, events), name)
     raise Rejected(
         [
             Finding(
@@ -199,7 +197,7 @@ def _capture_anchor(
         )
     except ValueError as err:
         held = (
-            logged_id(page_dir, events, element, current_answers(page_dir, events))
+            logged_id(page_dir, read_work(page_dir, events), element)
             if element
             else None
         )
@@ -498,26 +496,12 @@ def thread_questions(events: list, thread: str, registry: dict) -> dict[str, boo
     return asked
 
 
-def settling_answer(page_dir: Path, events: list[dict], responds: str) -> dict | None:
-    """The agent's latest answer since the input `responds` names that names it or an
-    input after it in its thread, which leaves that input answered (`events.settle`);
-    else None. A failure answer is no answer, so the first answer after one at the
-    same input carries `responds`, and every later one finds it here."""
-    for thread in build_threads(events, active_enclosing(page_dir)).values():
-        places = settle(thread).places
-        if (place := places.get(responds)) is None:
-            continue
-        return next(
-            (
-                turn
-                for turn in reversed(thread["turns"])
-                if is_answer(turn)
-                and turn["seq"] > place
-                and places.get(turn["responds"], -1) >= place
-            ),
-            None,
-        )
-    return None
+def _answer_turns(thread: dict, responds: str):
+    return (
+        turn
+        for turn in thread["turns"]
+        if is_answer(turn) and turn["responds"] == responds
+    )
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:
@@ -528,9 +512,7 @@ def successful_replies(events: list[dict], responds: str) -> list[dict]:
     for thread in build_threads(events, {}).values():
         folded = {message["id"]: message for message in thread["msgs"]}
         replies.extend(
-            folded.get(turn["id"], turn)
-            for turn in thread["turns"]
-            if is_answer(turn) and turn["responds"] == responds
+            folded.get(turn["id"], turn) for turn in _answer_turns(thread, responds)
         )
     return replies
 
@@ -766,8 +748,6 @@ def post_reply(
         )
         returned: list[str] = []
         if claimed_session is None and promise and addressed.gated_decisions:
-            from leaf.agents.presence import read_work
-
             after = read_work(page_dir, page.events)
             returned = [
                 item["id"]
@@ -903,13 +883,11 @@ def _resolve_address(
     `OwedOnly` writer writes nothing instead. That is the one check on what a reply answers: a
     second reply at the newest reference goes in like the first, answering nothing
     new."""
-    from leaf.agents.presence import read_work
 
     page_dir, events = page.page_dir, page.events
     parent, responds = address.get("parent"), address.get("responds")
     work = read_work(page_dir, events)
-    owed_answers = current_answers(page_dir, events, work)
-    expected = owed_answers.get(responds)
+    expected = work.answer_by_input.get(responds)
     owed = expected is not None and expected["kind"] == "reply"
     if responds is not None and parent is None:
         if not owed:
@@ -929,23 +907,21 @@ def _resolve_address(
         and not isinstance(settlement, OwedOnly)
         and any(
             promise["id"] == address["parent"]
-            for promise in TaskReading(events).open_promises
+            for promise in work.durable.log.open_promises
         )
         else None
     )
-    # A write at an input an earlier answer settled goes in, and answers nothing new.
-    answered = responds is not None and settling_answer(page_dir, events, responds)
-    answers = None if ephemeral or answered else responds
+    answers = None if ephemeral else responds
     advice: list[Finding] = []
     if responds is not None:
         thread = work.durable.threads.get(thread_id)
-        place = settle(thread).places.get(responds) if thread else None
+        places = settle(thread).places if thread else {}
+        place = places.get(responds)
         newest = work.durable.newest_inputs.get(thread_id)
-        stale = place is None or place != newest
-        if stale and isinstance(settlement, OwedOnly):
-            return None
-        if stale:
-            owed_here = thread_answer_owed(events, owed_answers, thread_id)
+        if thread is None or place is None or place != newest:
+            if isinstance(settlement, OwedOnly):
+                return None
+            owed_here = work.reply_owed(thread_id)
             held = (
                 f"{answer_command(owed_here, page_dir)} answers the thread"
                 if owed_here is not None
@@ -956,14 +932,22 @@ def _resolve_address(
             raise Rejected([Finding("superseded-reply", values=found)])
         if isinstance(settlement, OwedOnly) and not owed:
             return None
-        elif answered:
+        # An answer since this input settled it if it named this input or a
+        # later one. A failure leaves the reference open to a successful answer.
+        if any(
+            is_answer(turn)
+            and turn["seq"] > place
+            and places.get(turn["responds"], -1) >= place
+            for turn in thread["turns"]
+        ):
+            answers = None
             # The promises earlier answers at this reference opened that are still
             # open: progress takes the newest in hand, and an answer that declares
             # nothing further is noted with the `leaf task status ... done` that ends each.
-            opened = {reply["id"] for reply in successful_replies(events, responds)}
+            opened = {turn["id"] for turn in _answer_turns(thread, responds)}
             open_promises = [
                 promise
-                for promise in TaskReading(events).open_promises
+                for promise in work.durable.log.open_promises
                 if promise["id"] in opened
             ]
             if ephemeral and open_promises:
@@ -986,7 +970,7 @@ def _resolve_address(
     if answers is None and not (ephemeral and responds):
         # A message that answers nothing, other than progress on an update, leaves
         # what its thread owes owed.
-        owed = thread_answer_owed(events, owed_answers, thread_id)
+        owed = work.reply_owed(thread_id)
         if owed is not None:
             advice.append(
                 Finding(
@@ -1077,7 +1061,7 @@ def _compose_and_append(
     opening = _messages(events)[thread_id]
     # Admission refuses a reply whose thread is taken back, so where the thread is
     # gone from the reading there is nothing to say of it.
-    before = build_threads(events, active_enclosing(page_dir)).get(thread_id)
+    before = active_threads(page_dir, events).get(thread_id)
     moving = bool(quote or element or part)
     widget = bool(markup) and bool(SourceDocument(markup).lf_elements)
     quiet = bool(said.get("no_reply"))
@@ -1342,7 +1326,9 @@ def post_answer(
         # A later pick or settlement may have changed what is owed since capture, so
         # the refusal names the answer owed now, or none.
         page_dir = Path(address["page"])
-        owed = current_answers(page_dir, read_events(page_dir)).get(address["action"])
+        owed = read_work(page_dir, read_events(page_dir)).answer_by_input.get(
+            address["action"]
+        )
         raise Rejected(
             [
                 Finding(
@@ -1404,7 +1390,7 @@ def fail_answer(
             raise DeliveryRefused(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
-        answer = current_answers(page_dir, page.events).get(responds)
+        answer = read_work(page_dir, page.events).answer_by_input.get(responds)
     if answer is not None and answer["kind"] == "status":
         return _fail_page_action_answer(
             page_dir, responds, failure, claimed_session, fence
@@ -1437,7 +1423,7 @@ def _fail_page_action_answer(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
         events = page.events
-        answer = current_answers(page_dir, events).get(responds)
+        answer = read_work(page_dir, events).answer_by_input.get(responds)
         if answer is None or (fence is not None and not fence(page)):
             return None
         [update] = [event for event in events if event["id"] == responds]
@@ -1564,7 +1550,7 @@ def _folding_summaries(page_dir: Path, events: list, message: str) -> list[Findi
     thread = thread_names(events).get(message)
     if thread is None:
         return []
-    threads = build_threads(events, active_enclosing(page_dir))
+    threads = active_threads(page_dir, events)
     return [
         Finding(
             "edit-under-summary",

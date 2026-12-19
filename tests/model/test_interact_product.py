@@ -40,6 +40,7 @@ from interact_support import (
     words,
 )
 
+from leaf.agents.delivery import batch_data
 from leaf.base import files as files_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
@@ -48,7 +49,6 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.log.events import logged_fragment
-from leaf.log.thread_context import thread_digest
 from leaf.records import revisioning as revisioning_model
 from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
@@ -1456,9 +1456,6 @@ def test_a_rewritten_message_stays_out_of_the_suggested_summary(page_dir, monkey
     A long thread's digest suggests folding all but its last two messages; rewriting
     the newest user message is a turn the agent owes, and it moves no message into
     that range."""
-    from leaf.log.thread_context import batch_threads
-    from leaf.source.revision_artifact import active_enclosing
-
     stamp_version(page_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
     opened = append_command(
@@ -1489,7 +1486,7 @@ def test_a_rewritten_message_stays_out_of_the_suggested_summary(page_dir, monkey
 
     def suggested(event):
         with transaction_model.PageTransaction(page_dir) as page:
-            [digest] = batch_threads(page.events, [event], active_enclosing(page_dir))
+            [digest] = batch_data(page_dir, page, [event])["threads"]
             text = {item["id"]: item.get("text") for item in page.events}
         hint = digest["summary_hint"]
         return text[hint["from"]], text[hint["through"]]
@@ -1986,11 +1983,10 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
         root["id"],
         "Terrace accessibility",
     )
-    thread = event_folds_model.build_threads(events_model.read_events(page_dir), {})[
-        root["id"]
-    ]
-    assert thread_digest(thread)["title"] == "Terrace accessibility"
-    assert [message["text"] for message in thread["msgs"]] == [
+    with transaction_model.PageTransaction(page_dir) as page:
+        [thread] = batch_data(page_dir, page, [title])["threads"]
+    assert thread["title"] == "Terrace accessibility"
+    assert [message["text"] for message in thread["messages"]] == [
         root["text"],
         reply["text"],
         followup["text"],

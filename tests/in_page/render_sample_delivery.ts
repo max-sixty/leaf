@@ -83,7 +83,7 @@ export async function postComment(text: string, attempt: string): Promise<void> 
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Leaf-Layer": state.layer.generation,
+      "Leaf-Layer": state.layer.identity,
     },
     body: JSON.stringify(comment),
   });

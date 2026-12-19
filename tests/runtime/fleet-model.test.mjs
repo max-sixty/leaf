@@ -1,7 +1,7 @@
 /* `<lf-fleet>` pure data rules (`packages/fleet/widgets/model.js`): host rewriting and
  * zero-reload deep links, standing and band classification, asymmetric FIFO rail order
- * (new arrivals and promotions append immediately; demotions wait for settle), and
- * park-until-changed signature matching. */
+ * (new arrivals and promotions append immediately; demotions wait for settle),
+ * park-until-changed signature matching, and the row's count of what waits on the user. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -14,6 +14,7 @@ import {
   isParked,
   normalizePages,
   parseRepoWorktree,
+  priorityCounter,
   rowSubtitle,
   settleRailDemotions,
   syncRailOrder,
@@ -269,4 +270,32 @@ test("dedupedUnreadThreads omits threads already surfaced in on_user_items", () 
     dedupedUnreadThreads(page).map((t) => t.id),
     ["t2"],
   );
+});
+
+test("priorityCounter counts only what waits on the user, never unread threads", () => {
+  const onMe = [
+    { id: "w:1", kind: "widget", title: "Pick", target: "w1", thread: null },
+  ];
+  const unread = {
+    threads: { unread: 1 },
+    unread_threads: [{ id: "t1", title: "FYI" }],
+  };
+  const counter = (overrides) =>
+    priorityCounter(normalizePages([livePage(overrides)], BASE)[0]);
+
+  assert.deepEqual(
+    counter({ ...unread, on_user_items: onMe, activity: { reason: "terminal" } }),
+    { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+  );
+  assert.deepEqual(counter({ ...unread, on_user_items: onMe }), {
+    kind: "onme",
+    text: "1",
+    title: "1 On Me",
+  });
+  assert.equal(
+    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }).kind,
+    "stranded",
+  );
+  // Answering the last question leaves no number, rather than one counting unread.
+  assert.equal(counter(unread), null);
 });

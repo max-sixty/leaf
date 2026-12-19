@@ -44,7 +44,7 @@ export async function mountSeat(id, commands) {
   const tag = `lf-seat-test-${++count}`;
   modules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
-    $layer: { generation: `seat-${tag}` },
+    $layer: { identity: `seat-${tag}` },
     $modules: { ...modules },
     [tag]: {},
   });

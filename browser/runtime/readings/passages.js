@@ -43,7 +43,7 @@
    what they are read from. A reading of one element, a part's included
    (`pageText(part)`, `elementReading`), walks that element as it is asked. The document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
-   crosses into, and the registry generation and the settlements, which the walk asks
+   crosses into, and the registry's layer identity and the settlements, which the walk asks
    for as it drains (`drainReading`). A mounted widget fences by its declaration
    (`opaque`), and the drawing that mounts it is a change to the document. A new input
    with no door is a reading that goes stale silently — the mark lands on the words the
@@ -2437,7 +2437,7 @@ function around(region        , key         , reach        )                  {
 // that made a change, before the browser reports it.
 function drain(walker      ) {
   hear(walker, walker.observer.takeRecords());
-  const vocabulary = registry.$layer?.generation;
+  const vocabulary = registry.$layer?.identity;
   // Read once: the reading depends on the settlements in force as it was made, which a
   // moved settlement forgets, not on every settlement on the page.
   const holders = settlementsWith(readAtom);

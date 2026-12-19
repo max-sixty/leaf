@@ -28,7 +28,7 @@ import {
 import { shadowStage } from "/runtime/shadow-stage.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
-let generation = 0;
+let layers = 0;
 // A vocabulary no reading has been read against, which forgets every kept piece. With
 // `drawn`, a module draws `lf-w`, `lf-staged` and the inline `lf-inline`, so each is a
 // stretch.
@@ -43,7 +43,7 @@ const freshVocabulary = (drawn = false) =>
           ["lf-w", "lf-staged", "lf-inline"].map((tag) => [tag, `widgets/${tag}.js`]),
         )
       : {},
-    $layer: { generation: `reading-pieces-${(generation += 1)}` },
+    $layer: { identity: `reading-pieces-${(layers += 1)}` },
   });
 
 const datum = (id, inner) =>
@@ -1024,7 +1024,7 @@ test("a decision retires its slots in every holder bearing its id", () => {
       },
     },
     $modules: { "lf-suggestion": "s.js", "lf-staged": "h.js" },
-    $layer: { generation: `reading-pieces-${(generation += 1)}` },
+    $layer: { identity: `reading-pieces-${(layers += 1)}` },
   });
   const suggestion =
     '<section><p>Before <lf-suggestion id="s"><lf-old>old</lf-old><lf-new>new</lf-new>' +

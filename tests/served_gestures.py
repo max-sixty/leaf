@@ -37,7 +37,7 @@ def build() -> dict:
         )
     return {
         # The vocabulary the browser captures the page under, as a page fetches it.
-        "registry": {**model_layer(), "$layer": {"generation": "gesture-cases"}},
+        "registry": {**model_layer(), "$layer": {"identity": "gesture-cases"}},
         "page": table["page"],
         "cases": cases,
     }

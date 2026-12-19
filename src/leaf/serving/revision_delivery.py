@@ -140,9 +140,9 @@ def runtime_settings(
     declared: Mapping[str, str | Literal[True] | None],
 ) -> str:
     """The script that says how a host delivered a document (`runtime/state/context.js`):
-    the layer generation it belongs to, its page root, the runtime entry, which is
-    the seam a harness finds either delivery by, and the registry probe, beside what
-    the host `declared` of its own. A served document's runs `bootstrap.js`; an
+    the identity of the layer it runs under, its page root, the runtime entry, which
+    is the seam a harness finds either delivery by, and the registry probe, beside
+    what the host `declared` of its own. A served document's runs `bootstrap.js`; an
     export's holds its payload as JSON (`data-lf-offline`)."""
     return runtime_element(
         "script",

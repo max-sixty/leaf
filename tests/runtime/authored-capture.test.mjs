@@ -24,7 +24,7 @@ test("capture keeps authored values and parentage when rendering moves members",
   document.body.innerHTML =
     '<main><lf-outer id="outer" status="idle"><lf-left id="left"><lf-inner id="inner">Authored</lf-inner></lf-left><lf-right id="right"></lf-right></lf-outer></main>';
   adoptRegistry({
-    $layer: { generation: "capture-before-render" },
+    $layer: { identity: "capture-before-render" },
     "lf-outer": {
       verbs: {
         set: {
@@ -66,7 +66,7 @@ test("a body record whose element holds no <pre> stages an empty body", () => {
   // does staging, so the page still starts.
   document.body.innerHTML = '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
   adoptRegistry({
-    $layer: { generation: "body-without-pre" },
+    $layer: { identity: "body-without-pre" },
     "lf-memo": {
       content: "markdown",
       verbs: { edit: { unit: "widget", record: { kind: "body" } } },
@@ -80,7 +80,7 @@ test("an attribute record counts only Leaf elements among its members", () => {
   document.body.innerHTML =
     '<main><lf-options id="size"><lf-option id="small" selected>Small <select id="unit"><option id="unit-m" selected>m</option></select></lf-option><lf-option id="large">Large</lf-option></lf-options></main>';
   adoptRegistry({
-    $layer: { generation: "native-selected" },
+    $layer: { identity: "native-selected" },
     "lf-options": {
       verbs: {
         choose: {
@@ -100,7 +100,7 @@ test("native idioms never become widget descriptors or authored widget ancestors
   document.body.innerHTML =
     '<main><table id="native"><tbody><tr><td><lf-nested id="nested">Value</lf-nested></td></tr></tbody></table></main>';
   adoptRegistry({
-    $layer: { generation: "native-idioms" },
+    $layer: { identity: "native-idioms" },
     "lf-nested": {},
     table: {
       description: "A table idiom.",
@@ -121,7 +121,7 @@ test("native idioms never become widget descriptors or authored widget ancestors
 
 test("a widget nested inside an exhibit stages its declared parent and exhibit fence", () => {
   adoptRegistry({
-    $layer: { generation: "initial-arrival" },
+    $layer: { identity: "initial-arrival" },
     "lf-quoted-parent": {
       exhibit: true,
     },
@@ -151,7 +151,7 @@ test("member state owns each physical slot independently across a hierarchy", ()
     </lf-audit-card></lf-audit-zone><lf-audit-zone id="two"></lf-audit-zone>
   </lf-audit-board>`;
   const declarations = {
-    $layer: { generation: "independent-member-records" },
+    $layer: { identity: "independent-member-records" },
     "lf-audit-board": {
       verbs: {
         move: {
@@ -186,7 +186,7 @@ test("member state owns each physical slot independently across a hierarchy", ()
 
 test("worktree presentation keeps native disclosure and authored evidence while totals change", async () => {
   adoptRegistry({
-    $layer: { generation: "worktree-presentation" },
+    $layer: { identity: "worktree-presentation" },
     $modules: {
       "lf-worktree": "widgets/lf-worktree.js",
       "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
@@ -254,7 +254,7 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
   const { resolveWorktreeCounts } =
     await import("../../packages/diff/widgets/lf-worktree.js");
   adoptRegistry({
-    $layer: { generation: "worktree-derived-counts" },
+    $layer: { identity: "worktree-derived-counts" },
     $modules: {
       "lf-diff": "widgets/lf-diff.js",
       "lf-worktree": "widgets/lf-worktree.js",
@@ -380,7 +380,7 @@ test("worktree stays unavailable while a child lf-diff is pending or refused rat
   const { resolveWorktreeCounts } =
     await import("../../packages/diff/widgets/lf-worktree.js");
   adoptRegistry({
-    $layer: { generation: "worktree-pending-refused" },
+    $layer: { identity: "worktree-pending-refused" },
     $modules: {
       "lf-diff": "widgets/lf-diff.js",
       "lf-worktree": "widgets/lf-worktree.js",

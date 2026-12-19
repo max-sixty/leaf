@@ -150,7 +150,7 @@ function environment(overrides: Partial<Env> = {}): Env {
           version: "v1",
           sources: { notes: { contract: "text", value: "Published" } },
         },
-        layer: { generation: LAYER },
+        layer: { identity: LAYER },
         publication: { agent: "Agent" },
         release: RELEASE,
         now: "2000-01-01T00:00:00Z",

@@ -1004,7 +1004,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
 
   const Tag = "lf-test-hold-reading-release";
   adoptRegistry({
-    $layer: { generation: "hold-reading-release" },
+    $layer: { identity: "hold-reading-release" },
     $modules: { [Tag]: `widgets/${Tag}.js` },
     [Tag]: {},
   });
@@ -1625,7 +1625,7 @@ test("a step its turn ended above the user's message is news a seat can hold", a
 
 test("Copy gives an authored message's Markdown, its HTML included, after the public thread reading", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
-  adoptRegistry({ $layer: { generation: "authored-copy" } });
+  adoptRegistry({ $layer: { identity: "authored-copy" } });
   const text = "Agent **words**\n\n<p>A <strong>captured</strong> answer.</p>";
   const source = agent("authored-copy", { kind: "comment", text, html: true });
   const prepared = prepareAuthoredMessage(source, source.id);
@@ -1648,7 +1648,7 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
 test("every surface drawing an authored message receives its shared SourceNodes", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { authoredMessage } = await import("/runtime/records/thread/messages.js");
-  adoptRegistry({ $layer: { generation: "authored-multi-copy" } });
+  adoptRegistry({ $layer: { identity: "authored-multi-copy" } });
   const text = "<p>The multi-copy answer.</p>";
   const source = agent("multi-copy", { kind: "comment", text, html: true });
   const prepared = prepareAuthoredMessage(source, source.id);

@@ -24,7 +24,6 @@ from leaf.base.files import revision_labels
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
 from leaf.serving.served_state.context import PageRead
-from leaf.source.layer import running_leaf
 from leaf.source.registry.kernel import verb_writers
 
 
@@ -121,17 +120,3 @@ def tab_events(events: list[dict]) -> list[dict]:
         if event["kind"] in counted
         or ("attempt" in event and event["author"] != "agent")
     ]
-
-
-def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:
-    """The identity of the layer the shown revision was read under, or the page's
-    before a revision exists, and the Leaf that composes it to serve the page. The
-    serving route adds it to the page's reading (`read_served_page`), which a process
-    that serves nothing, such as `leaf page state`, reads too."""
-    active = context.active
-    layer = (
-        context.layer
-        if active is None or view_revision in (None, active["revision"])
-        else context.revision(view_revision).registry["$layer"]
-    )
-    return {**layer, "producer": running_leaf()}

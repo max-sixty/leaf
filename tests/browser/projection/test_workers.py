@@ -203,8 +203,8 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
 def test_a_comparison_reaches_a_version_stamped_before_a_re_vendor(browser, serve):
     """A revision keeps the layer it captured, and comparing to it is not a re-vendor.
 
-    `/api/view` and an immutable document are stamped with the captured generation of
-    the revision they name, so after a re-vendor the base of a comparison legitimately
+    `/api/view` and an immutable document are stamped with the layer identity of the
+    revision they name, so after a re-vendor the base of a comparison legitimately
     answers for a layer the live page is no longer on. Running that answer through the
     delivery gate reads it as the page being re-vendored underneath the user, which it
     is not: the page refuses its own comparison, and the user is told the server is

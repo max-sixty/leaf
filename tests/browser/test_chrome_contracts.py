@@ -2166,13 +2166,8 @@ SHOWN_WORDS = """root => {
 
 def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     """A draft shows the characters its message shows, where the message shows them.
-    The preview left as source a rule, which the message draws as a stroke through a
-    line, an entity, which it shows as the character named, a break's backslash and
-    the spaces leading a paragraph or a quoted line, which it drops, and a task item's
-    brackets, which it draws as a disabled checkbox. Code drew a tab four columns wide
-    where the message draws it eight. A press on a task's box puts the caret in its
-    brackets, which then show, as a press on any drawn source does: in Chromium the
-    disabled box took the press, and nothing happened."""
+    Paragraphs keep their indentation. Both views draw rules, entities, line breaks,
+    tabs in code and task boxes alike. Pressing a task box reveals its brackets."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, SPELLED, {"element": "p0"})
     page = open_page(browser, url, init_script=KEEP_ROOTS)
@@ -2181,6 +2176,7 @@ def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     words += ["lima", "mike", "november", "oscar", "papa", "india", "juliet", "kilo"]
     message = view.locator(".lf-msg-text").first
     sent = message.evaluate(WORDS_AND_RULES, words)
+    assert sent["foxtrot"]["x"] > sent["alpha"]["x"]
     sent_words = message.evaluate(SHOWN_WORDS)
     box = page.locator('.lf-fp-field leaf-text[name="reply"]')
     # The caret stays after the last word, away from every construct's source.

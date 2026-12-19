@@ -348,6 +348,11 @@ function renderRow(
               .attr("data-lf-mark-kind", page.standing.mark)
               .attr("aria-hidden", "true"),
             h.span.class("lf-fleet-row-title").children(page.title),
+            page.threads.unread > 0
+              ? h.span
+                  .class("lf-fleet-unread")
+                  .attr("aria-label", `${page.threads.unread} unread`)
+              : null,
             counter
               ? h.span
                   .class("lf-fleet-count")

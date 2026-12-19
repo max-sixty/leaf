@@ -1,9 +1,10 @@
-/* A local consumer exercises declaration-driven reports without shipping a task UI. */
+/* Compiled from lf-test-task.ts by build/typescript.mjs; edit that file. */ /* A local consumer exercises declaration-driven reports without shipping a task UI. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawAuthored,
   drawRoot,
+
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -14,7 +15,7 @@ const EMPTY_THREADS = Object.freeze({ commentable: false, writing: false });
 const EMPTY_THREADS_ATOM = Atom.make(EMPTY_THREADS);
 
 const TaskThreads = UiAtom.family(
-  (id) => {
+  (id        ) => {
     if (!id) return EMPTY_THREADS_ATOM;
     return Atom.make((get) => {
       const threads = readThreads(get, id);
@@ -31,7 +32,7 @@ const Message = UiSchema.TaggedEnum({
   PressedComment: {},
 });
 
-const taskTitle = (children) => {
+const taskTitle = (children                                   ) => {
   const heading = (children ?? []).find(
     (child) => typeof child !== "string" && child.tag === "strong",
   );
@@ -59,7 +60,7 @@ const TestTask = Html.component({
     const attrs = h.props.attrs ?? {};
     const talk = Object.hasOwn(attrs, "talk");
     const { commentable, writing } = h.reads.threads;
-    const value = /** @type {any} */ (h.props.state)?.status?.value;
+    const value = h.props.state?.status?.value;
     const status = typeof value === "string" ? value : (attrs.status ?? null);
     const label = taskTitle(h.props.children) || attrs.label || undefined;
     return drawRoot(h, (root) =>

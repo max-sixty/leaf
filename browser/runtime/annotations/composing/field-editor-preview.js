@@ -81,6 +81,10 @@ export function createFieldPreview(
   { message, reading, showsSpaces }              ,
 ) {
   const hide = Decoration.replace({});
+  // Hidden syntax that opens what follows it, such as a code span's opening backtick or
+  // an escape's backslash. It takes no room, so a caret before it and one after it stand
+  // at the same spot, though a letter typed after it goes inside (`openingBefore`).
+  const hideOpening = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
   const link = Decoration.mark({ class: "lf-md-link", inclusive: true });
   const unseen = Decoration.mark({
@@ -310,6 +314,11 @@ export function createFieldPreview(
       return false;
     }
   }
+  // A caret at a code span's start stands beside an empty widget there, outside the
+  // chip, so it takes the caret stop CodeMirror keeps beside a widget
+  // (`cm-widgetBuffer`) rather than the code's own text past the chip's padding, and is
+  // drawn where the next letter lands.
+  const edgeStop = new Spelled("");
   const validFormulas = new Map                 ();
   const isInlineFormula = (token                    ) =>
     token.type === "code_inline" &&
@@ -375,7 +384,11 @@ export function createFieldPreview(
     const add = (from        , to        , deco            ) => {
       if (from >= to) return;
       // A hidden range may not hold a line break; such syntax stays drawn.
-      if (deco === hide && state.doc.sliceString(from, to).includes("\n")) deco = dim;
+      if (
+        (deco === hide || deco === hideOpening) &&
+        state.doc.sliceString(from, to).includes("\n")
+      )
+        deco = dim;
       out.push(deco.range(from, to));
     };
     // Whether a link shows words for the external mark to follow (base/links.ts): a
@@ -412,7 +425,7 @@ export function createFieldPreview(
         for (const [a, b, shown] of spelled ?? []) {
           const revealed = reveals(state, a, b);
           if (state.doc.sliceString(a, b).endsWith(shown))
-            add(a, b - shown.length, revealed ? dim : hide);
+            add(a, b - shown.length, revealed ? dim : hideOpening);
           else if (revealed) add(a, b, dim);
           else
             out.push(
@@ -455,8 +468,12 @@ export function createFieldPreview(
             add(words[0], words[1], link);
           }
         }
-        add(from, words[0], syntax);
+        add(from, words[0], syntax === hide ? hideOpening : syntax);
         add(words[1], to, syntax);
+        if (token.type === "code_inline")
+          for (const { empty, head } of state.selection.ranges)
+            if (empty && head === from)
+              out.push(Decoration.widget({ widget: edgeStop, side: 1 }).range(head));
       } else if (token.type === "image") {
         // A replacement a plugin draws may not take a line break, so a picture whose
         // source spans lines stays source. With the caret in its source the picture
@@ -943,5 +960,21 @@ export function createFieldPreview(
     ],
   });
 
-  return { joints, jointBefore, livePreview };
+  // Where hidden syntax starts that opens what follows `pos` and ends there (`hideOpening`),
+  // or `pos` where none does.
+  function openingBefore(state             , pos        ) {
+    let at = pos;
+    for (let found = true; found;) {
+      found = false;
+      state.field(livePreview).decorations.between(at, at, (from, to, deco) => {
+        if (deco !== hideOpening || to !== at || from >= at) return;
+        at = from;
+        found = true;
+        return false;
+      });
+    }
+    return at;
+  }
+
+  return { joints, jointBefore, openingBefore, livePreview };
 }

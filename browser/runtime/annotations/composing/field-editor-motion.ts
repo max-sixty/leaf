@@ -12,7 +12,7 @@ import type * as CodeMirror from "/vendor/codemirror.esm.js";
 export function createFieldMotion(
   { EditorSelection, Direction, isolateHistory }: typeof CodeMirror,
   { lineParts, codeAt }: FieldReading,
-  jointBefore: FieldPreview["jointBefore"],
+  { jointBefore, openingBefore }: Pick<FieldPreview, "jointBefore" | "openingBefore">,
 ) {
   // `range` with its head moved where a motion put a caret, as CodeMirror's own Shift
   // motions extend one. Where a line wraps, one offset ends a row and starts the next;
@@ -111,7 +111,9 @@ export function createFieldMotion(
   // first row, a press toward the start stops at the first word the line shows, past
   // its markers and a heading's `#`, and the next press goes to the line's start, where
   // they show. A line a file's soft break joins to the one above (`joints`) shows no
-  // markers to stop at, and its words may start mid-row.
+  // markers to stop at, and its words may start mid-row. A press toward the end stops
+  // before hidden syntax that opens the next row, such as a code span's backtick, so a
+  // letter typed there joins the row's words rather than the code.
   const rowEdge =
     (
       edge: "start" | "end" | "left" | "right",
@@ -125,7 +127,10 @@ export function createFieldMotion(
       const selection = EditorSelection.create(
         state.selection.ranges.map((range) => {
           let moved = view.moveToLineBoundary(range, forward);
-          if (!forward) {
+          if (forward) {
+            const head = openingBefore(state, moved.head);
+            if (head < moved.head) moved = EditorSelection.cursor(head, -1);
+          } else {
             const line = state.doc.lineAt(range.head);
             const { words } = lineParts(state, line);
             if (moved.head <= words && !jointBefore(state, line))

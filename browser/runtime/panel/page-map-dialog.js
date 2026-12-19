@@ -50,7 +50,9 @@
    finger opens the map on its first row rather than in the search, since focusing the
    search raises a soft keyboard over the list the finger came to tap. A disclosure's
    deferred child arrival yields to newer input while its revealed choices stay
-   available. */
+   available. A focus a contribution asks for an entry whose row the map stands lands
+   once the draw that stands the row has committed (`LandAsked`,
+   features/contribution-controls.js), unless the user has acted since. */
 
 import {
   Atom,
@@ -107,8 +109,10 @@ import { tooltip } from "../lib/tooltip.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import {
+  AskedControlFocus,
   contributionControl,
   contributionHostTag,
+  landAsked,
   entryAttributes,
   receiptAttributes,
   standContributionControl,
@@ -344,6 +348,8 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Dismissed: {},
   // The entries, or what their rows say, changed.
   Refreshed: {},
+  // A contribution asked for the user on an entry whose row the map stands.
+  Asked: {},
   // The dialog closed: by the map, or by the browser itself.
   Closed: {},
 });
@@ -500,6 +506,15 @@ const PressMapControl = UiCommand.make(
       offered.source().registration.activate(record.key, { origin: control });
       return Component.noop;
     }),
+);
+
+// Lands the focus a contribution asked for on the map's row for it, once the draw that
+// stands that row has committed (features/contribution-controls.js, `landAsked`).
+const LandAsked = UiCommand.make("PageMap.landAsked", { args: {} }, () =>
+  Effect.sync(() => {
+    landAsked("map");
+    return Component.noop;
+  }),
 );
 
 // Each row's Mount: the arrival of the receipt it shows, and a contributed row standing
@@ -850,6 +865,13 @@ export const PageMap = Html.component({
   reads: {
     sheet: { provider: PageMapSheet, onChange: () => PageMapMessage.Refreshed() },
     row: PageMapFocusedRow,
+    asked: {
+      provider: AskedControlFocus,
+      onChange: (asked) =>
+        asked?.stands.some(({ surface }) => surface === "map")
+          ? PageMapMessage.Asked()
+          : undefined,
+    },
   },
 }).make({
   subscriptions: () => [HoldPlace],
@@ -952,6 +974,7 @@ export const PageMap = Html.component({
         ? $.run(HtmlCommand.focus(SearchRef, noop))
         : $.model;
     },
+    Asked: ($) => ($.model.closing ? $.model : $.run(LandAsked.make({}))),
     // The dialog's `close`, which the map's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(PageMapEvents.RequestedClose()),

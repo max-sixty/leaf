@@ -1,6 +1,6 @@
 /* A margin contribution's registration (features/contributions.js): the focus it owns
-   across its controls, where two focuses asked in one script land, what its entries may
-   state, and a chosen offer's reading. */
+   across its controls, where two focuses asked in one script land as a surface lands
+   them, what its entries may state, and a chosen offer's reading. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Fiber, Stream } from "/vendor/effect-ui.js";
@@ -65,6 +65,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
 test("two focuses asked in one script land where the later one asks", async () => {
   const { registerContribution, contributionEntries } =
     await import("/runtime/features/contributions.js");
+  const { landAsked } = await import("/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
   const first = document.createElement("button");
   const second = document.createElement("button");
@@ -89,7 +90,8 @@ test("two focuses asked in one script land where the later one asks", async () =
   try {
     registration.update({ focus: "first" });
     registration.update({ focus: "second" });
-    await new Promise((resolve) => setTimeout(resolve));
+    // The margin's Command, as its draw of the controls commits.
+    landAsked("margin");
     assert.equal(document.activeElement, second);
   } finally {
     await letGoFirst();

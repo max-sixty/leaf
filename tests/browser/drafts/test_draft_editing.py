@@ -1139,6 +1139,33 @@ def test_ime_selection_and_blank_line_caret_truthfulness(engine, request, serve)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_caret_before_a_code_chip_stands_where_the_next_letter_lands(
+    engine, request, serve
+):
+    """A collapsed caret just before an inline code span is drawn outside the chip's
+    padding, where the next typed letter lands, mid-line and at a line's start."""
+    source = "Rate `alpha` next.\n\n`beta` opens this line."
+    url = serve(
+        leaf_page(
+            "Draft chip edge",
+            f'<h1>Draft chip edge</h1><lf-draft id="chips"><pre>{source}</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    draft_control(page, "edit", "chips").click()
+    field = page.locator("#chips leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    for at in (source.index("`alpha`"), source.index("`beta`")):
+        field.evaluate("(f, at) => f.setSelectionRange(at, at)", at)
+        rendered(page)
+        assert caret_truthful_probe(page, page.locator("#chips")) is None, at
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_arrow_keys_visit_every_blank_line_of_a_draft(engine, request, serve):
     """Up from a draft's last line visits every line on the way to its first, each
     blank line among them."""
@@ -1265,6 +1292,60 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
         page.keyboard.press("Home")
         landed.append(editor.evaluate("field => field.selectionStart"))
     assert landed == [10, 10, 10]
+
+
+# The source offsets of the code spans whose first letter opens a wrapped row, read from
+# where the editor draws the last letter of the word before each span and the span's
+# first letter.
+ROW_OPENING_SPANS = """async field => {
+  const { EditorView } = await import('/vendor/codemirror.esm.js');
+  const root = window.marginEditorRoots.get(field);
+  const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+  const text = view.state.doc.toString();
+  const out = [];
+  for (const { index } of text.matchAll(/ `/g)) {
+    const before = view.coordsAtPos(index - 1, 1), first = view.coordsAtPos(index + 2, 1);
+    if (before && first && first.top >= before.bottom - 2) out.push(index + 1);
+  }
+  return out;
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_end_on_a_row_stops_before_a_code_span_the_next_row_opens(
+    engine, request, serve
+):
+    """The preview hides a code span's opening backtick, so where a span opens the next
+    row, the row's end and the span's first letter stand at the same spot. End took
+    either, by the engine's measure of the row, and a letter typed after the backtick
+    went into the code. End stops before the backtick, so the letter goes before the
+    code."""
+    words = " ".join(f"word{i} `alpha{i}`" for i in range(40))
+    url = serve(
+        leaf_page(
+            "End", f'<h1>End</h1><lf-draft id="spans"><pre>{words}</pre></lf-draft>'
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    page.set_viewport_size({"width": 900, "height": 1000})
+    draft_control(page, "edit", "spans").click()
+    editor = page.locator("#spans leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+    opens = editor.evaluate(ROW_OPENING_SPANS)
+    assert len(opens) >= 3, opens
+    for tick in opens:
+        # In the word before the span, where the caret reveals no syntax to rewrap the row.
+        editor.evaluate("(field, at) => field.setSelectionRange(at, at)", tick - 3)
+        page.keyboard.press("End")
+        rendered(page)
+        assert editor.evaluate("field => field.selectionStart") == tick
+        page.keyboard.type("Z")
+        assert editor.evaluate("field => field.value").startswith(f"{words[:tick]}Z`")
+        page.keyboard.press("ControlOrMeta+z")
+        expect(editor).to_have_js_property("value", words)
 
 
 def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, serve):

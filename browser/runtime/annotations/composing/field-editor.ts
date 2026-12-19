@@ -82,7 +82,8 @@ function fieldEditor(
 
   const readingCtx = createFieldReading(cm);
   const { message, reading } = readingCtx;
-  const { joints, jointBefore, livePreview } = createFieldPreview(cm, readingCtx);
+  const preview = createFieldPreview(cm, readingCtx);
+  const { joints, jointBefore, livePreview } = preview;
   const { deleteAtEdge, unwrapContainers } = createFieldDeletion(
     readingCtx,
     jointBefore,
@@ -93,11 +94,7 @@ function fieldEditor(
     joints,
     unwrapContainers,
   );
-  const { lineSteps, rowEdge, leaveCode } = createFieldMotion(
-    cm,
-    readingCtx,
-    jointBefore,
-  );
+  const { lineSteps, rowEdge, leaveCode } = createFieldMotion(cm, readingCtx, preview);
   const settling = createFieldSettling(cm, readingCtx);
 
   const hooks = new Compartment();

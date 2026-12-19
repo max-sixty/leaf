@@ -727,7 +727,7 @@ unrelated busy widgets and custom tasks included (`base/presentation.ts`,
         PubSub and `hearPlacements`, and read tracking's `begin`, `present`, `abort` and
         committed threads.
      2. **The reader leaves the stage, and the pass goes with every wait on it.**
-        _Done (#PRNUM):_ a package's reader paints in the Mount that draws its outlets
+        _Done (#10266):_ a package's reader paints in the Mount that draws its outlets
         (`threads.ts`, `PrimaryReader`, the comment over it is the contract;
         `records/thread/presentation.ts`, `paintReader`). It follows its reading on
         Effect UI's sync Scheduler, paints in the outlets its view draws once the view

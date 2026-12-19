@@ -24,7 +24,6 @@ import { renderedParent } from "../lib/shadow-tree.js";
 
 type Press = {
   pointerId: number;
-  mouse: boolean;
   path: EventTarget[];
   ends: ((event: Event, completed: boolean) => (() => void) | void | null)[];
   overs: (() => void)[];
@@ -179,7 +178,8 @@ function endPress(event: Event, completed: boolean) {
       if (over) ended.overs.push(over);
     }
   }
-  if (!completed || ended.mouse) overSoon(ended);
+  if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
+    overSoon(ended);
 }
 
 let started = false;
@@ -225,12 +225,7 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
     addEventListener(
       type,
       (event) => {
-        if (
-          press?.released &&
-          !press.mouse &&
-          event.isTrusted &&
-          !pressIsKeyboardActivation(event)
-        )
+        if (press?.released && event.isTrusted && !pressIsKeyboardActivation(event))
           overSoon(press);
       },
       { capture: true, passive: true },
@@ -253,7 +248,6 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       const path = event.composedPath();
       const begun: Press = {
         pointerId: event.pointerId,
-        mouse: event.pointerType === "mouse",
         path,
         ends: [],
         overs: [],

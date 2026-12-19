@@ -42,7 +42,6 @@ import { renderedParent } from "../lib/shadow-tree.js";
 
 
 
-
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
@@ -179,7 +178,8 @@ function endPress(event       , completed         ) {
       if (over) ended.overs.push(over);
     }
   }
-  if (!completed || ended.mouse) overSoon(ended);
+  if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
+    overSoon(ended);
 }
 
 let started = false;
@@ -225,12 +225,7 @@ export function startPressTracking(hooks                     ) {
     addEventListener(
       type,
       (event) => {
-        if (
-          press?.released &&
-          !press.mouse &&
-          event.isTrusted &&
-          !pressIsKeyboardActivation(event)
-        )
+        if (press?.released && event.isTrusted && !pressIsKeyboardActivation(event))
           overSoon(press);
       },
       { capture: true, passive: true },
@@ -253,7 +248,6 @@ export function startPressTracking(hooks                     ) {
       const path = event.composedPath();
       const begun        = {
         pointerId: event.pointerId,
-        mouse: event.pointerType === "mouse",
         path,
         ends: [],
         overs: [],

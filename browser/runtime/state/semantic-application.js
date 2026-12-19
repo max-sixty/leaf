@@ -1457,7 +1457,7 @@ export function createSemanticApplication({
       });
       return dependents;
     },
-    // Record that a document pass drew these attempts without publishing.
+    // Record that the page has drawn these attempts, without publishing.
     markDrawn(attempts                  ) {
       const seen = new Set(attempts);
       const { unresolved, settled } = publisher.peek();

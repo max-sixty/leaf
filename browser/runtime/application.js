@@ -13,6 +13,7 @@
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
+import { nextRender } from "./lib/frame-pass.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
@@ -508,9 +509,20 @@ function createApplication({
     surfaceView,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
+  // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
+  // until the page has drawn the answer, so no place of the thread takes the gesture's
+  // own logged words for news to hold back (records/thread/held-news.js). Every surface
+  // draws a reading before the frame that shows it, a card measuring what it drew a
+  // flush after drawing it (records/thread/card.js, `Measured`) and a package's reader
+  // painting its parts after the document's root has drawn, so the gesture leaves with
+  // that frame, as the document root's hold on the user's place does
+  // (readings/user-place.js, `ReadingPlace`).
+  const drawnAnswers = (attempts                   ) => {
+    if (attempts.length) nextRender(() => applicationState.markDrawn(attempts));
+  };
   const stateApplicationLayer = StateApplication.layer({
     prepareActivation: (state) => version.prepareActivation(state),
-    accountPending: ledger.present,
+    accountPending: (events) => drawnAnswers(ledger.present(events)),
   });
 
   const receiveState = (state                ) =>
@@ -529,7 +541,7 @@ function createApplication({
         );
       return getService(StateApplication).runSerialized(async () => {
         const dependents = ledger.refuse(entry, cover);
-        ledger.drawn([entry.event.attempt, ...dependents.map(({ attempt }) => attempt)]);
+        drawnAnswers([entry.event.attempt, ...dependents.map(({ attempt }) => attempt)]);
         return dependents;
       });
     },

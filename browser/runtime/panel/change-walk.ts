@@ -35,7 +35,7 @@ import {
   type Change,
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import {
   Atom,
@@ -53,6 +53,7 @@ import {
   currentLocationOrigin,
   stepFrom,
   stepWalk,
+  type WalkOrigin,
 } from "../records/current-target.js";
 import { focusDestination } from "../dom/focus.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
@@ -75,7 +76,7 @@ const landing = (change: Change) =>
   change.blocks[0] ?? removalProxy(change) ?? change.at;
 
 // The change the user's current location is on, if any.
-const currentChange = (list: readonly Change[], origin = currentLocationOrigin()) =>
+const currentChange = (list: readonly Change[], origin: WalkOrigin | null) =>
   origin?.kind === "current-location"
     ? (list.find((change) =>
         change.blocks.length
@@ -105,12 +106,12 @@ const changeMarks = (list: readonly Change[]): StopMark[] | undefined =>
           : addressableLabel(change.blocks[0]) || "Changed block",
       }))
     : undefined;
-const position = (): WalkPosition | null => {
-  const base = readAtom(comparisonBaseAtom);
+const position = (get: AtomRead): WalkPosition | null => {
+  const base = get(comparisonBaseAtom);
   if (!base) return null;
-  const list = comparisonChanges(readAtom);
+  const list = comparisonChanges(get);
   if (!list.length) return null;
-  const current = currentChange(list);
+  const current = currentChange(list, currentLocationOrigin(get));
   const index = current
     ? list.findIndex((change) => landing(change) === landing(current))
     : -1;

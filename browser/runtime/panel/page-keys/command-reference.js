@@ -77,13 +77,8 @@ import {
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
-import { repaint } from "../../dom/repaint.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
-import {
-  beginWalk,
-  listWalkPosition,
-  walkPosition,
-} from "../../records/walk-position.js";
+import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
   stepText,
   keySequenceModel,
@@ -704,8 +699,8 @@ const referencePlace = createStateAtom
 // among the commands the search shows, once the draw that chose it has committed, and
 // go on saying it as the search narrows them, while that command stays chosen
 // (records/walk-position.js, `beginWalk`). The Mount publishes the place its args name
-// now (`referencePlace`), which the walk reads, and takes it away as the reference
-// closes, which ends the walk once the frame paints the walk's position again.
+// now (`referencePlace`), which the walk's reading follows, and takes it away as the
+// reference closes, which ends the walk.
 export const PlaceWalk = Mount.make(
   "CommandReference.walk",
   {
@@ -732,24 +727,19 @@ export const PlaceWalk = Mount.make(
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           if (referencePlace.peek() === place) referencePlace.set(null);
-          repaint();
         }),
       );
       yield* Stream.runForEach(changes, (next) =>
         Effect.gen(function* () {
-          // The walk's position is painted in the repaint frame, so a place the search
-          // narrows, or takes away, asks for the frame while the reference's walk stands.
-          const walking = walkPosition()?.kind === "shortcut-command";
           place = { ids: next.ids, chosen: next.chosen };
           referencePlace.set(place);
-          if (walking) repaint();
           if (next.walked === placed || next.chosen === null) return;
           placed = next.walked;
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];
           beginWalk(
             "shortcut-command",
-            () => {
-              const at = referencePlace.peek();
+            (get) => {
+              const at = get(referencePlace.atom);
               return at && listWalkPosition(at.ids, at.chosen, { noun: "Command" });
             },
             { list: () => ends },

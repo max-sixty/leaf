@@ -305,6 +305,7 @@ import type { createOnListActions } from "../state/on-list-api.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { wordsText } from "../base/voice.js";
@@ -324,7 +325,6 @@ import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { placedThread } from "../records/thread/placement.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
-import { modeSays } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import {
   focusDestination,

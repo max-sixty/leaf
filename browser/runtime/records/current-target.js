@@ -68,9 +68,16 @@ import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom,               } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  eventInvalidation,
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../base/state-atom.js";
+import { watchScrollEnds } from "../dom/arrivals.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { repaint } from "../dom/repaint.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications,                 } from "../transport/notifications.js";
@@ -292,7 +299,10 @@ export const locationAt = (
   thread: threadOf(node),
 });
 
-let cursor                                                          = IDLE;
+
+// Where the user stands among the walks (records/walk-cursor.js), which each walk's
+// reader follows through `get` (`walkCursorHolds`).
+const cursor = createStateAtom        (IDLE);
 let nextFlightToken = 0;
 let flightHandle
 
@@ -370,35 +380,29 @@ function* locations(get          )
 onLetGo((node) => {
   const place = placeOf(readAtom, node);
   const thread = threadOf(node);
-  if (place) {
-    cursor = onLetGoEvent(
-      cursor,
-      seenAhead(place)
-        ? {
-            kind: "placed",
-            node: new WeakRef(node),
-            place: new WeakRef(place),
-            thread,
-          }
-        : { kind: "clear" },
-    );
-  } else if (thread) {
-    cursor = onLetGoEvent(cursor, {
-      kind: "placeless",
-      thread,
-      scrollChoice: scrollChoices(),
-    });
-  } else {
-    cursor = onLetGoEvent(cursor, {
-      kind: inChrome(node) ? "chrome" : "clear",
-    });
-  }
+  cursor.set(
+    onLetGoEvent(
+      cursor.peek(),
+      place
+        ? seenAhead(place)
+          ? {
+              kind: "placed",
+              node: new WeakRef(node),
+              place: new WeakRef(place),
+              thread,
+            }
+          : { kind: "clear" }
+        : thread
+          ? { kind: "placeless", thread, scrollChoice: scrollChoices() }
+          : { kind: inChrome(node) ? "chrome" : "clear" },
+    ),
+  );
 });
 onCurrentLocation((node) => {
   const hasTarget = Boolean(
     node && (placeOf(readAtom, node) || closestAcross(node, PLACELESS)),
   );
-  cursor = onLocationEvent(cursor, hasTarget);
+  cursor.set(onLocationEvent(cursor.peek(), hasTarget));
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 /** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
@@ -407,27 +411,27 @@ const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
 export const currentTargetInputsLayer = userInputLayer((event) => {
   const isKeydown = event instanceof KeyboardEvent && event.type === "keydown";
   const modifier = isKeydown && MODIFIER_KEYS.includes(event.key);
+  const was = cursor.peek();
   const keepsWalk =
     isKeydown &&
-    cursor.tag === "stepping" &&
-    cursor.chaining &&
-    flightHandle?.token === cursor.token &&
+    was.tag === "stepping" &&
+    was.chaining &&
+    flightHandle?.token === was.token &&
     flightHandle.keys.some((key) => answers(key, pressOf(event)))
-      ? cursor.walk
+      ? was.walk
       : null;
-  const wasParked = cursor.tag === "parked";
-  cursor = onInputEvent(cursor, {
+  const now = onInputEvent(was, {
     leavingPage: LEAVING.has(event.type) && !inChrome(eventSource(event)),
     scrollKey: scrollsFor(event),
     modifier,
     keepsWalk,
   });
-  if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
-  if (wasParked && cursor.tag !== "parked") repaint();
+  cursor.set(now);
+  if (now.tag !== "stepping" || !now.chaining) flightHandle = null;
 });
 
-const parkedTarget = () =>
-  readParked(cursor, {
+const parkedTarget = (at        ) =>
+  readParked(at, {
     isPlaceVisible: (ref) => {
       const place = ref.deref();
       return Boolean(place?.isConnected && seenAhead(place));
@@ -435,12 +439,25 @@ const parkedTarget = () =>
     currentScrollChoice: scrollChoices(),
   });
 
+// What the window shows moves as a scroll settles and as the window resizes, which can
+// take the place the user is parked at out of view without moving the cursor.
+const scrollSettled = invalidation();
+watchScrollEnds(() => invalidate(scrollSettled));
+const resized = eventInvalidation(window, "resize");
+
 /** Whether `walk` is still mid-step or the user is parked on the page after letting go of
- *  a stop (`walk-cursor.js`), so the walk's pips stay standing until they move on. */
-export function walkCursorHolds(walk        ) {
-  if (cursor.tag === "stepping" && cursor.walk === walk) return true;
-  const at = focused(readAtom);
-  return (!at || at === document.body) && parkedTarget() !== null;
+ *  a stop (`walk-cursor.js`), so the walk's pips stay standing until they move on. Read
+ *  through `get`, it follows the cursor, where the user is, and, while they are at
+ *  nothing, what the window shows, which decides whether the place they are parked at is
+ *  still in view. */
+export function walkCursorHolds(walk        , get          ) {
+  const at = get(cursor.atom);
+  if (at.tag === "stepping" && at.walk === walk) return true;
+  const here = focused(get);
+  if (here && here !== document.body) return false;
+  get(scrollSettled);
+  get(resized);
+  return parkedTarget(at) !== null;
 }
 
 // Where a walk starts: the user's current location, else what they let go of while they
@@ -452,7 +469,7 @@ export function walkCursorHolds(walk        ) {
 export function walkOrigin()             {
   const here = currentLocationOrigin();
   if (here) return here;
-  const parked = parkedTarget();
+  const parked = parkedTarget(cursor.peek());
   if (parked) {
     if (parked.kind === "placed") {
       const place = parked.place.deref();
@@ -523,10 +540,11 @@ export function stepWalk                ({
  )                   {
   const byKey = new Map(stops.map((stop) => [identity(stop), stop]));
   const stopKeys = [...byKey.keys()];
+  const was = cursor.peek();
   const baseState =
-    origin && cursor.tag === "stepping" && cursor.chaining
-      ? { ...cursor, chaining: false }
-      : cursor;
+    origin && was.tag === "stepping" && was.chaining
+      ? { ...was, chaining: false }
+      : was;
   const { state, outcome } = beginStep                                       (
     baseState                                                     ,
     {
@@ -546,9 +564,9 @@ export function stepWalk                ({
       },
     },
   );
-  cursor = state;
+  cursor.set(state);
   if (outcome.kind === "empty") {
-    if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
+    if (state.tag !== "stepping" || !state.chaining) flightHandle = null;
     return Promise.resolve(false);
   }
   const report = (stop   ) => {
@@ -584,8 +602,8 @@ export function stepWalk                ({
   };
   flightHandle = handle;
   const finish = (arrived         ) => {
-    const settled = settleStep(cursor, outcome.token, arrived);
-    cursor = settled.state;
+    const settled = settleStep(cursor.peek(), outcome.token, arrived);
+    cursor.set(settled.state);
     if (flightHandle === handle) flightHandle = null;
     if (!settled.active) return false;
     onLanded?.(settled.closeLeft                );

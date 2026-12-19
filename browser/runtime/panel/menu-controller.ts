@@ -56,7 +56,7 @@ export interface MenuControllerOptions {
   putAwayThen: (run: () => unknown) => void;
   openRow: (key: string) => unknown;
   getHeldCurrentLocation: () => ReturnType<typeof readPlace> | null;
-  getLeaf: () => HTMLElement;
+  getLeaf: () => HTMLElement | null;
   runPress: (press: Omit<NoticePress, "stands">) => void;
   replaceErrorsRoute: (id: number | null) => void;
 }

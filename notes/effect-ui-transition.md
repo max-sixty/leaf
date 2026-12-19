@@ -237,10 +237,6 @@ have landed. "Completed items" below lists the PRs.
        header and `headPress`). It deleted the `afterScript` hop, which for every
        click the browser dispatches ran before the views' handlers, and `holdThread`'s
        `immediate` mode.
-       - Left: a press inside the view is judged by a microtask queued behind the
-         root's draw (`judgePress`, `queueMicrotask`), which stands in for the press's
-         draw having committed. C1, which moves the controllers into the root's Layer,
-         can give it the root's flush.
      - **D. `dom/repaint.ts`: done.** Each painter that boot handed `mountRepaint`
        became a reading that its view or host service follows, which deleted
        `mountRepaint`, `repaint` and the painter lists, before C1, in five PRs, D3 in
@@ -320,38 +316,57 @@ have landed. "Completed items" below lists the PRs.
          placement is state the reading follows, and a thread's reply box is read with
          what is drawn in the thread (`records/thread/landing.ts`, `threadInput`). An
          export publishes nothing, since its keys leave `c` unbound. The Layer reaches
-         the surface, which `mountChrome` makes, through a function and reads it once
-         the surface has mounted (`anchoredCommentBoxStands`), a bridge C1 replaces with
-         a service the Layer requires. It deleted `dom/repaint.ts` with `mountRepaint`,
-         `repaint`, both painter lists and the 27 `repaint()` calls, `commentHint`, the
-         question view's pump (`items.mount()`), `repaintAsPageChanges` and the
-         selection's repaint guard (`reflectSelection`).
-     - **C1. The chrome's controllers join the root's Layer.** `mountChrome` and the
-       `.mount()` and `declare*` calls after it (`browser/leaf.ts`), most of which add
-       document listeners they never release, become Layers built and released in the
-       root's scope, and the panel's gesture subscription (`floating-panel.ts`,
-       `playGesture`) lives as long as the panel. Deletes `mountChrome` and boot's list
-       of mounts. A Layer built before the root mounts hears no flush
-       (`effect/src/ui/internal/flushes.ts`, no current tree), so moving today's
-       constructors into the document's outer Layer would keep their wiring: the
-       document's scope holds state and typed operations, and work that needs an element
-       or a draw binds where its view mounts. C1 also deletes:
-       - the late lookup of the comment surface and `anchoredCommentBoxStands`, and the
-         chips' thunks to chrome (`goToLayer`, `pickerLayer`, `CommandHintsHost`), each
-         becoming a service the Layer requires;
-       - the panel's installation hand-off (`panel/panel-host.ts`: the substitute
-         props, `drawing`, `propsSource`, `host` and the publisher assigned from
-         outside), the controllers' mutual wiring after the draw (`application.ts`) and
-         `PanelActs`' optional fallback (`panel/panel-view.ts`);
-       - `judgePress`'s microtask (`panel/box-motion-controller.ts`), judged instead
-         from the panel's flush (`PanelFlush`).
-         _Cases:_ a press in the panel that causes no draw, then unrelated news, doesn't
-         judge the old press; Tab to a question, or a selection, then `c`; opening the
-         search again and again; closing and remounting the document. `walkPublication`
-         and `showWhereCommentGoes` publish in the frame's pass, which can run more than
-         once in a frame (`lib/frame-pass.ts`): their headers say so, and resolving onto
-         the next thread and a widget's walk stop let go before the next stands keep the
-         walk when a null is read before its replacement.
+         the surface through a function and reads it once the surface has mounted
+         (`anchoredCommentBoxStands`), a bridge C1b replaces with a service the Layer
+         requires. It deleted `dom/repaint.ts` with `mountRepaint`, `repaint`, both
+         painter lists and the 27 `repaint()` calls, `commentHint`, the question view's
+         pump (`items.mount()`), `repaintAsPageChanges` and the selection's repaint
+         guard (`reflectSelection`).
+     - **C1. The chrome's controllers join the root's Layer.** A Layer built before the
+       root mounts hears no flush (`effect/src/ui/internal/flushes.ts`, no current
+       tree), so the document's scope holds the controllers' state and typed
+       operations, and work that needs an element or a draw binds where its view
+       mounts. C1 deletes the setup after the draw. The controllers' build-time cycles
+       stay as closures in `application.ts`, whose header names each with the fact a
+       redesign would turn into state both read.
+       - **C1a. The floating panel's controller: done (#10364).** The application makes the
+         chrome's controllers before the root draws, and the panel reaches its
+         controller as a service the application provides (`panel/panel-host.ts`,
+         `PanelController`, `panelControllerLayer`). The view draws the controller's
+         props from its first draw; the panel's flush runs the controller's work around
+         each draw and judges a press in the view as the draw it causes commits, a press
+         whose task draws nothing going in the task after it
+         (`panel/box-motion-controller.ts`, `judgePress`); and the view hears what
+         happened outside it through the controller (`PanelActs`). The controller's work
+         on the box (its listeners, observers and motion, the panel's keys and thread
+         presentation, the page draft's editing session) binds as the box mounts and
+         goes with it (`floating-panel.ts`, `bind`; `PanelHost`), and an export's hidden
+         box binds none. The props reach the view through a share of an atom the
+         controller's Layer sets as it builds, since `UiAtom.share` keys are
+         module-level and the panel's readings close over the controller's own parts;
+         it goes once those readings move to module scope. The page search's steps are
+         the view's presses of the picker's rows (`panel-view.ts`, `PageMatchSteps`). It
+         deleted `mountChrome`, the substitute props (`INITIAL`), `drawPanel` and its
+         `drawing`, the host published for a controller made after the draw
+         (`drawnPanelHost`), the acts' publisher assigned from outside and `HearActs`'
+         fallback, `judgePress`'s microtask, the panel's listeners nothing released,
+         and select mode's listeners and writes on the panel's search steps.
+       - **C1b. The rest of the chrome's controllers.** Boot's `.mount()` and
+         `declare*` calls (`browser/leaf.ts`), most of which add document listeners
+         nothing releases, become Layers built and released in the root's scope, as do
+         the listeners other controllers add as they're made, such as the On Me walk's.
+         The Layers that reach a controller through a function (`showWhereCommentGoes`
+         with `anchoredCommentBoxStands`, `CommentBox`, `commentMarks`,
+         `visualActionsLayer`, `walkOnMeLayer`, `goToLayer`, `pickerLayer`,
+         `searchLayer`, `CommandHintsHost`, `PageModeSurfaces`, `pointerClaimLayer`,
+         `marginReactionsLayer`, `CapturePage`, `PageNavigation`) require it as a
+         service. _Cases:_ Tab to a question, or a selection, then `c`; opening the
+         search again and again; closing the document's scope and building it again, in
+         a runtime test, since a revision that replaces the document reloads the page;
+         resolving onto the next thread, and a widget's walk stop let go before the next
+         stands, keep the walk when a null is read before its replacement, since
+         `walkPublication` and `showWhereCommentGoes` publish in the frame's pass, which
+         can run more than once a frame (`lib/frame-pass.ts`).
      - **C2. The startup sequence joins the root.** `startPage` and `presentPage` become a
        host service the root starts, which presents the page once its first answer is
        applied and drawn, following the application's phase and whole-app presentation,
@@ -427,7 +442,7 @@ have landed. "Completed items" below lists the PRs.
     one path applies it; their calculations stay distinct.
   - On Me's messages build a thread reader with an empty parts map
     (`panel/panel-thread-controller.ts`, `NO_PARTS`): its part watching goes, card
-    lookup and focus transfer stay. After C1, which changes the panel.
+    lookup and focus transfer stay. After C1a, which changes the panel.
   - The command reference's `walked` count (`panel/page-keys/command-reference.ts`):
     `Stepped` issues a Command that lands on the row, as the Page Map's walk does
     (`panel/page-map-dialog.ts`), and the chosen command's place is published from the

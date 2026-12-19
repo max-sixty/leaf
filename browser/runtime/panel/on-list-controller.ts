@@ -262,7 +262,8 @@ const walkedStop = (get: AtomRead = readAtom) => {
 };
 
 export interface OnListControllerOptions {
-  stage: HTMLElement;
+  // The panel's stage while its box stands (floating-panel.js, `bind`), else null.
+  stage: () => HTMLElement | null;
   onListActions: OnListActions;
   withdraw: Withdraw;
   onMe: OnListWalk["onMe"];
@@ -343,7 +344,7 @@ export function createOnListController({
   // out of it: a view opened over On Me seats again what still waits on the user
   // (`computeOnMeSeat`), so going back to On keeps those in their seats, one answered in
   // that view included.
-  const { registry } = documentRuntimeFor(stage.ownerDocument);
+  const { registry } = documentRuntimeFor(document);
   const onMeSeat = createStateAtom<OnMeSeat | null>(null, { registry });
   const seatOnMe = (prev: OnMeSeat | null) => {
     const next = computeOnMeSeat(
@@ -356,9 +357,12 @@ export function createOnListController({
       carrying: next.carrying,
     });
   };
-  registry.subscribe(onListsAtom, () => {
-    if (showingOnList?.() && getOnListTab() === "user") seatOnMe(onMeSeat.peek());
-  });
+  // On Me seats again what its list holds as the list changes, while the panel's box
+  // stands (floating-panel.js, `bind`).
+  const bind = () =>
+    registry.subscribe(onListsAtom, () => {
+      if (showingOnList?.() && getOnListTab() === "user") seatOnMe(onMeSeat.peek());
+    });
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view
@@ -1161,7 +1165,7 @@ export function createOnListController({
     fitting = true;
     // The view lands the user in the panel (panel-view.js, `TaskShown`), where the
     // card's fit still brings it into view (`fitOpened`).
-    fitIntent = retainUserIntent({ source: stage });
+    fitIntent = retainUserIntent({ source: stage() });
     tell(PanelAct.TaskShown({ key: task, press: pressLed() }));
   }
 
@@ -1204,5 +1208,6 @@ export function createOnListController({
     onTransition,
     onListProps,
     heardOnList,
+    bind,
   };
 }

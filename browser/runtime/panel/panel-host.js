@@ -1,24 +1,32 @@
 /* Compiled from panel-host.ts by build/typescript.mjs; edit that file. */ /* The floating panel as the document's root draws it (document-root.ts, `ChromeRoot`):
    its view (panel-view.ts, `FloatingPanelView`) in a foreground box of its own, drawn
-   from the props its controller derives (floating-panel.ts, `drawPanel`), which hears
-   each event the view says (`HearPanel`), does its work around each draw
-   (`PanelFlush`), gives the open thread's card its place in the view (`PanelThread`),
-   settles Threads' list as the view asks (`SettleThreads`) and tells the view what
-   happened outside it (`tellPanel`, `PanelActs`).
+   from the props its controller derives (floating-panel.ts, `createFloatingPanel`).
 
-   The view draws the panel's shell from the props it starts with (`INITIAL`) at the
-   root's first draw, so the controller, made once the document's services stand,
-   finds its host drawn (`drawnPanelHost`) and binds to it then. An exported page offers
-   no page controls, so there the box stands hidden. */
+   The controller is built with the page's application, before the root first draws,
+   and the panel reaches it as a service (`PanelController`), which the application
+   provides (`panelControllerLayer`): the view draws the controller's props from its
+   first draw; the controller hears each event the view says (`HearPanel`), does its
+   work around each draw of the root (`PanelFlush`), gives the open thread's card its
+   place in the view (`PanelThread`), settles Threads' list as the view asks
+   (`SettleThreads`) and tells the view what happened outside it (`PanelActs`). Its work
+   on the box itself (its listeners, its motion, the panel's thread presentation and
+   keys) binds as the box mounts and goes with the box (`PanelHost`). An exported page
+   offers no page controls, so there the box stands hidden and binds nothing.
+
+   The props reach the view through a share of a module-level atom (`propsAtom`), since
+   `UiAtom.share` takes only a module-level atom and the panel's props reading closes
+   over its controller's own parts: the controller's Layer sets the atom it shares as it
+   builds, before the root draws, and this goes once the panel's readings move to
+   module scope. */
 import {
   Atom,
   Command,
   Component,
+  Context,
   Effect,
   Html,
   Layer,
   Mount,
-  PubSub,
   Schema,
   Stream,
   UiAtom,
@@ -47,7 +55,6 @@ import {
   panelLeafView,
   SettleThreads,
 } from "./panel-view.js";
-import { LEAF_PRESSES } from "./panel-routes.js";
 
 // What the status says before the page has one (page-status.js, `statusEntryAtom`).
 export const CONNECTING = {
@@ -66,45 +73,14 @@ export const SEARCH_PROMPTS = Object.freeze({
   page: "Find text…",
 });
 
-// The panel's props before its controller draws any: folded at rest, connecting.
-const INITIAL                     = {
-  rest: null,
-  flipped: false,
-  long: false,
-  offers: false,
-  asks: false,
-  corner: false,
-  unfocused: false,
-  resolved: false,
-  head: null,
-  joinedNotice: null,
-  stage: null,
-  controls: null,
-  expanded: false,
-  field: null,
-  searchMode: "",
-  searchPrompt: SEARCH_PROMPTS.threads,
-  query: "",
-  queryEdit: 0,
-  mode: null,
-  modePreview: null,
-  exit: null,
-  leaf: {
-    name: `${LEAF_PRESSES.menu} · ${CONNECTING.summary}`,
-    tone: "",
-    expanded: false,
-    says: null,
-  },
-  badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
-  peek: null,
-  callbacks: {},
-};
-
-/** What the controller draws the panel by: its props; what it does before each draw of
- *  the document's root writes anything (`before`, told whether it draws new props) and
- *  once it has (`after`); each event the view says (`heard`); how it settles Threads'
- *  list (`settleThreads`, panel-view.js, `SettleThreads`); and the open thread's place
- *  in the view, which its card reads (records/thread/card.js, `PanelThread`). */
+/** What the controller draws the panel by: its props; its work on the panel's box, from
+ *  the host the box draws, until what it returns releases it (`bind`); what it does
+ *  before each draw of the document's root writes anything (`before`, told whether it
+ *  draws new props) and once it has (`after`); each event the view says (`heard`); how
+ *  it settles Threads' list (`settleThreads`, panel-view.js, `SettleThreads`); the open
+ *  thread's place in the view, which its card reads (records/thread/card.js,
+ *  `PanelThread`); and what happened outside the view that lands the user in it, which
+ *  each view hears while it stands (`acts`, panel-view.js, `PanelActs`). */
 
 
 
@@ -113,34 +89,47 @@ const INITIAL                     = {
 
 
 
-let drawing                      = null;
+
+
+/** The panel's controller, as the application builds it (floating-panel.js). */
+class PanelController extends Context.Service                               ()(
+  "leaf/FloatingPanel.controller",
+) {}
+
 const propsSource = createStateAtom                                      (null);
-/** The panel's controller draws the panel from here on (floating-panel.js). */
-export const drawPanel = (panel              ) => {
-  drawing = panel;
-  propsSource.set(panel.props);
-};
 const propsAtom = Atom.make((get) => {
   const props = get(propsSource.atom);
-  return props ? get(props) : INITIAL;
+  if (!props)
+    throw new Error("The floating panel draws only from its controller's Layer");
+  return get(props);
 });
 const PanelProps = UiAtom.share(propsAtom, { name: "FloatingPanel.props" });
 
-let host                     = null;
-/** The panel's host as the root draws it, which its controller binds to. */
-export const drawnPanelHost = () => host;
+/** The panel's controller for the document's root, whose props the panel draws from
+ *  the root's first draw on. */
+export const panelControllerLayer = (panel              ) =>
+  Layer.effect(
+    PanelController,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        propsSource.set(panel.props);
+        return PanelController.of(panel);
+      }),
+      () => Effect.sync(() => propsSource.set(null)),
+    ),
+  );
 
-// The panel's host, from the box drawing it, for as long as the box stands.
+// The controller's work on the panel's box, from the host the box draws, for as long as
+// the box stands.
 const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
   Effect.gen(function* () {
+    const panel = yield* PanelController;
     const drawn = box.firstElementChild;
     if (!(drawn instanceof HTMLElement))
       throw new Error("The floating panel's box drew no host");
-    host = drawn;
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        if (host === drawn) host = null;
-      }),
+    yield* Effect.acquireRelease(
+      Effect.sync(() => panel.bind(drawn)),
+      (release) => Effect.sync(release),
     );
     return Component.noop;
   }),
@@ -150,59 +139,54 @@ const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
 // told whether it draws new props, and once it has.
 const PanelFlush = flushSubscription(
   "FloatingPanel.flush",
-  () => ({
-    before: (props         ) => drawing?.before(props),
-    after: () => drawing?.after(),
-  }),
+  () =>
+    Effect.map(PanelController, (panel) => ({
+      before: panel.before,
+      after: panel.after,
+    })),
   propsAtom,
 );
 
 // What happened outside the view that lands the user in it (panel-view.js,
-// `PanelActs`), published to the view hearing then, for as long as it stands.
-let acts                                 = null;
-/** Tells the panel's view what happened outside it (panel-view.js, `PanelAct`). */
-export const tellPanel = (act          ) => {
-  if (acts) PubSub.publishUnsafe(acts, act);
-};
+// `PanelActs`), as the controller tells it.
 const panelActs = Layer.effect(
   PanelActs,
-  Effect.gen(function* () {
-    const hub = yield* PubSub.unbounded          ();
-    acts = hub;
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        if (acts === hub) acts = null;
-      }).pipe(Effect.andThen(PubSub.shutdown(hub))),
-    );
-    return PanelActs.of({ acts: Stream.fromPubSub(hub) });
-  }),
+  Effect.map(PanelController, (panel) => PanelActs.of({ acts: panel.acts })),
 );
 
 // An event the view says, which its controller handles; one it fails to handle is
 // reported and the panel goes on.
-const HearPanel = Command.make(
-  "FloatingPanel.heard",
-  { args: { event: FloatingPanelEvents } },
-  ({ event }) =>
-    Effect.sync(() => {
-      try {
-        drawing?.heard(event);
-      } catch (error) {
-        reportError(error);
-      }
-      return Component.noop;
-    }),
+class HearPanel extends Command.Service           ()("FloatingPanel.heard", {
+  args: { event: FloatingPanelEvents },
+}) {}
+const hearPanel = HearPanel.toLayer(
+  Effect.map(
+    PanelController,
+    (panel) =>
+      ({ event }) =>
+        Effect.sync(() => {
+          try {
+            panel.heard(event);
+          } catch (error) {
+            reportError(error);
+          }
+        }),
+  ),
 );
 
 // The open thread's card in the panel's view reads its place there from the controller.
-const panelThread = Layer.succeed(PanelThread, {
-  drawn: (key) => drawing?.thread.drawn(key),
-  resolving: (key, reopen) =>
-    drawing?.thread.resolving(key, reopen) ?? { node: null, landing: null },
-});
+const panelThread = Layer.effect(
+  PanelThread,
+  Effect.map(PanelController, (panel) => PanelThread.of(panel.thread)),
+);
 // The view settles Threads' list through the controller drawing it.
-const settleThreads = SettleThreads.toLayer(({ inResolved }) =>
-  Effect.sync(() => drawing?.settleThreads(inResolved)),
+const settleThreads = SettleThreads.toLayer(
+  Effect.map(
+    PanelController,
+    (panel) =>
+      ({ inResolved }) =>
+        Effect.sync(() => panel.settleThreads(inResolved)),
+  ),
 );
 const PanelView = Component.provide(
   FloatingPanelView,
@@ -219,25 +203,27 @@ export const FloatingPanel = Html.component({
   model: Schema.Null,
   message: PanelMessage,
   reads: { props: PanelProps },
-}).make({
-  subscriptions: () => [PanelFlush],
-  init: () => null,
-  update: {
-    Heard: ($, { event }) => $.run(HearPanel.make({ event })),
-  },
-  view: (h) =>
-    h.div
-      .class("lf-ui lf-foreground")
-      .attr("tabindex", "-1")
-      .attr("hidden", offlineInteractive ? "" : undefined)
-      .onMount(PanelHost())
-      .children(
+})
+  .make({
+    // An export's panel stands hidden, and its controller works on nothing there.
+    subscriptions: () => (offlineInteractive ? [] : [PanelFlush]),
+    init: () => null,
+    update: {
+      Heard: ($, { event }) => $.run(HearPanel.make({ event })),
+    },
+    view: (h) => {
+      const box = h.div.class("lf-ui lf-foreground").attr("tabindex", "-1");
+      return (
+        offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
+      ).children(
         PanelView(h, {
           props: h.reads.props,
           onEmit: (event) => PanelMessage.Heard({ event }),
         }),
-      ),
-});
+      );
+    },
+  })
+  .pipe(Component.provide(hearPanel));
 
 const WatchLeafIcon = Mount.make(
   "LeafIcon.watch",
@@ -312,4 +298,6 @@ const LeafIcon = Html.component({
 });
 
 /** Document layer providing `LeafIconFeature` to the document root. */
-export const leafIconLayer = LeafIconFeature.toLayer(LeafIcon);
+export const leafIconLayer = LeafIconFeature.toLayer(
+  LeafIcon.pipe(Component.provide(hearPanel)),
+);

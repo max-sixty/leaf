@@ -571,10 +571,9 @@ class PressGoTo extends Command.Service<PressGoTo>()("leaf/PressGoTo", {
   },
 }) {}
 /** The sequence's Command and the measuring of its map's scene, which the application
- *  provides. The sequence is the chrome's (`createGoToSequence`), which the application
- *  makes once the document's root has mounted, after the root's layers are built, so
- *  each asks for it as it runs, and the map's layer, which draws from the root's first
- *  draw, measures nothing before the sequence stands. A key a row holds while its input
+ *  provides from the sequence it makes with the chrome's other controllers
+ *  (`createGoToSequence`), asked for as each runs; it becomes a service this Layer
+ *  requires (notes/effect-ui-transition.md, C1b). A key a row holds while its input
  *  arrives, as `g V` before the saved reading, is no miss. */
 export const goToLayer = (
   sequence: () =>

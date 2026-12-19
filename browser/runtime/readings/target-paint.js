@@ -108,9 +108,10 @@ const decisionBoxes = (element         ) => [element, ...shownParts(element)];
 // reads it, such as a landing's scroll clearance (element-marks.css), finds the decision.
 const paintDecision = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.question);
 
-// Stamps `element`, the decision the user stands in (records/questions/view.js, `markHere`),
-// or none. Keyboard focus, explicit travel arrivals, and the widget's live key badges carry
-// the visual cue without a separate enclosing location ring.
+// Stamps `element`, the decision the user stands in (records/questions/view.js,
+// `stampQuestionHere`), or none. Keyboard focus, explicit travel arrivals, and the
+// widget's live key badges carry the visual cue without a separate enclosing location
+// ring.
 export function paintLocation(element                ) {
   paintDecision(
     new Map(element ? decisionBoxes(element).map((box) => [box, "1"]) : []),

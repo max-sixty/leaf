@@ -1,11 +1,15 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../../base/state-atom.js";
 import { onPress, pressRecords } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
-import { repaint } from "../../dom/repaint.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
@@ -83,28 +87,31 @@ export const threadIn = (node                         ) =>
   closestAcross(node ?? null, THREAD);
 export const heldThread = (get          ) => threadIn(focused(get));
 
-// Its logged id.
-const heldThreadId = () => drawnThreadId(heldThread(readAtom));
-
-// The thread every painter of current location draws — the page's contour and wash, the margin
-// entry's selection — which is the held thread except across a pointer press. A press
-// moves focus to the page at mousedown, and only the gesture as a whole says where it
-// leaves the user: a press on the thread's own mark lands them back in it at its click.
-// Read from focus alone, the current location blinked off under the hand for the length of every
-// such press. So the thread held at pointerdown stays on the press itself (`pressRecords`,
-// dom/press.js) until that press is over, when the current location repaint reads focus again.
-// This is current location as drawn, which lags focus across a press; a command acts on the
-// held thread (`heldThreadId`).
+// The id of the thread every mark of current location draws — the page's contour and
+// wash, the margin entry's selection and its trace — which is the held thread's except
+// across a pointer press. A press moves focus to the page at mousedown, and only the
+// gesture as a whole says where it leaves the user: a press on the thread's own mark
+// lands them back in it at its click. Read from focus alone, the current location blinked
+// off under the hand for the length of every such press. So the thread held at
+// pointerdown stays on the press itself (`pressRecords`, dom/press.js) until that press
+// is over. Read through `get`, it follows focus and the press's end (`pressOver`); the
+// press's start moves nothing, since a press keeps a thread only while it is held. This
+// is current location as drawn, which lags focus across a press; a command acts on the
+// held thread (`heldThread`).
 const pressedThread = pressRecords        ();
+const pressOver = invalidation();
 onPress((start) => {
   if (start.button !== 0) return null;
-  const id = heldThreadId();
+  const id = drawnThreadId(heldThread(readAtom));
   if (!id) return null;
   pressedThread.keep(start, id);
-  return () => () => repaint();
+  return () => () => invalidate(pressOver);
 });
 
-export const currentLocationThreadId = () => heldThreadId() ?? pressedThread.kept();
+export const currentLocationThreadId = (get           = readAtom) => {
+  get(pressOver);
+  return drawnThreadId(heldThread(get)) ?? pressedThread.kept();
+};
 
 // The intent restricted to the thread `id` still present: every thread takes a reply,
 // a resolved one too, which the reply reopens. A resolved thread takes the user's box

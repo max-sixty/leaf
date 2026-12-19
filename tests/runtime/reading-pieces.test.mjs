@@ -15,8 +15,10 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import {
   drainReading,
   documentOutline,
+  elementByIdWith,
   elementReading,
   findQuote,
+  PageWalk,
   pageRuns,
   pageText,
   quoteFrom,
@@ -1380,6 +1382,55 @@ test("the part over a node follows the headings, ids and names a script or a wid
     overP.stop();
     overRow.stop();
     delete registry["lf-drawing"];
+    document.body.innerHTML = "";
+  }
+});
+
+// A thread card draws a message's widget in one of Leaf's surfaces, which the page's
+// reading leaves out, and the widget's place draws its `<tag>` anew as it switches
+// views. A reading that looks the widget up by id within the card's message follows the
+// element the card holds now, and nothing that keeps a record of the page's words hears
+// the swap.
+test("a lookup within a Leaf surface follows an element bearing its id swapped in", async () => {
+  const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
+  const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p id="p">Words</p></main>' +
+    '<div class="lf-chrome"><div id="message"><lf-w id="ask">Loading</lf-w></div></div>';
+  const message = /** @type {Element} */ (by("message"));
+  /** @type {unknown[]} */
+  const told = [];
+  const close = provideDocumentLayer(
+    document,
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const walk = yield* PageWalk;
+        yield* Stream.runForEach(walk.changes, (change) =>
+          Effect.sync(() => told.push(change)),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+      }),
+    ),
+  );
+  const reading = pageText();
+  const asked = await following((get) => elementByIdWith(get, "ask", message));
+  try {
+    await heard();
+    const loading = by("ask");
+    assert.equal(asked.latest, loading);
+    told.length = 0;
+    const drawn = Object.assign(document.createElement("lf-w"), {
+      id: "ask",
+      textContent: "Drawn",
+    });
+    /** @type {Element} */ (loading).replaceWith(drawn);
+    await heard();
+    assert.equal(asked.latest, drawn, "the lookup still names the element swapped out");
+    assert.deepEqual(told, [], "a record of the page's words heard the swap");
+    assert.equal(pageText(), reading);
+  } finally {
+    asked.stop();
+    close();
     document.body.innerHTML = "";
   }
 });

@@ -2063,10 +2063,11 @@ const EVERYWHERE                  = Object.freeze({
 // a change, up the tree the walk reads, so a slot's words reach the elements around
 // the slot (`readingParent`); the element a change lands on itself, its own children,
 // text or attributes rather than anything below it (`ownKey`); each id an element came
-// or went with (`idKey`); and the page's filings where the batch changed what they
-// read (`FILING`). The readings hear it after the script that heard the batch, so a
-// reading that drains the walk inside another reading's computation invalidates
-// nothing while it computes.
+// or went with (`idKey`), in the page or inside Leaf's surfaces, where a scoped lookup
+// finds a message's widget (`elementByIdWith`); and the page's filings where the batch
+// changed what they read (`FILING`). The readings hear it after the script that heard
+// the batch, so a reading that drains the walk inside another reading's computation
+// invalidates nothing while it computes.
 const idKey = (id        ) => `id:${id}`;
 const ownIds = objectIds();
 const ownKey = (element         ) => `own:${ownIds(element)}`;
@@ -2121,11 +2122,19 @@ function hear(walker      , records                           ) {
   const renamed = new Set         ();
   const addedIds = new Set         ();
   const removedIds = new Set         ();
+  // The ids that came, went or moved inside Leaf's surfaces, as a thread card's message
+  // widget's `<tag>` is replaced when its place switches views, and the elements that
+  // came or went there. A surface is in no document's reading, so only the readings that
+  // follow an id hear these (`followId`), and nothing that keeps a record of the page's
+  // words (`tell`).
+  const surfaceIds = new Set        ();
+  const surfaceAdded = new Set         ();
+  const surfaceRemoved = new Set         ();
   // The ids an element and what it holds bear, where an id is looked for
   // (`elementById`), scanning only outermost roots per batch.
-  const idsUnder = (node         ) => {
-    if (node.id) ids.add(node.id);
-    for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
+  const idsUnder = (node         , into             ) => {
+    if (node.id) into.add(node.id);
+    for (const named of queryAllUnder(node, "[id]")) into.add(named.id);
   };
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
@@ -2175,17 +2184,18 @@ function hear(walker      , records                           ) {
       filedHere(target)
     )
       refiled = true;
-    if (!leafSurface(target)) {
-      if (record.attributeName === "id" && isElement(target)) {
-        if (record.oldValue) ids.add(record.oldValue);
-        if (target.id) ids.add(target.id);
-        renamed.add(target);
-      }
-      if (record.type === "childList") {
-        for (const node of record.addedNodes) if (isElement(node)) addedIds.add(node);
-        for (const node of record.removedNodes)
-          if (isElement(node)) removedIds.add(node);
-      }
+    const surface = leafSurface(target);
+    if (record.attributeName === "id" && isElement(target)) {
+      const named = surface ? surfaceIds : ids;
+      if (record.oldValue) named.add(record.oldValue);
+      if (target.id) named.add(target.id);
+      if (!surface) renamed.add(target);
+    }
+    if (record.type === "childList") {
+      const added = surface ? surfaceAdded : addedIds;
+      const removed = surface ? surfaceRemoved : removedIds;
+      for (const node of record.addedNodes) if (isElement(node)) added.add(node);
+      for (const node of record.removedNodes) if (isElement(node)) removed.add(node);
     }
     if (reading !== page || !moves || !reads) continue;
     if (target.isConnected) {
@@ -2223,17 +2233,22 @@ function hear(walker      , records                           ) {
     const places = within(node) ? null : dataUnder(node, cameOrWent, marked);
     for (const place of places ?? []) data.add(place);
   }
-  for (const batch of [addedIds, removedIds]) {
+  for (const [batch, into] of [
+    [addedIds, ids],
+    [removedIds, ids],
+    [surfaceAdded, surfaceIds],
+    [surfaceRemoved, surfaceIds],
+  ]         ) {
     if (!batch.size) continue;
     const covered = overOneOf(batch, (at) => {
       const host = shadowHost(at);
       return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
     });
-    for (const node of batch) if (!covered(node)) idsUnder(node);
+    for (const node of batch) if (!covered(node)) idsUnder(node, into);
   }
   if (moved) forgetPage(walker);
   else if (data.size) walker.data.clear();
-  tellReaders(walker, touched, ids, refiled);
+  tellReaders(walker, touched, [...ids, ...surfaceIds], refiled);
   if (!moved && !ids.size && !data.size) return;
   tell(walker, { ids, data }, { written, left, regions, renamed });
 }
@@ -2660,10 +2675,13 @@ export const followLayoutAt = (get          , element         ) =>
 export const followOwn = (get          , element         ) =>
   followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as
- * an element bearing it comes or goes (`tellReaders`). */
+ * an element bearing it comes or goes, in the page or inside Leaf's surfaces
+ * (`tellReaders`). */
 export const followId = (get          , id        ) => followKeys(get, [idKey(id)]);
 /** The element `elementById` finds by `id`, read through a `get` handed it, which
- * follows an element bearing the id coming or going (`followId`). */
+ * follows an element bearing the id coming or going (`followId`). Within `scope`, it
+ * follows one there too where `scope` stands in Leaf's surfaces, as a thread card's
+ * message does, whose widget's `<tag>` its place replaces as it switches views. */
 export const elementByIdWith = (
   get                      ,
   id        ,

@@ -168,6 +168,7 @@ import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
+import { questionNodeHere } from "../../records/questions/view.js";
 import {
   createStateAtom,
   eventInvalidation,
@@ -224,6 +225,8 @@ import { contributionItemKey } from "../../base/contribution-model.js";
 // which the row keeps until it goes, after its entry may have left the inventory.
 
 
+
+// Where the user is, as the margin's trace reads it.
 
 
 const CLOSED          = Object.freeze({ key: null, owner: null });
@@ -348,15 +351,26 @@ export function createMarginProjection({
   const openKey = () => options().key;
   const openOwner = () => options().owner;
 
-  // Where the page's current location selects a margin entry, as the repaint painter
-  // last read it (`paintSelectedMarginEntries`). Current location as drawn lags focus
-  // across a press (records/thread/focus.js, `currentLocationThreadId`), which no reading
-  // follows; this state retires once current location is a reading of its own.
-  const selections = createStateAtom                      ([], {
-    equals: (a, b) =>
-      a.length === b.length &&
-      a.every((one, i) => one.target === b[i] .target && one.kind === b[i] .kind),
-  });
+  // Where the page's current location selects a margin entry: On Me's at the question
+  // the user is in (records/questions/view.js, `questionNodeHere`), and a comment's where
+  // the thread they are in stands, as drawn, which lags focus across a press
+  // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the
+  // reading, not to focus or a particular feature's control: the rail draws it on the
+  // control that shows the selected reading, the visible marker or an unfolded option
+  // (margin-rail.js). An open disclosure uses aria-expanded instead.
+  const selections = Atom.make((get)                       => [
+    { kind: "on-me", target: questionNodeHere(get) },
+    {
+      kind: "comment",
+      target: placedThread(get, currentLocationThreadId(get))?.place ?? null,
+    },
+  ]).pipe(
+    Atom.withEquality(
+      (a                      , b                      ) =>
+        a.length === b.length &&
+        a.every((one, i) => one.target === b[i] .target && one.kind === b[i] .kind),
+    ),
+  );
 
   // Where a gesture asks a row to put the user once the row's draw commits (margin-rail.js,
   // `landing`), with the intent of the gesture that asked, which the landing consumes.
@@ -619,7 +633,7 @@ export function createMarginProjection({
         forced: Boolean(placed?.forced && placed.entryKey === key),
         folded: foldedAt(get, key),
         agent: get(agentAtom),
-        selected: get(selections.atom)
+        selected: get(selections)
           .filter((selection) => target !== null && selection.target === target)
           .map((selection) => selection.kind),
         opener: null,
@@ -1008,7 +1022,7 @@ export function createMarginProjection({
 
   // The trace round the target of the row under the pointer, else the one the user is
   // in, else the card's: read again as each of those moves, as the inventory changes
-  // (`followCard`) and as current location repaints (`paintSelectedMarginEntries`).
+  // (`followCard`) and as where the user is moves, as drawn (`follows`).
   function refreshHighlight() {
     const active = focused(readAtom);
     const focusedRow = rowOf(active);
@@ -1511,17 +1525,6 @@ export function createMarginProjection({
   // same frame. comment-placement.js clears the renewed row only where the full
   // preferred message width fits beyond it; otherwise the message may cover it.
 
-  // The selection belongs to the reading, not to focus or a particular feature's
-  // control: the rail draws it on the control that shows the selected reading, the
-  // visible marker or an unfolded option (margin-rail.js). An open disclosure continues
-  // to use aria-expanded instead.
-  function paintSelectedMarginEntries(selected                     ) {
-    // The trace reads current location as drawn too (`refreshHighlight`), which a press's end
-    // moves with no focus change to say so.
-    refreshHighlight();
-    selections.set([...selected]);
-  }
-
   // ---------- the card goes where the user is ----------
   // A thread belongs to the target it is about, so a user is at that target from
   // any side of it: the target or anything inside it, its margin cluster, or the card
@@ -1667,7 +1670,6 @@ export function createMarginProjection({
   // Escape or its Close put it away.
   function followCurrentLocation() {
     awaitingRow = null;
-    refreshHighlight();
     const active = focused(readAtom);
     unfoldCurrentLocation(active);
     const selected = card.selection(readAtom);
@@ -2142,6 +2144,17 @@ export function createMarginProjection({
       // What the card's place follows: the inventory, the room the window leaves,
       // the seats, the threads and which options stand open, which change whether the
       // control the card hangs from shows.
+      // Where the user is, as the trace reads it: focus, and the thread they are in as
+      // drawn, which a press's end moves with no focus move to say so
+      // (records/thread/focus.js, `currentLocationThreadId`).
+      const located = Atom.make((get) => ({
+        at: focused(get),
+        thread: currentLocationThreadId(get),
+      })).pipe(
+        Atom.withEquality(
+          (a         , b         ) => a.at === b.at && a.thread === b.thread,
+        ),
+      );
       const cardFollows = Atom.make((get) => [
         get(inventory.atom),
         windowHoldsCardWith(get),
@@ -2156,6 +2169,7 @@ export function createMarginProjection({
           () => setOpenMarkOutlet(null),
           registry.subscribe(cardFollows, followCard, { immediate: true }),
           registry.subscribe(annotationsHiddenAtom, annotationsHide),
+          registry.subscribe(located, refreshHighlight),
         ]),
         (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
       );
@@ -2251,7 +2265,6 @@ export function createMarginProjection({
         return entry ? shownEntryControl(entry) : null;
       },
     },
-    paintSelectedMarginEntries,
     marginEntryChoices,
     captureCurrentLocation,
     restoreCurrentLocation,

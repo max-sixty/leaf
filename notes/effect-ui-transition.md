@@ -259,12 +259,23 @@ have landed. "Completed items" below lists the PRs.
          `pickerLayer`). It deleted the Go-to, Select-mode and command painters, the
          hint sessions' boot listeners (`mount`) and the repaints the chips asked for
          their own measuring.
-       - **D2. Current location as a reading.** A host Layer follows
-         `currentLocationIn` and stamps the decision (`markHere`); the margin's rows
-         read the selection through `get`, deleting `selections`; the press lag becomes
-         state written at `pointerdown` and cleared as the press ends
-         (`records/thread/focus.ts`), deleting its repaint; a seat's view switch
-         invalidates the key the reading follows, deleting `RepaintMarks`.
+       - **D2. Current location as a reading: done (#PR).** A host Layer stamps the
+         question the user is in (`records/questions/view.ts`, `stampQuestionHere`):
+         it follows the reading of that question (`questionNodeHere`) and stamps it in
+         the frame's pass as the reading moves and as the walk hears the page change.
+         The margin's rows read their selection through `get`, and its trace follows
+         where the user is, as drawn, from the margin's Layer
+         (`annotations/annotation-overlay/margin-projection.ts`, `selections`,
+         `follows`). The thread a press holds stays on the press record, and the
+         press's end moves an invalidation its reading follows
+         (`records/thread/focus.ts`, `currentLocationThreadId`). The walk tells the
+         readings that follow an id of the elements that come or go with it inside
+         Leaf's surfaces too (`readings/passages.ts`, `elementByIdWith`), so a seat's
+         view switch in a thread card moves the stamp. It deleted the location and
+         margin-selection painters, the `selections` store with
+         `paintSelectedMarginEntries`, the press's repaint, `RepaintMarks`,
+         `answerAll`'s repaints, and the question view's `markHere` and
+         `currentLocationIn`.
        - **D3. The field's walk, Go-to and mode words as a reading.**
          `statusContextAtom` derives from `walkPosition(get)`, every walk's reader
          follows `get`, and PlaceWalk publishes its latest place as state, as WalkStop

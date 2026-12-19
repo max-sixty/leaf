@@ -39,6 +39,7 @@ import { followLayout } from "../../readings/passages.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { questionPlace, readWork } from "../../records/questions/place.js";
 import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
+import { questionNodeHere } from "../../records/questions/view.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`questionPlace`'s context), or null
@@ -63,11 +64,7 @@ function groupHolding(get          , node         ) {
   return answering ? null : group;
 }
 
-export function createCommentTarget({
-  currentLocationIn,
-}
-
- ) {
+export function createCommentTarget() {
   function heldTarget(get          ) {
     const held = focused(get);
     if (!held || held === document.body) return null;
@@ -79,7 +76,7 @@ export function createCommentTarget({
     const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;
     if (place !== held) return aimTargetAt(place);
-    const working = held.matches(QUESTION_CONTROL) ? currentLocationIn(get) : null;
+    const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
     if (working) return aimTargetAt(working);
     const aim = focusTargetAt(held);
     if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;

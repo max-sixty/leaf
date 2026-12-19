@@ -20,7 +20,11 @@ import { Notifications } from "./transport/notifications.js";
 import { isTask, questionScope } from "./state/questions/source.js";
 import { answeredInWords } from "./records/questions/model.js";
 import { readWork } from "./records/questions/place.js";
-import { createQuestionView, repaintAsPageChanges } from "./records/questions/view.js";
+import {
+  createQuestionView,
+  repaintAsPageChanges,
+  stampQuestionHere,
+} from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { CommandDispatch, MarginLayout, PageNavigation } from "./host/app-services.js";
@@ -59,7 +63,6 @@ import {
   threadsInSection,
 
 } from "./records/thread/placement.js";
-import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createOnListActions } from "./state/on-list-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
@@ -728,9 +731,7 @@ function createApplication({
       arrive: anchorTravel.arrive,
     });
     createChangeWalk();
-    const commentTarget = createCommentTarget({
-      currentLocationIn: items.currentLocationIn,
-    });
+    const commentTarget = createCommentTarget();
 
     floatingPanel = createFloatingPanel({
       pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
@@ -817,16 +818,7 @@ function createApplication({
     });
 
     const liveRepaintPainters = [
-      // Current location, margin selection and status.
-      items.markHere,
-      () =>
-        overlay?.paintSelectedMarginEntries([
-          { kind: "on-me", target: items.currentLocationIn(readAtom) },
-          {
-            kind: "comment",
-            target: placedThread(readAtom, currentLocationThreadId())?.place ?? null,
-          },
-        ]),
+      // Status.
       () => paintStatusContext(goToSequence.goToStatus),
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
@@ -865,7 +857,7 @@ function createApplication({
     revealOnShrink,
     dataProjectionLayer,
     repaintAsPageChanges,
-    ...(offlineInteractive ? [] : [touchControlsLayer]),
+    ...(offlineInteractive ? [] : [touchControlsLayer, stampQuestionHere]),
     commentMarks.pipe(
       Layer.provide(threadActionsLayer),
       Layer.provideMerge(

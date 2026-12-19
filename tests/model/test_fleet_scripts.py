@@ -263,7 +263,7 @@ def test_codex_stages_a_chat_and_queues_the_prompt(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(module, "CODEX_BINARY", codex)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}/usr/bin:/bin")
 
-    result = module.launch(
+    result = module.launch_session(
         {"prompt": PROMPT, "repo": str(repo), "harness": "codex", "model": "gpt-5"}
     )
 

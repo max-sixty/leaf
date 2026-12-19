@@ -434,7 +434,7 @@ def text_field(request: dict, name: str) -> str | None:
     return value.strip() or None
 
 
-def launch(request: object) -> dict:
+def launch_session(request: object) -> dict:
     if not isinstance(request, dict):
         raise LaunchError("the request must be a JSON object")
     harness = text_field(request, "harness")
@@ -471,7 +471,7 @@ def main() -> int:
         )
     else:
         try:
-            result = launch(request)
+            result = launch_session(request)
         except LaunchError as error:
             result = {"ok": False, "error": str(error)}
     harness = request.get("harness") if isinstance(request, dict) else None

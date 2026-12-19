@@ -213,6 +213,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     assert json.loads(listed.output)["pages"] == [
         {
             "page": str(held.resolve()),
+            "page_key": cleanup_model.page_key(held),
             "title": "Held page",
             "url": url,
             "on_user": 0,
@@ -226,6 +227,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
         },
         {
             "page": str(stopped.resolve()),
+            "page_key": cleanup_model.page_key(stopped),
             "title": "Stopped page",
             "url": None,
             "on_user": None,
@@ -239,6 +241,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
         },
         {
             "page": str(unclaimed.resolve()),
+            "page_key": cleanup_model.page_key(unclaimed),
             "title": "Unclaimed page",
             "url": server_model.page_url("127.0.0.1", 59002, server_model.host_key()),
             "on_user": 0,

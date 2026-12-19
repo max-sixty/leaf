@@ -737,11 +737,12 @@ export const PlaceWalk = Mount.make(
       );
       yield* Stream.runForEach(changes, (next) =>
         Effect.gen(function* () {
+          // The walk's position is painted in the repaint frame, so a place the search
+          // narrows, or takes away, asks for the frame while the reference's walk stands.
+          const walking = walkPosition()?.kind === "shortcut-command";
           place = { ids: next.ids, chosen: next.chosen };
           referencePlace.set(place);
-          // The walk's position is painted in the repaint frame, so a place the search
-          // narrowed asks for the frame while the reference's walk stands.
-          if (walkPosition()?.kind === "shortcut-command") repaint();
+          if (walking) repaint();
           if (next.walked === placed || next.chosen === null) return;
           placed = next.walked;
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];

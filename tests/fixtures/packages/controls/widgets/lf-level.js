@@ -1,4 +1,4 @@
-// <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
+/* Compiled from lf-level.ts by build/typescript.mjs; edit that file. */ // <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -11,7 +11,7 @@ const Message = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
 });
 
-const clampValue = (raw, minStr, maxStr) => {
+const clampValue = (raw        , minStr         , maxStr         ) => {
   const num = Number(raw);
   if (raw === "" || Number.isNaN(num)) return raw;
   const min = minStr !== undefined && minStr !== "" ? Number(minStr) : -Infinity;
@@ -41,7 +41,7 @@ const Level = Html.component({
   view: (h, model) => {
     const attrs = h.props.attrs ?? {};
     const raw = h.props.state
-      ? (h.props.state.set?.value ?? attrs.value ?? "")
+      ? String(h.props.state.set?.value ?? attrs.value ?? "")
       : (model.localValue ?? attrs.value ?? "");
     const value = clampValue(raw, attrs.min, attrs.max);
     return drawRoot(h, (root) =>

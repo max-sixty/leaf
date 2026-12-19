@@ -1,7 +1,6 @@
 """Shared widgets browser-integration cases and readings."""
 
 import html
-import json
 
 from in_page import landing
 from interact_support import WIDGET_FIXTURES
@@ -23,107 +22,7 @@ export default notExported;
 """
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
-PAGE_WIDGET = """\
-import { Command, Component, Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { keeps } from "/runtime/lib/keeps.js";
-
-const LocalMessage = UiSchema.TaggedEnum({
-  Choose: {},
-  Delivered: { outcome: Schema.String },
-});
-
-const LocalHostSync = Mount.make(
-  "test/LocalHostSync",
-  { args: { state: Schema.Any, delivery: Schema.String } },
-  (node, initial, changes) =>
-    Effect.suspend(() => {
-      const host = node.closest("lf-local");
-      if (!host) return Effect.succeed(Component.noop);
-      keeps(host, "data-page-widget", "ready");
-      const held = globalThis.__heldLocalPresentations?.get(host.id);
-      // Said from inside the widget, the work is its preparation, which holds the page
-      // apart from the widget's own drawing.
-      if (held) node.dispatchEvent(new PendingTaskEvent(held));
-      const onClick = (event) => {
-        if (event.target instanceof Element && event.target.closest("button")) {
-          host.dataset.gestures = String(Number(host.dataset.gestures || 0) + 1);
-        }
-      };
-      node.addEventListener("click", onClick, true);
-      let prevState;
-      const sync = ({ state, delivery }) => {
-        if (state && state !== prevState) {
-          prevState = state;
-          keeps(host, "data-rendered-choice", state.choose.value);
-          host.dataset.readings = String(Number(host.dataset.readings || 0) + 1);
-        }
-        if (delivery) keeps(host, "data-delivery", delivery);
-      };
-      sync(initial);
-      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => sync(next)),
-      ).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            node.removeEventListener("click", onClick, true);
-          }),
-        ),
-        Effect.as(Component.noop),
-      );
-    }),
-);
-
-const LocalWidget = Html.component({
-  name: "LocalWidget",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ delivery: Schema.String }),
-  message: LocalMessage,
-}).make({
-  init: () => ({ delivery: "" }),
-  update: {
-    Choose: ($) =>
-      $.evolve({ delivery: "pending" }).run(
-        RecordAction.make({ verb: "choose", detail: { value: "chosen" } }).pipe(
-          Command.map((outcome) => LocalMessage.Delivered({ outcome })),
-        ),
-      ),
-    Delivered: ($, { outcome }) =>
-      $.evolve({
-        delivery:
-          outcome === "admitted"
-            ? "accepted"
-            : outcome === "refused"
-              ? "refused"
-              : $.model.delivery,
-      }),
-  },
-  view: (h, model) => {
-    if (globalThis.__failLocalRender) {
-      globalThis.__failedLocalRenders =
-        Number(globalThis.__failedLocalRenders || 0) + 1;
-      throw new Error("deliberate render failure");
-    }
-    const state = h.props.state;
-    const choice = state?.choose?.value ?? h.props.attrs?.choice ?? "";
-    const available = state?.choose?.available ?? true;
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(LocalHostSync({ state, delivery: model.delivery }))
-      .children(
-        h.button
-          .attr("type", "button")
-          .attr("disabled", !available ? "" : undefined)
-          .on("click", LocalMessage.Choose())
-          .children("Choose"),
-        h.output.children(choice),
-      )));
-  },
-});
-
-export default defineWidget("lf-local", LocalWidget);
-"""
+PAGE_WIDGET = (WIDGET_FIXTURES / "local-widget.js").read_text()
 
 
 PAGE_DECLARATION = {
@@ -132,6 +31,7 @@ PAGE_DECLARATION = {
         "attributes": {
             "properties": {
                 "choice": {"type": "string"},
+                "startup-task": {"type": "boolean"},
             },
             "required": ["id"],
         },
@@ -229,7 +129,13 @@ GENERIC_VISUAL_PAGE = leaf_page(
 GENERIC_VISUAL_LAYER: dict[str, dict] = {
     "lf-test-visual": {
         "description": "A generic rendered visual used to exercise Leaf's package contract.",
-        "attributes": {"required": ["id"]},
+        "attributes": {
+            "properties": {
+                "staged": {"type": "boolean"},
+                "outer-part": {"type": "string"},
+            },
+            "required": ["id"],
+        },
         "content": "empty",
         "visual": {"prefixes": ["out", "inn", "htm"]},
         "example": '<lf-test-visual id="visual"></lf-test-visual>',
@@ -237,32 +143,16 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
 }
 
 
-def visual_widgets(
-    *,
-    tag="lf-test-visual",
-    staged=False,
-    invalid_part_id=False,
-):
-    """Serve one visual implementation with each case's declared state and faults,
-    defined as `tag` so several cases can stand on one page."""
-    configuration = {
-        "tag": tag,
-        "staged": staged,
-        "invalidPartId": invalid_part_id,
-    }
-    return {
-        "visual-fixture.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text(),
-        f"{tag}.js": (
-            "import { defineVisualFixture } from './visual-fixture.js';\n"
-            f"export default defineVisualFixture({json.dumps(configuration)});\n"
-        ),
-    }
+def visual_widgets(tag="lf-test-visual"):
+    """Serve the visual fixture as `tag`, so several tags can stand on one page."""
+    return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
 
 
 GENERIC_VISUAL_WIDGETS = visual_widgets()
-# The same visual drawn in two steps, as an animation or stepper draws it: `inner`
-# appears only in the second, which its registration's `reveal` draws on request.
-STAGED_VISUAL_WIDGETS = visual_widgets(staged=True)
+# The visual drawn in two steps (`staged`, tests/fixtures/widgets/visual-fixture.ts).
+STAGED_VISUAL_PAGE = GENERIC_VISUAL_PAGE.replace(
+    '<lf-test-visual id="visual">', '<lf-test-visual id="visual" staged>'
+)
 
 
 def prefixed_visual_layer(*prefixes):

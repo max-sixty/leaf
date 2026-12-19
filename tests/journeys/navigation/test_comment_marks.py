@@ -38,14 +38,13 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
     """A mark on words is the user's notice that somebody said something about them,
     and each state a gesture puts it in is the answer to that gesture: the words the
     pointer rests on, those of the thread the user opened, and those their draft is on.
-    A draft wears the open thread's paint, since writing a comment is standing in its
-    thread (marks.css).
+    The last three are lit alike (marks.css).
 
     The wash alone can't be that notice: --lf-mark composites to 1.13:1 over the light
     paper, and no alpha of its hue reaches 1.5:1. So the words take the mark's ink, and
     each state's paint, read off the drawn page in both schemes, is seen against the
     words' own colour, keeps its words legible on its ground, and differs from every
-    other state's in its ground or its ink, the draft and the open thread aside.
+    other state's in its ground or its ink, the lit ones aside.
 
     Read from screenshots rather than computed styles, because what a highlight
     pseudo may carry is the browser's to decide, and a declaration that stopped
@@ -66,13 +65,12 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
         drawn = {state: _drawn(page, PASSAGES[state]) for state in ("mark", "unmarked")}
 
         page.mouse.move(*_point_at(page, PASSAGES["pointed at"]))
-        page.wait_for_function("() => (CSS.highlights.get('lf-mark-hover')?.size ?? 0)")
+        page.wait_for_function("() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0)")
         drawn["pointed at"] = _drawn(page, PASSAGES["pointed at"])
 
         page.mouse.click(*_point_at(page, PASSAGES["open thread"]))
         wait_current_location(page, PASSAGES["open thread"][1])
         page.mouse.move(0, 0)
-        page.wait_for_function("() => !CSS.highlights.get('lf-mark-hover')?.size")
         drawn["open thread"] = _drawn(page, PASSAGES["open thread"])
         # Out of the reply onto the thread, then off it, so the card stands over nothing
         # the next gesture aims at. A key is read where the page last drew the user, so
@@ -108,7 +106,7 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
                 f"{_contrast(words, ground):.2f}:1: {drawn}"
             )
         for one, other in itertools.combinations(drawn, 2):
-            if (one, other) == ("open thread", "draft"):
+            if "mark" not in (one, other):
                 continue
             assert (
                 max(

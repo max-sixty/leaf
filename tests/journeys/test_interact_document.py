@@ -72,7 +72,7 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
     document and which need a new one. Words and styling can be given to it. The
     vocabulary that binds elements to modules, the module bytes, and the inline
     module bodies cannot. A new layer selection reaches the digest through its
-    generation.
+    packages.
     """
     authored = page_dir / "page"
     (authored / "widgets").mkdir(parents=True)
@@ -167,8 +167,8 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
     (authored / "registry.json").write_text(json.dumps({"lf-options": declaration}))
     redeclared = activate()
 
-    # The generation is what a tab speaks to the server (`runtime/transport/server-client.js`),
-    # so a new selection's gives the document a new executable. The re-selection
+    # A new selection names other packages, whose widgets the open document can't
+    # take on in place, so it gives the document a new executable. The re-selection
     # activates the source itself.
     extra = page_dir.parent / "extra"
     extra.mkdir()

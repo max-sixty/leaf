@@ -18,27 +18,36 @@
 
    Placement is the one record of where each passage stands, a service of the document
    (`AnchorPlacement`) built over the page's walk (readings/passages.js, `PageWalk`). It
-   follows two inputs. The thread pass hands it the threads, the comment box's draft and
-   the saved drafts, and it places every anchor (`read`), from which that pass paints
-   the marks, the controls and the seats. And it hears each change the walk tells
-   (`hear`), and places again at once the threads that change touched: those filed under
-   a quote whose copies, or the words beside them, the change moved, or that stands under
-   an element whose own id changed (readings/quote-search.js, `told`), and those naming a
-   section whose id came or went. A reader only reads it. One in the task that made a
-   change drains the walk first (`drainReading`), which tells placement the change
-   before the drain returns, so it reads placement after the change.
+   follows the application's state it places (`followed`): the threads, the anchor the
+   comment box is open on and the saved comment drafts, and whether anchoring has opened
+   (readings/anchor-resolution.js, `anchoringIsReady`), so it first places as the page's
+   scripts have run. Each resolves against the page as it
+   stands, so placement places every anchor (`read`) as one of them moves, in the task
+   that moved it, and needs no draw first: a draft saved in another tab is placed before
+   anything on this page draws it. What does need a draw first reaches placement from
+   the draw that owns it, which asks it to place every anchor again (`placeAgain`): a
+   package's reader once it has drawn its parts (records/thread/presentation.js), since
+   what a reader draws can hold an element an anchor names; a revision's draw
+   (features/version.js); a widget's seat turning rendered (host/widget-seat.js); a
+   widget's data changing (records/projection/data.js); a travel that has a widget draw
+   the part a thread is on (features/anchor-travel.js); and authored content saying its
+   layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
+   anchor names. And placement hears each change the walk tells (`hear`), and places
+   again at once the threads that change touched:
+   those filed under a quote whose copies, or the words beside them, the change moved, or
+   that stands under an element whose own id changed (readings/quote-search.js, `told`),
+   and those naming a section whose id came or went. A reader only reads it. One in the
+   task that made a change drains the walk first (`drainReading`), which tells placement
+   the change before the drain returns, so it reads placement after the change.
 
-   It tells which threads it placed again after the script (`changes`), with where each
-   now stands, so a draw changes nothing another draw has read. `changes` tells only
-   the moves a change to the page's words made: what `read` places, the thread pass
-   paints from its own reading, so `read` drops whatever is still to be told. A view
-   that draws a passage's place, status or label from `changes` alone would miss what
-   the thread pass places until placement hears the application's state itself and the
-   pass stops handing it in (notes/effect-ui-transition.md, items 5 and 9); until then
-   the thread pass's views and `changes` together draw every move. A reading that
-   follows one thread, saved draft or the comment box's anchor through `get` reads it
-   again as that one is placed again (`placedAt`, `savedAt`, `pendingAt`), one
-   placement has yet to read included, and a reading of another doesn't.
+   A reading that follows one thread, saved draft or the comment box's anchor through
+   `get` reads it again as that one is placed again (`placedAt`, `savedAt`, `pendingAt`),
+   one placement has yet to read included, and a reading of another doesn't: a move a
+   reading makes as it places, and a change to the page's words after the script, so a
+   draw changes nothing another draw has read. Each move it finds itself, from what it
+   follows or from the walk, also tells the page's geometry (`placed`, the Layer's), whose
+   paint and aim stand where placement puts their targets, and so does every call to
+   place again (`placeAgain`), since the draw that asks for it moved the page too.
 
    What a quote's resolution reads, and how a change to each reaches placement:
    - the page's reading, its words, the edges and fences between them, the order its
@@ -54,13 +63,16 @@
      shadow trees, and which section holds each copy: the walk tells the ids that came
      or went, and the index the quotes with a copy under an element whose own id
      changed;
-   - the thread's messages and the drafts' anchors: application state, which the thread
-     pass hands in (`read`);
+   - the thread's messages and the drafts' anchors: application state, which placement
+     follows itself (`followed`);
+   - the document shown, a revision of which reaches placement from its draw
+     (features/version.js), and the settlements, which the walk hears;
    - for a quote in a datum, the datum's source, identity and revision attributes and
      whether its widget reported a draw, and for a passage across data its words as
      well, since the index keeps a quote's copies within one piece of the reading and
-     such a passage stands across several: those reach placement only through the
-     presentation that follows a widget's draw;
+     such a passage stands across several: those reach placement only as the widget's
+     seat turns rendered or its data changes, which places every anchor again
+     (`placeAgain`);
    - for an agent's quote found in a widget's data (readings/anchor-resolution.js,
      `quoteInData`), which datums its section holds and whether a closed box hides
      each: a datum drawn or replaced reaches placement as above, and a box opened or
@@ -78,9 +90,19 @@ import {
   sameSegments,
   targetElement,
 } from "../../readings/resolved-target.js";
-import { Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
 import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Layer,
+  Scheduler,
+  Stream,
+} from "/vendor/effect-ui.js";
+import {
+  authoredScope,
   PageWalk,
+  pageDocument,
   type PageWalkService,
   type WordsChange,
 } from "../../readings/passages.js";
@@ -90,13 +112,16 @@ import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { threadList, threadNamed, threadStateAtom } from "./state.js";
+import { alike, draftAnchor, draftsAtom } from "../drafts.js";
+import { sameFields } from "../../base/snapshot.js";
+import { syncScheduler } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys, type AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { LAYOUT } from "../../lib/widget-events.js";
 
-import type { threadList } from "./state.js";
 import type { CompleteUnion } from "../../../types/contract.js";
-import type { Anchor, DraftDrawing } from "../../../types/domain.js";
+import type { Anchor } from "../../../types/domain.js";
 import type { Segment } from "../../readings/passages.js";
 
 /** Where anchor placement puts a thread, a saved draft or the comment being composed, as
@@ -112,12 +137,6 @@ export type Placement = ResolvedTarget & {
   pointWords: string | null;
 };
 export type PendingPlacement = ReturnType<typeof resolveAnchor>;
-export type ThreadDraft = {
-  open: boolean;
-  anchor: Anchor | null;
-  about: string | null;
-  drawing: DraftDrawing | null;
-};
 export type ThreadPlacements = {
   placedAt: (get: AtomRead, id: string | null | undefined) => Placement | undefined;
   savedAt: (get: AtomRead, context: string) => Placement | undefined;
@@ -190,17 +209,32 @@ const DRAFT = "\u0000draft";
 // The key a saved comment draft's placement is kept under beside the threads', its
 // context after this prefix, which no thread's id starts with.
 const SAVED = "\u0000saved:";
-/** Which threads, and whether the comment box's anchor, a change to the page's words
- * placed again (`changes`), each with where it stands now: undefined where a thread
- * stands nowhere. */
-export type Placed = {
-  readonly threads: ReadonlyMap<string, Placement | undefined>;
-  readonly pending: { readonly placement: PendingPlacement } | null;
-};
+// What placement follows (the header), each part one value while it stands as it was, so
+// a reading that moves none of them places nothing: the threads; the anchor the comment
+// box is open on (`pending`); and the saved comment drafts, each by its context and the
+// words it is about, for a reply's or a rewrite's draft is about no place on the page, so
+// one starting or ending, as a reply's first words do, moves nothing here. Nothing,
+// until anchoring opens (readings/anchor-resolution.js, `anchoringIsReady`), so
+// placement first places as it does.
+function followed(pending: (get: AtomRead) => Anchor | null) {
+  const saved = Atom.make((get) =>
+    get(draftsAtom).flatMap((each) => {
+      const anchor = draftAnchor(each);
+      return anchor ? [{ context: each.context, anchor }] : [];
+    }),
+  ).pipe(Atom.withEquality(alike));
+  return Atom.make((get) =>
+    anchoringIsReady(get)
+      ? { threads: threadList(get), pending: pending(get), saved: get(saved) }
+      : null,
+  ).pipe(Atom.withEquality(sameFields));
+}
+type PlacementInput = NonNullable<Atom.Type<ReturnType<typeof followed>>>;
 
 function createAnchorPlacement(
   walk: PageWalkService,
-  publish: (placed: Placed) => void,
+  following: () => PlacementInput | null,
+  moves: () => void,
 ) {
   const placed = new Map<string, Placement>();
   // A reading that follows one thread, saved draft or the comment box's anchor
@@ -263,19 +297,10 @@ function createAnchorPlacement(
 
   // Every placement as the page stands now, which its readers take through `get`
   // (`placedThread`, `pendingPlacement`).
-  // The presentation making it follows what the page's words are read from, the
-  // resolutions and the document presented, so it places again as either moves
-  // (records/thread/presentation.js).
-  function read({
-    threads: all,
-    draft,
-    saved,
-  }: {
-    threads: readonly Thread[];
-    draft: Pick<ThreadDraft, "open" | "anchor">;
-    saved: readonly { context: string; anchor: Anchor }[];
-  }) {
-    if (!anchoringIsReady()) return;
+  // Says whether it placed anything again.
+  function read(input: PlacementInput | null) {
+    if (!input) return false;
+    const { threads: all, pending, saved } = input;
     // What the walk holds unheard is heard first, so `hear` places nothing this reading
     // goes on to place from the page as it stands.
     walk.drain();
@@ -291,7 +316,7 @@ function createAnchorPlacement(
     );
     byQuote = new Map();
     bySection = new Map();
-    pendingAnchor = draft.open ? draft.anchor : null;
+    pendingAnchor = pending;
     for (const [id, anchor] of [
       ...all.map((thread) => [thread.id, thread.anchor] as const),
       [DRAFT, pendingAnchor] as const,
@@ -333,16 +358,21 @@ function createAnchorPlacement(
       resolvedDraft ?? undefined,
     );
     pendingPlaced = resolvedDraft;
-    // This reading placed every anchor, those a change placed again before it included,
-    // and the thread pass paints from it: what placement had yet to tell, those reading
-    // through `get` hear with the rest.
+    // This reading placed every anchor, those a change placed again before it included:
+    // what placement had yet to tell, it tells with the rest.
     const again = new Set(unheard);
     unheard.clear();
     for (const id of new Set([...before.keys(), ...placed.keys()]))
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
     if (pendingChanged) again.add(DRAFT);
-    moved(again);
+    return told(again);
   }
+  // Every anchor placed again as the page stands now, from what placement follows, which
+  // tells the page's geometry, as the draw that asks for it moved the page.
+  const placeAgain = () => {
+    read(following());
+    moves();
+  };
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came
   // or went are each placed again, kept where they stand as they stood, or no longer
@@ -360,7 +390,7 @@ function createAnchorPlacement(
     const touched = new Set(sectioned);
     for (const quote of quotes)
       for (const id of byQuote.get(quote) ?? []) touched.add(id);
-    if (!touched.size || !anchoringIsReady()) return;
+    if (!touched.size) return;
     const pass = readingPass();
     for (const id of touched) {
       if (id === DRAFT) {
@@ -383,22 +413,23 @@ function createAnchorPlacement(
     }
     if (unheard.size) afterScript(tell);
   }
-  // Tell which threads, saved drafts and the comment box's anchor were placed again:
-  // those reading through `get` read placement again, and those who hear `changes` hear
-  // the threads and the box's anchor, with where each now stands.
+  // Tell what a change to the page's words placed again, once the script ends.
   function tell() {
     if (!unheard.size) return;
     const again = new Set(unheard);
     unheard.clear();
-    const pending = again.has(DRAFT) ? { placement: pendingPlaced } : null;
-    const told = new Map<string, Placement | undefined>();
-    for (const id of again)
-      if (id !== DRAFT && !id.startsWith(SAVED)) told.set(id, placed.get(id));
+    if (told(again)) moves();
+  }
+  // Tell which threads, saved drafts and the comment box's anchor were placed again,
+  // which those reading each through `get` read again, and say whether any was.
+  function told(again: ReadonlySet<string>) {
+    if (!again.size) return false;
     moved(again);
-    if (told.size || pending) publish({ threads: told, pending });
+    return true;
   }
   return Object.freeze({
     read,
+    placeAgain,
     hear,
     // Where a thread stands, read through `get`, or once with `readAtom`: by a thread
     // placement has yet to read too, which it then hears placed.
@@ -429,64 +460,84 @@ function createAnchorPlacement(
 export type AnchorPlacementService = Omit<
   ReturnType<typeof createAnchorPlacement>,
   "hear"
-> & {
-  /** Which threads and whether the comment box's anchor each change to the page's words
-   *  placed again, after the script, with where each now stands (`Placed`). Only those
-   *  moves: what `read` places, the thread pass paints itself. */
-  readonly changes: Stream.Stream<Placed>;
-};
+>;
 
 /** Where each thread, saved draft and the comment box's anchor stands, for one document:
  *  a scoped Layer of the document's services, built over its walk (`PageWalk`), which it
- *  hears for as long as the document stands. A failure to place one change is reported
- *  and the next is heard. Code outside Effect reaches it through the functions below,
- *  which look it up in the document's context. */
+ *  hears for as long as the document stands, placing the anchor `pending` reads the
+ *  comment box open on and telling `placed` of each move it finds itself. A failure to
+ *  place one change is reported and the next is heard. Code outside Effect reaches it
+ *  through the functions below, which look it up in the document's context. */
 export class AnchorPlacement extends Context.Service<
   AnchorPlacement,
   AnchorPlacementService
 >()("leaf/AnchorPlacement") {
-  static readonly layer = Layer.effect(
-    AnchorPlacement,
-    Effect.gen(function* () {
-      const walk = yield* PageWalk;
-      const changes = yield* PubSub.unbounded<Placed>();
-      yield* Effect.addFinalizer(() => PubSub.shutdown(changes));
-      const { hear, ...placement } = createAnchorPlacement(walk, (placed) =>
-        PubSub.publishUnsafe(changes, placed),
-      );
-      yield* Stream.runForEach(walk.changes, (change) =>
-        Effect.sync(() => hear(change)).pipe(
-          Effect.ignoreCause({ log: "Unhandled", message: "anchor placement" }),
-        ),
-      ).pipe(Effect.forkScoped({ startImmediately: true }));
-      return AnchorPlacement.of({ ...placement, changes: Stream.fromPubSub(changes) });
-    }),
-  );
+  static readonly layer = ({
+    pending,
+    placed,
+  }: {
+    pending: (get: AtomRead) => Anchor | null;
+    placed: () => void;
+  }) =>
+    Layer.effect(
+      AnchorPlacement,
+      Effect.gen(function* () {
+        const walk = yield* PageWalk;
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const follows = followed(pending);
+        const { hear, ...placement } = createAnchorPlacement(
+          walk,
+          () => registry.get(follows),
+          placed,
+        );
+        // What placement follows, from as it stands now, on Effect UI's sync Scheduler, so
+        // each move is placed in the task that made it, before the frame shows it.
+        yield* Stream.runForEach(Atom.toStream(follows), (now) =>
+          Effect.sync(() => {
+            if (placement.read(now)) placed();
+          }).pipe(
+            Effect.ignoreCause({ log: "Unhandled", message: "anchor placement" }),
+          ),
+        ).pipe(
+          Effect.forkScoped({ startImmediately: true }),
+          Effect.provideService(Scheduler.Scheduler, syncScheduler),
+        );
+        yield* Stream.runForEach(walk.changes, (change) =>
+          Effect.sync(() => hear(change)).pipe(
+            Effect.ignoreCause({ log: "Unhandled", message: "anchor placement" }),
+          ),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+        const layoutChanged = (event: Event) => {
+          if (asksToPlaceAgain(event)) placement.placeAgain();
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => document.addEventListener(LAYOUT, layoutChanged)),
+          () => Effect.sync(() => document.removeEventListener(LAYOUT, layoutChanged)),
+        );
+        return AnchorPlacement.of(placement);
+      }),
+    );
 }
 
-/** A Layer that hears each change placement tells (`changes`) for as long as the
- *  document stands, as a view outside Effect UI that draws where passages stand does:
- *  a failure to draw one is reported, under `what`, and the next is heard. */
-export const hearPlacements = (what: string, hear: (placed: Placed) => void) =>
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      const { changes } = yield* AnchorPlacement;
-      yield* Stream.runForEach(changes, (placed) =>
-        Effect.sync(() => hear(placed)).pipe(
-          Effect.ignoreCause({ log: "Unhandled", message: what }),
-        ),
-      ).pipe(Effect.forkScoped({ startImmediately: true }));
-    }),
+/** Whether authored content saying its layout changed (`lf-layout`) can have moved what
+ *  an anchor names, or the outlets a reader draws in: the page's, and a message's
+ *  markup, whose authored document is its body (`authoredScope`) though it stands in the
+ *  runtime's chrome. The chrome's own scaffolding holds neither, so a Threads card
+ *  opening or closing asks for nothing. */
+export const asksToPlaceAgain = (event: Event) => {
+  const target = event.target;
+  return (
+    target instanceof Node &&
+    !(inChrome(target) && authoredScope(target) === pageDocument())
   );
+};
 
 // The document's placement, for code outside Effect: the one lookup of it in the
 // document's context. A Layer or Mount takes it with `yield* AnchorPlacement`.
 const placement = () => getService(AnchorPlacement);
 
-/** Every anchor placed as the page stands now, for the thread pass to paint
- *  (`AnchorPlacementService["read"]`). */
-export const placeThreads = (input: Parameters<AnchorPlacementService["read"]>[0]) =>
-  placement().read(input);
+/** Every anchor placed again as the page stands now (`AnchorPlacementService["placeAgain"]`). */
+export const placeAgain = () => placement().placeAgain();
 /** Where a thread stands, by its id or a name it goes by, read through `get`. */
 export const placedThread = (get: AtomRead, id: string | null | undefined) =>
   placement().placedAt(get, id);
@@ -497,3 +548,9 @@ export const savedDraftPlace = (get: AtomRead, context: string) =>
 export const pendingPlacement = (get: AtomRead) => placement().pendingAt(get);
 /** Whether the last placement placed the thread with this id or name. */
 export const placesThread = (id: string) => placement().tracks(id);
+/** Every anchor placed again where the last placement didn't place the thread with
+ *  this id or name, as a route to a thread started in its task asks
+ *  (records/thread/destination.js). */
+export const placeUnread = (id: string) => {
+  if (!placesThread(id)) placeAgain();
+};

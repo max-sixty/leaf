@@ -18,6 +18,7 @@ from render_cases_layout import (
     token_colour,
 )
 from render_harness import (
+    PASTE_PNG,
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
@@ -42,6 +43,18 @@ from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def rows_within(aim, box):
+    """Whether `aim` stands within `box`'s rows.
+
+    A real overhang is at least a layout unit (1/64 px in Chromium, 1/60 px in
+    Firefox), but Firefox reads edges through float32, so an aim edge worked out from
+    its press's box can read a hundred-thousandth of a pixel past the same edge read
+    from the form."""
+    slack = 0.01
+    top, bottom = aim["y"], aim["y"] + aim["height"]
+    return top >= box["y"] - slack and bottom <= box["y"] + box["height"] + slack
 
 
 def test_the_add_field_previews_the_option_it_will_make(browser, serve):
@@ -161,8 +174,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     form_box = form.bounding_box()
     add_aim = aims.aim_rect(add)
     assert form_box["height"] >= 44
-    assert add_aim["y"] >= form_box["y"]
-    assert add_aim["y"] + add_aim["height"] <= form_box["y"] + form_box["height"]
+    assert rows_within(add_aim, form_box)
     # A coarse pointer widens what the user may hit, not what the page draws: the press
     # keeps painting nothing of its own, so the disc stays the size it was rather than
     # becoming a square as wide as its target.
@@ -179,8 +191,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     field_box = field.bounding_box()
     add_box = add.bounding_box()
     add_aim = aims.aim_rect(add)
-    assert add_aim["y"] >= form_box["y"]
-    assert add_aim["y"] + add_aim["height"] <= form_box["y"] + form_box["height"]
+    assert rows_within(add_aim, form_box)
     assert add_box["y"] + add_box["height"] / 2 == pytest.approx(
         field_box["y"] + field_box["height"] / 2, abs=0.5
     )
@@ -416,18 +427,6 @@ def test_a_press_on_add_that_takes_no_focus_puts_the_user_back_in_the_field(
     expect(field).to_have_js_property("value", "Then the council")
 
 
-PASTE_IMAGE = """(textarea, encoded) => {
-  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-  const transfer = new DataTransfer();
-  transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-  textarea.dispatchEvent(new ClipboardEvent('paste', {
-    bubbles: true,
-    cancelable: true,
-    clipboardData: transfer,
-  }));
-}"""
-
-
 def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     """A box that will not take a picture says so, rather than swallowing the paste.
 
@@ -448,16 +447,16 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    field.evaluate(PASTE_IMAGE, base64.b64encode(pixels).decode())
+    field.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
 
     # The error is about the add field, so it stands over that field until the user's
-    # first key or press there, and then waits in the leaf's menu.
+    # first key or press there, and then waits in the Leaf menu.
     cover = form.locator(".lf-compose-error")
     expect(cover).to_have_text("Images can be added to comments, not options")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # A second paste while the refusal stands is answered too, rather than only lifting
     # the cover.
-    field.evaluate(PASTE_IMAGE, base64.b64encode(pixels).decode())
+    field.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     expect(cover).to_be_visible()
     expect(cover).to_have_text("Images can be added to comments, not options")
     cover.click()

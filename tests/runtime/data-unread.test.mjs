@@ -27,7 +27,7 @@ const settled = async () => {
 
 test("a bound element draws its source only once the page has read it", async () => {
   adoptRegistry({
-    $layer: { generation: "data-unread" },
+    $layer: { identity: "data-unread" },
     $modules: { "lf-listing": true, "lf-unbound": true },
     "lf-listing": {
       inputs: {

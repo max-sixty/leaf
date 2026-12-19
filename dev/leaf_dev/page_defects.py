@@ -43,7 +43,7 @@ WIDTHS = {
 
 def match(
     defects: list[dict],
-    response: dict,
+    metadata: dict,
     evidence: Path,
     *,
     harness: str = CodexHarness.name,
@@ -51,7 +51,6 @@ def match(
 ) -> tuple[dict, dict]:
     """Set each defect beside what the final and in-session checks reported, with
     the turn's accounting."""
-    metadata = response["metadata"]
     prompt = DEFINITION["match"].format(
         defects=json.dumps(list(enumerate(defects)), indent=1),
         plain=metadata["check_output"]["plain"],
@@ -78,10 +77,7 @@ def match(
 
 
 def get_assert(output: str, context: dict) -> dict:
-    response = context["providerResponse"]
-    if response.get("error"):
-        return unscored(response["error"])
-    metadata = response["metadata"]
+    metadata = context["providerResponse"]["metadata"]
     work = Path(metadata["work"])
     if not (work / "page" / "index.html").is_file():
         return unscored(
@@ -115,7 +111,7 @@ def get_assert(output: str, context: dict) -> dict:
         return unscored(verdict["reason"], evidence)
     readings, matching = match(
         verdict["defects"],
-        response,
+        metadata,
         evidence / "match",
         harness=judge_harness,
         model=judge_model,

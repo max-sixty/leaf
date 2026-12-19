@@ -2,20 +2,23 @@
 forbids (`swap_watch.js`): a place that changes size as one occupant gives way to
 another."""
 
+from html import escape
 from urllib.parse import quote
 
 import pytest
 from render_harness import (
     INPUT_WORK_WATCH_SOURCE,
-    SWAP_WATCH_SOURCE,
     WATCH_PLATFORM_SOURCE,
-    WATCH_RUNTIME_SOURCE,
     consume_browser_errors,
     judge_watches,
+    leaf_page,
+    open_page,
     reported_browser_errors,
+    watches_source,
 )
 
 from leaf.source.render_probes import one_frame
+from leaf_dev.browser import devtools
 
 # A row seating one occupant at a time. A press on Swap puts the other in its place, the
 # way the page's `data-swap` says: by replacing the node, by moving in one that stood on
@@ -82,6 +85,26 @@ def test_an_occupant_that_grows_its_place_fails(browser, swap):
             "input": "click",
         },
     )
+
+
+def test_a_frame_watches_its_initial_row_and_subsequent_writes(browser, serve):
+    """A frame can replace about:blank without Playwright running its scripts again."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Frame", f'<iframe title="Row" srcdoc="{escape(ROW)}"></iframe>')
+        ),
+    )
+    frame = page.frame_locator("iframe")
+    frame.locator("body").evaluate(
+        "body => Object.assign(body.dataset, {swap: 'replace', tall: 'true'})"
+    )
+    frame.locator("#swap").click()
+    judge_watches()
+    reported_browser_errors(page, {"code": "place-resized", "place": ["div#row"]})
+    row = frame.locator("#row")
+    row.evaluate("row => { row.id = row.id; }")
+    reported_browser_errors(page, {"code": "unchanged-write", "node": ["div#row"]})
 
 
 def test_a_row_drawn_in_one_frame_that_its_next_occupant_grows_fails(browser):
@@ -701,18 +724,16 @@ def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
     """A press that takes a measured holder off the page and then, in a microtask, takes
     its row out of the detached holder leaves the row's removal unheard. The watch lets
     go of the row and its occupant once that frame is judged, with no further input,
-    so the page can collect them. The page carries the swap watch alone: the shift
-    watch keeps a frame's nodes until it has judged the frame."""
+    so the page can collect them. The page goes without the shift watch, which keeps a
+    frame's nodes until it has judged the frame."""
     page = browser.unwatched.new_page()
     page.expose_binding("__leafWatchFinding", lambda _source, found: None)
     page.add_init_script(
         script="\n".join(
-            source.read_text()
-            for source in (
-                WATCH_PLATFORM_SOURCE,
-                INPUT_WORK_WATCH_SOURCE,
-                WATCH_RUNTIME_SOURCE,
-                SWAP_WATCH_SOURCE,
+            (
+                WATCH_PLATFORM_SOURCE.read_text(),
+                INPUT_WORK_WATCH_SOURCE.read_text(),
+                watches_source(shifts=False),
             )
         )
     )
@@ -738,7 +759,7 @@ def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
     page.locator("#go").click()
     one_frame(page)
     page.evaluate("lfSwapsJudged()")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
         assert page.evaluate("left.map((each) => each.deref() === undefined)") == [

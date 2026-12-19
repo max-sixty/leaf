@@ -51,8 +51,8 @@ While it runs, a native subscription (`leaf.log.file_changes`) reports edits.
 Initialization decides whether the layer actually changed; identical saves leave the
 browser and server alone. A source or `.page/` companion edit is stamped into the
 live page at the same URL. A package or runtime edit restarts the server, which
-composes the layer afresh, and a changed selection goes through `page init`, which
-mints a new layer generation the browser follows into a fresh document. A refused
+composes the layer afresh, and a changed selection goes through `page init`, whose
+new revision the browser follows into a fresh document. A refused
 update is printed and retried after the next edit.
 Fixture history, literal data seeds and earlier versions initialize a fresh slot.
 Live updates follow current markup, page-owned files, captured data files, media

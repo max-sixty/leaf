@@ -39,7 +39,7 @@ from browser.threads import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1152,7 +1152,7 @@ def test_words_an_input_method_composes_in_a_card_s_reply_go_on_into_the_panel(
     page, _card, reply = card_reply(browser, serve)
     reply.click()
     page.keyboard.type("Keep the ")
-    ime = page.context.new_cdp_session(page)
+    ime = devtools(page)
     ime.send(
         "Input.imeSetComposition",
         {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},

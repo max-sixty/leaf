@@ -30,15 +30,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { isNode } from "/runtime/lib/shadow-tree.js";
-import {
-  createPresentationCoordinator,
-  createDocumentPass,
-} from "/runtime/base/presentation.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   buildDocumentBaseLayer,
   captureDocumentEntry,
+  documentContextFor,
   getService,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
@@ -51,24 +48,27 @@ import {
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
-// The margin's chrome the document's root draws on a page whose annotations the overlay
-// presents (annotations/margin-chrome.js), which boot provides from the overlay; these
-// roots draw none.
-const NoMargin = Html.component({
-  name: "NoMargin",
-  props: Schema.Struct({}),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({ init: () => null, update: {}, view: (h) => h.span });
-const withMargin = (layer, margin = MarginChrome.toLayer(NoMargin)) =>
-  Layer.mergeAll(layer, margin);
+// What the application supplies the chrome beyond the core services: the margin's
+// chrome, none here, as on a page that presents its own annotations
+// (annotations/margin-chrome.js), and what the reactions' and Capture area's Commands
+// act through, which the document's root provides (document-root.js, `mountDocument`);
+// these roots use neither.
+const withChrome = (layer) =>
+  Layer.mergeAll(
+    layer,
+    noMarginChrome,
+    Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
+    Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
+  );
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
   connection: undefined,
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
-import { MarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
+import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
   Adopt,
@@ -311,7 +311,12 @@ test("roots in the same document share one AtomRegistry, while another document 
   const mountIn = (doc, key) => {
     const scope = Scope.makeUnsafe();
     const box = doc.createElement("div");
-    Effect.runSync(mountRoot(Probe, {}, box, { key }).pipe(Scope.provide(scope)));
+    Effect.runSync(
+      mountRoot(Probe, {}, box, { key }).pipe(
+        Effect.provideContext(documentContextFor(doc)),
+        Scope.provide(scope),
+      ),
+    );
     t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
   };
   mountIn(document, "same-1");
@@ -430,35 +435,7 @@ test("a draw started before the last one committed carries its promise on to the
   );
 });
 
-// A region whose paint draws a view of the chrome commits with that draw: the draw's
-// flush is queued in the paint, before `committed` can settle, so what waits on the
-// region reads the view as the paint drew it (readings/effect-root.js, `afterDraw`).
-test("a region's commit follows the chrome draws its paint started", async (t) => {
-  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
-  const publication = coordinator.begin();
-  const pipeline = createDocumentPass({ stages: ["margin"] });
-  const box = document.createElement("div");
-  const props = createStateAtom({ count: 0 });
-  const view = mountChrome(Count, box, props.atom);
-  t.after(() => {
-    view.close();
-    props.dispose();
-  });
-  const margin = pipeline.stage({
-    stage: "margin",
-    attach: () => coordinator.attach("margin"),
-    paint: (count) => void props.set({ count }),
-  });
-  void margin.claim(1);
-  const waited = margin.committed().then(() => box.textContent);
-  coordinator.seal(publication);
-  assert.equal(await waited, "1");
-  void margin.claim(2);
-  await Promise.resolve();
-  assert.equal(await margin.committed().then(() => box.textContent), "2");
-});
-
-test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllables", async (t) => {
+test("a root mounted in its document's context records to the attached DevTools MessageLog and BrowserHost.Controllables", async (t) => {
   const devTags = [];
   const registered = [];
   const unregistered = [];
@@ -485,7 +462,10 @@ test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllab
   });
 
   const root = Effect.runSync(
-    mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(Scope.provide(scope)),
+    mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(
+      Effect.provideContext(documentContextFor(doc)),
+      Scope.provide(scope),
+    ),
   );
   root.send(CountMessage.Pressed());
   assert.ok(devTags.includes("Mounted"), "DevTools layer records mount");
@@ -603,7 +583,10 @@ test("Node runtime tests load Effect UI dev checks and reject duplicate sibling 
           failures.push(String(failure.cause));
           return h.span;
         },
-      }).pipe(Scope.provide(scope)),
+      }).pipe(
+        Effect.provideContext(documentContextFor(document)),
+        Scope.provide(scope),
+      ),
     );
   } finally {
     Effect.runSync(Scope.close(scope, Exit.void));
@@ -651,6 +634,7 @@ test("a gesture's Commands run in the task that handles it", async (t) => {
   });
   Effect.runSync(
     mountRoot(GestureButton, {}, box, { key: "gesture-task" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
       Scope.provide(scope),
     ),
   );
@@ -692,7 +676,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
       return Layer.succeedContext(Context.omit(ServerClient)(core));
     }),
   );
-  closeDocument = await mountDocument(withMargin(rootLayer), unframed);
+  closeDocument = await mountDocument(withChrome(rootLayer), unframed);
 
   assert.equal(document.body, body);
   assert.equal(body.getAttribute("data-page-body"), "live");
@@ -816,7 +800,7 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
       Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
     );
-    return mountDocument(withMargin(rootLayer), unframed, scope, memoMap);
+    return mountDocument(withChrome(rootLayer), unframed, scope, memoMap);
   })();
   await Promise.resolve();
   // While the DevTools iframe loads, the parsed page stands.
@@ -898,7 +882,7 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   );
 
   const rootLayer = Layer.mergeAll(probeLayer, coreServicesLayer);
-  closeDocument = await mountDocument(withMargin(rootLayer), unframed);
+  closeDocument = await mountDocument(withChrome(rootLayer), unframed);
 
   assert.equal(getService(ProbeRootService).alive(), true);
   // Install a lazy Layer after mount (production ensureSampleRuntime path).
@@ -924,7 +908,6 @@ test("readerLayer posts on open/focus/resize, skips webdriver, and aborts listen
   const { readerLayer } = await import("/runtime/panel/reader.js");
   const { DocumentConfig, readDocumentConfig } =
     await import("/runtime/state/context.js");
-  const { documentContextFor } = await import("/runtime/base/document-context.js");
   let width = 1024;
   const height = 768;
   let webdriver = false;
@@ -1076,7 +1059,7 @@ test("deferred document-entry work rejects after root close without creating an 
   };
 
   resetBody();
-  closeA = await mountDocument(withMargin(coreServicesLayer), unframed);
+  closeA = await mountDocument(withChrome(coreServicesLayer), unframed);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
 
@@ -1108,7 +1091,7 @@ test("deferred document-entry work rejects after root close without creating an 
   // Even after a later root B opens, deferred work bound to entryA stays closed and
   // publicMountSample started under A rejects instead of mounting onto B.
   resetBody();
-  closeB = await mountDocument(withMargin(coreServicesLayer), unframed);
+  closeB = await mountDocument(withChrome(coreServicesLayer), unframed);
   const entryB = captureDocumentEntry(document);
   assert.ok(entryB);
   assert.notEqual(entryB, entryA);
@@ -1197,7 +1180,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   );
   assert.ok(envContext);
   closeDocument = await mountDocument(
-    withMargin(Layer.succeedContext(Context.merge(coreContext, envContext))),
+    withChrome(Layer.succeedContext(Context.merge(coreContext, envContext))),
     unframed,
     entryScope,
     memoMap,
@@ -1278,7 +1261,7 @@ test("defineElement inside rootLayer receives DevTools MessageLog when acquireEn
   );
   assert.ok(envContext);
   closeDocument = await mountDocument(
-    withMargin(
+    withChrome(
       TestElementLayer.pipe(
         Layer.provideMerge(
           Layer.succeedContext(Context.merge(coreContext, envContext)),
@@ -1352,7 +1335,7 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
     );
     if (!envA) return () => Promise.resolve();
     return mountDocument(
-      withMargin(
+      withChrome(
         Layer.succeed(ServiceA, { id: "A" }).pipe(
           Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
         ),
@@ -1368,7 +1351,7 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   await Effect.runPromise(Scope.close(scopeA, Exit.void));
   resetBody();
   closeB = await mountDocument(
-    withMargin(Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer)),
+    withChrome(Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer)),
     unframed,
   );
   assert.equal(getService(ServiceB).id, "B");
@@ -1409,7 +1392,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  closeA = await mountDocument(withMargin(coreServicesLayer), unframed);
+  closeA = await mountDocument(withChrome(coreServicesLayer), unframed);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
   // Pre-seed the cached sample runtime and add a blocking finalizer so teardown holds

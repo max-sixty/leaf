@@ -7,7 +7,7 @@ import re
 
 import pytest
 from in_page import landing, projection_reading_position
-from interact_support import add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget
 from playwright.sync_api import expect
 from render_cases_interaction import (
     BOXLESS_SECTION_PAGE,
@@ -463,40 +463,7 @@ def test_revision_changes_follow_authored_text_into_declared_shadow_trees(
     declarations["lf-shadow-reading"]["shadow"] = True
     registry_path.write_text(json.dumps(declarations))
     (package / "widgets" / "lf-shadow-reading.js").write_text(
-        """import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, sourceText, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
-
-const StageReading = Mount.make(
-  "test/ShadowReadingStage",
-  { args: { words: Schema.String } },
-  (node, initial) =>
-    Effect.sync(() => {
-      const host = node.closest("lf-shadow-reading");
-      if (!host) return Component.noop;
-      const paragraph = document.createElement("p");
-      paragraph.textContent = initial.words;
-      shadowStage(host, [paragraph]);
-      return Component.noop;
-    }),
-);
-
-const ShadowReading = Html.component({
-  name: "ShadowReading",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.onMount(
-      StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
-    ))),
-});
-
-export default defineWidget("lf-shadow-reading", ShadowReading);
-"""
+        (WIDGET_FIXTURES / "shadow-reading.js").read_text()
     )
     reading = "The shadow-rendered passage is the user's stable semantic landmark."
     first = leaf_page(
@@ -878,31 +845,7 @@ def test_revision_does_not_move_an_offset_between_bounded_region_owners(browser,
         "<div data-scroll-body><button>Control</button></div>"
         "</lf-owned-scroll>",
     }
-    module = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-// The authored scroller is the widget's reading region, drawn with its mark.
-const OwnedScroll = Html.component({
-  name: 'OwnedScroll',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.span.attr('data-lf-authored', '').style({ display: 'contents' }).children(
-      (h.props.children ?? []).map((child) =>
-        typeof child !== 'string' && 'data-scroll-body' in child.attrs
-          ? drawSource(h, child, { attrs: { 'data-lf-scroll': 'body' } })
-          : drawSource(h, child),
-      ),
-    ))),
-});
-
-export default defineWidget('lf-owned-scroll', OwnedScroll);
-"""
+    module = (WIDGET_FIXTURES / "owned-scroll.js").read_text()
     active = """
 <div style="height: 250px"></div>
 <lf-owned-scroll id="active-region">
@@ -1074,7 +1017,9 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
         f"**{picture_path}" if late == "picture" else "**/api/files/notes",
         lambda route: held.append(route),
     )
-    page.goto(f"{live_url(url)}#arrival")
+    # In Firefox the held picture keeps the document's load event from firing, so the
+    # navigation ends at its commit and the test waits on the hold.
+    page.goto(f"{live_url(url)}#arrival", wait_until="commit")
     holding(page, held, 1, "the late file")
     # The page arrives, and lands the section, before what stands above it draws.
     wait_until_ready(page, through="presented")

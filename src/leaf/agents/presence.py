@@ -23,12 +23,11 @@ from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
-from leaf.base.state import now_iso, state_home
+from leaf.base.state import now_iso, page_key, state_home
 from leaf.records.activity import (
     Turn,
     blocking_answers,
     claimant_turn,
-    declared_at,
     handover,
 )
 from leaf.records.transaction import (
@@ -64,7 +63,7 @@ class _Neighbors:
 
 def neighbor_reading(page_dir: Path) -> list:
     """The page's reading of its neighbours (`other_pages`), which `/api/pages`
-    answers and the news names by its `pages_reading`. Nothing the page's own state
+    answers beside its `pages_reading`. Nothing the page's own state
     or reading holds takes it, so a neighbour's change moves only this list, and a
     tab reads this page's state again for its own changes alone.
 
@@ -83,12 +82,10 @@ def neighbor_reading(page_dir: Path) -> list:
         return kept.token[2]
 
 
-def pages_reading(pages: list) -> str | None:
-    """The token naming a list of other pages (`neighbor_reading`), which the news
-    answer carries beside the page's own reading, or None while the list is empty, so
-    a tab with no neighbour asks for no list."""
-    if not pages:
-        return None
+def pages_reading(pages: list) -> str:
+    """The token naming a list of other pages (`neighbor_reading`), which `/api/pages`
+    answers beside the list and a tab names back to wait for the next
+    (`http_routes.pages_route`)."""
     return hashlib.sha256(
         json.dumps(pages, sort_keys=True, default=str).encode()
     ).hexdigest()[:8]
@@ -190,9 +187,7 @@ def unlisted_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]
     server = running_server(page_dir)
     if server is not None:
         listing = read_page_listing(page_dir, server)
-        if listing is None:
-            return None, True, server["url"]
-        return {**listing, "url": server["url"]}, False, server["url"]
+        return listing, listing is None, server["url"]
     if service := _restarting_service(page_dir):
         return None, True, page_url(service["host"], service["port"], host_key())
     return None, False, None
@@ -236,16 +231,7 @@ def live_pages(among: set[Path] | None = None) -> list:
         try:
             listing = read_page_listing(candidate, info, record=record)
             if listing is not None:
-                leaves.append(
-                    (
-                        candidate,
-                        {
-                            **listing,
-                            "page_key": record["page_key"],
-                            "url": info["url"],
-                        },
-                    )
-                )
+                leaves.append((candidate, listing))
         except Exception:
             continue
     return sorted(leaves, key=lambda leaf: leaf[1]["title"].lower())
@@ -294,6 +280,7 @@ def page_list() -> list[dict]:
         listed.append(
             {
                 "page": str(page),
+                "page_key": page_key(page),
                 "title": title,
                 "url": url,
                 "on_user": on_user,
@@ -442,9 +429,7 @@ def claimant_reading(page_dir: Path, events: list) -> tuple[dict, Turn]:
     reads them (`activity.claimant_turn`), for a writer that asks outside a state
     read."""
     present = presence(page_dir, events)
-    turn = claimant_turn(
-        present, declared_at(present, events), datetime.fromisoformat(now_iso())
-    )
+    turn = claimant_turn(present, events, datetime.fromisoformat(now_iso()))
     return present, turn
 
 

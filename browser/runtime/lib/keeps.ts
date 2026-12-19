@@ -23,10 +23,13 @@
    rewrites on every pass.
 
    A length measured off the page is written to a style property through `layoutPx`.
-   Layout resolves lengths to 1/64px, but a length recombined from client coordinates and
-   a fractional scroll offset differs below that from one pass to the next on a box that
-   has not moved. The style serializer keeps six significant digits, so the property
-   reads back the same while the set still rewrites the style attribute. A custom
+   Layout resolves lengths to a fixed unit, 1/64px in Chromium and WebKit and 1/60px in
+   Firefox, but a length recombined from client coordinates and a fractional scroll
+   offset differs below that from one pass to the next on a box that has not moved, so
+   `layoutPx` rounds to the unit of the engine it runs in. Rounded to the other engine's
+   unit, a length near a half-step of it lands on either side from pass to pass. The
+   style serializer keeps six significant digits, so the property reads back the same
+   while the set still rewrites the style attribute. A custom
    property keeps its text verbatim instead, so the same drift there is a write of
    different text; a measured length written to one goes through `layoutPx` too. */
 
@@ -134,16 +137,37 @@ export function holdWords(name: string) {
   return { add, replace, clear };
 }
 
-// `length` rounded to layout's 1/64px, for a measure written where a unit can't go,
-// such as a scale.
-export const atLayoutPrecision = (length: number) => Math.round(length * 64) / 64;
+let unit: number | undefined;
+// How many steps layout divides a pixel into: 60 in Firefox, 64 in Chromium and WebKit.
+// Read once from a box a third of a pixel wide, which layout resolves to 20/60 or 21/64;
+// a document that lays nothing out (no browser) reads 0, which takes 64.
+function layoutUnit() {
+  if (unit !== undefined) return unit;
+  const probe = document.createElement("div");
+  // Leaf's own, so no reading of the page hears it, and clear of the page's rules.
+  probe.dataset.lfRuntime = "";
+  probe.style.cssText =
+    "all: initial; position: fixed; left: 0; top: 0; width: calc(1px / 3)";
+  document.body.append(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  const off = (steps: number) => Math.abs(width * steps - Math.round(width * steps));
+  unit = off(60) < off(64) ? 60 : 64;
+  return unit;
+}
 
-// `length` in pixels at layout's 1/64px, for a measure written into a style.
+// `length` rounded to layout's unit, for a measure written where a unit can't go, such
+// as a scale.
+export const atLayoutPrecision = (length: number) =>
+  Math.round(length * layoutUnit()) / layoutUnit();
+
+// `length` in pixels at layout's unit, for a measure written into a style.
 export const layoutPx = (length: number) => `${atLayoutPrecision(length)}px`;
 
 // A room a box must fit in, at layout precision and never past it: rounding a room
 // up would leave its box a fraction too large for the space it was measured from.
-export const roomPx = (length: number) => `${Math.floor(length * 64) / 64}px`;
+export const roomPx = (length: number) =>
+  `${Math.floor(length * layoutUnit()) / layoutUnit()}px`;
 
 /** Native inline style belongs to HTML, SVG and MathML elements, in any window. */
 const isStyledElement = (

@@ -3,25 +3,41 @@
    longer than focus stays on a stop that held it, and a step onto the place the last one
    said is a step of its own. Where the widget's walk stands (`widgetPlace`) lasts as long
    as the part. A step whose list stands whole in view says none, which takes a laid-out
-   page to show (tests/browser/test_render_floating_panel.py). */
+   page to show (tests/browser/test_render_floating_panel.py). The panel shows a walk as
+   of the frame (`shownWalk`), whose publication retires a walk its reader reads null at
+   then, and none whose reader reads null only within a task. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers";
 
 import "./boot.mjs";
-import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+import {
+  AtomRegistry,
+  Effect,
+  Fiber,
+  Layer,
+  Mount,
+  Queue,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { nextRender } from "/runtime/lib/frame-pass.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
 import {
   beginWalk,
   retireWalk,
+  shownWalk,
   walkPosition,
+  walkPublication,
   walkStops,
   WalkStop,
   widgetPlace,
 } from "/runtime/records/walk-position.js";
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+const frame = () => new Promise((resolve) => nextRender(resolve));
 /** @param {number} position @param {number} [step] */
 const hunk = (position, step = position) => ({
   noun: "Hunk",
@@ -225,17 +241,30 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
   );
 });
 
-test("a walk follows stop changes, dynamic nouns, and retires once its reader returns null", (t) => {
+test("a walk follows its reader, and retires once the frame the panel shows finds it null", async (t) => {
   row(t);
   t.after(retireWalk);
-  let state = {
+  t.after(
+    provideDocumentLayer(
+      document,
+      walkPublication.pipe(
+        Layer.provide(
+          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+        ),
+      ),
+    ),
+  );
+  const stops = createStateAtom({
     stops: ["a", "b"],
     current: /** @type {string | null} */ ("a"),
     noun: /** @type {string | null} */ ("Thread"),
     qualifier: "",
     active: true,
-  };
-  const read = () => {
+  });
+  t.after(stops.dispose);
+  /** @param {import("/runtime/base/state-atom.js").AtomRead} get */
+  const read = (get) => {
+    const state = get(stops.atom);
     if (!state.active || !state.stops.length) return null;
     const index = state.current ? state.stops.indexOf(state.current) : -1;
     return {
@@ -246,31 +275,56 @@ test("a walk follows stop changes, dynamic nouns, and retires once its reader re
       qualifier: state.qualifier,
     };
   };
+  const shown = () => shownWalk(readAtom)?.text ?? null;
 
   assert.equal(beginWalk("thread", read), "Thread 1 of 2");
   assert.equal(walkPosition()?.text, "Thread 1 of 2");
+  // The panel shows the walk as of the frame.
+  assert.equal(shown(), null);
+  await frame();
+  assert.equal(shown(), "Thread 1 of 2");
 
   // Moving to another stop of the same walk and changing noun/qualifier stays live.
-  state = {
+  stops.set({
     stops: ["a", "b", "d1"],
     current: "b",
     noun: null,
     qualifier: "threads and drafts",
     active: true,
-  };
+  });
   assert.equal(walkPosition()?.text, "2 of 3 threads and drafts");
+  await frame();
+  assert.equal(shown(), "2 of 3 threads and drafts");
 
   // Standing off any stop (`position: 0`) stays live while the reader reports remaining stops.
-  state = { stops: ["a"], current: null, noun: "Thread", qualifier: "", active: true };
+  stops.set({
+    stops: ["a"],
+    current: null,
+    noun: "Thread",
+    qualifier: "",
+    active: true,
+  });
   assert.equal(walkPosition()?.position, 0);
   assert.equal(walkPosition()?.text, "1 thread");
 
-  // Once the reader returns null (the user left the walk or the list emptied), the walk retires.
-  state = { ...state, active: false };
+  // A reader that reads null for a moment within one task, as one gesture's steps can,
+  // retires nothing: the frame finds it reading again.
+  stops.set({ ...stops.peek(), active: false });
   assert.equal(walkPosition(), null);
+  stops.set({ ...stops.peek(), active: true });
+  await frame();
+  assert.equal(shown(), "1 thread");
+
+  // Once the frame finds the reader null (the user left the walk or the list emptied),
+  // the walk retires.
+  stops.set({ ...stops.peek(), active: false });
+  await frame();
+  assert.equal(shown(), null);
   // Returning a reading later does not revive a retired walk without a new `beginWalk`.
-  state = { ...state, active: true };
+  stops.set({ ...stops.peek(), active: true });
   assert.equal(walkPosition(), null);
+  await frame();
+  assert.equal(shown(), null);
 
   // A walk begun where its reader finds no stop says nothing, so its caller's own
   // announcement stands, and it leaves no position behind.

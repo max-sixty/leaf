@@ -57,8 +57,8 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
         # A healthy page never asks without news, so give it one: the read that follows
         # is the one the route refuses.
         nudge(serve.page_dir)
-        # An unreachable server turns the leaf red, and the field says it as a status
-        # rather than an error.
+        # An unreachable server turns the Leaf icon red, and the field says it as a
+        # status rather than an error.
         expect(live).to_contain_text("Lost the connection")
         expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
         expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
@@ -142,7 +142,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
     d = serve.page_dir
     page = open_page(browser, url, pin=True)
     leaf = "document.querySelector('.lf-fp-leaf')"
-    # What the leaf counts on its badge.
+    # What the Leaf icon counts on its badge.
     owing = f"{leaf}.querySelector('.lf-fp-badge').textContent"
     expect_open_threads(page, 9)
     page_at_rest(page)
@@ -170,7 +170,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
 
     for what, drive, arrived in [
         (
-            "an agent's comment arrives, dotting the leaf with news",
+            "an agent's comment arrives, dotting the Leaf icon with news",
             lambda: append_carried_log_record(
                 d,
                 {

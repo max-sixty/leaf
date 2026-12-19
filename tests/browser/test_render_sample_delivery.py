@@ -9,6 +9,7 @@ from journeys.test_render_sample_delivery import sample_records
 from playwright.sync_api import expect
 from render_harness import (
     consume_browser_errors,
+    failed_load,
     http_error_console,
     leaf_page,
     open_page,
@@ -140,7 +141,9 @@ def test_a_sample_whose_entry_module_fails_to_load_reports_its_failure(browser, 
         "entry module did not load"
     )
     expect(sample.locator("iframe")).not_to_have_attribute("src", re.compile(".*"))
-    consume_browser_errors(page, "net::ERR_FAILED")
+    consume_browser_errors(
+        page, lambda problem: (failed_load(problem) or "").endswith("/leaf.js")
+    )
 
 
 def test_a_block_sample_switched_to_a_window_scrolls_inside(browser, serve):

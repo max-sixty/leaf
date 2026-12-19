@@ -29,11 +29,14 @@ import {
 
 /** @type {ReturnType<typeof getService<typeof Notifications>>} */
 let notifications;
+// Words of the user's own the seat gives way to while they stand, as Go-to's.
+const usersWords = createStateAtom(false);
 test.beforeEach((t) => {
+  usersWords.set(false);
   t.after(
     provideDocumentLayer(
       document,
-      Notifications.layer.pipe(
+      Notifications.layer((get) => get(usersWords.atom)).pipe(
         Layer.provide(
           Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         ),
@@ -44,7 +47,6 @@ test.beforeEach((t) => {
 });
 const notice = (...args) => notifications.notice(...args);
 const answerStep = () => notifications.answerStep();
-const setNoticeContext = (active) => notifications.setNoticeContext(active);
 const gesture = (moment) => notifications.gesture(moment);
 
 const press = {
@@ -204,25 +206,25 @@ test("a notice whose press or premise does not stand is skipped without speaking
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
-test("setNoticeContext yields active background news without dropping a foreground notice", (t) => {
+test("the user's own words yield active background news without dropping a foreground notice", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
   notice("Background news", { background: true });
   assert.equal(readAtom(noticeReadingAtom).visible, true);
 
-  setNoticeContext(true);
+  usersWords.set(true);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 
-  // Foreground notice still appears during active command context.
+  // A foreground notice still shows while the user's words stand.
   notice("Foreground confirmation");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Foreground confirmation");
   t.mock.timers.tick(NOTICE_MS);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 
-  // Leaving command context restores the yielded background news.
-  setNoticeContext(false);
+  // The user's words going restores the yielded background news.
+  usersWords.set(false);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Background news");
   t.mock.timers.tick(NOTICE_MS);
@@ -298,7 +300,7 @@ test("gestureAtom notifies document-registry subscribers on repeated identical m
   const isolatedScope = Scope.makeUnsafe();
   const isolatedCtx = Effect.runSync(
     Layer.buildWithScope(
-      Notifications.layer.pipe(Layer.provideMerge(AtomRegistry.layer)),
+      Notifications.layer(() => false).pipe(Layer.provideMerge(AtomRegistry.layer)),
       isolatedScope,
     ),
   );

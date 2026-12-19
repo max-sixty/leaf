@@ -18,23 +18,23 @@
    seat's.
 
    Where the user goes when a contribution's controls change is one decision
-   (`owedPlace`), read as a control stops standing, as one comes to stand, and by a
-   surface about to put back a user its draw dropped (`contributionTakesUserFrom`):
-   - A focus asked for an entry (`requestControlFocus`) outranks everything else. It
-     lands on the control a surface stands for the entry: the one standing once the
-     script that asked has run, or else the next one a surface draws, while the user has
-     done nothing since.
+   (`owedPlace`), read as a control stops standing and by a surface about to put back a
+   user its draw dropped (`contributionTakesUserFrom`):
+   - A focus asked for an entry (`requestControlFocus`) outranks everything else.
    - Else a user standing on an entry's control when its target moves, between the page
      and a Thread or to another place on the page, follows the entry there: the control
-     that goes hands them to the one standing for the entry, and the one that comes takes
-     a user the other dropped, whichever draws first.
+     that goes asks for the entry's focus, as a return, wherever its target now is.
    - Else the surface puts a user its draw dropped back itself, as a margin row does.
-   Each surface puts the user on its controls its own way (`placeOnSurface`), as the
-   margin reveals the pin a hidden annotation layer hides. A requested focus, its retry
-   as a surface stands the control, and the hand-offs of a following user from the
-   control that goes and to the one that comes run at the end of the script that set
-   them off (`afterScript`). Each waits for the control that some surface stands for
-   the contribution once that script's draws have committed.
+   An asked focus is state, one for the page, so a later ask replaces an earlier one. It
+   stands until a surface lands it, or until the user acts or focus moves elsewhere, and
+   its reading (`askedFocus`) names the surfaces standing a control for its entry, so it
+   changes as one comes to stand. Each surface's view reads it beside what its own draw
+   shows: where that draw shows the asked control, the view's update issues the
+   surface's Command, which runs once that draw has committed and lands the user its own
+   way through `landAsked`, as the margin reveals the pin a hidden annotation layer
+   hides. Which control the ask lands on is decided there, the same for every surface:
+   the one a surface shows for the entry, in the lookup order, else one its surface has
+   yet to place.
 
    A control a widget that asks the user contributes stands for the widget's question:
    the contribution's reading names the question (features/contributions.js,
@@ -46,12 +46,15 @@ import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
-import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
-import { drawn } from "../dom/focus-targets.js";
+import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
-import { afterScript } from "../base/rendering.js";
 import { inChrome } from "../base/ui-marks.js";
-import { readAtom } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  followKeys,
+  invalidateKeys,
+  readAtom,
+} from "../base/state-atom.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -65,11 +68,13 @@ import { wordsText } from "../base/voice.js";
 
 
 import {
+  Atom,
   Component,
   Effect,
   Mount,
   Schema,
   Stream,
+  UiAtom,
 
 
 } from "/vendor/effect-ui.js";
@@ -298,7 +303,7 @@ export const entryAttributes = (
  *  empty where none does or where the page shows no keys (`showsKeys`), as a widget's
  *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
- *  for a draft the user put away when nothing is unread, as the leaf's does; and its
+ *  for a draft the user put away when nothing is unread, as the Leaf icon's does; and its
  *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
  *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
  *  contributed controls' faces so (header). */
@@ -345,19 +350,15 @@ export const entryFace =      (
   ];
 };
 
-// How a surface puts the user on its controls where `focusDestination` alone would
-// not: the margin's way reveals the pin a hidden annotation layer hides
-// (margin-projection.ts, `placeOnSurface`).
 
+/** How a surface puts the user on one of its controls (`landAsked`): the margin's way
+ *  reveals the pin a hidden annotation layer hides, and `focusDestination` is every
+ *  other surface's. */
 
-const surfacePlaces = new Map                ();
-export const placeOnSurface = (surface         , place       ) => {
-  surfacePlaces.set(surface, place);
-};
 // The surface and entry each control stood for, and where the entry's target stood as it
-// was drawn, kept after it goes, so the control a surface draws next for that entry takes
-// a user it dropped. Whether the control stands for the entry now is its surface's slot
-// in `presented` (`standing`).
+// was drawn, kept after it goes, so a control that goes tells whether its user follows
+// the entry. Whether the control stands for the entry now is its surface's slot in
+// `presented` (`standing`).
 
 
 
@@ -383,68 +384,112 @@ const targetMoved = ({ offered, at }       ) => {
   const now = targetPlace(offered);
   return now.target !== at.target || now.inThread !== at.inThread;
 };
-/** Put the user on a control a surface presents, as its surface does. */
-function focusContributionControl(control         , cause       ) {
-  const surface = stoodFor.get(control)?.surface;
-  const place = surface && surfacePlaces.get(surface);
-  if (place) place(control, cause);
-  else focusDestination(control, cause);
-}
-// A hold's stand-in that hands its user on to `control`, its surface's way, answering
-// whether they stand on it (dom/focus-holds.js, `holdFocus`).
-const handOn = (control                ) => () => {
-  if (!control) return null;
-  focusContributionControl(control, "return");
-  return renderedUnder(focused(readAtom), control);
+
+// The surfaces in the order a lookup with none named takes them (header).
+const SURFACES                     = ["margin", "map", "inline"];
+
+// The focus asked for an entry's control (header): the contribution and the entry's key,
+// what moves the user there, the surface it names, if any, and the gesture it belongs
+// to, which the user's next act ends.
+
+
+
+
+
+
+
+const asked = createStateAtom            (null);
+// The ask, while the user has done nothing since it was made.
+const pendingAsk = () => {
+  const ask = asked.peek();
+  return ask?.intent() ? ask : null;
 };
 
-// A focus asked for an entry's control, held until a surface stands it (header).
-const requests = new WeakMap
+// What `askedFocus` follows the asked entry's controls by: it moves as a surface comes to
+// stand, or stops standing, a control for that entry.
+const ASKED_STANDS = "contribution-controls/asked-stands";
+const restand = (offered                    , key        ) => {
+  const ask = asked.peek();
+  if (ask?.offered === offered && ask.key === key) invalidateKeys([ASKED_STANDS]);
+};
+
+/** The focus asked for an entry's control, while it stands (header): the ask, whose
+ *  identity tells one from the next, and the controls the surfaces stand for its entry,
+ *  in the lookup order. */
 
 
- ();
-// The focus asked for `offered`'s entry, while the user has done nothing since it was
-// asked; one the user has moved on from is dropped.
-function pendingRequest(offered                    ) {
-  if (requests.get(offered)?.intent() === false) requests.delete(offered);
-  return requests.get(offered) ?? null;
-}
-/** Put the user on `offered`'s control for `key`, on `surface` or any, once one stands. */
+
+
+const sameAsked = (a                   , b                   ) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.ask === b.ask &&
+    a.stands.length === b.stands.length &&
+    a.stands.every((stand, index) => stand.control === b.stands[index]?.control));
+/** The asked focus as a surface reads it (`AskedFocus`), changing as the ask does and as a
+ *  surface comes to stand a control for its entry. */
+export const askedFocus = Atom.make((get)                    => {
+  const ask = get(asked.atom);
+  if (!ask) return null;
+  followKeys(get, [ASKED_STANDS]);
+  const stands = SURFACES.flatMap((surface) => {
+    const control = contributionControl(ask.offered, ask.key, surface);
+    return control ? [{ surface, control }] : [];
+  });
+  return { ask, stands };
+}).pipe(Atom.withEquality(sameAsked));
+export const AskedControlFocus = UiAtom.share(askedFocus, {
+  name: "ContributionControls.asked",
+});
+
+/** Ask for the user on `offered`'s control for `key`, on `surface` or any (header). A
+ *  later ask replaces this one. */
 export function requestControlFocus(
   offered                    ,
   key        ,
   cause       ,
   surface                 = null,
 ) {
-  requests.set(offered, { key, cause, surface, intent: retainUserIntent() });
-  afterScript(() => landRequestedFocus(offered));
-}
-function landRequestedFocus(offered                    ) {
-  const request = pendingRequest(offered);
-  if (!request) return;
-  // A shown control first; else one its surface has yet to place, which the surface's
-  // own way puts up (`placeOnSurface`).
-  const control =
-    contributionControl(offered, request.key, request.surface, true) ??
-    contributionControl(offered, request.key, request.surface);
-  if (!control) return;
-  // A control focus can't reach yet, as an option behind More, keeps the request for
-  // the draw that shows it.
-  focusContributionControl(control, request.cause);
-  if (renderedUnder(focused(readAtom), control)) requests.delete(offered);
+  asked.set(
+    Object.freeze({ offered, key, cause, surface, intent: retainUserIntent() }),
+  );
 }
 
-// The contributions whose user a control that went is handing on, until the hand-off
-// has run (`untrackContributionControl`).
-const handing = new WeakSet                    ();
+/** Lands the asked focus (header) on `surface`'s control for the asked entry, the
+ *  surface's way (`place`), where that control is the one the ask lands on: the one a
+ *  surface shows for the entry, in the lookup order, else one its surface has yet to
+ *  place, which its way puts up. A surface's Command runs it once the draw that shows the
+ *  control has committed. The ask stands until the user is on the control, so a control
+ *  focus can't reach yet, as one a closed group hides, takes them once a draw shows it;
+ *  an ask the user has acted since is dropped. */
+export function landAsked(
+  surface         ,
+  place               = (control, cause) => focusDestination(control, cause),
+) {
+  const ask = asked.peek();
+  if (!ask) return;
+  if (!ask.intent()) {
+    asked.set(null);
+    return;
+  }
+  const { offered, key } = ask;
+  const control =
+    contributionControl(offered, key, ask.surface, true) ??
+    contributionControl(offered, key, ask.surface);
+  if (!control || stoodFor.get(control)?.surface !== surface) return;
+  place(control, ask.cause);
+  if (asked.peek() === ask && renderedUnder(focused(readAtom), control))
+    asked.set(null);
+}
 
 /** Who places a user that a control standing for `stood`'s entry dropped (header): the
  *  focus asked for its contribution (`"request"`), which outranks the rest; else, where
  *  the entry's target has moved since the control was drawn, the control standing for
- *  the same entry now (`"follow"`); else nobody here, and the control's surface puts its
- *  own user back. */
+ *  the same entry where it is now (`"follow"`); else nobody here, and the control's
+ *  surface puts its own user back. */
 function owedPlace(stood       )                              {
-  if (pendingRequest(stood.offered)) return "request";
+  if (pendingAsk()?.offered === stood.offered) return "request";
   return targetMoved(stood) ? "follow" : null;
 }
 
@@ -465,29 +510,14 @@ function trackContributionControl(
     controls = new Map();
     surfaces.set(surface, controls);
   }
-  // A focus asked for the entry tries again each time a surface draws its control.
-  if (pendingRequest(offered)?.key === key)
-    afterScript(() => landRequestedFocus(offered));
   if (controls.get(key) === control) return;
   controls.set(key, control);
-  // A user another control for this entry dropped, who follows the entry, lands here
-  // once the surface that drew this one has placed it.
-  const held = holdCurrentLocation();
-  const was = held && stoodFor.get(held.node);
-  if (
-    held &&
-    held.node !== control &&
-    !drawn(held.node) &&
-    was?.offered === offered &&
-    was.key === key &&
-    owedPlace(was) === "follow"
-  )
-    afterScript(() => held.restore(handOn(control)));
+  restand(offered, key);
 }
 
 // Takes `control` off what `surface` presents of `offered` under `key`, where it still
-// stands there; a user on it who follows the entry goes to the control standing for it
-// where its target now is.
+// stands there. A user on it, or dropped from it (`holdFocus`, read and never restored),
+// who follows the entry is asked onto the entry's control wherever its target now is.
 function untrackContributionControl(
   offered                    ,
   surface         ,
@@ -498,14 +528,9 @@ function untrackContributionControl(
   if (controls?.get(key) !== control) return;
   const stood = stoodFor.get(control);
   controls.delete(key);
-  if (!stood || owedPlace(stood) !== "follow") return;
-  const restore = holdFocus(control);
-  if (!restore) return;
-  handing.add(offered);
-  afterScript(() => {
-    handing.delete(offered);
-    restore(() => handOn(contributionControl(offered, key))());
-  });
+  restand(offered, key);
+  if (stood && owedPlace(stood) === "follow" && holdFocus(control))
+    requestControlFocus(offered, key, "return");
 }
 
 /** What a control's Mount takes a contribution's offer, entry or receipt as: the value
@@ -643,14 +668,12 @@ export function contributedControl     (
 }
 
 /** Whether the user the change dropped from `node`, a contributed control, is placed by
- *  its contribution: a focus asked for it, or the control that went handing them on
- *  (`owedPlace`). A surface that would put such a user on something of its own leaves
- *  them to it. */
+ *  its contribution: by a focus asked for it, which the control that went asks for a
+ *  user who follows its entry (`owedPlace`). A surface that would put such a user on
+ *  something of its own leaves them to it. */
 export function contributionTakesUserFrom(node                ) {
   const stood = node && stoodFor.get(node);
-  return Boolean(
-    stood && (owedPlace(stood) === "request" || handing.has(stood.offered)),
-  );
+  return Boolean(stood && owedPlace(stood) === "request");
 }
 
 export function contributionControl(
@@ -660,8 +683,7 @@ export function contributionControl(
   visible          = false,
 ) {
   const surfaces = presented.get(offered);
-  const names                     = surface ? [surface] : ["margin", "map", "inline"];
-  for (const name of names) {
+  for (const name of surface ? [surface] : SURFACES) {
     const control = surfaces?.get(name)?.get(entryKey);
     if (control?.isConnected && (!visible || control.checkVisibility())) return control;
   }
@@ -679,17 +701,15 @@ const presentedControls = (offered                    ) =>
     ...controls.values(),
   ]);
 
-export function contributionContains(offered                    , node             ) {
-  return presentedControls(offered).some((control) => renderedUnder(node, control));
-}
-
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered                    ) =>
   presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
 
-/** Lets go of every control a contribution that leaves stood for. */
+/** Lets go of every control a contribution that leaves stood for, and of a focus asked
+ *  for one. */
 export function forgetContributionControls(offered                    ) {
   presented.delete(offered);
+  if (asked.peek()?.offered === offered) asked.set(null);
 }
 
 /** Activate the entry a control stands for, as a press on it does. Where the user goes

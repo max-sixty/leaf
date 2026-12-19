@@ -14,7 +14,7 @@
 
    A layer of chips is a view (`chipSeats`): it binds a seat to each chip its reading
    holds, by the chip's key, and draws the seat in the home the last placement stood it
-   in, or otherwise in an unseen box at the layer's corner (`.lf-chip-unplaced`), where
+   in, or otherwise in an unseen box at the layer's corner (`.lf-paint-unplaced`), where
    a seat the reading has just brought waits to be measured and a seat whose target is
    far waits to come near. The layer's one Mount measures what the view drew once the
    draw has committed, the box each chip takes with its seat where it stands
@@ -88,7 +88,7 @@ export const chipItem = ({
 /** Whether `seat` stands in a home its layer's placement stood it in, rather than
  *  waiting at the layer's corner. */
 export const homed = (seat                )                      =>
-  seat instanceof HTMLElement && !seat.closest(".lf-chip-unplaced");
+  seat instanceof HTMLElement && !seat.closest(".lf-paint-unplaced");
 
 /** The seats of a layer of chips, which its view draws inside the layer (the header):
  *  one bound to each of `faces`, by its `key`, drawing the chip `chip` draws for it, in
@@ -138,7 +138,7 @@ export function chipSeats                                    (
         ...drawStands(h, h.reads.homes, (key) => h.children.seats(key), homes.Stand),
         h.div
           .key("unplaced")
-          .class("lf-chip-unplaced")
+          .class("lf-paint-unplaced")
           .children(
             h.props.faces.flatMap(({ key }) =>
               stood.has(key) ? [] : [h.children.seats(key)],

@@ -3,9 +3,9 @@
 import json
 
 import pytest
-from browser.test_public_api import output_package
+from browser.test_public_api import output_package, output_proof
 from in_page import public_api
-from interact_support import add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page, resized, scroll_settled
@@ -29,7 +29,7 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
             + "".join(
                 f"""<lf-sample id="example-{n}" label="producer example {n}">
   <template id="example-page-{n}" data-sample>
-    <lf-output-proof id="proof">Output example.</lf-output-proof>
+    {output_proof({"count": "wrong"})}
   </template>
 </lf-sample>"""
                 for n in range(3)
@@ -122,88 +122,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
             f"{tag} section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
         )
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { Command, Component, Effect, Html, Mount, Option, Queue, Renderer, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, drawSource, viewsOf, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Message = UiSchema.TaggedEnum({\n"
-        "  Selected: { id: Schema.String },\n"
-        "  Revealed: { id: Schema.String },\n"
-        "});\n"
-        'const ChaptersRoot = Renderer.ref("Chapters.root");\n'
-        'const ShowChapter = Command.make("ShowChapter", { args: { id: Schema.String, from: Schema.NullOr(Schema.String) } }, ({ id, from }) =>\n'
-        "  Effect.gen(function* () {\n"
-        "    const refs = yield* Renderer.Refs;\n"
-        "    const host = Option.getOrNull(yield* refs.lookup(ChaptersRoot));\n"
-        "    const views = host && viewsOf(host);\n"
-        "    const member = views?.members.find((m) => m.id === id) ?? null;\n"
-        "    const left = views?.members.find((m) => m.id === from) ?? null;\n"
-        "    if (member) yield* views.show(member, left);\n"
-        "    return Component.noop;\n"
-        "  }),\n"
-        ");\n"
-        'const TrackChapters = Mount.makeStream("TrackChapters", { args: {} }, (host) =>\n'
-        "  Stream.callback((queue) =>\n"
-        "    Effect.gen(function* () {\n"
-        "      const views = viewsOf(host);\n"
-        "      window.__revealedChapters = [];\n"
-        "      const opening = (yield* views.opening()) ?? views.members[0];\n"
-        "      if (opening) yield* views.show(opening);\n"
-        "      yield* Stream.runForEach(views.reveals, (member) =>\n"
-        "        Effect.sync(() => {\n"
-        "          window.__revealedChapters.push(member.id);\n"
-        "          Queue.offerUnsafe(queue, Message.Revealed({ id: member.id }));\n"
-        "        }),\n"
-        "      );\n"
-        "    }),\n"
-        "  ),\n"
-        ");\n"
-        "const Chapters = Html.component({\n"
-        f'  name: "{tag}",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Struct({ open: Schema.NullOr(Schema.String) }),\n"
-        "  message: Message,\n"
-        "}).make({\n"
-        "  init: () => ({ open: null }),\n"
-        "  update: {\n"
-        "    Selected: ($, { id }) => $.evolve({ open: id }).run(ShowChapter.make({ id, from: $.model.open ?? $.props.activeView ?? null })),\n"
-        "    Revealed: ($, { id }) => $.evolve({ open: id }),\n"
-        "  },\n"
-        "  view: (h, model) => {\n"
-        "    const children = h.props.children ?? [];\n"
-        '    const sections = children.filter((child) => typeof child !== "string" && child.tag === "section");\n'
-        "    const activeId = model.open ?? h.props.activeView ?? sections[0]?.attrs.id ?? null;\n"
-        "    return drawRoot(h, (root) => root\n"
-        "      .ref(ChaptersRoot)\n"
-        '      .attr("data-lf-page-views", "")\n'
-        "      .onMount(TrackChapters({}))\n"
-        "      .children(\n"
-        '        h.nav.attr("data-lf-gen", "1").children(\n'
-        "          sections.map((section) => {\n"
-        '            const id = section.attrs.id ?? "";\n'
-        "            return h.button\n"
-        "              .key(id)\n"
-        '              .attr("type", "button")\n'
-        '              .attr("aria-pressed", String(id === activeId))\n'
-        '              .on("click", Message.Selected({ id }))\n'
-        '              .children(section.attrs["aria-label"] ?? id);\n'
-        "          }),\n"
-        "        ),\n"
-        "        h.div\n"
-        '          .attr("data-lf-authored", "")\n'
-        '          .style({ display: "contents" })\n'
-        "          .children(\n"
-        "            children.map((child) => {\n"
-        '              if (typeof child === "string" || child.tag !== "section")\n'
-        "                return drawSource(h, child);\n"
-        '              const isOpen = (child.attrs.id ?? "") === activeId;\n'
-        "              return drawSource(h, child, {\n"
-        '                attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },\n'
-        "              });\n"
-        "            }),\n"
-        "          ),\n"
-        "      ));\n"
-        "  },\n"
-        "});\n"
-        f'export default defineWidget("{tag}", Chapters);\n'
+        (WIDGET_FIXTURES / "chapters.js").read_text()
     )
     chapters = "".join(
         f'<section id="{name.lower()}" aria-label="{name}">'

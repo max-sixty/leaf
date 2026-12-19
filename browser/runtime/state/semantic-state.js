@@ -1,50 +1,28 @@
 /* Compiled from semantic-state.ts by build/typescript.mjs; edit that file. */ /* The page's application state, `applicationState`: one immutable root that compiled
-   pure folds publish synchronously, and the document stages that paint it. DOM nodes and
-   network promises stay out of the root, in the modules that own them. Importing this
-   module mounts no view and starts no delivery. */
-import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime, reportFault } from "../base/effect-runtime.js";
-import {
+   pure folds publish synchronously, and the presentation of each publication. DOM nodes
+   and network promises stay out of the root, in the modules that own them. Importing
+   this module mounts no view and starts no delivery.
 
-  createStateAtom,
-  invalidate,
-  invalidation,
-} from "../base/state-atom.js";
-import { sameFields } from "../base/snapshot.js";
-import {
-  createDocumentPass,
-  createPresentationCoordinator,
-} from "../base/presentation.js";
+   Each publication begins the page's presentation and seals it at once: no owner claims
+   a region before it, and one that claims a region as it hears the publication, as a
+   package's reader does as its reading changes (records/thread/presentation.js), joins
+   the publication's presentation in that task, before any waiter reads it
+   (base/presentation.js, `whenCurrentRegionsPresented`). */
+import { documentRuntime, reportFault } from "../base/effect-runtime.js";
+import {                createStateAtom } from "../base/state-atom.js";
+import { createPresentationCoordinator } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
-import { bindQueuedWork } from "../lib/queued-work.js";
 
 const presentation = createPresentationCoordinator({
   reportFailure: (cause) => reportFault("Presentation failed", cause),
 });
 presentation.seal(presentation.begin());
 
-// The order of the document-wide stages that others read: threads resolve passages and
-// commit seats. Any stage no other stage reads stays off this list and paints after
-// these (`createDocumentPass`).
-const DOCUMENT_STAGES = ["thread"]         ;
-
-const documentPass = createDocumentPass({
-  stages: DOCUMENT_STAGES,
-  bindJob: bindQueuedWork,
-});
-
-let activePresentation                = null;
-const sealActivePresentation = () => {
-  if (!activePresentation) return;
-  const current = activePresentation;
-  activePresentation = null;
-  presentation.seal(current);
-};
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,
   onBegin: () => {
-    activePresentation = presentation.begin();
+    presentation.seal(presentation.begin());
   },
 });
 
@@ -89,106 +67,6 @@ export const attachApplicationPresentation = (region        ) =>
   presentation.attach(region);
 export const widgetRegion = (widget        , drawing                ) =>
   drawing ? `widget:${widget}:render:${drawing}` : `widget:${widget}:render`;
-
-
-
-
-
-
-
-
-const registeredStages                    = [];
-const stageSignal = invalidation();
-
-// One mounted atom tracks the root and every registered stage's reading. Effect Atom
-// rebuilds stale readings at arbitrary depth during `Atom.batch` collection and notifies
-// this subscriber during `BatchPhase.commit`, where dirty stages claim their coordinator
-// tickets before `activePresentation` seals. If a stage reading throws during collection,
-// `activePresentation` still seals so `whenApplicationPresented` waiters do not wedge.
-const documentPassAtom = Atom.make((get) => {
-  get(stageSignal);
-  const root = get(applicationState.atom);
-  try {
-    const readings = registeredStages.map(
-      (stage) => [stage, get(stage.readingAtom)]         ,
-    );
-    return { root, readings };
-  } catch (error) {
-    sealActivePresentation();
-    throw error;
-  }
-});
-documentRuntime.registry.subscribe(documentPassAtom, ({ readings }) => {
-  for (const [stage, value] of readings) {
-    if (!stage.connected || value === stage.claimed) continue;
-    stage.claimed = value;
-    if (value !== null) stage.claim(value);
-  }
-  sealActivePresentation();
-});
-
-/** Register one document-wide stage (`thread`).
- * `reading(get)` derives what the stage paints (compared with `sameFields`, or `null`
- * when nothing is to paint). Registration records the initial reading without painting.
- * `present()` forces a pass with the current reading; `committed()` resolves after the
- * stage's synchronous paint stretch; `disconnect()` retires the stage. */
-export const documentStage =                   ({
-  region,
-  reading,
-  paint,
-}
-
-
-
- ) => {
-  const force = invalidation();
-  const readingAtom = Atom.make((get) => {
-    get(force);
-    return reading(get);
-  }).pipe(Atom.withEquality(sameFields));
-  const scheduled = documentPass.stage({
-    stage: region,
-    attach: () => presentation.attach(region),
-    paint,
-  });
-  const present = () => {
-    if (!entry.connected) return documentPass.passed();
-    invalidate(force);
-    return entry.claimed === null
-      ? documentPass.passed()
-      : scheduled.claim(entry.claimed     );
-  };
-  const entry                  = {
-    readingAtom,
-    claimed: documentRuntime.registry.get(readingAtom),
-    connected: true,
-    present,
-    claim: (value) => void scheduled.claim(value     ),
-  };
-  registeredStages.push(entry);
-  invalidate(stageSignal);
-  const disconnect = () => {
-    if (!entry.connected) return;
-    entry.connected = false;
-    const index = registeredStages.indexOf(entry);
-    if (index >= 0) registeredStages.splice(index, 1);
-    scheduled.disconnect();
-    invalidate(stageSignal);
-  };
-  return Object.freeze({ present, disconnect, committed: scheduled.committed });
-};
-
-/** Claim every document-wide stage so waiters observe the full pass. */
-export const presentDocument = () => {
-  for (const stage of registeredStages) void stage.present();
-  return documentPass.passed();
-};
-
-// The page has caught up with the root it is reading: every stage the current
-// publications claimed has painted, carrying the first paint failure of the pass.
-// Wait a microtask before reading `documentPass.passed()` so a call made inside an outer
-// `Atom.batch` observes claims opened when that batch drains.
-export const whenDocumentPresented = () => Promise.resolve().then(documentPass.passed);
 
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();

@@ -288,8 +288,15 @@ test("Markdown body readings share file dialect, safe destinations and native st
   );
   assert.equal(
     body.innerHTML,
-    '<p data-lf-gap="0">&lt;div&gt;<br><strong>bold</strong><br>&lt;/div&gt;</p>\n<p data-lf-gap="1">&lt;div&gt;<br>Heading</p>\n<hr data-lf-gap="0">\n<p data-lf-gap="1">leading spaces</p>\n',
+    '<p data-lf-gap="0">&lt;div&gt;<br><strong>bold</strong><br>&lt;/div&gt;</p>\n<p data-lf-gap="1">&lt;div&gt;<br>Heading</p>\n<hr data-lf-gap="0">\n<p data-lf-gap="1">    leading spaces</p>\n',
   );
+  // Each line of a message's own paragraph shows the spaces it starts with.
+  body.innerHTML = renderMarkdown("if x:\n    go **on**\n\n  - item\n    more");
+  assert.equal(
+    body.querySelector("p").innerHTML,
+    "if x:<br>    go <strong>on</strong>",
+  );
+  assert.equal(body.querySelector("li").innerHTML, "item<br>more");
   body.innerHTML = renderMarkdown("- [x] Done\n- [ ] Todo");
   assert.deepEqual(
     [...body.querySelectorAll("input")].map((input) => [input.disabled, input.checked]),
@@ -596,10 +603,10 @@ test("a list item records the indent its later lines stand at past its container
     ["10. a", [4]],
     ["-   a", [4]],
     ["-      a", [2]],
-    ["-", [2]],
+    ["- ", [2]],
     ["  - a\n     - b", [4, 3]],
     ["- a\n  1. b", [2, 3]],
-    ["- - a", [2, 2]],
+    ["- a\n  - b", [2, 2]],
     ["> - a\n>   > 2) b", [2, 3]],
   ])
     assert.deepEqual(

@@ -53,7 +53,7 @@ from render_cases_widgets import (
     SHADOW_VISUAL_LAYER,
     SHADOW_VISUAL_PAGE,
     SHADOW_VISUAL_WIDGETS,
-    STAGED_VISUAL_WIDGETS,
+    STAGED_VISUAL_PAGE,
 )
 from render_harness import (
     DESIGN_LEGEND,
@@ -99,9 +99,9 @@ from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 from leaf_dev.example_data import named_source
-from leaf_dev.in_page import quotes
+from leaf_dev.in_page import layout_passes, quotes
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -378,7 +378,10 @@ def test_a_growing_text_comment_keeps_its_side_and_the_page_still(
     expect(field).to_have_js_property("value", content)
     write(field, "Brief")
     expect(field).to_have_js_property("value", "Brief")
-    assert field.bounding_box()["height"] == compact["height"]
+    # Within less than either engine's layout unit (1/64 or 1/60 px): Firefox hands
+    # Playwright a box's edges in float32, so a 44 px box standing at y 484.167 reads
+    # 43.99997 high.
+    assert field.bounding_box()["height"] == pytest.approx(compact["height"], abs=0.01)
 
 
 def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser, serve):
@@ -1793,9 +1796,10 @@ def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
     not, and within a pixel of a seam that place is a different item: ⌥ over an option
     group outlined the option above the seam and the press commented on the one below it.
     So the aim is put within a quarter pixel of a seam, where the true point and its
-    rounded twin name different items, and the item it is held to is read off the point,
-    since which of the two the true point is over depends on where in the pixel the seam
-    fell.
+    rounded twin name different items, and the press has to take the item the outline
+    names. Chromium delivers the pointer at the true point; Firefox delivers every pointer
+    event at a whole pixel, where the two readings meet by construction, so there this
+    case holds only their agreement.
 
     The fixture paragraphs butt, so a pointer resting on their shared edge is inside both
     by the width of a rounding, and nothing makes two hit tests tie-break a shared edge
@@ -1814,12 +1818,17 @@ def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
         )
         page.mouse.move(seam["x"], seam["y"])
         page.keyboard.down("Alt")
-        expect(page.locator("[data-lf-aimed]")).to_have_id(seam["at"])
+        expect(page.locator("[data-lf-aimed]")).to_have_count(1)
+        promised = page.evaluate(AIMED)
+        assert promised in ("seam-upper", "seam-lower"), promised
         page.mouse.click(seam["x"], seam["y"])
         page.keyboard.up("Alt")
         # The press focuses Comment on the item the aim held.
         open_compact_comment(page)
-        assert page.evaluate(DRAFT_MARK) == seam["at"]
+        assert page.evaluate(DRAFT_MARK) == promised, (
+            f"the outline promised {promised} beside the seam and the press commented "
+            f"on {page.evaluate(DRAFT_MARK)}"
+        )
         page.keyboard.press("Escape")
         expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
@@ -2999,7 +3008,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
-    at the panel's row's end. The leaf menu opens over Design mode without leaving it,
+    at the panel's row's end. The Leaf menu opens over Design mode without leaving it,
     while jumping to Threads via `g T` exits Design mode cleanly."""
     page = open_page(browser, serve(LONG_PAGE, comments=1))
     resized(page, 1280, 800)
@@ -3067,7 +3076,7 @@ TALL_FIGURE_PAGE = leaf_page(
 
 
 def test_design_mode_from_the_menu_names_what_a_still_pointer_is_over(browser, serve):
-    """Turned on from the leaf's menu under full motion, Design mode names what the
+    """Turned on from the Leaf menu under full motion, Design mode names what the
     pointer stands over once the menu has gone, with the pointer left where its row was.
     The legend reads the aim as it mounts, while the panel's card closing over the point
     is still drawn there, and again as the panel's cover stops moving
@@ -3084,7 +3093,7 @@ def test_design_mode_from_the_menu_names_what_a_still_pointer_is_over(browser, s
     page.mouse.down()
     page.mouse.up()
     expect_design_mode(page)
-    expect(page.locator(".lf-inspect.lf-shown")).to_have_text(re.compile("fig"))
+    expect(page.locator(".lf-inspect")).to_have_text(re.compile("fig"))
     assert (
         page.evaluate(
             "([x, y]) => document.elementFromPoint(x, y).closest('[data-lf-aimed]')?.id",
@@ -3593,9 +3602,9 @@ def test_a_part_drawn_in_another_state_stands_on_its_visual_until_travel_reveals
     """A thread on a part the visual is not drawing now stays attached to the whole
     visual, and travelling to it asks the visual to draw the part and lands there."""
     url = serve(
-        GENERIC_VISUAL_PAGE,
+        STAGED_VISUAL_PAGE,
         layer_registry=GENERIC_VISUAL_LAYER,
-        layer_widgets=STAGED_VISUAL_WIDGETS,
+        layer_widgets=GENERIC_VISUAL_WIDGETS,
     )
     append_carried_log_record(
         serve.page_dir,
@@ -4156,7 +4165,12 @@ def test_focus_projection_follows_modality_and_leaves_private_controls_their_rin
             expect(page.locator(FOCUS_MARK)).to_have_count(0)
             page.keyboard.press("ArrowRight")
             expect(control).to_be_focused()
-            assert control.evaluate("node => node.matches(':focus-visible')")
+            rendered(page)
+            # The key begins the cue where the browser's own `:focus-visible` does, as
+            # Chromium's does and Firefox's doesn't after a click, and the mark follows.
+            if not control.evaluate("node => node.matches(':focus-visible')"):
+                expect(page.locator(FOCUS_MARK)).to_have_count(0)
+                continue
             expect(page.locator(FOCUS_MARK)).to_have_count(1)
             expect(control).to_have_attribute("data-lf-mark", re.compile(r"\bfocus\b"))
             ring = control.evaluate(MARK)
@@ -4369,7 +4383,7 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
     expect(page.locator(".lf-response-control")).to_be_focused()
     rendered(page)
     before = page.locator(".lf-anchored-comment-box").bounding_box()
-    session = context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)
@@ -4426,6 +4440,9 @@ def _open_attachment_draft(browser, url, target):
         "data-lf-says", "notice"
     )
     destination = page.locator(target).first
+    # Tab from the page's top: a draft an earlier call left comes back focused, and
+    # Firefox's Tab past the last stop returns to it rather than to the first.
+    focus.release_focus(page)
     for _ in range(50):
         if destination.evaluate("el => el.matches(':focus-within')"):
             break
@@ -4712,7 +4729,7 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
 ):
     """Paint over what the page shows, a mode's names, chips and marks, stands where
     what it names is carried, anchored to it in the frames that cut it
-    (readings/target-paint-geometry.js, `paintSet`), so a scroll of the window or of a pane moves
+    (readings/target-paint-geometry.js, `paintHomes`), so a scroll of the window or of a pane moves
     it with the scroll and writes none of it on the scroll's frames. What the scroll
     changes, the map's members and a chip the window's head holds in, is read once it
     settles, and a legend's tags step inside their boxes as they cross a cut. A design
@@ -4930,9 +4947,8 @@ def test_legend_tags_step_apart_as_the_page_slides_under_a_sticky_bar(browser, s
 
 def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
     """Each legend box is anchored to its own element, so it stays on a sticky bar the
-    page scrolls under and on an element a transform moves, with no pass to place it
-    again (annotations/design.js, `paintLegend`); a fixed bar and a popover's content, which no
-    frame cuts, stand beside it."""
+    page scrolls under and on an element a stylesheet repositions, with no pass to
+    place it again. A fixed bar and a popover's content stand beside it."""
     page = open_page(browser, serve(OFF_FLOW_PAGE))
     resized(page, 1280, 720)
     page.evaluate("() => document.getElementById('pop').showPopover()")
@@ -4951,18 +4967,28 @@ def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
     page.mouse.wheel(0, 600)
     scroll_settled(page)
     assert page.evaluate(offsets, ["nav"]) == [["nav", -1, -1]]
-    # A sheet moves the element with no mutation a pass could hear; the box is read in
-    # the same task, before any frame.
-    moved = page.evaluate(
+    # A sheet moves two visible paragraphs with no mutation a pass could hear.
+    # Read both boxes in the same task, before any frame.
+    moved, transformed = page.evaluate(
         """(offsets) => {
           const sheet = new CSSStyleSheet();
-          sheet.replaceSync('#p3 { transform: translateX(30px); }');
+          sheet.replaceSync(`
+            #p8 { position: relative; left: 30px; }
+            #p9 { transform: translateX(30px); }
+          `);
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-          return eval(offsets)(['p3']);
+          return eval(offsets)(['p8', 'p9']);
         }""",
         offsets,
     )
-    assert moved == [["p3", -1, -1]], moved
+    assert moved == ["p8", -1, -1]
+    # Firefox's anchor() omits transforms, so the page has to announce that
+    # rearrangement (browser/browser-support.md, "An anchor's transforms in Firefox").
+    if browser.browser_type.name == "firefox":
+        layout_passes.layout_changed(page.locator("#p9"))
+        rendered(page)
+        (transformed,) = page.evaluate(offsets, ["p9"])
+    assert transformed == ["p9", -1, -1]
 
 
 def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve):

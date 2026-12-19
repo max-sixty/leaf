@@ -16,15 +16,11 @@ exists (a drawer, a focus ring, a sticky header, a full-height layout). Give fam
 terms precise Leaf-specific definitions where needed; a name need not express every
 rule of the concept it names. Qualify a noun another web or Leaf concept also uses.
 
-A rename starts from the concept's row. Change the row first, then the name in every
-layer the row lists, and then search prose, CLI help and visible copy for the row's
-retired words, which a rename of identifiers leaves behind. The rename and the search
-both cover the hand-written JavaScript in examples, page widgets, tests and dev tools:
-`rg --hidden` already skips the generated `.js` that `.rgignore` lists, so add no `.js`
-exclusion of your own. Python files hold JavaScript too, in the scripts they pass to
-`evaluate`, so search them for a renamed field's JavaScript forms (`.name`, `name:`) as
-well as its Python ones (`["name"]`): a stale read there returns `undefined` and fails
-far from the line, if at all.
+A rename starts from the concept's row: change the row first, then every layer it lists,
+then search prose, CLI help, and visible copy for its retired words. Cover hand-written
+JavaScript in examples, page widgets, tests, and dev tools (`rg --hidden` already skips
+generated `.js` via `.rgignore`, so add no `.js` exclusion), plus JavaScript inside
+Python `evaluate` strings (both `.name`/`name:` and `["name"]`).
 
 The register's tables give each concept's **Identity** and its name in each layer:
 
@@ -53,7 +49,7 @@ implementation terms keep their exact spelling where the reader needs them.
 | **Delivered** | An update a harness has handed into the agent's turn (`waiting`, and a turn has taken it in: `taken_in`), in Leaf's italic voice. Delivered doesn't mean work has begun |
 | **Starting the agent** | On leaf.page, an update sent while the page's agent has no running container, until the server has it (a `local` send that is `launching`), in Leaf's italic voice. The agent's container starts for that update, which waits seconds; updates sent after it reach the running container |
 | **On it** | The agent has explicitly started this task, or a progress message of its own follows the update in its thread, such as one a line fork posts (state `running`); page activity alone doesn't mean it has |
-| **Threads** | The On view's tab in the floating panel, listing threads, with the user's drafts under **Drafts**. Once the user closes a draft's comment box, the margin shows a reply or edit draft as a grey dot on its thread's entry (marking a resolved thread's entry **Resolved · Draft**), a new comment's draft as an entry of its own, and the leaf a grey dot |
+| **Threads** | The On view's tab in the floating panel, listing threads, with the user's drafts under **Drafts**. Once the user closes a draft's comment box, the margin shows a reply or edit draft as a grey dot on its thread's entry (marking a resolved thread's entry **Resolved · Draft**), a new comment's draft as an entry of its own, and the Leaf icon a grey dot |
 
 The user is talking with the agent on the page, so every visible string about the work is
 said by the agent or by Leaf (`base/voice.js`); names and positions are said by no one
@@ -63,38 +59,31 @@ font style identifies each voice everywhere:
 | Voice | Style | What uses it |
 |---|---|---|
 | **Agent** | Regular upright (same typeface as agent messages) | Text the agent wrote (status lines such as “running the browser suite”, messages, task titles), plus labels backed directly by an agent command: **On it** (started an update or posted a progress message after it), **Your turn** (agent asked a question), **Still to do** (open promise), **Later** (deferred promise), **Waiting on …** (on-hold promise with the blocker the agent named, e.g. “Waiting on CI”), **Answered** / **Replied** / **Edited**, and promise outcomes (**Done**, **Dropped**). |
-| **Leaf** | Italic of the agent's typeface (like stage directions) | Everything Leaf infers from the harness or clock: receipts (“Queued for Claude”, “No session holding page”, “Delivered”), stalls or failures (“Stopped”, “Gone quiet”, “Not answered”), stopped turns (“Stopped 3m ago”), terminal prompts (“Question waiting in the terminal”), and instructions about the agent (“Not answering — nudge the terminal”). Also Leaf's own notices (“Updated to v4”), unread/new counts (“2 unread”, “New On Me”), thread state (“Resolved”), connection status (“Lost the connection — reconnecting”), errors, and empty-input placeholders ending in an ellipsis (“Reply…”, “Comment…”, “Find text…”, “Filter files…”). |
+| **Leaf** | Italic of the agent's typeface (like stage directions) | Everything Leaf infers from the harness or clock: receipts (“Queued for Claude”, “No session holding page”, “Delivered”), stalls or failures (“Stopped”, “Gone quiet”, “Not answered”), stopped turns (“Stopped 3m ago”), terminal prompts (“Question waiting in the terminal”), and instructions about the agent (“Not answering — nudge the terminal”). Also Leaf's own notices (“Updated to v4”), unread counts (“2 unread”), thread state (“Resolved”), connection status (“Lost the connection — reconnecting”), errors, and empty-input placeholders ending in an ellipsis (“Reply…”, “Comment…”, “Find text…”, “Filter files…”). |
 | **Interface (said by no one)** | Default upright UI typeface | Control names, list names, and UI labels (“On Me”, “Threads”, thread titles, Draw mode), plus positions and timestamps (“3 of 11”, a time). |
 
-- **Controls that show the agent's words:** Any control that can show the agent's words,
-  such as the comment field, uses only the agent's upright style and Leaf's italic style.
-  There, interface names and positions use Leaf's italic so they aren't mistaken for the
+- **Controls that show the agent's words:** Controls that show the agent's words
+  (such as the comment field) use only upright agent style and italic Leaf style;
+  interface names and positions take Leaf's italic so they aren't mistaken for the
   agent's words.
 - **Leaf's phrasing:** Use a state or past participle, never an elided first-person “I”
-  (“Got it”, “Couldn't answer”, “Need your approval”). When the page is working and the
-  agent hasn't written a status line, Leaf shows “Working” in its italic voice instead of
-  guessing the agent's words. Rejected alternatives: putting Leaf's inferences in the
-  agent's upright voice (“Got your comment”, “Working on it”, “Got it”), which puts
-  Leaf's words in the agent's mouth; and showing nothing, which leaves the panel field
-  blank.
+  (“Got it”, “Couldn't answer”, “Need your approval”). While working with no agent
+  status line, Leaf shows italic “Working” rather than guessing the agent's words
+  (rejected: upright inferences such as “Working on it”, or leaving the field blank).
 - **No third-person narration of the agent:** Don't narrate the agent from outside
-  (“Claude is working”, “Waiting for Claude”), which inserts a third party between the
-  user and the agent. Name the agent only when the agent isn't acting (“Queued for
-  Claude”) and in the panel's idle line (“Claude awaits”, which the user chose over
+  (“Claude is working”, “Waiting for Claude”). Name the agent only when it isn't acting
+  (“Queued for Claude”) and in the panel's idle line (“Claude awaits”, chosen over
   “Ready” alone).
 
-The agent's lines don't use the first person, so *me* and *my* always mean the user:
-**Me** as an author, **Waiting on me** and **On Me**, **my change**, and commands such as
-**Edit my last message**. Never narrate what the user saw, decided, or is doing (*since
-I last looked*), because Leaf can't know it. Text addressed to the agent, such as
-`instructions` and event handling, uses the second person, as does the website's prose to
-a visitor.
+The agent's lines don't use the first person, so *me* and *my* always mean the user
+(**Me**, **Waiting on me**, **On Me**, **my change**, **Edit my last message**). Never
+narrate what the user saw, decided, or is doing (*since I last looked*). Text addressed
+to the agent (`instructions`, event handling) and website visitor prose use second person.
 
-Visible copy is personal, not technical: it speaks of the user, the agent, and the page,
-never of the machinery between them. Say what the user did (“Moved to Done”) or what the
-agent is doing, not that something was sent, logged, stored, or retried. Name the
-machinery only when the user must act on it, such as an unreachable server asking them to
-keep the tab open.
+Visible copy is personal, not technical: speak of the user, the agent, and the page
+(“Moved to Done”), not of sending, logging, storing, or retrying. Name the machinery
+only when the user must act on it, such as an unreachable server asking them to keep the
+tab open.
 
 Name an update's kind when it is known: a **comment**, **reply**, **choice**, or
 **reaction**; in protocol text a widget's update is an **action**, after its event kind.
@@ -156,8 +145,9 @@ harness say, and `src/leaf/records/tasks.py` owns starts.
 |---|---|---|---|---|---|---|
 | **Standing** | Where a piece of work stands, in the four fields below | | `next_actor`, `state`, `reason`, `outcome` | | | |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | | `next_actor` | | **Your turn**, **Waiting on me**, **Waiting on Claude** | *whose move* |
-| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; the page's own reads `done` while it owes nothing | `state` on `task` and `task_status` | `state` | `waiting`, `running`, `later`, `on_hold`, `done` | **Still to do**, **On it**, **Later**; On *agent*'s **Running**, **Stalled**, **Up next**, **On hold** | *lane*, *blocked*, *held up*, *active*, *on-hold*; *done* as a state |
-| **Reason** | What a state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | | `reason` | | **Waiting in the terminal**, **Not answered**, **Stopped**, **Gone quiet**, **Still queued** | *awaiting_user* |
+| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; the page reads `idle` when no current work is owed (including `later`-only plans) | `state` on `task` and `task_status` | `state` | `waiting`, `running`, `later`, `on_hold`, `done` | **Still to do**, **On it**, **Later**; On *agent*'s **Running**, **Stalled**, **Up next**, **On hold** | *lane*, *blocked*, *held up*, *active*, *on-hold*; *done* as a state |
+| **Reason** | What a state leaves out: `terminal` on items, `handed_back` on waiting updates, `stopped`/`quiet`/`undelivered` on stalled items and page activity | | `reason` | | **Waiting in the terminal**, **Not answered**, **Stopped**, **Gone quiet**, **Still queued** | *awaiting_user* |
+| **Intervention** | Operational action the page asks, separate from On Me: `terminal` (dialog in agent's window), `nudge` (away + stranded update), `reclaim` (unheld + owed updates), or null | | `activity.intervention` | | **Waiting in the terminal**, **Not answering — nudge the terminal**; warning tone for `reclaim` | |
 | **Outcome** | How an `ended` item ended: `done`, `failed` or `dropped` | `task_status`'s `state` | `outcome` | `done`, `failed`, `dropped` | **Done**, **Failed**, **Dropped** | *withdrawn* |
 | **Start** | The agent's word that it has an item in hand, standing until it says otherwise | `start` | `start`, `started_by` | `task status PAGE ID running --text LINE`, `--running` | **On it** | |
 | **Status line** | A start's text: what the agent says it is doing | `start`'s `text`; an ephemeral `reply`'s `text` with its `start` | `activity.detail`, `Workflow.detail` | `--text` with `running`, `--running LINE` | the agent's words, or **Working** | *working status*, *status sentence*, *Working line* |
@@ -231,7 +221,7 @@ own context.
 |---|---|---|---|---|---|---|
 | **Saved source** | The author's working `index.html` and `page/` tree | | `source` | `PAGE/index.html` | | *saved edits*, *mutable source*, *current source*, *current draft*, *editable source* |
 | **Activation** | Making changed, valid saved source live as the page's next revision | `activation`, and the `activation` field naming its bundle | `active.activated_at` | “activates saved source” | | *publish*, *publication*, *published page* |
-| **Revision** | A changed, valid source once activated: immutable, numbered in order | `revision` | `active.revision`, `revision_labels` | `--revision N` | | *version* |
+| **Revision** | A changed, valid source once activated: immutable, numbered in order | `revision` | `active.revision`, `revision_labels` | `--revision N` | **r8** | *version* |
 | **Version** | A revision the agent stamped with the next public number | `version`'s `version` | `versions`, `active.version` | `page stamp`, `--version N` | **v4**, **Showing v4**, **Versions** | *public version* |
 | **Version note** | The agent's words stamping a version | `version` | `version_notes` | `page stamp --text` | the note beside its version in **Versions** | *changelog*, *note* |
 | **Draft** (source) | A revision no version stamps, as the live one is until the next stamp | | `active.version: null` | `page export --draft` | **Draft**, **Showing Draft** | *Latest edit* |
@@ -239,6 +229,28 @@ own context.
 
 Versions names the version the user last saw **v3 (last seen)** while the page has
 changed since.
+
+## Versions and identities
+
+A page has a version and a revision ("Page source and versions"), and on their own those
+words mean the page's. Leaf tells other states apart by values such as those below, each
+named with the thing it belongs to, as in *Leaf version* and *page protocol*. About this
+page shows the page's in one block and Leaf's in another.
+
+| Concept | Identity | Log | Served | CLI | Page | Retired |
+|---|---|---|---|---|---|---|
+| **Leaf version** | The commit a Leaf runs, with its date and whether it has uncommitted changes; an install whose commit is unknown has only the time it was installed (`layer.payload_provenance`) | | `layer.producer` | `leaf --version` | **Leaf version** | |
+| **Runtime** | A digest of the browser files a Leaf ships, its bundled packages' included; a tab whose own differs from an answer's reloads (`runtime_selection.ServingRuntime`) | | `Leaf-Runtime`, `data-lf-runtime-identity` | | **Runtime** | |
+| **Page protocol** | The number of the event log's schema, raised by hand in `$events.protocol`; a Leaf serves only pages whose `layer.json` names its own (`src/leaf/layer-registry.md`, "Page protocol") | | | | **Protocol** | *protocol version* |
+| **Record format** | The number of one kind of record's schema, in the `format` of each record Leaf keeps beside a page's log (`state.Record`) | | | | | |
+| **Event sequence** | An event's place in the page's log, counting from 1 | `seq` | `through_seq` | `page events --after` | | |
+| **Data version** | A digest of what the page's data sources hold, which spares a tab the data it has (`data.data_version`) | | `data.version`, `Leaf-Data-Version` | | | |
+| **Source revision** | A digest of one data source's value, which says whether a comment was made on the value it holds now (`data.value_revision`) | an anchor's `source_revision` | a source's `revision` | `data set` | | |
+| **Layer identity** | A digest of the packages a page's layer composes: each one's name, and the files a browser receives of each Leaf doesn't ship, an installed or copied package; a tab whose own differs reloads (`layer.layer_identity`) | | `layer.identity`, `$layer.identity`, `Leaf-Layer`, `data-lf-layer` | | | *layer generation* |
+| **Execution identity** | A digest of the runtime, layer and captured files a revision's document can load, which their address names (`runtime_selection.executing`) | | `/revisions/<identity>/` | | | |
+| **Executable digest** | A digest of what an open tab can't take in place, such as a revision's scripts and its package selection (`revision_artifact.py`) | | `active.executable`, `lf-executable` | | | |
+| **Server incarnation** | One run of a page's server (`server.SERVICE`) | | `server_id`, `Leaf-Server` | | | |
+| **Release** | One build of leaf.page | | `release`, `Leaf-Release` | | | |
 
 ## The user's input
 
@@ -262,9 +274,9 @@ composition and the layer record.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Page directory** | The directory holding a page's source, revisions, selected layer, data, media and event history | | `page` | `PAGE` | | |
-| **Page listing** | The disposable record a serving page publishes in `<state-home>/page-listings/<page-key>.json` for neighbouring pages, `leaf page list`, and the Claude Code band (`base/page_listings.py`) | | `LivePage` (plus `url` in `/api/pages`) | `page list` | | *row*, for a serving page's published listing; *neighbor row* |
+| **Page listing** | The disposable record a serving page publishes in `<state-home>/page-listings/<page-key>.json` for neighbouring pages, `leaf page list`, and the Claude Code band (`base/page_listings.py`) | | `PageListing`, plus `page_key` and `url` in `/api/pages` (`LivePage`) | `page list` | | *row*, for a serving page's published listing; *neighbor row* |
 | **Package** | One composable source directory of declarations and their payload. Its code runs in the page document beside every other script, so a package bounds reuse, not reach | | `layer.packages` | `leaf package`, `page init --package` | | |
-| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | **Layer generation** | |
+| **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page reference` | | |
 | **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | a key of `page reference` not starting with `$` | | |
 
 For an authored occurrence say *Leaf element*, never *instance* alone.

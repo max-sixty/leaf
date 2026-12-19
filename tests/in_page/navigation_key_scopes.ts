@@ -1,10 +1,15 @@
 /* What tests/browser/navigation/test_key_scopes.py does inside the page: the keys it
    gives elements of its own (keyboard.ts, `giveKeys`) and what their presses ran, the
-   native layers it opens, where it hears the user go, the keys the page's own listeners
-   answer, and the browser's own back. A run of most commands here counts in its
-   element's `data-runs`, which the test reads with `expect`. */
-import { nativeLayers, onCurrentLocation } from "/runtime/check-api.js";
-import { shadowStage } from "/runtime/widget-api.js";
+   native layers it opens, where it hears the user go and their focus show, the keys the
+   page's own listeners answer, and the browser's own back. A run of most commands here
+   counts in its element's `data-runs`, which the test reads with `expect`. */
+import {
+  documentRuntime,
+  nativeLayers,
+  onCurrentLocation,
+} from "/runtime/check-api.js";
+import { shadowStage, shownFocus } from "/runtime/widget-api.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 
@@ -252,6 +257,12 @@ export function hearArrivals(): void {
 export function arrivalsHeard(): [string | null, string][] {
   if (!arrivals) throw new Error("hearArrivals before reading what it heard");
   return arrivals;
+}
+
+/** Follow where the page shows the user's keyboard focus (`shownFocus`) through `get`
+ *  for the rest of the page's life, as a widget that rings by it does. */
+export function followShownFocus(): void {
+  documentRuntime.registry.mount(Atom.make(shownFocus));
 }
 
 let answered = 0;

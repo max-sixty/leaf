@@ -27,6 +27,7 @@ from render_harness import (
     scroll_settled,
     shown,
     stamp_page,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -35,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import devtools, open_on_me
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
 
@@ -58,21 +59,35 @@ def test_the_keyboard_reference_is_a_modal_tab_loop_and_returns_to_its_door(
     stops = reference.locator("input, button, [tabindex]:not([tabindex='-1'])")
     assert stops.count() >= 2, "the reference had no meaningful native Tab loop"
     close = reference.locator(".lf-command-reference-close")
-    # Walk until Tab has come round to Close twice, so the walk wraps and ends at a
-    # known stop whatever the number of command rows.
-    arrivals = 0
+    # Walk until Tab comes back to a stop it reached before, so the walk has gone round
+    # the loop whatever the number of command rows. Where Tab comes back in after
+    # leaving the page is the browser's: Chromium's first stop is Close, Firefox's the
+    # search.
+    returned = False
     for _ in range(2 * (stops.count() + 2)):
         page.keyboard.press("Tab")
         assert reference.evaluate(
             "el => el.contains(document.activeElement)"
             "   || document.activeElement === document.body"
         ), "Tab escaped the command reference onto the suspended page"
-        arrivals += close.evaluate("el => el === document.activeElement")
-        if arrivals == 2:
+        returned = page.evaluate(
+            """() => {
+              const seen = (window.lfTabStops ??= new Set());
+              if (document.activeElement === document.body) return false;
+              return seen.has(document.activeElement)
+                || (seen.add(document.activeElement), false);
+            }"""
+        )
+        if returned:
             break
-    assert arrivals == 2, "Tab never came back round to the reference's first stop"
-    # Tab reads Close's preview, which the first Escape puts away (dom/keyboard/AGENTS.md,
-    # "Escape"); the next closes the reference.
+    assert returned, "Tab never came back round to a stop it had reached"
+    for _ in range(stops.count() + 2):
+        page.keyboard.press("Shift+Tab")
+        if close.evaluate("el => el === document.activeElement"):
+            break
+    expect(close).to_be_focused()
+    # The keys read Close's preview, which the first Escape puts away
+    # (dom/keyboard/AGENTS.md, "Escape"); the next closes the reference.
     put_preview_away(page)
     page.keyboard.press("Escape")
     expect(reference).to_be_hidden()
@@ -86,7 +101,7 @@ def test_tab_from_the_pages_last_control_reaches_the_panel_s_row(
     """The chrome's foreground is an empty box holding the panel and the overlays, so a
     Tab never stops on it: Tabs from the page's last control walk the panel's row as
     it stands, the field, the control in its corner (Dictate where the browser can
-    dictate, else Send), then the leaf at the row's end. Firefox can give the open
+    dictate, else Send), then the Leaf icon at the row's end. Firefox can give the open
     dialog a Tab stop of its own, which draws nothing between the page's last control
     and the panel."""
     page = open_page(
@@ -349,15 +364,15 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     """Putting On Me away hands the user back the page, however they opened it.
 
     Opened with the pointer, the view takes focus; opened from the keyboard, its first
-    row does. Either way Escape lands on the page rather than on the leaf that opened
-    it: a focused button there would own the user's next Space, so the view they had
-    just dismissed would come back and nothing would say why.
+    row does. Either way Escape lands on the page rather than on the Leaf icon that
+    opened it: a focused button there would own the user's next Space, so the view they
+    had just dismissed would come back and nothing would say why.
 
     The scroll is what the landing has to hand back. Root scrolling is native, but a
     focused button still owns Space; focus therefore returns to the page rather than
     merely blurring to nowhere."""
     url = serve(LONG_PAGE, comments=1)
-    # Something waits on the user, so the leaf opens On Me.
+    # Something waits on the user, so the Leaf icon opens On Me.
     panel_comment(serve.page_dir, "Ship it today?", author="agent", question=True)
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
@@ -398,8 +413,8 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
 
     # Opened from the keyboard, and left the same way one opened by pointer is: the
     # view's parent is the document, so Escape lands the user there rather than on
-    # the leaf that reopens it.
-    toggle.focus()
+    # the Leaf icon that reopens it.
+    tab_onto(toggle)
     assert page.evaluate(ringed), "the control the user is located on says nothing"
     page.keyboard.press("Enter")
     expect(panel).to_be_visible()
@@ -861,7 +876,10 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                 if native_move:
                     assert kept == {"blurs": 0, "sameDocument": True}
                 else:
-                    assert kept["blurs"] > 0
+                    # The row left the document and came back, which its frame's new
+                    # document shows in every engine; only Chromium also blurs the
+                    # editor as it goes.
+                    assert not kept["sameDocument"]
 
 
 def test_unfocused_editor_move_leaves_later_selection_alone(browser, serve):
@@ -932,7 +950,7 @@ def test_an_empty_field_reads_the_same_before_and_after_its_editor_builds(
       field.setAttribute('aria-describedby', 'hint');
       document.querySelector('#holder').append(field);
     }""")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def field_nodes():
         """The field's named nodes, and apart the value of the one that takes input."""

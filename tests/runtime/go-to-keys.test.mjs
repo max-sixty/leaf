@@ -33,7 +33,10 @@ import { hostKeyboard, settled } from "./keyboard-host.mjs";
 after(
   provideDocumentLayer(
     document,
-    Layer.merge(Notifications.layer, documentRuntime.layer),
+    Layer.merge(
+      Notifications.layer(() => false),
+      documentRuntime.layer,
+    ),
   ),
 );
 applicationState.setPhase("ready");
@@ -44,7 +47,7 @@ await hostKeyboard(
   { after },
   GoToKeys,
   goToLayer(() => goTo).pipe(
-    Layer.provide(Notifications.layer),
+    Layer.provide(Notifications.layer(() => false)),
     Layer.provide(documentRuntime.layer),
   ),
 );

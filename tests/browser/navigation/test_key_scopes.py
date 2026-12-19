@@ -53,7 +53,7 @@ from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, open_on_me
+from leaf_dev.browser import PANEL_THREAD, devtools, open_on_me
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 # The browser's own back, standing before any close watcher the page makes
@@ -205,7 +205,7 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     expect(threads[0]).to_be_focused()
     panel_control(page, "on-list").click()
     panel_settled(page, view="on-list")
-    page.context.new_cdp_session(page).send("HeapProfiler.collectGarbage")
+    devtools(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
 
@@ -2106,11 +2106,13 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
 
     Chromium moves focus through body between mousedown and native label activation.
     That intermediate state must not repaint focus-derived surfaces. The native click
-    and text selection must still work."""
+    and text selection must still work. A text box shows its focus however the user
+    arrived, but only while it holds focus, so a label press takes its ring off too."""
     html = leaf_page(
         "label focus",
         """
 <h1 id="frames">Choose a frame</h1>
+<p><textarea id="note">Words</textarea></p>
 <lf-group id="first-question-decision" label="Which first frame?"><h2 id="first-question-decision-h">Which first frame?</h2>
 <lf-options id="first-question">
   <lf-option id="first-frame" label="First">    <strong>First</strong> <label><input id="first" type="radio" name="first-frame">
@@ -2165,11 +2167,18 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     rendered(page)
     assert current_location_ring(page)
 
+    # Leaf keeps the reading of where focus shows while a widget follows it, and keeps a
+    # one-shot read of it only until the registry evicts that read. A press whose frame
+    # comes before the eviction meets the kept reading. Followed here, every press
+    # meets it, whatever the timing.
+    navigation_key_scopes.follow_shown_focus(page)
     bounds = words.bounding_box()
     assert bounds is not None
     middle = (bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2)
     page.mouse.move(*middle)
     page.mouse.down()
+    # Read before the second contact below, whose own press reads focus again.
+    assert current_location_ring(page) is None
     page.evaluate(
         """() => {
           const init = {bubbles: true, composed: true, pointerId: 99,
@@ -2235,6 +2244,19 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     assert moved == {"focused": True, "events": []}
     expect(page.locator("#after-frame:focus-within")).to_have_count(0)
     expect(page.locator("#first-frame:focus-within")).to_have_count(1)
+    expect(control).to_be_focused()
+
+    page.locator("#note").click()
+    assert current_location_ring(page)
+    bounds = words.bounding_box()
+    assert bounds is not None
+    page.mouse.move(
+        bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2
+    )
+    page.mouse.down()
+    expect(intermediate).to_be_focused()
+    assert current_location_ring(page) is None
+    page.mouse.up()
     expect(control).to_be_focused()
 
 

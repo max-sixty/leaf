@@ -1,14 +1,15 @@
 /* A playground keeps its authored stage and `<form method="dialog">` unwrapped as direct
  * children of `<lf-playground>`:
- * - `<form method="dialog">` holds local Preview/Scene controls (excluded from submit and
- *   Reset, forwarded to `<lf-sample>`) in a detached neutral Preview bar.
+ * - `<form method="dialog">` holds local scene controls (excluded from submit and Reset,
+ *   forwarded to `<lf-sample>`) in a detached neutral Scene bar.
  * - `.lf-playground-controls` wraps `<lf-playground-preset>` buttons, `<aside>` shared
- *   Choice controls, and (when `<aside>` or `controls="rail"` is present) actions into
+ *   choices, and (when `<aside>` or `controls="rail"` is present) actions into
  *   one sticky `inline-size` container placed in row 1 by default or column 2 at
  *   `>= 44rem` with `controls="rail"`.
  * - Everything else is the unwrapped stage, with no `overflow: clip` pane wrapper.
  * - Leaf adds `<footer class="lf-playground-actions">` unless `explore` is set or a child
- *   widget reports `actions: true` through `PlaygroundShare`. */
+ *   widget reports `actions: true` through `PlaygroundShare`. An `explore` playground
+ *   sends nothing, so its `<aside>` carries no Choices label. */
 lf-playground {
   --lf-block-frame: 1;
   --lf-playground-top: var(--lf-top);
@@ -41,8 +42,7 @@ lf-playground > :where(:not(form.lf-playground-form)) {
   min-inline-size: 0;
 }
 
-/* Neutral Preview/Scene bar (`<form method="dialog">`), shared by top bar and rail
- * layouts. */
+/* Neutral Scene bar (`<form method="dialog">`), shared by top bar and rail layouts. */
 lf-playground > form[method="dialog" i] {
   grid-row: 2;
   display: flex;
@@ -66,7 +66,7 @@ lf-playground:not([controls="rail"]) > aside::before {
 }
 
 lf-playground > form[method="dialog" i]::before {
-  content: "Preview";
+  content: "Scene";
   flex: none;
   inline-size: 100%;
   color: var(--lf-muted);
@@ -254,7 +254,7 @@ lf-playground:not([controls="rail"]) {
   row-gap: var(--lf-sp-3);
 
   /* Frame top-bar playgrounds inside one outer shell whenever Leaf draws top controls
-   * or a Preview bar; stage-only card grids without top controls stay frameless. */
+   * or a Scene bar; stage-only card grids without top controls stay frameless. */
   &:has(> .lf-playground-controls, > form[method="dialog" i], > aside) {
     --lf-ground: var(--lf-field);
     --lf-playground-pad: var(--lf-sp-3);
@@ -306,9 +306,9 @@ lf-playground:not([controls="rail"]) {
     background-repeat: no-repeat;
   }
 
-  & > .lf-playground-controls > aside::before,
-  & > aside::before {
-    content: "Choice";
+  &:not([explore]) > .lf-playground-controls > aside::before,
+  &:not([explore]) > aside::before {
+    content: "Choices";
     flex: none;
     inline-size: 100%;
     color: var(--lf-accent);
@@ -344,7 +344,7 @@ lf-playground:not([controls="rail"]) {
 
 /* Moves `.lf-playground-controls` into a sticky right column at `>= 44rem` (matching
  * `layouts.css`'s enclosing container). Below `44rem`, the 1-column grid uses
- * `row-gap` so adjacent parts (controls, Preview bar, stage, output) stay separated
+ * `row-gap` so adjacent parts (controls, Scene bar, stage, output) stay separated
  * in any order and a missing deck leaves no top margin; at `>= 44rem`, it swaps
  * to margins so `span 100` creates no phantom gaps across empty tracks. */
 lf-playground[controls="rail"] {
@@ -450,7 +450,7 @@ lf-playground[controls="rail"] {
       --lf-holds-height: 0;
     }
 
-    /* Single-stage workspace: controls and Preview take `auto` rows above the bounded
+    /* Single-stage workspace: controls and Scene take `auto` rows above the bounded
      * stage track (keeping `max(12rem, 50dvh)` floor so dense top bars never collapse
      * `contain: size` to 0 px). */
     lf-playground:has(> [data-lf-scroll="preview"]) {
@@ -534,7 +534,7 @@ lf-playground[controls="rail"] {
 
 /* Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` take kernel
  * radio capsules via `--lf-radio-group: 1` (idioms.css, `@layer lf-idioms`); this
- * scope adds only the neutral Preview selection ink, standalone `button[aria-pressed]`
+ * scope adds only the neutral Scene selection ink, standalone `button[aria-pressed]`
  * toggles, `<small>` option tooltips, and preset-aim highlights. */
 @scope (
   lf-playground > aside,
@@ -626,7 +626,7 @@ lf-playground[controls="rail"] {
     border-color: var(--lf-rule);
     background: light-dark(var(--lf-card), var(--lf-chip));
   }
-  /* Neutral selected ink for local Preview controls (`<form method="dialog">`); both
+  /* Neutral selected ink for local Scene controls (`<form method="dialog">`); both
    * radio groups and standalone `button[aria-pressed]` toggles keep the raised thumb. */
   :where(
     form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)

@@ -121,7 +121,7 @@ export function readings(
   const scoped = read();
   adoptRegistry({
     ...registry,
-    $layer: { ...registry.$layer, generation: `fresh-${performance.now()}` },
+    $layer: { ...registry.$layer, identity: `fresh-${performance.now()}` },
   });
   return {
     scoped,

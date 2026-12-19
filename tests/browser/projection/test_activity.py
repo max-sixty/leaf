@@ -61,9 +61,16 @@ def test_the_activity_feed_words_a_pick_in_the_document_it_was_made_in(
     expect(row).to_contain_text("chose “Fast path” in")
 
 
-def test_activity_prints_complete_history_even_when_closed_or_held(browser, serve):
+def test_activity_prints_complete_history_even_when_closed_or_held(
+    chromium_browser, serve
+):
+    """A feed that holds news or stands closed prints its whole history, and keeps
+    the row the user is on through the print. This follows Chromium's printing, which
+    passes the live document through print media and back. Firefox prints a static
+    copy of the document, and the print emulation that stands in for it here drops the
+    live page's focus as it starts, which no printing user meets."""
     page = open_page(
-        browser,
+        chromium_browser,
         serve(
             leaf_page(
                 "History",

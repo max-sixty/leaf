@@ -34,7 +34,7 @@
 import { capitalized } from "../../lib/words.js";
 import { fitsRun } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
-import { elementById, PageWalk } from "../../readings/passages.js";
+import { elementById, followDrawn, PageWalk } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -50,12 +50,10 @@ import { paintLocation } from "../../readings/target-paint.js";
 import { scrollBehavior } from "../../dom/motion.js";
 import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
-import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { cancelRender, nextRender } from "../../lib/frame-pass.js";
+import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -80,6 +78,66 @@ const scopeFor = (node                            )                 => {
   return closestAcross(node, ON_CARD);
 };
 
+// The node that stands for a question (`questionPlace`), followed through `get` where one
+// is handed.
+const questionNode = (item             , scope                 , get           ) =>
+  item ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node : null;
+
+// An answered question normally keeps semantic focus on its own element after an On
+// panel row's arrival. A boxless answered widget cannot: its visible revision control
+// is the only focus target. Remember that exact target for this arrival (`arrivalFocus`),
+// and only while it still owns focus, so returning to the same control ordinarily does
+// not promote it from its own local meaning to the whole question again.
+let reviewedThrough                 = null;
+function hasReviewedFocus() {
+  if (reviewedThrough?.isConnected && focused(readAtom) === reviewedThrough)
+    return true;
+  reviewedThrough = null;
+  return false;
+}
+// The question the user is in: the one holding the focus, or the one a control
+// hoisted into the margin decides, or the one a thread asking or about it holds the
+// focus for (`questionIn`).
+//
+// The unanswered questions rather than the user's list, because being in a question is
+// about where the user is working and not about what they owe. The two part on a widget
+// whose own seat holds a thread waiting on the agent: it leaves the list while its pick
+// stays unmade and its controls stay live, and reading the list would take the ring off
+// that widget and move `c` from the seat the user is writing in down to whichever option
+// their focus rests on — a second thread on the child rather than the next line of their
+// own — and the agent's reply would put both back, though nothing the user did moved
+// either. An answered question leaves both worklists but stays in the active inventory:
+// the On Me's Done rows can return the user to it, and being there restores the same
+// numeric action route so they can revise the recorded answer.
+function currentLocationQuestion(get          , held = focused(get)) {
+  if (!held || held === document.body) return null;
+  const record = questionIn(get, held);
+  if (!record) return null;
+  if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
+  // An answered question is the current location only on an explicit review route: the
+  // question element, or chrome that stands for it from outside it, as an On card, a
+  // margin entry, a thread's view or a control on a widget in its reply does. A widget
+  // host can be the document's retargeted focus without being the question itself;
+  // treating that as an arrival would make an ordinary click on a chosen option steal the
+  // option's own semantics.
+  const item = questionNode(record, scopeFor(held), get);
+  return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
+    ? record
+    : null;
+}
+/** The node that stands for the question the user is in, or null: what the stamp marks
+ *  (`stampQuestionHere`) and On Me's margin entry selects
+ *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
+ *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
+ *  under the node, so a move that carries the focused control out of the question, as
+ *  a revision's retained move can with no focus event, reads again. */
+export const questionNodeHere = (get          ) => {
+  const held = focused(get);
+  const node = questionNode(currentLocationQuestion(get, held), scopeFor(held), get);
+  if (node) followDrawn(get, node);
+  return node;
+};
+
 // The question view owns navigation to a question and On Me's reading of its answers.
 export function createQuestionView({
   arrive,
@@ -94,8 +152,6 @@ export function createQuestionView({
 
 
  ) {
-  const questionNode = (item             , scope                 , get           ) =>
-    item ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node : null;
   const hasRecord = (items                 , candidate             ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
@@ -130,7 +186,6 @@ export function createQuestionView({
   async function answerAll(outcome        ) {
     if (answeringAll.peek().has(outcome)) return;
     answeringAll.set(new Set([...answeringAll.peek(), outcome]));
-    repaint();
     try {
       // Resolve the current open inventory at activation. A control can survive several
       // publications and toolbar moves; it never captures an earlier question or DOM node.
@@ -162,10 +217,8 @@ export function createQuestionView({
       const next = new Set(answeringAll.peek());
       next.delete(outcome);
       answeringAll.set(next);
-      repaint();
     }
   }
-  let mounted = false;
 
   // One blanket answer per outcome a widget declares one for (`awaits.all`), each
   // deciding its questions one at a time so the log records what was consented to rather than
@@ -197,75 +250,6 @@ export function createQuestionView({
         press: () => void answerAll(outcome),
       });
     }
-  }
-  // An answered question normally keeps semantic focus on its own element after an On
-  // panel row's arrival. A boxless answered widget cannot: its visible revision control
-  // is the only focus target. Remember that exact target for this arrival, and only while
-  // it still owns focus, so returning to the same control ordinarily does not promote it
-  // from its own local meaning to the whole question again.
-  let reviewedThrough                 = null;
-  function hasReviewedFocus() {
-    if (reviewedThrough?.isConnected && focused(readAtom) === reviewedThrough)
-      return true;
-    reviewedThrough = null;
-    return false;
-  }
-  // The question the user is in: the one holding the focus, or the one a control
-  // hoisted into the margin decides, or the one a thread asking or about it holds the
-  // focus for (`questionIn`).
-  //
-  // The unanswered questions rather than the user's list, because being in a question is
-  // about where the user is working and not about what they owe. The two part on a widget
-  // whose own seat holds a thread waiting on the agent: it leaves the list while its pick
-  // stays unmade and its controls stay live, and reading the list would take the ring off
-  // that widget and move `c` from the seat the user is writing in down to whichever option
-  // their focus rests on — a second thread on the child rather than the next line of their
-  // own — and the agent's reply would put both back, though nothing the user did moved
-  // either. An
-  // answered question leaves both worklists but stays in the active inventory: the
-  // On Me's Done rows can return the user to it, and being there restores
-  // the same numeric action route so they can revise the recorded answer.
-  function currentLocationQuestion(get          , held = focused(get)) {
-    if (!held || held === document.body) return null;
-    const record = questionIn(get, held);
-    if (!record) return null;
-    if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
-    // An answered question is the current location only on an explicit review route: the question element,
-    // or chrome that stands for it from outside it, as an On card, a margin entry, a thread's view
-    // or a control on a widget in its reply does. A widget host can be the document's retargeted focus without being the
-    // question itself; treating that as an arrival would make an ordinary click on a chosen
-    // option steal the option's own semantics.
-    const answered = record;
-    const item = questionNode(answered, scopeFor(held), get);
-    return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
-      ? answered
-      : null;
-  }
-  const currentLocationIn = (get          ) => {
-    const held = focused(get);
-    return questionNode(currentLocationQuestion(get, held), scopeFor(held), get);
-  };
-
-  // The ring that says so, painted from the focus rather than written where the user was
-  // put. Rejected: the walk writing it, which then says where the walk left them rather
-  // than where they are: click away, work in the panel, come back tomorrow, and a question
-  // nobody is in goes on wearing "you are here". Every other way into a question —
-  // Tab, a click on one of its controls — leaves the ring somewhere else entirely, so the
-  // same place is marked or not by how the user reached it.
-  //
-  // Pointer and keyboard arrivals share this location reading, as they share the
-  // focused control's ring. An On Me row's press lands the focus by script
-  // after a click, and the question it brought the user to must show where they are.
-  //
-  // The question and every box it shows through wear its stamp and its ring
-  // (readings/target-paint.js, `paintLocation`): the question is what carries the id
-  // captureView writes down and the place the m/M walk measures from, while a landing
-  // keeps the ring's room at a scroller's edge round each box it lands on (chrome.css).
-  function markHere() {
-    const held = focused(readAtom);
-    paintLocation(
-      questionNode(currentLocationQuestion(readAtom, held), scopeFor(held)),
-    );
   }
   // Where an arrival lands: on the question, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
@@ -560,38 +544,78 @@ export function createQuestionView({
     return ready;
   }
 
-  function mount() {
-    if (mounted) return;
-    mounted = true;
-    documentRuntime.registry.subscribe(workAtom, () => repaint());
-    repaint();
-    document.addEventListener(PRESENTATION, () => repaint());
-  }
-
   return {
-    mount,
     buildBulkAnswers,
-    currentLocationIn,
     captureCurrentLocation,
     restoreCurrentLocation,
-    markHere,
     arrivalFocusIn,
     arriveAtRecord,
   };
 }
 
-/** Asks for the repaint frame (dom/repaint.js) as the walk hears the page change
- *  (readings/passages.js, `PageWalk`): its painters, the current location's ring, the
- *  key chips and the entry hints among them, read the page where they paint, and a
- *  change can take away or replace an element one of them marks. A Layer of the
- *  document's, for as long as it stands: the bridge the document scheduler's retirement
- *  takes away once each painter follows what it reads (notes/effect-ui-transition.md,
- *  item 12). */
-export const repaintAsPageChanges = Layer.effectDiscard(
+// The question the user is in, as the stamp follows it.
+const questionHere = Atom.make(questionNodeHere);
+
+/** The stamp on the question the user is in, and on each box it shows through
+ *  (readings/target-paint.js, `paintLocation`), for as long as a live page stands. The
+ *  question is what carries the id captureView writes down and the place the m/M walk
+ *  measures from, while a landing keeps the ring's room at a scroller's edge round each
+ *  box it lands on (element-marks.css).
+ *
+ *  It is painted from where the user is (`questionNodeHere`) rather than written where
+ *  they were put. Rejected: the walk writing it, which then says where the walk left them
+ *  rather than where they are: click away, work in the panel, come back tomorrow, and a
+ *  question nobody is in goes on wearing "you are here". Every other way into a question,
+ *  Tab or a click on one of its controls, leaves the ring somewhere else entirely, so the
+ *  same place would be marked or not by how the user reached it. Pointer and keyboard
+ *  arrivals share the reading, as they share the focused control's ring: an On Me row's
+ *  press lands the focus by script after a click, and the question it brought the user
+ *  to shows where they are.
+ *
+ *  It stamps in the frame's pass, since which boxes a question shows through is layout,
+ *  as the reading moves, and again as the walk hears the page change
+ *  (readings/passages.js, `PageWalk`) and as the window resizes, since a change can draw
+ *  anew the parts a boxless question shows through, as an inline suggestion's, and a
+ *  query can show or hide one, while the question stands. The reading follows the
+ *  elements its question's ids name, in the page and in a thread card's message alike,
+ *  so a widget's place drawing its `<tag>` anew as it switches views moves the stamp onto
+ *  the new one (`elementByIdWith`). */
+export const stampQuestionHere = Layer.effectDiscard(
   Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
     const walk = yield* PageWalk;
-    yield* Stream.runForEach(walk.changes, () => Effect.sync(repaint)).pipe(
+    let here                 = null;
+    let frame = 0;
+    const stamp = () => {
+      frame ||= nextRender(() => {
+        frame = 0;
+        paintLocation(here);
+      });
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        registry.subscribe(
+          questionHere,
+          (node) => {
+            here = node;
+            stamp();
+          },
+          { immediate: true },
+        ),
+      ),
+      (stop) =>
+        Effect.sync(() => {
+          stop();
+          cancelRender(frame);
+          paintLocation(null);
+        }),
+    );
+    yield* Stream.runForEach(walk.changes, () => Effect.sync(stamp)).pipe(
       Effect.forkScoped({ startImmediately: true }),
+    );
+    yield* Effect.acquireRelease(
+      Effect.sync(() => window.addEventListener("resize", stamp, { passive: true })),
+      () => Effect.sync(() => window.removeEventListener("resize", stamp)),
     );
   }),
 );

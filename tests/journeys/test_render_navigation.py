@@ -685,8 +685,8 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The gallery waits on the user, so the leaf opens On Me, and its name ends in the
-    # status.
+    # The gallery waits on the user, so the Leaf icon opens On Me, and its name ends in
+    # the status.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · .+ · \S")
     )

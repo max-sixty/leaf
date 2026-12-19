@@ -211,7 +211,7 @@ class PageClient:
         that layer and the user moves again, so the move is posted again under it.
         """
         read = self.state()
-        layer = read["layer"]["generation"]
+        layer = read["layer"]["identity"]
         event = dict(event)
         if contract := kernel_event_kinds().get(event.get("kind")):
             made_on = event.pop("revision", None)

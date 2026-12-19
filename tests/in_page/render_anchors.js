@@ -8,7 +8,7 @@ import {
   move,
   PENDING_MARK,
   pageRange,
-  presentDocument,
+  placeAgain,
   queryAllUnder,
   resolveAnchor,
   SYNTAX_HIGHLIGHT_PREFIX,
@@ -16,7 +16,7 @@ import {
   TEXT_BLOCK,
   textNodesUnder,
   ThreadActions,
-  whenDocumentPresented,
+  whenApplicationPresented,
 } from "/runtime/check-api.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { dressCode, focusDestination, shadowStage } from "/runtime/widget-api.js";
@@ -235,8 +235,8 @@ export function foreignHostQuery() {
   };
 }
 
-/** Present the document `times` times over, waiting out each, and count how often the
- *  comment marks' highlight was built anew. */
+/** Have placement place every anchor again `times` times over, waiting out what each
+ *  draws, and count how often the comment marks' highlight was built anew. */
 export async function marksBuiltOver(times        )                  {
   const own = CSS.highlights.set.bind(CSS.highlights);
   let built = 0;
@@ -246,8 +246,8 @@ export async function marksBuiltOver(times        )                  {
   };
   try {
     for (let n = 0; n < times; n++) {
-      presentDocument();
-      await whenDocumentPresented();
+      placeAgain();
+      await whenApplicationPresented();
     }
   } finally {
     CSS.highlights.set = own;

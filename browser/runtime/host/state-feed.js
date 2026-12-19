@@ -1,9 +1,7 @@
 /* Compiled from state-feed.ts by build/typescript.mjs; edit that file. */ /* The page's ear: the state reads, finite freshness reads that say when to ask, the heartbeat
    that re-applies what the page holds, and the phase the answers leave it in. A
-   freshness read also names the reading of the machine's other pages, which it hands to
-   their list (live-pages.js, `hearPages`) and never compares with the page's own; a
-   look that hears nothing tells the list so too. It names the store and version of
-   the user's drafts as well, which records/drafts.js follows the same way (`hearDrafts`).
+   freshness read also names the store and version of the user's drafts, which it hands
+   to records/drafts.js (`hearDrafts`) and never compares with the page's own reading.
 
    `statePhase` distinguishes `waiting`, `ready`, and `offline`. An empty `events` array
    while waiting means the log has not been read; it does not mean there are no comments.
@@ -44,7 +42,6 @@ import { readAtom } from "../base/state-atom.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp } from "../transport/http.js";
-import { LivePages } from "./live-pages.js";
 import { Drafts } from "../records/drafts.js";
 import {
   completeState,
@@ -66,7 +63,6 @@ class NewsLookError extends Schema.TaggedError
  ()("NewsLookError", {
   message: Schema.String,
 }) {}
-
 
 
 
@@ -310,7 +306,6 @@ export class StateFeed extends Context.Service                             ()(
         const serverClock = yield* ServerClock;
         const traffic = yield* Traffic;
         const serverClient = yield* ServerClient;
-        const livePages = yield* LivePages;
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
         const runReadHandle = yield* FiberHandle.makeRuntime                    ().pipe(
@@ -327,7 +322,7 @@ export class StateFeed extends Context.Service                             ()(
         const stateInHand =
           options.stateInHand ?? (() => stateApplication.stateInHand());
         const receiveState = options.receiveState ?? stateApplication.receiveState;
-        const { invalidateDom, prepareActivation } = options;
+        const { prepareActivation } = options;
 
         const cleanups                    = [];
         let disposed = false;
@@ -398,7 +393,6 @@ export class StateFeed extends Context.Service                             ()(
             applicationState.setReach({
               reach: runtime.keyRefused ? "refused" : "unreachable",
             });
-          await invalidateDom();
           await tick();
         }
 
@@ -513,8 +507,8 @@ export class StateFeed extends Context.Service                             ()(
                       .then(
                         async () => {
                           readAnswered = true;
-                          // receiveState waits for document proof and any invalidation
-                          // queued behind it. present alone only stamps first startup.
+                          // receiveState has applied the reading; present alone only
+                          // stamps first startup.
                           await present();
                           // An overtaken candidate may fulfill before the newer candidate
                           // finishes preparing or painting. Only the last applying read
@@ -592,37 +586,33 @@ export class StateFeed extends Context.Service                             ()(
             // session state, abandons reads, or reschedules.
             const lookOnce                        = Effect.gen(function* () {
               const returned = readingReturn();
-              const {
-                reading: observed,
-                pages,
-                drafts: draftsNews,
-              }                     = yield* executeHttp(
-                config.pageUrl("api/news"),
-                {
-                  headers: serverClient.layerHeaders(),
-                  signal: globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
-                },
-                (response) =>
-                  Effect.gen(function* () {
-                    const admitted = yield* Effect.try(() =>
-                      serverClient.admitResponse(response),
-                    );
-                    if (!admitted)
-                      return yield* new NewsLookError({
-                        message: "news belongs to another delivery",
-                      });
-                    if (!response.ok)
-                      return yield* new NewsLookError({
-                        message: `news returned HTTP ${response.status}`,
-                      });
-                    return (yield* Effect.tryPromise(() =>
-                      response.json(),
-                    ))                      ;
-                  }),
-              ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+              const { reading: observed, drafts: draftsNews }                     =
+                yield* executeHttp(
+                  config.pageUrl("api/news"),
+                  {
+                    headers: serverClient.layerHeaders(),
+                    signal: globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
+                  },
+                  (response) =>
+                    Effect.gen(function* () {
+                      const admitted = yield* Effect.try(() =>
+                        serverClient.admitResponse(response),
+                      );
+                      if (!admitted)
+                        return yield* new NewsLookError({
+                          message: "news belongs to another delivery",
+                        });
+                      if (!response.ok)
+                        return yield* new NewsLookError({
+                          message: `news returned HTTP ${response.status}`,
+                        });
+                      return (yield* Effect.tryPromise(() =>
+                        response.json(),
+                      ))                      ;
+                    }),
+                ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
               const needsReturnPresentation = yield* Effect.try(() => {
-                // The machine's other pages, and the user's drafts, each followed on its own.
-                livePages.hearPages(pages);
+                // The user's drafts, followed on their own.
                 drafts.hearDrafts(draftsNews);
                 const held = readingInHand();
                 const next = observeNews(state.freshness, observed, held);
@@ -636,7 +626,6 @@ export class StateFeed extends Context.Service                             ()(
               if (needsReturnPresentation) {
                 // There is no newer state to ask for. Still present what this tab
                 // held before the absence, then protect its new baseline again.
-                yield* Effect.tryPromise(() => invalidateDom());
                 yield* Effect.tryPromise(() => Promise.resolve(present()));
                 yield* Effect.try(() => {
                   if (feedQuiet()) completeReadingReturn(returned);
@@ -647,8 +636,6 @@ export class StateFeed extends Context.Service                             ()(
               Effect.catch(() =>
                 Effect.sync(() => {
                   abandonReads();
-                  // A look that heard nothing ends the list's read still out too.
-                  livePages.hearPages(undefined);
                   item();
                   return TICK_MS;
                 }),
@@ -689,8 +676,7 @@ export class StateFeed extends Context.Service                             ()(
             // Revealing cached news needs no network round trip. A live page keeps
             // continuity interrupted until its freshness/state answer is presented;
             // offline pages already have their complete reading.
-            void invalidateDom()
-              .then(present)
+            void Promise.resolve(present())
               .then(() => {
                 if (config.offlineInteractive || !serverClient.sessionIsActive())
                   completeReadingReturn(returned);

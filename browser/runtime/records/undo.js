@@ -147,7 +147,6 @@ import {
   readApplication,
   selectPart,
   stateApplying,
-  whenDocumentPresented,
 } from "../state/semantic-state.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
 import {
@@ -162,23 +161,22 @@ import {
   Effect,
   Equal,
   Html,
+  Layer,
   Schema,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   KeyScope,
-  sameAddress,
 
 
 } from "../dom/keyboard/key-reading.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { contents } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { savedReadingSettled, spell } from "../dom/keyboard/bindings.js";
+import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
@@ -817,16 +815,41 @@ const UndoScopes = UiAtom.share(undoScopes, {
 /** A press of ⌘Z: the last thing the user did to this page, put back (`createUndo`'s
  *  `undoLast`, whose layer the application provides). */
 class UndoLast extends Command.Service          ()("leaf/UndoLast") {}
-const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
-/** ⌘Z, reported while the chrome draws it (document-root.js). */
+// What a press of ⌘Z shows once the page draws its withdrawal (the header): the
+// gesture it took back, by its id, until the landing has run, then null. The press
+// writes it with the withdrawal it posts, so the draw that shows one shows the other,
+// and `UndoKeys` hears it and issues the landing (`LandUndo`), which runs once that draw
+// has committed, as a close hands the user on (records/dialog-opening.js, `handOn`).
+// What the landing reads, the gesture, the user's intent and whether it travels, stays
+// in host code (`createUndo`, `owed`).
+const shows = createStateAtom               (null);
+const UndoShows = UiAtom.share(shows.atom, {
+  name: "UndoShows",
+  schema: Schema.NullOr(Schema.String),
+});
+/** The landing a press of ⌘Z owes (`UndoShows`): the page goes to the gesture's place
+ *  and tints what the withdrawal changed (`createUndo`'s `land`). */
+class LandUndo extends Command.Service          ()("leaf/LandUndo") {}
+const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {}, Withdrew: {} });
+/** ⌘Z, reported while the chrome draws it (document-root.js), and the landing its press
+ *  owes once the page draws what it took back. */
 export const UndoKeys = Html.component({
   name: "UndoKeys",
   model: Schema.Null,
   message: UndoKeysMessage,
-  reads: { scopes: UndoScopes },
+  reads: {
+    scopes: UndoScopes,
+    shows: {
+      provider: UndoShows,
+      onChange: (shown) => (shown === null ? undefined : UndoKeysMessage.Withdrew()),
+    },
+  },
 }).make({
   init: () => null,
-  update: { Pressed: ($) => $.run(UndoLast.make({})) },
+  update: {
+    Pressed: ($) => $.run(UndoLast.make({})),
+    Withdrew: ($) => $.run(LandUndo.make({})),
+  },
   view: (h) =>
     contents(
       h,
@@ -994,11 +1017,19 @@ export function createUndo({
     getService(Errors).raiseError(WAIT);
     return false;
   }
+  // The landing a press of ⌘Z owes until it has run (`UndoShows`).
+  let owed
+
+
+
+
+           = null;
   // Take back `event`, then leave the user at its place: for a resolution this page
   // made, its thread, else the place where it stood out of view when they pressed. Both
   // are read before the withdrawal, which takes the resolution's mark with it. What it
   // changed is tinted once the user is there. Only a place out of view is travelled to;
-  // a thread in view opens where the user stands.
+  // a thread in view opens where the user stands. Both wait for the page's draw of the
+  // withdrawal (`land`).
   function walkTo(event           ) {
     const resolved = resolvedHere(event);
     const away = outOfView(event);
@@ -1006,13 +1037,19 @@ export function createUndo({
     const intent = retainUserIntent();
     const answer = withdraw(event);
     if (!answer) return null;
-    void whenDocumentPresented()
-      .then(async () => {
-        if (travels) await show(event, intent, away);
-        tint(event);
-      })
-      .catch(() => {});
+    owed = { event, travels, away, intent };
+    shows.set(String(event.id));
     return answer;
+  }
+  // Goes where the press owes, once the draw showing its withdrawal has committed.
+  async function land() {
+    const landing = owed;
+    owed = null;
+    shows.set(null);
+    if (!landing) return;
+    const { event, travels, away, intent } = landing;
+    if (travels) await show(event, intent, away);
+    tint(event);
   }
   // Take a discard back: its words go back to their draft as a withdrawn message's do
   // (records/draft-delivery.js, `giveBackWords`), and the user is put in their box where Resume writing
@@ -1083,7 +1120,10 @@ export function createUndo({
         widget,
       },
     ]);
-    getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
+    getService(Notifications).notice("Edit discarded", {
+      about: "edit",
+      press: offerUndo(attempt),
+    });
   }
   keepDiscardsWith(keepDiscard);
   // Its row among the page's controls says how long ago the gesture it takes was made,
@@ -1101,12 +1141,6 @@ export function createUndo({
       const event = next(get);
       return event ? ago(get, event.ts) : "";
     },
-    // The key that runs it now, as every page command's row shows its own.
-    shortcut: (get) =>
-      (keyReading(get)?.reading.bindings ?? [])
-        .filter(({ to }) => sameAddress(to, UNDO))
-        .slice(0, 1)
-        .map(({ binding }) => spell(binding)),
     group: "page",
     offered: () => true,
     disabled: (get) => !savedReadingSettled(get) || !available(get),
@@ -1119,8 +1153,11 @@ export function createUndo({
   };
 
   return {
-    // ⌘Z's Command, which the application provides.
-    layer: UndoLast.toLayer(() => Effect.sync(undoLast)),
+    // ⌘Z's Commands, which the application provides.
+    layer: Layer.mergeAll(
+      UndoLast.toLayer(() => Effect.sync(undoLast)),
+      LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
+    ),
     offerUndo,
     returnToThread,
     retainGesture,

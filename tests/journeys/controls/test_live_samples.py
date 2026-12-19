@@ -10,7 +10,6 @@ from interact_support import response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
 from render_harness import (
-    Traffic,
     leaf_page,
     open_page,
     put_preview_away,
@@ -191,7 +190,6 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
     )
     expect(sample.locator(".lf-sample-status")).to_have_text("")
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     expect(child.locator("#reply-child-heading")).to_have_text("Practice from a reply")
     with sending(child, "the sample choice"):
         child.locator("#reply-child-b .lf-pick").click()

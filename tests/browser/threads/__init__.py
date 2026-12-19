@@ -6,7 +6,7 @@ import json
 
 from click.testing import CliRunner
 from in_page import thread_reading
-from interact_support import append_carried_log_record, record_claim
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, record_claim
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -18,6 +18,8 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import patch_value
 from render_harness import (
+    PASTE_PNG,
+    allow_clipboard,
     leaf_page,
     open_page,
     open_threads,
@@ -182,16 +184,7 @@ def paste_image(field, pixels, *, count=1):
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(
-        """(box, {encoded, count}) => {
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              for (let index = 0; index < count; index += 1)
-                transfer.items.add(new File([bytes], `rendering-${index}.png`, {type: 'image/png'}));
-              box.dispatchEvent(new ClipboardEvent('paste', {
-                bubbles: true, cancelable: true, clipboardData: transfer,
-              }));
-            }""",
-        {"encoded": base64.b64encode(pixels).decode(), "count": count},
+        PASTE_PNG, {"encoded": base64.b64encode(pixels).decode(), "count": count}
     )
 
 
@@ -232,9 +225,13 @@ def long_diff_thread(serve, lead=""):
     return url, root
 
 
+# A widget that renders its own tag as one word into its declared shadow tree.
+SHADOW_WORD_MODULE = (WIDGET_FIXTURES / "shadow-word.js").read_text()
+
+
 def _shadow_tree_widget(tag):
-    """A declaration and module for a widget that renders one word into a declared
-    shadow tree."""
+    """A declaration and module for a widget that renders one word, its tag, into a
+    declared shadow tree."""
     declaration = {
         "description": "A project-supplied tree.",
         "attributes": {
@@ -245,39 +242,7 @@ def _shadow_tree_widget(tag):
         "shadow": True,
         "example": f'<{tag} id="example"></{tag}>',
     }
-    module = f"""
-import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-import {{ shadowStage }} from '/runtime/widget-api.js';
-
-const StageWord = Mount.make(
-  'test/ShadowTreeWidget:{tag}',
-  {{ args: {{}} }},
-  (node) =>
-    Effect.sync(() => {{
-      const host = node.closest('{tag}');
-      if (!host || host.shadowRoot) return Component.noop;
-      const word = document.createElement('span');
-      word.textContent = '{tag}';
-      shadowStage(host, [word]);
-      return Component.noop;
-    }}),
-);
-
-const ShadowTreeWidget = Html.component({{
-  name: 'ShadowTreeWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageWord({{}})))),
-}});
-
-export default defineWidget('{tag}', ShadowTreeWidget);
-"""
-    return declaration, module
+    return declaration, SHADOW_WORD_MODULE
 
 
 PAGE_CHANGE = (
@@ -504,10 +469,9 @@ def seated_page(serve, kind):
 def paste(page, text):
     """Paste `text` into the focused box through the clipboard, as a user's paste
     arrives: one edit, which CodeMirror scrolls its caret into view for."""
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate("text => navigator.clipboard.writeText(text)", text)
     page.keyboard.press("ControlOrMeta+v")
-    rendered(page)
 
 
 def to_window_foot(page, locator, gap):
@@ -524,6 +488,7 @@ def to_window_foot(page, locator, gap):
 def clear_of_the_panel(page, locator):
     """Whether the node is wholly in the window and clear of the floating panel, which
     stands over the window's foot across the columns it spans."""
+    rendered(page)
     return page.evaluate(
         """([node, card]) => {
           const box = node.getBoundingClientRect();
@@ -655,44 +620,7 @@ CAPTURE_PAGE = leaf_page(
 def capture_page(browser, serve, *, touch=False):
     """A scrolled passage with real SVG paint inside a declared shadow widget."""
     declaration, _ = _shadow_tree_widget("lf-capture-art")
-    module = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageArt = Mount.make(
-  'test/CaptureArtStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-capture-art');
-      if (!host || host.shadowRoot) return Component.noop;
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('width', '160');
-      svg.setAttribute('height', '100');
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('width', '160');
-      rect.setAttribute('height', '100');
-      rect.setAttribute('fill', 'rgb(30,80,240)');
-      svg.append(rect);
-      shadowStage(host, [svg]);
-      return Component.noop;
-    }),
-);
-
-const CaptureArt = Html.component({
-  name: 'CaptureArt',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageArt({})))),
-});
-
-export default defineWidget('lf-capture-art', CaptureArt);
-"""
+    module = (WIDGET_FIXTURES / "capture-art.js").read_text()
     context = browser.new_context(
         viewport={"width": 390 if touch else 1200, "height": 844 if touch else 900},
         has_touch=touch,
@@ -710,12 +638,18 @@ export default defineWidget('lf-capture-art', CaptureArt);
     )
     page.locator("#capture-target").scroll_into_view_if_needed()
     scroll_settled(page)
+    # Firefox scrolls to fractions of a pixel, and at a scale of 2 it then paints a
+    # fixed layer, as the capture area is, off the page by up to that fraction. At a
+    # whole pixel, as Chromium always stands, a crop at the area's box reads the
+    # pixels the area shows.
+    page.evaluate("scrollTo(0, Math.round(scrollY))")
+    scroll_settled(page)
     assert page.evaluate("scrollY") > 0
     return page
 
 
 def open_capture_area(page, *, touch=False):
-    """Enter the screenshot tool through its ordinary page-control route: the leaf's
+    """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
     the menu to its one row, which a press on the page would otherwise land on."""

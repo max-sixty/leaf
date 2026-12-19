@@ -3,7 +3,7 @@
    press that recovers from it where it has one, a press that copies it with its context
    where the browser can copy, and one that dismisses it, whose names carry the error,
    since a list's keys reach only its presses. The list keeps the errors it opened
-   with: new ones wait behind the leaf's dot until it opens again. An error whose cause
+   with: new ones wait behind the Leaf icon's dot until it opens again. An error whose cause
    ends clears its words but keeps its room, so the next control stays under the reader.
 
    A stateless Effect UI view (`errorsListView`) rendered directly inside
@@ -59,7 +59,7 @@ const report = (row          , details        ) =>
     [
       `Leaf error: ${row.message}`,
       `raised: ${new Date(row.at).toISOString()}`,
-      ...(row.revision === null ? [] : [`revision: ${row.revision}`]),
+      ...(row.revision === null ? [] : [`revision: r${row.revision}`]),
       row.stack,
     ].join("\n"),
     details,

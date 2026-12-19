@@ -125,6 +125,7 @@ import {
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 import type { Restoration } from "../records/history.js";
 import { heldThread, replyDestination } from "../records/thread/focus.js";
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
@@ -147,12 +148,10 @@ type Controls = readonly (CarryRecord | TypedWords)[];
 
 export function createVersionContinuity({
   openThread,
-  refreshThread,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
 }: {
   openThread: Parameters<typeof replyDestination>[1];
-  refreshThread: () => unknown;
   captureQuestionCurrentLocation: () => string | null;
   restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
 }) {
@@ -210,8 +209,9 @@ export function createVersionContinuity({
     const input = replyThread
       ? await continueReply(draftEditing.context, async () => {
           // Mechanical recovery changes which settled discussion currently stands.
-          // Present that writing before its route reads the annotation directory.
-          await refreshThread();
+          // Placement places that writing before its route reads where the thread
+          // stands (records/thread/anchor-placement.js, `placeAgain`).
+          placeAgain();
           return mayRestore()
             ? replyDestination(replyThread, openThread, mayRestore, {
                 scroll: replyInView,

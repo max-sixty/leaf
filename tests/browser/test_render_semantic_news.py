@@ -1,4 +1,5 @@
-"""Meaningful notices from successfully presented server readings."""
+"""Meaningful news from successfully presented server readings, heard in the live region
+and shown by the Leaf icon."""
 
 import re
 
@@ -19,12 +20,10 @@ def said(page):
     return expect(panel_field(page))
 
 
-def test_a_reply_asking_the_user_is_heard_whole_and_shown_as_the_question(
-    browser, serve
-):
+def test_a_reply_asking_the_user_is_heard_whole_and_counted_on_the_leaf(browser, serve):
     """The live region hears the reply that asks once, its question being the reply
-    itself; the panel's seat shows only that something is on the user, since the On Me
-    mark's dot already shows the reply."""
+    itself. The Leaf icon counts the question and dots the reply, so the panel's seat
+    keeps the agent's status."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "What should change?")
     page = open_page(browser, url)
@@ -44,8 +43,9 @@ def test_a_reply_asking_the_user_is_heard_whole_and_shown_as_the_question(
     expect(page.locator(".lf-live")).to_have_text(
         re.compile(r"^I changed the route\. Does this answer your question\?(?! ·)")
     )
-    said(page).to_have_attribute("placeholder", re.compile("^New On Me"))
-    said(page).not_to_have_attribute("placeholder", re.compile("changed the route"))
+    expect(toggle.locator(".lf-fp-badge")).to_have_text("1")
+    expect(toggle.locator(".lf-fp-news-dot")).to_have_attribute("data-lf-shown", "")
+    said(page).not_to_have_attribute("data-lf-says", "notice")
     expect(toggle).to_be_focused()
 
 
@@ -68,7 +68,10 @@ def test_a_new_agent_comment_is_announced_without_moving_focus(browser, serve):
     expect(toggle).to_be_focused()
 
 
-def test_terminal_failure_is_a_response_notice_not_an_agent_reply(browser, serve):
+def test_a_failed_answer_is_heard_and_counted_on_the_leaf(browser, serve):
+    """The update a failed answer left waits on the user, so the Leaf icon counts it,
+    and the live region hears what became of the answer rather than the agent's
+    words."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Please run this request.")
     page = open_page(browser, url)
@@ -82,11 +85,9 @@ def test_terminal_failure_is_a_response_notice_not_an_agent_reply(browser, serve
         attempt="response-failed-attempt",
     )
     told(page)
-    said(page).to_have_attribute("placeholder", re.compile("^Not answered"))
     expect(page.locator(".lf-live")).to_have_text("Not answered")
-    # What became of the answer is Leaf's reading, which the field's placeholder wears
-    # in Leaf's italic (floating-panel.css), as Threads sets it.
-    said(page).to_have_attribute("data-lf-voice", "leaf")
+    expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("1")
+    said(page).not_to_have_attribute("data-lf-says", "notice")
 
 
 def test_an_edited_agent_message_is_heard_as_an_edit(browser, serve):

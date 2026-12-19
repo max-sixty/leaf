@@ -119,7 +119,7 @@
      that is not live draws no chrome (below).
 
      The row is its one line (`--lf-line`) and the panel's padding around it
-     (`--lf-thread-pad`). The leaf, each mark and press beside the field, and the field's
+     (`--lf-thread-pad`). The Leaf icon, each mark and press beside the field, and the field's
      first line of words are each a line tall, and the row stands them all on its foot,
      so every one of them is centred on the line the words are written on
      (floating-panel.css, `.lf-fp-row`). */
@@ -211,7 +211,7 @@
      them, what is On me with its count, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
      for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
-     interface's own state: a thread's marker, the agent at work on the leaf, the bar
+     interface's own state: a thread's marker, the agent at work on the Leaf icon, the bar
      beside a block, a plan's progress, an unread dot for other agent news, and active
      UI toggles and current rows (with --lf-accent-tint for their ground). Violet
      (--lf-mark-ink, below) is a comment's, from the Alt aim that previews it through
@@ -320,11 +320,11 @@
   --lf-mark-overhang: 6px;
   /* A draft's attached pictures (response.css, `.lf-compose-media`): how tall one
      stands at most, enough to tell a pasted screenshot by its content, which 56px was
-     not; and how far they stand clear of the edge they meet as it is drawn, wherever a
+     not, and less in a short window, whose room the words need; and how far they stand clear of the edge they meet as it is drawn, wherever a
      surface places them. While a view is open the floating panel sizes the band it
      opens for them from both (floating-panel.css), so they are named here rather than
      on the shelf. */
-  --lf-media-h: 120px;
+  --lf-media-h: min(120px, 17dvh);
   --lf-media-gap: 8px;
   /* How far inside its block's right edge a pin stands. margin-layout.js reads it too,
      to know where a pin will stand before packing it. */
@@ -421,7 +421,7 @@
      Rem units retain the rungs at the browser's default 16px while following a
      reader's chosen default font size.
      --lf-t-7 is smaller than any prose size, for the words on a margin mark or the
-     panel's leaf: a count on its badge, a cluster's position, the second line of a
+     Leaf icon: a count on its badge, a cluster's position, the second line of a
      mark's label. No density restates it, because a count must stay legible on its
      mark. */
   --lf-t-7: 0.625rem;
@@ -514,11 +514,11 @@
   --lf-code-muted: light-dark(#57606a, #9b9992); /* near-neutral, as its canvas is */
   --lf-code-border: light-dark(#d0d7de, #3b3a37);
   /* Comments use violet so their marks remain distinct from links, focus, and the
-     semantic status colors. One hue at three strengths says posted, hovered, and
-     active without changing meaning between page and code surfaces. The first also
-     fills the box the aim is over (element-marks.css). */
+     semantic status colors. One hue at two strengths says a comment's words are at
+     rest or lit, as they are while the user points at the comment or is in its thread,
+     without changing meaning between page and code surfaces. The first also fills the
+     box the aim is over (element-marks.css). */
   --lf-mark: light-dark(#dfd1ed66, #6152a059);
-  --lf-mark-hover: light-dark(#dfd1edb3, #6152a079);
   --lf-mark-strong: light-dark(#dfd1ed, #6152a099);
   --lf-mark-ink: light-dark(#4a3b7d, #9d8fd6);
   /* The words a comment passage highlight covers (marks.css): in --lf-mark-ink, lifted in
@@ -699,8 +699,7 @@
   /* What qualifies a line, in the page's prose and the interface alike: a caption, a
      row's end, a status, a group heading, a field's hint. On the reading theme's paper
      it holds 4.5:1 against every surface the layer paints, tints and washes included;
-     the darkest is a panel row washed by its linked passage's hover (--lf-mark-hover),
-     where it reads 4.6:1 in either scheme. */
+     the darkest is the danger tint, where it reads 4.8:1 in the light scheme. */
   --lf-muted: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 63.8%) l
@@ -764,7 +763,7 @@
   /* Subordinate 1.5px reference ink for margin traces, change entries, and action targets
      (element-marks.css). */
   --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
-  /* --lf-draft marks unsent drafts, the dot the leaf and a thread's margin entry wear
+  /* --lf-draft marks unsent drafts, the dot the Leaf icon and a thread's margin entry wear
      where nothing is unread. It is the neutral step between --lf-border and --lf-muted
      that holds 3:1 against the panel's ground in either scheme, the least WCAG 1.4.11
      asks of a mark the user must see. At a dot's size a dot in the muted ink is hard to
@@ -901,7 +900,7 @@
   --lf-msg-size: max(var(--lf-entry-floor), var(--lf-t-5));
   --lf-font-message: var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A name one rung larger than the small words beside it, such as a message's author
-     over its time and status, or the page's state over the leaf's menu; it also
+     over its time and status, or the page's state over the Leaf menu; it also
      resolves here, for the same reason. */
   --lf-font-name: 600 var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
   /* A plan's goal, over its steps: a message's words, strong. */

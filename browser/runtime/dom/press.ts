@@ -55,10 +55,10 @@ type PressLifecycleHooks = {
 // An ended press is `released` and still the one `pressing()` returns until the browser
 // has delivered what its release owes: the compatibility `mouseup` and `click` (or
 // `auxclick`) the page's controls act on. A mouse delivers them in the release's own
-// task in every engine; a finger's tap only once the browser has recognised it, in a
-// later task, and a drag none, nor does WebKit after a cancelled touch `pointerdown`.
-// So the press is over at the task after its click; at the task after an end that owes
-// none; at the task after any newer input, which no compatibility event of this press
+// task or not at all: Firefox can omit the click if the release replaces its target.
+// A finger's tap delivers its click in a later task, once the browser recognises it.
+// So the press is over at the task after a mouse release, a cancellation or a tap's
+// click; at the task after any newer input, which no compatibility event of this press
 // follows; and as the next press begins, before it, since the browser may deliver that
 // press ahead of any task queued at the release. An owner keeps what it knows of one
 // press against the press itself (`pressRecords`), so what it knows can't outlast it: a
@@ -178,7 +178,8 @@ function endPress(event: Event, completed: boolean) {
       if (over) ended.overs.push(over);
     }
   }
-  if (!completed) overSoon(ended);
+  if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
+    overSoon(ended);
 }
 
 let started = false;

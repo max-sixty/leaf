@@ -1,4 +1,4 @@
-// <lf-shortlist>: candidates the user picks from, each pick its own recorded action.
+/* Compiled from lf-shortlist.ts by build/typescript.mjs; edit that file. */ // <lf-shortlist>: candidates the user picks from, each pick its own recorded action.
 //
 // Every change comes in one way, a `--toggle` invoker command whose button's value names
 // a candidate: the authored buttons here send it, and so may any other widget. Each toggle
@@ -20,6 +20,8 @@ import {
   drawRoot,
   drawSource,
   RecordAction,
+
+
   sourceText,
   WidgetOutput,
   widgetProps,
@@ -29,12 +31,20 @@ const Message = UiSchema.TaggedEnum({
   Toggled: { key: Schema.String },
 });
 
+const ShortlistProps = Schema.Struct({ ...widgetProps });
+
+
+
 /** Extract `{ key, name }` for every authored `<button value="...">` inside `nodes`. */
-function collectCandidates(nodes, out = []) {
+function collectCandidates(
+  nodes                                   ,
+  out              = [],
+) {
   for (const node of nodes ?? []) {
     if (typeof node === "string") continue;
-    if (node.tag === "button" && Object.hasOwn(node.attrs, "value")) {
-      out.push({ key: node.attrs.value, name: sourceText(node).trim() });
+    const key = node.attrs.value;
+    if (node.tag === "button" && key !== undefined) {
+      out.push({ key, name: sourceText(node).trim() });
     } else {
       collectCandidates(node.children, out);
     }
@@ -42,43 +52,63 @@ function collectCandidates(nodes, out = []) {
   return out;
 }
 
-const isPicked = (props, key) =>
-  Boolean(props.state?.pick?.units?.[key]?.detail?.picked);
+const isPicked = (props                , key        ) => {
+  const pick = props.state?.pick;
+  return Boolean(pick && "units" in pick && pick.units[key]?.detail.picked);
+};
 
 // On `<lf-shortlist>` itself, where an invoker command arrives.
-const ListenToggle = Mount.makeStream("ListenShortlistToggle", {}, (host) =>
-  Stream.callback((queue) =>
-    Effect.gen(function* () {
-      const controller = new AbortController();
-      yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-      host.addEventListener(
-        "command",
-        (event) => {
-          if (event.command === "--toggle" && event.source?.value)
-            Queue.offerUnsafe(queue, Message.Toggled({ key: event.source.value }));
-        },
-        { signal: controller.signal },
-      );
-    }),
-  ),
+const ListenToggle = Mount.makeStream(
+  "ListenShortlistToggle",
+  {},
+  (host             ) =>
+    Stream.callback     ((queue) =>
+      Effect.gen(function* () {
+        const controller = new AbortController();
+        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        host.addEventListener(
+          "command",
+          (event) => {
+            if (!(event instanceof CommandEvent) || event.command !== "--toggle")
+              return;
+            const { source } = event;
+            if (source instanceof HTMLButtonElement && source.value)
+              Queue.offerUnsafe(queue, Message.Toggled({ key: source.value }));
+          },
+          { signal: controller.signal },
+        );
+      }),
+    ),
 );
 
-function drawShortlistNode(h, node, props) {
-  if (typeof node === "string") return node;
-  if (node.tag === "button" && Object.hasOwn(node.attrs, "value")) {
+// Each candidate button says whether it is picked; text stands as authored.
+const drawShortlist = (
+  h             ,
+  nodes                       ,
+  props                ,
+) =>
+  nodes.map((node) =>
+    typeof node === "string" ? node : drawShortlistElement(h, node, props),
+  );
+
+function drawShortlistElement(
+  h             ,
+  node               ,
+  props                ,
+)                                     {
+  const key = node.attrs.value;
+  if (node.tag === "button" && key !== undefined) {
     return drawSource(h, node, {
-      attrs: { "aria-pressed": String(isPicked(props, node.attrs.value)) },
+      attrs: { "aria-pressed": String(isPicked(props, key)) },
     });
   }
   if (!node.children.length || node.markup !== undefined) return drawSource(h, node);
-  return drawSource(h, node, {
-    children: node.children.map((child) => drawShortlistNode(h, child, props)),
-  });
+  return drawSource(h, node, { children: drawShortlist(h, node.children, props) });
 }
 
 const Shortlist = Html.component({
   name: "Shortlist",
-  props: Schema.Struct({ ...widgetProps }),
+  props: ShortlistProps,
   model: Schema.Struct({}),
   message: Message,
   reads: {
@@ -116,9 +146,7 @@ const Shortlist = Html.component({
     drawRoot(h, (root) =>
       root
         .onMount(ListenToggle())
-        .children(
-          (h.props.children ?? []).map((child) => drawShortlistNode(h, child, h.props)),
-        ),
+        .children(drawShortlist(h, h.props.children ?? [], h.props)),
     ),
 });
 

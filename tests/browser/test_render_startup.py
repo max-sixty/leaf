@@ -11,6 +11,7 @@ from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
     TOKEN,
+    ChromiumSays,
     consume_browser_errors,
     open_page,
     open_threads,
@@ -52,7 +53,7 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     expect(page.locator(".lf-fp-thread", has_text="Back.")).to_have_count(1)
     # The requests that failed while the server was down are the one thing the
     # console may hold; a page fault of the runtime's own would say something else.
-    consume_browser_errors(page, "net::ERR")
+    consume_browser_errors(page, ChromiumSays("net::ERR"))
 
 
 def test_a_closed_page_reports_closure_calmly(browser, serve):
@@ -72,4 +73,4 @@ def test_a_closed_page_reports_closure_calmly(browser, serve):
     )
     # Failed reads recur on the page's clock until it closes.
     page.close()
-    consume_browser_errors(page, "net::ERR")
+    consume_browser_errors(page, ChromiumSays("net::ERR"))

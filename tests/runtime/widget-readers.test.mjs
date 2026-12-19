@@ -11,7 +11,7 @@ import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { boundFile, nameOf, readHistory, readWork, says } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -49,7 +49,7 @@ function showing(read) {
   });
   modules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
-    $layer: { generation: `widget-readers-${tags}` },
+    $layer: { identity: `widget-readers-${tags}` },
     $modules: { ...modules },
     [tag]: {},
   });
@@ -109,7 +109,7 @@ async function follows({ read, before, moved, start = {}, startView = {}, move }
   }
 }
 
-test("a widget reading the page's words follows them as the page is presented", async () => {
+test("a widget reading the page's words follows them as they change", async () => {
   const words = document.createElement("p");
   words.textContent = "First words";
   document.body.append(words);
@@ -120,7 +120,6 @@ test("a widget reading the page's words follows them as the page is presented", 
       moved: "Second words",
       move: () => {
         words.textContent = "Second words";
-        return presentDocument();
       },
     });
   } finally {
@@ -129,7 +128,7 @@ test("a widget reading the page's words follows them as the page is presented", 
 });
 
 // When a seated widget mounts inside a part of the page, a name read from the words it
-// draws follows them once the document is presented.
+// draws follows them as it draws them.
 test("a widget naming a part of the page follows the words a widget there draws as it mounts", async () => {
   const part = document.createElement("div");
   document.body.append(part);
@@ -143,7 +142,6 @@ test("a widget naming a part of the page follows the words a widget there draws 
       move: async () => {
         mountedChild = drawing.mount(part);
         await settled();
-        await presentDocument();
       },
     });
   } finally {

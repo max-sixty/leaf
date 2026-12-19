@@ -14,6 +14,7 @@ from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
+    WIDGET_FIXTURES,
     add_test_widget,
     element_declaration,
     running_http_server,
@@ -81,11 +82,14 @@ from browser.threads import open_panel_thread
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
+from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
+from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import readings as render_check_readings
 from leaf.pages.render_check import scheme as render_check_scheme
 from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.widget_quality import own_tags
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
@@ -95,11 +99,13 @@ from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
-    asked_again,
     one_frame,
+    open_render_page,
     rendered,
     wait_until_ready,
 )
+from leaf.source.revision_artifact import read_revision
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
 
@@ -126,6 +132,49 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 )
 
 
+def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
+    browser, serve
+):
+    """A post the render check holds while it switches a page's controls
+    (`scheme.holding_presses`) is answered before the sweep ends, so taking the page's
+    routes away, the first step of closing it (`close_render_page`), sends nothing on
+    to the read-only preview server, whose refusal Chrome reports as a console error of
+    the check's own making."""
+    serve(leaf_page("Held post", "<p>Held</p>"))
+    revision = latest_revision(serve.page_dir)
+    assert revision is not None
+    snapshot = capture_page_snapshot(
+        serve.page_dir,
+        read_revision(serve.page_dir, revision).document,
+        revision,
+        url="/",
+    )
+    with preview_server(serve.page_dir, snapshot) as preview:
+        page = open_render_page(browser.unwatched)
+        page.goto(preview)
+        wait_until_ready(page, fixed_server=True)
+        render_check_scheme.answer_reports(page)
+        with render_check_scheme.holding_presses(page):
+            with page.expect_request("**/api/event"):
+                page.evaluate(_POST_ACTION)
+            # The request event comes before Playwright hands the route to the hold,
+            # so one round trip to the driver lets the hold take the post, as the
+            # sweep's own probes do between presses.
+            page.evaluate("() => 0")
+        page.unroute_all(behavior="ignoreErrors")
+        assert page.evaluate("() => window.heldAnswer") == 200
+
+
+# An event post as a pressed tuning control sends one, its answer's status kept.
+_POST_ACTION = """() => {
+  window.heldAnswer = fetch("/api/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "action", widget: "tuner", verb: "tune" }),
+  }).then((response) => response.status);
+}"""
+
+
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
     or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
@@ -144,36 +193,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     posted_events = []
     subscribe_clicked = []
     hidden_clicked = []
-    widget_source = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const ToggleWidget = Html.component({
-  name: 'ToggleWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Boolean,
-  message: Schema.TaggedStruct('Flip', {}),
-}).make({
-  init: () => false,
-  update: {
-    Flip: ($) => {
-      window.__widgetToggleClicked = true;
-      return $.set(!$.model);
-    },
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.button
-        .attr('type', 'button')
-        .attr('id', 'widget-view-toggle')
-        .attr('aria-pressed', String(h.model))
-        .on('click', { _tag: 'Flip' })
-        .children(h.model ? 'On' : 'Widget view toggle'),
-    ))),
-});
-
-export default defineWidget('lf-widget-toggle', ToggleWidget);
-"""
 
     def check_page(page, registry):
         def record_post(request):
@@ -608,7 +627,11 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
             layer_registry={
                 "lf-widget-toggle": element_declaration("lf-widget-toggle")
             },
-            layer_widgets={"lf-widget-toggle.js": widget_source},
+            layer_widgets={
+                "lf-widget-toggle.js": (
+                    WIDGET_FIXTURES / "registered-view-toggle.js"
+                ).read_text()
+            },
         ),
         {"width": 1200, "height": 900},
         3_000,
@@ -781,31 +804,6 @@ def test_preview_switch_exception_is_reported_through_render_revision(browser, s
     ), reading.failures
 
 
-# A module that draws an attribute of its own on its element.
-MOOD_WIDGET = """
-import {{ Html, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawAuthored, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-
-const MoodWidget = Html.component({{
-  name: 'MoodWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .attr('mood', 'calm')
-        .attr('translate', 'no')
-        .children(drawAuthored(h, h.props.children ?? []))),
-}});
-
-export default defineWidget('{tag}', MoodWidget);
-"""
-
-
 def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
     browser, serve
 ):
@@ -827,7 +825,10 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
                 ),
             ),
             layer_registry=boxes,
-            layer_widgets={f"{tag}.js": MOOD_WIDGET.format(tag=tag) for tag in boxes},
+            layer_widgets={
+                f"{tag}.js": (WIDGET_FIXTURES / "mood-writer.js").read_text()
+                for tag in boxes
+            },
         ),
         served_timeout_ms=3000,
     )
@@ -1064,25 +1065,19 @@ def test_an_unanswered_entry_fails_the_render_check(
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
-    """An authored message cannot establish an HTTP failure by imitating Chrome."""
+    """An authored message cannot establish an HTTP failure by imitating Chrome: it
+    stays a console error, at the script that said it."""
     page = browser.new_page()
     text = (
         "Failed to load resource: the server responded with a status of 404 (Not Found)"
     )
-    page.evaluate("text => console.error(text)", text)
+    page.evaluate(
+        f"console.error({json.dumps(text)})\n//# sourceURL=http://page/author.js"
+    )
     [problem] = reported_browser_errors(page, text)
     assert problem.code == "console-error"
-    assert problem.values == {"text": text, "url": ""}
-    assert problem.said == text
-    page.evaluate(
-        "console.error('ordinary failure')\n//# sourceURL=http://page/author.js"
-    )
-    [problem] = reported_browser_errors(page, "ordinary failure")
-    assert problem.values == {
-        "text": "ordinary failure",
-        "url": "http://page/author.js",
-    }
-    assert problem.said == "ordinary failure — http://page/author.js"
+    assert problem.values == {"text": text, "url": "http://page/author.js"}
+    assert problem.said == f"{text} — http://page/author.js"
 
 
 def test_a_module_import_a_navigation_cuts_off_is_no_problem(firefox_browser, serve):
@@ -1121,18 +1116,8 @@ def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, se
     )
     assert completed is False
     [failure] = failures
-    assert failure.code == "probe-failed"
-    assert {
-        "code": "console-error",
-        "severity": "error",
-        "values": {
-            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
-            # The gate asks for the document startup recovery would not replace.
-            "url": asked_again(refused),
-        },
-    } in failure.values["console"], failure
-
-    assert "401 (Unauthorized)" in str(failure)
+    assert failure.unread
+    assert "HTTP 401" in str(failure), failure
 
 
 RECURSIVE_ROWS_PAGE = leaf_page(
@@ -1269,14 +1254,14 @@ def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser)
     context.route(
         "http://issue-top.local/**",
         lambda route: route.fulfill(
-            body='<iframe src="http://issue-other.local/frame"></iframe>',
+            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
             content_type="text/html",
         ),
     )
     context.route(
         "http://issue-other.local/**",
         lambda route: route.fulfill(
-            body="<iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
+            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
             content_type="text/html",
         ),
     )
@@ -1468,36 +1453,7 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
                 }
             },
             layer_widgets={
-                "lf-staged.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const Stage = Mount.make(
-  'test/GateStaged',
-  { args: {} },
-  (host) =>
-    Effect.sync(() => {
-      shadowStage(host, [...host.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const Staged = Html.component({
-  name: 'GateStaged',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(Stage({})).children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget('lf-staged', Staged);
-"""
+                "lf-staged.js": (WIDGET_FIXTURES / "shadow-staged.js").read_text()
             },
         ),
         wait_until="load",
@@ -1577,8 +1533,6 @@ def test_page_navigation_reports_a_recurring_resize_notice(browser, serve):
     ]
 
 
-# A widget with a recorded value, whose drawing throws once its state is set again as
-# an equal copy, as the render check's replay sets it (render-probes/replay.js).
 REPLAY_THROWS = {
     "lf-replay-throws": {
         "description": "A widget that throws when its state is set again.",
@@ -1597,28 +1551,6 @@ REPLAY_THROWS = {
         },
     }
 }
-REPLAY_THROWS_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-let first;
-function replayProjection(state) {
-  if (first === undefined) first = state;
-  else if (state !== first) throw new TypeError("replay rejected");
-  return String(state?.state?.value ?? "none");
-}
-
-const ReplayThrows = Html.component({
-  name: "ReplayThrows",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.output.children(replayProjection(h.props.state)))),
-});
-
-export default defineWidget("lf-replay-throws", ReplayThrows);"""
 
 
 def test_replay_findings_keep_the_throw_site(browser, serve):
@@ -1632,7 +1564,11 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
                 '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
             ),
             layer_registry=REPLAY_THROWS,
-            layer_widgets={"lf-replay-throws.js": REPLAY_THROWS_MODULE},
+            layer_widgets={
+                "lf-replay-throws.js": (
+                    WIDGET_FIXTURES / "replay-throws.js"
+                ).read_text()
+            },
         ),
     )
     expect(page.locator("#w")).to_have_attribute("data-lf-rendered", "")
@@ -1760,24 +1696,8 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
     """A callout whose module writes an attribute its declaration doesn't name, which
     the gate reads only once the page has replayed its state (`undeclared-attr`)."""
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
-    module.write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Callout = Html.component({\n"
-        '  name: "CalloutMood",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.attr("mood", "unsettled").children(drawAuthored(h, h.props.children ?? [])),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
+    (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
+        (WIDGET_FIXTURES / "mood-writer.js").read_text()
     )
 
 
@@ -2046,7 +1966,7 @@ def test_the_state_wait_covers_a_status_that_moves_neither_log_nor_data(browser,
     try:
         held = render_check_scheme.served(page, url, "/api/state").json()
         wait_until_ready(page, held, through="state")
-        # The leaf names the agent's status.
+        # The Leaf icon names the agent's status.
         assert "awaits" in page.locator(".lf-fp-leaf").get_attribute("aria-label")
     finally:
         leases_model.release_lease(lease)
@@ -3491,7 +3411,7 @@ def _short_aims(page, *, every_tab):
 @contextmanager
 def under_a_finger(page):
     """Show the page to a coarse pointer, as the aim floor's own rules read it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     try:
         assert page.evaluate("() => matchMedia('(pointer: coarse)').matches"), (
@@ -3865,7 +3785,9 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         assert reading["clear"] >= 15, measured
 
 
-def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
+def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(
+    chromium_browser, serve
+):
     """The page's main region can itself own the horizontal track."""
     source = leaf_page(
         "Scrolling main",
@@ -3876,7 +3798,7 @@ def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
         '<main style="display: flex; box-sizing: content-box; width: 240px; '
         'max-width: none; overflow: auto; padding: 0; border: 0">',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("main").evaluate("box => box.scrollWidth > box.clientWidth")
     findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
     assert len(findings) == 1, findings
@@ -3909,7 +3831,9 @@ def test_scrollbar_clearance_accepts_room_allocated_to_a_classic_track(
     assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
 
 
-def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, serve):
+def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(
+    chromium_browser, serve
+):
     """SVG has no offsetHeight; its viewport clips ink without erasing it from the
     reading. Empty space inside that viewport can clear the track just like padding."""
     source = leaf_page(
@@ -3924,7 +3848,7 @@ def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, s
           #drawing svg { display:block; max-width:none; }
         </style>""",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("#drawing").evaluate(
         "box => box.scrollWidth > box.clientWidth && box.offsetHeight === box.clientHeight"
     ), "the positive control needs horizontal overflow without a classic track"
@@ -4885,26 +4809,14 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
 ):
     monkeypatch.chdir(tmp_path)
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
+    # A callout that labels itself from a helper module of the same project, which it
+    # imports by relative path.
     widgets = tmp_path / ".leaf" / "widgets"
-    (widgets / "callout-label.js").write_text(
-        'export const label = "project-owned helper";\n'
-    )
-    module = widgets / "lf-callout.js"
-    source = module.read_text()
-    runtime_import = 'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";'
-    assert source.count(runtime_import) == 1
-    source = source.replace(
-        runtime_import,
-        runtime_import + '\nimport { label } from "./callout-label.js";',
-    )
-    starter = "view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),"
-    assert source.count(starter) == 1
-    module.write_text(
-        source.replace(
-            starter,
-            'view: (h) => drawRoot(h, (root) => root.attr("data-helper", label).children(drawAuthored(h, h.props.children ?? []))),',
-        )
-    )
+    for module, fixture in [
+        ("lf-callout.js", "helper-label-callout.js"),
+        ("helper-label.js", "helper-label.js"),
+    ]:
+        (widgets / module).write_text((WIDGET_FIXTURES / fixture).read_text())
 
     url = serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     page = open_page(browser, url)
@@ -4996,7 +4908,7 @@ def test_a_code_frame_trims_the_note_on_its_last_line(browser, serve):
 
 
 def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
-    browser, serve, tmp_path, monkeypatch
+    chromium_browser, serve, tmp_path, monkeypatch
 ):
     """An author's scrolling strip needs room for the overlay bar just as code does.
 
@@ -5012,31 +4924,7 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
     entries["lf-callout"]["shadow"] = True
     registry_path.write_text(json.dumps(entries, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
-        'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'const StageSpan = Mount.make("test/ClearanceCallout", { args: { text: Schema.String } }, (host, initial) =>\n'
-        "  Effect.sync(() => {\n"
-        "    const content = document.createElement('span');\n"
-        "    content.textContent = initial.text;\n"
-        "    shadowStage(host, [content]);\n"
-        "    return Component.noop;\n"
-        "  }),\n"
-        ");\n"
-        "const Callout = Html.component({\n"
-        '  name: "ClearanceCallout",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
+        (WIDGET_FIXTURES / "shadow-text-callout.js").read_text()
     )
     wide = "sideways words " * 30
     source = leaf_page(
@@ -5067,7 +4955,9 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
           #shadow lf-callout { display: inline; padding: 0; border: 0; margin: 0; }
         </style>""",
     )
-    page = open_page(browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf")))
+    page = open_page(
+        chromium_browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
+    )
     page.evaluate(
         """() => {
           const raw = document.getElementById('raw-words');

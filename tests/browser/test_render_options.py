@@ -1370,7 +1370,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert page.locator('#quoted-settled .lf-pick[role="img"]').count() == 1
 
     # So a quoted suggestion stands as the page wrote it, the old words and the proposed
-    # ones both, with nothing to settle it with. It is not the leaf's menu's to count
+    # ones both, with nothing to settle it with. It is not the Leaf menu's to count
     # or Accept all's to decide either.
     expect(page.locator("#quoted-suggestion")).not_to_have_attribute(
         "data-lf-state", re.compile(".")
@@ -3235,7 +3235,7 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
 def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serve):
     """The user's own option reads as the inline Markdown they typed, on arrival and
     after a reload, and the log keeps the words as typed."""
-    page = open_page(browser, serve(QUESTION_PAGE))
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
     group = page.locator("#jobs")
     write(text_field(group, name="Another option"), "Keep **both** routes")
     group.get_by_role("button", name="Add and select option").click()
@@ -3252,10 +3252,22 @@ def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serv
         for event in events_model.read_events(serve.page_dir)
         if event.get("kind") == "action" and event.get("verb") == "add"
     ]
-    assert adds == [
-        {"option": added.get_attribute("id"), "text": "Keep **both** routes"}
-    ]
+    option = added.get_attribute("id")
+    assert adds == [{"option": option, "text": "Keep **both** routes"}]
     expect(added.locator("strong")).to_have_text("both")
+
+    # A revision can supply the row for the user's pick. Only that row stays.
+    (serve.page_dir / "index.html").write_text(
+        QUESTION_PAGE.replace(
+            "</lf-options>",
+            f'<lf-option id="{option}">Keep both routes open</lf-option></lf-options>',
+            1,
+        )
+    )
+    expect(group.get_by_text("Keep both routes open", exact=True)).to_be_visible()
+    row = group.locator(f'lf-option[id="{option}"]')
+    expect(row).to_have_count(1)
+    expect(row).to_have_attribute("selected", "")
 
 
 def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(

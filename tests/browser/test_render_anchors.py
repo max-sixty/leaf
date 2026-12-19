@@ -19,6 +19,7 @@ from in_page import (
     thread_reading,
 )
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
     response_reference,
@@ -68,6 +69,7 @@ from render_harness import (
     SAID_PAGE,
     WORD_AT,
     _traffic,
+    allow_clipboard,
     available_commands,
     clocked,
     compare_with,
@@ -104,7 +106,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import threads_in_panel
 
@@ -1465,7 +1467,7 @@ def test_tab_from_a_pressed_control_goes_back_to_its_block(browser, serve):
         )
     )
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#source").hover()
     page.locator(".lf-chrome .lf-code-copy").click()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_focused()
@@ -1488,7 +1490,7 @@ def test_copy_comes_back_when_a_revision_restores_a_focused_block_s_code(
     another puts it back. Copy shows again on the block, and Enter copies it."""
     coded = '<pre id="stop" tabindex="0"><code>restored()</code></pre>'
     page = open_page(browser, live_url(serve(leaf_page("Code back", coded))))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     stop = page.locator("#stop")
     stop.focus()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
@@ -1521,7 +1523,7 @@ def test_a_code_block_holding_a_widget_beside_its_code_has_copy(browser, serve):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#glossed").hover()
     copy = page.locator(".lf-chrome .lf-code-copy")
     expect(copy).to_be_visible()
@@ -1581,7 +1583,7 @@ def test_a_pointer_reaches_a_block_control_whatever_the_page_names_the_block(
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     for block, control in (
         ("#unnamed", ".lf-chrome .lf-code-copy"),
         ("#scoped", ".lf-chrome .lf-heading-link"),
@@ -1694,7 +1696,7 @@ def test_hidden_code_blocks_are_not_read_until_they_show(browser, serve):
     resized(page, 1100, 800)
     rendered(page)
     assert page.evaluate("hiddenCodeReads") == []
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#slots section").evaluate("node => node.removeAttribute('hidden')")
     page.locator("#slots summary").click()
     page.keyboard.press("Tab")
@@ -1727,7 +1729,7 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
         serve(leaf_page("Hidden code", '<h1 id="title">Hidden code</h1>' + contents))
     )
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     controls = page.locator(".lf-chrome .lf-code-copy")
     expect(page.locator("#source")).to_be_hidden()
     rendered(page)
@@ -2021,11 +2023,13 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: noteStyle.fontFamily,
+        // Chromium keeps a family name's quotes in the computed value, Firefox drops
+        // them where the name needs none; the token keeps them as written.
+        noteFont: noteStyle.fontFamily.replace(/"/g, ''),
         noteSize: parseFloat(noteStyle.fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
-          .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),
+          .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' ').replace(/"/g, ''),
         noteInset: {
           left: noteRect.left - parseFloat(noteStyle.marginInlineStart) - blockRect.left,
           right: blockRect.right - noteRect.right,
@@ -2422,7 +2426,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     select(page, *ends)
     copied = "  burst: 20\n  burst: 40\n  window: 60"
     assert page.evaluate("getSelection().toString()") == copied
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.keyboard.press("ControlOrMeta+C")
     assert page.evaluate("navigator.clipboard.readText()") == copied
     page.evaluate("getSelection().removeAllRanges()")
@@ -2863,7 +2867,7 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
         rendered(page)
     heard = current_location.heard(page)
     assert heard[-1] == ["two", "move"]
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
     finally:
@@ -3238,7 +3242,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
         )
     page = open_page(browser, url)
     page.locator("#q").scroll_into_view_if_needed()
-    here = "() => (CSS.highlights.get('lf-mark-here')?.size ?? 0) > 0"
+    here = "() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0) > 0"
     assert not page.evaluate(here)
 
     point = mark_point(page, "lf-mark")
@@ -3256,7 +3260,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
           window.lfFrames = [];
           const sample = () => {
             window.lfFrames.push({
-              mark: (CSS.highlights.get('lf-mark-here')?.size ?? 0) > 0,
+              mark: (CSS.highlights.get('lf-mark-lit')?.size ?? 0) > 0,
               entry: document.querySelectorAll('[data-lf-target-selected]').length,
             });
             if (window.lfFrames.length < 400) requestAnimationFrame(sample);
@@ -3345,7 +3349,7 @@ def test_the_pointer_stops_claiming_a_mark_it_scrolled_past(browser, serve):
     )
     page.wait_for_function(
         f"(spot) => ({hand})(spot) !== 'pointer'"
-        " && (CSS.highlights.get('lf-mark-hover')?.size ?? 0) === 0",
+        " && (CSS.highlights.get('lf-mark-lit')?.size ?? 0) === 0",
         arg=spot,
     )
 
@@ -3923,36 +3927,7 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
             }
         },
         layer_widgets={
-            "lf-decoration.js": """
-                import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-                import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-                const FillDecoration = Mount.make(
-                  'test/DecorationFill',
-                  { args: {} },
-                  (node) =>
-                    Effect.sync(() => {
-                      node.innerHTML = `
-                        <p data-lf-gen>Generated caption.</p>
-                        <svg id="decoration-icon" data-lf-gen viewBox="0 0 20 20"
-                             width="40" height="40"><path d="M2 18L18 2" /></svg>`;
-                      return Component.noop;
-                    }),
-                );
-
-                const Decoration = Html.component({
-                  name: 'Decoration',
-                  props: Schema.Struct(widgetProps),
-                  model: Schema.Null,
-                  message: Schema.Never,
-                }).make({
-                  init: () => null,
-                  update: {},
-                  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(FillDecoration({})))),
-                });
-
-                export default defineWidget('lf-decoration', Decoration);
-            """
+            "lf-decoration.js": (WIDGET_FIXTURES / "decoration.js").read_text()
         },
     )
     _publish(serve.page_dir, 2, second, "New route and map")
@@ -4867,6 +4842,14 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         Boolean(at.closest('.lf-diff-thread-outlet .lf-page-thread'));
     }"""
 
+    def press_marker(section, row):
+        # The marker stands in a fixed box anchored to the row it stands by. Chromium
+        # scrolls the page to bring such a box into view, Firefox doesn't, so the row
+        # comes into view first and the page draws the marker beside it.
+        row.scroll_into_view_if_needed()
+        rendered(page)
+        page.locator(marker.format(section)).click()
+
     with subtests.test(case="walk"):
         entries = page.evaluate("history.length")
         page.keyboard.press("t")
@@ -4879,7 +4862,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator("#walked .lf-diff-file summary")).to_be_in_viewport()
 
     with subtests.test(case="press"):
-        page.locator(marker.format("pressed")).click()
+        press_marker("pressed", page.locator("#pressed .lf-diff-file summary"))
         drawn = page.locator(f"#pressed [data-lf-datum='{line}']")
         expect(drawn).to_be_in_viewport()
         expect(drawn).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
@@ -4888,10 +4871,9 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator("#pressed .lf-diff-file summary")).to_be_in_viewport()
 
     with subtests.test(case="earlier data"):
-        page.locator(marker.format("earlier")).click()
-        expect(
-            page.locator("#earlier .lf-diff-file > details").nth(1)
-        ).to_have_attribute("open", "")
+        file = page.locator("#earlier .lf-diff-file > details").nth(1)
+        press_marker("earlier", file.locator("summary"))
+        expect(file).to_have_attribute("open", "")
         expect(page.locator(".lf-margin-preview .lf-anchor-status")).to_have_text(
             "Earlier data"
         )
@@ -5666,44 +5648,7 @@ LATE_STAGE = {
     "shadow": True,
     "example": '<lf-late-stage id="example"><p>Words.</p></lf-late-stage>',
 }
-LATE_STAGE_MODULE = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const AttachStage = Mount.make(
-  'test/LateStageAttach',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-late-stage');
-      if (host) {
-        host.stage = () => {
-          const authored = node.querySelector('[data-lf-authored]') ?? node;
-          shadowStage(host, [...authored.childNodes]);
-        };
-      }
-      return Component.noop;
-    }),
-);
-
-const LateStage = Html.component({
-  name: 'LateStage',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachStage({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-late-stage', LateStage);
-"""
+LATE_STAGE_MODULE = (WIDGET_FIXTURES / "late-stage.js").read_text()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -7240,41 +7185,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
 # A widget whose words read as the page's prose (`verbatim`), staged in a
 # declared shadow tree as it connects.
 VERBATIM_STAGE = {**LATE_STAGE, "verbatim": True}
-STAGED_ON_CONNECT = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageNow = Mount.make(
-  'test/StagedOnConnect',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-late-stage');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const StagedOnConnect = Html.component({
-  name: 'StagedOnConnect',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-late-stage', StagedOnConnect);
-"""
+STAGED_ON_CONNECT = (WIDGET_FIXTURES / "stage-at-connect.js").read_text()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

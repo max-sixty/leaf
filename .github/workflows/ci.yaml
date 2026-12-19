@@ -7,7 +7,8 @@ name: ci
 #   `journeys` tests it edits, and the website gate;
 # - a push to main adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
-#   the tests over their directory's budget; `test-macos` runs them on macOS too.
+#   the tests over their directory's budget; `test-macos` runs them on macOS too, and
+#   `test-firefox` runs those that take the `browser` fixture in Firefox.
 #   The daily schedule also runs the benchmark (`bench`), whose readings gate
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
@@ -437,5 +438,56 @@ jobs:
         with:
           name: pytest-results-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ inputs.flake && '.tmp/flake/' || '.tmp/test-results/' }}
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Every test that takes the `browser` fixture among its fixtures or as an engine
+  # parameter, in Firefox: `--browser firefox` lends the worker's Firefox as `browser`
+  # and runs only the tests that have no Firefox case of their own, which `test` already
+  # runs there (`tests/conftest.py`, `_firefox_adds`).
+  # Users read Leaf in Firefox too, and a test written in Chromium can fail there on a
+  # fault in the page or in its own timing that Chromium never shows. Only the daily
+  # schedule and a dispatch run it, and a failure turns the run red for tend like
+  # `test`'s. The suite runs alone here, as in `test-macos`, with the overrun deadline
+  # inside `uv run` for the same reason.
+  test-firefox:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.flake)
+    runs-on: ubuntu-24.04
+    env:
+      PYTEST_ADDOPTS: --durations=25 --durations-min=1
+    steps:
+      - name: 📂 Checkout code
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      # Firefox needs an audio output to play recordings. On a runner without
+      # speakers, PulseAudio supplies a virtual output. Keep it alive until the
+      # media tests run, which can be hours after setup.
+      - name: Start audio output for Firefox
+        run: |
+          sudo timeout 10m apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+
+      # The run writes to a file rather than a pipe: Playwright's driver shares the
+      # stream and can leave it non-blocking, and a long failure report then fails
+      # pytest's own write partway through the run (BlockingIOError). The log's end,
+      # which names every failure, follows in the step's output.
+      - name: 🧪 Python tests in Firefox
+        shell: bash
+        run: |
+          mkdir -p .tmp/test-results
+          uv run timeout --verbose --signal=INT --kill-after=1m 5h \
+            pytest tests -n 3 -v --run-nightly --browser firefox --junitxml=.tmp/test-results/results.xml \
+            > .tmp/test-results/output.log 2>&1 || status=$?
+          grep -E '^(FAILED|ERROR) |^=+ .* in [0-9.]+s' .tmp/test-results/output.log || true
+          exit "${status:-0}"
+
+      - name: Upload pytest results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-results-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tmp/test-results/
           if-no-files-found: ignore
           retention-days: 30

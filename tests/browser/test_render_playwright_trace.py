@@ -15,11 +15,13 @@ from render_harness import (
     open_page,
     preview_text,
     resized,
+    tab_onto,
     told,
 )
 
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
@@ -1023,9 +1025,9 @@ def test_trace_pointer_annotation_stays_inside_the_panned_image_viewport(
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
     canvas = widget.locator(".lf-trace-image-viewport")
-    canvas.focus()
+    tab_onto(canvas)
     # Leave window above the capture, where the marker goes once panned out of it;
-    # focusing the canvas scrolls it to the window's top.
+    # arriving on the canvas scrolls it to the window's top.
     user.evaluate(
         "() => scrollBy(0, document.querySelector('lf-trace .lf-trace-image-viewport')"
         ".getBoundingClientRect().top - 160)"
@@ -1100,7 +1102,10 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
     wait_until_ready(user)
     after = shown()
     assert after["top"] == before["top"], (before, after)
-    assert [before["end"], after["end"]] == [before["foot"], after["foot"]]
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert [before["end"], after["end"]] == pytest.approx(
+        [before["foot"], after["foot"]], abs=0.01
+    )
 
     # A source switch after inspecting a moment must keep the chooser reachable
     # when its controls wrap. Moving its focused native radio into the other view
@@ -1525,7 +1530,7 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
     # Fractional coordinate inside the image under the pinch midpoint before zooming.
     rel_x = (mx - initial["x"]) / initial["width"]
     rel_y = (my - initial["y"]) / initial["height"]
-    cdp = context.new_cdp_session(phone)
+    cdp = devtools(phone)
     cdp.send(
         "Input.dispatchTouchEvent",
         {

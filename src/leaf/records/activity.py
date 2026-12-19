@@ -12,25 +12,32 @@ that it has the item it names in hand, which stands until it says otherwise
 and closed; a pickup proves a delivery; the harness's own record says what its
 session is doing.
 
-The page's reading is the agent's side of all of it, in the same words: `running`
-while its turn is at work (including while waiting on the user in its own window,
-`terminal`), `stalled` when what it had in hand has stopped or gone quiet or when
-nothing takes input and an update's task is stranded, which it says in that task's own
-reason; `waiting` while it owes something nobody is on, `done` when it owes nothing. Its
-`next_actor` is whose turn it is to change that: the user's for a dialog in the terminal
-and for an update only a nudge will move. `presence` says whether anyone is there to take
-input: `here`, `away` between turns, or `gone` when no session holds the page. Every
-reader, browser chrome, hooks and agent-facing state, takes this one answer.
+The page's reading is a lossy headline over the agent's side of all of it, in the same
+words: `running` while its turn is at work (including while held by a dialog in its own
+window), `stalled` when what it had in hand has stopped or gone quiet or when nothing
+takes input and an update's task is stranded (named in `reason`: `stopped`, `quiet`, or
+`undelivered`), `waiting` while current work (an update or non-deferred promise) is owed
+and unstarted, and `idle` when no current work is owed (including pages with only `later`
+promises). Its `intervention` says explicitly when the page asks an operational action of
+the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
+dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
+when no session holds the page while updates still await an answer, or None. `presence`
+says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
+no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
+state—takes this one answer.
 """
 
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.records.tasks import TaskReading, answer_address, last_start
+from leaf.records.tasks import answer_address, last_start
+
+if TYPE_CHECKING:
+    from leaf.records.work_reading import WorkReading
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
@@ -343,7 +350,7 @@ class Turn(NamedTuple):
     busy: bool = False
 
 
-def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
+def claimant_turn(present: dict, events: list, now: datetime) -> Turn:
     """Whether the claimant's turn is running, from every piece of evidence,
     each dated by when it was written, the newest deciding.
 
@@ -352,7 +359,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     hook or an App Server client closes it. Not every harness runs a hook on
     interruption, so an open stamp is believed only while something in that turn
     renewed it within the working grace: its last opening, or the agent's newest
-    declaration (`declared`: a handover or a start written during it). Past that
+    declaration (a handover or a start written during it). Past that
     nothing says whether it runs, which reads as not running without calling it
     ended.
 
@@ -390,23 +397,16 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
         )
     if dialog:
         return Turn(True, step=step, step_since=step_since)
-    renewals = [opened, _moment(declared)]
-    renewed = max(moment for moment in renewals if moment and moment >= opened)
+    renewals = [
+        opened,
+        _moment(present["handover"].get("ts")),
+        _moment(last_start(events)),
+    ]
+    renewed = max(moment for moment in renewals if moment is not None)
     if live.get("state") == "idle" and since and since >= renewed:
         return Turn(False, ended=since)
     until = renewed + WORKING_GRACE
     return Turn(now < until, until=until, busy=busy)
-
-
-def declared_at(present: dict, events: list) -> str | None:
-    """When the agent last declared anything about the page: its newest handover, or
-    the newest start in the log (`tasks.last_start`)."""
-    moments = [
-        (parsed, moment)
-        for moment in (present["handover"].get("ts"), last_start(events))
-        if (parsed := _moment(moment)) is not None
-    ]
-    return max(moments, key=lambda pair: pair[0])[1] if moments else None
 
 
 def takes_input(present: dict, turn: Turn) -> bool:
@@ -610,21 +610,15 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
 
 def canonical_activity(
     present: dict,
-    interaction_evidence: list[dict],
-    events: list,
-    now_iso: str,
+    work: "WorkReading",
+    now: datetime,
+    turn: Turn,
     *,
-    task_reading=None,
-    updates: dict,
-    on_it: dict[str, str] | None = None,
+    on_it: dict[str, str],
 ) -> dict:
-    """Return the one current reading of agent activity for a page snapshot.
-
-    `interaction_evidence` are the page's workflows and `updates` the tasks the
-    user's updates open (`workflows.handed_over`), and `events` the log they were
-    read from, which holds the agent's open promises and the starts running on them
-    (`tasks.TaskReading`). Each comes back saying where it stands (`standing`):
-    `workflows`, `records` for the updates' tasks, and `promises` for the open promises.
+    """Read `work` as it stands in the claimant's turn. The result gives the
+    standing of each workflow in `workflows`, update task in `records` and open
+    promise in `promises`.
 
     `answers` are the answers the agent owes: for each update's task whose next
     actor is the agent, the workflow of the input it names, carrying the task's id as
@@ -642,11 +636,8 @@ def canonical_activity(
     its authored words supply the status's detail. Harness observations and handovers
     have no exact input source. Consumers never recover one
     by matching the displayed words."""
-    log = task_reading or TaskReading(events)
-    now = datetime.fromisoformat(now_iso)
     handed = present["handover"]
-    declared = declared_at(present, events)
-    turn = claimant_turn(present, declared, now)
+    updates = work.updates["all"]
     # What the harness observed the agent doing now: its own word that the turn waits
     # on the user in its window, or its word that the session is busy. Claude Code
     # says busy while a turn runs, outside its dialogs, whatever the agent has started
@@ -668,7 +659,7 @@ def canonical_activity(
         )
     owing = {
         record["source"]["id"]: record
-        for record in updates["all"]
+        for record in updates
         if record["next_actor"] == "agent"
     }
     owed = {record["id"] for record in owing.values()}
@@ -678,16 +669,16 @@ def canonical_activity(
     )
     held = not unheld
     workflows, aging, sent = _stand_workflows(
-        interaction_evidence,
+        work.workflows,
         present,
         now,
         held=held,
         turn=turn,
         owed=owed,
-        on_it=on_it or {},
+        on_it=on_it,
     )
     promises, promise_aging = _stand_promises(
-        log.open_promises, present, now, held=held
+        work.log.open_promises, present, now, held=held
     )
     bindings = _answer_bindings(workflows, present)
 
@@ -770,7 +761,11 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = "waiting" if answers or promises else "done"
+    state = (
+        "waiting"
+        if answers or any(promise["state"] != "later" for promise in promises)
+        else "idle"
+    )
     reason = None
     detail = ""
     detail_source = None
@@ -805,9 +800,7 @@ def canonical_activity(
     elif presence == "here":
         dropped = False
     working = state == "running"
-    if working and terminal:
-        reason = "terminal"
-    elif not working:
+    if not working:
         # The stranded update the page is stalled on where nothing is in hand: the
         # page says why in that update's own reason, as its thread does.
         lead = None
@@ -828,15 +821,17 @@ def canonical_activity(
             # So is an update a turn left: by that turn's ending where it was seen,
             # else by the update's own last evidence.
             ts = turn.ended.isoformat() if turn.ended is not None else lead["ts"]
-    # Whose move changes the reading: the user's where a dialog in the agent's own
-    # window holds the turn, or where only their nudge will move a stranded update.
-    next_actor = (
-        None
-        if state == "done"
-        else "user"
-        if reason == "terminal"
-        or (state == "stalled" and stranded and presence != "here")
-        else "agent"
+    # Explicit operational intervention asked of the user, kept separate from On Me and
+    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
+    # update while away needs a nudge, and owed updates on an unheld page need a claim.
+    intervention = (
+        "terminal"
+        if working and terminal
+        else "nudge"
+        if not working and presence == "away" and stranded
+        else "reclaim"
+        if presence == "gone" and answers
+        else None
     )
 
     served_answers = [
@@ -859,7 +854,7 @@ def canonical_activity(
         "presence": presence,
         "state": state,
         "reason": reason,
-        "next_actor": next_actor,
+        "intervention": intervention,
         "detail": detail,
         "detail_source": detail_source,
         # The step behind a working reading, reported whether or not it is also the
@@ -877,6 +872,6 @@ def canonical_activity(
         "next_transition_at": min(deadlines).isoformat() if deadlines else None,
         "workflows": workflows,
         "promises": promises,
-        "records": _stand_records(updates["all"], workflows),
+        "records": _stand_records(updates, workflows),
         "answers": served_answers,
     }

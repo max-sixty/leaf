@@ -4,6 +4,7 @@ import { Atom, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
@@ -99,9 +100,11 @@ test("a thread card names its thread by the opening of its name, not its whole f
 
 // The quote names where its words stand by reading the page, which can change with
 // nothing about the thread or its placement changing, as a heading renamed under it.
-// The card follows the page as it is presented, without a paint of its own.
-test("a thread card's quote follows a renamed heading once the document is presented", async () => {
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+// The card follows the page once placement places the thread again, as a draw that can
+// move an anchor asks it to (records/thread/anchor-placement.js, `placeAgain`), without
+// a paint of its own.
+test("a thread card's quote follows a renamed heading once placement places it again", async () => {
+  const { placeAgain } = await import("/runtime/records/thread/anchor-placement.js");
   pagePart("quoted-part", "First");
   const heading = document.querySelector("#quoted-part h2");
   const [thread] = serveThreads("quoted-part", [
@@ -113,7 +116,7 @@ test("a thread card's quote follows a renamed heading once the document is prese
     await turns();
     assert.match(label(), /First/);
     heading.textContent = "Second";
-    await presentDocument();
+    placeAgain();
     await turns();
     assert.match(label(), /Second/);
   } finally {
@@ -125,7 +128,7 @@ test("a thread card's quote follows a renamed heading once the document is prese
 // The card quotes the words its thread is about where placement puts them, and follows
 // placement as the words leave the page, without the page being presented again.
 test("a thread card's quote follows placement as the quoted words leave the page", async () => {
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  const { placeAgain } = await import("/runtime/records/thread/anchor-placement.js");
   pagePart("quoted-words", "Part", "Alpha words");
   const [thread] = serveThreads("quoted-words", [
     {
@@ -136,7 +139,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
   const card = mountCard(thread.key, cardCommands);
   const status = () => card.host.querySelector(".lf-anchor-status")?.textContent ?? "";
   try {
-    await presentDocument();
+    placeAgain();
     await turns();
     assert.equal(card.host.querySelector(".lf-thread-quote")?.textContent, "Alpha");
     assert.equal(status(), "");
@@ -776,7 +779,7 @@ test("the page presents a thread message once its code is dressed, and again aft
         '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre>',
       ),
       host,
-    ).pipe(Scope.provide(scope)),
+    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   t.after(() => {
     void Effect.runFork(Scope.close(scope, Exit.void));

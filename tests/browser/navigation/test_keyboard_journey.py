@@ -26,6 +26,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -490,7 +491,7 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     def moved(count):
         page = open_page(browser, serve(tab_strips(count)))
         page.locator("#tabs-3").get_by_role("tab").first.click()
-        session = page.context.new_cdp_session(page)
+        session = devtools(page)
         session.send("Profiler.enable")
         session.send(
             "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}

@@ -495,7 +495,7 @@ def _margin_entry_paint(control):
 def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     browser, serve, scheme
 ):
-    """Across the margin, Threads, the leaf and a thread's replies, an unread dot
+    """Across the margin, Threads, the Leaf icon and a thread's replies, an unread dot
     wears the user's green (`--lf-ok`) when what is unread waits on the user, and the
     accent blue (`--lf-accent`) for other unread replies; ephemeral progress wears none."""
     source = leaf_page(
@@ -592,7 +592,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     expect(fyi_marker.locator(".lf-unread-dot")).to_have_css("background-color", blue)
     expect(working_marker.locator(".lf-unread-dot")).to_have_count(0)
 
-    # Folded leaf: green while an unread On Me thread exists.
+    # The folded panel's Leaf icon: green while an unread On Me thread exists.
     leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
     expect(leaf_dot).to_have_css("background-color", green)
 
@@ -627,7 +627,8 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
     # Once the On Me thread's messages are read without answering it, its dot goes while
-    # its turn stays, and the leaf dot drops back to blue for the remaining FYI unread thread.
+    # its turn stays, and the Leaf icon's dot drops back to blue for the remaining FYI
+    # unread thread.
     append_carried_log_record(
         serve.page_dir,
         {
@@ -646,7 +647,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
 
     # A second, unread non-On-Me thread on the same target as the already-read On Me
     # thread leaves the margin entry's turn green while its unread dot stays blue,
-    # matching the leaf.
+    # matching the Leaf icon.
     append_carried_log_record(
         serve.page_dir,
         {

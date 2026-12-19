@@ -9,8 +9,6 @@
 // focus a press or key dispatches as its native default belong to that gesture.
 // Native edit starts identify their field through DOM capture or EditContext's
 // attachment; a watch confirms the value that field's input commits.
-// Parent input bridges belong to the child document. Pagehide releases them before
-// its realm goes away; a back-forward cache return reconnects the same bridges.
 // Explicitly enrolled document ports carry the exact scheduling source between
 // instrumented browser realms, including opaque frames. A private channel between
 // documents, such as a live sample's `MessagePort`, is enrolled where each end sets
@@ -32,20 +30,7 @@
   const inputOrder = () => clock.timeOrigin + clock.now();
   const then = Promise.prototype.then;
   const parents = [];
-  const parentConnections = [];
-  const stopParents = [];
-  const connectParent = (connect) => {
-    parentConnections.push(connect);
-    stopParents.push(connect());
-  };
-  listen(window, "pagehide", () => {
-    for (const stop of stopParents) stop();
-    stopParents.length = 0;
-  });
-  listen(window, "pageshow", (event) => {
-    if (event.persisted)
-      for (const connect of parentConnections) stopParents.push(connect());
-  });
+  const { whileShown: connectParent } = window.lfWatchPlatform;
   let callbackSource = null;
   let callbackDepth = 0;
   const localSource = (source) => {
@@ -117,8 +102,10 @@
     };
 
   // Browser edit commands can be handled by a closed editor without native
-  // beforeinput or input. Their trusted dispatch remains the edit's source.
-  const editorCommands = Object.freeze(["cut", "paste", "drop"]);
+  // beforeinput or input, and so can an input method's start, as CodeMirror takes
+  // away a selection across lines when a composition begins over it. Their trusted
+  // dispatch remains the edit's source.
+  const editorCommands = Object.freeze(["cut", "paste", "drop", "compositionstart"]);
   const inputTypes = [
     "pointerdown",
     "mousedown",

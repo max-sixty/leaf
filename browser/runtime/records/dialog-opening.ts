@@ -22,12 +22,16 @@
    Every view that closes a layer lands the user this way: the update that handles the
    gesture issues the close's one landing, and a close drawn inside an outer close's
    draw issues none, so the outer landing wins. About this page lands so too
-   (panel/page-inspection.ts). A close that code beside the view makes, as the margin's
-   card, the comment box and Select mode are closed, writes where it hands the user on
-   into the state the view draws from (`Leaving`), and the view that draws that state
-   issues `Leave` as it hears it. The layer-returns lint holds a hand-back to `handOn`'s
-   `land`, since lint can't tell a Command issued for the user's gesture from one issued
-   for a reading or a mount (eslint.config.mjs).
+   (panel/page-inspection.ts). Code beside the view closes the margin's card, the
+   comment box and Select mode. Such a close writes where it hands the user on
+   (`Leaving`) into the record its owner keeps of what the layer stands for. The view
+   hears only that the layer closed, from state it already reads, and issues the
+   owner's Command (`leaveCommand`), which reads that record once the closing draw has
+   committed. A landing's places are live nodes and its intent a function, so they stay
+   in host code and out of every view's props, messages and Command args. The
+   layer-returns lint holds a hand-back to `handOn`'s `land`, since lint can't tell a
+   Command issued for the user's gesture from one issued for a reading or a mount
+   (eslint.config.mjs).
 
    Each belongs to the place it opened on, and its opening records the history entry and
    address the user stood on (`placeHere`). A navigation that commits a move to another
@@ -55,6 +59,7 @@ import { closeNativeLayer } from "../dom/layer-stack.js";
 import { handBack, letGo } from "../dom/focus-layers.js";
 import { blurFocused, readCaret, type FocusDestination } from "../dom/focus-targets.js";
 import { currentLocationIn } from "../dom/focus.js";
+import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -93,6 +98,12 @@ export const handOn = <L extends Element>(
       const refs = yield* Renderer.Refs;
       const shown = Option.getOrNull(yield* refs.lookup(layer));
       if (currentLocationIn(get, shown)) blurFocused();
+      // Firefox leaves a collapsed selection beside the field that held focus. Removing
+      // its layer moves that caret and resets where Tab starts, even after a landing
+      // in the page. Release only a caret the layer will take away with it.
+      const selection = getSelection();
+      if (selection?.isCollapsed && shown?.contains(selection.anchorNode))
+        clearSelection(selection);
     }
     land();
   });
@@ -101,32 +112,42 @@ export const handOn = <L extends Element>(
  *  held, once the draw that took it away has committed: back to the first of `places`
  *  that takes focus, else onto the page (dom/focus-layers.js, `handBack`), or, where it
  *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
- *  it is still their latest (`intent`). */
+ *  it is still their latest (`intent`). Host code alone holds one, in the record of what
+ *  the layer stands for, where the close writes it and every write that stands the layer
+ *  again writes `null`. */
 export type Leaving = {
   readonly places: readonly (FocusDestination | null)[];
   readonly from: Element | null;
   readonly intent: UserIntent;
 };
-export const LeavingSchema = Schema.declare(
-  (value): value is Leaving => typeof value === "object" && value !== null,
-);
 
-/** Hands on the user as `leaving` says, from `layer` where the view still draws one
- *  (`handOn`). A user a newer gesture, or the close's own act, has placed stays where
- *  they were placed. */
-export const Leave = Command.make(
-  "Layer.leave",
-  { args: { leaving: LeavingSchema, layer: Schema.optional(Renderer.Ref) } },
-  ({ leaving, layer }) =>
+/** Makes the Command, named `name`, that hands on the user a layer held once a close
+ *  made beside its view has taken it away. It lands them as the landing in the owner's
+ *  record says (`owed`), from `layer` where the view still draws one (`handOn`). The
+ *  view issues it from the update that hears the layer close, so it runs once that
+ *  close's draw has committed; `handOn` itself waits for nothing. A user whom a newer
+ *  gesture, or the close's own act, has placed stays where they were placed.
+ *
+ *  It reads the record and takes nothing from it, so it needs no consume step: only a
+ *  close issues it, every write that stands the layer again records no landing, and a
+ *  layer closes again only after it has stood again. What it reads is therefore either
+ *  what the close it follows recorded or the `null` written when the layer last stood. */
+export const leaveCommand = <L extends Element>(
+  name: string,
+  owed: () => Leaving | null,
+  layer: Renderer.Ref<L> | null = null,
+) =>
+  Command.make(name, { args: {} }, () =>
     Effect.gen(function* () {
-      if (leaving.intent())
-        yield* handOn(readAtom, layer ?? null, () => {
+      const leaving = owed();
+      if (leaving?.intent())
+        yield* handOn(readAtom, layer, () => {
           if (leaving.places.length) handBack(...leaving.places);
           else letGo(leaving.from);
         });
       return Component.noop;
     }),
-);
+  );
 
 /** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
 export const CaretSchema = strictRef<Caret>((value): value is Caret =>

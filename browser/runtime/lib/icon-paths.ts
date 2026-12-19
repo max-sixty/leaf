@@ -161,7 +161,7 @@ const iconShapes = (icon: string): readonly SvgShape[] => {
   const shapes = ICONS[icon];
   if (!shapes)
     throw new TypeError(
-      `Unknown Leaf icon: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
+      `Unknown icon name: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
     );
   return shapes;
 };
@@ -241,18 +241,18 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   edit: { name: "Edit", icon: "edit" },
   expand: { name: "Expand", icon: "expand" },
   find: { name: "Find", icon: "search" },
-  // A thread's jumps over its messages (records/thread/thread-card.js, `#jumps`).
+  // A thread's jumps over its messages (records/thread/thread-view.js, `jump`).
   "first-message": { name: "Go to the first message", icon: "up" },
   "latest-message": { name: "Go to the latest message", icon: "down" },
   // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-sequence.js,
-  // `pageJumps`).
+  // `PAGE_EDGES`).
   top: { name: "Go to the top", icon: "up" },
   bottom: { name: "Go to the bottom", icon: "down" },
   "collapse-all": { name: "Collapse all", icon: "fold" },
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
-  // The leaf: the page's menu, under Leaf's own mark in the page's status tone.
+  // The Leaf icon: the page's menu, under Leaf's own mark in the page's status tone.
   menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },

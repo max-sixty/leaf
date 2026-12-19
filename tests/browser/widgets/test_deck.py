@@ -24,7 +24,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -770,11 +770,13 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
 
 
 def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
-    browser, serve
+    chromium_browser, serve
 ):
     """At the same instant of Back and Forward, the incoming card stands equally far
-    to either side. Answering brings the next card in like Forward, with focus on it."""
-    page = open_page(clocked(browser), serve(DECK_PAGE))
+    to either side. Answering brings the next card in like Forward, with focus on it.
+    The outgoing card's exit is a `display` transition, which only Chromium draws:
+    Firefox hides that card at once (`packages/deck/defaults.css`)."""
+    page = open_page(clocked(chromium_browser), serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
@@ -855,10 +857,13 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     settle()
 
 
-def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(browser, serve):
+def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
+    chromium_browser, serve
+):
     """An authoritative reveal of card C while A -> B is mid-exit cancels A's exit
-    cleanup so C stays visible and active even after held animations settle."""
-    page = open_page(browser, serve(DECK_PAGE))
+    cleanup so C stays visible and active even after held animations settle. Only
+    Chromium draws the exit, a `display` transition; Firefox hides A at once."""
+    page = open_page(chromium_browser, serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     card_a = page.locator("#store-ask")
     card_b = page.locator("#beta-ask")
@@ -897,7 +902,7 @@ def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
     )
     page = open_page(browser, serve(DECK_PAGE), context=context)
     open_card(page, "store-ask")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def touch(kind, *points):
         cdp.send(
@@ -943,7 +948,7 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
     )
     page = open_page(browser, serve(DECK_PAGE), context=context)
     open_card(page, "store-ask")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     box = page.locator("#store-ask-h").bounding_box()
     x, y = box["x"] + 200, box["y"] + box["height"] / 2
 
@@ -1002,7 +1007,7 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
       `#${deck} > [data-lf-view]:not([hidden])`)?.id ?? null"""
     page.wait_for_function(f"() => ({shown})('inner') === 'in-store-ask'")
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     box = page.locator("#in-store-ask-h").bounding_box()
     x, y = box["x"] + 200, box["y"] + box["height"] / 2
     # A flick after the finger rests a second sends a card on (as the flick test above).
@@ -1043,7 +1048,7 @@ def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
         "() => document.querySelector('#store-ask-h')"
         ".setAttribute('contenteditable', 'false')"
     )
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
     box = page.locator("#store-ask-h").bounding_box()
     x, y = box["x"] + 20, box["y"] + box["height"] / 2
     for kind, dx in [("touchStart", 0), ("touchMove", 15), ("touchMove", 30)]:
@@ -1100,8 +1105,13 @@ def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     tall = deck.bounding_box()
     page.keyboard.press("Shift+m")
     open_card(page, "store-ask")
-    assert deck.bounding_box()["height"] == tall["height"]
-    assert short_card.bounding_box()["height"] == short["height"]
+    # Within less than either engine's layout unit (1/64 or 1/60 px), since Firefox
+    # hands Playwright a box's edges in float32: the 290.6 px card reads 290.60001 at
+    # one scroll and 290.59999 at another.
+    assert deck.bounding_box()["height"] == pytest.approx(tall["height"], abs=0.01)
+    assert short_card.bounding_box()["height"] == pytest.approx(
+        short["height"], abs=0.01
+    )
 
 
 def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):

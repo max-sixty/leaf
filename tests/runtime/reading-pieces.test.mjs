@@ -15,8 +15,10 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import {
   drainReading,
   documentOutline,
+  elementByIdWith,
   elementReading,
   findQuote,
+  PageWalk,
   pageRuns,
   pageText,
   quoteFrom,
@@ -28,7 +30,7 @@ import {
 import { shadowStage } from "/runtime/shadow-stage.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
-let generation = 0;
+let layers = 0;
 // A vocabulary no reading has been read against, which forgets every kept piece. With
 // `drawn`, a module draws `lf-w`, `lf-staged` and the inline `lf-inline`, so each is a
 // stretch.
@@ -43,7 +45,7 @@ const freshVocabulary = (drawn = false) =>
           ["lf-w", "lf-staged", "lf-inline"].map((tag) => [tag, `widgets/${tag}.js`]),
         )
       : {},
-    $layer: { generation: `reading-pieces-${(generation += 1)}` },
+    $layer: { identity: `reading-pieces-${(layers += 1)}` },
   });
 
 const datum = (id, inner) =>
@@ -1024,7 +1026,7 @@ test("a decision retires its slots in every holder bearing its id", () => {
       },
     },
     $modules: { "lf-suggestion": "s.js", "lf-staged": "h.js" },
-    $layer: { generation: `reading-pieces-${(generation += 1)}` },
+    $layer: { identity: `reading-pieces-${(layers += 1)}` },
   });
   const suggestion =
     '<section><p>Before <lf-suggestion id="s"><lf-old>old</lf-old><lf-new>new</lf-new>' +
@@ -1380,6 +1382,57 @@ test("the part over a node follows the headings, ids and names a script or a wid
     overP.stop();
     overRow.stop();
     delete registry["lf-drawing"];
+    document.body.innerHTML = "";
+  }
+});
+
+// A thread's view draws a message's widget in one of Leaf's surfaces, where the walk
+// tells no ids, and the widget's place draws its `<tag>` anew as it switches views. A
+// reading that looks the widget up by id within the thread follows the element the
+// thread holds now, through what the walk tells of the message's body, and nothing that
+// keeps a record of the page's words hears the swap.
+test("a lookup within a thread's view follows an element bearing its id swapped in", async () => {
+  const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
+  const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p id="p">Words</p></main>' +
+    '<div class="lf-chrome"><section id="thread" class="lf-page-thread">' +
+    '<div class="lf-msg-body"><p>Who should run it?</p>' +
+    '<lf-w id="ask">Loading</lf-w></div></section></div>';
+  const thread = /** @type {Element} */ (by("thread"));
+  /** @type {unknown[]} */
+  const told = [];
+  const close = provideDocumentLayer(
+    document,
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const walk = yield* PageWalk;
+        yield* Stream.runForEach(walk.changes, (change) =>
+          Effect.sync(() => told.push(change)),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+      }),
+    ),
+  );
+  const reading = pageText();
+  const asked = await following((get) => elementByIdWith(get, "ask", thread));
+  try {
+    await heard();
+    const loading = by("ask");
+    assert.equal(asked.latest, loading);
+    told.length = 0;
+    const drawn = Object.assign(document.createElement("lf-w"), {
+      id: "ask",
+      textContent: "Drawn",
+    });
+    /** @type {Element} */ (loading).replaceWith(drawn);
+    await heard();
+    assert.equal(asked.latest, drawn, "the lookup still names the element swapped out");
+    assert.deepEqual(told, [], "a record of the page's words heard the swap");
+    assert.equal(pageText(), reading);
+  } finally {
+    asked.stop();
+    close();
     document.body.innerHTML = "";
   }
 });

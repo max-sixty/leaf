@@ -65,14 +65,12 @@ let readingBlock                                                = () => null;
 export function declareReading(read                     ) {
   readingBlock = read;
 }
-//
-// It is the same pair on the body, which carries no tab stop of its own. A permanent
-// `tabindex` on body was once how the let-go worked on a page too short to scroll, but it
-// also made the body the focusable ancestor of every word: a click on a pane's text
-// focused the body, and Chrome starts Space, PageDown and the arrows from the focused
-// element before the node last pressed, so they scrolled the root, which a held
-// workspace keeps still, and never the pane under the click. So the body borrows the stop
-// for the focus that moves the starting point to the top, and gives it back on the blur.
+
+// `releaseFocus` is the same pair on the body, which carries no tab stop of its own. The
+// body borrows the stop for the focus that moves the starting point to the top and gives
+// it back on the blur, so it never becomes the focusable ancestor of every word: Chrome
+// starts Space, PageDown and the arrows from the focused element, and a click on a pane's
+// text would then scroll the root, which a held workspace keeps still, not the pane.
 export function releaseFocus() {
   focusDestination(document.body, "move");
   document.body.blur();

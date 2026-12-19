@@ -2,8 +2,9 @@
    comment box on the thread's reply draft (records/comment-field.js) that saves the
    user's words as they write them, sends them through the thread's actions, shrinks as a
    send's words leave it (`replyShrink`), and tells the surface where ↑ from its empty
-   field reaches (`EditLast`). The reply's lifecycle across surfaces, its engagement and
-   its send's landing are replies.js's (the header). */
+   field reaches (`EditLast`) and where the box stood as a send went (`Sent`), which the
+   surface lands once it draws the sent turn (reply-landing.js, `landSend`). The reply's
+   lifecycle across surfaces and its engagement are replies.js's (the header). */
 import { offerAttributes } from "../../lib/controls.js";
 import {
   Atom,
@@ -20,7 +21,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { activeDraftRecord, draftAtom, replyContext, saveDraft } from "../drafts.js";
 import { sendMessage } from "../draft-delivery.js";
-import { sendLanding } from "./reply-landing.js";
+import { readSendFoot, SendFootSchema } from "./reply-landing.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { createHeightTransition,                       } from "../../dom/motion.js";
 import { editable } from "../../state/thread/model.js";
@@ -92,25 +93,26 @@ const SaveReply = Command.make(
 );
 
 // The new turn is drawn above the box, and the send leaves the user on the thread; the
-// landing shows the turn with the box, read before the send draws, unless the surface
-// lands the send itself, as the floating panel's view does. A refusal returns the user
-// to whichever connected box shows the thread's reply now. Says whether it sent.
+// surface that draws the turn lands it with the box, from where the box stood as the
+// user sent, read before the send draws. A refusal returns the user to whichever
+// connected box shows the thread's reply now. Says where the box stood where it sent,
+// else null.
 class SendReply extends Command.Service           ()("ReplyBox.send", {
-  args: { thread: Schema.String, raw: Schema.String, landed: Schema.Boolean },
-  success: Schema.Boolean,
+  args: { thread: Schema.String, raw: Schema.String },
+  success: Schema.NullOr(Schema.Struct({ foot: SendFootSchema })),
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
-    return ({ thread, raw, landed }) =>
+    return ({ thread, raw }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const row = Option.getOrNull(yield* refs.lookup(RowRef));
         const input = row?.querySelector             (TEXT_FIELD);
-        if (!row || !input) return false;
+        if (!row || !input) return null;
         const ctx = replyContext(thread);
-        const land = sendLanding(input);
+        const foot = readSendFoot(input);
         const shrink = replyShrink(row);
         if (shrink && !shrink.active()) shrink.cancel();
         shrink?.capture();
@@ -127,11 +129,10 @@ const sendLayer = SendReply.toLayer(
         );
         if (!sent) {
           shrink?.cancel();
-          return false;
+          return null;
         }
         commands.reply.landSent(input);
-        if (!landed) land();
-        return true;
+        return { foot };
       });
   }),
 );
@@ -157,8 +158,6 @@ const ReplyBoxProps = Schema.Struct({
   // Whether the surface lets the thread go on elsewhere as it stops drawing the box, as
   // a seat a widget stops drawing does (the header).
   releases: Schema.optional(Schema.Boolean),
-  // Whether the surface lands a send itself (`Sent`), as the floating panel's view does.
-  lands: Schema.optional(Schema.Boolean),
   // What draws the box's focus ring (records/comment-field.js, `ring`): the box's own frame, or a
   // surface around it, as the floating panel's field.
   ring: Schema.optional(Schema.Literals(["box", "surface"])),
@@ -166,7 +165,7 @@ const ReplyBoxProps = Schema.Struct({
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
   Sending: { raw: Schema.String },
-  Sent: { sent: Schema.Boolean },
+  Sent: { foot: SendFootSchema },
   Pressed: { command: Schema.String },
   PressedRest: {},
   PressedStop: { index: Schema.Number },
@@ -174,12 +173,12 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
 });
 /** What the reply box tells the surface drawing it: its words changed, which moves a
  *  floating card's frame; ↑ asks to rewrite the user's last message, by its id; a send
- *  went, for a surface that lands it itself (`lands`); and a press of the press at its
- *  field's end. */
+ *  went, from where the box stood, which the surface lands once it draws the sent turn
+ *  (reply-landing.js, `readSendFoot`); and a press of the press at its field's end. */
 const ReplyBoxEvents = UiSchema.TaggedEnum({
   Changed: {},
   EditLast: { id: Schema.String },
-  Sent: {},
+  Sent: { foot: SendFootSchema },
   PressedRest: {},
   PressedStop: { index: Schema.Number },
 });
@@ -204,13 +203,11 @@ const ReplyBoxNoDeps = Html.component({
     Edited: ($, { value }) => $.run(SaveReply.make({ thread: $.props.thread, value })),
     Sending: ($, { raw }) =>
       $.run(
-        SendReply.make({
-          thread: $.props.thread,
-          raw,
-          landed: Boolean($.props.lands),
-        }).pipe(Command.map((sent) => ReplyBoxMessage.Sent({ sent }))),
+        SendReply.make({ thread: $.props.thread, raw }).pipe(
+          Command.map((sent) => (sent ? ReplyBoxMessage.Sent(sent) : Component.noop)),
+        ),
       ),
-    Sent: ($, { sent }) => (sent && $.props.lands ? $.emit(ReplyBoxEvents.Sent()) : $),
+    Sent: ($, { foot }) => $.emit(ReplyBoxEvents.Sent({ foot })),
     Pressed: ($, { command }) => {
       const id = $.reads.last;
       return command === "message.edit.last" && id

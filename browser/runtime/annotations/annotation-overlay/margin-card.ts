@@ -20,11 +20,12 @@
    (`show`), which may wait for the margin to draw the row it hangs from.
 
    The card closes by its draw, as Leaf's layers do (records/dialog-opening.js,
-   `handOn`). A close that lets go of the user the card holds records where with the
-   close (`close`, `Leaving`), and once the draw that closed the card has committed,
-   its view lets them go (`Leave`), unless a newer gesture or the close's own act has
-   placed them. Its own Close hands them back to the entry it hung from as the rail
-   draws it (margin-projection.js, `closePreview`; margin-rail.js, `landing`).
+   `handOn`). A close that lets go of the user the card holds records where it hands
+   them on, in the card's place (`close`, `Leaving`). The view hears the card close in
+   its props and hands them on once that draw has committed (`LeaveCard`), unless a
+   newer gesture or the close's own act has placed them. Its own Close hands them back
+   to the entry it hung from as the rail draws it (margin-projection.js,
+   `closePreview`; margin-rail.js, `landing`).
 
    The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
    one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
@@ -40,10 +41,13 @@
    what stands over that line grows it up, and what stands under it grows it down. The line
    is the edge the card is attached by (`attachedEdge`): its foot above its subject, so it
    grows up over its transcript and leaves the words the thread is about in view, and its
-   top beside or below it. Beside its subject it also rises (`rises`; `size-rises` in
-   placement-rules.json): it may outgrow the room below its top, and the window's foot lifts
-   it, so an answer arriving stays in view with the turn it answers, and its top stays where
-   it stood, so a shorter thread brings it back down. While the user writes words in its
+   top beside or below it. Beside or above its subject it also rises (`rises`; `size-rises`
+   in placement-rules.json): it may outgrow the room on its line's side, and the window's
+   edge it meets holds it in. Beside, the window's foot lifts it, so an answer arriving stays
+   in view with the turn it answers, and its top stays where it stood, so a shorter thread
+   brings it back down. Above, the window's head holds it over its subject's top, as over a
+   screenshot that fills the window, so the answer shows whole rather than in a transcript
+   scrolling inside the room above the subject. While the user writes words in its
    reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
    top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
@@ -64,8 +68,9 @@
    card fills the room above those words, the draft takes its room from the transcript. A
    card that already covers those words, as where the window's head holds it over a section
    taller than the window, grows down as the user types instead (comment-placement.js,
-   `stood`). Its send gives back the lines the draft took, and its transcript scrolls to
-   the sent turn, where a card beside its subject grows down past the box. Nothing else
+   `stood`). Its send gives back the lines the draft took and leaves the box for the
+   thread, so the card rises, as beside its subject: it grows up from its foot until the
+   window's head holds it, then down past the box. Nothing else
    chooses the line, whatever the user pressed, and the card remembers no press or send
    (`keptLine`). News at the thread's end shows at once where that line keeps still what
    the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
@@ -188,7 +193,7 @@ import { labelWords } from "../../lib/words.js";
 import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
-import { Leave, LeavingSchema, type Leaving } from "../../records/dialog-opening.js";
+import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
@@ -334,8 +339,6 @@ const MarginCardProps = Schema.Struct({
   shown: ShownCard,
   // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
   opener: Schema.Boolean,
-  // Where the close that took the card away lets go of the user it held (`close`).
-  leaving: Schema.NullOr(LeavingSchema),
 });
 type MarginCardProps = (typeof MarginCardProps)["Type"];
 
@@ -351,7 +354,6 @@ const MarginCardMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closing: {
     snapshot: Schema.declare((value): value is ShownCardProps => isObject(value)),
-    landing: Schema.NullOr(LeavingSchema),
   },
   FadeFinished: {},
   Stepped: { delta: Schema.Literals([-1, 1]) },
@@ -477,7 +479,8 @@ export function createMarginCard({
   // reading's (`drawn`); everything about its live entry, thread record, and opener
   // control derives from the inventory.
   // A close that takes the card away records with it where it lets go of the user the
-  // card held (`close`), so the card standing again owes no one that landing.
+  // card held (`close`), which the view hands on as it hears the close (`LeaveCard`);
+  // the card standing again owes no one that landing.
   const cardPlace = createStateAtom<{
     readonly place: CardIntent | null;
     readonly leaving: Leaving | null;
@@ -613,12 +616,10 @@ export function createMarginCard({
         },
       },
       opener: shown !== null && openerControl(get) !== null,
-      leaving: shown ? null : get(cardPlace.atom).leaving,
     };
   }).pipe(
     Atom.withEquality<MarginCardProps>(
-      (a, b) =>
-        a.opener === b.opener && a.leaving === b.leaving && sameShown(a.shown, b.shown),
+      (a, b) => a.opener === b.opener && sameShown(a.shown, b.shown),
     ),
   );
   const CardProps = UiAtom.share(cardPropsAtom, { name: "MarginCardProps" });
@@ -1164,7 +1165,9 @@ export function createMarginCard({
                     if (!stillCurrent()) return null;
                     const kept = keptLine(card, side);
                     const line = seat.adopted ? attachedEdge(side) : kept.line;
-                    const rises = !seat.adopted && line === "top" && kept.beside;
+                    const rises =
+                      !seat.adopted &&
+                      (line === "top" ? kept.beside : line === "foot" && !kept.writing);
                     keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
                     const { reference, placement, middleware, plane } = seat.options(
                       ui,
@@ -1527,6 +1530,14 @@ export function createMarginCard({
       return Component.noop;
     }),
   );
+  // Hands on the user whom the card's close let go of, as the card's place records
+  // (`close`). The card's own fields stand inert as it fades, so the landing lets go of
+  // one still holding focus (records/dialog-opening.js, `leaveCommand`).
+  const LeaveCard = leaveCommand(
+    "MarginCard.leave",
+    () => cardPlace.peek().leaving,
+    CardRef,
+  );
 
   const MarginCard = Html.component({
     name: "MarginCard",
@@ -1537,24 +1548,17 @@ export function createMarginCard({
     init: () => ({ fading: null, first: false }),
     onPropsChange: (props, previous) => {
       if (props.shown === null && previous.shown !== null)
-        return MarginCardMessage.Closing({
-          snapshot: previous.shown,
-          landing: props.leaving,
-        });
+        return MarginCardMessage.Closing({ snapshot: previous.shown });
       if (props.shown !== null && previous.shown === null)
         return MarginCardMessage.Opened();
       return undefined;
     },
     update: {
       Opened: ($) => $.evolve({ fading: null }),
-      Closing: ($, { snapshot, landing }) => {
-        const closing = $.evolve({ fading: snapshot }).run(Act.make({ act: "left" }));
-        // The card's own fields stand inert as it fades, so the landing lets go of one
-        // still holding focus (records/dialog-opening.js, `Leave`).
-        return landing
-          ? closing.run(Leave.make({ leaving: landing, layer: CardRef }))
-          : closing;
-      },
+      Closing: ($, { snapshot }) =>
+        $.evolve({ fading: snapshot })
+          .run(Act.make({ act: "left" }))
+          .run(LeaveCard.make({})),
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
           ? $.model
@@ -1816,7 +1820,7 @@ export function createMarginCard({
   // `release`); one the reading moved elsewhere, as the floating panel or a seat taking
   // it, retires only the card's own place, as the card stops drawing it (`Left`). A user
   // the close holds is handed on as `landing` says once the draw that closed the card
-  // has committed (`Leave`).
+  // has committed (`LeaveCard`).
   function close(landing: Leaving | null = null) {
     const closed = ownPlace();
     if (!closed) return;

@@ -108,8 +108,11 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile(""))
 
 
-def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(browser, serve):
-    """A visible SVG stroke remains a usable comment target despite its zero-height box."""
+def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(
+    chromium_browser, serve
+):
+    """A visible SVG stroke remains a usable comment target despite its zero-height box.
+    Chromium gives a horizontal line that box; Firefox's box holds the stroke."""
     source = leaf_page(
         "Horizontal line comment",
         """
@@ -128,7 +131,7 @@ def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(browser,
         "text": "Check this line.",
         "anchor": {"element": "hline"},
     }
-    page = open_page(browser, serve(source, events=[comment]))
+    page = open_page(chromium_browser, serve(source, events=[comment]))
     margins_laid_out(page)
 
     line = page.locator("#hline")

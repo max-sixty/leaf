@@ -9,7 +9,7 @@ from browser.controls.test_focus import (
     RUN_SHORTFALL,
     edges_page,
 )
-from in_page import controls_focus
+from in_page import controls_focus, focus
 from playwright.sync_api import expect
 from render_cases_layout import WIDE_DIFF_PAGE
 from render_cases_navigation import DIFF_PAGE
@@ -21,31 +21,29 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def _tab_stops_on_diff_code(page, diff):
-    """Whether Tab, pressed once round the page's whole sequence, lands on the code box
-    `diff` draws: the reach the browser gives an overflowing scroller natively."""
-    page.evaluate("document.activeElement?.blur()")
-    page.evaluate("window.tabStops = new Map()")
-    first, landed = None, False
+    """Whether Tab, pressed from the top of the page until it leaves the page's last
+    stop, lands on the code box `diff` draws: the reach the browser gives an
+    overflowing scroller natively. The pass ends where focus leaves the document's
+    stops, rather than where it comes round to the first again, since a browser with
+    no toolbar to Tab through, as Playwright's Firefox, starts the next pass from the
+    page's selection, which the comment box leaves at its own edge."""
+    focus.release_focus(page)
+    landed, stepped = False, False
     for _ in range(200):
         page.keyboard.press("Tab")
         stop = page.evaluate(
             """(diff) => {
             const at = document.activeElement;
             if (!at || at === document.body) return null;
-            const seen = window.tabStops;
-            if (!seen.has(at)) seen.set(at, seen.size);
-            return { id: seen.get(at),
-                     code: at.matches(`#${diff} code[data-code]`) };
+            return at.matches(`#${diff} code[data-code]`);
         }""",
             diff,
         )
-        if stop is None:
-            continue
-        if stop["id"] == first:
+        if stop is None and stepped:
             return landed
-        first = stop["id"] if first is None else first
-        landed = landed or stop["code"]
-    raise AssertionError("Tab never came round the page")
+        stepped = stepped or stop is not None
+        landed = landed or bool(stop)
+    raise AssertionError("Tab never left the page's last stop")
 
 
 def test_a_scroll_box_a_diff_draws_takes_the_keyboard(browser, serve):

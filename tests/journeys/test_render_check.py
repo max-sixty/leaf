@@ -33,6 +33,7 @@ from browser.test_render_check import (
 )
 from in_page import render_check, restore_cases
 from interact_support import (
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -96,7 +97,7 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
-from leaf_dev.browser import chromium_metrics
+from leaf_dev.browser import chromium_alone, chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -368,8 +369,9 @@ def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fau
     errors = [failure.values["error"] for failure in failures]
     assert all('File "' not in error for error in errors), failures
     if fault == "exception":
+        # Firefox's stack, unlike V8's, has no header line naming the error's type.
         assert all(
-            "TypeError: probe import rejected" in error
+            "probe import rejected" in error
             and "loadBrowserProbes" in error
             and "probes/index.js:" in error
             for error in errors
@@ -926,37 +928,7 @@ def test_the_render_check_reads_widgets_in_the_page_and_in_replies_alike(
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Paint = Html.component({\n"
-        '  name: "lf-paint",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) => root.children(\n"
-        "      h.svg\n"
-        '        .attr("width", "160")\n'
-        '        .attr("height", "80")\n'
-        '        .attr("viewBox", "0 0 160 80")\n'
-        "        .children(\n"
-        "          h.rect\n"
-        '            .attr("data-id", "missing")\n'
-        '            .attr("width", "70")\n'
-        '            .attr("height", "70")\n'
-        '            .attr("fill", "var(--accent-glow)"),\n'
-        "          h.rect\n"
-        '            .attr("x", "80")\n'
-        '            .attr("width", "70")\n'
-        '            .attr("height", "70")\n'
-        '            .attr("fill", "var(--diagram-safe)"),\n'
-        "        ),\n"
-        "    )),\n"
-        "});\n"
-        'export default defineWidget("lf-paint", Paint);\n'
+        (WIDGET_FIXTURES / "generated-paint.js").read_text()
     )
     source = leaf_page(
         "widgets in the page and in replies",
@@ -1401,7 +1373,7 @@ def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
 
 
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
-    browser, serve, live_page
+    browser, serve, live_page, static_site, tmp_path
 ):
     """The gate's browser holds no key for another live Leaf page, so its frame
     would fail the page framing it with a fault that page's author can't fix.
@@ -1411,12 +1383,16 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     framed, _ = live_page("framed", "Framed")
     named, _ = live_page("named", "Named", host="tail.example")
     named_loopback = f"http://127.0.0.1:{urlsplit(named).port}"
-    other = urlsplit(
-        serve(leaf_page("Other", "<h1>Other</h1>"), packages=(), token="other-secret")
+    # A plain frame reports during parsing, without a second runtime to start
+    # or a browser-specific console message for a refused document.
+    directory = tmp_path / "other"
+    directory.mkdir()
+    (directory / "index.html").write_text(
+        '<!doctype html><title>Other</title><script>console.error("Framed fault")</script>'
     )
-    other = f"{other.scheme}://{other.netloc}"
+    other = static_site(directory)
     frames = "".join(
-        f'<iframe src="{src}/" title="{title}" '
+        f'<iframe src="{src}" title="{title}" '
         'style="display:block;width:100%;height:200px;border:0"></iframe>'
         for src, title in (
             (framed, "Another Leaf page"),
@@ -1429,8 +1405,7 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
         serve(leaf_page("Framing", f"<h1>Framing</h1>{frames}"), packages=()),
     ).failures
     assert failures and all(
-        failure.code == "console-error"
-        and other in failure.values["text"] + failure.values["url"]
+        failure.code == "console-error" and failure.values["text"] == "Framed fault"
         for failure in failures
     ), failures
 
@@ -1569,6 +1544,7 @@ customElements.define("author-card", class extends HTMLElement {
     failures = reading.failures
 
     assert not [f for f in failures if "author-card" in f.at + str(f)], failures
+    chromium_alone(browser, "places issues DevTools' Issues panel raises")
     # Delivery serves media under the revision, so the issue names that URL.
     issues = [f for f in reading.advice if f.code == "devtools-issue"]
     # Chromium may emit the same issue for a frame more than once. The gate's
@@ -1634,7 +1610,7 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     page.lf_resize_notices = []
     resized(page, 1200, 900)
 
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     started = []
     cdp.on("Animation.animationStarted", lambda event: started.append(event))
     cdp.send("DOM.enable")
@@ -1764,6 +1740,8 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
     down inside another one included: each started child starts its own."""
     content = SAMPLE_FAULT
     if nested:
+        # The outer sample needs its own window. A block grows to fit its body,
+        # so the 400vh spacer would quadruple the frame's height on every resize.
         content = (
             '<p id="outer-words">Outer.</p><div style="height: 400vh"></div>'
             '<lf-sample id="inner"><template id="inner-source" data-sample>'
@@ -1772,7 +1750,8 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
     source = leaf_page(
         "Far fault",
         '<p id="words">Words.</p><div style="height: 400vh"></div>'
-        '<lf-sample id="far"><template id="far-source" data-sample>'
+        f'<lf-sample id="far"{" window" if nested else ""}>'
+        '<template id="far-source" data-sample>'
         f"{content}</template></lf-sample>",
     )
     failures = render_check_model.render_revision(

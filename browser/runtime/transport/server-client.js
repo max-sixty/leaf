@@ -1,7 +1,7 @@
 /* Compiled from server-client.ts by build/typescript.mjs; edit that file. */ /* The delivery gate, the event and media doors, the page's JSON requests, and the
    page's error channel to the agent.
 
-   A document speaks the generation of the layer record it was served under, and runs
+   A document speaks the identity of the layer it was served under, and runs
    the runtime of the Leaf that served it (`runtime_selection.py`), both of which its
    server names in the document (`DELIVERY`). `admitResponse` observes the session
    metadata of every answer from the page's server and checks every successful payload
@@ -324,7 +324,7 @@ function createServerClient({
   const logInteraction = interactionLog.record;
   const holdWaiting = errors.holdingError();
   const {
-    layer: layerGeneration,
+    layer: layerIdentity,
     release,
     probe,
     runtime: runtimeIdentity,
@@ -348,8 +348,8 @@ function createServerClient({
       Effect.sync(() => {
         if (!response.ok) return undefined;
         if (!sameRuntime(response)) return true;
-        const generation = response.headers.get("Leaf-Layer");
-        return generation ? generation !== layerGeneration : undefined;
+        const identity = response.headers.get("Leaf-Layer");
+        return identity ? identity !== layerIdentity : undefined;
       }),
     ).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -410,7 +410,7 @@ function createServerClient({
 
   function layerHeadersFn(headers              ) {
     const result = new Headers({
-      ...(layerGeneration && { "Leaf-Layer": layerGeneration }),
+      ...(layerIdentity && { "Leaf-Layer": layerIdentity }),
       ...(runtime.currentRevision && {
         "Leaf-View-Revision": String(runtime.currentRevision),
       }),
@@ -441,11 +441,12 @@ function createServerClient({
     runtime.keyRefused = response.status === KEY_REFUSED;
   }
 
-  function sameLayerFn(generation        ) {
-    if (generation === layerGeneration) return true;
+  function sameLayerFn(identity        ) {
+    if (identity === layerIdentity) return true;
     // Say what is about to happen before it happens. The user is looking at a page
-    // that `page init` has moved out from under, and a tab that reloads itself with
-    // nothing said is a page that appears to have lost their place for no reason.
+    // whose packages `page init` or `package install` has moved out from under it, and
+    // a tab that reloads itself with nothing said is a page that appears to have lost
+    // their place for no reason.
     reloadDelivery("Leaf has been updated — reloading this page.");
     return false;
   }
@@ -465,8 +466,8 @@ function createServerClient({
       reloadNow("Leaf has been updated — reloading this page.");
       return false;
     }
-    const generation = response.headers.get("Leaf-Layer");
-    if (ofThisLayer && generation && !sameLayerFn(generation)) return false;
+    const identity = response.headers.get("Leaf-Layer");
+    if (ofThisLayer && identity && !sameLayerFn(identity)) return false;
     if (!sameRuntime(response)) {
       reloadDelivery("Leaf has been updated — reloading this page.");
       return false;

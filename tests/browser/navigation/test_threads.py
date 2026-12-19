@@ -7,7 +7,11 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
 from in_page import landing, navigation_threads
-from interact_support import append_carried_log_record, element_declaration
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    element_declaration,
+)
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
@@ -16,9 +20,11 @@ from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
+    allow_clipboard,
     available_commands,
     command_reference_rows,
     comment_note,
+    copied_text,
     field_press,
     held_frames,
     holding,
@@ -361,41 +367,7 @@ def test_the_thread_walk_starts_at_a_fresh_fragment_reading(browser, serve, shad
         declaration["shadow"] = True
         layer_registry = {"lf-shadow-reading": declaration}
         layer_widgets = {
-            "lf-shadow-reading.js": """
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, sourceText, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
-
-const StageReading = Mount.make(
-  "test/NavShadowReading",
-  { args: { words: Schema.String } },
-  (node, initial) =>
-    Effect.sync(() => {
-      const host = node.closest("lf-shadow-reading");
-      if (!host) return Component.noop;
-      const paragraph = document.createElement("p");
-      paragraph.textContent = initial.words;
-      shadowStage(host, [paragraph]);
-      return Component.noop;
-    }),
-);
-
-const ShadowReading = Html.component({
-  name: "NavShadowReading",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.onMount(
-      StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
-    ))),
-});
-
-export default defineWidget("lf-shadow-reading", ShadowReading);
-"""
+            "lf-shadow-reading.js": (WIDGET_FIXTURES / "shadow-reading.js").read_text()
         }
     url = serve(
         leaf_page(
@@ -424,8 +396,9 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     ]
     page = open_page(browser, f"{url}#destination")
     expect(page.locator("#destination")).to_be_in_viewport()
+    # Nothing selected: Chromium leaves no selection, and Firefox a caret of its own.
     assert page.evaluate(
-        "() => document.activeElement === document.body && getSelection().focusNode === null"
+        "() => document.activeElement === document.body && getSelection().isCollapsed"
     )
     assert navigation_threads.reading_in_shadow(page) == shadow
     page.keyboard.press("t")
@@ -644,7 +617,11 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     """The `c` a thread stop's reply box says turns transparent while something stands
     over it, and a chip says `c` at its place instead, over what covers the key; once
     nothing does, the box says it again and the chip goes. A margin layout pass, which
-    may move a pin over the key, has the keys read again."""
+    may move a pin over the key, has the keys read again. The chips' layer measures
+    once each draw of the page has committed, the face it withholds and the chip it
+    seats included (readings/key-badges/command-hints.js, `PlaceChips`), and the
+    measurement after those draws finds what the last one found, so the page then rests
+    and asks for no frame."""
     url = serve(
         leaf_page(
             "a reply draft",
@@ -684,6 +661,9 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     layout_passes.say_pass(page)
     expect(key).to_have_css("opacity", "0")
     expect(chip).to_have_text("c")
+    # Frames for the draws and the measurements after them to land, then as many again.
+    navigation_threads.unsettled_frames(page, 30)
+    assert navigation_threads.unsettled_frames(page, 60) == 0
     at = key.bounding_box()
     shown = chip.bounding_box()
     assert at and shown
@@ -874,7 +854,7 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     band = landing.band(page)
     page.wait_for_function(
         """({top, bottom}) => {
-          const range = [...(CSS.highlights.get('lf-mark-here') ?? [])][0];
+          const range = [...(CSS.highlights.get('lf-mark-lit') ?? [])][0];
           if (!range) return false;
           const rect = range.getBoundingClientRect();
           return Math.abs((rect.top + rect.bottom) / 2 - (top + bottom) / 2) < 2;
@@ -1899,7 +1879,7 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
             "text": "At the last paragraph.",
         },
     )["id"]
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, thread_url(url, root, "p59"), context=context)
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     message = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
@@ -1918,12 +1898,8 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
         "",
     )
     page.locator(".lf-fp-thread-controls .lf-resolve").focus()
-    page.keyboard.press("y")
-    page.wait_for_function(
-        "copied => navigator.clipboard.readText().then((now) => now !== copied)",
-        arg=copied,
-    )
-    assert page.evaluate("navigator.clipboard.readText()") == copied.replace(
+    opening = thread.locator(f'.lf-msg[data-lf-event="{root}"] .lf-msg-link')
+    assert copied_text(opening, lambda: page.keyboard.press("y")) == copied.replace(
         reply, root
     )
 
@@ -1950,7 +1926,7 @@ def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
             "text": "At the last paragraph.",
         },
     )["id"]
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, thread_url(url, root, "p59"), context=context)
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     opening = thread.locator(f'.lf-msg[data-lf-event="{root}"]')
@@ -2013,11 +1989,12 @@ def test_a_finger_copies_a_reply_s_link(browser, serve):
             "text": "At the last paragraph.",
         },
     )["id"]
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, thread_url(url, root), context=context)
     message = page.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{reply}"]')
@@ -2224,7 +2201,9 @@ def test_thread_url_reveals_a_tab_despite_its_generated_display_fragment(
         linked_thread(page, "anchor01").locator('.lf-msg[data-lf-event="answer01"]')
     ).to_be_focused()
     expect(page.locator("#target")).to_be_in_viewport()
-    assert page.evaluate("history.length") == 2
+    # The opening added no entry of the page's: `history.length` would also count the
+    # blank entry Chromium opens a tab on, which Firefox replaces.
+    assert page.evaluate("navigation.entries().length") == 1
     # The view holder names the view it opened beside the thread, and the entry keeps both:
     # the thread by the reply the link named, or by its own id where the view holder's
     # rename came before the thread stood open and the entry was named again after.

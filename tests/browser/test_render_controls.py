@@ -8,7 +8,6 @@ from journeys.test_render_controls import (
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
-    Traffic,
     holding,
     leaf_page,
     open_page,
@@ -53,9 +52,9 @@ def _whole_and_apart(*marks):
 def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction):
     """Every badge on a control stays whole beside the others, a two-digit count among
     them: a margin entry's count and unread dot, in the rail and as a pin, and the
-    leaf's count, news and error, which are wider together than the leaf, clear inside
-    the panel in its row and on the folded tile's outline, in either direction
-    (`.lf-badges`, controls.css)."""
+    Leaf icon's count, news and error, which are wider together than the Leaf icon,
+    clear inside the panel in its row and on the folded tile's outline, in either
+    direction (`.lf-badges`, controls.css)."""
     source = leaf_page(
         "Badges",
         '<p id="answered">Twelve answers wait here.</p><p id="asked">One question.</p>',
@@ -125,7 +124,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
         stands = page.evaluate(_BADGE_STANDING, [m.element_handle() for m in marks])
         if rest == "row":
             # In the row the panel's card clips what crosses its edge, so each badge
-            # stands clear inside it, whichever end of the row the leaf stands at.
+            # stands clear inside it, whichever end of the row the Leaf icon stands at.
             assert all(clear >= 4 - 0.5 for clear in stands["clear"]), stands
         else:
             # Folded, each badge is centred on the tile's outline: one at a corner on
@@ -133,7 +132,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
             assert all(abs(off) <= 1 for off in stands["outline"]), stands
 
 
-# How each of the leaf's badges stands against the panel's card: how far its box
+# How each of the Leaf icon's badges stands against the panel's card: how far its box
 # stands inside the card's edges (`clear`), and how far the centre of its end, a
 # circle the badge's height across, stands from the card's outline, a rectangle
 # with rounded corners (`outline`, positive outside).
@@ -161,8 +160,8 @@ _BADGE_STANDING = """marks => {
 def _dot_places(browser, serve, events, counted):
     """How far each control's dot stands from the left end of its badges' row, on a
     page whose controls show a count or none: the margin entry for `answered` in the
-    rail and as a pin, and the folded leaf. Each reading finds the row and its dot in
-    one call, since the runtime redraws an entry's badges."""
+    rail and as a pin, and the Leaf icon of the folded panel. Each reading finds the row
+    and its dot in one call, since the runtime redraws an entry's badges."""
     source = leaf_page(
         "Dots", '<p id="answered">Answers wait here.</p><p id="asked">A question.</p>'
     )
@@ -195,8 +194,8 @@ def _dot_places(browser, serve, events, counted):
 def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
     """A control's dot stands where it stood without a count once a count shows beside
     it: a margin entry's unread dot beside its count of threads, in the rail and as a
-    pin, and the folded leaf's news dot beside its count of what is On me (`.lf-badges`,
-    controls.css)."""
+    pin, and the news dot of the folded panel's Leaf icon beside its count of what is
+    On me (`.lf-badges`, controls.css)."""
     answer = {
         "kind": "comment",
         "author": "agent",
@@ -237,9 +236,10 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     browser, serve, subtests
 ):
     """A margin entry's count badge wears accent blue for threads and agent workflows,
-    user green (`--lf-ok-ink`, matching the leaf's On Me count) when any item awaits
-    the user, and neutral ink otherwise. It stands on the top-right corner across rail,
-    pin, and leaf, keeping clear of the window's edge on a flush 390px block."""
+    user green (`--lf-ok-ink`, matching the Leaf icon's On Me count) when any item
+    awaits the user, and neutral ink otherwise. It stands on the top-right corner across
+    rail, pin, and Leaf icon, keeping clear of the window's edge on a flush 390px
+    block."""
     source = leaf_page(
         "Count colours and corner",
         '<p id="fyi">Two non-question threads.</p>'
@@ -321,8 +321,8 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     expect(leaf_dot).to_be_visible()
     expect(custom_count).to_have_text("2")
 
-    # Geometry: count sits right of dot across leaf, rail, and pin, and stays clear of
-    # the 390px right edge including its 2px paper ring.
+    # Geometry: count sits right of dot across Leaf icon, rail, and pin, and stays clear
+    # of the 390px right edge including its 2px paper ring.
     assert leaf_count.bounding_box()["x"] > leaf_dot.bounding_box()["x"]
     for width, place in ((1440, "rail"), (700, "pin")):
         resized(page, width, 900)
@@ -611,7 +611,6 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     sample = page.locator("#first-practice")
     expect(sample.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     held = []
     event_url = child.evaluate("new URL('api/event', document.baseURI).href")
     page.route(event_url, lambda route: held.append(route))

@@ -8,6 +8,8 @@ from browser.test_render_code_reading import open_keyboard_shortcuts
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
+    copied_text,
     leaf_page,
     open_page,
     scroll_settled,
@@ -28,7 +30,7 @@ def test_code_reference_keeps_command_context_and_cancel_destination(browser, se
     )
     page = open_page(browser, live_url(serve(source)), context=context)
     pre = page.locator("#code .lf-code-source")
-    # The leaf's menu goes away as its row opens the reference, so the leaf is the
+    # The Leaf menu goes away as its row opens the reference, so the Leaf icon is the
     # door the reference returns to.
     leaf = page.locator(".lf-fp-leaf")
     reference = page.locator(".lf-command-reference")
@@ -71,11 +73,12 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
         f'<lf-code id="code" hi="2"><pre><code class="language-python">{escape(code)}</code></pre></lf-code>',
     )
     url = live_url(serve(source))
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     host = page.locator("#code")
@@ -83,7 +86,8 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     # What lf-code draws for Leaf's readers: a Copy control in its toolbar, the word
     # its highlighted line says to a listener (`quietWord`), and its `w` (`withKeys`),
     # which the command reference lists once the user is in the block.
-    expect(host.locator('.lf-code-bar > [aria-label="Copy code"]')).to_have_count(1)
+    copy = host.locator('.lf-code-bar > [aria-label="Copy code"]')
+    expect(copy).to_have_count(1)
     expect(host.locator(".lf-code-line[data-lf-hi] > .lf-quiet")).to_have_text(
         "highlighted"
     )
@@ -118,11 +122,11 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     expect(pre).to_be_focused()
     assert pre.evaluate("e => e.scrollLeft") >= horizontal
     open_keyboard_shortcuts(page)
-    page.locator(".lf-command-reference").get_by_role(
+    command = page.locator(".lf-command-reference").get_by_role(
         "option", name=re.compile(r"^Copy code\b")
-    ).tap()
+    )
+    assert copied_text(copy, command.tap) == code.rstrip("\n")
     expect(pre).to_be_focused()
-    assert page.evaluate("navigator.clipboard.readText()") == code.rstrip("\n")
     (serve.page_dir / "index.html").write_text(
         source.replace("Original review.", "Revised review.")
     )
@@ -143,8 +147,7 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     rendered(page)
     expect(pre).to_be_focused()
     assert pre.evaluate("e => e.scrollWidth > e.clientWidth")
-    page.keyboard.press("Enter")
-    assert "max_attempts=3" in page.evaluate("navigator.clipboard.readText()")
+    assert "max_attempts=3" in copied_text(copy, lambda: page.keyboard.press("Enter"))
 
 
 def test_code_scroll_mode_pins_line_numbers_elisions_and_notes(browser, serve):

@@ -25,7 +25,7 @@ def grade(
     package = tmp_path / "page" / home
     (package / "widgets").mkdir(parents=True)
     (tmp_path / "page" / "index.html").write_text(page)
-    write_layer(tmp_path / "page", {"packages": list(selects), "generation": "0" * 32})
+    write_layer(tmp_path / "page", {"packages": list(selects)})
     (package / "registry.json").write_text(json.dumps({tag: {} for tag in declared}))
     for name, text in modules.items():
         (package / "widgets" / name).write_text(text)

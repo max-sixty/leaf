@@ -13,12 +13,12 @@ const outro = () => {
   return outro;
 };
 
-let generation = 0;
-// A new layer generation, which every kept reading answers to, with `lf-staged`
+let layers = 0;
+// A new layer identity, which every kept reading answers to, with `lf-staged`
 // declared as a widget drawing a shadow tree.
 const fresh = () => {
   registry["lf-staged"] = { shadow: true };
-  registry.$layer = { ...registry.$layer, generation: `pieces-${(generation += 1)}` };
+  registry.$layer = { ...registry.$layer, identity: `pieces-${(layers += 1)}` };
 };
 
 /** Stage a declared tree of two parts before the outro, the first's paragraph holding

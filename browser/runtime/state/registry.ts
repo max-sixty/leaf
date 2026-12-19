@@ -65,8 +65,8 @@ const recordSlot = (record: StateRecord) =>
   JSON.stringify([record.kind, "attr" in record ? record.attr : null]);
 // Every tag's verbs, and the tags each recorded slot selects.
 const indexedState = () => {
-  const generation = registry.$layer?.generation;
-  if (typeof generation !== "string" || !generation)
+  const identity = registry.$layer?.identity;
+  if (typeof identity !== "string" || !identity)
     throw new Error("leaf: state vocabulary requested before registry loaded");
 
   const specs: { tag: string; verb: string; spec: ActionSpec }[] = [];

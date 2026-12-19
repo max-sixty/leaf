@@ -65,9 +65,9 @@ leaf-text.lf-response-control,
   overflow-wrap: anywhere;
   --lf-measure: none;
 }
-/* A `<lf-panel-trigger>` written inside a message must not reserve room, including in
+/* A `<lf-leaf-icon>` written inside a message must not reserve room, including in
    page-owned `ThreadCards` outside chrome. */
-.lf-msg-body lf-panel-trigger {
+.lf-msg-body lf-leaf-icon {
   display: none;
 }
 /* The user's own words and pictures end as far inside the thread's column as they

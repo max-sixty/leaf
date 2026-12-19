@@ -119,7 +119,6 @@ import {
   WidgetRootRef,
 } from "../readings/widget-primitives.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { repaint } from "../dom/repaint.js";
 import {
   EMPTY_UNIT_ORIGINS,
   unitOriginsAtom,
@@ -136,11 +135,7 @@ import {
   upgrades,
 
 } from "../state/registry.js";
-import {
-  presentDocument,
-  whenApplicationPresented,
-  widgetRegion,
-} from "../state/semantic-state.js";
+import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
   outputProducer,
@@ -168,8 +163,13 @@ import {
 
 
 } from "./data.js";
-import { leafServicesLayer } from "./leaf-services.js";
+import {
+  leafServicesLayer,
+
+
+} from "./leaf-services.js";
 import { SeatOutlets } from "../records/thread/outlets.js";
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   presentationClaims,
 
@@ -207,7 +207,10 @@ const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Hand every seated widget an equal copy of its state, as the render check does to find
  *  one whose drawing builds on its last, and wait until the page stands presented with
- *  what they drew. */
+ *  what they drew. The wait starts past the flush that draws the copies, since a widget
+ *  can claim its region a flush later, as one whose `onPropsChange` issues a Command
+ *  that places a `Busy` does, or one among more than a hundred whose Commands Effect UI
+ *  starts after the first hundred. */
 export async function replayWidgets()                {
   documentRuntime.registry.update(replaysAtom, (n) => n + 1);
   await afterDraw(whenApplicationPresented);
@@ -658,24 +661,12 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// Presents the document once a widget stands rendered, since a widget held at the page's
-// first draw stands placed while it still shows placeholders.
-const PresentDocument = Command.make("leaf/SeatPresentDocument", {}, () =>
+// Has placement place every anchor again once a widget stands rendered, since a widget
+// held at the page's first draw stands placed while it still shows placeholders
+// (records/thread/anchor-placement.js, `placeAgain`).
+const PlaceAgain = Command.make("leaf/SeatPlaceAgain", {}, () =>
   Effect.sync(() => {
-    void presentDocument();
-    return Component.noop;
-  }),
-);
-
-// Asks for the repaint frame (dom/repaint.js) as the widget's place switches between its
-// loading, drawn and failure views. Each draws its own `<tag>`, so the switch replaces the
-// element a painter may have stamped, as the current location's ring stamps the question
-// the user stands in. The page's walk tells the painters of that replacement only in the
-// page's own words, not inside Leaf's surfaces such as a thread card
-// (records/questions/view.js, `repaintAsPageChanges`).
-const RepaintMarks = Command.make("leaf/SeatRepaintMarks", {}, () =>
-  Effect.sync(() => {
-    repaint();
+    placeAgain();
     return Component.noop;
   }),
 );
@@ -996,6 +987,12 @@ const retrying = (
     ? { attempt: model.attempt, failedProps }
     : { attempt: model.attempt + 1, failedProps: null };
 
+// A widget's component as the seat draws it: it may ask what `defineWidget` admits
+// (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
+// Leaf's services and the mark's press, which this names, so a seat that leaves one out
+// fails to type-check. The rest the widget takes from the tree it draws in.
+
+
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each
 // drawing the widget's `<tag>` from what the seat computes for it (`root`), and
@@ -1054,7 +1051,7 @@ const SeatInner = Html.component({
   view: (h, model) => {
     const { ext, root, told } = h.props;
     const { node, authoredChildren } = ext;
-    const Widget = lazyWidgetFor(node.tag);
+    const Widget               = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
         void Widget.preload();
@@ -1149,8 +1146,7 @@ const SeatRootProps = Schema.Struct({
 // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
 // beside the drawing is told from the box that shows it (`drawRoot`). It stands drawn in
 // each data delivery at the readings its widget drew once it owes nothing, presents
-// the page as the widget first stands rendered, and asks the painters to read the page
-// again as its place switches views (`RepaintMarks`).
+// the page as the widget first stands rendered.
 const settle = ($            ) => {
   const { external, presentation: reports, host, refused } = $.reads;
   const tried = failureIn(reports);
@@ -1170,9 +1166,9 @@ const settle = ($            ) => {
       owes: phase.owes,
     }),
   );
-  if (before === phase.status) return drawn;
-  const switched = drawn.run(RepaintMarks.make());
-  return phase.status === "rendered" ? switched.run(PresentDocument.make()) : switched;
+  return before !== phase.status && phase.status === "rendered"
+    ? drawn.run(PlaceAgain.make())
+    : drawn;
 };
 
 // The seat draws no element: its widget's place draws the widget's `<tag>` from what

@@ -9,6 +9,8 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
+    comment_note,
+    expect_comment_notes,
     held_frames,
     leaf_page,
     open_page,
@@ -124,6 +126,7 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
     page.reload()
     wait_until_ready(page)
     assert not far.evaluate(drawn)
+    expect(comment_note(page, "#log pre")).to_have_text("2 comments")
     # Each travel jumps: a glide across the runs drew each one it passed, for seconds.
     # The second leaves while the first still holds the run drawn, as a held `t` does:
     # the frames that would release it are held.
@@ -183,6 +186,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
     })()"""
     page = open_page(browser, url, init_script=HOLD_QUEUE + ";" + seen, upgraded=False)
     page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
+    expect_comment_notes(page, "#doc-2", 1)
     quote = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote")
     expect(quote).to_be_visible()
     expect(page.locator("#doc-2 [data-lf-source]")).to_have_count(0)

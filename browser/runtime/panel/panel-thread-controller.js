@@ -8,7 +8,7 @@
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what opening a thread in the view shows
      (`showOpened`), what the view does once the card has drawn (`drawn`), and the head
-     line's resolution (`pressResolution`).
+     line's and the field end's resolution (`resolving`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
@@ -266,12 +266,12 @@ export function createPanelThreadController({
   // The press holds the view's height and reads the messages drawn before the news shows,
   // since the card draws what it held in the press's own task: the view lands at the
   // first message the news showed (`setNewsLanding`), and the presses beside the notice
-  // stay under the pointer (box-motion-controller.ts, `head`).
+  // stay under the pointer (box-motion-controller.ts, `headPress`).
   function showNews(id        ) {
     const top = getTrail().at(-1);
     const view = openView();
     if (top?.thread && view) {
-      holdThread(heightOf(view), { immediate: true });
+      holdThread(heightOf(view));
       setNewsLanding(top.thread, view);
     }
     showHeld(id);
@@ -282,10 +282,10 @@ export function createPanelThreadController({
   // the card it resolves or reopens, after holding the view's height: resolving moves on to the
   // next thread (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
-  // in the field. Enter on Resolve runs the thread's command before any click, so the
-  // press holds the view here as a pointer's does on the head line (`head`).
+  // in the field. `r` runs the thread's command with no click, so the command holds the
+  // view here as a press on the head line does (box-motion-controller.ts, `headPress`).
   function resolving(key        , reopen         ) {
-    holdThread(heightOf(openView()), { immediate: true });
+    holdThread(heightOf(openView()));
     return {
       node:
         viewContents()?.outlet.querySelector             (":scope > .lf-page-thread") ??

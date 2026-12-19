@@ -212,7 +212,7 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
 def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     engine, request, serve
 ):
-    """`<lf-fleet>` shifts its focus surface and keeps `<lf-panel-trigger>` in sync
+    """`<lf-fleet>` shifts its focus surface and keeps `<lf-leaf-icon>` in sync
     when clicking into a cross-port framed page (from unfocused body or a hub control),
     clicking back to a non-focusable document area or hub control, pressing Enter into
     the frame, and pressing Escape to return."""
@@ -232,7 +232,7 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
         '<meta charset="utf-8"><title>Fleet Focus</title></head><body>'
         '<main class="layout-full">'
         '<p id="outside">Outside fleet copy</p>'
-        '<lf-fleet id="f"><lf-panel-trigger id="t"></lf-panel-trigger></lf-fleet>'
+        '<lf-fleet id="f"><lf-leaf-icon id="t"></lf-leaf-icon></lf-fleet>'
         "</main></body></html>"
     )
     fleet_url = serve(fleet_html, packages=["ui", "fleet"], reading=False)
@@ -254,8 +254,11 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     head_box = page.locator("lf-fleet .lf-fleet-total").bounding_box()
     assert frame_box is not None and head_box is not None
 
-    # Clicking straight into the framed page from initial unfocused `document.body`
-    # (no `focusout`) shifts focus through `dom/focus.ts`'s `window` `blur` listener.
+    # Clicking straight into the framed page from an unfocused `document.body` (no
+    # `focusout`) shifts focus through `dom/focus.ts`'s `window` `blur` listener. Fleet
+    # takes focus as the page arrives, so a press on the page's own words lets go of it.
+    expect(page.locator("lf-fleet .lf-fleet-shell")).to_be_focused()
+    outside.click()
     page.wait_for_function("() => document.activeElement === document.body")
     page.mouse.click(frame_box["x"] + 200, frame_box["y"] + 200)
     expect(fleet).to_have_attribute("data-lf-focus-surface", "page")
@@ -269,7 +272,7 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     page.wait_for_function("() => document.activeElement === document.body")
 
     # Clicking a hub rail area focuses the hub shell; clicking into the framed page from
-    # a focused hub control shifts both the focus surface and `<lf-panel-trigger>`.
+    # a focused hub control shifts both the focus surface and `<lf-leaf-icon>`.
     page.mouse.click(head_box["x"] + 4, head_box["y"] + 4)
     expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
     expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")

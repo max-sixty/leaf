@@ -30,14 +30,14 @@ export const ON_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 } as const);
 
-// The On view's tabs, each a view of its own, which the leaf opens and puts away.
+// The On view's tabs, each a view of its own, which the Leaf icon opens and puts away.
 export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
   "menu",
   "on-list",
   "threads",
 ]);
 
-// What a press on the leaf opens (`leafOpens`), by the name its label and tooltip give it.
+// What a press on the Leaf icon opens (`leafOpens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Menu",
   user: "On Me",
@@ -46,7 +46,7 @@ export const LEAF_PRESSES = Object.freeze({
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
-// The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
+// The Leaf icon's press by key (`pressLeaf`); the icon itself is the finger's route to it.
 export const LEAF = "panel.floating.leaf";
 // Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
@@ -149,9 +149,10 @@ export interface Opening {
   arrived: boolean;
   landed: boolean;
   // The height the open view holds, a list's or a thread's, or null where it fits what
-  // it holds, and whether the caret in a rewrite holds it (`rewriting`).
+  // it holds, and whether the caret in a rewrite, or in a reply the view's growth would
+  // move, holds it (`writing`).
   room: number | null;
-  rewriting: boolean;
+  writing: boolean;
   // Settles once the opening's view stands, which its own mount says
   // (panel-thread-controller.js, `mountView`), or once a newer opening replaces it
   // (floating-panel.js, `getOpening`): what waits on the view to be drawn waits on
@@ -170,6 +171,6 @@ export function createOpening(id: string): Opening {
     arrived: false,
     landed: false,
     room: null,
-    rewriting: false,
+    writing: false,
   };
 }

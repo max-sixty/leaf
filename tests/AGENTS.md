@@ -115,8 +115,10 @@ its tests or what the gates run.
 Put a new test in the module whose docstring names the behavior it protects, starting
 one where none does. File-side fixtures live in `interact_support.py`, browser fixtures
 in `render_harness.py`, reusable browser cases in `render_cases_*.py`, full-page
-regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages in
-`fixtures/plain/`.
+regressions in `fixtures/pages/` (`examples/AGENTS.md`), ordinary web pages in
+`fixtures/plain/`, and the widgets a test serves in `fixtures/widgets/` (a fixture
+package's in its own `widgets/`), written in TypeScript so the type check holds them to
+the widget API.
 
 - One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
   `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
@@ -163,7 +165,13 @@ initialization is the subject.
 Browser tests use the `browser` and `serve` fixtures, which share one driver and Chromium
 per worker, as `firefox_browser` and `webkit_browser` share their engine's process. A
 case takes another engine only where the engine decides what it asserts, such as a
-native scroll, a focus move, layout or paint, and not where Leaf's code does. Start
+native scroll, a focus move, layout or paint, and not where Leaf's code does. Every
+test that takes `browser` among its fixtures or as an engine parameter also runs in
+Firefox each night, where `--browser firefox` lends Firefox as `browser` (the
+`test-firefox` job); one that asks for it by name at run time stays in Chromium. So a
+test asserts what the user depends on in both engines, and takes a reading only
+Chromium gives, such as `devtools` or a trace, through `chromium_alone`, which skips
+the test in Firefox at that reading. Start
 another browser or subprocess only when its configuration, process boundary or lifetime
 is under test, and add workers only for a measured benefit.
 Panel state lives in `localStorage` and reading position in `sessionStorage`, which a

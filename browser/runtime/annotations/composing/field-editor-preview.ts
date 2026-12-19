@@ -78,9 +78,13 @@ export function createFieldPreview(
     Decoration,
     BlockWrapper,
   }: typeof CodeMirror,
-  { message, reading }: FieldReading,
+  { message, reading, showsSpaces }: FieldReading,
 ) {
   const hide = Decoration.replace({});
+  // Hidden syntax that opens what follows it, such as a code span's opening backtick or
+  // an escape's backslash. It takes no room, so a caret before it and one after it stand
+  // at the same spot, though a letter typed after it goes inside (`openingBefore`).
+  const hideOpening = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
   const link = Decoration.mark({ class: "lf-md-link", inclusive: true });
   const unseen = Decoration.mark({
@@ -310,6 +314,11 @@ export function createFieldPreview(
       return false;
     }
   }
+  // A caret at a code span's start stands beside an empty widget there, outside the
+  // chip, so it takes the caret stop CodeMirror keeps beside a widget
+  // (`cm-widgetBuffer`) rather than the code's own text past the chip's padding, and is
+  // drawn where the next letter lands.
+  const edgeStop = new Spelled("");
   const validFormulas = new Map<string, boolean>();
   const isInlineFormula = (token: Placement["token"]) =>
     token.type === "code_inline" &&
@@ -375,7 +384,11 @@ export function createFieldPreview(
     const add = (from: number, to: number, deco: Decoration) => {
       if (from >= to) return;
       // A hidden range may not hold a line break; such syntax stays drawn.
-      if (deco === hide && state.doc.sliceString(from, to).includes("\n")) deco = dim;
+      if (
+        (deco === hide || deco === hideOpening) &&
+        state.doc.sliceString(from, to).includes("\n")
+      )
+        deco = dim;
       out.push(deco.range(from, to));
     };
     // Whether a link shows words for the external mark to follow (base/links.ts): a
@@ -385,8 +398,8 @@ export function createFieldPreview(
         if (/\S/.test(placed[i]!.words ?? "")) return true;
       return false;
     };
-    // Only a message's top-level paragraphs preserve spaces (rendered.css,
-    // `.lf-msg-text > p`). Their inline tokens follow them in source order.
+    // Where the paragraph that shows its spaces (`showsSpaces`) ends. Its inline tokens
+    // follow it in source order.
     let preserveSpacesUntil = 0;
     for (let placedIndex = 0; placedIndex < placed.length; placedIndex++) {
       const placement = placed[placedIndex]!;
@@ -412,7 +425,7 @@ export function createFieldPreview(
         for (const [a, b, shown] of spelled ?? []) {
           const revealed = reveals(state, a, b);
           if (state.doc.sliceString(a, b).endsWith(shown))
-            add(a, b - shown.length, revealed ? dim : hide);
+            add(a, b - shown.length, revealed ? dim : hideOpening);
           else if (revealed) add(a, b, dim);
           else
             out.push(
@@ -455,8 +468,12 @@ export function createFieldPreview(
             add(words[0], words[1], link);
           }
         }
-        add(from, words[0], syntax);
+        add(from, words[0], syntax === hide ? hideOpening : syntax);
         add(words[1], to, syntax);
+        if (token.type === "code_inline")
+          for (const { empty, head } of state.selection.ranges)
+            if (empty && head === from)
+              out.push(Decoration.widget({ widget: edgeStop, side: 1 }).range(head));
       } else if (token.type === "image") {
         // A replacement a plugin draws may not take a line break, so a picture whose
         // source spans lines stays source. With the caret in its source the picture
@@ -483,8 +500,9 @@ export function createFieldPreview(
             }).range(from, to),
           );
       } else if (token.type === "paragraph_open") {
-        if (token.level === 0 && state.facet(message)) preserveSpacesUntil = to;
-        eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
+        if (showsSpaces(state, token)) preserveSpacesUntil = to;
+        else
+          eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
       } else if (isBlockPlacement(placement, "heading_open")) {
         // Each heading's line names its level, whose size a field that edits a
         // body in place draws it at (text-field.js). A setext heading's underline is
@@ -733,8 +751,8 @@ export function createFieldPreview(
       }
     }
     // The spaces that lead a line, after its containers' markers, the message drops: an
-    // item's indent on its later lines, and the spaces before a paragraph's or a
-    // heading's words or a quote's marker. They stay hidden, never revealed, so the
+    // item's indent on its later lines, and the spaces before a heading's words, a
+    // quote's marker, or a paragraph's words in either (`showsSpaces`). They stay hidden, never revealed, so the
     // words don't jump as the caret arrives or leaves. A nested item's own line keeps
     // its indent in its marker.
     const indents = new Set();
@@ -942,7 +960,23 @@ export function createFieldPreview(
     ],
   });
 
-  return { joints, jointBefore, livePreview };
+  // Where hidden syntax starts that opens what follows `pos` and ends there (`hideOpening`),
+  // or `pos` where none does.
+  function openingBefore(state: EditorState, pos: number) {
+    let at = pos;
+    for (let found = true; found;) {
+      found = false;
+      state.field(livePreview).decorations.between(at, at, (from, to, deco) => {
+        if (deco !== hideOpening || to !== at || from >= at) return;
+        at = from;
+        found = true;
+        return false;
+      });
+    }
+    return at;
+  }
+
+  return { joints, jointBefore, openingBefore, livePreview };
 }
 
 export type FieldPreview = ReturnType<typeof createFieldPreview>;

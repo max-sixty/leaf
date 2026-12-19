@@ -592,7 +592,7 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
     assert claim_record["turn_closed"] is not None
     assert (activity["presence"], activity["state"], activity["answers"]) == (
         "here",
-        "done",
+        "idle",
         [],
     )
     assert socket.closed

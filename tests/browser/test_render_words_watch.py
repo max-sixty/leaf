@@ -3,23 +3,26 @@ forbids (`words_watch.js`): typed words leaving the screen without a key or pres
 
 import base64
 from html import escape
-from urllib.parse import quote
 
 import pytest
 from in_page import render_words_watch
 from playwright.sync_api import expect
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     example_media,
     judge_watches,
     leaf_page,
     open_page,
+    plain_url,
     write,
 )
 
+from leaf_dev.browser import devtools
+
 # A box holding a field, on a page long enough to scroll. What the page does to the box
 # when the user scrolls, presses Escape, or presses elsewhere is the page's `data-on`.
-BOX = """<!doctype html><body style="margin:0">
+BOX = """<body style="margin:0">
 <div id="box"><textarea id="field"></textarea></div>
 <button id="elsewhere" style="position:fixed;right:0;top:0">Elsewhere</button>
 <div style="height: 300vh"></div>
@@ -47,7 +50,7 @@ BOX = """<!doctype html><body style="margin:0">
 
 def box_page(browser, on):
     page = browser.new_page()
-    page.goto("data:text/html," + quote(BOX))
+    page.goto(plain_url(BOX))
     page.evaluate("on => { document.body.dataset.on = on; }", on)
     page.locator("#field").fill("Half a thought")
     return page
@@ -93,8 +96,7 @@ def test_words_a_handler_clears_in_their_own_turn_fail(browser, announced):
     announce = "field.dispatchEvent(new Event('input'));" if announced else ""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             "<textarea id=field></textarea><script>"
             "field.addEventListener('input', (event) => {"
             f" if (event.isTrusted) {{ field.value = ''; {announce} }} }});"
@@ -109,8 +111,7 @@ def test_words_a_handler_clears_in_their_own_turn_fail(browser, announced):
 def test_words_native_submit_inherits_its_press_but_passive_submit_does_not(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<form id="compose">
+        plain_url("""<form id="compose">
           <input id="field" name="comment"><button id="send">Send</button>
         </form><script>
           compose.addEventListener('submit', (event) => {
@@ -152,7 +153,7 @@ def test_words_a_native_paste_observes_only_its_actual_editor_edit(browser, serv
     """The closed editor's paste is an edit; unused paste cannot hide later loss. Each
     operation pastes into its own field, in turn on one page."""
     page = open_page(browser, serve(leaf_page("Paste", "<h1>Paste a reply</h1>")))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     pixels = base64.b64encode(
         (example_media() / "051bee487bfb5d13.png").read_bytes()
     ).decode()
@@ -240,7 +241,7 @@ def test_words_native_editor_commands_commit_only_their_actual_edit(browser, ser
         event.dataTransfer.setData('text/plain', 'Dropped words'));
       document.body.append(source);
     }""")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate(
         "async () => window.clipboardBeforeCommandTest = await navigator.clipboard.read()"
     )
@@ -258,6 +259,26 @@ def test_words_native_editor_commands_commit_only_their_actual_edit(browser, ser
         }""")
 
 
+def test_words_an_input_method_begun_over_lines_replaces_them(browser, serve):
+    """An input method begun over words selected across lines replaces them, as typing
+    over them does: the editor takes them away when the composition starts, before the
+    composition's own input, and that start is the user's edit."""
+    page = open_page(browser, serve(leaf_page("Input method", "<h1>Edit a reply</h1>")))
+    page.evaluate("""() => {
+      const field = document.createElement('leaf-text');
+      field.id = 'field'; document.querySelector('main').append(field);
+    }""")
+    field = page.locator("#field")
+    write(field, "First line.\nSecond line.")
+    field.evaluate("field => field.select()")
+    devtools(page).send(
+        "Input.imeSetComposition",
+        {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},
+    )
+    expect(field).to_have_js_property("value", "にほ")
+    judge_watches()
+
+
 def command_commits_only_its_edit(page, field, command):
     """Work `command` on `field` as a real edit, a cancelled one, a synthetic event and
     an edit a page handler clobbers, judging the words each leaves."""
@@ -266,7 +287,7 @@ def command_commits_only_its_edit(page, field, command):
     def perform():
         if command == "cut":
             field.evaluate("field => field.setSelectionRange(5, field.value.length)")
-            page.context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.dispatchKeyEvent",
                 {"type": "char", "key": "Unidentified", "commands": ["Cut"]},
             )
@@ -340,13 +361,15 @@ def command_commits_only_its_edit(page, field, command):
 
 
 def test_words_editcontext_tracks_the_exact_native_field_and_committed_words(
-    browser, serve
+    chromium_browser, serve
 ):
     """Nonbubbling platform text updates own edits; synthetic updates cannot hide loss.
 
     An enclosing shadow root keeps the editor's host input from reaching window.
     The watch still reads it before an older page handler can clobber the words.
+    Chromium alone has `EditContext`, which CodeMirror edits through on Android.
     """
+    browser = chromium_browser
     context = browser.new_context(
         user_agent="Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"
@@ -538,8 +561,7 @@ def test_words_a_committed_value_editor_close_retires_only_its_exact_edit(
     """
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<native-value-editor id=editor></native-value-editor>
+        plain_url("""<native-value-editor id=editor></native-value-editor>
         <textarea id=other style="position:fixed;right:0;bottom:0"></textarea>
         <script>
           editor.attachShadow({mode: 'open'}).innerHTML =
@@ -694,8 +716,7 @@ def test_words_a_passive_selection_change_cannot_close_a_draft(browser):
     """A programmatic selection cannot put away words held in another field."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<textarea id=field></textarea><p id=passage>A partial word remains selected.</p>
+        plain_url("""<textarea id=field></textarea><p id=passage>A partial word remains selected.</p>
           <script>
           window.selectPassage = () => {
             getSelection().setBaseAndExtent(passage.firstChild, 3, passage.firstChild, 14);
@@ -735,8 +756,7 @@ def test_words_a_native_disclosure_puts_away_its_fields(browser, route, shadow):
     )
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             f"<details open><summary><strong>Fold</strong></summary>{field}</details>"
         )
     )
@@ -760,8 +780,7 @@ def test_words_a_prevented_disclosure_press_cannot_own_a_passive_close(
     )
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(f"""<details open><summary>Fold</summary><textarea id=field></textarea></details>
+        plain_url(f"""<details open><summary>Fold</summary><textarea id=field></textarea></details>
         <script>
           document.querySelector('summary').onclick = async event => {{
             event.preventDefault(); {close_during_press}
@@ -781,8 +800,7 @@ def test_words_a_prevented_disclosure_press_cannot_own_a_passive_close(
 def test_words_a_native_disclosure_cannot_own_passive_loss_outside_it(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<textarea id=field></textarea><details open><summary>Fold</summary>Earlier</details>
+        plain_url("""<textarea id=field></textarea><details open><summary>Fold</summary>Earlier</details>
         <script>
           document.querySelector('summary').onclick = async () => {
             await Promise.resolve();
@@ -800,8 +818,7 @@ def test_words_a_native_disclosure_cannot_own_passive_loss_outside_it(browser):
 def test_words_a_control_in_a_summary_cannot_own_a_passive_disclosure_close(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<details open><summary>Fold <button id=other>Other</button></summary>
+        plain_url("""<details open><summary>Fold <button id=other>Other</button></summary>
         <textarea id=field></textarea></details>
         <script>
           other.onclick = async () => {
@@ -820,8 +837,7 @@ def test_words_a_control_in_a_summary_cannot_own_a_passive_disclosure_close(brow
 def test_words_a_later_listener_can_cancel_native_disclosure_activation(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<details open><summary>Fold</summary><textarea id=field></textarea></details>
+        plain_url("""<details open><summary>Fold</summary><textarea id=field></textarea></details>
         <script>
           const summary = document.querySelector('summary');
           summary.addEventListener('click', async () => {
@@ -843,8 +859,7 @@ def test_words_a_modal_the_browser_dismisses_puts_away_its_fields(browser, route
     that closes the dialog itself instead of accepting the default."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<dialog closedby=any><textarea id=field></textarea></dialog>
+        plain_url("""<dialog closedby=any><textarea id=field></textarea></dialog>
         <script>
           const dialog = document.querySelector('dialog');
           dialog.showModal();
@@ -867,8 +882,7 @@ def test_words_a_modal_the_browser_dismisses_puts_away_its_fields(browser, route
 def test_words_a_modal_a_timer_closes_still_fail(browser, press):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<dialog closedby=any><textarea id=field></textarea></dialog>
+        plain_url("""<dialog closedby=any><textarea id=field></textarea></dialog>
         <script>document.querySelector('dialog').showModal();</script>""")
     )
     page.locator("#field").fill("Keep my words")
@@ -898,7 +912,7 @@ POPOVER = """<button id=open popovertarget=pop>Open</button>
 
 def popover_page(browser):
     page = browser.new_page()
-    page.goto("data:text/html," + quote(POPOVER))
+    page.goto(plain_url(POPOVER))
     page.locator("#open").click()
     page.locator("#field").fill("Keep my words")
     return page
@@ -941,8 +955,7 @@ def test_words_a_popover_a_timer_closes_still_fail(browser, pressed_inside):
 def test_words_a_press_in_the_page_holding_their_frame_puts_away_are_put_away(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             "<iframe srcdoc='<textarea id=field></textarea>'></iframe>"
             "<button id='clear' onclick=\""
             "frames[0].document.getElementById('field').remove()"
@@ -1031,8 +1044,7 @@ def test_words_message_ports_keep_their_scheduling_source(browser, cause):
     </script>""".replace("MODE", repr(cause))
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             f'<iframe id=frame sandbox="allow-scripts" srcdoc="{escape(child, quote=True)}"></iframe>'
             + parent
         )
@@ -1093,7 +1105,7 @@ def test_unclassified_worker_ports_keep_native_message_values(browser):
       }};
     </script>"""
     page = browser.new_page()
-    page.goto("data:text/html," + quote(source))
+    page.goto(plain_url(source))
     page.wait_for_function("window.connected === true")
     page.locator("#send").click()
     page.wait_for_function("window.workerFailed || answers.length === 2")
@@ -1120,8 +1132,7 @@ def test_words_child_work_reads_its_executing_parent_owner(browser, continuation
     )
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             f"<iframe srcdoc='{escape(child)}'></iframe><button id=clear>Clear</button>"
             f"<script>clear.onclick = {action};</script>"
         )
@@ -1149,8 +1160,7 @@ def test_words_a_middle_frame_can_seal_its_parent_callback(browser, passive_midd
     )
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             f"<iframe srcdoc='{escape(middle)}'></iframe><button id=clear>Clear</button>"
             "<script>clear.onclick = () => Promise.resolve().then(() => frames[0].clearChild());</script>"
         )
@@ -1180,8 +1190,7 @@ def test_words_a_component_value_edge_needs_its_own_matching_paint(browser, scen
     native_field = "selected" if scene == "select-filter" else "field"
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(f"""<div id=control></div><button id=clear>Clear</button><button id=other>Other</button>
+        plain_url(f"""<div id=control></div><button id=clear>Clear</button><button id=other>Other</button>
         <script>
           const shadow = control.attachShadow({{mode:'open'}});
           shadow.innerHTML = '<input id=field><input id=selected type=hidden>';
@@ -1240,8 +1249,7 @@ def test_words_an_input_attempt_needs_an_actual_edit_to_replace_its_words(
     native = "textarea" if attempt == "actual-edit" else "input"
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(f"""<div id=control></div><script>
+        plain_url(f"""<div id=control></div><script>
       const shadow = control.attachShadow({{mode:'open'}});
       shadow.innerHTML = '<{native} id=field></{native}>';
       const field = shadow.querySelector('#field');
@@ -1296,8 +1304,7 @@ def test_words_an_input_attempt_needs_an_actual_edit_to_replace_its_words(
 def test_words_redirected_native_typing_does_not_put_away_another_edit(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""<textarea id=field></textarea><textarea id=other></textarea>
+        plain_url("""<textarea id=field></textarea><textarea id=other></textarea>
     <script>
     field.addEventListener('keydown', event => {
       if(event.key !== 'x') return;
@@ -1319,8 +1326,7 @@ def test_words_a_new_gesture_supersedes_a_held_key_without_revoking_its_owned_cl
 ):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
 <native-value-editor id=editor></native-value-editor><textarea id=other style="position:fixed;right:0;bottom:0"></textarea>
 <script>
 editor.attachShadow({mode:'open'}).innerHTML = '<textarea id=field></textarea>';
@@ -1366,8 +1372,7 @@ def test_words_a_slow_send_retains_its_input(browser):
     completion flag bounds the wait; the delay is not a correctness assertion."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             '<textarea id=field></textarea><button id=send style="position:fixed;right:0;top:0">Send</button><script>'
             "send.onclick=()=>setTimeout(()=>{field.remove();window.done=true},3000);"
             "</script>"
@@ -1386,7 +1391,6 @@ def test_words_a_slow_send_retains_its_input(browser):
     [
         ("nextRender", "passive-first"),
         ("afterScript", "input-first"),
-        ("presenter", "passive-first"),
     ],
 )
 def test_coalesced_rendering_jobs_keep_their_own_input_source(
@@ -1415,8 +1419,7 @@ def test_coalesced_rendering_jobs_keep_their_own_input_source(
     )
 
 
-@pytest.mark.parametrize("scheduler", ["nextRender", "presenter"])
-def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve, scheduler):
+def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve):
     """A rendering callback's synchronous turn ends before its uncaptured native await."""
     page = open_page(
         browser,
@@ -1427,7 +1430,7 @@ def test_a_rendering_jobs_returned_async_tail_stays_passive(browser, serve, sche
             )
         ),
     )
-    render_words_watch.tail_on_send(page.locator("#send"), scheduler)
+    render_words_watch.tail_on_send(page.locator("#send"), "nextRender")
     page.locator("#field").fill("This awaited work has no input owner")
     page.locator("#send").click()
     render_words_watch.tail_waits.wait(page)
@@ -1446,8 +1449,7 @@ def test_words_a_held_interval_send_retains_its_input(browser):
     and native cancellation stops the interval after that commit."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
           <textarea id=field></textarea><button id=send style="position:fixed;right:0;top:0">Send</button><script>
           send.onclick = () => {
             const interval = setInterval(() => {
@@ -1474,8 +1476,7 @@ def test_words_unrelated_work_during_a_send_still_fails(browser):
     that press's held completion. Releasing the two operations orders the race."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
           <textarea id=field></textarea><button id=send style="position:fixed;right:0;top:0">Send</button><script>
           const passive = new Promise(resolve => window.loseWords = resolve);
           passive.then(() => { field.remove(); window.lost = true; });
@@ -1502,8 +1503,7 @@ def test_words_a_press_can_put_them_away_before_release(browser):
     will arrive. Hold the actual release instead of waiting for a click time window."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
           <div id=box><textarea id=field></textarea>
           <button id=close>Close</button></div><script>
           document.getElementById('close').addEventListener('pointerdown', () => {
@@ -1537,8 +1537,7 @@ def test_words_restored_after_a_replacement_gap_remain_watched(browser):
     The restoration keeps the watch, so a subsequent passive loss still fails."""
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
           <textarea id=field></textarea>
           <button id=replace style="position:fixed;right:0;top:0">Replace</button>
           <script>
@@ -1596,8 +1595,7 @@ def test_words_an_async_send_owns_its_completion(browser, registration):
         )
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             "<textarea id=field></textarea><button id=send "
             f'style="position:fixed;right:0;top:0"{attribute}>Send</button>'
             f"<script>{bind}</script>"
@@ -1619,8 +1617,7 @@ def test_words_an_async_send_owns_its_completion(browser, registration):
 def test_words_an_async_send_can_put_words_away_before_its_last_await(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
       <textarea id=field></textarea>
       <button id=send style="position:fixed;right:0;top:0">Send</button>
       <script>
@@ -1647,8 +1644,7 @@ def test_words_an_async_send_can_put_words_away_before_its_last_await(browser):
 def test_words_a_passive_async_commit_cannot_borrow_a_waiting_send(browser):
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote("""
+        plain_url("""
       <textarea id=field></textarea>
       <button id=send style="position:fixed;right:0;top:0">Send</button>
       <script>
@@ -1692,8 +1688,7 @@ def test_words_a_native_passive_await_stays_passive_inside_a_press(browser, defe
     )
     page = browser.new_page()
     page.goto(
-        "data:text/html,"
-        + quote(
+        plain_url(
             '<textarea id=field></textarea><button id=send style="position:fixed;right:0;top:0">Send</button>'
             "<script>(async () => { await new Promise(resolve => window.releasePassive = resolve);"
             f"{effect} }})(); "

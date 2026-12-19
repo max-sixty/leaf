@@ -6,12 +6,13 @@ import re
 
 import pytest
 from in_page import aims, on_lists, reading_regions, widgets_playgrounds
-from interact_support import element_declaration, wait_for
+from interact_support import WIDGET_FIXTURES, element_declaration, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
+    allow_clipboard,
     clocked,
     consume_browser_errors,
     displayed,
@@ -61,88 +62,9 @@ QUERY_EDITOR_REGISTRY = {
         },
     }
 }
-QUERY_EDITOR_WIDGET = """
-import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const Msg = UiSchema.TaggedEnum({
-  Typed: { region: Schema.String },
-  Sync: {},
-});
-
-const InitSync = Command.make("QueryEditor.initSync", {}, () =>
-  Effect.succeed(Msg.Sync()),
-);
-
-const instructionOf = (props, values) => {
-  const region = values?.filters?.region ?? "eu-west-1";
-  if (props.attrs && Object.hasOwn(props.attrs, "multiline")) {
-    return `Implement checkout alerts.\n\nRegion: ${region}\n  Keep the stable release available.`;
-  }
-  const stream = values?.stream ?? "checkout";
-  return `Implement ${stream} alerts for region ${region}.`;
-};
-
-const QueryEditor = Html.component({
-  name: "QueryEditor",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ failed: Schema.NullOr(Schema.String) }),
-  message: Msg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      onChange: () => Msg.Sync(),
-      report: () => ({
-        slices: {
-          filters: { default: { region: "eu-west-1" }, editor: "query-editor" },
-        },
-      }),
-    },
-  },
-}).make({
-  init: ($) => $.set({ failed: null }).run(InitSync.make()),
-  update: {
-    Typed: ($, { region }) =>
-      $.send(
-        PlaygroundShare,
-        PlaygroundMessage.SetValues({ values: { filters: { region } } }),
-      ),
-    Sync: ($) => {
-      const values = $.reads.playground?.values;
-      if (!values?.filters) return $.model;
-      const text = instructionOf($.props, values);
-      const failOn = $.props.attrs?.["fail-on"];
-      let next = $;
-      if (failOn && values.filters.region === failOn && $.model.failed !== failOn) {
-        next = $.evolve({ failed: failOn });
-        queueMicrotask(() => {
-          throw new Error(`The query preview cannot draw ${failOn}`);
-        });
-      }
-      if ($.reads.playground?.instruction === text) return next;
-      return next.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
-    },
-  },
-  view: (h) => {
-    const region = h.reads.playground?.values?.filters?.region ?? "eu-west-1";
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .children(
-        h.label.attr("for", "region-filter").children("Region filter"),
-        h.input
-          .attr("id", "region-filter")
-          .attr("type", "text")
-          .value(region)
-          .on("input", ({ value }) => Msg.Typed({ region: value })),
-        drawAuthored(h, h.props.children ?? []),
-      )));
-  },
-});
-
-export default defineWidget("lf-query-editor", QueryEditor);
-"""
+# A contributor that edits the `filters` slice's region in a field of its own and
+# writes the playground's instruction.
+QUERY_EDITOR_WIDGET = (WIDGET_FIXTURES / "playground-query-editor.js").read_text()
 
 CONTRIBUTOR_PAGE = leaf_page(
     "query configuration",
@@ -247,7 +169,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
     output = playground.locator("lf-playground-output")
     expect(output).to_be_visible()
     assert output.inner_text() == instruction
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
         page.get_by_role("region", name="Leaf").get_by_text(
@@ -532,7 +454,7 @@ def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, se
         "Implement checkout alerts.\nRegion: eu-west-1\nKeep the stable release available."
         "\nRecord these settings.\nShow me the config diff.\nmode: stable"
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     playground.get_by_role("button", name="Copy instruction").click()
     expect(
         page.get_by_role("region", name="Leaf").get_by_text(
@@ -734,8 +656,10 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
         "and the title Ridge note; alert."
     )
+    # Chromium quotes a family name with a space in it, Firefox serializes it bare.
     expect(page.locator("#card-instruction")).to_have_css(
-        "font-family", 'system-ui, -apple-system, "Segoe UI", sans-serif'
+        "font-family",
+        re.compile(r'^system-ui, -apple-system, "?Segoe UI"?, sans-serif$'),
     )
     expect(page.locator("#card-instruction")).to_have_css("font-size", "14px")
     playground.get_by_role("button", name="Show instruction").click()
@@ -801,13 +725,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(title).to_have_value("Ridge note; alert")
 
 
-def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
-    browser, serve
-):
-    """A revision that draws a playground's field anew, as one that puts its label in a
-    box does, shows the words the user typed there, which are what the playground sends,
-    and leaves the page's own draft empty."""
+def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
+    """Redrawing a field keeps typed words. Replacing a picked option restores the
+    field's default even when the revision changed no defaults."""
     page = open_page(browser, live_url(serve(PLAYGROUND_PAGE)))
+    page.get_by_role("radio", name="Bold").check()
     title = page.get_by_label("Title", exact=True)
     title.fill("Ridge note")
     page.keyboard.press("Tab")
@@ -815,12 +737,21 @@ def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
     label = re.search(r'<label id="title">.*?</label>', PLAYGROUND_PAGE, re.S)
     assert label
     label = label[0]
+    revised = PLAYGROUND_PAGE.replace(label, f'<div id="box">{label}</div>')
     (serve.page_dir / "index.html").write_text(
-        PLAYGROUND_PAGE.replace(label, f'<div id="box">{label}</div>')
+        revised.replace("bold", "calm").replace("Bold", "Calm")
     )
     expect(page.locator("#box")).to_be_visible()
     expect(title).to_have_value("Ridge note")
     expect(panel_field(page)).to_have_js_property("value", "")
+    expect(page.get_by_role("radio", name="Quiet")).to_be_checked()
+    expect(page.locator("#card-instruction")).to_contain_text("a quiet tone")
+    with sending(page, "the revised card"):
+        page.get_by_role("button", name="Use these settings").click()
+    choice = actions(serve.page_dir)[-1]["detail"]
+    assert choice["values"]["title"] == "Ridge note"
+    assert choice["values"]["tone"] == "quiet"
+    assert "a quiet tone" in choice["instruction"]
 
 
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
@@ -971,7 +902,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
     """With its controls on the stage, a playground in a short workspace keeps its stage
     full-width and operable. Presets stay visible and Tab brings its actions into the
     window: where the floating panel's row would stand over all of one at the window's
-    foot, the panel folds to the leaf, so the next Tab moves on from it rather than
+    foot, the panel folds to the Leaf icon, so the next Tab moves on from it rather than
     letting go of a control out of sight. A long instruction scrolls inside its
     popover."""
     page = open_page(browser, serve(SHORT_WORKSPACE_PLAYGROUND))
@@ -1002,7 +933,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
         page.keyboard.press(key)
         expect(target).to_be_focused()
         expect(panel).to_have_attribute("data-lf-rest", "mark")
-        # The row narrows toward the leaf as it folds, covering part of the control
+        # The row narrows toward the Leaf icon as it folds, covering part of the control
         # until the motion ends.
         panel_settled(page, open=False)
         scroll_settled(page, "#tune")
@@ -1551,7 +1482,9 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
         expect(page.locator(f"#{ident}-{checked} input")).to_be_checked()
         expect(page.locator(f"#{ident}-task")).to_have_text(f"Use {checked}.")
         assert _field_values(playground) == {"mode": checked}
-    page.locator("#second-a input").check()
+    # The user picks by the choice's words, which stand over the radio in Firefox.
+    page.locator("#second-a").click()
+    expect(page.locator("#second-a input")).to_be_checked()
     expect(page.locator("#first-a input")).to_be_checked()
     assert _field_values(page.locator("#first")) == {"mode": "a"}
     assert _field_values(page.locator("#second")) == {"mode": "a"}
@@ -1650,10 +1583,7 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
     page.mouse.move(0, 0)
     washed([], "once the pointer left")
     assert page.evaluate("getSelection().toString()") == "Large"
-    preset.focus()
-    page.keyboard.press("Shift+Tab")
-    page.keyboard.press("Tab")
-    expect(preset).to_be_focused()
+    tab_onto(preset)
     washed(["Large", "Capitals"], "with Tab on Loud")
     page.keyboard.press("Tab")
     washed([], "once Tab moved on")
@@ -1731,92 +1661,8 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
 TILE_TOOL_REGISTRY = {
     "lf-tile-tool": element_declaration("lf-tile-tool", upgrade=True),
 }
-TILE_TOOL_WIDGET = """
-import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const Msg = UiSchema.TaggedEnum({
-  Grew: {},
-  Choose: {},
-  Reset: {},
-  Sync: {},
-});
-
-const InitSync = Command.make("TileTool.initSync", {}, () =>
-  Effect.succeed(Msg.Sync()),
-);
-
-const TileTool = Html.component({
-  name: "TileTool",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Msg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      onChange: () => Msg.Sync(),
-      report: () => ({
-        actions: true,
-        slices: { tile: { default: { size: 2 }, editor: "tile-tools" } },
-      }),
-    },
-  },
-}).make({
-  init: ($) => $.set(null).run(InitSync.make()),
-  update: {
-    Grew: ($) => {
-      const size = $.reads.playground?.values?.tile?.size ?? 2;
-      return $.send(
-        PlaygroundShare,
-        PlaygroundMessage.SetValues({ values: { tile: { size: size + 1 } } }),
-      );
-    },
-    Choose: ($) => $.send(PlaygroundShare, PlaygroundMessage.Choose()),
-    Reset: ($) => $.send(PlaygroundShare, PlaygroundMessage.Reset()),
-    Sync: ($) => {
-      const size = $.reads.playground?.values?.tile?.size;
-      if (!size) return $.model;
-      const text = `Make tiles ${size} units.`;
-      if ($.reads.playground?.instruction === text) return $.model;
-      return $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
-    },
-  },
-  view: (h) => {
-    const shared = h.reads.playground;
-    const size = shared?.values?.tile?.size ?? 2;
-    const chosen = Boolean(shared?.chosen);
-    const choosable = Boolean(shared?.choosable);
-    return drawRoot(h, (root) => root.children(h.div
-      .attr("id", "tile-tools")
-      .attr("data-lf-gen", "1")
-      .attr("data-lf-said", "")
-      .attr("data-size", String(size))
-      .children(
-        h.button.attr("type", "button").on("click", Msg.Grew()).children("Grow"),
-        h.props.exhibit
-          ? null
-          : h.button
-              .attr("type", "button")
-              .class("tile-save")
-              .attr("data-lf-playground-choose", "")
-              .attr("data-lf-room", "Keep this size\\nUndo choice")
-              .attr("aria-disabled", choosable ? undefined : "true")
-              .on("click", Msg.Choose())
-              .children(h.span.children(chosen ? "Undo choice" : "Keep this size")),
-        h.props.exhibit
-          ? null
-          : h.button
-              .attr("type", "button")
-              .on("click", Msg.Reset())
-              .children("Reset"),
-      )));
-  },
-});
-
-export default defineWidget("lf-tile-tool", TileTool);
-"""
+# A contributor that draws the playground's actions itself.
+TILE_TOOL_WIDGET = (WIDGET_FIXTURES / "playground-tile-tool.js").read_text()
 
 PAGE_ACTIONS_PAGE = leaf_page(
     "page-drawn playground",
@@ -1838,7 +1684,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
     preset replaced."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     playground = page.locator("#shadow-playground")
-    presets = playground.get_by_role("group", name="Start from")
+    presets = playground.get_by_role("group", name="Scale presets")
     soft, deep, flat = (
         presets.get_by_role("button", name=name, exact=True)
         for name in ("Soft", "Deep", "Flat")
@@ -1892,7 +1738,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
 
 def test_a_playground_rail_stays_in_view_beside_a_tall_stage(browser, serve):
     """The alert playground's stage, an alert per section with its controls beside it,
-    runs past the window. While the user works down it, the sticky Choice bar (budget
+    runs past the window. While the user works down it, the sticky Choices bar (budget
     and submit button) stays in the window alongside the sticky totals below it. In a
     window shorter than 480px the bar flows with the page, and at phone width the
     shared controls stay above the stage while the actions follow it."""
@@ -2004,8 +1850,8 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     deck = page.locator(".lf-playground-controls").bounding_box()
     assert reached.bounding_box()["y"] >= deck["y"] + deck["height"] - 1
 
-    # On a narrow phone (<= 22rem), Choice switches to a vertical column (stacking
-    # controls that fit side-by-side in a row) without letting its `Choice` heading
+    # On a narrow phone (<= 22rem), the Choices bar switches to a vertical column (stacking
+    # controls that fit side-by-side in a row) without letting its `Choices` heading
     # push the controls out of view.
     resized(page, 360, 844)
     aside_box = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
@@ -2168,10 +2014,10 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         "Pick a word",
         """<lf-group id="word-ask" label="Which word should a box say?"><h2 id="word-ask-h">Which word should a box say?</h2>
 <lf-playground id="word-playground">
-  <lf-playground-preset id="start-today" label="Start from today">
-    <lf-playground-setting for="word" value="today"></lf-playground-setting>
+  <lf-playground-preset id="match-existing" label="Match existing">
+    <lf-playground-setting for="word" value="existing"></lf-playground-setting>
   </lf-playground-preset>
-  <aside><fieldset id="word"><legend>At rest</legend><label id="word-today"><input type="radio" name="word" value="today" checked /> Reply, and Comment beside a target</label><label id="word-verb"><input type="radio" name="word" value="verb" /> Reply, Comment</label></fieldset></aside>
+  <aside><fieldset id="word"><legend>At rest</legend><label id="word-existing"><input type="radio" name="word" value="existing" checked /> Reply, and Comment beside a target</label><label id="word-verb"><input type="radio" name="word" value="verb" /> Reply, Comment</label></fieldset></aside>
     <fieldset id="shape"><legend>Shape</legend>
       <div id="shape-round"><label><input type="radio" name="shape" value="round" checked /> Round</label>
         <p>A round box.</p>
@@ -2193,7 +2039,7 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         ("word-verb", lambda: page.get_by_text("Reply, Comment", exact=True).hover()),
         ("shape-square", lambda: page.get_by_text("A square box.", exact=True).hover()),
         ("word", lambda: page.get_by_text("At rest", exact=True).hover()),
-        ("start-today", lambda: page.locator("#start-today > button").hover()),
+        ("match-existing", lambda: page.locator("#match-existing > button").hover()),
     ):
         with subtests.test(member=member):
             reach()
@@ -2248,8 +2094,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
         failure="the page never read the other tab's settings",
     )
 
-    # The folded panel's leaf may stand over the submit's inline end in a workspace;
-    # a pointer press at the button's visible middle reaches it all the same.
+    # The folded panel's Leaf icon may stand over the submit's inline end in a
+    # workspace; a pointer press at the button's visible middle reaches it all the
+    # same.
     choose.click()
     expect(choose).to_have_accessible_name("Undo choice")
     round_trip(page)
@@ -2263,7 +2110,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
 ):
     """By default, a playground keeps `<form method="dialog">`, `<aside>`, and the stage
     as unwrapped direct children: `<form method="dialog">` stands as a detached neutral
-    Preview bar above the sticky accent Choice bar with docked actions, keeps local
+    Scene bar below the sticky accent Choices bar with docked actions, keeps local
     controls out of submitted values and Reset, keeps `<select>` width-stable, and keeps
     `lf-gloss` pins working in uppercase legends and candidate labels."""
     source = leaf_page(
@@ -2310,13 +2157,13 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 720)
     playground = page.locator("#tb-playground")
-    lens = playground.locator("#tb-inspect")
+    scene = playground.locator("#tb-inspect")
     choice_head = playground.locator(".lf-playground-controls > aside")
     actions_bar = playground.locator(".lf-playground-actions")
     preview = playground.locator("#tb-candidates")
     submit = playground.get_by_role("button", name="Build selected")
 
-    # Preview and stage stay unwrapped direct children; `<aside>` sits in the shared
+    # Scene bar and stage stay unwrapped direct children; `<aside>` sits in the shared
     # `.lf-playground-controls` deck above them with Submit docked at its right edge.
     assert page.evaluate(
         """() => {
@@ -2330,8 +2177,9 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
             && Boolean(aside.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING);
         }"""
     )
+    assert bar_labels(playground) == ['"Choices"', '"Scene"']
     pg_box = playground.bounding_box()
-    lens_box = lens.bounding_box()
+    scene_box = scene.bounding_box()
     head_box = choice_head.bounding_box()
     actions_box = actions_bar.bounding_box()
     preview_box = preview.bounding_box()
@@ -2349,12 +2197,12 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     assert submit_box["x"] >= cutoff_box["x"] + cutoff_box["width"]
 
     # `<form method="dialog">` spans the full inner card width right on the lip of the
-    # stage (below the Choice band, above the inset stage well) with neutral selected
+    # stage (below the Choices bar, above the inset stage well) with neutral selected
     # capsules distinct from submitted options' accent capsules and zero width shift.
     assert playground.evaluate("node => getComputedStyle(node).borderTopWidth") == "1px"
-    assert lens_box["width"] == pytest.approx(pg_box["width"] - 2, abs=2)
-    assert head_box["y"] + head_box["height"] <= lens_box["y"] + 1
-    assert lens_box["y"] + lens_box["height"] <= preview_box["y"] - 2
+    assert scene_box["width"] == pytest.approx(pg_box["width"] - 2, abs=2)
+    assert head_box["y"] + head_box["height"] <= scene_box["y"] + 1
+    assert scene_box["y"] + scene_box["height"] <= preview_box["y"] - 2
     assert preview_box["x"] > pg_box["x"] + 8
     assert choice_head.evaluate("node => node.scrollWidth <= node.clientWidth")
 
@@ -2366,7 +2214,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
         item_box = playground.locator(first_sel).bounding_box()
         assert leg_box["y"] + leg_box["height"] <= item_box["y"] + 1
 
-    # Bare lens buttons align along the same bottom edge as labeled lens tabs beside them.
+    # Bare Scene buttons align with the bottom of the labeled tabs beside them.
     btn_box = playground.locator("#tb-width-narrow").bounding_box()
     tab_box = playground.locator("#tb-case-short").bounding_box()
     assert btn_box["y"] + btn_box["height"] == pytest.approx(
@@ -2497,7 +2345,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     page.locator("#tb-cand-a-body").click()
     expect(page.locator('#tb-pick-a input[type="radio"]')).to_be_checked()
 
-    # Names explained in the lens and the Choice options: pressing one pins its card
+    # Pressing a name in Scene or Choices pins its explanation
     # below the name, set in normal casing inside an uppercase legend.
     for name, words in (
         ("Thin cutoff", "Width below which the side rail collapses."),
@@ -2514,7 +2362,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
         page.keyboard.press("Escape")
         expect(open_card).to_have_count(0)
 
-    # Scrolling down keeps the Choice bar and Submit pinned at the top of the viewport.
+    # Scrolling down keeps the Choices bar and Submit pinned at the top of the viewport.
     page.evaluate("() => window.scrollTo(0, 700)")
     wait_for(
         lambda: page.evaluate("() => window.scrollY"),
@@ -2574,7 +2422,7 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
             '#focus-playground form[method="dialog"] input[type="radio"]'
         ).first
     ).to_have_css("opacity", "0")
-    # Choice and Preview align their legends and controls identically (zero offset on select).
+    # Choices and Scene align their legends and controls identically (zero offset on select).
     indicator_legend = page.locator(
         "#focus-playground #focus-model > legend"
     ).bounding_box()
@@ -2655,66 +2503,9 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
         ),
         page_files={
             "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
-            "widgets/lf-lab-stage.js": """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const StageMsg = UiSchema.TaggedEnum({
-  SetInstruction: { text: Schema.String },
-});
-
-const SyncInstruction = Mount.makeStream(
-  "test/SyncLabInstruction",
-  { args: { text: Schema.String } },
-  (_node, initial, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        let last = initial.text;
-        Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text: last }));
-        yield* Stream.runForEach(changes, ({ text }) =>
-          Effect.sync(() => {
-            if (text === last) return;
-            last = text;
-            Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text }));
-          }),
-        );
-      }),
-    ),
-);
-
-const LabStage = Html.component({
-  name: "test/LabStage",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: StageMsg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      report: () => ({ slices: { layout: { default: "grid" } } }),
-    },
-  },
-}).make({
-  init: () => null,
-  update: {
-    SetInstruction: ($, { text }) =>
-      $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
-  },
-  view: (h) => {
-    const values = h.reads.playground?.values ?? {};
-    const tone = values.tone ?? "calm";
-    const layout = values.layout ?? "grid";
-    const text = `Use ${tone} tone with ${layout} layout.`;
-    return drawRoot(h, (root) => root.children(h.p
-      .attr("id", "stage")
-      .onMount(SyncInstruction({ text }))
-      .children(`${tone} / ${layout}`)));
-  },
-});
-
-export default defineWidget("lf-lab-stage", LabStage);
-""",
+            "widgets/lf-lab-stage.js": (
+                WIDGET_FIXTURES / "playground-lab-stage.js"
+            ).read_text(),
         },
     )
     page = open_page(browser, url)
@@ -2906,6 +2697,15 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     expect(compact).to_be_focused()
 
 
+def bar_labels(playground):
+    """The words heading the playground's `<aside>` bar and its Scene bar, in that order."""
+    return playground.evaluate(
+        """p => [p.querySelector(':scope > .lf-playground-controls > aside'),
+                p.querySelector(':scope > form[method=dialog]')]
+          .map(bar => getComputedStyle(bar, '::before').content)"""
+    )
+
+
 def test_explore_playground_syncs_locally_without_actions_or_questions(browser, serve):
     """An `explore` playground omits Submit, Reset, and `<lf-playground-output>`, posts
     no `tune` or `choose` log events, places no On Me question, and still updates
@@ -2945,6 +2745,8 @@ def test_explore_playground_syncs_locally_without_actions_or_questions(browser, 
     before = len(events_model.read_events(serve.page_dir))
     expect(pg.locator(".lf-playground-actions")).to_have_count(0)
     expect(pg.locator("lf-playground-output")).to_have_count(0)
+    # Nothing here is sent, so the `<aside>` bar claims no choice.
+    assert bar_labels(pg) == ["none", '"Scene"']
     on_user = on_lists.on_lists(page)["onUser"]
     assert on_user == [], on_user
     expect(page.locator("#exp-readout")).to_have_text("Palette: light, model: soft.")
@@ -3143,7 +2945,7 @@ def test_top_bar_workspace_playground_with_aside_keeps_stage_height(browser, ser
     </aside>
     <form method="dialog">
       <fieldset id="ws-scene">
-        <legend>Scene</legend>
+        <legend>Theme</legend>
         <label><input type="radio" name="scene" value="light" checked> Light</label>
         <label><input type="radio" name="scene" value="dark"> Dark</label>
       </fieldset>
@@ -3557,8 +3359,8 @@ def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
 ):
     """In a narrow `controls="rail"` workspace (`900x600`), inline Revert shares row 2
     with Reset/Reveal without growing the footer height and stays clear of the folded
-    Leaf button; under a finger (`360x844`) Revert's 44px reach stays clear of adjacent
-    footer buttons."""
+    panel's Leaf icon; under a finger (`360x844`) Revert's 44px reach stays clear of
+    adjacent footer buttons."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 900, 600)
     pg = page.locator("#notification-playground")
@@ -3677,9 +3479,9 @@ def test_narrow_rail_column_flex_aside_scrolls_vertically_without_wrapping(
 
 
 def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, serve):
-    """Below `44rem`, a stacked `controls="rail"` playground separates its deck, Preview
+    """Below `44rem`, a stacked `controls="rail"` playground separates its deck, Scene
     bar, and stage with `row-gap` without adding a top margin; at `>= 44rem` it returns
-    to single margins without doubling gaps. A neutral Preview radio thumb stays distinct
+    to single margins without doubling gaps. A neutral Scene radio thumb stays distinct
     from its track, and under a coarse pointer a short radio capsule centers its label
     inside its 44 px tap target."""
     source = leaf_page(
@@ -3693,9 +3495,9 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
         <label id="r-16"><input type="radio" name="radius" value="16" /><span>16</span></label>
       </fieldset>
     </aside>
-    <form method="dialog" id="preview-bar">
+    <form method="dialog" id="scene-bar">
       <fieldset id="scene-field">
-        <legend>Scene</legend>
+        <legend>Theme</legend>
         <label><input type="radio" name="scene" value="light" checked /><span>Light</span></label>
       </fieldset>
     </form>
@@ -3714,7 +3516,7 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
       const b = s => pg.querySelector(s).getBoundingClientRect();
       const pr = pg.getBoundingClientRect();
       const c = b(':scope > .lf-playground-controls');
-      const f = b('#preview-bar');
+      const f = b('#scene-bar');
       const a = b('#stage-a');
       const sb = b('#stage-b');
       const sceneLbl = pg.querySelector('#scene-field label');
@@ -3733,7 +3535,7 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
     resized(page, 900, 600)
     wide = pg.evaluate("""pg => {
       const b = s => pg.querySelector(s).getBoundingClientRect();
-      const f = b('#preview-bar');
+      const f = b('#scene-bar');
       const a = b('#stage-a');
       const sb = b('#stage-b');
       const c = b(':scope > .lf-playground-controls');

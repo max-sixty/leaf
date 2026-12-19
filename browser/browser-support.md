@@ -98,7 +98,7 @@ macOS 26.5.1 crashed its renderer process (`SIGSEGV` at the main-thread stack gu
 whenever a single-line `<select>` mounted inside `.lf-chrome` in a webview tab opened
 from a web link, leaving a blank page. Any route to the On Me or On `<agent>` view
 crashed the tab, since both draw the arrangement chooser (`.lf-fp-chooser > select`),
-including clicking the leaf logo when an On Me item waited on the user. The same press
+including clicking the Leaf icon when an On Me item waited on the user. The same press
 in the sidecar aux pane (`sidecar://leaf/leaf/`) succeeded 6 of 6 times.
 
 Standalone Electron 44.9.1 (`Chrome 152.0.7977.167`) reproduced the crash with
@@ -192,7 +192,9 @@ while the first run ends in `Target crashed` and the second passes all 100.
 The selected-tab underline in `packages/default/styles/tabs.css` follows its
 label with CSS anchors. Playwright Firefox 155.0, build 1543, moved directly to
 the new anchor on 2026-10-26, without a transition or `transitionrun` event;
-Chromium 153.0.8010.12 interpolated its position and width. Instant selection
+Chromium 153.0.8010.12 interpolated its position and width. On 2026-12-18
+Playwright Firefox 162.0 (build 1586) still started no transition when an
+`anchor()` position changed, where Chromium 160.0.8195.19 did. Instant selection
 is an accepted visual difference: the selected label, panel, keyboard routes
 and nested strips remain usable. Recheck by opening `code-comparison` with
 `leaf-dev probe --browser firefox --motion no-preference`, selecting the adjacent tab
@@ -919,34 +921,29 @@ against the box layout gave the anchor, leaving out every transform on it and
 its ancestors (translate, scale, rotate, nested), on 2026-11-01; it kept CSS
 zoom. Release Firefox 159 still drops transforms, as checked the same day.
 Chromium 156 (build 1248) and WebKit 27.2 (build 2370) read the transformed
-bounding box. Firefox Nightly 160 reads it too, behind
-`layout.css.anchor-positioning.follows-transforms.enabled`, which bug 2059840
-enabled in Nightly; bug 2059841 tracks enabling it in release, with no
-milestone, blocked on bugs 2055371, 2057633 and 2060883.
+bounding box. Mozilla [enabled transform support for Firefox 164](https://bugzilla.mozilla.org/show_bug.cgi?id=2059841).
 
 `anchorBox` in `browser/runtime/dom/css-anchors.ts` measures that laid-out box from
 offsets wherever `anchorDropsTransforms()` finds the engine drops transforms, so
 pins, rows, key chips, the design label, floating cards and previews stand on a
 widened table (translated) and on a reveal.js slide (translated and scaled), and the
 block controls (`readInsets` in `browser/runtime/records/block-controls.ts`) add the
-size difference to their far edges. An engine that keeps transforms, the
-Nightly pref included, fails that check, and none of this runs. Offsets are
-whole pixels, so a mark can stand up to a pixel off. The walk runs when a box is
-placed, so a transform that changes afterwards, as an animation sliding the
-target does, leaves the box where it was placed until the next scroll, resize or
-layout signal: holding Alt over a paragraph slid 120px down by a 300ms animation,
-Playwright Firefox 157 (build 1555) kept the then-anchored aim at its start, after
-the slide too, on 2026-11-02. Marks round a box no longer stand in this layer
-(surfaces.css draws them on the box), so this reaches only boxes beside a target,
-such as pins and chips. Accepted, since no example page slides a target with one
-beside it.
+size difference to their far edges. Engines that keep transforms skip this walk.
+Offsets are whole pixels, so a mark can stand up to a pixel off.
+
+The correction runs when Leaf places the box. In Playwright Firefox 162 (build 1586) on 2026-12-19, a stylesheet moved a paragraph 30px to the right. Its
+Design mode legend box stayed behind until the page sent `lf-layout`. Setting the
+transform on the paragraph's style instead let the legend's mutation observer
+place it again. An unannounced transform can leave pins and chips behind too.
+Accepted until the browser catches up. Recheck by removing the Firefox layout
+signal in `test_each_legend_box_stays_on_what_it_names_without_a_pass`.
 
 A scroll inside a scaled box is a separate gap. Firefox 157 and WebKit 27.2
 carry an anchored box by the scroll's layout pixels, not the smaller or larger
 distance the words move on screen; Chromium 156 follows the words. Scrolling 60px
 in a box scaled to 0.6 left a row 24px off its words in both, until something
-else ran a margin pass. Bug 2055371 is Firefox's, and it remains with the
-Nightly pref on. A CSS zoom drifts no anchor in any of the three. The margin
+else ran a margin pass. Mozilla [fixed scroll compensation for Firefox 163](https://bugzilla.mozilla.org/show_bug.cgi?id=2055371).
+A CSS zoom drifts no anchor in any of the three. The margin
 now runs a pass at a box's `scrollend` where a row's carrier stands in the box
 and the box's on-screen width differs from its zoomed layout width
 (`scrollMisplacesAnchors`), so rows stand on their words a frame after it
@@ -959,7 +956,7 @@ its place is mapped through the nearest HTML box's bounding rectangle.
 `test_marks_stand_on_a_widened_table_in_every_engine` and
 `test_marks_stand_on_a_scaled_slide_in_every_engine` fail in Firefox without
 the correction, and the second fails in Firefox and WebKit without the
-`scrollend` pass. Once bug 2059841 ships in release, delete the offset walk and
+`scrollend` pass. Once release Firefox follows transforms, delete the offset walk and
 the `--lf-block-control-dw`/`dh` pair. Delete the `scrollend` pass once release
 Firefox and WebKit both keep a row on its words through a scroll inside a scaled
 box. The test passes whatever the engines do while the pass is in place, so

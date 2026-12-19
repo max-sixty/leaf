@@ -166,7 +166,7 @@ export const announces = (thread                                ) => !thread.res
 export const isNews = (thread                                   ) =>
   announces(thread) && hasUnread(thread);
 /** What the panel counts of the threads it lists: those still open, which Threads' tab
- * says, and those that are news (`isNews`), which the leaf's dot says. A page's
+ * says, and those that are news (`isNews`), which the Leaf icon's dot says. A page's
  * served row counts the same way
  * (`served_state.thread.thread_counts`); tests/thread_count_cases.json holds both. */
 export function threadCounts(threads                                                ) {

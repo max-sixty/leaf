@@ -67,7 +67,7 @@ def pytest_configure(config):
     - The failing harness programs go first on PATH.
     - The run is a host, and names its browser the way one does, through
       LEAF_BROWSER_EXECUTABLE, so every leaf it runs draws with the pinned headless
-      shell the `_browser` fixture drives. A test whose subject is how a host that
+      shell the `_chromium` fixture drives. A test whose subject is how a host that
       named no browser gets one clears every variable (`test_render_commands`,
       `unnamed_browser`).
     - On Linux, text is laid out in the fixed fontconfig's faces
@@ -242,6 +242,14 @@ def pytest_addoption(parser):
         metavar="REF",
         help="Also run the `browser` and `journeys` tests whose own source changed since REF",
     )
+    parser.addoption(
+        "--browser",
+        choices=("chromium", "firefox"),
+        default="chromium",
+        help="The engine the `browser` fixture lends; firefox runs only the tests it "
+        "reaches that have no Firefox case of their own, as the nightly `test-firefox` "
+        "job does",
+    )
 
 
 # How long before `faulthandler_timeout` (pyproject.toml) a hung test's greenlets are
@@ -364,6 +372,8 @@ def pytest_collection_modifyitems(config, items):
     module, would catch some of them at the price of selecting far more, and every miss
     still runs once the change lands, in the push run or the daily one. The user judged
     that catching these before landing is not worth that complication."""
+    if config.getoption("--browser") == "firefox":
+        _deselect(config, items, _firefox_adds(items))
     selected = (
         config.getoption("keyword")
         or config.getoption("markexpr")
@@ -377,14 +387,56 @@ def pytest_collection_modifyitems(config, items):
     changed = None
     if since := config.getoption("--changed-since"):
         changed = _base_sources(config.rootpath, since)
-    kept, skipped = [], []
-    for item, tiered in zip(items, tiers, strict=True):
-        runs = not item.get_closest_marker("network") and (
-            tiered is None or tiered in reached or _touches(item, changed)
-        )
-        (kept if runs else skipped).append(item)
-    items[:] = kept
+    _deselect(
+        config,
+        items,
+        {
+            item
+            for item, tiered in zip(items, tiers, strict=True)
+            if not item.get_closest_marker("network")
+            and (tiered is None or tiered in reached or _touches(item, changed))
+        },
+    )
+
+
+def _deselect(config, items, kept):
+    """Keep only `kept` of `items`, in their order, reporting the rest as deselected."""
+    skipped = [item for item in items if item not in kept]
+    items[:] = [item for item in items if item in kept]
     config.hook.pytest_deselected(items=skipped)
+
+
+def _firefox_adds(items):
+    """The items `--browser firefox` runs: each the `browser` fixture reaches, by its
+    fixtures or as an engine parameter a test hands `request.getfixturevalue`, unless
+    the same test already runs that case in Firefox. A test that takes `firefox_browser`
+    runs there in every run, and so does the `firefox_browser` case beside an engine
+    parameter's `browser` one, so those stay in the Chromium run alone. Every other test
+    lends `browser` nothing, and would run as it does there."""
+
+    def case(item, engine=None):
+        params = item.callspec.params if hasattr(item, "callspec") else {}
+        return (
+            item.parent.nodeid,
+            item.originalname,
+            tuple(
+                (name, repr("firefox_browser" if name == engine else value))
+                for name, value in sorted(params.items())
+            ),
+        )
+
+    cases = {case(item) for item in items}
+    kept = set()
+    for item in items:
+        params = item.callspec.params if hasattr(item, "callspec") else {}
+        engines = [name for name, value in params.items() if value == "browser"]
+        if "_firefox" in item.fixturenames or any(
+            case(item, engine) in cases for engine in engines
+        ):
+            continue
+        if engines or "browser" in item.fixturenames:
+            kept.add(item)
+    return kept
 
 
 def _names_tests(path):
@@ -725,20 +777,30 @@ def _playwright():
 
 
 @pytest.fixture(scope="session")
-def _browser(_playwright):
+def _chromium(_playwright):
     """Playwright's pinned Chromium headless shell, driven for the tests a static
     read can't answer: what a widget upgrades into, and what the site fits on.
 
     With no channel named, Playwright uses its separate headless shell rather than
     installed Chrome's platform-window path. Session scope gives xdist one browser
     per worker that requests it; the broad selection's smoke requests one, and the complete
-    run can occupy all eight.
-
-    Each test receives this process through the function-scoped `browser` fixture,
-    which closes any contexts the test leaves open."""
+    run can occupy all eight."""
     b = _playwright.chromium.launch()
     yield b
     b.close()
+
+
+@pytest.fixture(scope="session")
+def _browser(request):
+    """The process the `browser` fixture lends: the worker's `_chromium`, or its
+    `_firefox` under `--browser firefox`. The `browser` fixture closes any contexts
+    a test leaves open. `dev/tests` imports this fixture without the option, so it
+    lends Chromium there."""
+    yield request.getfixturevalue(
+        "_firefox"
+        if request.config.getoption("--browser", "chromium") == "firefox"
+        else "_chromium"
+    )
 
 
 @contextlib.contextmanager
@@ -771,8 +833,17 @@ def _lent(engine, request):
 
 @pytest.fixture
 def browser(_browser, request):
-    """The shared Chromium process, lent to one test (`_lent`)."""
+    """The shared Chromium process, or Firefox under `--browser firefox`, lent to one
+    test (`_lent`)."""
     with _lent(_browser, request) as lent:
+        yield lent
+
+
+@pytest.fixture
+def chromium_browser(_chromium, request):
+    """The shared Chromium process under every `--browser`, lent to one test (`_lent`),
+    for a test of what Chromium alone does, which the Firefox run leaves out."""
+    with _lent(_chromium, request) as lent:
         yield lent
 
 

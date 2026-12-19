@@ -1,5 +1,5 @@
-"""Read the leaf mark and its focus outline from captured pixels, and sample them while
-the floating panel folds and unfolds.
+"""Read the Leaf icon's mark and focus outline from captured pixels, and sample them
+while the floating panel folds and unfolds.
 
 Geometry alone misses clipping and compositor paint defects. The floating panel's
 settled check (`tests/browser/test_render_floating_panel.py`) reads these colour bounds
@@ -85,7 +85,7 @@ _COLOURS = """node => {
 
 
 def mark_colours(leaf) -> dict[str, tuple[int, int, int]]:
-    """The sRGB colours `ink_box` finds the leaf control's mark and focus ring by."""
+    """The sRGB colours `ink_box` finds the Leaf icon's mark and focus ring by."""
     return {name: tuple(rgb) for name, rgb in leaf.evaluate(_COLOURS).items()}
 
 

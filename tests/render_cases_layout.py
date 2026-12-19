@@ -8,6 +8,7 @@ import zlib
 
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
+from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -434,27 +435,9 @@ DRAWING_CONTROL_LAYER = {
     }
 }
 DRAWING_CONTROL_WIDGETS = {
-    "lf-test-drawing-control.js": """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-const DrawingControl = Html.component({
-  name: 'DrawingControl',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.button
-      .attrs(offerAttributes('button', 'drawing-control'))
-      .attr('id', `${h.props.id ?? ''}-control`)
-      .style({ width: '100%' })
-      .children('Inspect'))),
-});
-export default defineWidget('lf-test-drawing-control', DrawingControl);
-"""
+    "lf-test-drawing-control.js": (
+        WIDGET_FIXTURES / "drawing-viewport-control.js"
+    ).read_text()
 }
 # A scroller the page wrote and did not position, beside one it did. The commented
 # words stand at the far end of the first, since a word laid out against the page from
@@ -533,8 +516,8 @@ def with_one_question(html):
 
 
 def toggle_on_me(page, open=True):
-    """Open the panel's On Me view from the leaf, or close it by its ✕, and wait for it
-    to stand or go."""
+    """Open the panel's On Me view from the Leaf icon, or close it by its ✕, and wait
+    for it to stand or go."""
     if open:
         open_on_me(page)
     else:
@@ -667,13 +650,19 @@ def displaced(before, boxes, news=False):
     leftward into the room before it, and the edge that holds still is its place. A box that grew by pushing its neighbours still fails, as
     they do."""
 
+    # Either engine moves a box by at least its layout unit, 1/64 px in Chromium and
+    # 1/60 px in Firefox, but Firefox reads an edge through float32, so an edge that holds
+    # still while its box's width changes can read a hundred-thousandth of a pixel off.
+    def same(a, b):
+        return abs(a - b) < 0.01
+
     def moved(was, now):
         if now is None:
             return False
         if news and was[4] != now[4]:
-            held = was[0] == now[0] or was[2] == now[2]
-            return not held or was[1] != now[1] or was[3] != now[3]
-        return any(a != b for a, b in zip(was[:4], now[:4], strict=True))
+            held = same(was[0], now[0]) or same(was[2], now[2])
+            return not held or not same(was[1], now[1]) or not same(was[3], now[3])
+        return not all(same(a, b) for a, b in zip(was[:4], now[:4], strict=True))
 
     return [
         f"{name} moved by "
@@ -1344,16 +1333,6 @@ def shown_frames(page):
         .map(f => f.dataset.lfState)""")
 
 
-# A module making the mistake the scaffold's own header warns about: words injected
-# into the widget wearing the chrome face, with nothing said about whose they are.
-# It has to be a module, because a page may not author `.lf-ui` — `reserved_marker_errors`
-# refuses it at the door — and no shipped widget makes the mistake, the gate being green.
-# It replaces the scaffold's view, drawing a chrome row after the authored words.
-BADGE_CHROME = """  view: (h) =>
-    drawRoot(h, (root) => root.children(
-      drawAuthored(h, h.props.children ?? []),
-      h.div.class("lf-ui").children("Sent by the reviewer"),
-    )),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

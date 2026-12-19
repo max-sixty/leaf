@@ -31,7 +31,7 @@ from leaf.source.file_bindings import bind_file
 from leaf.source.revision_artifact import capture_artifact
 from leaf.source.runtime_selection import executing, serving_runtime
 from leaf.source.structure import SourceDocument
-from leaf.source.vocabulary import load_registry
+from leaf.source.vocabulary import load_registry, page_layer
 from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.page_fixtures import example_media
 from leaf_dev.website import activation_url
@@ -298,7 +298,7 @@ def test_a_child_page_fault_is_recorded_like_the_page_it_was_opened_from(
         child, _ = post(
             f"{parent}api/samples",
             {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["generation"]},
+            {"Leaf-Layer": state["layer"]["identity"]},
         )
         capsys.readouterr()
         monkeypatch.setattr(served_page, "read_served_page", faulting_state)
@@ -358,7 +358,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         child, _ = post(
             parent + "api/samples",
             {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["generation"]},
+            {"Leaf-Layer": state["layer"]["identity"]},
         )
         url = origin + child["url"]
         document, headers = get(url)
@@ -380,7 +380,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         assert headers["Cache-Control"] == "no-cache"
         assert headers["Access-Control-Allow-Origin"] == "*"
         assert headers["Referrer-Policy"] == "no-referrer"
-        assert headers["Leaf-Layer"] == state["layer"]["generation"]
+        assert headers["Leaf-Layer"] == state["layer"]["identity"]
         accepted, _ = post(
             url + "api/event",
             {
@@ -389,7 +389,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
                 "text": "Try this here",
                 "anchor": {"element": "child-text"},
             },
-            {"Leaf-Layer": state["layer"]["generation"]},
+            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert accepted["event"]["text"] == "Try this here"
         assert read_events(published) == []
@@ -457,7 +457,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         state = json.loads(raw_state)
         assert state["publication"] == {"agent": "Agent"}
         assert state["agent"] == "Agent"
-        assert headers["Leaf-Layer"] == state["layer"]["generation"]
+        assert headers["Leaf-Layer"] == state["layer"]["identity"]
         assert headers["Leaf-Session"] == "active"
         assert headers["Cache-Control"] == "no-cache"
 
@@ -467,7 +467,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
             data=(example_media() / "051bee487bfb5d13.png").read_bytes(),
             headers={
                 "Content-Type": "image/png",
-                "Leaf-Layer": state["layer"]["generation"],
+                "Leaf-Layer": state["layer"]["identity"],
             },
         )
         with urllib.request.urlopen(upload) as stored:
@@ -491,7 +491,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         answer, _ = post(
             f"{root}/examples/decision/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["generation"]},
+            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert answer["ok"] is True
         comment = read_events(published)[-1]
@@ -524,7 +524,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
                     "failure": "startup_failed",
                     "attempt": "forged-harness-failure",
                 },
-                {"Leaf-Layer": state["layer"]["generation"]},
+                {"Leaf-Layer": state["layer"]["identity"]},
             )
         assert forged.value.code == 400
         monkeypatch.setenv("LEAF_AGENT", "Agent")
@@ -607,13 +607,13 @@ def test_an_answer_to_a_held_reading_addresses_a_new_revision_at_the_page_root(
     assert all(url.startswith("/examples/decision/revisions/") for url in revisions)
 
 
-def test_a_stale_layer_is_answered_with_the_generation_the_container_holds(
+def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
     page_dir, tmp_path
 ):
     """What a user posting under another layer than their container's gets back.
 
     A container carries the layer of the image it runs, so it answers another
-    generation with its own rather than with state.
+    layer with its own rather than with state.
     The website deploy gate reads that answer, so it has to be the shape it names.
     """
     site = tmp_path / "site"
@@ -639,9 +639,9 @@ def test_a_stale_layer_is_answered_with_the_generation_the_container_holds(
             },
             {"Leaf-Layer": "a-layer-from-another-release"},
         )
-        generation = state["layer"]["generation"]
-        assert answer == {"layer": generation}
-        assert headers["Leaf-Layer"] == generation
+        identity = state["layer"]["identity"]
+        assert answer == {"layer": identity}
+        assert headers["Leaf-Layer"] == identity
         assert read_events(published) == before
 
 
@@ -720,7 +720,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
             assert headers["Cache-Control"] == "public, max-age=31536000, immutable"
             assert headers["Access-Control-Allow-Origin"] == "*"
         registry, headers = get(f"{root}{release}/registry.json")
-        assert json.loads(registry)["$layer"] == load_registry(published)["$layer"]
+        assert json.loads(registry)["$layer"] == page_layer(published, None)
         for missing in (
             f"{release}/api/state",
             f"{page['assets']}/revisions/r9-x/a.js",
@@ -768,7 +768,7 @@ def test_a_product_route_uses_the_same_real_page_server(
         answer, _ = post(
             f"{root}{page_root}/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["generation"]},
+            {"Leaf-Layer": state["layer"]["identity"]},
         )
         comment = next(
             event

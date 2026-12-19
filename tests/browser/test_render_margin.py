@@ -67,7 +67,9 @@ def test_an_unchanged_compact_margin_keeps_the_user_at_the_document_end(browser,
 
     position = render_margin.place_across_resize_pass(page)
 
-    assert position["before"]["y"] == position["before"]["end"]
+    # scrollHeight is a whole number while Firefox's scrollY keeps its fraction, so the
+    # document's end reads up to a pixel past where Firefox stops.
+    assert position["before"]["end"] - position["before"]["y"] < 1
     assert position["after"] == position["before"]
 
 
@@ -300,7 +302,7 @@ def _overlap(one, other):
 @pytest.mark.parametrize(
     ("source", "window", "under"),
     [
-        # A card in the margin, over the leaf but beside the row.
+        # A card in the margin, over the Leaf icon but beside the row.
         pytest.param(LONG_PAGE, (1728, 999), {"mark"}, id="leaf"),
         # A card under its paragraph, over both.
         pytest.param(INSET_PAGE, (900, 800), {"mark", "row"}, id="row-and-leaf"),
@@ -309,12 +311,12 @@ def _overlap(one, other):
 def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
     browser, serve, source, window, under
 ):
-    """The panel folds its row, under the page's column, into the leaf in the window's
-    corner, as tall as the row, so the fold moves the panel's left edge and never its
-    top. A card the leaf stands under, and the row doesn't, makes room for the leaf as
-    the fold starts and takes it back as the unfold starts; a card both stand under
-    doesn't move. Neither the panel's motion landing nor `c` to the card's reply
-    afterwards moves the card or its transcript."""
+    """The panel folds its row, under the page's column, into the Leaf icon in the
+    window's corner, as tall as the row, so the fold moves the panel's left edge and
+    never its top. A card the Leaf icon stands under, and the row doesn't, makes room
+    for the Leaf icon as the fold starts and takes it back as the unfold starts; a card
+    both stand under doesn't move. Neither the panel's motion landing nor `c` to the
+    card's reply afterwards moves the card or its transcript."""
     page = open_page(browser, _long_thread_on_p2(serve, source))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, *window)

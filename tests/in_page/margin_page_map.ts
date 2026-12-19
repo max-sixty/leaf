@@ -9,7 +9,7 @@ import {
   stand,
   standAt,
 } from "../../dev/leaf_dev/in_page/contributions.js";
-import { onCurrentLocation } from "/runtime/check-api.js";
+import { contributionEntries, onCurrentLocation } from "/runtime/check-api.js";
 
 type Cause = Parameters<Parameters<typeof onCurrentLocation>[0]>[1];
 let heard: [Element | null, Cause][] | null = null;
@@ -75,7 +75,12 @@ let inspection: Inspection = {
   disabled: false,
 };
 let inspector: Registration | null = null;
-let firstInspected: Entry | null = null;
+// The inspector's entry as the contributions publish it.
+const inspected = () =>
+  [...contributionEntries()]
+    .find(({ registration }) => registration === inspector)
+    ?.reading.entries.find(({ key }) => key === "inspect") ?? null;
+let firstInspected: ReturnType<typeof inspected> = null;
 
 const standInspector = (changes: Partial<Inspection>) => {
   inspection = { ...inspection, ...changes };
@@ -105,13 +110,13 @@ const standInspector = (changes: Partial<Inspection>) => {
       ],
     },
   );
-  return inspector;
 };
 
 /** On `#how-cap`, an engaged, pressed disclosure of the reading rank, whose activation
  *  is "inspect-source", standing under "fixture". */
 export function offerInspector(): void {
-  firstInspected = standInspector({}).entry("inspect");
+  standInspector({});
+  firstInspected = inspected();
 }
 
 /** The inspector busy, shut, offering a menu and pressed neither way. */
@@ -136,7 +141,7 @@ export function inspectorRecords(): {
   currentFrozen: boolean;
   replaced: boolean;
 } {
-  const current = inspector?.entry("inspect");
+  const current = inspected();
   if (!firstInspected || !current) throw new Error("no inspector stands");
   return {
     initialFrozen:

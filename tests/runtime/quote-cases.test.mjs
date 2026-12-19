@@ -21,7 +21,7 @@ const { cases } = JSON.parse(
 
 for (const { id, markup, anchor, before, ...widgets } of cases)
   test(`quote: ${id}`, () => {
-    Object.assign(registry, widgets.registry ?? {}, { $layer: { generation: id } });
+    Object.assign(registry, widgets.registry ?? {}, { $layer: { identity: id } });
     document.body.innerHTML = `<main>${markup}</main>`;
     // Each staged widget's shadow tree, its light children slotted into it as authored,
     // or its own children staged.

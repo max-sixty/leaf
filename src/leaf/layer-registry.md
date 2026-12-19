@@ -33,8 +33,8 @@ markup references a file served by the layer. If a package stops composing after
 registry or stylesheet), `page check` and `server start` reject it and name the repair,
 while hooks and read-only commands continue to work.
 
-The layer record holds the package selection and a generation identity, and its `format`
-field names the page protocol ("Page protocol"):
+The layer record holds the package selection, and its `format` field names the page
+protocol ("Page protocol"):
 
 - **`packages`**: lists the selected packages in the order every Leaf composes them after
   the mandatory layer. A page's theme is one of them, including Leaf's bundled `reading`
@@ -43,15 +43,32 @@ field names the page protocol ("Page protocol"):
   the existing selection unless `--package` or `--no-packages` replaces it.
   `extending-leaf.md`, "Cascade layers, sheets, and tokens", documents the authoring
   interface.
-- **`generation`**: a fresh epoch generated whenever the package selection or page
-  protocol changes. The served registry includes it under `$layer`, each served document
-  carries the generation of the revision it shows, event requests include it, and contract
-  responses echo it — so a tab holding an older selection rejects a mismatched response
-  instead of letting a replacement server misinterpret its event. The tab reloads only
-  after its registry probe also reports the new generation, preventing reload loops
-  against a server still running older code. A revision's executable digest includes the
-  generation, so a new selection delivers a fresh document to open tabs rather than a DOM
-  patch.
+
+## Layer identity
+
+An open document speaks the identity of the layer it runs under (`layer.layer_identity`):
+a digest of the composed packages' names, in order, and of the files a browser receives
+of each package Leaf doesn't ship, an installed package's snapshot or a page's copy; the
+packages' agent instructions are left out. A package Leaf ships, the
+kernel's or a bundled one, adds only its name, since its bytes change only with Leaf,
+which the runtime identity covers. No file stores the identity: every Leaf computes it
+from a selection as it composes the layer, so a `package install` of a selected name, or
+a `page init` that replaces a page's copy, gives the page a new identity under the server
+already running it.
+
+The registry a served document loads includes the identity under `$layer` beside the
+selection (`runtime_selection.executing`), the document carries it (`data-lf-layer`),
+event requests include the tab's (`Leaf-Layer`), and every response names the identity
+of the layer the revision the tab reads runs under, read anew for that response
+(`vocabulary.page_layer`). So a tab holding
+an older layer rejects a mismatched response instead of letting the server misinterpret
+its event. The tab reloads only after its registry probe also reports the new identity,
+preventing reload loops against a server still running older code.
+
+A revision's capture keeps the selection, not the identity, and its executable digest
+includes the selection: a new selection delivers a fresh document to open tabs rather
+than a DOM patch, while two Leaf versions that compose one selection to different
+identities still capture one revision (`revision_artifact.py`).
 
 The runtime and layer that a document executes are identified separately by the runtime
 identity (`runtime_selection.py`), which hashes every layer input in the serving Leaf's
@@ -59,20 +76,19 @@ tree. When no website release names the runtime, each served document carries it
 `data-lf-runtime-identity`, its assets are served under it, and every response carries
 the server's identity in `Leaf-Runtime`. A tab opened before a restart under an updated
 Leaf therefore rejects mismatched responses and reloads rather than reading newer server
-state with older browser code. Served state also reports the layer's `fingerprint` and
-this Leaf as its `producer` (`layer.served_layer`), which the panel menu's **Copy Leaf
-version** displays.
+state with older browser code. Served state also names this Leaf as the layer's
+`producer` (`layer.running_leaf`), which About this page shows as **Leaf version**.
 
 A served page's bootstrap (`runtime/bootstrap.js`) reloads the tab when the server
-incarnation (`Leaf-Server`), the layer generation, or the website release changes. It
+incarnation (`Leaf-Server`), the layer identity, or the website release changes. It
 also reloads once (marked so it doesn't loop) when an incomplete page (lacking
-`data-lf-interactive`) later reaches its own server. A rejected or unchanged `page init` keeps the existing server and
-generation, so open tabs don't reload.
+`data-lf-interactive`) later reaches its own server. A rejected or unchanged `page init`
+keeps the existing server and layer, so open tabs don't reload.
 
 ## Page protocol
 
-The page protocol (`$events.protocol` in `kernel-registry.json`) is a page's only version:
-a Leaf installation serves and writes only pages at its own protocol number. Bump it for
+The page protocol (`$events.protocol` in `kernel-registry.json`) decides who serves a
+page: a Leaf installation serves and writes only pages at its own number. Bump it for
 any logged event change that the build rejects below, or whenever a Leaf at the current
 number would misread an event logged by another Leaf at that number (for example, when an
 existing logged value takes a new meaning). Records that Leaf keeps outside a page's log

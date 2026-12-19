@@ -1309,14 +1309,14 @@ export const tabPanelAttrs = (id: string, label: string) => ({
 /** Embedded horizontal `<lf-tabs>` for another widget's generated panels (such as a text
  *  document's Preview and Source views), sharing `TabViews`'s strip, keyboard navigation,
  *  reveal sync, and view-store persistence without `TabFacts` or `TabSearch`. */
-export function inlineTabs<Msg, R>(
+export function inlineTabs<Msg, const C extends View.Input<Msg, unknown>>(
   h: Html.H<Msg>,
   options: {
     readonly id: string;
     readonly label: string;
     readonly panels: readonly { readonly id: string; readonly label: string }[];
   },
-  panels: View.Input<Msg, R>,
+  panels: C,
 ) {
   return h
     .el("lf-tabs")

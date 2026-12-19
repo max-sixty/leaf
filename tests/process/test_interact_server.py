@@ -71,9 +71,9 @@ from interact_support import (
     stored_file,
     wait_for,
     working,
-    write_page_listing,
     write_record,
 )
+from model_folds import served_page_listing
 from starlette.responses import FileResponse
 
 from leaf.agents import presence as presence_model
@@ -94,6 +94,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import action_words as action_words_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
+from leaf.log import file_changes as file_changes_model
 from leaf.log import observation_log as observation_model
 from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
@@ -108,6 +109,7 @@ from leaf.records import transaction as transaction_model
 from leaf.records import work_state as work_model
 from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
+from leaf.serving import http_routes as http_routes_model
 from leaf.serving import http_security as http_security_model
 from leaf.serving import media as media_model
 from leaf.serving import page_listing_publisher as publisher_model
@@ -123,7 +125,6 @@ from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry import storage as registry_storage
 from leaf.source.runtime_selection import executing, execution_identity, serving_runtime
 from leaf_dev.example_data import patch_manifest
 from leaf_dev.page_fixtures import example_media
@@ -243,6 +244,67 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert ("GET", "/api/pages", 200) not in server_triples
     assert all("?" not in row["path"] and row["durationMs"] >= 0 for row in server_rows)
     assert fetch(f"{server}/observations.jsonl")[0] == 404
+
+
+def test_a_tab_waiting_on_the_other_pages_hears_the_next_listing(page_dir, monkeypatch):
+    """A request naming the reading of the list it holds is answered once another
+    page's listing is written, with the list as it stands once its wait runs out, and
+    at its next look once the server begins to stop, so a tab following the list
+    never holds a stop open."""
+    waiting = threading.Event()
+    wait = file_changes_model.FileChanges.wait
+
+    def waits(changes, generation, timeout):
+        if listings_model.PAGE_LISTINGS_DIR in {root.name for root in changes.roots}:
+            waiting.set()
+        return wait(changes, generation, timeout)
+
+    monkeypatch.setattr(file_changes_model.FileChanges, "wait", waits)
+    temporary = hosting_model.TemporaryPageServer(page_dir, token=TOKEN).start()
+    try:
+        alone = json.loads(fetch(f"{temporary.origin}/api/pages?after=")[1])
+        assert alone["pages"] == []
+
+        # Its looks and its bound both outlast the test's wait for the answer, so only
+        # the listing's write can bring it.
+        for bound in ("PAGES_HOLD_S", "PRESENCE_CACHE_S"):
+            monkeypatch.setattr(http_routes_model, bound, 2 * STATED_TIMEOUT)
+        with ThreadPoolExecutor(1) as pool:
+            answer = pool.submit(
+                fetch, f"{temporary.origin}/api/pages?after={alone['reading']}"
+            )
+            assert waiting.wait(STATED_TIMEOUT)
+            neighbour_page(cleanup_model.state_home() / "pages" / "arrived", "Arrived")
+            arrived = json.loads(answer.result(STATED_TIMEOUT)[1])
+        assert [row["title"] for row in arrived["pages"]] == ["Arrived"]
+        assert arrived["reading"] != alone["reading"]
+
+        monkeypatch.setattr(http_routes_model, "PAGES_HOLD_S", 0)
+        assert (
+            json.loads(
+                fetch(f"{temporary.origin}/api/pages?after={arrived['reading']}")[1]
+            )
+            == arrived
+        )
+
+        # Its bound outlasts the test's wait for the answer, so only the stop can
+        # bring it.
+        monkeypatch.setattr(http_routes_model, "PAGES_HOLD_S", 2 * STATED_TIMEOUT)
+        monkeypatch.setattr(
+            http_routes_model, "PRESENCE_CACHE_S", presence_model.PRESENCE_CACHE_S
+        )
+        with ThreadPoolExecutor(1) as pool:
+            waiting.clear()
+            answer = pool.submit(
+                fetch, f"{temporary.origin}/api/pages?after={arrived['reading']}"
+            )
+            assert waiting.wait(STATED_TIMEOUT)
+            temporary.close()
+            status, body = answer.result(STATED_TIMEOUT)
+        assert status == 200
+        assert json.loads(body) == arrived
+    finally:
+        temporary.close()
 
 
 def test_diagnostic_write_failure_does_not_change_the_http_answer(
@@ -368,7 +430,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     stamp_version(page_dir)
     _, raw_state = fetch(f"{server}/api/state")
     parent_state = json.loads(raw_state)
-    generation = parent_state["layer"]["generation"]
+    parent_layer = parent_state["layer"]["identity"]
     layer_theme = (
         executing(artifact_model.read_artifact(page_dir, 1))
         .resources["/theme.css"]
@@ -386,7 +448,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
             if generated
             else {"template": "practice"}
         ).encode(),
-        layer=generation,
+        layer=parent_layer,
         headers={"Leaf-View-Revision": "1"},
     )
     assert status == 200, raw
@@ -433,7 +495,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     parent_before = event_model.read_events(page_dir)
     status, answer = fetch(
         child + "/api/event",
-        layer=generation,
+        layer=parent_layer,
         data=json.dumps(
             {
                 "kind": "comment",
@@ -453,7 +515,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
         # the ordinary authored-source validation result.
         status, answer = fetch(
             f"{server}/api/samples",
-            layer=generation,
+            layer=parent_layer,
             headers={"Leaf-View-Revision": "1"},
             data=json.dumps(
                 {"source": '<main><lf-unknown id="bad"></lf-unknown></main>'}
@@ -465,7 +527,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
 
     status, answer = fetch(
         child + "/api/event",
-        layer=generation,
+        layer=parent_layer,
         data=b'{"kind":"unknown","attempt":"refused"}',
     )
     assert status == 400, answer
@@ -751,7 +813,7 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.context.layer["generation"],
+            layer=snapshot.layer(None)["identity"],
             headers={"Leaf-View-Revision": "2"} if explicit_revision else {},
         )
         assert status == 200, raw
@@ -791,7 +853,7 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
 
 def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page_dir):
     stamp_version(page_dir)
-    current = json.loads(fetch(f"{server}/api/state")[1])["layer"]["generation"]
+    current = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     before = event_model.read_events(page_dir)
 
     status, body = fetch(
@@ -816,7 +878,7 @@ def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_heade
     identity = serving_runtime().identity
     with urllib.request.urlopen(f"{server}/api/state?t={TOKEN}") as response:
         assert response.headers["Leaf-Runtime"] == identity
-        current = json.loads(response.read())["layer"]["generation"]
+        current = json.loads(response.read())["layer"]["identity"]
     comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
     request = urllib.request.Request(
         f"{server}/api/event?t={TOKEN}",
@@ -961,7 +1023,7 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
         assert message in json.loads(answer)["error"]
 
     _, state = fetch(f"{server}/api/state")
-    layer = json.loads(state)["layer"]["generation"]
+    layer = json.loads(state)["layer"]["identity"]
     door = http.client.HTTPConnection(
         urllib.parse.urlsplit(server).netloc, timeout=STATED_TIMEOUT
     )
@@ -1128,7 +1190,7 @@ def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     served = json.loads(raw)
     assert served["browser"]["views"]
     # The list of other pages is an answer of its own, held to its schema by `fetch`.
-    assert json.loads(fetch(f"{server}/api/pages")[1])
+    assert json.loads(fetch(f"{server}/api/pages")[1])["pages"]
     for state in (answered, served):
         assert served_state_error(state, "answer") is None, served_state_error(
             state, "answer"
@@ -1294,18 +1356,14 @@ def test_a_historical_state_read_keeps_its_layer_and_reads_current_data(
     )
     page_data_model.cmd_data_set(page_dir, "review-patch", patch_manifest(patch))
     assert first.revision is not None
-    first_layer = artifact_model.read_revision(page_dir, first.revision).registry[
-        "$layer"
-    ]["generation"]
+    first_layer = vocabulary_model.page_layer(page_dir, first.revision)["identity"]
 
-    # Re-selecting changes the active layer epoch while preserving the data contract.
+    # Re-selecting changes the active layer while preserving the data contract.
     _select_another_layer(page_dir)
     second = revisioning_model.activate_source(page_dir)
     assert second.error is None and second.revision != first.revision
     assert second.revision is not None
-    second_layer = artifact_model.read_revision(page_dir, second.revision).registry[
-        "$layer"
-    ]["generation"]
+    second_layer = vocabulary_model.page_layer(page_dir, second.revision)["identity"]
     assert second_layer != first_layer
 
     status, body = fetch(
@@ -1314,7 +1372,7 @@ def test_a_historical_state_read_keeps_its_layer_and_reads_current_data(
     )
     historical = json.loads(body)
     assert status == 200
-    assert historical["layer"]["generation"] == first_layer
+    assert historical["layer"]["identity"] == first_layer
     assert historical["data"]["sources"]["review-patch"]["value"] == patch_manifest(
         patch
     )
@@ -1322,7 +1380,7 @@ def test_a_historical_state_read_keeps_its_layer_and_reads_current_data(
 
 def _select_another_layer(page_dir):
     """Re-initialize the page selecting one more package, which moves its layer to
-    a new generation."""
+    a new identity."""
     extra = page_dir.parent / "extra"
     extra.mkdir(exist_ok=True)
     (extra / "overrides.css").write_text("/* another selection */\n")
@@ -1348,9 +1406,7 @@ def test_a_tab_on_a_re_vendored_page_hears_news_in_its_own_layer(page_dir):
     refused and reloaded the tab mid-keystroke."""
     first = revisioning_model.activate_source(page_dir)
     assert first.revision is not None
-    first_layer = artifact_model.read_revision(page_dir, first.revision).registry[
-        "$layer"
-    ]["generation"]
+    first_layer = vocabulary_model.page_layer(page_dir, first.revision)["identity"]
     _select_another_layer(page_dir)
     (page_dir / "index.html").write_text(PAGE.replace("Plan", "Revised plan"))
     second = revisioning_model.activate_source(page_dir)
@@ -1372,9 +1428,7 @@ def test_a_state_answer_speaks_the_layer_of_the_revision_it_read(page_dir):
     its body describes."""
     first = revisioning_model.activate_source(page_dir)
     assert first.revision is not None
-    first_layer = artifact_model.read_revision(page_dir, first.revision).registry[
-        "$layer"
-    ]["generation"]
+    first_layer = vocabulary_model.page_layer(page_dir, first.revision)["identity"]
     # A source that fails to save keeps the re-vendor from activating it, leaving
     # the older layer's revision active until the repaired source is read.
     (page_dir / "index.html").write_text(PAGE.replace("</section>", ""))
@@ -1388,8 +1442,8 @@ def test_a_state_answer_speaks_the_layer_of_the_revision_it_read(page_dir):
         state = json.loads(response.read())
         connection.close()
     assert state["active"]["revision"] != first.revision
-    assert response.getheader("Leaf-Layer") == state["layer"]["generation"]
-    assert state["layer"]["generation"] != first_layer
+    assert response.getheader("Leaf-Layer") == state["layer"]["identity"]
+    assert state["layer"]["identity"] != first_layer
 
 
 def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
@@ -2313,7 +2367,7 @@ def test_state_refuses_a_view_revision_the_page_does_not_have(server, page_dir):
 def test_an_event_with_an_unknown_view_revision_is_not_appended(server, page_dir):
     stamp_version(page_dir)
     before = event_model.read_events(page_dir)
-    layer = json.loads(fetch(f"{server}/api/state")[1])["layer"]["generation"]
+    layer = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     address = urllib.parse.urlsplit(server)
     connection = http.client.HTTPConnection(address.hostname, address.port)
     event = {
@@ -2458,7 +2512,7 @@ def test_a_state_fault_after_append_leaves_the_attempt_retryable(
     def fail_state(*_args, **_kwargs):
         raise RuntimeError("state response failed")
 
-    layer = registry_storage.layer_metadata(page_dir)["generation"]
+    layer = vocabulary_model.page_layer(page_dir, None)["identity"]
     monkeypatch.setattr(served_page, "read_served_page", fail_state)
     status, body = fetch(
         f"{server}/api/event", data=json.dumps(sent).encode(), layer=layer
@@ -2908,31 +2962,30 @@ def test_a_look_answers_while_the_page_s_transaction_is_held(server, page_dir):
 def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
     """A page's reading is its own. Another page arriving, or its agent starting
     work, leaves this page's news reading and state as they were and moves only the
-    pages reading the news names beside it, so an open tab reads the list of pages
-    again (`/api/pages`) and never its own state. With no other page live, the news
-    names no list at all."""
+    reading `/api/pages` answers beside the list, so an open tab is answered the new
+    list and never reads its own state again."""
     stamp_version(page_dir)
-    alone = _news(server)
-    assert alone["pages"] is None
-    assert json.loads(fetch(f"{server}/api/pages")[1]) == []
+    reading = _news(server)["reading"]
+    alone = json.loads(fetch(f"{server}/api/pages")[1])
+    assert alone["pages"] == []
 
     neighbor = cleanup_model.state_home() / "pages" / "neighbor"
     neighbour_page(neighbor, title="Neighbor")
-    arrived = _news(server)
-    assert arrived["reading"] == alone["reading"]
-    assert arrived["pages"] is not None
-    [row] = json.loads(fetch(f"{server}/api/pages")[1])
+    arrived = json.loads(fetch(f"{server}/api/pages")[1])
+    assert arrived["reading"] != alone["reading"]
+    [row] = arrived["pages"]
     assert row["title"] == "Neighbor"
+    assert _news(server)["reading"] == reading
 
     record_claim(neighbor)
     declare_work(neighbor, "measuring")
     publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
-    working = _news(server)
-    assert working["reading"] == alone["reading"]
-    assert working["pages"] not in (None, arrived["pages"])
-    [row] = json.loads(fetch(f"{server}/api/pages")[1])
+    working = json.loads(fetch(f"{server}/api/pages")[1])
+    assert working["reading"] not in (alone["reading"], arrived["reading"])
+    [row] = working["pages"]
     assert row["activity"]["detail"] == "measuring"
-    assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == alone["reading"]
+    assert _news(server)["reading"] == reading
+    assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == reading
 
 
 def test_sample_hides_other_live_pages(server, page_dir):
@@ -2947,20 +3000,18 @@ def test_sample_hides_other_live_pages(server, page_dir):
     stamp_version(page_dir)
     neighbor = cleanup_model.state_home() / "pages" / "neighbor"
     neighbour_page(neighbor, title="Neighbor")
-    assert _news(server)["pages"] is not None
-    assert json.loads(fetch(f"{server}/api/pages")[1])
+    assert json.loads(fetch(f"{server}/api/pages")[1])["pages"]
 
-    generation = json.loads(fetch(f"{server}/api/state")[1])["layer"]["generation"]
+    parent_layer = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     status, raw = fetch(
         f"{server}/api/samples",
         data=b'{"template":"practice"}',
-        layer=generation,
+        layer=parent_layer,
         headers={"Leaf-View-Revision": "1"},
     )
     assert status == 200, raw
     child = server + json.loads(raw)["url"].rstrip("/")
-    assert json.loads(fetch(f"{child}/api/news", token=None)[1])["pages"] is None
-    assert json.loads(fetch(f"{child}/api/pages", token=None)[1]) == []
+    assert json.loads(fetch(f"{child}/api/pages", token=None)[1])["pages"] == []
 
 
 def test_admitted_event_nudges_page_listing_publisher_immediately(
@@ -3145,6 +3196,18 @@ def test_a_pages_own_listing_publications_do_not_rescan_its_neighbors(
     assert len(calls) == 2
 
 
+def _write_page_listing(path, page):
+    listings_model.PAGE_LISTING.write(
+        path,
+        {
+            "page": str(page),
+            "page_key": cleanup_model.page_key(page),
+            "server_id": "fixture-server",
+            "listing": served_page_listing(PAGE),
+        },
+    )
+
+
 def test_neighbor_discovery_needs_no_native_subscription(
     page_dir, tmp_path, monkeypatch
 ):
@@ -3162,7 +3225,7 @@ def test_neighbor_discovery_needs_no_native_subscription(
     neighbour_page(neighbor, title="New neighbor")
     assert presence_model.neighbor_candidates()
     second = tmp_path / "second"
-    write_page_listing(rows / "second.json", second)
+    _write_page_listing(rows / "second.json", second)
     assert second in [page for page, _record in presence_model.neighbor_candidates()]
 
 
@@ -3821,10 +3884,10 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     # with bytes still arriving would close on them, and the reset can discard the
     # answer before the sender reads it.
     # It arrives under this page's layer, as every runtime's POST does: a request from
-    # another generation is answered with the one to reload into, ahead of any verdict
+    # another layer is answered with the one to reload into, ahead of any verdict
     # on a body written in a vocabulary this server no longer speaks.
     _, served = fetch(f"{server}/api/state")
-    layer = json.loads(served)["layer"]["generation"]
+    layer = json.loads(served)["layer"]["identity"]
     host, _, port = urllib.parse.urlsplit(server).netloc.partition(":")
     chunk = b"x" * (1024 * 1024)
     filled, rest = divmod(http_security_model.MAX_POSTED_BYTES, len(chunk))
@@ -4035,7 +4098,6 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
         # A capture is no reading of what the user is writing, so it holds no drafts.
         assert _news(server.origin) == {
             "reading": snapshot.reading,
-            "pages": None,
             "drafts": {"store": snapshot.drafts()["store"], "version": 0},
         }
 
@@ -4201,12 +4263,12 @@ def test_neighbour_discovery_sees_a_page_listing_made_in_one_clock_tick(
     written = _coarse_write_clock(monkeypatch)
     rows = cleanup_model.state_home() / listings_model.PAGE_LISTINGS_DIR
     rows.mkdir(parents=True, exist_ok=True)
-    write_page_listing(rows / "first.json", page_dir / "first")
+    _write_page_listing(rows / "first.json", page_dir / "first")
     (rows / "placeholder").write_text("")
     written(rows)
     before = presence_model.neighbor_candidates()
     (rows / "placeholder").unlink()
-    write_page_listing(rows / "second.json", page_dir / "second")
+    _write_page_listing(rows / "second.json", page_dir / "second")
     written(rows)
     assert page_dir / "second" not in [page for page, _record in before]
     assert page_dir / "second" in [
@@ -5210,7 +5272,7 @@ def test_other_pages_ship_on_a_network_facing_bind_too(page_dir):
     )
     with running_http_server(httpd):
         port = httpd.server_address[1]
-        pages = json.loads(fetch(f"http://127.0.0.1:{port}/api/pages")[1])
+        pages = json.loads(fetch(f"http://127.0.0.1:{port}/api/pages")[1])["pages"]
     assert [entry["title"] for entry in pages] == ["The other page"]
 
 
@@ -5374,7 +5436,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     (page_dir / "index.html").write_text(source)
     stamp_version(page_dir)
     parent_before = event_model.read_events(page_dir)
-    generation = json.loads(fetch(server + "/api/state")[1])["layer"]["generation"]
+    parent_layer = json.loads(fetch(server + "/api/state")[1])["layer"]["identity"]
     # Allocations pinned to the reviewed revision read its fixture bytes, even
     # after the mutable source is edited to a different fixture.
     (page_dir / "index.html").write_text(
@@ -5384,7 +5446,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     def allocate(identity):
         status, raw = fetch(
             server + "/api/samples",
-            layer=generation,
+            layer=parent_layer,
             headers={"Leaf-View-Revision": "1"},
             data=json.dumps({"template": identity}).encode(),
         )
@@ -5408,7 +5470,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     assert events(second) == initial
     status, raw = fetch(
         first + "api/event",
-        layer=generation,
+        layer=parent_layer,
         data=json.dumps(
             {
                 "kind": "reply",
@@ -5423,7 +5485,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     assert len(events(first)) == 4
     assert events(second) == initial
     assert event_model.read_events(page_dir) == parent_before
-    assert fetch(first + "api/release", layer=generation, data=b"{}")[0] == 200
+    assert fetch(first + "api/release", layer=parent_layer, data=b"{}")[0] == 200
     reset = allocate("first")
     assert events(reset) == initial
 
@@ -5440,12 +5502,12 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
     stamp_version(page_dir)
     parent_before = event_model.read_events(page_dir)
-    generation = json.loads(fetch(server + "/api/state")[1])["layer"]["generation"]
+    parent_layer = json.loads(fetch(server + "/api/state")[1])["layer"]["identity"]
 
     def allocate(parent, identity):
         status, raw = fetch(
             parent + "api/samples",
-            layer=generation,
+            layer=parent_layer,
             data=json.dumps({"template": identity}).encode(),
         )
         assert status == 200, raw

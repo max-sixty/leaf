@@ -64,7 +64,7 @@ const key = (target, key = "a") =>
   target.dispatchEvent(
     new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
   );
-const pointer = (type, target) =>
+const pointer = (type, target, pointerType) =>
   target.dispatchEvent(
     new window.PointerEvent(type, {
       bubbles: true,
@@ -72,6 +72,7 @@ const pointer = (type, target) =>
       isPrimary: true,
       button: 0,
       pointerId: 1,
+      pointerType,
     }),
   );
 // The label's click alone, without the platform's activation of its control, which
@@ -1297,15 +1298,15 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   const kept = pressRecords();
   const overs = [];
   const stop = onPress(() => () => () => overs.push("over"));
-  const down = (target) => {
-    pointer("pointerdown", target);
+  const down = (target, pointerType = "touch") => {
+    pointer("pointerdown", target, pointerType);
     kept.keep({ pointerId: 1 }, target.localName);
   };
   // A widget can stop its release; the canonical owner still hears it first.
   box.addEventListener("pointerup", (event) => event.stopImmediatePropagation());
-  // A release leaves the press owed its click, so what was kept still reads.
+  // A tap can still be owed its click in a later task, so what was kept still reads.
   down(box);
-  pointer("pointerup", box);
+  pointer("pointerup", box, "touch");
   await settled();
   assert.equal(pressing()?.released, true);
   assert.equal(kept.kept(), "section");
@@ -1314,14 +1315,14 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   assert.deepEqual(overs, ["over"]);
   assert.equal(kept.kept(), "button");
   // A cancel owes no click: the press is over at the task after it.
-  pointer("pointercancel", other);
+  pointer("pointercancel", other, "touch");
   assert.equal(kept.kept(), "button");
   await settled();
   assert.equal(pressing(), null);
   assert.equal(kept.kept(), null);
   // A newer input follows every event a release owes: a key ends the stage it leaves.
   down(box);
-  pointer("pointerup", box);
+  pointer("pointerup", box, "touch");
   key(box);
   await settled();
   assert.equal(pressing(), null);
@@ -1332,6 +1333,12 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   await settled();
   assert.equal(pressing(), null);
   assert.deepEqual(overs, ["over", "over", "over", "over"]);
+  // A mouse click belongs to the release task. A missing click leaves no hold.
+  down(box, "mouse");
+  pointer("pointerup", box, "mouse");
+  assert.equal(kept.kept(), "section");
+  await settled();
+  assert.equal(kept.kept(), null);
   stop();
 });
 
@@ -1554,8 +1561,6 @@ test("each landing reader hears the landing though another throws, and a landing
 
 test("a held thread stays on its press until that press is over, and a newer press ends the prior one cleanly", async () => {
   const { currentLocationThreadId } = await import("/runtime/records/thread/focus.js");
-  const { callbacksPending } = await import("/runtime/lib/frame-pass.js");
-  const { mountRepaint } = await import("/runtime/dom/repaint.js");
   scene();
   const threadA = document.createElement("section");
   threadA.className = "lf-page-thread";
@@ -1568,80 +1573,57 @@ test("a held thread stays on its press until that press is over, and a newer pre
   const page = document.createElement("p");
   document.body.append(threadA, threadB, page);
 
-  const origRaf = globalThis.requestAnimationFrame;
-  const origCancel = globalThis.cancelAnimationFrame;
-  while (callbacksPending()) {
-    await new Promise((resolve) => origRaf(() => setTimeout(resolve, 0)));
-  }
-  const frames = [];
-  globalThis.requestAnimationFrame = (cb) => {
-    frames.push(cb);
-    return frames.length;
+  // The reading the margin's selection follows, kept mounted as a row keeps it: it
+  // answers what a one-shot read answers at every step, and each move it makes is heard.
+  const drawn = Atom.make((get) => currentLocationThreadId(get));
+  const heardThreads = [];
+  const stop = documentRuntime.registry.subscribe(drawn, (id) => heardThreads.push(id));
+  const reads = (id) => {
+    assert.equal(currentLocationThreadId(), id);
+    assert.equal(documentRuntime.registry.get(drawn), id);
   };
-  globalThis.cancelAnimationFrame = () => {};
-  const flushFrames = async () => {
-    while (frames.length) {
-      const next = frames.splice(0);
-      for (const cb of next) await cb(0);
-    }
-  };
-  const painted = [];
-  mountRepaint([() => painted.push(currentLocationThreadId())]);
   try {
-    await flushFrames();
     // Press #1 starts in threadA and blurs it; the thread stays held through pointerup
-    // while the press still owes its click (even across animation frames).
+    // while the press still owes its click.
     focusDestination(threadA, "move");
-    assert.equal(currentLocationThreadId(), "t-a");
+    reads("t-a");
     pointer("pointerdown", page);
     threadA.blur();
     await settled();
-    await flushFrames();
     pointer("pointerup", page);
-    await flushFrames();
-    assert.equal(currentLocationThreadId(), "t-a");
+    reads("t-a");
 
     // Press #2 begins in threadB before press #1 is over: press #1 finishes first and
-    // cannot clear press #2's held thread across timers or frames.
+    // cannot clear press #2's held thread.
     focusDestination(threadB, "move");
     pointer("pointerdown", page);
     threadB.blur();
     await settled();
-    await flushFrames();
-    assert.equal(currentLocationThreadId(), "t-b");
+    reads("t-b");
 
-    // Ending press #2 clears its held thread and repaints current location to null.
-    painted.length = 0;
+    // Ending press #2 clears its held thread, and the reading hears it as it ends.
+    heardThreads.length = 0;
     pointer("pointercancel", page);
     await settled();
-    await flushFrames();
-    assert.equal(currentLocationThreadId(), null);
-    assert.deepEqual(painted, [null]);
+    reads(null);
+    assert.deepEqual(heardThreads, [null]);
 
-    // A second press started outside any thread ends press #1 immediately and repaints
-    // current location back to null.
+    // A second press started outside any thread ends press #1 at once, before it.
     focusDestination(threadA, "move");
     await settled();
-    await flushFrames();
     pointer("pointerdown", page);
     threadA.blur();
     await settled();
-    await flushFrames();
-    assert.equal(currentLocationThreadId(), "t-a");
+    reads("t-a");
     pointer("pointerup", page);
-    await flushFrames();
-    painted.length = 0;
+    heardThreads.length = 0;
     pointer("pointerdown", page);
-    assert.equal(currentLocationThreadId(), null);
-    await flushFrames();
-    assert.deepEqual(painted, [null]);
+    reads(null);
+    assert.deepEqual(heardThreads, [null]);
     pointer("pointercancel", page);
     await settled();
-    await flushFrames();
   } finally {
-    mountRepaint([]);
-    globalThis.requestAnimationFrame = origRaf;
-    globalThis.cancelAnimationFrame = origCancel;
+    stop();
     threadA.remove();
     threadB.remove();
     page.remove();

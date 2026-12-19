@@ -30,7 +30,10 @@
    entering a box that takes letters puts them away, as Go-to's does
    (go-to-sequence.ts, `mountGoToSequence`). A control with an Escape step of its own
    leaves them standing: they stand over it, so Escape cancels them first and takes the
-   control's step next (dom/keyboard/key-reading.ts, `PLACES`).
+   control's step next (dom/keyboard/key-reading.ts, `PLACES`). The view's Commands act
+   through what the application supplies of the reactions (`MarginReactionsHost`), which
+   they require where the document's root provides them (`marginReactionCommands`), so a
+   page whose application leaves it out fails to type-check.
 
    Putting them away (`putAway`) marks them closing. The draw that follows takes their
    choices out of the cluster and shows the cluster's own choices, its fold as the user
@@ -79,7 +82,6 @@ import {
   Atom,
   AtomRegistry,
   Command,
-  Component,
   Context,
   Effect,
   Equal,
@@ -92,7 +94,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {                readAtom } from "../base/state-atom.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import { repaint } from "../dom/repaint.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
 import { handOn } from "../records/dialog-opening.js";
 
@@ -110,7 +111,7 @@ import { PRESS } from "../lib/keys.js";
 
 
 
-
+import { commentTarget } from "./composing/comment-target.js";
 
 
 
@@ -134,8 +135,9 @@ const choiceKey = (emoji        , ordinal        ) =>
 
 /** What the reactions' view asks of the reactions (`createReactionController`): putting
  *  them away, handing the user back where a close owes them that (`putAway`), and the
- *  choices the margin shows for them, in the order Tab walks them. */
-class MarginReactionsHost extends Context.Service
+ *  choices the margin shows for them, in the order Tab walks them. The application
+ *  supplies it, and the view's Commands take it from there (`marginReactionCommands`). */
+export class MarginReactionsHost extends Context.Service
 
 
 
@@ -275,29 +277,62 @@ export const RaisedReactions = UiAtom.share(
 );
 
 // A press of one of the reactions' keys, as their scope names it.
-const Press = Command.make(
-  "MarginReactions.press",
-  { args: { command: Schema.String, binding: Schema.NullOr(Schema.String) } },
-  ({ command, binding }) =>
-    Effect.sync(() => {
-      const host = getService(MarginReactionsHost);
-      // The list stands whole around the ring, so the step says no position.
-      if (command === "reaction.move") stepFocus(host.choices(), binding ?? "Tab");
-      else if (command === "reaction.cancel") host.putAway(true);
-      else if (command === "response.activate") {
-        // The choice focus is on, where it is one of the list's.
-        const at = focused(readAtom);
-        if (host.choices().some((choice) => choice === at)) nativePress(at)?.();
-      } else if (command === "reaction.choose" && binding !== null) {
-        const ordinal = +binding - 1;
-        const emoji = reactionEmoji()[ordinal];
-        if (emoji)
-          offered?.activate(choiceKey(emoji, ordinal), {
-            origin: focused(readAtom),
-          });
-      }
-      return Component.noop;
+class Press extends Command.Service       ()("MarginReactions.press", {
+  args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+}) {}
+
+// End the reactions keyed `key`, which the draw that took them away has committed:
+// handing back a user their close owes a way back, then letting them go.
+class Leave extends Command.Service       ()("MarginReactions.leave", {
+  args: { key: Schema.Number },
+}) {}
+
+/** The Commands of the reactions' view, which act through `MarginReactionsHost`. The
+ *  document's root provides them (document-root.js, `mountDocument`). */
+export const marginReactionCommands = Layer.mergeAll(
+  Press.toLayer(
+    Effect.gen(function* () {
+      const host = yield* MarginReactionsHost;
+      return ({ command, binding }) =>
+        Effect.sync(() => {
+          // The list stands whole around the ring, so the step says no position.
+          if (command === "reaction.move") stepFocus(host.choices(), binding ?? "Tab");
+          else if (command === "reaction.cancel") host.putAway(true);
+          else if (command === "response.activate") {
+            // The choice focus is on, where it is one of the list's.
+            const at = focused(readAtom);
+            if (host.choices().some((choice) => choice === at)) nativePress(at)?.();
+          } else if (command === "reaction.choose" && binding !== null) {
+            const ordinal = +binding - 1;
+            const emoji = reactionEmoji()[ordinal];
+            if (emoji)
+              offered?.activate(choiceKey(emoji, ordinal), {
+                origin: focused(readAtom),
+              });
+          }
+        });
     }),
+  ),
+  Leave.toLayer(
+    Effect.gen(function* () {
+      const host = yield* MarginReactionsHost;
+      return ({ key }) =>
+        Effect.gen(function* () {
+          const raised = marginReactions.peek();
+          if (raised?.key !== key) return;
+          // Reactions the page took out from under them, as by their target leaving
+          // it, go as a newer gesture puts them away, their box with them.
+          if (!raised.closing) host.putAway(false);
+          if (raised.closing?.back) {
+            const places = [commentBox()?.input, raised.from].filter(
+              (place)                   => Boolean(place && drawn(place)),
+            );
+            yield* handOn(readAtom, null, () => handBack(...places));
+          }
+          marginReactions.set(null);
+        });
+    }),
+  ),
 );
 
 // Focus entering a box that takes letters, whose typing the digits would otherwise take.
@@ -307,35 +342,6 @@ const typing = Subscription.make("MarginReactions.typing", null, () =>
       if (takesLetters(focused(readAtom))) send(ReactionsMessage.Typing());
     }),
   ),
-);
-const PutAway = Command.make("MarginReactions.putAway", { args: {} }, () =>
-  Effect.sync(() => {
-    getService(MarginReactionsHost).putAway(true);
-    return Component.noop;
-  }),
-);
-
-// End the reactions keyed `key`, which the draw that took them away has committed:
-// handing back a user their close owes a way back, then letting them go.
-const Leave = Command.make(
-  "MarginReactions.leave",
-  { args: { key: Schema.Number } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      const raised = marginReactions.peek();
-      if (raised?.key !== key) return Component.noop;
-      // Reactions the page took out from under them, as by their target leaving it, go
-      // as a newer gesture puts them away, their box with them.
-      if (!raised.closing) getService(MarginReactionsHost).putAway(false);
-      if (raised.closing?.back) {
-        const places = [commentBox()?.input, raised.from].filter(
-          (place)                   => Boolean(place && drawn(place)),
-        );
-        yield* handOn(readAtom, null, () => handBack(...places));
-      }
-      marginReactions.set(null);
-      return Component.noop;
-    }),
 );
 
 const ReactionsMessage = UiSchema.TaggedEnum({
@@ -361,7 +367,8 @@ export const MarginReactions = Html.component({
     props.leaving && !previous.leaving ? ReactionsMessage.Left() : undefined,
   update: {
     Pressed: ($, { command, binding }) => $.run(Press.make({ command, binding })),
-    Typing: ($) => $.run(PutAway.make({})),
+    // Focus entering a box that takes letters puts them away, as Escape does.
+    Typing: ($) => $.run(Press.make({ command: "reaction.cancel", binding: null })),
     Left: ($) => $.run(Leave.make({ key: $.props.key })),
   },
   subscriptions: () => [typing],
@@ -404,9 +411,7 @@ export function createReactionController({
   returnToCovered,
   designModeActive,
   response,
-  commentTarget,
 }
-
 
 
 
@@ -545,7 +550,6 @@ export function createReactionController({
         .filter(Boolean)
         .join(" — "),
     );
-    repaint();
   }
   // Take down the box the reactions raised on `anchor`, while it still stands there.
   function lowerBox(anchor        ) {
@@ -575,7 +579,6 @@ export function createReactionController({
     // The box they stood aside for stands again where it was.
     const anchor = boxAnchorAt(readAtom);
     if (anchor) showBox(anchor);
-    repaint();
   }
 
   function setReact(on         ) {

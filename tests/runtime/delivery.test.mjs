@@ -57,7 +57,6 @@ function setupDelivery(t) {
   });
   const applied = [];
   const rejected = [];
-  const settled = [];
   const covered = [];
   const core = coreServicesLayer;
   const restoreDelivery = provideDocumentLayer(
@@ -74,9 +73,6 @@ function setupDelivery(t) {
           cover(attempt);
         });
       },
-      settlementChanged: (entry, accepted) => {
-        settled.push({ attempt: entry.event.attempt, accepted });
-      },
     }).pipe(Layer.provideMerge(core)),
   );
   getService(ServerClient).revealLayer();
@@ -88,7 +84,7 @@ function setupDelivery(t) {
     const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });
-  return { ledger, delivery, applied, rejected, settled, covered };
+  return { ledger, delivery, applied, rejected, covered };
 }
 
 test("drain() starts the first POST synchronously in the calling task", async (t) => {
@@ -154,7 +150,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
 });
 
 test("transient network and 503 failures hold an error and retry on TestClock until accepted", async (t) => {
-  const { ledger, delivery, applied, settled } = setupDelivery(t);
+  const { ledger, delivery, applied } = setupDelivery(t);
   let calls = 0;
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
@@ -205,8 +201,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
 
   assert.equal(calls, 3);
   assert.equal(applied.length, 1);
-  assert.equal(settled.length, 1);
-  assert.equal(settled[0].accepted.attempt, handle.event.attempt);
+  assert.equal((await handle.answer)?.attempt, handle.event.attempt);
   assert.equal(
     readAtom(errorsAtom).some(
       (error) =>

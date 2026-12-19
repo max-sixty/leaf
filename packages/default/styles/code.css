@@ -140,7 +140,7 @@ lf-code {
   white-space: normal;
   user-select: text;
 }
-.lf-code-caption::before {
+.lf-code-caption > lf-note::before {
   content: "—\00a0";
 }
 /* The lines the widget a block follows is at (`playhead`): an accent bar at the gutter's
@@ -205,10 +205,13 @@ lf-code {
   --lf-block-frame: 1;
   --lf-code-inline-size: 94%;
 }
-/* Firefox ends the note's native selection text with a line break when the authored
-   element itself is a block. */
-.lf-code-note > lf-note {
+/* A docked note's authored element is a block, in a card or a caption: the rows around
+   it are spans, and Firefox ends a native selection's text with a line break after a
+   span only where something inside it other than a span is a block. */
+:is(.lf-code-note, .lf-code-caption) > lf-note {
   display: block;
+}
+.lf-code-note > lf-note {
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-at) + 12px);
 }

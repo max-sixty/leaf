@@ -15,8 +15,6 @@ from leaf.log.events import (
     thread_structure,
     turn_message,
     unlined,
-    widget_messages,
-    withdrawn_ids,
 )
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.kernel import kinds_declaring
@@ -67,14 +65,9 @@ def sample_events(
     walk = InForce(within)
     withdrawn = set()
     for event in events:
-        if event["kind"] == "action":
-            walk.admit(event)
-        elif event["kind"] == "undo":
-            if event["undoes"] in walk:
-                withdrawn.add(event["undoes"])
-            walk.withdraw(event["undoes"])
-        elif "restated" in event:
-            walk.restate(event)
+        if event["kind"] == "undo" and event["undoes"] in walk:
+            withdrawn.add(event["undoes"])
+        walk.step(event)
     standing = walk.standing()
     kept = standing.keys() | withdrawn
     copied = {}
@@ -200,7 +193,7 @@ def thread_widgets(structure: ThreadStructure, names: dict) -> dict:
     every fragment a second time."""
     return {
         widget: names[message]
-        for widget, message in widget_messages(structure).items()
+        for widget, message in structure.message_by_widget.items()
         if message in names
     }
 
@@ -263,29 +256,14 @@ def thread_memberships(
     memberships: dict[str, list[str]] = {}
     in_force = InForce(within)
     for event in events:
-        kind = event["kind"]
-        if kind == "undo":
-            named = memberships.get(event["undoes"], [])
-            changes = [in_force.withdraw(event["undoes"])]
+        if event["kind"] == "undo":
+            named = list(memberships.get(event["undoes"], ()))
         else:
             named = event_threads(event, names, widgets)
-            changes = (
-                [in_force.admit(event)]
-                if kind == "action"
-                else in_force.restate(event)
-                if "restated" in event
-                else []
-            )
-        named = [
-            *named,
-            *(
-                answer
-                for change in changes
-                if change is not None
-                for winner in (change.before, change.after)
-                if winner is not None and (answer := winner["meaning"].get("answer"))
-            ),
-        ]
+        for change in in_force.step(event):
+            for winner in (change.before, change.after):
+                if winner is not None and (answer := winner["meaning"].get("answer")):
+                    named.append(answer)
         memberships[event["id"]] = list(dict.fromkeys(named))
     return memberships
 
@@ -540,24 +518,18 @@ def batch_threads(
     named = dict.fromkeys(
         thread for event in batch for thread in memberships[event["id"]]
     )
-    # The widgets in each thread that the batch's own actions name, and the messages
-    # whose markup declares each id.
+    # The widgets in each thread that the batch's own actions name.
     acted_in: dict[str, set] = {}
     for event in batch:
         if event["kind"] == "action" and (thread := widgets.get(event["widget"])):
             acted_in.setdefault(thread, set()).add(event["widget"])
-    declaring: dict[str, list] = {}
-    for sent, fragment in structure.fragments.items():
-        for identity in fragment.by_id:
-            declaring.setdefault(identity, []).append(sent)
-    threads = build_threads(events, within)
+    threads = build_threads(events, within, structure=structure)
     delivered = frozenset(event["seq"] for event in batch)
-    withdrawn = withdrawn_ids(events)
     actions_by_thread: dict = {}
     for event in events:
         if (
             event["kind"] == "action"
-            and event["id"] not in withdrawn
+            and event["id"] not in structure.withdrawn
             and event["seq"] not in delivered
             and (thread := widgets.get(event["widget"]))
         ):
@@ -583,60 +555,40 @@ def batch_threads(
             and bool(in_thread)
             and all(event["kind"] == "resolve" for event in in_thread)
         )
-        if whole:
-            acted = actions_by_thread.get(t, [])
-            spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
-            pin = frozenset(
-                sent for widget in spoken_for for sent in declaring.get(widget, ())
-            )
-            digest = thread_digest(threads[t], prior, pin, whole=True)
-        elif resolve_only:
-            # Closing a thread settles nothing the agent still owes (`settle.waiting`
-            # when not `answered_by`), so keep any unanswered turns, rewrites, or
-            # thread-widget actions (pinning their declaring messages) while omitting
-            # settled history and summaries.
-            completed = frozenset(progress_completions(threads[t]))
+        acted = actions_by_thread.get(t, [])
+        if resolve_only:
+            # Resolving a thread leaves the agent any unanswered turns and actions.
             waiting = [] if threads[t]["answered_by"] else settle(threads[t]).waiting
             waiting_actions = {
                 turn["id"] for turn in waiting if turn["kind"] == "action"
             }
-            acted = ends_kept(
-                [a for a in actions_by_thread.get(t, []) if a["id"] in waiting_actions]
-            )
-            spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
-            pin = frozenset(
-                sent for widget in spoken_for for sent in declaring.get(widget, ())
-            )
-            waiting_msgs = {
-                turn_message(turn) for turn in waiting if turn["kind"] != "action"
-            } | pin
-            kept = [m for m in prior if m["id"] in waiting_msgs]
-            digest = thread_digest(threads[t], kept, pin)
-            digest["elided"]["messages"] = sum(
-                1 for m in prior if m["id"] not in completed
-            ) - len(digest["messages"])
+            acted = [a for a in acted if a["id"] in waiting_actions]
             summaries = []
+        if whole:
+            digest = thread_digest(threads[t], prior, whole=True)
         else:
-            acted = ends_kept(actions_by_thread.get(t, []))
+            acted = ends_kept(acted)
             spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
-            pin = frozenset(
-                sent for widget in spoken_for for sent in declaring.get(widget, ())
-            )
+            pin = frozenset(structure.message_by_widget[w] for w in spoken_for)
             completed = frozenset(progress_completions(threads[t]))
-            summarized = {
-                identity for summary in summaries for identity in summary["covers"]
-            }
-            visible = [
-                m
-                for m in prior
-                if m["id"] not in completed
-                and (m["id"] not in summarized or m["id"] in pin)
-            ]
+            if resolve_only:
+                waiting_msgs = {
+                    turn_message(turn) for turn in waiting if turn["kind"] != "action"
+                } | pin
+                visible = [m for m in prior if m["id"] in waiting_msgs]
+            else:
+                summarized = {
+                    identity for summary in summaries for identity in summary["covers"]
+                }
+                visible = [
+                    m
+                    for m in prior
+                    if m["id"] not in completed
+                    and (m["id"] not in summarized or m["id"] in pin)
+                ]
             digest = thread_digest(threads[t], visible, pin)
-            # Count every omitted non-progress message (both folded into
-            # `summaries` and dropped by `SHOWN`) so an agent answering a
-            # follow-up about a folded passage still sees that history is
-            # omitted and reachable via `leaf page state`.
+            # Count summarized messages too so the agent knows there is more
+            # history to read with `leaf page state`.
             digest["elided"]["messages"] = sum(
                 1 for m in prior if m["id"] not in completed
             ) - len(digest["messages"])
@@ -721,17 +673,6 @@ def unsent_at_messages(
     first = {}
     unsent_at = {}
 
-    def moved(change) -> None:
-        if change is None:
-            return
-        coordinate = change.coordinate
-        first.setdefault(coordinate, len(first))
-        held = unsent_at.setdefault(coordinate[0], {})
-        if change.after is not None and unsent(change.after):
-            held[coordinate] = change.after
-        else:
-            held.pop(coordinate, None)
-
     found = {}
     for event in events:
         if (widgets := about.get(event["id"])) and (
@@ -748,12 +689,12 @@ def unsent_at_messages(
                 {key: action[key] for key in ACTION_FIELDS}
                 for _coordinate, action in standing
             ]
-        kind = event["kind"]
-        if kind == "action":
-            moved(in_force.admit(event))
-        elif kind == "undo":
-            moved(in_force.withdraw(event["undoes"]))
-        elif "restated" in event:
-            for change in in_force.restate(event):
-                moved(change)
+        for change in in_force.step(event):
+            coordinate = change.coordinate
+            first.setdefault(coordinate, len(first))
+            held = unsent_at.setdefault(coordinate[0], {})
+            if change.after is not None and unsent(change.after):
+                held[coordinate] = change.after
+            else:
+                held.pop(coordinate, None)
     return found

@@ -19,6 +19,7 @@ from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     TOKEN,
+    WIDGET_FIXTURES,
     append_carried_log_record,
     check,
     claim_page,
@@ -604,12 +605,7 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
         json.dumps({"lf-local-draft": shipped["lf-draft"]})
     )
     (overlay / "widgets" / "lf-local-draft.js").write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        'const View = Html.component({ name: "lf-local-draft", props: Schema.Struct(widgetProps), '
-        "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
-        'export default defineWidget("lf-local-draft", View);\n'
+        (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
     )
     assert (
         CliRunner()
@@ -809,7 +805,8 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
 
     for directory in (pages / "live", scratch):
         publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
-    rows = {row["title"]: row for row in json.loads(fetch(f"{server}/api/pages")[1])}
+    listed = json.loads(fetch(f"{server}/api/pages")[1])["pages"]
+    rows = {row["title"]: row for row in listed}
     assert list(rows) == [
         "A corrupted page",
         "Nothing to link",
@@ -1603,7 +1600,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.context.layer["generation"],
+            layer=snapshot.layer(None)["identity"],
         )
         assert status == 200, raw
         child = preview.origin + json.loads(raw)["url"]
@@ -1655,15 +1652,15 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
         allocation_pages = {}
 
         def create(parent, name, token):
-            generation = json.loads(fetch(parent + "/api/state", token=token)[1])[
+            identity = json.loads(fetch(parent + "/api/state", token=token)[1])[
                 "layer"
-            ]["generation"]
+            ]["identity"]
             status, raw = fetch(
                 parent + "/api/samples",
                 data=json.dumps({"template": name}).encode(),
                 token=token,
-                layer=generation,
-                headers={"Leaf-Layer": generation},
+                layer=identity,
+                headers={"Leaf-Layer": identity},
             )
             assert status == 200, raw
             url = origin + json.loads(raw)["url"].rstrip("/")

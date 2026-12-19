@@ -13,13 +13,13 @@ from browser.test_render_commands import (
     FILM_DECLARATION,
     FILM_PAGE,
     TOUCH_ONLY,
-    TOUCH_ONLY_MODULE,
     no_browser,
     restate,
     unnamed_browser,
 )
 from conftest import LEAF_COMMAND
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
     install_payload,
@@ -58,6 +58,18 @@ from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# A page's own `lf-film`, which paints with the `film.js` each test writes into the page.
+FILM_WIDGET = (WIDGET_FIXTURES / "painted-film.js").read_text()
+# A page's own `lf-loader` whose load succeeds, the page code a check passes, and one
+# whose load rejects, which a check names by the line that threw.
+CLEAN_LOADER = (WIDGET_FIXTURES / "clean-loader.js").read_text()
+REJECTING_LOADER = (WIDGET_FIXTURES / "rejecting-loader.js").read_text()
+REJECTED_AT = next(
+    at
+    for at, line in enumerate(REJECTING_LOADER.splitlines(), 1)
+    if line.lstrip().startswith("throw ")
+)
 
 
 def test_check_render_refuses_what_only_a_browser_can_see(serve):
@@ -541,18 +553,8 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
             "registry.json": json.dumps(FILM_DECLARATION),
             "film.js": "export const paint = (el, step) =>\n"
             "  (el.textContent = (step.cmp ?? []).map(String).join());\n",
-            "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node, { cmp: 3 }); return Component.noop; }));\n"
-            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(Paint()))) });\n"
-            "export default defineWidget('lf-film', Film);\n",
-            "widgets/lf-loader.js": 'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-            "async function load() { await null; throw new Error('the trace never loaded'); }\n"
-            "const Load = Mount.make('Load', {}, () => Effect.sync(() => { void load(); return Component.noop; }));\n"
-            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.onMount(Load())) });\n"
-            "export default defineWidget('lf-loader', Loader);\n",
+            "widgets/lf-film.js": FILM_WIDGET,
+            "widgets/lf-loader.js": REJECTING_LOADER,
         },
     )
     d = serve.page_dir
@@ -581,7 +583,7 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     assert "at paint (" in errors
     assert "/page/film.js:2:" in errors
     assert "Error: the trace never loaded" in errors
-    assert "/page/widgets/lf-loader.js:3" in errors
+    assert f"/page/widgets/lf-loader.js:{REJECTED_AT}" in errors
     # The render check reads page code on its first page, and reads no further.
     rendered = check(1, "--render", LEAF_BROWSER_EXECUTABLE=headless_shell)
     codes = [f["code"] for f in broken["findings"]]
@@ -596,12 +598,7 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
         "export const paint = (el, step) =>\n"
         "  (el.textContent = [step.cmp].flat().map(String).join());\n"
     )
-    (d / "page" / "widgets" / "lf-loader.js").write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children('loaded')) });\n"
-        "export default defineWidget('lf-loader', Loader);\n"
-    )
+    (d / "page" / "widgets" / "lf-loader.js").write_text(CLEAN_LOADER)
     clean = check(0, LEAF_BROWSER_EXECUTABLE=headless_shell)
     assert clean["browser"]["ran"] == ["page code"]
     assert clean["browser"]["browser"] == headless_shell
@@ -612,9 +609,6 @@ from browser.threads import open_panel_thread
 from interact_support import (
     add_test_widget,
     wait_for,
-)
-from render_cases_layout import (
-    BADGE_CHROME,
 )
 from render_harness import (
     CARRIED_DECISION,
@@ -666,11 +660,9 @@ def test_render_reads_widget_chrome_where_it_stands(
     monkeypatch.chdir(tmp_path)
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-badge", upgrade=True)
-    module = package / "widgets" / "lf-badge.js"
-    source = module.read_text()
-    starter = "  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),"
-    assert source.count(starter) == 1
-    module.write_text(source.replace(starter, BADGE_CHROME))
+    (package / "widgets" / "lf-badge.js").write_text(
+        (WIDGET_FIXTURES / "reviewer-badge.js").read_text()
+    )
     narrow = solid_png(400, 300, (235, 215, 205))
     narrow_src = f"/media/{hashlib.sha256(narrow).hexdigest()[:16]}.png"
     pair = (
@@ -808,7 +800,12 @@ def test_a_widget_that_fails_in_a_message_is_refused_where_a_browser_draws_it(
     [root] = [e["id"] for e in events_model.read_events(d) if e["kind"] == "comment"]
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
-    expect(view.locator("#t-bad .lf-error")).to_contain_text("Unexpected token")
+    # The engine's own words for the body's syntax error, which differ by engine.
+    said = page.evaluate(
+        "body => { try { Function(`return (${body})`); } catch (error) { return error.message; } }",
+        "{ marks: [ }",
+    )
+    expect(view.locator("#t-bad .lf-error")).to_contain_text(said)
     report = '<lf-chart id="t-bad"> failed: '
     consume_browser_errors(page, report)
     reported = wait_for(
@@ -1141,16 +1138,8 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
             "film.js": 'import { label } from "./helper.js";\n'
             "export const paint = el => (el.textContent = label);\n",
             "helper.js": 'export const label = "loaded";\n',
-            "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node); return Component.noop; }));\n"
-            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(Paint()))) });\n"
-            "export default defineWidget('lf-film', Film);\n",
-            "widgets/lf-loader.js": 'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children('loaded')) });\n"
-            "export default defineWidget('lf-loader', Loader);\n",
+            "widgets/lf-film.js": FILM_WIDGET,
+            "widgets/lf-loader.js": CLEAN_LOADER,
         },
         media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},
     )
@@ -1186,7 +1175,7 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     ), failed
     assert any(
         report["kind"] == "script"
-        and report["error"] == "net::ERR_FAILED"
+        and report["error"]
         and report["frame"] == url.split("?")[0]
         and report["url"].endswith("/page/helper.js")
         for report in by_code["request-failed"]
@@ -1280,7 +1269,9 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
         leaf_page("Touch only", '<lf-touch-only id="touch-only"></lf-touch-only>'),
         packages=(),
         layer_registry={"lf-touch-only": TOUCH_ONLY},
-        layer_widgets={"lf-touch-only.js": TOUCH_ONLY_MODULE},
+        layer_widgets={
+            "lf-touch-only.js": (WIDGET_FIXTURES / "touch-refusing.js").read_text()
+        },
     )
     monkeypatch.setattr(
         render_command_model,

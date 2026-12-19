@@ -15,7 +15,12 @@ from browser.test_widget_quality import (
 )
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
-from interact_support import BUNDLED_PACKAGE_ROOTS, add_test_widget, wait_for
+from interact_support import (
+    BUNDLED_PACKAGE_ROOTS,
+    WIDGET_FIXTURES,
+    add_test_widget,
+    wait_for,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 
@@ -23,46 +28,6 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log
 from leaf.pages.render_check.widget_quality import widget_findings
 from leaf.source.render_probes import wait_until_ready
-
-
-def keyed(tag: str, *, badged: bool) -> str:
-    """A widget module whose question has one answer by the context key 1, which it
-    draws a key face for where `badged` says so (`withKeys`' `badge`)."""
-    badge = "keys.badge(h.span, 'go')" if badged else "null"
-    return f"""\
-import {{ Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, drawRoot, widgetProps, withKeys }} from "/runtime/effect-widget.js";
-
-const Message = UiSchema.TaggedEnum({{ Went: {{}} }});
-const Keyed = Html.component({{
-  name: "Keyed:{tag}",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Message,
-}}).make({{
-  init: () => null,
-  update: {{ Went: ($) => $.model }},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {{
-        title: "Keyed",
-        rows: [
-          {{
-            id: "{tag[3:]}.go",
-            title: "Go",
-            decision: true,
-            contextKeys: ["1"],
-            message: Message.Went(),
-          }},
-        ],
-      }},
-      (keys) => h.span.children("Go", {badge.replace("'go'", f"'{tag[3:]}.go'")}),
-    ))),
-}});
-
-export default defineWidget("{tag}", Keyed);
-"""
 
 
 @pytest.mark.parametrize(
@@ -95,9 +60,11 @@ def test_package_check_render_reports_advice_and_saves_screens(
         "lf-badged",
     ):
         add_test_widget(package, widget, upgrade=True)
-    widgets = package / "widgets"
-    (widgets / "lf-keyed.js").write_text(keyed("lf-keyed", badged=False))
-    (widgets / "lf-badged.js").write_text(keyed("lf-badged", badged=True))
+    # A question answered by the context key 1, which draws a key face for it only
+    # with `badged`.
+    question = (WIDGET_FIXTURES / "context-key-question.js").read_text()
+    for widget in ("lf-keyed", "lf-badged"):
+        (package / "widgets" / f"{widget}.js").write_text(question)
     # An element the theme does not style is inline, whose box a padding would not
     # grow the way a block's grows.
     (package / "defaults.css").write_text(
@@ -111,6 +78,9 @@ def test_package_check_render_reports_advice_and_saves_screens(
     registry_path = package / "registry.json"
     registry = json.loads(registry_path.read_text())
     del registry["lf-bare"]["example"]
+    badged = registry["lf-badged"]
+    badged["attributes"]["properties"]["badged"] = {"type": "boolean"}
+    badged["example"] = badged["example"].replace('id="badged"', 'id="badged" badged')
     registry_path.write_text(json.dumps(registry))
 
     ran = subprocess.run(
@@ -281,8 +251,8 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
         ("press-threw", "<lf-deletion id=deletion>", "Reason"),
     }, findings
     reported = {f.at: f.values["text"] for f in findings}
-    assert (
-        "RecordAction.record is not a function" in reported["<lf-verdict id=verdict>"]
-    )
+    # The engine's own words for the call: Chromium names the receiver
+    # (`RecordAction.record`), Firefox an `(intermediate value).record`.
+    assert ".record is not a function" in reported["<lf-verdict id=verdict>"]
     assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
     assert all(f.refuses for f in findings), findings

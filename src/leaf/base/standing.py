@@ -2,16 +2,16 @@
 
 Work has two sides. A question is on the user: what a widget or an agent's message asks
 them (`questions`). A task is on the agent: what an update the user handed over, or
-the agent's own promise, opened (`tasks`). Every question and task, every update's
-delivery (`workflows`), every plan step, each thread and the page say where they stand
-in the same fields, and no surface reads another vocabulary:
+the agent's own promise, opened (`tasks`). Every question and task, every update's delivery (`workflows`), every plan step, and
+each thread say where they stand in the same fields, and no surface reads another
+vocabulary for them:
 
 - `next_actor`: whose turn it is, `user` or `agent`, or None once nobody owes one.
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
   it (including waiting on the user in its own window, `terminal`); `stalled` while it
   is owed and nothing is moving it; `later` when deferred; `on_hold` when waiting
-  externally; `ended` once it has ended. The page, which never ends, reads `done` while
-  it owes nothing (`activity`).
+  externally; `ended` once it has ended. The page, which never ends, reads `idle` while
+  no current work is owed (including pages with only `later` promises, `activity`).
 - `reason`: what the state alone leaves out. Under `running`: `terminal`, the agent's
   turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness
   gave up on it and handed it back. Under `stalled`: `stopped`, the turn that had it
@@ -36,13 +36,15 @@ carries reads `running` for as long as the start stands, and `stalled` with reas
 goes unrenewed.
 
 A place that holds several records reads the one `leading` picks: the user's move
-ahead of the agent's, then by `strength`. The page reads the agent's side of all of
-them beside `presence`, whether anyone is there to take input (`activity`).
+ahead of the agent's, then by `strength`. The page reads its own compact headline
+(`running`, `stalled`, `waiting`, or `idle`) beside `presence` and `intervention`
+(`activity.py`), rather than carrying `next_actor` or `outcome`.
 
-Each surface words these fields and nothing else (`records/thread/workflow.js`,
-`state/activity-words.js`), so a difference a surface wants to show is either one of them or
-the agent's own line. The words on screen are more than the six states: a reason has
-its own, such as Stopped or Gone quiet.
+Record surfaces word these fields and nothing else (`records/thread/workflow.js`), and
+the page status words the page's compact activity reading (`state/activity-words.js`),
+so a difference a surface wants to show is either one of those fields or the agent's
+own line. The words on screen are more than the six states: a reason has its own, such
+as Stopped or Gone quiet.
 """
 
 _STATE_RANK = {

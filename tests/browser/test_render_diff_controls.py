@@ -246,7 +246,16 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
 
     # An explicit URL fragment for another file still overrides the tab's kept active
     # file on reload, opening a file that booted `hidden="until-found"`.
-    page.evaluate('() => history.replaceState(null, "", \'#patch:["app.py","file"]\')')
+    # Redirect the reload itself. replaceState starts a same-document trip to
+    # the other file, so the outgoing page can pick it before the reload.
+    document = page.url.split("#")[0]
+    page.route(
+        document,
+        lambda route: route.fulfill(
+            status=302, headers={"Location": document + '#patch:["app.py","file"]'}
+        ),
+        times=1,
+    )
     page.reload()
     wait_until_ready(page)
     expect(first).to_be_visible()
@@ -477,7 +486,7 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     for index in range(3):
         expect(folds.nth(index)).to_have_attribute("open", "")
     rendered(page)
-    # One press asks for one thread pass, however many files it opens.
+    # One press says the layout changed once, however many files it opens.
     assert render_diff_controls.layouts_said(page) == 1
     expect(folds.locator("[data-line]")).to_have_count(6)
     expect(press).to_have_accessible_name("Collapse all files")
@@ -960,7 +969,10 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     page = open_page(browser, url)
     tree = page.locator("#project-files")
-    assert tree.bounding_box()["height"] == 280, "flow keeps the authored height"
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert tree.bounding_box()["height"] == pytest.approx(280, abs=0.01), (
+        "flow keeps the authored height"
+    )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
     expect(row).to_be_visible()
     row.click()
@@ -1426,9 +1438,9 @@ def test_a_second_toggle_before_the_next_frame_holds(browser, serve):
         }), {once: true});
         summary.click();
       };
-      summary.click();
-      requestAnimationFrame(again);
+      summary.addEventListener('click', () => requestAnimationFrame(again), {once: true});
     }""")
+    details.locator("summary").click()
     page.wait_for_function("() => window.secondToggle !== undefined")
     # The second `toggle` reports the press's own change rather than one a write of
     # `open` merged away.

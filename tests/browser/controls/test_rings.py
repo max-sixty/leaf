@@ -7,7 +7,11 @@ from html import escape
 
 import pytest
 from in_page import controls_rings
-from interact_support import append_carried_log_record, element_declaration
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    element_declaration,
+)
 from journeys.test_render_controls import seen_stop
 from PIL import Image
 from playwright.sync_api import expect
@@ -325,46 +329,7 @@ def _button_pairs(serve):
             "lf-button-pairs": element_declaration("lf-button-pairs", upgrade=True)
         },
         layer_widgets={
-            "lf-button-pairs.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAction } from '/runtime/lib/controls.js';
-
-const MountPairs = Mount.make(
-  'test/ButtonPairsMount',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      for (const [id, role, icon] of [
-        ['quiet-back', 'symbol', 'previous'],
-        ['quiet-next', 'symbol', 'next'],
-        ['plain-back', 'word'],
-        ['plain-next', 'word'],
-        ['mode-on', 'word'],
-        ['mode-off', 'word'],
-      ]) {
-        const button = offerAction(role, '', id, { action: icon });
-        button.id = id;
-        if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
-        node.append(button);
-      }
-      return Component.noop;
-    }),
-);
-
-const ButtonPairs = Html.component({
-  name: 'ButtonPairs',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(MountPairs({})))),
-});
-
-export default defineWidget('lf-button-pairs', ButtonPairs);
-"""
+            "lf-button-pairs.js": (WIDGET_FIXTURES / "button-pairs.js").read_text()
         },
     )
 
@@ -447,19 +412,25 @@ def test_choice_rings_fit_clipped_edges_and_follow_native_visibility(browser, se
         expect(control).to_be_focused()
         rendered(page)
         assert label.evaluate("n => getComputedStyle(n).outlineStyle") == "none"
-        # A key changes visibility even when focus stays on the same control.
+        # A key changes visibility even when focus stays on the same control, where the
+        # browser's own `:focus-visible` does, as Chromium's does and Firefox's doesn't.
         page.keyboard.press("Space")
         rendered(page)
-        assert label.evaluate("n => getComputedStyle(n).outlineStyle") == "solid"
+        shown = control.evaluate("n => n.matches(':focus-visible')")
+        assert label.evaluate("n => getComputedStyle(n).outlineStyle") == (
+            "solid" if shown else "none"
+        )
         assert not ring_faults(rings_drawn(page), "choice inside a clipped toolbar")
-        geometry = label.evaluate("""n => {
-          const r=n.getBoundingClientRect(), c=n.querySelector('input').getBoundingClientRect();
-          const s=getComputedStyle(n);
-          return {offset:parseFloat(s.outlineOffset), width:parseFloat(s.outlineWidth),
-                  room:c.left-r.left};
-        }""")
-        assert geometry["offset"] + geometry["width"] <= 0, geometry
-        assert geometry["room"] > geometry["width"], geometry
+        if shown:
+            # The ring drawn stands inside the label, clear of the clip around it.
+            geometry = label.evaluate("""n => {
+              const r=n.getBoundingClientRect(), c=n.querySelector('input').getBoundingClientRect();
+              const s=getComputedStyle(n);
+              return {offset:parseFloat(s.outlineOffset), width:parseFloat(s.outlineWidth),
+                      room:c.left-r.left};
+            }""")
+            assert geometry["offset"] + geometry["width"] <= 0, geometry
+            assert geometry["room"] > geometry["width"], geometry
         page.keyboard.press("Tab")
 
 
@@ -531,13 +502,13 @@ def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, e
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
-def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
+def test_a_key_after_a_press_shows_the_press_s_focus_at_once(chromium_browser, serve):
     """Clicking an option inside a decision keeps focus visually quiet while recording
     the decision (`data-lf-question`). The first key after it, Shift alone, makes
     Chromium show the delegated row's focus ring with no move of focus. Firefox doesn't
     start matching `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
     page = open_page(
-        browser,
+        chromium_browser,
         serve(
             leaf_page(
                 "Decision",

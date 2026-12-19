@@ -45,7 +45,7 @@ from io import BytesIO
 from pathlib import Path
 
 import click
-from PIL import Image, ImageChops
+from PIL import Image
 
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import ROOT, gallery
@@ -420,15 +420,6 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
     return crops
 
 
-def differs(one: Path, other: Path) -> bool:
-    with Image.open(one) as a, Image.open(other) as b:
-        return (
-            a.size != b.size
-            or ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
-            is not None
-        )
-
-
 # Each face's figure, wide enough for two crops side by side, in rows that span the
 # width the page has.
 STYLE = """<style>
@@ -464,16 +455,9 @@ def report(crops: dict[str, tuple[str, dict[str, Path]]]) -> Path:
         source = gallery.media(media, path.read_bytes())
         return f'<img src="{source}" width="{width}" height="{height}" alt="{alt}">'
 
-    changed = {
-        face.name
-        for _, faces in SECTIONS
-        for face in faces
-        if base is not None
-        and (
-            (face.name in head) != (face.name in base)
-            or (face.name in head and differs(head[face.name], base[face.name]))
-        )
-    }
+    changed, summary = gallery.compared(
+        (face.name for _, faces in SECTIONS for face in faces), head, base
+    )
     sections = "\n".join(
         f"<section><h2>{title}</h2>\n"
         '<div class="faces" data-width="available">\n'
@@ -496,15 +480,6 @@ def report(crops: dict[str, tuple[str, dict[str, Path]]]) -> Path:
         if base is None
         else f", beside the base, {base_commit[:10]}: a face the base draws otherwise"
         " shows the base's crop on its right"
-    )
-    summary = (
-        ""
-        if base is None
-        else "<p>No face changed.</p>"
-        if not changed
-        else "<p>Changed: "
-        + ", ".join(f'<a href="#{name}">{name}</a>' for name in sorted(changed))
-        + ".</p>"
     )
     page = REPORT / "index.html"
     page.write_text(

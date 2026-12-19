@@ -43,7 +43,7 @@
    what they are read from. A reading of one element, a part's included
    (`pageText(part)`, `elementReading`), walks that element as it is asked. The document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
-   crosses into, and the registry generation and the settlements, which the walk asks
+   crosses into, and the registry's layer identity and the settlements, which the walk asks
    for as it drains (`drainReading`). A mounted widget fences by its declaration
    (`opaque`), and the drawing that mounts it is a change to the document. A new input
    with no door is a reading that goes stale silently — the mark lands on the words the
@@ -177,18 +177,10 @@ import {
   queryAllUnder,
 } from "../dom/shadow.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
-import {
-  PAGE_PAINT_ATTRIBUTE,
-  pagePresented,
-  pageUpgraded,
-} from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
-import {
-  presentDocument,
-  readApplication,
-  selectPart,
-} from "../state/semantic-state.js";
+import { readApplication, selectPart } from "../state/semantic-state.js";
 import {
   CLOSING,
   CONTEXT,
@@ -322,7 +314,7 @@ function settlementsOf(root                                    ) {
   return holders;
 }
 const settled = selectPart(settlementsOf);
-export const settlementsWith = (get          )              => get(settled.atom);
+const settlementsWith = (get          )              => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
@@ -2445,7 +2437,7 @@ function around(region        , key         , reach        )                  {
 // that made a change, before the browser reports it.
 function drain(walker      ) {
   hear(walker, walker.observer.takeRecords());
-  const vocabulary = registry.$layer?.generation;
+  const vocabulary = registry.$layer?.identity;
   // Read once: the reading depends on the settlements in force as it was made, which a
   // moved settlement forgets, not on every settlement on the page.
   const holders = settlementsWith(readAtom);
@@ -2601,7 +2593,10 @@ export class PageWalk extends Context.Service                           ()(
           walker.watched.add(root);
           walker.observer.observe(root, WATCH_READING);
           forgetPage(walker);
-          tell(walker, UNNAMED, EVERYWHERE);
+          // The root's words and ids join the page's reading.
+          const ids = new Set        ();
+          for (const named of root.querySelectorAll("[id]")) ids.add(named.id);
+          tell(walker, { ids, data: UNNAMED.data }, EVERYWHERE);
           // The root's words were filled before the walk watched it.
           tellReaders(walker, [root.host], [], true);
           return true;
@@ -2668,13 +2663,19 @@ export const followOwn = (get          , element         ) =>
  * an element bearing it comes or goes (`tellReaders`). */
 export const followId = (get          , id        ) => followKeys(get, [idKey(id)]);
 /** The element `elementById` finds by `id`, read through a `get` handed it, which
- * follows an element bearing the id coming or going (`followId`). */
+ * follows an element bearing the id coming or going (`followId`). Within `scope` it
+ * follows what is drawn under `scope` too (`followDrawn`): the walk tells no ids inside
+ * Leaf's surfaces, where a thread's view draws a message's widgets, and a widget's place
+ * there draws its `<tag>` anew as it switches views. */
 export const elementByIdWith = (
   get                      ,
   id        ,
   scope                 ,
 ) => {
-  if (get) followId(get, id);
+  if (get) {
+    followId(get, id);
+    if (scope) followDrawn(get, scope);
+  }
   return elementById(id, scope);
 };
 /** Follows through `get` what the page's filings read, its ids, headings and what names
@@ -2694,16 +2695,14 @@ export const widgetData = (source         ) => pageWalk().data(source);
 // one at its host's place in the string — and no observer crosses the boundary on its
 // own. shadow-stage.js, which is the only door a `shadow` root is built through, hands
 // each one here each time it stages it. The first time forgets the reading of the
-// document the root stands in, which was read without it; from then on the walk's
-// observer reports the root's changes itself. The words it fills with may be ones the
-// page already marked, which moving collapses each live range of the marks onto the
-// host, so a page that has presented is presented again, which paints once the fill has
-// moved them, and its marks resolve in the stage; before then, its first presentation
-// reads them there.
+// document the root stands in, which was read without it, and tells what the root
+// brought as a change everywhere, its ids included (`watchRoot`); from then on the
+// walk's observer reports the root's changes itself. The words it fills with may be ones
+// the page already marked, which moving collapses each live range of the marks onto the
+// host, so placement places them again in the stage as it hears the change
+// (records/thread/anchor-placement.js, `hear`).
 export function watchPassageRoot(root            ) {
-  if (!pageWalk().watchRoot(root)) return;
-  if (readingDocument(root) === pageDocument() && pagePresented())
-    void presentDocument();
+  pageWalk().watchRoot(root);
 }
 // What the page says, once, as one string with a way back to the nodes it came from. Built
 // per document state rather than per caller: every anchor a pass places is asking about the

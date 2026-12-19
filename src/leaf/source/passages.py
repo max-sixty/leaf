@@ -131,6 +131,36 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
+_MARK = re.compile(r"(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)|#{1,6}$")
+
+
+def _line_start(state, line: int, end: int, silent: bool) -> bool:
+    """A message reads each line by how it starts: which marks are words, and which
+    quotes and items the line leaves (lib/markdown.js, `line_start`)."""
+    from markdown_it.rules_block import paragraph
+
+    start = state.bMarks[line]
+    at = start + state.tShift[line]
+    words = state.src[at : state.eMarks[line]]
+    mark = _MARK.match(words)
+    lone = mark is not None and mark[0] == words
+    if silent:
+        return (
+            (
+                state.parentType == "paragraph"
+                and mark is not None
+                and not lone
+                and state.skipSpaces(at + mark.end()) == state.eMarks[line]
+                and (len(mark[0]) == 1 or int(mark[0][:-1]) == 1)
+            )
+            or state.parentType == "blockquote"
+            or (state.parentType == "list" and lone)
+            or state.sCount[line] < state.blkIndent
+        )
+    in_item = bool(state.src[start:at].strip())
+    return bool(mark and (lone or in_item) and paragraph(state, line, end, silent))
+
+
 # The blocks that hold no block, by the token that opens or is each (lib/markdown.js,
 # `LEAF`).
 _LEAVES = frozenset(
@@ -229,6 +259,12 @@ def markdown_dialect(message: bool, html: bool = False):
         # once its `code` rule is off, so the rule stays on and reads nothing.
         parser.block.ruler.at("code", lambda state, start, end, silent: False)
         parser.core.ruler.after("block", "fence_words", _fence_words)
+        parser.block.ruler.before(
+            "list",
+            "line_start",
+            _line_start,
+            {"alt": ["paragraph", "list", "blockquote"]},
+        )
         if html:
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     else:

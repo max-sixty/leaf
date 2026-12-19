@@ -47,7 +47,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     browser, serve, tmp_path, dead_pid
 ):
     """An exact message workflow says which user question the agent is working on,
-    beside the leaf's account of the page as a whole.
+    beside the Leaf icon's account of the page as a whole.
 
     A user with three questions open and no replies under any of them cannot tell a
     question being worked from a question nobody has looked at, and the page holds the
@@ -147,7 +147,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     start(held, "reading the reconnect traces")
     # One line, on the thread it names: a mark that stood on every open thread would
-    # say only that the agent is busy, which the leaf already says.
+    # say only that the agent is busy, which the Leaf icon already says.
     expect(held_workflow).to_have_text("On it")
     expect_preview_words(held_workflow, "On it · reading the reconnect traces")
     expect(held_workflow).to_have_attribute("data-identity-probe", "kept")
@@ -268,7 +268,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Reopening restores the task, which no reply ends. Its start goes with the page
     # claim it is part of: once nothing holds the page, the task is open but nothing
-    # runs on it under a leaf that says nobody is there.
+    # runs on it under a Leaf icon that says nobody is there.
     append_carried_log_record(d, {"kind": "reopen", "author": "user", "thread": held})
     told(page)
     expect(thread_row_says(page, held)).to_contain_text("On it")
@@ -278,14 +278,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
 
 def test_the_leaf_says_the_served_activity(browser, serve):
-    """The served activity reaches the leaf's name, its peek and dot, dated by the clock
-    that wrote it. What it says for every reading
+    """The served activity reaches the Leaf icon's name, its peek and dot, dated by the
+    clock that wrote it. What it says for every reading
     is `tests/runtime/activity-words.test.mjs`'s, and which reading a log and claim come
     to is `tests/model/test_activity.py`'s.
 
     Every timestamp a seat reads out was written by the server; `Date.now()` is the
     machine holding the tab. A laptop an hour fast therefore called a claim made this
-    minute an hour stale — on the leaf, on a roster row and under every question at
+    minute an hour stale — on the Leaf icon, on a roster row and under every question at
     once, always in the same direction, with nothing in the timestamp to give it away.
     The poll carries the server's own now, so the offset is measured rather than
     assumed.
@@ -325,7 +325,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     browser, serve, tmp_path
 ):
     """A stale exact-input workflow, another session's start gone quiet, says so beside
-    its message even while a fresh start on the page's own task keeps the leaf
+    its message even while a fresh start on the page's own task keeps the Leaf icon
     working. Starting the move again restores On it. The claimant's own start stands
     however old, and through the close of its turn: the agent's word stands until it
     says otherwise."""

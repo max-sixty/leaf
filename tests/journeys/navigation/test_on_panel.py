@@ -27,7 +27,8 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_completed_question_stays_reachable_through_on_me(browser, serve, width):
     """An answered question stays in On Me under Done, which closes and reopens through
     its routes, and finishing the page preserves the route back through the answer. The
-    answer that leaves nothing on the user confirms with the leaf's brief green check."""
+    answer that leaves nothing on the user confirms with the Leaf icon's brief green
+    check."""
     page = open_page(
         clocked(browser, native_frames=True),
         serve(

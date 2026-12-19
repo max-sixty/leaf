@@ -34,7 +34,12 @@
      in its place: the same control where it moved, else the primary, else the first
      option or entry, or the marker where the row has no options left (`restore`). It
      moves no one whose control still stands, nobody focus has left for somewhere else,
-     and nobody a posted landing is taking on. */
+     and nobody a posted landing is taking on.
+   - A focus a contribution asked for one of its entries (features/contribution-controls.js,
+     `askedFocus`) lands from the rail as the draw that shows the entry's control commits
+     (`asked`): the projection reads which row shows it, so an option a closed group
+     hides takes the user once a draw opens the group, and the rail puts them there the
+     margin's way (`placeControl`). */
 import {
   Command,
   Component,
@@ -60,9 +65,11 @@ import {
   contributionTakesUserFrom,
   entryAttributes,
   entryFace,
+  landAsked,
   recordEntry,
   syncAgentArrival,
   ContributionValue,
+  type PlaceControl,
 } from "../../features/contribution-controls.js";
 import {
   awaitingUser,
@@ -89,7 +96,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -149,6 +156,10 @@ export type Landing = {
   readonly control?: string;
 };
 
+/** Where the rail shows the control a contribution's asked focus names (header): the
+ *  ask, whose identity tells one from the next, and the row whose draw shows it. */
+export type AskedRow = { readonly ask: object; readonly row: string };
+
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
 export type RailHost<Registered = unknown> = {
@@ -166,6 +177,10 @@ export type RailHost<Registered = unknown> = {
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   // The landing asked of the row for `key`, if any.
   readonly landing: (key: string) => Atom.Atom<Landing | null>;
+  // Where the rail shows the control an asked focus names, while a row shows it.
+  readonly asked: Atom.Atom<AskedRow | null>;
+  // Puts the user on a contributed control the rail draws, the margin's way.
+  readonly placeControl: PlaceControl;
   readonly mountRail: (toolbar: HTMLElement, nav: HTMLElement) => void;
   // What a drawn row registers, read through `get`, which the row follows (`RowMount`).
   readonly registration: (key: string) => Atom.Atom<Registered>;
@@ -361,6 +376,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const Homes = UiAtom.share(host.homes, { name: "MarginRail.homes" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
   const Landings = UiAtom.family(host.landing, { name: "MarginRail.landing" });
+  const Asked = UiAtom.share(host.asked, { name: "MarginRail.asked" });
 
   const RowRef = Html.ref("MarginRow.row", "div");
   const MarkerRef = Html.ref("MarginRow.marker", "span");
@@ -528,9 +544,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const found = <N extends Element>(ref: Renderer.Ref<N>) =>
           Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
-        const at = focused(readAtom);
-        const dropped =
-          !at || at === document.body || !at.isConnected || !at.checkVisibility();
+        const dropped = focusLost(readAtom);
         // A contributed control's own contribution places a user it owes a place
         // (features/contribution-controls.js, `contributionTakesUserFrom`).
         if (
@@ -1030,15 +1044,31 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
+  // Lands the focus a contribution asked for on the control the rail shows for it, the
+  // margin's way, once the draw that shows it has committed (header, `asked`).
+  const LandAsked = Command.make("MarginRail.landAsked", { args: {} }, () =>
+    Effect.sync(() => {
+      landAsked("margin", host.placeControl);
+      return Component.noop;
+    }),
+  );
+  const MarginRailMessage = UiSchema.TaggedEnum({ Asked: {} });
+
   const MarginRail = Html.component({
     name: "MarginRail",
     props: Schema.Struct({}),
     model: Schema.Null,
-    message: Schema.Never,
-    reads: { rows: Rows },
+    message: MarginRailMessage,
+    reads: {
+      rows: Rows,
+      asked: {
+        provider: Asked,
+        onChange: (asked) => (asked ? MarginRailMessage.Asked() : undefined),
+      },
+    },
   }).make({
     init: () => null,
-    update: {},
+    update: { Asked: ($) => $.run(LandAsked.make({})) },
     view: (h) => {
       const { keys, count } = h.reads.rows;
       return RailView(h, { key: "rail", props: { keys, count } });

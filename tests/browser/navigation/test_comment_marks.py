@@ -8,7 +8,7 @@ import struct
 from collections import Counter
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from PIL import Image, ImageChops, ImageCms
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, live_url
@@ -144,7 +144,7 @@ def test_highlight_paint_reaches_nested_syntax_in_the_widgets_theme(
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         paint = row.evaluate("""row => {
-          const names = ['lf-mark', 'lf-mark-hover', 'lf-mark-here', 'lf-pending'];
+          const names = ['lf-mark', 'lf-mark-lit', 'lf-pending'];
           // The syntax-coloured element holding the comment's last word.
           const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
           let word = words.nextNode();
@@ -171,8 +171,8 @@ def test_highlight_paint_reaches_nested_syntax_in_the_widgets_theme(
         for name, style in paint.items():
             assert style["background"] != "rgba(0, 0, 0, 0)", (scheme, name, style)
         # The highlights that set the marked words' ink reach the token, in place of its
-        # syntax colour, a draft's in the comment's ink as a posted comment's; hover and
-        # the open thread paint under the mark and leave the ink to it.
+        # syntax colour, a draft's in the comment's ink as a posted comment's; the lit
+        # wash paints under the mark and leaves the ink to it.
         assert paint["lf-mark"]["color"] == inks["comment"], (scheme, inks, paint)
         assert paint["lf-pending"]["color"] == inks["comment"], (scheme, inks, paint)
         backgrounds.append(paint["lf-mark"]["background"])
@@ -601,6 +601,8 @@ def test_pressing_a_page_mark_stands_in_the_thread_it_opens(
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     comment_note(page, "#p").press("Enter")
     expect(thread).to_be_focused()
+    # Off the first passage, which the resting pointer keeps lit.
+    page.mouse.move(0, 0)
     page.keyboard.press("t")
     expect(second).to_be_focused()
     wait_current_location(page, "neighbouring block")
@@ -663,30 +665,33 @@ def test_the_page_marks_the_comment_the_user_is_located_in(browser, serve):
     page.keyboard.press("t")
     wait_current_location(page, "bold text")
 
-    # The four readings of a marked passage have to stay in this order, or one of them
-    # stops being visible where they overlap: the hover's wash, the current comment's
-    # deeper wash, the posted mark over both with its ink, and above all three the draft
-    # the user is writing. Asked with the pointer actually resting on the
-    # current-location mark, because that is the overlap the order exists for and
-    # because nothing registers the hover until a mouse has been over a passage. A
-    # higher highlight supplies only the properties it states, so this is what lets one
-    # mark say "clickable" and "you are here" at once, in the posted mark's ink.
-    # Opening the inline card moves the document to the passage; settle it before
-    # reading pointer geometry.
+    # The three readings of a marked passage have to stay in this order, or one of them
+    # stops being visible where they overlap: the lit wash, the posted mark over it with
+    # its ink, and above both the draft the user is writing. A higher highlight supplies
+    # only the properties it states, so the lit words keep the posted mark's ink. Asked
+    # with the pointer resting on the passage of the thread the user is in, which lights
+    # it once. Opening the inline card moves the document to the passage; settle it
+    # before reading pointer geometry.
     page_at_rest(page)
-    page.mouse.move(*mark_point(page, "lf-mark-here"))
-    page.wait_for_function("() => (CSS.highlights.get('lf-mark-hover')?.size ?? 0) > 0")
+    point = mark_point(page, "lf-mark-lit")
+    page.mouse.move(*point)
+    page.wait_for_function(
+        "([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor === 'pointer'",
+        arg=list(point),
+    )
     ranks = page.evaluate(
-        """() => ['lf-mark-hover', 'lf-mark-here', 'lf-mark', 'lf-pending']
+        """() => ['lf-mark-lit', 'lf-mark', 'lf-pending']
             .map(n => CSS.highlights.get(n)?.priority ?? null)"""
     )
     assert all(r is not None for r in ranks) and ranks == sorted(set(ranks)), (
         f"the marks' paint order is not strictly increasing: {ranks}"
     )
     assert current_location_mark(page)["text"] == "bold text", (
-        "the pointer resting on the current-location mark took its own ink away"
+        "the pointer resting on the current-location mark changed what it lights"
     )
 
+    # Off the passage, which the resting pointer keeps lit.
+    page.mouse.move(0, 0)
     page.keyboard.press("t")
     wait_current_location(page, "neighbouring block")
 
@@ -726,10 +731,10 @@ def test_the_page_marks_the_comment_the_user_is_located_in(browser, serve):
     )
 
 
-def test_the_mark_ramp_ranks_posted_pointed_and_current_location(browser, serve):
-    """Three things a mark can be — posted, indicated, stood in — are three steps of one
-    wash, ranked apart from the page's own ground, so a hand resting where it just
-    clicked never lights the two alike."""
+def test_the_mark_ramp_ranks_posted_and_lit(browser, serve):
+    """A comment's words are at rest, or lit while the user points at the comment or is
+    in its thread: two steps of one wash, each apart from the page's own ground and from
+    the other."""
     url = serve(INLINE_PAGE)
     page = open_page(browser, url)
     api = url.rsplit("/versions/", 1)[0] + "/api/event"
@@ -751,9 +756,8 @@ def test_the_mark_ramp_ranks_posted_pointed_and_current_location(browser, serve)
     # not. So the wash is painted over the page's own ground and the result compared in
     # Lab: ordering by distance from that ground, which holds in both colour schemes
     # because the wash is darker than the page in one and lighter in the other, and a
-    # floor under each step, because ordering alone passes a middle set one alpha unit
-    # from its neighbour. The floor is 4, against a just noticeable difference near 2.3
-    # and the palette's own 6.4 and 6.5 in light, 7.4 and 7.2 in dark.
+    # floor under the step, because ordering alone passes two washes one alpha unit
+    # apart. The floor is 4, against a just noticeable difference near 2.3.
     ramp = page.evaluate("""() => {
         const declared = (name) =>
             getComputedStyle(document.querySelector('#p strong'), `::highlight(${name})`)
@@ -781,27 +785,22 @@ def test_the_mark_ramp_ranks_posted_pointed_and_current_location(browser, serve)
         const de = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
         const ground = over(null);
         const steps = {};
-        for (const [step, name] of [['posted', 'lf-mark'], ['pointed', 'lf-mark-hover'],
-                                    ['currentLocation', 'lf-mark-here']]) {
+        for (const [step, name] of [['posted', 'lf-mark'], ['lit', 'lf-mark-lit']])
             steps[step] = over(declared(name));
-        }
         return {
             fromGround: Object.fromEntries(
                 Object.entries(steps).map(([k, v]) => [k, +de(v, ground).toFixed(2)])),
-            apart: {
-                'posted→pointed': +de(steps.posted, steps.pointed).toFixed(2),
-                'pointed→current-location': +de(steps.pointed, steps.currentLocation).toFixed(2),
-            },
+            apart: +de(steps.posted, steps.lit).toFixed(2),
         };
     }""")
     order = ramp["fromGround"]
-    assert order["posted"] < order["pointed"] < order["currentLocation"], (
-        "the three things a mark can be are not three steps away from the page's own"
-        f" ground, so the wash does not rank them: {order}"
+    assert order["posted"] < order["lit"], (
+        "a lit comment is no further from the page's own ground than one at rest, so the"
+        f" wash does not rank them: {order}"
     )
-    assert min(ramp["apart"].values()) >= 4, (
-        "two steps of the mark ramp are too close for a user to tell apart without one"
-        f" of the other beside it: {ramp['apart']}"
+    assert ramp["apart"] >= 4, (
+        "a comment at rest and one lit are too close for a user to tell apart without"
+        f" one of the other beside it: {ramp}"
     )
 
 
@@ -1190,9 +1189,7 @@ def test_a_comment_leaves_its_block_as_the_page_wrote_it(browser, serve):
     assert page.evaluate(read) == before
 
 
-# A widget that stages a sentence into its declared shadow root, inside an element of its
-# own there.
-SHADOW_WORDS = "Words a widget stages in its shadow root."
+# A widget that stages a sentence into its declared shadow root.
 SHADOW_WORDS_DECLARATION = {
     "description": "A widget whose shadow root holds a sentence.",
     "attributes": {"properties": {}, "required": ["id"]},
@@ -1200,36 +1197,7 @@ SHADOW_WORDS_DECLARATION = {
     "shadow": True,
     "example": '<lf-staged-words id="example"></lf-staged-words>',
 }
-SHADOW_WORDS_MODULE = f"""
-import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-import {{ shadowStage }} from '/runtime/widget-api.js';
-
-const StageWords = Mount.make('test/StagedWords', {{ args: {{}} }}, (node) =>
-  Effect.sync(() => {{
-    const host = node.closest('lf-staged-words');
-    if (!host || host.shadowRoot) return Component.noop;
-    const words = document.createElement('p');
-    words.id = 'staged';
-    words.textContent = '{SHADOW_WORDS}';
-    shadowStage(host, [words]);
-    return Component.noop;
-  }}),
-);
-
-const StagedWords = Html.component({{
-  name: 'StagedWords',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(StageWords({{}})))),
-}});
-
-export default defineWidget('lf-staged-words', StagedWords);
-"""
+SHADOW_WORDS_MODULE = (WIDGET_FIXTURES / "staged-words.js").read_text()
 
 
 def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(

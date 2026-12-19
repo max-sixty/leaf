@@ -1,23 +1,30 @@
 /* Compiled from bindings.ts by build/typescript.mjs; edit that file. */ /* How a key is spelled and matched, one reading for every surface that names one: the
    canonical form of a binding, its glyphs on a key chip (`spell`), its words for a
-   listener (`spokenBinding`) and for assistive technology (`ariaKeys`), whether a
-   press answers it (`answers`), the quick keyboard shortcuts preference that turns the
-   printed keys off, and the step through a ring of controls (`stepFocus`).
+   listener (`spokenBinding`) and for assistive technology (`ariaKeys`), the presses
+   Effect UI matches for it (`pressesOf`) and whether one press does (`answers`), the
+   quick keyboard shortcuts preference that turns the printed keys off, and the step
+   through a ring of controls (`stepFocus`).
 
    Binding spelling is canonical: modifiers are ordered `Mod`, `Alt`, `Shift`, and
    single-letter keys are lowercase. A produced punctuation glyph carries no Shift prefix
    because the keyboard layout owns that modifier. A scope is checked in that form as its
-   owner reports it (key-reading.ts, `checkedScope`), and `parsed` and `answers` share the
-   supported modifiers `Mod`, `Alt`, and `Shift`. Unknown modifier names are errors rather
-   than bindings that accidentally fire on a bare key. `spell` is the one platform-aware
-   display of a binding. A command id is dotted and lowercase (`COMMAND_ID`), so the
+   owner reports it (key-reading.ts, `checkedScope`), and `parsed` and `pressesOf` share
+   the supported modifiers `Mod`, `Alt`, and `Shift`. Unknown modifier names are errors
+   rather than bindings that accidentally fire on a bare key. `spell` is the one
+   platform-aware display of a binding. A command id is dotted and lowercase (`COMMAND_ID`), so the
    current sentence is never used as an identifier. */
-import { ListNavigation, Schema, UiAtom } from "/vendor/effect-ui.js";
+import {
+  HtmlKeyboard,
+  ListNavigation,
+  Schema,
+  UiAtom,
+
+} from "/vendor/effect-ui.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { eventInvalidation, readAtom,               } from "../../base/state-atom.js";
 import { MAC, rowArrows } from "../../lib/keys.js";
 import { focusDestination, focused } from "../focus.js";
 
@@ -36,7 +43,7 @@ const GLYPH                                   = {
   End: "end",
   Tab: "⇥",
   // Mod is the platform's own modifier, and the matcher takes either it or Ctrl
-  // (below): a chip says ⌘⏎ on a Mac and Ctrl+⏎ answers there too. A key that works
+  // (`pressesOf`): a chip says ⌘⏎ on a Mac and Ctrl+⏎ answers there too. A key that works
   // beyond what a surface promises is not a surface promising what does not work, which
   // is the rule this layer keeps.
   Mod: MAC ? "⌘" : "Ctrl",
@@ -44,7 +51,7 @@ const GLYPH                                   = {
   Alt: MAC ? "⌥" : "Alt",
 };
 // The modifiers the matcher implements, which is the whole of what a binding may carry.
-// Read off `answers` rather than chosen here, so the list cannot claim more than the
+// Read off `pressesOf` rather than chosen here, so the list cannot claim more than the
 // matcher does — a fourth name would have to be taught to both.
 const MODIFIERS = ["Mod", "Alt", "Shift"];
 // One reading of a binding's syntax, for the three questions asked of it: how it is
@@ -85,9 +92,13 @@ export const submitBindings = () =>
 // for — a field's send key, the contextual key that enters it, a control's binding
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
 // the user armed from a keyboard (Go-to, Select mode) is an answer, not an advert,
-// and draws whenever this document holds keyboard focus.
-export const advertisesKeys = (get          ) =>
-  !coarsePointer.matches && get(documentHoldsKeysAtom);
+// and draws whenever this document holds keyboard focus. A reading follows the pointer
+// as it turns between a finger and a mouse (`pointerTurned`).
+const pointerTurned = eventInvalidation(coarsePointer, "change");
+export const advertisesKeys = (get          ) => {
+  get(pointerTurned);
+  return !coarsePointer.matches && get(documentHoldsKeysAtom);
+};
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -132,20 +143,20 @@ export const savedReadingSettled = (get          ) =>
 export const COMMAND_ID = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
 
 // One canonical spelling for one press. Modifier order and the case of an alphabetic key
-// do not change what `answers` accepts, so allowing either to vary would let one scope
+// do not change what `pressesOf` matches, so allowing either to vary would let one scope
 // offer the same press twice under two spellings. A scope is required to use this form
 // (key-reading.ts, `checkedScope`).
 export const canonicalBinding = (binding        ) => {
   const { key: declaredKey, mods } = parsed(binding);
   // KeyboardEvent names Space with a literal blank. "Space" is ARIA's spelling and a
-  // tempting declaration, but `answers` can never match it; turn that known alias into
+  // tempting declaration, but no press can match it; turn that known alias into
   // the real key here so the declaration edge can reject it with a useful correction.
   const key = declaredKey === "Space" ? " " : declaredKey;
   const letter = key.length === 1 && key.toLowerCase() !== key.toUpperCase();
   const named = key === " " || key.length > 1;
   const canonicalKey = letter ? key.toLowerCase() : key;
   // Punctuation already names the produced glyph (`?`, not the physical `/` key), and
-  // `answers` deliberately leaves its Shift state to the keyboard layout. A Shift prefix
+  // `pressesOf` deliberately leaves its Shift state to the keyboard layout. A Shift prefix
   // on such a glyph is therefore neither portable nor a distinct command.
   const canonicalMods = MODIFIERS.filter(
     (mod) => mods.includes(mod) && (mod !== "Shift" || letter || named),
@@ -155,7 +166,7 @@ export const canonicalBinding = (binding        ) => {
 
 // A binding's machine-readable spelling for assistive technology. `Mod` is the one
 // visual key the platform chooses, while a press of either Control or Meta answers it
-// (`answers`); aria-keyshortcuts therefore states both working sequences. Native Space
+// (`pressesOf`); aria-keyshortcuts therefore states both working sequences. Native Space
 // uses the named key ARIA expects rather than a literal blank token.
 export const ariaBindings = (binding        ) => {
   const { key, mods } = parsed(binding);
@@ -169,33 +180,46 @@ export const ariaBindings = (binding        ) => {
 /** Bindings as one `aria-keyshortcuts` value, or none where there are none. */
 export const ariaKeys = (bindings                   ) =>
   bindings.flatMap(ariaBindings).join(" ") || undefined;
-// Does this press answer this binding? Modifiers are matched exactly, so ⌘D is the
-// browser's bookmark rather than a page command, and ⌥ stays the aim sequence's alone.
+// The presses that make a binding, as Effect UI matches one (`HtmlKeyboard.shortcuts`).
+// Modifiers are matched exactly, so ⌘D is the browser's bookmark rather than a page
+// command, and ⌥ stays the aim sequence's alone. `mod` is Control or Meta, not both.
 //
-// A letter matches on its lowercase with Shift asked for separately, because caps lock
+// A letter matches either case with Shift asked for separately, because caps lock
 // writes an uppercase key out of an unshifted press and reads an unshifted one out of a
 // shifted press. Read off the glyph, `M` would match the shifted On Me walk from a
 // bare letter under caps lock, and could no longer be reached with the Shift the chip
-// names. Asking
-// for the modifier is what makes the chip true in both directions.
-export function answers(binding        , ev               ) {
+// names. Asking for the modifier is what makes the chip true in both directions.
+//
+// A punctuation key is reached with Shift on some layouts and without it on others
+// ("?" is Shift+/ here and a key of its own there), so its Shift is the layout's
+// business rather than the binding's. A named key carries no such ambiguity — no layout
+// hides ArrowLeft behind Shift — so there the modifier is asked for exactly, the way it
+// is on a letter. Shift+→ is how a user extends a selection through the words of a
+// <summary> they are on.
+export const pressesOf = (binding        ) => {
   const { key, mods } = parsed(binding);
-  if (mods.includes("Mod") !== (ev.metaKey || ev.ctrlKey)) return false;
-  if (mods.includes("Alt") !== ev.altKey) return false;
   const shift = mods.includes("Shift");
-  if (key.length === 1 && key.toLowerCase() !== key.toUpperCase())
-    return ev.key.toLowerCase() === key.toLowerCase() && ev.shiftKey === shift;
-  // A punctuation key is reached with Shift on some layouts and without it on others
-  // ("?" is Shift+/ here and a key of its own there), so its Shift is the layout's
-  // business rather than the binding's. A named key carries no such ambiguity — no layout
-  // hides ArrowLeft behind Shift — so there the modifier is asked for exactly, the way it
-  // is on a letter. Shift+→ is how a user extends a selection through the words of a
-  // <summary> they are on, and the laxity here was closing the section under
-  // them and eating the extension.
-  return key === " " || key.length > 1
-    ? ev.key === key && ev.shiftKey === shift
-    : ev.key === key && (!shift || ev.shiftKey);
-}
+  const modifiers = {
+    ...(mods.includes("Mod") && { mod: true }),
+    ...(mods.includes("Alt") && { alt: true }),
+  };
+  const [lower, upper] = [key.toLowerCase(), key.toUpperCase()];
+  if (key.length === 1 && lower !== upper)
+    return [lower, upper].map((letter) => ({ key: letter, shift, ...modifiers }));
+  return key.length > 1 || key === " "
+    ? [{ key, shift, ...modifiers }]
+    : [{ key, ...modifiers }];
+};
+/** Whether `press` makes `binding`, wherever it was typed and however often it repeats. */
+export const answers = (binding        , press                 ) =>
+  HtmlKeyboard.shortcuts(
+    pressesOf(binding).map((row) => ({
+      ...row,
+      message: true,
+      whileTyping: true,
+      repeat: true,
+    })),
+  )(press) === true;
 
 
 

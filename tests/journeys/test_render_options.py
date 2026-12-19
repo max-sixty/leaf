@@ -319,11 +319,14 @@ def test_the_gutter_runs_beside_the_exhibit_and_no_further(source, browser, serv
             # while one is still gliding is of wherever it had got to — which passes on
             # a short page, where the glide is over before the next call lands, and
             # failed on the corpus, where the same delta is thousands of pixels.
+            # Align the viewport with the pixel grid. Firefox keeps a fractional
+            # scroll offset in the rects but paints the strip at whole pixels.
             page.evaluate(
                 """([id, edge]) => {
                     const r = document.getElementById(id).getBoundingClientRect();
-                    document.scrollingElement.scrollBy({
-                        top: (edge === 'top' ? r.top : r.bottom) - innerHeight / 2,
+                    const y = edge === 'top' ? r.top : r.bottom;
+                    document.scrollingElement.scrollTo({
+                        top: Math.round(scrollY + y - innerHeight / 2),
                         behavior: 'instant',
                     });
                 }""",

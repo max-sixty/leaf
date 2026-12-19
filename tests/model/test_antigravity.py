@@ -869,7 +869,6 @@ def test_framed_loopback_cookie_headers(page_dir):
             server,
             page_dir=page_dir,
             token="page-secret",
-            layer_identity={"generation": "layer-1"},
         )
         endpoint.set_cookie = True
         return endpoint
@@ -1471,6 +1470,6 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
         claim = txn.active_claim
         assert claim is not None
         mark = wake_model.turn_ending(claim)
-        txn.update_wake(lambda cur: wake_model.mark_nudged(cur, mark))
+        txn.update_wake(wake_model.mark_nudged(claim.get("wake"), mark))
     assert wake_model.wake_queued(sid) is False
     assert agent_queue_model.waking(sid) == [notice]

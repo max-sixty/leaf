@@ -21,16 +21,11 @@ import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 
-import {
-  AnchorPlacement,
-  hearPlacements,
-} from "/runtime/records/thread/anchor-placement.js";
-import { Atom, Layer } from "/vendor/effect-ui.js";
+import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import {
-  resolveAnchor,
-  setAnchoringReady,
-} from "/runtime/readings/anchor-resolution.js";
+import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { registry } from "/runtime/state/registry.js";
@@ -83,14 +78,34 @@ const loadPage = (page = PAGE) => {
 /** @param {Element} host */
 const stage = (host) => shadowStage(host, [...host.childNodes]);
 /** A placement of the test's own over the page's walk, as the page's is built
- *  (`AnchorPlacement`), what it tells to `hear`, and how to let it go.
- *  @param {(placed: any) => void} [hear] */
-const placementOver = (hear = () => {}) => {
+ *  (`AnchorPlacement`), and how to let it go. */
+const placementOver = () => {
   const close = provideDocumentLayer(
     document,
-    hearPlacements("test", hear).pipe(Layer.provideMerge(AnchorPlacement.layer)),
+    AnchorPlacement.layer({
+      pending: () => null,
+      placed: () => {},
+    }),
   );
   return { placement: getService(AnchorPlacement), close };
+};
+/** The ids of the threads `ids` names that a reading of each through `get` reads again
+ *  as `placement` places it again (`placedAt`), in the order it hears them, and how to
+ *  stop following them.
+ *  @param {any} placement @param {string[]} ids */
+const following = (placement, ids) => {
+  /** @type {string[]} */
+  const heard = [];
+  const stops = ids.map((id) =>
+    documentRuntime.registry.subscribe(
+      Atom.make((get) => {
+        placement.placedAt(get, id);
+        return {};
+      }),
+      () => heard.push(id),
+    ),
+  );
+  return { heard, stop: () => stops.forEach((stop) => stop()) };
 };
 
 test("placement stands where a fresh resolution does, after every change", async () => {
@@ -98,7 +113,7 @@ test("placement stands where a fresh resolution does, after every change", async
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "placement-seeded" },
+    $layer: { identity: "placement-seeded" },
   });
   // Seven runs on the page, and four on the padded page.
   for (let run = 1; run <= 11; run++) {
@@ -109,7 +124,6 @@ test("placement stands where a fresh resolution does, after every change", async
     /** @template T @param {readonly T[]} list @returns {T} */
     const pick = (list) => /** @type {T} */ (list[Math.floor(next() * list.length)]);
     load();
-    setAnchoringReady(true);
     // One anchor told from its other copy by its context, as a capture writes it.
     const reading = pageText();
     const second = [...reading.raw.matchAll(/alpha beta/g)][1]?.index ?? 0;
@@ -146,7 +160,7 @@ test("placement stands where a fresh resolution does, after every change", async
     const { placement, close: unheard } = placementOver();
     placement.read({
       threads,
-      draft: { open: true, anchor: drafted, about: null, drawing: null },
+      pending: drafted,
       saved: [{ context: "kept", anchor: saved }],
     });
     const texts = () => {
@@ -289,7 +303,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p>' +
     '<p id="b">Both exports run side by side each morning.</p></main>';
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const { placement, close: unheard } = placementOver();
   const thread = {
     id: "t",
@@ -302,12 +316,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   const read = () =>
     placement.read({
       threads: [thread],
-      draft: {
-        open: true,
-        anchor: { element: "b", quote: "side by side" },
-        about: null,
-        drawing: null,
-      },
+      pending: { element: "b", quote: "side by side" },
       saved: [],
     });
   read();
@@ -336,7 +345,7 @@ test("a saved draft on a part the picture draws later stands on the part at the 
   registry["lf-plot"] = { visual: { prefixes: ["point:"] } };
   document.body.innerHTML =
     '<main><lf-plot id="plot"><svg><circle id="p"></circle></svg></lf-plot></main>';
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const plot = /** @type {Element} */ (document.getElementById("plot"));
   const point = /** @type {Element} */ (document.getElementById("p"));
   let drawn = false;
@@ -350,7 +359,7 @@ test("a saved draft on a part the picture draws later stands on the part at the 
   const read = () =>
     placement.read({
       threads: [],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [{ context: "kept", anchor: { element: "plot", part: "point:p" } }],
     });
   try {
@@ -373,12 +382,11 @@ test("a saved draft on a part the picture draws later stands on the part at the 
 
 // A reading of where a thread stands, as the margin's reading of each thread is, hears
 // the thread placed and placed again though it was made before placement read the
-// thread, since the document pass reads the margin's reading before the thread pass
-// places.
+// thread, since the margin may read before placement places.
 test("a reading of a thread's placement hears a thread placement read after it", async () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const { placement, close } = placementOver();
   const thread = {
     id: "t",
@@ -398,7 +406,7 @@ test("a reading of a thread's placement hears a thread placement read after it",
   try {
     placement.read({
       threads: [thread],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [],
     });
     const first = latest;
@@ -417,22 +425,24 @@ test("a reading of a thread's placement hears a thread placement read after it",
   }
 });
 
-// Those who hear which threads placement placed again hear only threads: a saved draft
-// placed again when the page's words change is none.
-test("placement's hearers never hear a saved draft as a thread", async () => {
+// A reading that follows a saved draft reads it again as it is placed, and again as the
+// page's words move it.
+test("a reading of a saved draft follows a change to the words it is about", async () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
-  setAnchoringReady(true);
-  /** @type {string[]} */
+  pageScriptsRan.set(true);
+  const { placement, close: unheard } = placementOver();
+  /** @type {(string | undefined)[]} */
   const heard = [];
-  const { placement, close: unheard } = placementOver((change) =>
-    heard.push(...change.threads.keys()),
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => placement.savedAt(get, "kept")?.status),
+    (status) => heard.push(status),
   );
   /** @param {{context: string, anchor: {element: string, quote: string}}[]} saved */
   const read = (saved) =>
     placement.read({
       threads: [],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved,
     });
   try {
@@ -442,8 +452,9 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     drainReading();
     assert.equal(placement.savedAt(readAtom, "kept")?.status, "fallback");
     await new Promise((done) => setTimeout(done, 0));
-    assert.deepEqual(heard, []);
+    assert.deepEqual(heard, ["exact", "fallback"]);
   } finally {
+    stop();
     unheard();
     document.body.replaceChildren();
   }
@@ -458,12 +469,9 @@ test("placement tells a thread whose section moves or comes, wherever it then st
   document.body.innerHTML =
     '<main><section id="first"><p id="a">The nightly export.</p></section>' +
     '<section id="second"></section></main>';
-  setAnchoringReady(true);
-  /** @type {string[]} */
-  const heard = [];
-  const { placement, close: unheard } = placementOver((change) =>
-    heard.push(...change.threads.keys()),
-  );
+  pageScriptsRan.set(true);
+  const { placement, close: unheard } = placementOver();
+  const { heard, stop } = following(placement, ["on-a", "gone"]);
   const thread = (/** @type {string} */ id, /** @type {any} */ anchor) => ({
     id,
     key: id,
@@ -478,11 +486,15 @@ test("placement tells a thread whose section moves or comes, wherever it then st
         thread("on-a", { element: "a" }),
         thread("gone", { element: "late", quote: "Words nowhere", detached: true }),
       ],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [],
     });
     const a = /** @type {Element} */ (document.getElementById("a"));
     assert.equal(placement.placedAt(readAtom, "on-a")?.place, a);
+    // A reading tells what it placed, as a change does.
+    await told();
+    assert.deepEqual(heard, ["on-a"]);
+    heard.length = 0;
     document.getElementById("second")?.append(a);
     await told();
     assert.deepEqual(heard, ["on-a"]);
@@ -494,8 +506,9 @@ test("placement tells a thread whose section moves or comes, wherever it then st
     await told();
     assert.deepEqual(heard, ["gone"]);
   } finally {
+    stop();
     unheard();
-    setAnchoringReady(false);
+    pageScriptsRan.set(false);
     document.body.replaceChildren();
   }
 });
@@ -507,8 +520,8 @@ test("placement tells a thread whose section moves or comes, wherever it then st
 test("where a thread stands follows a suggestion's decision and its undoing", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { placeThreads, placedThread } =
-    await import("/runtime/records/thread/anchor-placement.js");
+  const { placedThread } = await import("/runtime/records/thread/anchor-placement.js");
+  const { placeThreads } = await import("./boot.mjs");
   const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
@@ -519,7 +532,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
       },
     },
     $modules: { "lf-suggestion": "s.js" },
-    $layer: { generation: "placement-follows-settlements" },
+    $layer: { identity: "placement-follows-settlements" },
   });
   document.body.innerHTML =
     '<main><section id="part"><p id="said">Before <lf-suggestion id="s">' +
@@ -550,7 +563,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
         ],
       ]),
     });
-  setAnchoringReady(true);
   const thread = {
     id: "on-old",
     key: "on-old",
@@ -561,7 +573,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   };
   placeThreads({
     threads: [thread],
-    draft: { open: false, anchor: null, about: null, drawing: null },
+    pending: null,
     saved: [],
   });
   const place = Atom.make((get) => resolveThreadPlace(get, thread));
@@ -588,7 +600,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     stop();
     placeThreads({
       threads: [],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [],
     });
     delete registry["lf-suggestion"];
@@ -610,7 +622,7 @@ test("placing many threads on one widget reads its data and a datum's words once
   const { DATUM } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-    $layer: { generation: "placement-one-widget" },
+    $layer: { identity: "placement-one-widget" },
   });
   const rows = 32;
   const datum = (key, inner) =>
@@ -629,7 +641,7 @@ test("placing many threads on one widget reads its data and a datum's words once
         ),
       ) +
       "</lf-w></main>";
-    setAnchoringReady(true);
+    pageScriptsRan.set(true);
     const doc = /** @type {Element} */ (
       document.querySelector('[data-lf-datum="doc"]')
     );
@@ -652,7 +664,7 @@ test("placing many threads on one widget reads its data and a datum's words once
     const read = () =>
       placement.read({
         threads,
-        draft: { open: false, anchor: null, about: null, drawing: null },
+        pending: null,
         saved: [],
       });
     read();
@@ -706,7 +718,7 @@ test("placing many threads on one widget reads its data and a datum's words once
 test("a datum no thread quotes any longer is read by no later placement", () => {
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-    $layer: { generation: "placement-forgets-a-datum" },
+    $layer: { identity: "placement-forgets-a-datum" },
   });
   document.body.innerHTML =
     '<main><p id="prose">Prose the other thread names.</p><lf-w id="w">' +
@@ -715,7 +727,7 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
       "",
     ) +
     "</div></lf-w></main>";
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
   const thread = (id, anchor) => ({
     id,
@@ -735,7 +747,7 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
   const read = (threads) =>
     placement.read({
       threads,
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [],
     });
   read([onProse, onDoc]);
@@ -773,7 +785,7 @@ test("a change places again only the threads under the quote it moved, and reads
   const { drainReading } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-    $layer: { generation: "placement-costs-its-change" },
+    $layer: { identity: "placement-costs-its-change" },
   });
   const sections = Array.from(
     { length: 12 },
@@ -787,7 +799,7 @@ test("a change places again only the threads under the quote it moved, and reads
     `<main>${sections}<lf-w id="w">` +
     '<div data-lf-projection data-lf-datum="doc"><p>Line one of the notes</p>' +
     "<p>Line two of the notes</p></div></lf-w></main>";
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const thread = (id, anchor) => ({
     id,
     key: id,
@@ -802,14 +814,14 @@ test("a change places again only the threads under the quote it moved, and reads
     thread("q3", { element: "s3", quote: "quote 3 here" }),
     thread("doc", { element: "w", datum: "doc", quote: "Line two of the notes" }),
   ];
-  /** @type {string[][]} */
-  const told = [];
-  const { placement, close } = placementOver(({ threads: placed }) =>
-    told.push([...placed.keys()]),
+  const { placement, close } = placementOver();
+  const { heard: told, stop } = following(
+    placement,
+    threads.map(({ id }) => id),
   );
   placement.read({
     threads,
-    draft: { open: false, anchor: null, about: null, drawing: null },
+    pending: null,
     saved: [],
   });
   const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
@@ -869,7 +881,7 @@ test("a change places again only the threads under the quote it moved, and reads
       /** @type {Element} */ (document.getElementById("s1")),
     );
     assert.equal(moved.doc, 0, `${moved.doc} reads of the datum`);
-    assert.deepEqual(told, [["q1"]]);
+    assert.deepEqual(told, ["q1"]);
     const after = placements();
     assert.notEqual(after[0], q1);
     assert.equal(after[0]?.status, "fallback");
@@ -880,9 +892,10 @@ test("a change places again only the threads under the quote it moved, and reads
     const line = /** @type {Text} */ (doc.lastElementChild?.firstChild);
     const inDoc = await reads(() => (line.data = "Line two rewritten"), doc);
     assert.equal(inDoc.elsewhere, 0, `${inDoc.elsewhere} reads outside the datum`);
-    assert.deepEqual(told, [["doc"]]);
+    assert.deepEqual(told, ["doc"]);
     told.length = 0;
   } finally {
+    stop();
     close();
     delete registry["lf-w"];
     document.body.replaceChildren();
@@ -893,7 +906,7 @@ test("a change places again only the threads under the quote it moved, and reads
 // copy's words of its own, still moves it (readings/quote-search.js, `told`): words put
 // between a quote's words, words put into the context that tells two copies apart, a
 // block emptied between a quote's halves, and words that make a second copy. Each is
-// heard as the walk tells it, with no thread pass after it.
+// heard as the walk tells it, with no placement asked for after it.
 for (const [what, markup, anchoring, change] of [
   [
     "words put between a quote's words",
@@ -945,17 +958,17 @@ for (const [what, markup, anchoring, change] of [
   test(`placement follows ${what}`, async () => {
     Object.assign(registry, {
       "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
-      $layer: { generation: `placement-lands-${what}` },
+      $layer: { identity: `placement-lands-${what}` },
     });
     document.body.innerHTML = `<main>${markup}<p>Words after the rest.</p></main>`;
-    setAnchoringReady(true);
+    pageScriptsRan.set(true);
     const anchor = typeof anchoring === "function" ? anchoring() : anchoring;
     const { placement, close } = placementOver();
     const thread = { id: "t", key: "t", anchor, msgs: [], resolved: false, root: {} };
     try {
       placement.read({
         threads: [thread],
-        draft: { open: false, anchor: null, about: null, drawing: null },
+        pending: null,
         saved: [],
       });
       const status = placement.placedAt(readAtom, "t")?.status;
@@ -1002,7 +1015,7 @@ test("a change away from every quote reads as much of the page whatever its size
           `<p>Unique phrase ${i} here, and more words.</p></section>`,
       ).join("") +
       "</main>";
-    setAnchoringReady(true);
+    pageScriptsRan.set(true);
     const { placement, close } = placementOver();
     placement.read({
       threads: Array.from({ length: n }, (_, i) => ({
@@ -1013,7 +1026,7 @@ test("a change away from every quote reads as much of the page whatever its size
         resolved: false,
         root: {},
       })),
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [],
     });
     const counter = /** @type {Text} */ (
@@ -1063,7 +1076,7 @@ for (const [what, change] of [
   test(`placement follows words a slot showed ${what}`, async () => {
     Object.assign(registry, {
       "lf-staged": { shadow: true },
-      $layer: { generation: `placement-slots-${what}` },
+      $layer: { identity: `placement-slots-${what}` },
     });
     document.body.innerHTML =
       '<main id="all"><p>Words before.</p><lf-staged></lf-staged></main>';
@@ -1075,13 +1088,13 @@ for (const [what, change] of [
     shadowStage(host, [staged]);
     // The stage clears the host's light children, so what a slot shows arrives after.
     host.insertAdjacentHTML("beforeend", '<span slot="b">gamma </span>');
-    setAnchoringReady(true);
+    pageScriptsRan.set(true);
     const anchor = { element: "all", quote: "alpha beta" };
     const { placement, close } = placementOver();
     try {
       placement.read({
         threads: [{ id: "t", key: "t", anchor, msgs: [], resolved: false, root: {} }],
-        draft: { open: false, anchor: null, about: null, drawing: null },
+        pending: null,
         saved: [],
       });
       assert.equal(placement.placedAt(readAtom, "t")?.kind, "element");
@@ -1111,7 +1124,7 @@ for (const [what, change] of [
 test("a thread the log answers stands where it stood under its pending name until placement reads it again", () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const { placement, close } = placementOver();
   const anchor = { element: "a", quote: "one file per tenant" };
   try {
@@ -1126,7 +1139,7 @@ test("a thread the log answers stands where it stood under its pending name unti
           root: {},
         },
       ],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
       saved: [],
     });
     const pending = placement.placedAt(readAtom, "pending:a1");

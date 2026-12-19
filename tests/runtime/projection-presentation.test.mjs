@@ -7,7 +7,6 @@ import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   applicationState,
-  presentDocument,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -71,7 +70,7 @@ const reading = (events, restated = [], { inForce = true } = {}) => {
 };
 
 adoptRegistry({
-  $layer: { generation: "projection-presentation" },
+  $layer: { identity: "projection-presentation" },
   $decisions: {},
   $modules: { "lf-choice": "widgets/lf-choice.js" },
   "lf-choice": {
@@ -126,7 +125,6 @@ test("a seated widget draws and clears restated, user-override, and reported mar
   const tree = mountTree(document.body, walkSource(template.content));
   try {
     applicationState.adopt(reading(log, ["choice"]));
-    await presentDocument();
     await whenApplicationPresented();
     await afterDraw(() => {});
     const choice = document.getElementById("choice");
@@ -166,6 +164,36 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.hasAttribute("data-lf-reported"), false);
     assert.equal(originIds().includes("state-origin:reported:choice"), false);
   } finally {
+    tree.close();
+  }
+});
+
+test("data-lf-applied names a coverage only once the widgets it covers have drawn it", async () => {
+  const template = document.createElement("template");
+  template.innerHTML = '<lf-choice id="choice"></lf-choice>';
+  const tree = mountTree(document.body, walkSource(template.content));
+  // What the widget shows at the moment the page writes each coverage.
+  const stamped = [];
+  const { body } = document;
+  body.setAttribute = function (name, value) {
+    if (name === "data-lf-applied")
+      stamped.push([value, document.getElementById("choice")?.getAttribute(RESTATED)]);
+    return Element.prototype.setAttribute.call(this, name, value);
+  };
+  try {
+    await whenApplicationPresented();
+    const restated = [...log, action(log.length + 1)];
+    applicationState.adopt(reading(restated, ["choice"]));
+    await whenApplicationPresented();
+    const plain = [...restated, action(restated.length + 1)];
+    applicationState.adopt(reading(plain, []));
+    await whenApplicationPresented();
+    assert.deepEqual(stamped, [
+      [String(restated.length), "1"],
+      [String(plain.length), null],
+    ]);
+  } finally {
+    delete body.setAttribute;
     tree.close();
   }
 });

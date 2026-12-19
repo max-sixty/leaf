@@ -78,7 +78,7 @@ const ClockTime = Html.component({
 });
 
 /** `words` as the time `datetime` names, whose tooltip says the clock time. */
-export const clockWords =      (
+export const clockWords =                                                (
   h             ,
   {
     key = "",

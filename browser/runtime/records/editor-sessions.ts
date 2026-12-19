@@ -53,6 +53,7 @@ import {
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
 import { focusDestination, onCurrentLocation } from "../dom/focus.js";
+import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { describeFailure } from "../lib/exception.js";
@@ -355,13 +356,13 @@ export class EditorSessions extends Context.Service<
                   },
                   { signal },
                 );
-                // A field a draw took away with the user in it is no field they left:
-                // Chromium blurs a node it removes, and other engines say nothing.
+                // A draw can drop focus before removing the field, as when a file
+                // folds away its editor. Only a field still drawn was theirs to leave.
                 field.field.addEventListener(
                   "blur",
                   () =>
                     queueMicrotask(() => {
-                      if (field.field.isConnected && presenting(session) === field)
+                      if (presenting(session) === field && drawn(field.field))
                         session.in = false;
                     }),
                   { signal },

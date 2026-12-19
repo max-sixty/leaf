@@ -2,8 +2,9 @@
 revision's, the page declarations its capture kept, composed by this Leaf over the layer
 of the package selection it kept (`revision_artifact.revision_vocabulary`), or the
 candidate's, the page's own declarations over the layer its record selects
-(`read_page_registry`). `cmd_reference` adds the layer's shared package instructions
-under `$instructions` for `leaf page reference`."""
+(`read_page_registry`). `page_layer` names the layer a document runs under, with the
+identity a tab speaks to its server. `cmd_reference` adds the layer's shared package
+instructions under `$instructions` for `leaf page reference`."""
 
 from pathlib import Path
 
@@ -11,14 +12,19 @@ from leaf.base.files import file_stamp, latest_revision
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
 from leaf.base.schema import LAYER_FILE
-from leaf.source.layer import layer_vocabulary, layer_widgets, selected_vocabulary
+from leaf.source.layer import (
+    layer_metadata,
+    layer_vocabulary,
+    layer_widgets,
+    selected_vocabulary,
+)
 from leaf.source.registry.contract import (
     MODULES,
     read_registry_declarations,
     registry_error,
 )
 from leaf.source.registry.page import PAGE_WIDGETS, compose_page_registry
-from leaf.source.registry.storage import layer_record
+from leaf.source.registry.storage import layer_record, require_layer
 from leaf.source.revision_artifact import read_revision
 
 
@@ -105,6 +111,25 @@ def page_vocabulary(page_dir: Path, revision: int | None) -> dict | None:
         return read_revision(page_dir, revision).registry
     candidate = read_page_registry(page_dir)
     return candidate.registry if candidate is not None else None
+
+
+def page_layer(page_dir: Path, revision: int | None) -> dict:
+    """The `$layer` a document of the page is delivered with (`layer.layer_metadata`):
+    that of the layer `revision`'s capture selects, or with None of the page's own
+    selection, refused as `require_layer` and `selected_vocabulary` refuse it.
+
+    The selection is resolved anew on each call, so its identity follows a package
+    installed or a copy replaced since, as the registry a server delivers with a
+    document does (`runtime_selection.executing`). A revision's is the layer its
+    held reading is read in (`revision_artifact.read_revision`)."""
+    if revision is None:
+        record = require_layer(page_dir)
+        return layer_metadata(record, selected_vocabulary(record, page_dir))
+    reading = read_revision(page_dir, revision)
+    record = reading.manifest["layer"]
+    # Resolved again only where it no longer resolves, to be refused as it is.
+    layer = reading.layer or selected_vocabulary(record, page_dir)
+    return layer_metadata(record, layer)
 
 
 def active_registry(page_dir: Path) -> dict | None:

@@ -26,7 +26,6 @@ from hypothesis import HealthCheck, Phase, example, given, settings
 from hypothesis import strategies as st
 from render_cases_interaction import HOLD_MOTION
 from render_harness import (
-    consume_browser_errors,
     open_page,
     open_threads,
     resized,
@@ -581,13 +580,6 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         assert not drifted_x, (
             f"first message drifted sideways from outline during collapse: {drifted_x[:5]}"
         )
-    if case == "panel-capped" and engine == "firefox_browser" and page.lf_errors:
-        # Gecko flags the view's send ride as scroll-linked when the capped scroller
-        # scrolls to the new turn in the same frame. The frame checks above verify the
-        # resulting motion.
-        consume_browser_errors(
-            page, "This site appears to use a scroll-linked positioning effect."
-        )
 
 
 def _sample_panel_expand(page, trigger, *, wait_target=".lf-fp-card"):
@@ -700,7 +692,7 @@ def _verify_panel_expand_motion(page):
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1280, 800)
     cm = page.locator(".lf-fp-field leaf-text").first
-    row_expand = page.locator(".lf-fp-row > .lf-fp-expand")
+    row_expand = page.locator(".lf-fp-expand")
     head_expand = page.locator(".lf-fp-head-expand")
 
     def set_cm(text):

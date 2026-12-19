@@ -14,11 +14,11 @@ const hear = (type        ) => () => {
   heard.push(type === BEFORE_EDIT ? "before-edit" : type);
 };
 
-/** Hear, as the document captures them, each `beforeinput`, before-edit and `input`
- *  whose path runs through `box`, forgetting any heard. */
+/** Hear, as the document captures them, each before-edit and `input` whose path runs
+ *  through `box`, forgetting any heard. */
 export function hearEditsThrough(box         )       {
   heard = [];
-  for (const type of ["beforeinput", BEFORE_EDIT, "input"])
+  for (const type of [BEFORE_EDIT, "input"])
     document.addEventListener(
       type,
       (event) => {

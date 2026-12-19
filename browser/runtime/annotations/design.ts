@@ -1,16 +1,11 @@
-/* This module owns Design mode and legend geometry. Anchor resolution owns the
- * target reading shared by its direct presses, pointer promise, and keyboard picker. */
+/* This module owns Design mode and the geometry of its legend and of the aim's label.
+ * Anchor resolution owns the target reading shared by its direct presses, pointer
+ * promise, and keyboard picker. */
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { shownBox, watchCovers } from "../dom/geometry.js";
-import { keepsText, layoutPx } from "../lib/keeps.js";
-import {
-  drawStands,
-  paintHomes,
-  paintStand,
-} from "../readings/target-paint-geometry.js";
-import { labelAim } from "../readings/target-paint.js";
+import { drawnMarkBox, inkedBox, shownBox, watchCovers } from "../dom/geometry.js";
+import { layoutPx } from "../lib/keeps.js";
+import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { choosingTarget } from "./composing/select-mode.js";
-import { el } from "../lib/elements.js";
 import { tabEntry } from "../state/storage.js";
 import {
   isAddressable,
@@ -43,7 +38,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { repaint } from "../dom/repaint.js";
 import {
   createStateAtom,
   invalidate,
@@ -59,6 +53,7 @@ import { objectIds } from "../base/ids.js";
 import type { Box } from "../base/box.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
+import type { AimPlacement } from "../readings/target-paint.js";
 
 /* The user marking presentation or interaction intent: what a widget looks like or
  * does, a control on the page. A mode rather than a sequence, because it is entered for
@@ -90,13 +85,14 @@ const designModeKept = tabEntry({
   defaultValue: () => false,
 });
 const DesignMode = UiAtom.share(Atom.make(designOn), { name: "DesignMode" });
-// The name of what the aim marks while Design mode stands, which the aim writes at each
-// refresh (composing/aim.js, `refreshAim`): the aim's edge until the aim is a view.
-// `placed` counts the aim's placements, so the label stands again at the aim's corner
-// when the aim moves under an unchanged name.
+// What the aim marks while Design mode stands: its name and where the aim stands
+// (readings/target-paint.js, `paintAim`), which the aim writes at each refresh
+// (composing/aim.js, `refreshAim`): the aim's edge until the aim is a view. The label
+// stands from that placement (`AimLabel`), so it moves with the aim to another box under
+// the same name.
 export const inspected = createStateAtom<{
   readonly name: string;
-  readonly placed: number;
+  readonly placed: AimPlacement;
 } | null>(null);
 const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 
@@ -531,36 +527,122 @@ const PlaceLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
     return Component.noop;
   }),
 );
-// The design name under the pointer stands at the aim box's corner, in the aim's
-// planes (readings/target-paint.js, `labelAim`), in a stand of its own in the box it
-// stands on, for as long as that box stands. Paint about the page, like the legend.
-const LabelAim = Mount.make(
-  "Design.inspect",
-  { args: { name: Schema.NullOr(Schema.String), placed: Schema.Number } },
-  (host: HTMLElement, _args, changes) =>
+// The design name under the pointer, at the aim's top-left corner, in a paint set of its
+// own (readings/target-paint-geometry.js, `paintHomes`), which `AimLabel` draws while
+// Design mode stands and the aim marks something. Paint about the page, like the
+// legend. The view draws the label in the home its last placement stood it in, bound
+// once so it keeps its node from stand to stand, or else unseen at the window's corner
+// (`.lf-paint-unplaced`), where a label the aim has just brought waits to be measured.
+// The layer's one Mount places it from each placement of the aim the view draws, once
+// that draw has committed, measured where the view drew it, writing only its styles.
+const LABEL = "label";
+const aimLabel = paintHomes("Design.aimLabel");
+const AimLabelHomes = UiAtom.share(aimLabel.atom, { name: "Design.aimLabelHomes" });
+
+// Where a label `height` tall stands for the aim placed at `placed`: at the box's
+// top-left corner, above it and clear of the ring the aim draws there (dom/geometry.js,
+// `drawnMarkBox`), from the start of what the box draws (`inkedBox`), over a list marker
+// beside it, where the window and the frames cutting the box leave room, and inside it
+// otherwise. Where an edge cuts the corner, the label stands inside the corner of what
+// shows: over what that edge's scroller holds (`held`), so the frames as far as that edge
+// cut it and a scroll inside the scroller leaves it at the edge, or, where the window's
+// cut does (a header stuck over the page, or a surface covering an item in the chrome),
+// where the window holds it. Otherwise it stands over the box, so a scroll anywhere
+// carries it with what it names. It stacks with what it names: over the chrome's
+// surfaces where the aimed item stands in one, as a widget in a reply does.
+function labelItem({ rect, shown, levels, surface }: AimPlacement, height: number) {
+  const room = Math.max(0, rect.top - (drawnMarkBox(surface) ?? rect).top);
+  const reach = Math.max(0, rect.left - (inkedBox(surface) ?? rect).left);
+  const above = shown.top - height - room;
+  // The frames cut the label too, so the room above is what every band leaves.
+  const clear = Math.max(
+    0,
+    ...levels.filter(({ axes }) => axes.y).map(({ band }) => band.top),
+  );
+  const cutTop = shown.top > rect.top;
+  const at = {
+    left: Math.max(2, shown.left > rect.left ? shown.left : shown.left - reach),
+    top: !cutTop && above >= clear ? above : shown.top + 2,
+  };
+  // The level whose band is the edge that cut the corner, the top's before the left's.
+  const cut = cutTop
+    ? levels.findLast(({ axes, band }) => axes.y && band.top === shown.top)
+    : shown.left > rect.left
+      ? levels.findLast(({ axes, band }) => axes.x && band.left === shown.left)
+      : undefined;
+  const plane = inChrome(surface) ? "chrome" : "page";
+  if (!cut) return { node: LABEL, target: surface, rect: at, plane };
+  if (!cut.holder) return { node: LABEL, rect: at, plane };
+  return { node: LABEL, target: cut.holder, held: true, rect: at, plane };
+}
+
+const AimPlaced = Schema.declare(
+  (u: unknown): u is AimPlacement => typeof u === "object" && u !== null,
+);
+// The label's placement in `root`, the layer the view draws it in, for as long as the
+// layer stands.
+const PlaceAimLabel = Mount.make(
+  "Design.aimLabel",
+  { args: { placed: Schema.NullOr(AimPlaced) } },
+  (root: HTMLElement, _first, changes) =>
     Effect.gen(function* () {
-      const stand = yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const made = paintStand();
-          host.append(made.root);
-          return made;
-        }),
-        (made) => Effect.sync(() => made.root.remove()),
-      );
-      const label = el("div", "lf-ui lf-inspect");
-      stand.carrier.append(label);
-      const show = ({ name }: { readonly name: string | null }) =>
-        Effect.sync(() => {
-          label.classList.toggle("lf-shown", name !== null);
-          if (name === null) return;
-          keepsText(label, name);
-          labelAim(stand, label);
-        });
+      yield* Effect.addFinalizer(() => Effect.sync(() => aimLabel.place(root, [])));
       // `changes` starts with the args the view drew first.
-      yield* Stream.runForEach(changes, show).pipe(Effect.forkScoped);
+      yield* Stream.runForEach(changes, ({ placed }) =>
+        Effect.sync(() => {
+          const label = aimLabel.node(LABEL);
+          aimLabel.place(
+            root,
+            placed && label instanceof HTMLElement
+              ? [labelItem(placed, label.offsetHeight)]
+              : [],
+          );
+        }),
+      ).pipe(Effect.forkScoped);
       return Component.noop;
     }),
 );
+const AimLabelBox = Html.component({
+  name: "Design.aimLabelBox",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { inspected: Inspected },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .class("lf-ui lf-inspect")
+      .onMount(aimLabel.Stand({ key: LABEL }))
+      .children(h.reads.inspected?.name ?? ""),
+});
+const AimLabel = Html.component({
+  name: "Design.aimLabel",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { inspected: Inspected, homes: AimLabelHomes },
+  children: () => ({ label: Component.child(AimLabelBox) }),
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const placed = h.reads.inspected?.placed ?? null;
+    return h.div
+      .class("lf-ui")
+      .attr("aria-hidden", "true")
+      .onMount(PlaceAimLabel({ placed }))
+      .children(
+        placed === null
+          ? null
+          : h.reads.homes.length
+            ? drawStands(h, h.reads.homes, () => h.children.label(), aimLabel.Stand)
+            : h.div
+                .key("unplaced")
+                .class("lf-paint-unplaced")
+                .children(h.children.label()),
+      );
+  },
+});
 const Choosing = UiAtom.share(
   Atom.make((get) => choosingTarget(get)),
   { name: "ChoosingTarget" },
@@ -629,7 +711,6 @@ export const DesignLegend = Html.component({
   reads: {
     on: DesignMode,
     picking: Choosing,
-    inspected: Inspected,
     faces: LegendFaces,
   },
 }).make({
@@ -644,15 +725,7 @@ export const DesignLegend = Html.component({
               key: "legend",
               props: { faces: h.reads.faces, picking: h.reads.picking },
             }),
-            h.div
-              .class("lf-ui")
-              .attr("aria-hidden", "true")
-              .onMount(
-                LabelAim({
-                  name: h.reads.inspected?.name ?? null,
-                  placed: h.reads.inspected?.placed ?? 0,
-                }),
-              ),
+            AimLabel(h, { key: "aim" }),
           ]
         : [],
     ),
@@ -681,7 +754,6 @@ export function createDesignMode({
     if (on) enterPageMode("design", () => setDesignMode(false));
     else leavePageMode("design");
     kept.set(on);
-    repaint();
   }
 
   const targetOptions = { design: true, marginTargetAt };

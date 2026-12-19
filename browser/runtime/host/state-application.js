@@ -1,17 +1,19 @@
-/* Compiled from state-application.ts by build/typescript.mjs; edit that file. */ /* Prepare asynchronously, adopt one semantic root synchronously, then wait for the page
-   to show it.
+/* Compiled from state-application.ts by build/typescript.mjs; edit that file. */ /* Prepare asynchronously, adopt one semantic root synchronously, and let the page draw
+   it.
 
    Complete readings are ordered by transaction time, event sequence, and active
    revision. Preparation may overlap; the adoption boundary judges the candidate
-   again and folds it with the latest local attempts. Adoption is also where every
-   document region claims this epoch, so what remains here is to wait for their proof
-   rather than to name renderers or order them. Accepted truth never rolls back when a
-   view fails. Failed presentation reports visibly and leaves pending receipt accounting
-   untouched, so another reading can retry from that same semantic root. A revision's
-   install returns its immutable document capture, the draw that follows adoption, and a
-   mechanical landing. After adoption, the draw, optional interface installation and the
-   canonical document proof all finish before that landing; declining stale focus never
-   retracts accepted truth. */
+   again and folds it with the latest local attempts. Adoption publishes the reading, and
+   each surface draws it from there: the document's root in its flush, which holds the
+   user's place across what it draws (readings/user-place.js, `ReadingPlace`), and a
+   package's reader in its own Mount, which holds it across its paint and reports its
+   own failure (threads.js, `PrimaryReader`). So nothing here names a renderer or waits
+   for one, and accepted truth never rolls back when a view fails. A revision's install
+   returns its immutable document capture, the draw that follows adoption, and a
+   mechanical landing, which follows the draw and the optional interface installation;
+   declining stale focus never retracts accepted truth. The reading's data reaches its
+   widgets before it counts as applied, and the gestures it logs are accounted
+   (`accountPending`). */
 import {
   AtomRegistry,
   Context,
@@ -22,7 +24,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   applicationState,
-  whenDocumentPresented,
   readApplication,
   stateApplying,
 } from "../state/semantic-state.js";
@@ -34,7 +35,6 @@ import {
 } from "../transport/server-client.js";
 import { afterOwedFrame } from "../base/rendering.js";
 import { Traffic,                     } from "../transport/traffic.js";
-import { holdUserPlace } from "../readings/user-place.js";
 import { ServerClock,                         } from "../state/clock.js";
 import {
   Notifications,
@@ -49,12 +49,10 @@ import {
 } from "../records/thread/messages.js";
 import { acceptData, deliverData } from "./data.js";
 import {
-  combineSemanticNews,
-  currentSemanticNews,
   newsMoment,
   observeSemanticNews,
-  semanticNewsNotice,
   semanticNewsReading,
+  semanticNewsWords,
 } from "./semantic-news.js";
 
 
@@ -70,10 +68,6 @@ const capturedBody = (body              , version                    )          
 // to it, and that copy after, so a reading that changes nothing keeps the prior map.
 const writable =       (map                   , prior                   ) =>
   map === prior ? new Map(map) : (map             );
-
-
-
-
 
 
 
@@ -103,14 +97,7 @@ function buildStateApplication({
 
 
  )                          {
-
-  let presentedNews                       = null;
-  // What a queued news notice says when it shows, against the latest presented reading.
-  // Made here, not in `receiveState`, whose scope holds the activation and the document
-  // it replaced: a notice waiting its turn would keep both alive.
-  const newsFormat = (current               ) => (value                         ) =>
-    semanticNewsNotice(currentSemanticNews(value, current.reading, current.observed));
-  let holdsPasses = false;
+  let observedNews                      = null;
   const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
   // it is still being prepared or applied. Until one is adopted or dropped,
@@ -149,7 +136,7 @@ function buildStateApplication({
   }
 
   async function applyState(state                ) {
-    if (!serverClient.sameLayer(state.layer.generation)) return;
+    if (!serverClient.sameLayer(state.layer.identity)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
     const notifyChangedData = () => (dataChanged ? runPromise(deliverData) : undefined);
@@ -235,10 +222,6 @@ function buildStateApplication({
         descriptors,
         messageBodies: bodies,
       };
-      // The user's place across the change this reading brings, kept once the page
-      // shows it (readings/user-place.js, `holdUserPlace`). A revision places the reader with its
-      // own landing instead (features/version.js).
-      const keepPlace = installed ? null : holdUserPlace();
       if (!applicationState.adopt(state, documentCapture)) {
         await notifyChangedData();
         return;
@@ -246,80 +229,38 @@ function buildStateApplication({
       authoredChanges.commit();
       serverClock.observeServerNow(state.now, serverClient.reportCarried);
       stateApplying.set(true);
-      holdsPasses = true;
       try {
-        if (installed) await installed.draw();
         // Page scripts and widgets rebind to the installed revision when
-        // `lf-page-interface` fires. Adoption already claimed every document region for
-        // this epoch, and thread widgets joining the document reopen the ones they
-        // change, so waiting for the document's presentation replaces naming the
-        // renderers and the order they run in.
-        if (installed) announcePageInterface();
-        await whenDocumentPresented();
-        // Version-owned mechanical landing follows proof and reports its own failures;
-        // it cannot turn accepted truth into a refusal or strand proved receipts.
-        if (installed) await installed.land();
-        // A widget's paint from its new data can claim other regions, as a diff that
-        // drops a commented line sends its thread to a margin card. The reading's own
-        // pass is on the page, so those passes run as the widget draws, in the task that
-        // takes its old drawing down, and the place is kept only once they have drawn
-        // too.
-        holdsPasses = false;
+        // `lf-page-interface` fires, and the revision's mechanical landing follows its
+        // draw and reports its own failures; it cannot turn accepted truth into a
+        // refusal or strand the receipts below.
+        if (installed) {
+          await installed.draw();
+          announcePageInterface();
+          await installed.land();
+        }
         await runPromise(deliverData);
-        await whenDocumentPresented();
-        keepPlace?.();
         markStateApplied(state);
         accountPending(state.events);
-        // Only the accepted candidate that this full document just presented can
-        // establish news. A queued notice formats against the latest such reading,
-        // so a later answer does not repeat a superseded failure or edit.
-        const newsReading = semanticNewsReading(readApplication());
-        const reading = observeSemanticNews(
-          presentedNews?.observed ?? null,
-          newsReading,
+        // Only the accepted candidate this application adopted can establish news.
+        const { observed, news } = observeSemanticNews(
+          observedNews,
+          semanticNewsReading(readApplication()),
         );
-        if (presentedNews) {
-          presentedNews.reading = newsReading;
-          presentedNews.observed = reading.observed;
-        } else presentedNews = { reading: newsReading, observed: reading.observed };
-        // Agent messages and On Me emptying are heard, not shown as passing notices:
-        // unread dots and markers show new messages, and the leaf button's brief green
-        // check-pulse (`on-me-empty` moment) confirms On Me cleared without floating a
-        // peek pill over page content.
-        if (reading.news.length)
-          notifications.announce(semanticNewsNotice(reading.news));
-        // The leaf answers news as it arrives, with the badge and dots, rather than when
-        // a notice held behind the user's own command shows it.
-        const moment = newsMoment(reading.news);
+        observedNews = observed;
+        if (news.length) notifications.announce(semanticNewsWords(news));
+        const moment = newsMoment(news);
         if (moment) notifications.gesture(moment);
-        const shown = reading.news.filter(
-          (item) => item.kind !== "agent_content" && item.kind !== "on_me_empty",
-        );
-        if (shown.length) {
-          const format = newsFormat(presentedNews);
-          notifications.notice(format(shown), {
-            background: true,
-            announce: false,
-            group: {
-              key: "semantic-news",
-              value: shown,
-              combine: combineSemanticNews,
-              format,
-            },
-          });
-        }
       } catch (error) {
         serverClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
-        holdsPasses = false;
         stateApplying.set(false);
       }
     });
   }
 
   return {
-    holdsPasses: () => holdsPasses,
     stateInHand,
     receiveState,
     runSerialized,

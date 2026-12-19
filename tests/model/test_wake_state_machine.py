@@ -145,7 +145,7 @@ def test_a_start_holds_until_its_generation_ends():
 
     interrupted = activity_model.claimant_turn(
         present(live_turn={"state": "idle", "since": iso(7)}),
-        iso(6),
+        [{"kind": "start", "ts": iso(6)}],
         base + timedelta(minutes=8),
     )
     assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)
@@ -486,7 +486,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     mark = presence_model.turn_ending(claim)
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": mark,
                 "state": "backoff",
                 "attempts": 1,
@@ -542,7 +542,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     )
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": mark,
                 "state": "backoff",
                 "attempts": 1,
@@ -557,7 +557,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
     # A stale backoff from an older turn ending never arms `wake_retry_at` or spins.
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": "old-turn@2026-12-01T00:00:00Z",
                 "state": "backoff",
                 "attempts": 1,

@@ -18,15 +18,20 @@ loads, as a widget's module can, routes the modules before it navigates
 
 Code that must run before the page loads, as an init script does, is a module that
 imports only types and exports nothing, which compiles to a script with no import or
-export, so it gets no Python module and a fixture installs its `.js` itself
-(`watch_runtime`, which the health watches read the runtime through; `painted`;
-`website`). It reaches a runtime module through a loader that imports the module's
-address on the page, `new URL(path, document.baseURI).href`, since WebKit resolves a
-rooted path in such a script against the script's own address; the page's import map
-answers the address with the page's own instance. The loader's return type names the
-module through a type-only namespace import of the same path
+export, so it gets no Python module and a fixture installs its `.js` itself (`painted`;
+`website`). `watch_runtime`, which hands the health watches what they read of the
+runtime, also imports the watches and the runtime's own rules they apply, so the harness
+bundles them into its script (`watches_source`, tests/render_harness.py). Such code
+reaches a runtime module through a loader that imports the module's address on the page,
+`new URL(path, base).href`, since WebKit resolves a rooted path in such a script against
+the script's own address; the page's import map answers the address with the page's own
+instance. The base is `document.baseURI`, or, in a script that runs on exported pages
+too, the runtime entry the page declares (`watch_runtime`), since an export's import
+map names the runtime under the entry's `leaf:/` address. The loader's return type
+names the module through a type-only namespace import of the same path
 (`import type * as Checks`, `(): Promise<typeof Checks> => …`), which types what the
-script reads of it and lets knip see those reads.
+script reads of it and lets knip see those reads. A script that is one function runs in a page with no route, by
+its source (`traffic`, the delivery ledger every wait on a trip reads).
 
 The goal is that a test's reach into the runtime is checked before the test runs: a
 runtime name a module reads is checked by `tsc` where it is read, and a module name a

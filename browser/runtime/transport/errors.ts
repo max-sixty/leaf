@@ -24,12 +24,12 @@
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
    user's first edit there (panel/floating-panel.js). An error no field stands for, or one the user has
-   passed, waits in the Errors list in the leaf's menu, with a dot on the leaf and on
+   passed, waits in the Errors list in the Leaf menu, with a dot on the Leaf icon and on
    the menu's Errors until the user opens the list (`seeErrors`), so the row the
-   dotted leaf leads to reads at once. The user chose this over
+   dotted Leaf icon leads to reads at once. The user chose this over
    errors riding the passing notice, which fades after four seconds, gives way to
    whatever comes next, and goes unseen while the user types; and chose
-   the cover at a passage's comment box over the error showing only as the leaf's
+   the cover at a passage's comment box over the error showing only as the Leaf icon's
    dot, which leaves nothing saying a refused send's words have come back.
 
    An error about no text field may offer the one press that recovers from it
@@ -157,7 +157,9 @@ function createErrorsService({
       unsaid = [];
     }
     if (say) unsaid.push(message);
-    const stack = new Error(message).stack ?? "";
+    // Firefox ends a stack with a line break, which would open a blank line after it
+    // wherever the stack is joined to other text, as a copied error is.
+    const stack = (new Error(message).stack ?? "").trimEnd();
     record("error", { message, stack });
     publish([
       Object.freeze({
@@ -175,7 +177,7 @@ function createErrorsService({
       }),
       ...errors.peek().filter((entry) => entry.id !== replaced),
     ]);
-    // An error about no field is the panel's to say, and its leaf shakes at it.
+    // An error about no field is the panel's to say, and its Leaf icon shakes at it.
     if (!subject && !draft) beat("error");
     return Object.freeze({ id, clear: () => dismissErrorFn(id) });
   }

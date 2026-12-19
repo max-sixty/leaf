@@ -4,6 +4,7 @@
    `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
    draws its own `<tag>`. */
+
 import {
 
   Command as UiCommand,
@@ -31,6 +32,8 @@ import {
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
+
+
 import { reportFailure } from "./lib/failure.js";
 import { inlineText,             } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
@@ -38,7 +41,12 @@ import { createHeldReading } from "./records/thread/held-news.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
-import { drawNodes, SourceNodes, sourceText } from "./readings/authored-tree.js";
+import {
+  drawNodes,
+  SourceNodes,
+  sourceText,
+
+} from "./readings/authored-tree.js";
 import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
@@ -319,11 +327,10 @@ const fieldMarks = (scope        , bindings                   ) => {
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/questions/source.ts, `questionScope`). */
-export function withKeys     (
-  h             ,
-  { title, rows, at }                ,
-  view                               ,
-) {
+export function withKeys
+
+
+ (h             , { title, rows, at }                , view                         ) {
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = (scoped                          ) => ({
@@ -399,7 +406,7 @@ export function withKeys     (
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
         // A view may give several nodes as an array, which stand in its place in order.
-        ...[
+        ...([
           view({
             ...keys,
             field: fieldMarks(
@@ -407,7 +414,7 @@ export function withKeys     (
               rows.flatMap(({ id }) => keys.keys(id)),
             ),
           }),
-        ].flat(Infinity),
+        ].flat(Infinity)                                            ),
       ]),
   });
 }
@@ -726,7 +733,21 @@ export function HoldReading                                         (
 // ---------- `defineWidget` ----------
 
 /** All requirements a `defineWidget` component may declare: Leaf's provided services,
- *  the shared document `AtomRegistry`, and any ancestor widget's `Component.SharedKey`. */
+ *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
+ *  `AtomRegistry`, any ancestor widget's `Component.SharedKey`, and what the parts Leaf
+ *  offers a widget to draw ask: its field (`WidgetField`), its threads' cards
+ *  (`ThreadCards`, threads.js) and the authored nodes it draws, the seats of the
+ *  widgets among them included (`AuthoredRequirements`). The document's root provides
+ *  those parts' services and the seats' and Leaf's icon's Features, and a widget sees
+ *  them as a component sees whatever its ancestors provide: Effect UI makes what a
+ *  component provides "available to the component and its descendants"
+ *  (`Component.provide`), and a seat is a Feature the root's tree renders, so its
+ *  implementation runs with the tree's services as well as those its Layer was built
+ *  with (`effect/src/ui/internal/kernel.ts`, `Context.merge(ctx, found.context)`). */
+
+
+
+
 
 
 

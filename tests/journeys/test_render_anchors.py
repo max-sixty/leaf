@@ -15,7 +15,7 @@ from browser.test_render_anchors import (
 )
 from click.testing import CliRunner
 from in_page import focus, page_words, render_anchors
-from interact_support import append_carried_log_record, record_claim, wait_for
+from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -29,9 +29,11 @@ from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
     WORDS_RANGE,
+    allow_clipboard,
     command_reference_rows,
     compare_with,
     consume_browser_errors,
+    copied_text,
     expect_panel_offers,
     expect_panel_says,
     expect_preview_words,
@@ -59,7 +61,7 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import layout_passes, threads_in_panel
 
@@ -182,7 +184,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     url = live_url(serve(document()))
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(
         page.locator("#draft .lf-draft-tools > :last-child")
@@ -370,28 +372,21 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     wait_for_revision(page, 5)
     copy("#plain", document_controls, plain)
 
-    touch_context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    touch_context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     touch = open_page(browser, url, context=touch_context)
     # A finger shows no intent before it lands, so the corner control stays hidden, and
     # out of a press's way, until a tap stands the user on the block: the touch form of
     # hover.
     touch_control = touch.locator(".lf-chrome .lf-code-copy")
-    touch_button = touch_control
     rendered(touch)
     expect(touch_control).to_have_count(0)
     expect(touch.locator("#plain")).to_have_css("padding-top", "20px")
-
-    def copied(expected):
-        wait_for(
-            lambda: touch.evaluate("navigator.clipboard.readText()"),
-            lambda text: text == expected,
-            failure="the clipboard never held the copied text",
-        )
 
     touch_pre = touch.locator("#plain")
     frame = touch_pre.bounding_box()
@@ -408,7 +403,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     )
     expect(touch_control).to_have_css("opacity", "1")
     rendered(touch)
-    expect(touch_button).to_have_accessible_name("Copy code")
+    expect(touch_control).to_have_accessible_name("Copy code")
     assert touch.evaluate("navigator.clipboard.readText()") == "cleared"
     touch.locator("#title").tap()
     expect(touch_control).to_have_count(0)
@@ -419,23 +414,22 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(touch_control).to_have_css("opacity", "1")
     # The face follows the block's line, and its reach meets a finger's floor: a tap
     # inside that floor but beside the face still presses Copy.
-    face = touch_button.bounding_box()
+    face = touch_control.bounding_box()
     floor = touch.evaluate(
         "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-aim-floor'))"
     )
     assert face
-    touch.touchscreen.tap(
-        face["x"] + face["width"] / 2, face["y"] + face["height"] / 2 + floor / 2 - 2
-    )
+    x = face["x"] + face["width"] / 2
+    y = face["y"] + face["height"] / 2 + floor / 2 - 2
+    assert copied_text(touch_control, lambda: touch.touchscreen.tap(x, y)) == plain
     expect_panel_says(touch, "Code copied")
-    copied(plain)
     assert touch_pre.bounding_box() == frame
     touch.locator("#title").tap()
     expect(touch_control).to_have_count(0)
 
     # The source owns a finger's horizontal swipe. Focus must not cancel the native
     # scroll.
-    cdp = touch_context.new_cdp_session(touch)
+    cdp = devtools(touch)
     assert frame
     x, y = frame["x"] + frame["width"] - 60, frame["y"] + 20
     cdp.send(
@@ -507,8 +501,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     suffix_uncovered()
     touch_pre.tap(position={"x": 20, "y": 20})
     expect(touch_pre).to_be_focused()
-    touch.keyboard.press("Enter")
-    copied(fitting)
+    assert copied_text(touch_control, lambda: touch.keyboard.press("Enter")) == fitting
     expect(touch_pre).to_be_focused()
     expect(touch_pre).to_have_attribute("tabindex", "0")
     assert touch_pre.bounding_box() == frame
@@ -524,8 +517,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(numbered_pre).to_be_focused()
     expect(numbered_bar).to_have_css("opacity", "1")
     touch.evaluate("navigator.clipboard.writeText('cleared')")
-    numbered_control.tap()
-    copied(widget)
+    assert copied_text(numbered_control, numbered_control.tap) == widget
     touch.locator("#title").tap()
     expect(numbered_pre).to_have_attribute("tabindex", "0")
     expect(numbered_bar).to_have_css("opacity", "0")
@@ -693,16 +685,27 @@ diff --git a/README.md b/README.md
     ).to_be_visible()
     input_.focus()
     write(input_, "Review the whole added line.")
+
+    def expect_selection():
+        expect(input_).to_be_focused()
+        expect(input_).to_have_js_property("selectionStart", 7)
+        expect(input_).to_have_js_property("selectionEnd", 16)
+
     input_.evaluate("input => input.setSelectionRange(7, 16)")
     layout_passes.layout_changed(page.locator("#patch"))
-    expect(input_).to_be_focused()
-    assert input_.evaluate("input => [input.selectionStart, input.selectionEnd]") == [
-        7,
-        16,
-    ]
-    # Folding the file away removes the inline outlet and withholds its seated
-    # editor. The native draft and its words return when the file opens again.
-    details.evaluate("element => { element.open = false; }")
+    expect_selection()
+
+    # Give the page a key to fold the file without moving focus to the summary
+    # as a pointer press would. The fold can blur the editor before the outlet
+    # goes. When the file opens again the user is still editing the same words.
+    summary.evaluate("""summary => {
+      document.addEventListener('keydown', event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        summary.click();
+      }, {capture: true, once: true});
+    }""")
+    page.keyboard.press("F9")
     expect(anchored_comment_box_outlet).to_have_count(0)
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-response-control")).to_have_js_property(
@@ -712,10 +715,8 @@ diff --git a/README.md b/README.md
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
     ).to_be_visible()
-    expect(
-        anchored_comment_box_outlet.locator(".lf-response-control")
-    ).to_have_js_property("value", "Review the whole added line.")
-    expect(anchored_comment_box_outlet.locator(".lf-response-control")).to_be_focused()
+    expect(input_).to_have_js_property("value", "Review the whole added line.")
+    expect_selection()
     with sending(page, "the comment returned to from the draft"):
         page.keyboard.press("ControlOrMeta+Enter")
     inline = page.locator("lf-diff .lf-diff-thread-outlet")

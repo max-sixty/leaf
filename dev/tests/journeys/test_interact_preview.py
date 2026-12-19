@@ -31,6 +31,7 @@ from leaf.log.observation_log import read_observations
 from leaf.records import transaction
 from leaf.serving.reader import READER
 from leaf.source.registry.storage import layer_record
+from leaf.source.vocabulary import page_layer
 from leaf_dev.commands import preview
 from leaf_dev.page_fixtures import read_fixture, record_run_context
 
@@ -290,12 +291,12 @@ def test_preview_tracks_committed_layer_across_refused_source_edits(
 
     def changes(_watched):
         def layer():
-            return layer_record(page)
+            return page_layer(page, None)["identity"]
 
         before = layer()
         theme.write_bytes(theme.read_bytes())
         yield {str(theme)}
-        assert layer()["generation"] == before["generation"]
+        assert layer() == before
 
         original = source.read_text()
         theme.write_text(":root { --proof: 2; }")
@@ -304,24 +305,24 @@ def test_preview_tracks_committed_layer_across_refused_source_edits(
         )
         yield {str(theme), str(source)}
         committed = layer()
-        assert committed["generation"] != before["generation"]
+        assert committed != before
         assert (page / "index.html").read_text() == original
 
         source.write_bytes(source.read_bytes())
         yield {str(source)}
-        assert layer()["generation"] == committed["generation"]
+        assert layer() == committed
 
         theme.unlink()
         seed.write_text("\n")
         yield {str(theme), str(seed)}
         removed = layer()
-        assert removed["generation"] != committed["generation"]
+        assert removed != committed
 
         seed.write_text("")
         source.write_text(original.replace("Original", "Revised"))
         yield {str(seed), str(source)}
         after = layer()
-        assert after["generation"] == removed["generation"]
+        assert after == removed
         assert "Revised" in (page / "index.html").read_text()
 
     monkeypatch.setattr(
@@ -540,7 +541,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     cursor = transaction.acknowledged(read_events(page))
     data = read_data(page, load_registry(page))
     first = latest_revision(page)
-    layer = load_registry(page)["$layer"]["generation"]
+    layer = page_layer(page, None)["identity"]
     media = page / "media" / "retained.svg"
     media.parent.mkdir(exist_ok=True)
     media.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
@@ -583,7 +584,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     assert current is not None and first is not None
     assert current > first
     assert revision_path(page, first).is_file()
-    assert load_registry(page)["$layer"]["generation"] != layer
+    assert page_layer(page, None)["identity"] != layer
     assert media.read_bytes() == media_bytes
     assert "Revised reading" in fetch(resumed, token=None)[1].decode()
     stop(task)

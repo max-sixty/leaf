@@ -61,7 +61,7 @@ from leaf.source.layer import (
     composed_sheets,
     files_identity,
     forget_layers,
-    layer_inputs,
+    layer_metadata,
     package_files,
     selected_layer,
     stylesheet,
@@ -300,22 +300,25 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     # The original artifact may have cached a vocabulary from an earlier package
     # copy. Read this execution's vocabulary against the selected composition.
     declarations = artifact.resources.get(PAGE_DECLARATIONS)
-    registry = revision_vocabulary(
-        manifest,
-        declarations.data if declarations is not None else None,
-        artifact.page_dir,
-        layer=composition.vocabulary,
-    )
+    registry = {
+        **revision_vocabulary(
+            manifest,
+            declarations.data if declarations is not None else None,
+            artifact.page_dir,
+            layer=composition.vocabulary,
+        ),
+        # The identity the document speaks to its server (`layer.layer_identity`).
+        "$layer": layer_metadata(record, composition.vocabulary),
+    }
     layer["/registry.json"] = Resource(json_bytes(registry), "application/json")
-    # Agent instructions belong to the composition's fingerprint, but only the
-    # browser's bytes belong to its immutable resource address: the layer's files,
-    # digested once for every revision that selects the layer, and this revision's
-    # vocabulary. The revision's captured files are served at the same address, so
-    # the identity covers each by the digest its manifest records. The registry
-    # already names the module behind each widget alias. Media
-    # answers at the page root under a name that is its own digest, never at this
-    # address, so the identity leaves it out and a revision that adds an image keeps
-    # the address.
+    # Only the browser's bytes belong to its immutable resource address, so the
+    # packages' agent instructions are left out: the layer's files, digested once for
+    # every revision that selects the layer, and this revision's vocabulary. The
+    # revision's captured files are served at the same address, so the identity covers
+    # each by the digest its manifest records. The registry already names the module
+    # behind each widget alias. Media answers at the page root under a name that is its
+    # own digest, never at this address, so the identity leaves it out and a revision
+    # that adds an image keeps the address.
     identity = files_identity(
         {
             "runtime": runtime.identity.encode(),
@@ -330,13 +333,12 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
         }
     ).removeprefix("sha256:")[:16]
     # Samples re-compose in their own directory. Keep just the local package
-    # copies this selection needs, using the same file inventory as page init.
-    names = tuple(record["packages"])
+    # copies this execution composed, using the same file inventory as page init.
     copies = {
         root.relative_to(artifact.page_dir).as_posix(): MappingProxyType(
             package_files(root)
         )
-        for root in layer_inputs(names, artifact.page_dir)
+        for root in composition.vocabulary.roots
         if root.is_relative_to(artifact.page_dir)
     }
     executed = _ExecutingArtifact(

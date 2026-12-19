@@ -20,6 +20,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     PREVIEW,
+    file_requests,
     leaf_page,
     open_page,
     round_trip,
@@ -86,11 +87,11 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
 
 
 def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tmp_path):
-    """A text box paints in the repaint frame, which an export mounts without page controls.
+    """A widget's own text box draws on an export, which has no page controls.
 
-    A choosable group builds its addition field offline too. Its placeholder, disabled
-    Add and empty-field flag are that paint's; focus alone repaints the placeholder with
-    its send key, and typing repaints the flag."""
+    A choosable group builds its addition field offline too, with its placeholder, its
+    disabled Add and its empty-field flag; focus alone adds the send key to the
+    placeholder, and typing takes the flag off."""
     serve(QUESTION_PAGE)
     interactive = tmp_path / "interactive-addition.html"
     result = CliRunner().invoke(
@@ -361,8 +362,10 @@ plot.fillRect(0, 0, 30, 20);
     widget = page.locator("#offline-widget")
     expect(widget.locator("#choice")).to_have_text("chosen")
     assert widget.evaluate("w => getComputedStyle(w, '::before').content") == "none"
-    expect(page.locator("#shot")).to_have_js_property("naturalWidth", 64)
-    expect(page.locator("img#plot")).to_have_js_property("naturalWidth", 30)
+    # Read once the load event has waited for the images: Playwright's Firefox never
+    # settles `to_have_js_property` on a page whose scripts are off.
+    assert page.locator("#shot").evaluate("img => img.naturalWidth") == 64
+    assert page.locator("img#plot").evaluate("img => img.naturalWidth") == 30
     expect(page.locator("#ran")).to_have_text("20 Nov, 02:10 UTC")
     # The clock time, as the platform that drew the file writes it, with its zone, in
     # the page and in a widget's shadow tree.
@@ -494,8 +497,7 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     context = browser.new_context(offline=True, viewport={"width": 1200, "height": 900})
     page = context.new_page()
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
+    requests = file_requests(page)
     page.goto(out.as_uri(), wait_until="load")
     wait_until_ready(page)
     trace = page.locator("#release-trace")
@@ -515,7 +517,7 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
         timeline.press("ArrowRight")
         rendered(page)
     assert len(drawn) == len(urls) > 1, drawn
-    assert [url for url in requests if not url.startswith(("blob:", "data:"))] == [
+    assert [url for url in requests() if not url.startswith(("blob:", "data:"))] == [
         out.as_uri()
     ]
 
@@ -580,10 +582,7 @@ def test_an_export_without_scripts_keeps_text_layout_and_alt_text(
     page = browser.new_page(
         java_script_enabled=False, viewport={"width": 390, "height": 844}
     )
-    requests = []
-    failures = []
-    page.on("request", lambda request: requests.append(request.url))
-    page.on("requestfailed", lambda request: failures.append(request.url))
+    requests = file_requests(page)
     page.goto(out.as_uri(), wait_until="load")
     expect(page.get_by_role("heading", name="Readable record")).to_be_visible()
     expect(page.get_by_role("note")).to_contain_text("JavaScript")
@@ -595,9 +594,8 @@ def test_an_export_without_scripts_keeps_text_layout_and_alt_text(
     assert page.locator("html").get_attribute("data-author") == "record"
     assert page.locator("body").get_attribute("class") == "authored"
     assert page.locator("script[src]").count() == 0
-    assert failures == []
-    assert requests == [out.as_uri()]
     assert page.locator("body").bounding_box()["width"] <= 390
+    assert requests() == [out.as_uri()]
 
 
 def test_an_export_draws_the_widgets_its_markup_names_and_brings_no_others(
@@ -721,8 +719,7 @@ body { --export-tone: rgb(12, 34, 56); }
     out = tmp_path / "captured.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     page = browser.new_page()
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
+    requests = file_requests(page)
     page.goto(out.as_uri(), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(page.locator("#title")).to_have_css("color", "rgb(12, 34, 56)")
@@ -738,7 +735,7 @@ body { --export-tone: rgb(12, 34, 56); }
             .evaluate("el => getComputedStyle(el).backgroundImage")
             .startswith('url("blob:')
         )
-    assert [url for url in requests if not url.startswith(("data:", "blob:"))] == [
+    assert [url for url in requests() if not url.startswith(("data:", "blob:"))] == [
         out.as_uri()
     ]
 

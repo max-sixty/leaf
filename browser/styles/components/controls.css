@@ -407,7 +407,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-muted);
 }
 /* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the leaf and a margin entry. Blue (`--lf-accent`) for agent news that needs no
+   the Leaf icon and a margin entry. Blue (`--lf-accent`) for agent news that needs no
    move, and green (`--lf-ok`) where what is unread waits on the user
    (tokens.css, "Leaf's own marks"). */
 .lf-unread-dot {
@@ -419,14 +419,14 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* Where nothing is unread, the leaf and a thread's margin entry wear it in a faint grey
+/* Where nothing is unread, the Leaf icon and a thread's margin entry wear it in a faint grey
    for an unsent draft (panel/floating-panel.js, `keptDrafts`;
    features/annotation-inventory.js; tokens.css, `--lf-draft`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-draft);
 }
 /* A control's badges: a count, and dots for news and for an error, on the top edge of
-   the folded leaf and of a margin entry. They stand in one row, so no badge covers
+   the folded Leaf icon and of a margin entry. They stand in one row, so no badge covers
    another whichever show. The count holds one corner and the dots stand side by side
    at the other, with room between them (`::after`), so a dot stays where it is as a
    count comes and goes. The user chose that over dots that took the count's corner
@@ -445,14 +445,14 @@ input[data-lf-voice="leaf"]::placeholder {
    the count reaches past the row's corner by half the difference in their heights
    (`--lf-badge-reach`), which centres its end there too. A dot beside another, away
    from the corner, rises by `--lf-badge-arc` to centre on the box's top edge, as on
-   the folded leaf (floating-panel.css). A carrier whose frame would clip badges standing
+   the folded Leaf icon (floating-panel.css). A carrier whose frame would clip badges standing
    past its edge stands them clear inside it instead, as the panel's row does
    (floating-panel.css). Each badge keeps its size. Where the badges together are wider
-   than their carrier, as a two-digit count, news and an error are on the folded leaf,
+   than their carrier, as a two-digit count, news and an error are on the folded Leaf icon,
    the row runs past its left end rather than squeeze them.
 
    Each badge wears one face whichever control carries it, since a count or a dot
-   means the same on both: the folded leaf's, which the user chose in the panel's
+   means the same on both: the folded Leaf icon's, which the user chose in the panel's
    design review. A count is a 17px pill, a dot is a size up from a reply's so it
    reads beside a count, and a paper ring parts each from what it stands over. A count
    is ink unless what it counts has a colour, as a thread's count wears the thread's
@@ -1058,16 +1058,16 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-chip);
   color: var(--lf-ink);
 }
-/* A symbol that carries badges (`.lf-badges`, above), as the panel's leaf does, draws
+/* A symbol that carries badges (`.lf-badges`, above), as the Leaf icon does, draws
    no ground: neither the face's fill under a hovering or pressing pointer nor the
    chip while what it opens shows. Its badges stand over its top edge, where a
    ground's edge would meet them, and the view it opens shows what it opened. The user
-   chose the bare leaf over its tile. */
+   chose the bare Leaf icon over its tile. */
 .lf-icon-action:has(> .lf-badges) {
   background: none;
 }
-/* A symbol seated inside a page-owned box (`data-lf-seated`), as the panel's leaf is
-   inside `<lf-panel-trigger>`, inherits its seat's corner radius so its focus ring
+/* A symbol seated inside a page-owned box (`data-lf-seated`), as the Leaf icon is
+   inside `<lf-leaf-icon>`, inherits its seat's corner radius so its focus ring
    follows the seat's shape. */
 .lf-icon-action[data-lf-seated] {
   border-radius: inherit;
@@ -2526,10 +2526,12 @@ input[data-lf-voice="leaf"]::placeholder {
   );
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
-   annotations/comment-marks.js, `row`) wears that passage's hover wash, so the row and the lit
-   words read as one thread. */
+   annotations/comment-marks.js, `row`) wears the wash of its lit words, so the row
+   and the words read as one thread. The muted ink holds 4.5:1 on paper, not on this
+   wash, so what qualifies the row, such as its time, steps up. */
 .lf-row.lf-mark-hover {
-  background: var(--lf-mark-hover);
+  background: var(--lf-mark-strong);
+  --lf-muted: var(--lf-ink-2);
 }
 /* A row's layout, beside its face: what marks it (`.lf-row-lead`: a dot, a symbol, a
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its

@@ -55,7 +55,7 @@ let taken = 0;
 // A reading from the layer this page was served with, which declares none here.
 const reading = () => {
   const state = servedState({ taken: ++taken });
-  state.layer.generation = undefined;
+  state.layer.identity = undefined;
   return state;
 };
 // Whether the page has adopted its latest reading.
@@ -103,7 +103,7 @@ test("a refused reading leaves its messages' widgets unfound, and an adopted one
   const { widgetDescriptorFor } =
     await import("/runtime/records/widget-descriptors.js");
   const { addressableAt } = await import("/runtime/records/thread/messages.js");
-  adoptRegistry({ $layer: { generation: "refused-reading" }, "lf-refused": {} });
+  adoptRegistry({ $layer: { identity: "refused-reading" }, "lf-refused": {} });
   const message = {
     id: "refused-message",
     kind: "comment",

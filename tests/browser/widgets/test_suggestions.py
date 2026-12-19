@@ -742,7 +742,7 @@ def test_a_decided_change_folds_away_rather_than_vanishing(engine, request, serv
     # The state lands in the frame of the press. Its fold then carries the pixels toward
     # that already-current reading while the outbox carries it toward the log.
     expect(page.locator("#sug[data-lf-state='accept']")).to_have_count(1)
-    # The panel's leaf answers the same press with its own gesture (On Me emptying), so
+    # The Leaf icon answers the same press with its own gesture (On Me emptying), so
     # the slot's motions are the held ones inside it.
     folds = "window.__lfHeld.filter((m) => document.getElementById('sug').contains(m.effect.target))"
     held = page.evaluate(

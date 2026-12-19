@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import focus, startup_changes_in_place
+from in_page import focus, startup_changes_in_place, widget_preparation
 from interact_support import append_command, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -374,6 +374,24 @@ def test_what_lands_while_the_user_works_elsewhere_counts_when_they_return(
     show_changes(page)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     assert marked_ids(page) == ["d"]
+
+
+def test_a_return_says_what_changed_while_other_work_still_draws(browser, serve):
+    """A return to a page that has shown says what changed at once, even while a task
+    the page announced with `pending-task` is still drawing. The count needs only the
+    page's first showing."""
+    url = live_url(serve(PAGE))
+    d = serve.page_dir
+    page = open_page(browser, url)
+    attention(page, False)
+    wait_for_seen(d, [1], "losing focus named no revision the user saw")
+    revise(d, DELTA)
+    wait_for_revision(page, 2)
+    widget_preparation.prepare(page.locator("#c"), "drawing")
+
+    attention(page, True)
+    expect(page.locator(".lf-live")).to_have_text("1 change since v1")
+    widget_preparation.finish(page, "drawing")
 
 
 def test_a_draft_the_user_watched_land_is_no_news_when_they_return(browser, serve):

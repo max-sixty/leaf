@@ -8,8 +8,8 @@ the ones listed before it:
 - `readings/key-badges/`: the hint codes and key chips painted over the page, and where
   they stand.
 - `panel/page-keys/`: the keys the page itself answers, such as a link's or a
-  disclosure's, and the features built on the reading: Go-to, the command reference, the
-  status context and the touch rows.
+  disclosure's, and the features built on the reading: Go-to, the command reference and
+  the touch rows.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
@@ -23,7 +23,7 @@ a key that invokes it; a scope says where the binding applies. The owner of a co
 reports it as data from the state that draws its control: its keys, its words, whether it
 can run now, and the address that names what it acts on (`of`), never a callback or an
 element. The listener, the close request, `?`, tooltips, key chips, announcements, the
-leaf's menu rows and `aria-keyshortcuts` all read one reading of those reports, so a
+Leaf menu's rows and `aria-keyshortcuts` all read one reading of those reports, so a
 control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner

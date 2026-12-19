@@ -3,9 +3,9 @@
 
    - Escape's steps: search clear and close, menu back and close, an On item's fold, and
      the view's close, standing `open` at the `panel` place.
-   - The page's rows: `.` folds to the leaf, `o` presses it, and the doors Go-to reaches
+   - The page's rows: `.` folds to the Leaf icon, `o` presses it, and the doors Go-to reaches
      the panel's views by (`g T`, `g M`, `g A`, `g V`), each a row of its own
-     whose press opens its door as the leaf opens one (`DOORS`, the panel's `openDoor`),
+     whose press opens its door as the Leaf icon opens one (`DOORS`, the panel's `openDoor`),
      and Versions' `l` and `v` as `g V` reaches them (`versionRows`).
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row.
@@ -238,18 +238,20 @@ export function createPanelKeyboardController({
 
   const isRestFolded = (get: AtomRead) =>
     isAnchored(get) ? isFolded(get) : get(restAtom) === "mark";
-  // Folding to the leaf is the page's command, so it has a key and a row in the menu.
-  // While `<lf-panel-trigger>` seats the panel, closing a view already folds it, so the
+  // Folding to the Leaf icon is the page's command, so it has a key and a row in the menu.
+  // While `<lf-leaf-icon>` seats the panel, closing a view already folds it, so the
   // menu leaves the row out. A listener hears the panel go, or come back, which nothing
   // else says to them.
   const foldPanel = () => {
     const folding = !isRestFolded(readAtom);
     setRest(folding ? "mark" : "row");
-    getService(Notifications).announce(folding ? "Folded to the leaf" : "Unfolded");
+    getService(Notifications).announce(
+      folding ? "Folded to the Leaf icon" : "Unfolded",
+    );
   };
 
   // The doors to the panel's views and lists, as Go-to's named destinations reach them
-  // (page-keys/go-to-sequence.js), each the door the leaf opens where its marks point
+  // (page-keys/go-to-sequence.js), each the door the Leaf icon opens where its marks point
   // (the panel's `openDoor`), so the press that opened a view closes it. A door has no
   // key of its own on the page: `through` names Go-to's. Versions' door waits for the
   // saved reading, before which the menu's Escape wouldn't stand over it; the walk being
@@ -328,10 +330,10 @@ export function createPanelKeyboardController({
     ];
   }).pipe(Atom.withEquality(Equal.equals));
 
-  // `.` and `o`, and the doors. `o` presses the leaf, as a click or Enter on it does: the
+  // `.` and `o`, and the doors. `o` presses the Leaf icon, as a click or Enter on it does: the
   // list its marks point at, or the menu, or puts away the On view standing. The user
   // asked for keys that reach On Me and On <agent> and move through them: `o` opens the
-  // On view where the leaf points, ← and → turn its tabs, and Go-to's `g M` and `g A`
+  // On view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g M` and `g A`
   // open each list by name.
   declareKeys(
     Atom.make((get): readonly KeyScope[] => {
@@ -349,7 +351,8 @@ export function createPanelKeyboardController({
             {
               command: LEAF,
               title: closesLeaf ? "close" : LEAF_PRESSES[leafOpensNow(get)],
-              description: "Press the leaf: the list its marks point at, or the menu",
+              description:
+                "Press the Leaf icon: the list its marks point at, or the menu",
               keys: ["o"],
               does: "runs",
             },
@@ -362,7 +365,7 @@ export function createPanelKeyboardController({
                 ? {}
                 : {
                     touch: {
-                      words: folded ? "Unfold the panel" : "Fold to the leaf",
+                      words: folded ? "Unfold the panel" : "Fold to the Leaf icon",
                       group: "page",
                     },
                   }),
@@ -371,8 +374,8 @@ export function createPanelKeyboardController({
         },
       ];
     }).pipe(Atom.withEquality(Equal.equals)),
-    // A press runs what the row's control does: the leaf's press, the corner mark's fold,
-    // or the door the leaf opens. Versions' keys are listed here for their keys alone, and
+    // A press runs what the row's control does: the Leaf icon's press, the corner mark's fold,
+    // or the door the Leaf icon opens. Versions' keys are listed here for their keys alone, and
     // run in Versions.
     (row, _scope, binding) => {
       if (row.listed === "keys") return;
@@ -444,7 +447,7 @@ export function createPanelKeyboardController({
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: the view closes where it stands over the place (above), and where the row
-  // would still hide all of it, the panel folds to the leaf as `.` folds it. It stays
+  // would still hide all of it, the panel folds to the Leaf icon as `.` folds it. It stays
   // folded until the user unfolds it or asks to write (`clearRow`). "All of it" is cut
   // by the rule every reading of what the user sees takes (dom/geometry.js, `uncovered`),
   // which gives the row every column of a place it reaches into, so a control mostly
@@ -461,7 +464,7 @@ export function createPanelKeyboardController({
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");
-    getService(Notifications).announce("Folded to the leaf");
+    getService(Notifications).announce("Folded to the Leaf icon");
   }
   onCurrentLocation((node, cause) => {
     if (!node || cause === "drop" || underPanel(node)) return;

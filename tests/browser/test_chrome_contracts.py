@@ -56,7 +56,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 
@@ -1189,9 +1189,9 @@ def test_the_delivered_stylesheets_read_exactly_as_their_files_do(browser, serve
 
     Page mode carries and constructs no physical annotation sheet, while shared paint,
     the passage marks among it, still reaches both trees. The selected overlay adds its
-    actual annotation sheet. The chrome names the layer's mark inline, so the leaf it
-    masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read as
-    the file's but for where each URL points, and the mark is the layer's icon.svg.
+    actual annotation sheet. The chrome names the layer's mark inline, so the Leaf icon
+    it masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read
+    as the file's but for where each URL points, and the mark is the layer's icon.svg.
     The chrome's file is Leaf's runtime chrome followed by the layer's chrome.css,
     which carries the packages' restyling of it.
     """
@@ -1675,20 +1675,21 @@ def test_a_thread_joining_page_map_above_the_row_the_user_is_on_leaves_it_still(
     )
 
 
-def test_a_repaint_unsettles_the_rendering_until_it_lands(browser, serve):
-    """The settled reading turns false in the same turn as a gesture that queues a
-    repaint, and true once that repaint has landed, so a reader after the gesture waits
-    on the page rather than on a guessed number of frames. The fold itself — chained
-    work, observer deliveries, cancellation — is tests/runtime/rendering.test.mjs."""
+def test_a_gesture_s_frame_unsettles_the_rendering_until_it_lands(browser, serve):
+    """The settled reading turns false in the same turn as a gesture that queues work
+    for the next frame, and true once that work has landed, so a reader after the
+    gesture waits on the page rather than on a guessed number of frames. The fold itself
+    — chained work, observer deliveries, cancellation — is
+    tests/runtime/rendering.test.mjs."""
     url = serve(leaf_page("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>'))
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
     toggle.hover()
     rendered(page)
     # Read before dispatch: an earlier pointerdown capture listener may already have
-    # queued the repaint by the time a listener installed here receives the event.
+    # queued the frame's work by the time a listener installed here receives the event.
     assert widget_preparation.rendering_settled(page)
-    # Once the click has passed every listener, its repaint is pending.
+    # Once the click has passed every listener, its frame's work is pending.
     chrome_contracts.read_on_next_click(page)
     toggle.click()
     assert chrome_contracts.settled_on_click(page) is False
@@ -1792,7 +1793,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     # The panel's field quotes the selection, where the finger that made it finds it,
-    # and the leaf keeps its place; the leaf's menu stays shut.
+    # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
     expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
@@ -1998,7 +1999,7 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
         box.click()
     write(box, MARKDOWN)
     box.evaluate("box => box.id = 'draft-face-editor'")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("DOM.enable")
     cdp.send("CSS.enable")
     document = cdp.send("DOM.getDocument", {"depth": -1, "pierce": True})["root"]
@@ -2166,13 +2167,8 @@ SHOWN_WORDS = """root => {
 
 def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     """A draft shows the characters its message shows, where the message shows them.
-    The preview left as source a rule, which the message draws as a stroke through a
-    line, an entity, which it shows as the character named, a break's backslash and
-    the spaces leading a paragraph or a quoted line, which it drops, and a task item's
-    brackets, which it draws as a disabled checkbox. Code drew a tab four columns wide
-    where the message draws it eight. A press on a task's box puts the caret in its
-    brackets, which then show, as a press on any drawn source does: in Chromium the
-    disabled box took the press, and nothing happened."""
+    Paragraphs keep their indentation. Both views draw rules, entities, line breaks,
+    tabs in code and task boxes alike. Pressing a task box reveals its brackets."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, SPELLED, {"element": "p0"})
     page = open_page(browser, url, init_script=KEEP_ROOTS)
@@ -2181,6 +2177,7 @@ def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     words += ["lima", "mike", "november", "oscar", "papa", "india", "juliet", "kilo"]
     message = view.locator(".lf-msg-text").first
     sent = message.evaluate(WORDS_AND_RULES, words)
+    assert sent["foxtrot"]["x"] > sent["alpha"]["x"]
     sent_words = message.evaluate(SHOWN_WORDS)
     box = page.locator('.lf-fp-field leaf-text[name="reply"]')
     # The caret stays after the last word, away from every construct's source.

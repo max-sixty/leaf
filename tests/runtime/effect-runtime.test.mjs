@@ -53,12 +53,7 @@ import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState } from "../served.mjs";
 import "./boot.mjs";
-import {
-  documentStage,
-  applicationRegionsPresented,
-  applicationState,
-  presentDocument,
-} from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 
 test("an Effect UI instance that fails is offered to the document's faults, which a blank child would otherwise hide", async (t) => {
   const doc = document.implementation.createHTMLDocument("failing");
@@ -92,7 +87,10 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
   const box = doc.createElement("div");
   Effect.runSync(
-    mountRoot(Outer, {}, box, { key: "outer" }).pipe(Scope.provide(scope)),
+    mountRoot(Outer, {}, box, { key: "outer" }).pipe(
+      Effect.provideContext(documentContextFor(doc)),
+      Scope.provide(scope),
+    ),
   );
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(box.querySelector("span"), null);
@@ -267,32 +265,6 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
   state.dispose();
   await removed.promise;
   assert.equal(registry.getNodes().size, before);
-});
-
-// A script that presents the document several times, as the mounts of a page of widgets
-// do, has each region owed at once, and each region paints once the script ends.
-test("presentDocument claims every presenter at once and each paints once the script ends", async (t) => {
-  let painted = 0;
-  let active = true;
-  const region = "test:present-document-order";
-  const presenter = documentStage({
-    region,
-    reading: () => (active ? {} : null),
-    paint: () => {
-      painted += 1;
-    },
-  });
-  t.after(() => {
-    active = false;
-    presenter.disconnect();
-  });
-
-  const passes = [presentDocument(), presentDocument(), presentDocument()];
-  assert.equal(applicationRegionsPresented([region]), false);
-  assert.equal(painted, 0);
-  await Promise.all(passes);
-  assert.equal(applicationRegionsPresented([region]), true);
-  assert.equal(painted, 1);
 });
 
 const withLayoutRest = (t, layout) => {

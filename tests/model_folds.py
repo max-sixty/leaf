@@ -45,7 +45,6 @@ from leaf.serving.served_state.page import read_served_page
 from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.serving.served_state.tail import answer
 from leaf.source.data import data_version, value_revision
-from leaf.source.layer import served_layer
 from leaf.source.reading import SourceReading
 from leaf.source.structure import SourceDocument
 
@@ -221,6 +220,11 @@ class _FoldedPage(LivePage):
     def other_pages(self) -> list[dict]:
         return []
 
+    def layer(self, revision: int | None) -> dict:
+        registry = self.context.registry
+        assert registry is not None, "a fold always pins a registry"
+        return registry["$layer"]
+
     @contextmanager
     def state_read(self):
         yield self.context, f"fold-{len(self.context.events)}", None
@@ -254,7 +258,7 @@ def _fold(
     # the same packages the page would install, without writing an installation.
     registry = {
         **(registry or model_layer()),
-        "$layer": {"generation": "0" * 32, "packages": []},
+        "$layer": {"packages": [], "identity": "0" * 16},
     }
     data = data or {"version": "0" * 16, "sources": {}}
     door = ModelPage(documents=parsed, registry=registry, data=data)
@@ -329,9 +333,6 @@ def _fold(
         revisions=frozenset(parsed),
         revision=readings.__getitem__,
         registry=registry,
-        # The fixture selects no package, so no page directory resolves one.
-        stored_layer=lambda: served_layer(registry["$layer"], Path()),
-        serve_layer=lambda metadata: served_layer(metadata, Path()),
         stored_data=lambda: data,
         bound_files=dict,
         versions=tuple(version_descriptors(log, parsed)),

@@ -2408,7 +2408,11 @@ function fileRows(
     ([, after]) => after,
   );
   let chrome = 0;
-  const rows = rendering.rows.flatMap((row): (View.Content<DiffMessage> | null)[] => {
+  type Row = View.Content<
+    DiffMessage,
+    View.Requirements<ReturnType<typeof drawNote> | ReturnType<typeof threadOutlet>>
+  >;
+  const rows = rendering.rows.flatMap((row): (Row | null)[] => {
     if (row.kind === "separator") return [h.lazy(separatorRow, row, path)];
     if (row.kind === "chrome")
       return [

@@ -6,7 +6,6 @@ import re
 import pytest
 from browser.test_render_application_boundary import (
     PAGE_MODULE,
-    THREAD_READER,
     THREAD_READER_DECLARATION,
     activation_page,
     arrived,
@@ -14,7 +13,11 @@ from browser.test_render_application_boundary import (
 )
 from browser.threads import open_panel_thread
 from in_page import render_application_boundary, widget_preparation
-from interact_support import append_carried_log_record, append_command
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_V1,
@@ -345,12 +348,14 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         },
     )
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_count(1)
-    widget_preparation.waits_on.wait(page, "thread", ["thread-local", "page-local"])
-    widget_preparation.watch_presented(page, "thread")
+    thread_local = "widget:thread-local:render"
+    widget_preparation.drawings_pending.wait(page, "thread-local")
+    assert widget_preparation.drawings_pending(page, "page-local")
+    widget_preparation.watch_presented(page, thread_local)
     widget_preparation.watch_presented(page, None)
-    assert widget_preparation.presented_since(page, "thread") is False
+    assert widget_preparation.presented_since(page, thread_local) is False
     widget_preparation.finish(page, "thread")
-    widget_preparation.presented_since.wait(page, "thread")
+    widget_preparation.presented_since.wait(page, thread_local)
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "1")
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_attribute(
         "data-rendered-choice", "chosen"
@@ -379,11 +384,12 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         },
     )
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
-    widget_preparation.waits_on.wait(page, "thread", ["thread-failing"])
+    thread_failing = "widget:thread-failing:render"
+    widget_preparation.drawings_pending.wait(page, "thread-failing")
     expect_open_threads(page, 2)
-    widget_preparation.watch_presented(page, "thread")
+    widget_preparation.watch_presented(page, thread_failing)
     widget_preparation.fail(page, "failing", "thread descendant failure")
-    widget_preparation.presented_since.wait(page, "thread")
+    widget_preparation.presented_since.wait(page, thread_failing)
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
     expect_open_threads(page, 2)
     reported_browser_errors(
@@ -403,7 +409,11 @@ def test_packages_and_panel_share_threads_through_gestures_and_authored_content(
             '<h1>Shared Threads</h1><lf-thread-reader id="reader"></lf-thread-reader>',
         ),
         layer_registry={"lf-thread-reader": THREAD_READER_DECLARATION},
-        layer_widgets={"lf-thread-reader.js": THREAD_READER},
+        layer_widgets={
+            "lf-thread-reader.js": (
+                WIDGET_FIXTURES / "package-thread-reader.js"
+            ).read_text()
+        },
     )
     for event in [
         {

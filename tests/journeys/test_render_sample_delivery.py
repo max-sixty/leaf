@@ -452,11 +452,7 @@ def test_sample_document_without_bootstrap_retires_and_can_reset(
     assert completed["allocation"] == 1
     assert completed["document"]
     if status == 404:
-        consume_browser_errors(
-            page,
-            http_error_console(404),
-            "The sample document did not start Leaf",
-        )
+        consume_browser_errors(page, http_error_console(404))
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -581,6 +577,4 @@ def test_sample_native_departure_keeps_destination_and_reset(
         )
         == 404
     )
-    consume_browser_errors(
-        page, {"code": "console-error", "url": previous + "api/state"}
-    )
+    consume_browser_errors(page, http_error_console(404))

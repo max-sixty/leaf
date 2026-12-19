@@ -292,7 +292,9 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("Keep these words")
     expect(general).to_have_js_property("value", "Keep these words")
 
-    with page.expect_navigation():
+    # The reload renames the entry first, a navigation of its own; the new document's
+    # load is what ends the reload.
+    with page.expect_event("load"):
         page.keyboard.press("Escape")
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != first_document
@@ -311,7 +313,7 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("note")
     expect(note).to_have_value("Author note")
 
-    with page.expect_navigation():
+    with page.expect_event("load"):
         page.locator("#done").click()
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != second_document
@@ -450,7 +452,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
     throw, and the beat carries the clock, the deferred corrections, and this retry, so a
     refusal stopped all three and reported a page failure on the way out of a document
     nobody had complained about. A re-vendor rewrites the whole page directory, so the
-    registry the page probes names the new generation as well; that is what tells the
+    registry the page probes answers in the new layer as well; that is what tells the
     page a reload has a different document to land on.
     """
     first = leaf_page(
@@ -479,7 +481,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
 
     # The page probes its own source before reloading, because only a source that has
     # moved has another document to give. A re-vendor moves the whole page directory, so
-    # that one probe answers for the new generation; the document it brings back is the
+    # that one probe answers for the new layer; the document it brings back is the
     # re-vendored page, which this fixture leaves as the directory it really is.
     probes = []
 

@@ -28,8 +28,8 @@ export const COPY_FAILED = "lf-copy-error"                                 ;
 const FEEDBACK_MS = 1000;
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
-// browser's selection command there. Embedded samples deliberately cannot write the
-// clipboard, so a frame never bypasses its own permission path.
+// browser's selection command there. Limit this fallback to the top page so Leaf's
+// own controls respect the frame's Clipboard API policy (host/sample.ts).
 const copiesThroughSelection = () =>
   !navigator.clipboard?.writeText && window === window.top;
 /** Whether a copy control can copy here, through the Clipboard API or the selection
@@ -199,22 +199,20 @@ const CopyMountArgs = {
  *  `pressAttributes`): its value (or `from` element id, or `beforeCopy`, which reads it
  *  from the pressed button), outcome messages, and optional `action` symbol to restore
  *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
- *  `Press`). */
+ *  `Press`). Wire it before commit because a command chosen from the reference can
+ *  press a newly drawn button as the view commits. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
-  { args: CopyMountArgs },
-  (button                   , args, changes) =>
-    Effect.gen(function* () {
-      let latest                  = args;
-      const stop = wireCopy(button, () => latest);
-      yield* Effect.addFinalizer(() => Effect.sync(stop));
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => {
-          latest = next;
-        }),
-      );
-      return Component.noop;
-    }),
+  { args: CopyMountArgs, beforeCommit: true },
+  (button                   , args, changes) => {
+    let latest                  = args;
+    const stop = wireCopy(button, () => latest);
+    return Stream.runForEach(changes, (next) =>
+      Effect.sync(() => {
+        latest = next;
+      }),
+    ).pipe(Effect.ensuring(Effect.sync(stop)), Effect.as(Component.noop));
+  },
 );
 
 /** Stream Mount wiring Leaf's copy behavior on a `<button>` and emitting `"copied"` or

@@ -9,15 +9,17 @@ from in_page import sample_loads
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
+    copied_text,
     hold_routes,
     holding,
     http_error_console,
-    is_problem,
     leaf_page,
     open_page,
     panel_control,
     panel_field,
+    said,
     watched,
 )
 
@@ -60,10 +62,14 @@ window.authoredModuleRan = true;
         )
         == "blocked"
     )
-    errors = consume_browser_errors(page, 'MIME type of "application/json"')
-    assert any(
-        is_problem(error, 'MIME type of "application/json"') for error in errors
-    ), errors
+
+    # The refusal names the data's type, in each engine's words: Chromium's "MIME type
+    # of "application/json"", Firefox's "disallowed MIME type (“application/json”)".
+    def refused_as_data(problem):
+        line = said(problem) or ""
+        return "MIME type" in line and "application/json" in line
+
+    consume_browser_errors(page, refused_as_data)
     page.locator("body").evaluate(
         """(body, url) => {
               const frame = document.createElement('iframe');
@@ -95,9 +101,10 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
             website_publication={"agent": "Leaf guide"},
         )
     )
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     page = context.new_page()
     watched(page)
@@ -124,14 +131,12 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
     expect(about.get_by_label("Session reference", exact=True)).to_have_text(
         "239383829012"
     )
-    about.get_by_role("button", name="Copy Session reference", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text === '239383829012')"
-    )
+    copy = about.get_by_role("button", name="Copy Session reference", exact=True)
+    assert copied_text(copy) == "239383829012"
 
 
 def about_this_page(page):
-    """Open About this page from the leaf's menu and return the dialog; it alone shows
+    """Open About this page from the Leaf menu and return the dialog; it alone shows
     the session reference (panel/page-about.js, the `about` group)."""
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)

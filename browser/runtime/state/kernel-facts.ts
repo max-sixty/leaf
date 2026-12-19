@@ -63,6 +63,10 @@ export const VERB_WRITERS = Object.fromEntries(
   ),
 );
 
+// The page protocol, which the serving Leaf and every page it serves share
+// (`src/leaf/layer-registry.md`, "Page protocol").
+export const PAGE_PROTOCOL = kernel.$events.protocol;
+
 // The schema admission holds a comment's drawing to, which bounds a draft
 // (`annotations/composing/drawing-record.js`).
 export const drawingSchema = kernel.$events.kinds.comment.record.properties.drawing;

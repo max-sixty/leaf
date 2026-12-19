@@ -312,8 +312,8 @@ def shoot_stills(browser, url: str, into: Path) -> None:
 
     Each shot is a fresh context: viewport and color scheme are context settings,
     and the chart palette is read once at load. Clicking the comment marker directly
-    opens the thread card beside the passage without expanding the workspace's
-    compact bottom-right Leaf pill over the footer."""
+    opens the thread card beside the passage without unfolding the workspace's panel,
+    folded to the Leaf icon at the bottom right over the footer."""
     client = PageClient(url)
     for name, window, scheme, scale in STILLS:
         with tab(browser, window, scheme, scale=scale) as page:

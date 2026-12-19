@@ -4,7 +4,9 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
+    copied_text,
     leaf_page,
     open_page,
     over_plain_http,
@@ -37,15 +39,18 @@ def test_code_copy_on_plain_http_machine_name(browser, serve, gesture):
     assert page.evaluate("navigator.clipboard.readText()") == "echo hello"
 
 
-def test_sample_code_copy_keeps_its_clipboard_boundary(browser, serve):
+def test_sample_code_copy_keeps_its_clipboard_boundary(chromium_browser, serve):
+    """Chromium denies the sample's Clipboard API write. Leaf's Copy control leaves
+    the clipboard alone even though a sample script could still copy selected text
+    (host/sample.ts)."""
     source = leaf_page(
         "Sample copy boundary",
         '<h1>Sample copy boundary</h1><lf-sample id="sample" label="Sample">'
         '<template id="sample-page" data-sample>'
         "<pre><code>private sample</code></pre></template></lf-sample>",
     )
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
-    page = open_page(browser, live_url(serve(source)), context=context)
+    context = allow_clipboard(chromium_browser.new_context())
+    page = open_page(chromium_browser, live_url(serve(source)), context=context)
     page.evaluate("navigator.clipboard.writeText('kept')")
     sample = page.frame_locator("#sample iframe")
     sample.locator("pre").hover()
@@ -55,7 +60,7 @@ def test_sample_code_copy_keeps_its_clipboard_boundary(browser, serve):
 
 
 def open_keyboard_shortcuts(page):
-    """Tap the panel's leaf, unfolding it first where it rests as the mark, then its
+    """Tap the Leaf icon, unfolding it first where it rests as the mark, then its
     menu's Keyboard shortcuts row: a finger's door to the command reference."""
     panel_menu(page, touch=True).locator('.lf-fp-item[data-lf-row="keyboard"]').tap()
 
@@ -73,7 +78,7 @@ def test_tab_from_a_message_s_pressed_copy_goes_back_to_its_code(browser, serve)
     append_agent_reply(
         serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
     )
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     thread = open_panel_thread(page, root)
     block = thread.locator("pre")
@@ -97,9 +102,7 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
     append_agent_reply(
         serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
     )
-    context = browser.new_context(
-        permissions=["clipboard-read", "clipboard-write"], has_touch=True
-    )
+    context = allow_clipboard(browser.new_context(has_touch=True))
     page = open_page(browser, url, context=context)
     if surface == "panel":
         thread = open_panel_thread(page, root)
@@ -118,20 +121,17 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
         "e => {const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"
     )
     expect(copy).to_have_accessible_name("Copy code")
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
+    assert copied_text(copy) == "echo hello\n"
     expect(thread).to_be_visible()
     # Touch reveals the same control, then copies only this source.
     page.evaluate("navigator.clipboard.writeText('reset')")
     block.tap()
-    copy.tap()
-    assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
+    assert copied_text(copy, copy.tap) == "echo hello\n"
     # Tab reaches the source's stop; Enter keeps the thread open and copies it.
     block.click()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(block).to_be_focused()
     page.evaluate("navigator.clipboard.writeText('reset')")
-    page.keyboard.press("Enter")
-    assert page.evaluate("navigator.clipboard.readText()") == "echo hello\n"
+    assert copied_text(copy, lambda: page.keyboard.press("Enter")) == "echo hello\n"
     expect(thread).to_be_visible()

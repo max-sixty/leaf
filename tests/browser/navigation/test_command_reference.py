@@ -158,8 +158,8 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
         page.locator("#projected-only-command")
     )
     panel_control(page, "keyboard").click()
-    # The leaf's menu goes away as its row opens the reference, so the leaf is the door
-    # the reference returns to.
+    # The Leaf menu goes away as its row opens the reference, so the Leaf icon is the
+    # door the reference returns to.
     opener = page.locator(".lf-fp-leaf")
     help_el = page.locator(".lf-command-reference")
     close = page.get_by_role("button", name="Close the command reference")
@@ -184,10 +184,12 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
         expect(help_el.locator(f'[data-lf-command="{command}"]')).to_have_count(0)
 
     # Tab is the browser's in the modal: it walks the reference and out to the browser's
-    # own interface on its way round, never onto the page beneath.
+    # own interface on its way round, never onto the page beneath. Where it comes back in
+    # is the browser's too, Close in Chromium and the search in Firefox, so the walk goes
+    # both ways round.
     seen = set()
-    for _ in range(6):
-        page.keyboard.press("Tab")
+    for key in ["Tab"] * 6 + ["Shift+Tab"] * 6:
+        page.keyboard.press(key)
         active = page.evaluate(
             """() => {
               const e = document.activeElement;
@@ -684,7 +686,7 @@ def test_the_reference_reads_the_same_way_twice(browser, serve):
 
 
 def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
-    """Read once for the leaf's menu and once for the open view, the floating panel's
+    """Read once for the Leaf menu and once for the open view, the floating panel's
     section would list ↑ ↓ Home End twice under the same words. Opened on a row of the
     open view's list, one walk over that list lists each walk key once, beside the ← →
     that turn the panel's tabs."""

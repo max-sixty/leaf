@@ -100,7 +100,7 @@ interface HTMLScriptElement {
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": HTMLElement;
   "leaf-text": import("../runtime/annotations/composing/text-field.js").LeafTextElement;
-  "lf-panel-trigger": HTMLElement;
+  "lf-leaf-icon": HTMLElement;
 }
 
 // The events Leaf dispatches with a detail, by where they are heard.

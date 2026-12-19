@@ -13,7 +13,7 @@ import {
 import { WalkStop } from "/runtime/effect-widget.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
-import { waitsOn } from "./widget_preparation.js";
+import { drawingsPending } from "./widget_preparation.js";
 
 /** Each of `bindings` as the keys Leaf shows spell it on this platform
  *  (dom/keyboard/bindings.ts, `spell`), which writes Shift as ⇧ on a Mac. */
@@ -141,12 +141,11 @@ export function scrollsHeard(): number {
 }
 
 /** Whether the panel draws the widget `id` in a thread's answer while the page's
- *  presentation still waits on the thread and on that widget's drawing, read at one
- *  instant. */
+ *  presentation still waits on that widget's drawing, read at one instant. */
 export function answerPreparing(id: string): boolean {
   return (
     Boolean(document.querySelector(`.lf-floating-panel #${CSS.escape(id)}`)) &&
-    waitsOn("thread", [id])
+    drawingsPending(id) > 0
   );
 }
 

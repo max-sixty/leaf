@@ -44,15 +44,11 @@ function bare(schema) {
 }
 const same = (a, b) => isDeepStrictEqual(bare(a), bare(b));
 
-/** The schemas the baseline holds: each a `protocolSchemas` reading carries but the
- * served state, the verb (`verbs`) and the widget declaration schema, which only the
- * generated types read. */
-export const baselineSchemas = ({
-  served: _served,
-  verb: _verb,
-  widget: _widget,
-  ...held
-}) => held;
+export const baselineSchemas = ({ protocol, events, records }) => ({
+  protocol,
+  events,
+  records,
+});
 
 /** Each change from `baseline` to `current` that needs the protocol or a record's
  * `since` to move, as lines naming what changed; none where nothing does. `baseline`

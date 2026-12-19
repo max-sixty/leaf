@@ -64,7 +64,7 @@ from leaf.source.data_contracts import measurement_lag_entries
 from leaf.source.file_bindings import bound_paths, granted_files
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import state_specs
-from leaf.source.registry.storage import IncompatibleLayer, layer_metadata
+from leaf.source.registry.storage import IncompatibleLayer, require_layer
 from leaf.source.revision_artifact import active_enclosing, read_revision
 
 # How many of a thread's messages one `page state PAGE MESSAGE` prints by default.
@@ -190,7 +190,7 @@ def _base_state(
 ) -> dict:
     return {
         "page": str(page_dir),
-        "layer": layer_metadata(page_dir),
+        "layer": require_layer(page_dir),
         "title": "",
         "active": active,
         "versions": versions,

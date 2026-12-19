@@ -395,13 +395,16 @@ def blurs(box):
 def watch_handover(box):
     """Whether the user, once the field `box` they write in goes, is in the comment box
     drawn afresh before the task that took the field away ends, so no key they type
-    meanwhile lands anywhere else (`handed_over`). It hears the field go by the blur
-    Chromium fires as it removes a focused node, and reads where focus stands at each
-    turn of that task's microtasks."""
+    meanwhile lands anywhere else (`handed_over`). It hears the field go by the
+    mutation records of each tree it stands in, which both engines deliver before that
+    task ends (Firefox fires no blur as it removes a focused node), and reads where
+    focus stands at each turn of the task's microtasks from then on."""
     box.evaluate(
         """field => {
           window.lfHandover = null;
-          field.addEventListener("blur", () => {
+          const gone = new MutationObserver(() => {
+            if (field.isConnected) return;
+            gone.disconnect();
             let turns = 0;
             const look = () => {
               const now = document.activeElement;
@@ -410,7 +413,11 @@ def watch_handover(box):
               else window.lfHandover = false;
             };
             look();
-          }, { once: true });
+          });
+          for (let root = field.getRootNode(); ; root = root.host.getRootNode()) {
+            gone.observe(root, { childList: true, subtree: true });
+            if (!(root instanceof ShadowRoot)) break;
+          }
         }"""
     )
 
@@ -1286,16 +1293,18 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     )
     told(page)
     expect(inline).to_have_count(0)
+    # Start at the file heading. Firefox won't scroll to the fixed marker
+    # anchored to it, and the line the thread will return to is still far below.
+    page.locator("lf-diff summary").scroll_into_view_if_needed()
+    rendered(page)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
+    expect(marker).to_be_in_viewport()
     if focus_route == "close":
         marker.click()
         close = page.locator(".lf-margin-preview-close")
         close.focus()
         expect(close).to_be_focused()
     else:
-        # `told` waits only for the state, and the margin row it brought stays hidden,
-        # so unfocusable, until layout places it (annotation-theme.css).
-        expect(marker).to_be_visible()
         marker.focus()
         expect(marker).to_be_focused()
     # Without a scroll, the seat would stand below the window.

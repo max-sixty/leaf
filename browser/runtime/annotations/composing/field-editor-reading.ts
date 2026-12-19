@@ -74,7 +74,7 @@ export const reveals = (
 // be typed, so it is read holding a word, and stands in whichever block those words
 // will join, as a line of an open fence's code, or of a quote or list item they continue
 // lazily, and not in a list the line only trails; a block that takes it ends past the
-// draft. So a new nested item is an item from its marker on, though the message reads an
+// draft. So a new nested item is an item from its marker on, even where a file reads an
 // empty one as words of the paragraph above it. Nothing is placed in the word itself.
 // The last reading is kept, so a key that reads the draft it would leave, to choose its
 // edit, and the field reading the draft the key leaves parse it once.
@@ -477,6 +477,12 @@ export function createFieldReading({
     update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
   });
 
+  // Whether a paragraph shows the spaces its source holds, those starting a line
+  // included: a message's own paragraphs do (rendered.css, `.lf-msg-text > p`), and one in
+  // a list item or a quote, or in a file, doesn't.
+  const showsSpaces = (state: EditorState, { type, level }: Token) =>
+    state.facet(message) && type === "paragraph_open" && level === 0;
+
   // What a line holds as the field draws it: the quotes and list items holding it and
   // where their markers end, the leaf block it stands in and whether that block starts
   // on it, the innermost marker opening a block that starts on it, and where its shown
@@ -516,7 +522,8 @@ export function createFieldReading({
     const marked = heading?.markers.find(([a]) => a >= line.from && a <= line.to);
     if (marked && first) consider(marked);
     let words = Math.max(markers, own?.[1] ?? line.from);
-    words += indentation(state.sliceDoc(words, line.to));
+    if (!block || !showsSpaces(state, block.token))
+      words += indentation(state.sliceDoc(words, line.to));
     if (heading && first && !marked) consider(heading.markers[0]);
     // A task's box opens the words of the item it starts.
     const box = placed.find(
@@ -821,6 +828,7 @@ export function createFieldReading({
   return {
     message,
     reading,
+    showsSpaces,
     lineParts,
     hardBreakBefore,
     codeAt,

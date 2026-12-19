@@ -464,7 +464,7 @@ const factValue = (h: H, item: IdentityFact) => {
 
 // Single-value identity items (share link, session reference) render as a single-line
 // copyable field with Copy seated inside its trailing edge; multi-fact identity items
-// (agent session, Leaf version, preview diagnostics) reuse `dl.lf-facts` with values
+// (agent session, preview, page version, Leaf version) reuse `dl.lf-facts` with values
 // wrapping inside their column, Copy on the sub-heading for the whole block, and a
 // hover-revealed Copy mark beside each verbatim (`code`) value on fine pointers.
 const IdentityDetail = (h: H, entry: IdentityRow) =>

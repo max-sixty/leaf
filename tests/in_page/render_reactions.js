@@ -84,7 +84,7 @@ const isFixturePart = (part         )                      =>
   typeof part === "object" && part !== null && "id" in part && "label" in part;
 
 /** The parts the visual fixture `visual` states, which it keeps as its own `parts`
- *  (tests/fixtures/widgets/visual-fixture.js) and Leaf reads through its `lfParts`. */
+ *  (tests/fixtures/widgets/visual-fixture.ts) and Leaf reads through its `lfParts`. */
 const fixtureParts = (visual         )            => {
   const parts          = Reflect.get(visual, "parts");
   if (!Array.isArray(parts)) throw new Error(`${visual.id} is no visual fixture`);

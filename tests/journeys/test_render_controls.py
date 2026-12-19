@@ -35,7 +35,7 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
-    Traffic,
+    allow_clipboard,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
@@ -68,7 +68,7 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import focus_rings, threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rules, rings_drawn
@@ -425,8 +425,8 @@ RING_CASES = (
     ),
     # On Me opens on its view; the walk's first step lands on a card.
     ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
-    # The leaf's menu, opened by its press into its search; ↓ lands on a row.
-    ("the leaf's menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
+    # The Leaf menu, opened by its press into its search; ↓ lands on a row.
+    ("the Leaf menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The menu's Versions, which `g V` opens holding focus itself; the walk's step
     # lands on its first row.
     (
@@ -517,7 +517,7 @@ RING_SCOPE_SURFACE = {
     "target hints": ".lf-select-mode-hint.lf-current",
     "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
-    "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
+    "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
     "a reaction palette": ".lf-react-strip:has(.lf-react-palette)",
@@ -527,9 +527,9 @@ RING_SCOPE_SURFACE = {
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
     "On Me": (".lf-fp-leaf",),
-    # The leaf opens the On view on the tab its marks point at, so the Menu tab turns it
-    # to the menu where they point at a list.
-    "the leaf's menu": (
+    # The Leaf icon opens the On view on the tab its marks point at, so the Menu tab
+    # turns it to the menu where they point at a list.
+    "the Leaf menu": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
     ),
@@ -639,7 +639,7 @@ def _tab_walk(page, stem):
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
     ".lf-fp-chooser > select",
-    '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
+    '.lf-inspection-dialog button[aria-label="Copy Preview"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -652,7 +652,7 @@ def _each_aim_surface(page, page_dir):
     """Stand each surface up in turn, yielding at every stop.
 
     In turn rather than all at once, because they do not coexist: the panel stands one
-    view at a time, the leaf's menu among them, and the reference is modal, so a sweep
+    view at a time, the Leaf menu among them, and the reference is modal, so a sweep
     that waited for the last of them would meet a page that had put the others away.
     """
     comment, answered = [
@@ -687,7 +687,7 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, On Me's chooser, preview diagnostics in About, and Versions
+    # The Leaf menu, On Me's chooser, the preview's facts in About, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
@@ -697,7 +697,7 @@ def _each_aim_surface(page, page_dir):
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
     menu.locator('[data-lf-row="inspection"]').click()
-    preview = page.get_by_role("button", name="Copy Preview diagnostics", exact=True)
+    preview = page.get_by_role("button", name="Copy Preview", exact=True)
     expect(preview).to_be_visible()
     yield
     page.keyboard.press("Escape")
@@ -755,7 +755,6 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
     sample = page.locator("#first-practice")
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     child_url = child.url
     parent_before = events_model.read_events(serve.page_dir)
     full = sample.get_by_role("button", name="Full view", exact=True)
@@ -987,10 +986,6 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
 <lf-sample id="practice" label="Editor practice" window>
   <template id="practice-source" data-sample>
     <h1>Practice page</h1><button id="entry">Enter practice</button>
-        <script type="module">
-          import {focusDestination} from '/runtime/widget-api.js';
-          window.placeEditor = () => focusDestination(document.querySelector('#editor'), 'move');
-        </script>
   </template>
 </lf-sample>
 """,
@@ -1007,19 +1002,20 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
       document.querySelector('main').append(editor);
       editor.setSelectionRange(6, 10);
     }""")
+    editor = child.locator("#editor")
     child.locator("#entry").click()
     page.evaluate("scrollTo(0, 0)")
     scroll_settled(page)
     assert child.evaluate("document.hasFocus()")
     for _ in range(3):
-        child.evaluate("placeEditor()")
+        render_controls.move_onto(editor)
         scroll_settled(page)
         assert page.evaluate("scrollY") == 0
         expect(child.locator("#editor")).to_be_focused()
         child.locator("#entry").click()
         page.evaluate("scrollTo(0, 0)")
         scroll_settled(page)
-    child.evaluate("placeEditor()")
+    render_controls.move_onto(editor)
     # Real editing proves the arrival used the retained caret, not the browser's
     # initial caret. The browser may reveal its context for this deliberate input.
     page.keyboard.insert_text("remain")
@@ -1030,7 +1026,7 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
     """The copied address opens the viewed version and passage in a fresh browser."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url + "&view=reading#p30")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     expect(page).not_to_have_url(re.compile(r"[?&]t="))
     page.reload()
     wait_until_ready(page)
@@ -1089,7 +1085,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     browser, serve, color_scheme, width
 ):
     """The feature-gallery sweep above reads broad authored UI with the chrome shut: it
-    never presses a key, so the panel's views, its field, the leaf's menu and its
+    never presses a key, so the panel's views, its field, the Leaf menu and its
     Versions, the command reference and the sequence's chips are surfaces four readings
     pass straight over. A `role="list"` whose children were not all list items shipped
     through it, green every time.
@@ -1152,9 +1148,9 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, and its Versions, each read once its fade has finished.
+    # The Leaf menu, and its Versions, each read once its fade has finished.
     panel_menu(page)
-    sweep("in the leaf's menu")
+    sweep("in the Leaf menu")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     open_versions(page)
@@ -1181,7 +1177,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     # The search names its results by element reference rather than an aria-controls
     # IDREF, so the relationship is read where assistive technology reads it, from
     # Chromium's accessibility tree.
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
     finally:
@@ -1230,7 +1226,7 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
         ):
             break
     else:
-        raise AssertionError("Tab never reached the panel's leaf")
+        raise AssertionError("Tab never reached the Leaf icon")
     rendered(page)
 
     assert seen_stop(page) is None, (
@@ -1348,7 +1344,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     faults += walked_faults
     if name in RING_EXAMPLES:
         if name == RING_CHROME:
-            # `triage-board` uses a custom `<main>` and arrives folded to the leaf;
+            # `triage-board` uses a custom `<main>` and arrives folded to the Leaf icon;
             # unfold after the arrival Tab walk so the chrome ring samples inspect the
             # panel's resting row and menu.
             unfold_row(page)
@@ -1999,7 +1995,6 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     child_url = urlsplit(child.url)._replace(fragment="").geturl()
     assert child.url != other.url
     # A child's startup does not take focus from the page it arrives in.

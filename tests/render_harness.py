@@ -47,11 +47,12 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import pytest
 from click.testing import CliRunner
 from in_page import (
+    copy_outcomes,
     draft_drawing,
     focus,
     keyboard,
@@ -114,6 +115,7 @@ from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
     chromium_metrics,
+    devtools,
     on_tab,
     open_menu,
     panel_view,
@@ -141,48 +143,25 @@ from leaf_dev.panel_paint import ink_box
 
 ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
-SHIFT_WATCH_SOURCE = Path(__file__).with_name("shift_watch.js")
-WORDS_WATCH_SOURCE = Path(__file__).with_name("words_watch.js")
 INPUT_WORK_WATCH_SOURCE = Path(__file__).with_name("input_work_watch.js")
-SWAP_WATCH_SOURCE = Path(__file__).with_name("swap_watch.js")
 WATCH_PLATFORM_SOURCE = Path(__file__).with_name("watch_platform.js")
-# What the watches read of the runtime (in_page/watch_runtime.ts), compiled to a script.
-WATCH_RUNTIME_SOURCE = Path(__file__).parent / "in_page" / "watch_runtime.js"
+# The source of the function that reads a page's delivery ledger (in_page/traffic.ts).
+READ_TRAFFIC = (Path(__file__).parent / "in_page" / "traffic.js").read_text()
 
 
 @cache
-def shift_watch_source():
-    """Bind the sensor to the runtime's control, clipping, scroll-space and
-    skipped-content readings."""
-    source = (
-        'import { carriedBy, clippingAxes } from "./browser/runtime/lib/rect.js";\n'
-        'import { elementAxes, scrollAxes } from "./browser/runtime/dom/element-axes.js";\n'
-        'import { renderedParent, skipped } from "./browser/runtime/lib/shadow-tree.js";\n'
-        + WATCH_PLATFORM_SOURCE.read_text()
-        + "\nconst nativePerformance = window.lfWatchPlatform.performance;\n"
-        + "const nativeFrame = callback => window.lfWatchPlatform.frame(callback);\n"
-        + "const nativeTask = (callback, ...args) => window.lfWatchPlatform.later(callback, ...args);\n"
-        + SHIFT_WATCH_SOURCE.read_text()
-    )
+def watches_source(shifts: bool) -> str:
+    """The words and swap watches, and with `shifts` the shift watch, as one script with
+    the runtime code they carry (in_page/watch_runtime.ts)."""
     return subprocess.check_output(
         [
-            "node",
-            "--import",
-            "./tests/runtime/dom.mjs",
-            "--input-type=module",
-            "--eval",
-            (
-                'import { readFileSync } from "node:fs";'
-                'import { buildSync } from "esbuild";'
-                'import { WORKS, PRESSES, CARET_KEYS } from "./browser/runtime/dom/control-selectors.js";'
-                "const vocabulary = `const interactive=${JSON.stringify(WORKS)},"
-                "pressControls=${JSON.stringify(PRESSES)},caretKeys=${JSON.stringify(CARET_KEYS)};\n`;"
-                'const result = buildSync({stdin: {contents: vocabulary + readFileSync(0, "utf8"),'
-                'resolveDir: process.cwd()}, bundle: true, format: "iife", write: false});'
-                "process.stdout.write(result.outputFiles[0].text);"
-            ),
+            ROOT / "node_modules/.bin/esbuild",
+            "tests/in_page/watch_runtime.js",
+            "--bundle",
+            # Answers the served paths it imports the runtime by.
+            "--tsconfig=browser/types/tsconfig.paths.json",
+            f"--define:SURVEY_SHIFTS={json.dumps(shifts)}",
         ],
-        input=source,
         cwd=ROOT,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -708,7 +687,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                     "text": f"Comment {i}. " + "Long enough to wrap. " * 4,
                 },
             )
-        for section, quote in anchored:
+        for section, words in anchored:
             append_carried_log_record(
                 d,
                 {
@@ -716,7 +695,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                     "author": "user",
                     "revision": 1,
                     "text": "About this bit.",
-                    "anchor": {"element": section, "quote": quote},
+                    "anchor": {"element": section, "quote": words},
                 },
             )
         if preview is not None:
@@ -764,8 +743,8 @@ def page_declarations(page):
 
 def post_event(page, url, **kwargs):
     """An event arriving from another tab running this page's current layer."""
-    generation = page_registry(page)["$layer"]["generation"]
-    return page.request.post(url, headers={"Leaf-Layer": generation}, **kwargs)
+    identity = page_registry(page)["$layer"]["identity"]
+    return page.request.post(url, headers={"Leaf-Layer": identity}, **kwargs)
 
 
 # What the page has sent and how much of it has come back, read off the ledger the
@@ -777,135 +756,65 @@ def post_event(page, url, **kwargs):
 # runtime already states its readiness for this user (`lfReadiness`); delivery is one
 # more fact it states rather than one the harness infers, and nothing is injected to
 # obtain it.
-class Traffic:
-    """One page's trips to the server, as the runtime counts them.
-
-    The runtime keeps the ledger (runtime/transport/traffic.js) and paints it on the root
-    element as `data-lf-traffic`; this reads it. `sends` counts attempts, so a retry is a
-    second send. `pending` is the outbox's own list of attempts with
-    no delivery outcome yet, so a failed request stays pending while the outbox retries
-    it, and a definitive refusal or a response naming the accepted attempt clears it.
-    That is delivery. `received` and `applied` count the states those answers and the
-    page's reads carried, as the page takes each in hand and finishes applying it.
+def _traffic(page):
+    """One reading of a page's, or a frame's, trips to the server as the runtime counts
+    them (runtime/transport/traffic.ts, which says what each count means), every field
+    taken from the same paint. in_page/traffic.ts holds the fields to the runtime's and
+    decides `answered` and `heardBack`.
 
     The count is the document's: a navigation starts it over with the page that carries
     it, and a page that has not booted reads as nothing sent."""
-
-    KEYS = ("sends", "acked", "asked", "heard", "received", "applied", "pending")
-
-    def __init__(self, page):
-        self.page = page
-
-    def _raw(self):
-        return self.page.evaluate(
-            "() => document.documentElement.dataset.lfTraffic ?? null"
-        )
-
-    @classmethod
-    def _parse(cls, raw):
-        counts = json.loads(raw) if raw else {"pending": []}
-        return SimpleNamespace(**{key: counts.get(key, 0) for key in cls.KEYS})
-
-    def read(self):
-        """The ledger as one reading, every field taken from the same paint."""
-        return self._parse(self._raw())
-
-    def __getattr__(self, name):
-        if name in self.KEYS:
-            return getattr(self.read(), name)
-        raise AttributeError(name)
-
-    @staticmethod
-    def describe(reading):
-        return (
-            f"sends={reading.sends} acked={reading.acked} "
-            f"pending={len(reading.pending)} asked={reading.asked} heard={reading.heard} "
-            f"received={reading.received} applied={reading.applied}"
-        )
-
-    def __str__(self):
-        return self.describe(self.read())
-
-
-def _traffic(page):
-    """The ledger reader `open_page` hung on this page when it made it."""
-    return page.lf_traffic
+    return SimpleNamespace(**page.evaluate(READ_TRAFFIC))
 
 
 def _until(page, fact, wanted):
     """Block until `fact` holds of the page's traffic.
 
     The runtime repaints the ledger at each edge it counts, so this waits on the paint
-    changing and asks the fact of each new reading — no polling interval to pick beyond
-    the frame the browser paints on, and nothing added to the page for it. One read per
-    round: the paint the fact was judged on is the one the wait watches for a change
-    from, and the failure names the last reading rather than taking another past the
-    deadline.
+    changing and asks the fact of each new reading, with no polling interval to pick
+    beyond the frame the browser paints on. One read per round: the paint the fact was
+    judged on is the one the wait watches for a change from, and the failure names the
+    last reading rather than taking another past the deadline.
 
     A wait that runs out names the caller's wanted fact and prints its starting and
     final readings. The deadline is fixed when the wait begins, so a page that repaints
     forever cannot keep a false fact alive."""
-    traffic = _traffic(page)
     began = None
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while True:
-        raw = traffic._raw()
-        reading = traffic._parse(raw)
+        reading = _traffic(page)
         if began is None:
-            began = traffic.describe(reading)
+            began = reading.words
         if fact(reading):
             return
         remaining = int((deadline - time.monotonic()) * 1000)
         if remaining <= 0:
             raise AssertionError(
                 f"the page never {wanted}: the wait began on {began} and gave up on "
-                f"{traffic.describe(reading)}"
+                f"{reading.words}"
             )
         try:
             page.wait_for_function(
-                "was => (document.documentElement.dataset.lfTraffic ?? null) !== was",
-                arg=raw,
+                f"was => {{ const read = {READ_TRAFFIC} return read().painted !== was; }}",
+                arg=reading.painted,
                 timeout=remaining,
             )
         except PlaywrightTimeout:
             continue
 
 
-# A browser trip is over when every post the page issued has ended, the outbox holds no
-# attempt without an outcome, and the page has applied every state an answer carried.
-# Each part misses what the others name. A gesture's request failure ends its post but
-# not its delivery, because the outbox keeps the same attempt and retries; `acked` alone
-# would return on that ambiguous edge. A post that skips the outbox — a bookkeeping
-# event such as `read` (host/delivery.js), the page's own `error` report, a media upload
-# (transport/server-client.js) — leaves `pending` empty while it is still on the wire; `pending`
-# alone returns before the server has it. And the page adopts the server's reading of a
-# gesture after its attempt leaves `pending`, once the frame painting the gesture has
-# drawn (host/state-application.js), so a read straight after delivery alone finds the
-# tab's own copy: a pending thread id, an Undo not yet offered. A test that holds
-# requests on a route must release every one, that report included.
-def answered(reading):
-    """Whether one ledger reading says what the page sent has all come back."""
-    return reading.acked == reading.sends and not reading.pending
-
-
-def heard_back(reading):
-    """Whether one ledger reading says what the page sent has all come back, and the
-    page has finished applying the state it brought."""
-    return answered(reading) and reading.applied == reading.received
-
-
 def round_trip(page):
     """Wait for what this page has sent to have come back to it, and for the page to
     have finished applying the server's reading the answers carried; a reading it
     failed to show is a browser problem the `browser` fixture reports."""
-    _until(page, heard_back, "heard back what it sent")
+    _until(page, lambda traffic: traffic.heardBack, "heard back what it sent")
 
 
 def delivered(page):
     """Wait for what this page has sent to have come back to it, but not for the page
     to apply what the answers carried: for a test that holds that application on
     purpose, behind a module, a timer or a frame it has yet to release."""
-    _until(page, answered, "heard back what it sent")
+    _until(page, lambda traffic: traffic.answered, "heard back what it sent")
 
 
 # A press or a click reaches the runtime inside the driver's call and posts behind it, so
@@ -1032,7 +941,7 @@ def holding(page, held, count, what):
         if time.monotonic() >= deadline:
             raise AssertionError(
                 f"the route never took {what}: {len(held)} of {count} "
-                f"dispatched into this process, on {_traffic(page)}"
+                f"dispatched into this process, on {_traffic(page).words}"
             )
         page.wait_for_timeout(20)
 
@@ -1190,7 +1099,7 @@ def _accessibility(page):
     """Read nodes of the browser's accessibility tree, by selector, Playwright locator
     (which reaches into shadow trees) or backend node: what a screen reader is given,
     not the DOM attributes that asked for it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def ax(selector=None, *, locator=None, subtree=False, **at):
         if selector is not None:
@@ -1340,7 +1249,7 @@ def nudge(page_dir):
 #
 # So the press waits on the fact the page states rather than on the gesture before it
 # having painted: the keyboard's reading of what ⌘Z runs where the user is
-# (`undo_offered`), which the leaf's menu greys its Undo row by too. Then the trip: the
+# (`undo_offered`), which the Leaf menu greys its Undo row by too. Then the trip: the
 # press's own send is not counted at the moment it is made, and a `round_trip` that reads
 # the counters before the browser has reported the request is a wait on a page that has
 # not started moving.
@@ -1616,6 +1525,37 @@ _MODULE_LOAD_FAILED = re.compile(
     r'\[JavaScript Warning: "Loading failed for the module with source “([^”]+)”'
 )
 
+# How Firefox words its refusal of a module for its type, where the answer came from
+# the network: a request a test's route answers draws no such error.
+_MODULE_TYPE_REFUSED = re.compile(
+    r'\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a '
+    r"disallowed MIME type"
+)
+
+
+# How Firefox words a request in CORS mode that got no usable answer, as every request
+# of an opaque frame such as a sample's is: an error for the request and, for a module,
+# a warning that the document may not run it.
+_CORS_LOAD_FAILED = re.compile(
+    r'\[JavaScript (?:Error: "Cross-Origin Request Blocked: .*? the remote resource at '
+    r'(\S+)\. \(Reason|Warning: "Module source URI is not allowed in this document: '
+    r"“([^”]+)”)"
+)
+
+
+def failed_load(problem):
+    """The address a browser problem says failed to load, or None: Chromium's console
+    error for a resource names it as its location, Firefox's warning for a module that
+    did not load names it in its words, and so do both lines Firefox writes for a
+    request in CORS mode."""
+    text = problem.values.get("text") or ""
+    if text.startswith("Failed to load resource:"):
+        return problem.values.get("url")
+    if module := _MODULE_LOAD_FAILED.match(text):
+        return module[1]
+    cors = _CORS_LOAD_FAILED.match(text)
+    return cors and (cors[1] or cors[2])
+
 
 def _named_problems(captured):
     return [
@@ -1855,12 +1795,26 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     page.lf_errors = errors
     page.lf_java_script_enabled = java_script_enabled
 
-    # The modules whose loads failed in the network rather than by a cut, which only
-    # a Firefox page asks of (`_MODULE_LOAD_FAILED`).
+    # The modules whose loads failed in the network, which only a Firefox page asks of
+    # (`_MODULE_LOAD_FAILED`): there its warning is the page's one report of a failure
+    # Chromium reports too. It is no problem where the load was cut, by a navigation
+    # (`NS_BINDING_ABORTED`) or the test's own `refuse` (`NS_ERROR_ABORT`), which
+    # Chromium doesn't report, or where a module with a good answer was refused for its
+    # type (`NS_ERROR_CORRUPTED_CONTENT`) in an error of Firefox's own
+    # (`_MODULE_TYPE_REFUSED`), as Chromium does. A route's answer of the wrong type, as
+    # a 404 in plain text, draws Firefox no such error and no response event, so there
+    # the warning is the one report. Playwright's Firefox reports no request a `file://`
+    # document makes, so a module such a document failed to load, as an export's,
+    # stands as the warning says.
     failed_loads = set()
+    wrong_type = set()
+    type_refused = set()
+    not_network_failures = {"NS_BINDING_ABORTED", "NS_ERROR_ABORT"}
 
     def request_failed(request):
-        if request.failure != "NS_BINDING_ABORTED":
+        if request.failure == "NS_ERROR_CORRUPTED_CONTENT":
+            wrong_type.add(request.url)
+        elif request.failure not in not_network_failures:
             failed_loads.add(request.url)
 
     def responded(response):
@@ -1869,8 +1823,15 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
 
     def console_message(message):
         problem = render_check_model.console_finding(message)
+        if refused := _MODULE_TYPE_REFUSED.match(message.text):
+            type_refused.add(refused[1])
         cut = _MODULE_LOAD_FAILED.match(message.text)
-        if problem is not None and (cut is None or cut[1] in failed_loads):
+        if problem is not None and (
+            cut is None
+            or cut[1] in failed_loads
+            or (cut[1] in wrong_type and cut[1] not in type_refused)
+            or cut[1].startswith("file:")
+        ):
             errors.append(problem)
 
     def window_error(error):
@@ -1904,33 +1865,32 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     """Every sensor `watched` installs, as the one init script it registers.
 
     One script keeps them in the order they rely on: write tracking first, then cause
-    tracking, then what the watches read of the runtime, which hands cause tracking
-    the runtime's queued work and private ports, before the words and swap
-    subscribers, then the shift watch, which installs after write_watch.js.
-    Playwright does not promise an order between separately registered scripts, and
-    each registration is a round trip to the browser for every page a test makes. Each sensor runs in a block of its own, so
-    one that throws still reaches the page's error collector and the rest install,
-    as they did as separate scripts. With `native_frames` the page takes the
-    browser's own animation frames back from Playwright's clock before cause tracking
-    wraps them, which needs the clock's script to run first (`clocked`)."""
+    tracking, then the watches that subscribe to it (`watches_source`), which first hand
+    it the runtime's queued work and private ports. Playwright does not promise an order
+    between separately registered scripts, and each registration is a round trip to the
+    browser for every page a test makes. Each script runs in a block of its own, so one
+    that throws still reaches the page's error collector and the rest install, as they
+    did as separate scripts. With `native_frames` the page takes the browser's own
+    animation frames back from Playwright's clock before cause tracking wraps them,
+    which needs the clock's script to run first (`clocked`).
+
+    None installs in a document the browser draws itself for one image, video or
+    audio file, as a press on a picture's original opens: no page script runs there
+    to judge, and Firefox's viewer restates the title it writes."""
     sensors = [
-        WRITE_WATCH_SOURCE.read_text(),
         WATCH_PLATFORM_SOURCE.read_text(),
+        WRITE_WATCH_SOURCE.read_text(),
         *(["window.lfWatchPlatform.nativeFrames();"] if native_frames else []),
-        *(
-            source.read_text()
-            for source in (
-                INPUT_WORK_WATCH_SOURCE,
-                WATCH_RUNTIME_SOURCE,
-                WORDS_WATCH_SOURCE,
-                SWAP_WATCH_SOURCE,
-            )
-        ),
-        *([shift_watch_source()] if shifts else []),
+        INPUT_WORK_WATCH_SOURCE.read_text(),
+        watches_source(shifts),
     ]
-    return "\n".join(
-        f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
-        for sensor in sensors
+    return (
+        "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n"
+        + "\n".join(
+            f"try {{\n{sensor}\n}} catch (error) {{ queueMicrotask(() => {{ throw error; }}); }}"
+            for sensor in sensors
+        )
+        + "\n}"
     )
 
 
@@ -1985,12 +1945,42 @@ def take_browser_errors(page):
     return errors
 
 
+class ChromiumSays(str):
+    """Console text Chromium writes for a failed request, which a Firefox page, writing
+    none, has none of to consume (`consume_browser_errors`). WebKit writes its own line,
+    the same words for an HTTP error."""
+
+
 def http_error_console(status):
-    """Chrome's diagnostic prefix for an HTTP error a test arranges.
+    """Chrome's diagnostic prefix for an HTTP error a test arranges. Firefox writes
+    nothing on its console for a refused request.
 
     This names expected console text; response facts come from the response itself.
     """
-    return f"Failed to load resource: the server responded with a status of {status}"
+    return ChromiumSays(
+        f"Failed to load resource: the server responded with a status of {status}"
+    )
+
+
+# Chrome's console line for a request that got no answer, as one a test's route
+# aborts. Firefox writes nothing on its console for it either.
+NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
+
+
+def file_requests(page):
+    """What reads the URLs `page` requests from here on, for a test of what a
+    `file://` document, such as an export, fetches. Playwright's Firefox reports no
+    request a `file://` document makes, the document's own included, so there the
+    test skips at the read, having run that far (as `devtools` does)."""
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+
+    def read():
+        if page.context.browser.browser_type.name == "firefox":
+            pytest.skip("Playwright's Firefox reports no request a file:// page makes")
+        return requests
+
+    return read
 
 
 def said(problem):
@@ -2065,8 +2055,12 @@ def reported_browser_errors(page, *expected):
     still reaches the browser fixture's own reading.
 
     The wait is a Playwright call rather than a sleep, because the sync driver hands
-    console messages to this process only while it is inside one."""
+    console messages to this process only while it is inside one. Text Chromium writes
+    for a failed request (`ChromiumSays`) is no expectation of a Firefox page."""
     assert expected, "expected browser problems cannot be empty"
+    expected = _said_here(page, expected)
+    if not expected:
+        return []
 
     def complete(errors):
         return len(errors) == len(expected) and all(map(is_problem, errors, expected))
@@ -2075,6 +2069,15 @@ def reported_browser_errors(page, *expected):
     errors = take_browser_errors(page)
     assert complete(errors), shown(errors)
     return errors
+
+
+def _said_here(page, expected):
+    """The problems of `expected` that `page`'s engine can report: in Firefox, which
+    writes nothing for a failed request, all but `ChromiumSays` text, and all of them in
+    another engine."""
+    if page.context.browser.browser_type.name != "firefox":
+        return expected
+    return [wanted for wanted in expected if not isinstance(wanted, ChromiumSays)]
 
 
 def await_browser_errors(page, arrived):
@@ -2096,8 +2099,12 @@ def consume_browser_errors(page, *expected):
     A problem can reach this process after what the page drew from it, such as a
     widget's failure box, so this waits for the first one rather than reading the list
     the moment the drawing shows (`reported_browser_errors` says why the wait is a
-    Playwright call)."""
+    Playwright call). Text Chromium writes for a failed request (`ChromiumSays`) is no
+    expectation of a Firefox page."""
     assert expected, "expected browser problems cannot be empty"
+    expected = _said_here(page, expected)
+    if not expected:
+        return []
     await_browser_errors(page, bool)
     errors = take_browser_errors(page)
     assert errors and all(
@@ -2222,8 +2229,8 @@ def field_press(page):
 
 
 def mode_exit(page):
-    """The ✕ in the panel's row, before the leaf, that ends the mode standing, such as
-    Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
+    """The ✕ in the panel's row, before the Leaf icon, that ends the mode standing, such
+    as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
     names the mode (panel/floating-panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
@@ -2369,7 +2376,7 @@ def expect_open_threads(page, count):
     """Wait until the page's reading holds `count` open threads
     (`thread_reading.open_thread_count`).
 
-    The count stands on the Threads tab, behind a press on the leaf, so this
+    The count stands on the Threads tab, behind a press on the Leaf icon, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
     try:
@@ -2382,28 +2389,28 @@ def expect_open_threads(page, count):
 
 
 def expect_on_me(page, count):
-    """Wait until the panel counts `count` items waiting on the user. The leaf's badge
-    carries the count its row's count does, whatever view stands open and whatever news
-    its name goes on to say."""
+    """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
+    badge carries the count its row's count does, whatever view stands open and whatever
+    news its name goes on to say."""
     expect(page.locator(".lf-fp-badge")).to_have_text(str(count) if count else "")
 
 
 def panel_menu(page, at=None, *, touch=False):
-    """Open the leaf's menu and return its view, or the view of the list `at` names
+    """Open the Leaf menu and return its view, or the view of the list `at` names
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
     The menu is the On view's first tab (panel/floating-panel.js, `VIEWS.menu`), which
-    `leaf_dev.browser.open_menu` reaches by the leaf and the Menu tab; a list the menu
-    leads to opens as a view over it, whose way back returns to the menu. A row's
+    `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
+    menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu-controller.ts, `menuSeats`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on a leaf
-    that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened. A mouse's press on
+    the Leaf icon that opens the menu leaves the user in the menu's search."""
 
     def press(control):
-        # A view the leaf opened stands still before its tab is aimed at.
+        # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
         press_visible(page, control, touch=touch)
@@ -2421,19 +2428,19 @@ def panel_menu(page, at=None, *, touch=False):
 
 
 def close_panel_menu(page):
-    """Put the leaf's menu away, and any list standing over it, by pressing the leaf
+    """Put the Leaf menu away, and any list standing over it, by pressing the Leaf icon
     again, as a user does, and wait until no view stands."""
     press_visible(page, page.locator(".lf-fp-leaf"))
     panel_settled(page, open=False)
 
 
 def panel_control(page, key, at=None):
-    """Return the panel's control for the page's control row `key`, opening the leaf's
-    menu, and the list `at` names (`panel_menu`), where the row stands there.
+    """Return the panel's control for the page's control row `key`, opening the Leaf
+    menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the leaf where the leaf opens it, and otherwise, as Threads
-    (`threads`) always is, a tab at the foot of the On view the leaf opens
-    (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
+    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
+    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
+    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
     `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
@@ -2452,7 +2459,7 @@ def panel_control(page, key, at=None):
 
 
 def expect_panel_offers(page, key, *, offered=True, at=None):
-    """Wait until the leaf's menu offers the row `key`, enabled, in the list `at` names,
+    """Wait until the Leaf menu offers the row `key`, enabled, in the list `at` names,
     or, with `offered` false, until it doesn't, then put the menu away."""
     row = panel_menu(page, at).locator(
         f'.lf-fp-item[data-lf-row="{key}"]:not(:disabled)'
@@ -2477,7 +2484,7 @@ def page_comment(page):
     The field writes a page comment while no view stands open over it
     (panel/field-controller.ts, `pageFieldProps`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
-    folded to the leaf."""
+    folded to the Leaf icon."""
     unfold_row(page)
     panel_settled(page, open=False)
     box = page.locator('.lf-fp-field leaf-text[name="comment"]')
@@ -2506,9 +2513,10 @@ def expect_panel_says(page, words, *, says=True):
 
 
 def expect_error_waits_in_menu(page, message, *, press=None, run=False):
-    """Expect the newest error to say exactly `message` from the leaf's menu, under
-    Errors, with the leaf's dot marking it unseen, and to offer the press named `press`
-    there, or none; the menu is put away again, by that press where `run` is set.
+    """Expect the newest error to say exactly `message` from the Leaf menu, under
+    Errors, with the Leaf icon's dot marking it unseen, and to offer the press named
+    `press` there, or none; the menu is put away again, by that press where `run` is
+    set.
 
     That is where an error waits that the panel's field cannot say (transport/errors.js): one
     about a box outside the panel, such as a passage's anchored comment box, or about nothing while
@@ -2565,14 +2573,39 @@ def open_views_holding(page, node) -> None:
         ).click()
 
 
+def plain_url(markup: str) -> str:
+    """The address of an ordinary page holding `markup`, laid out in standards mode as
+    Leaf's pages are. A page with no doctype is laid out in quirks mode, and Firefox
+    says so in its console, which fails the test that made the page ("Browser
+    errors"): for a served page always, and for one in a `data:` address once its
+    parser has a script of a kilobyte or so to run."""
+    return "data:text/html," + quote("<!doctype html>" + markup)
+
+
+def allow_clipboard(context):
+    """Let `context`'s pages read and write the clipboard, and return it. Chromium asks
+    a permission for each; Playwright's Firefox refuses the permissions' names and lets
+    a page do both under `FIREFOX_PREFS` (leaf_dev/browser.py)."""
+    if context.browser.browser_type.name == "chromium":
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+    return context
+
+
+def copied_text(control: Locator, press=None) -> str:
+    """Read after this press settles. Firefox can refuse a read already in flight
+    when the write lands, even one polling the clipboard for the new text."""
+    copy_outcomes.hear(control)
+    (press or control.click)()
+    copy_outcomes.count.wait(control.page)
+    return control.page.evaluate("navigator.clipboard.readText()")
+
+
 def let_window_focus_go(page):
     """Turn off the emulation that keeps `page` focused whatever has the window, so
     another page of its context brought to the front takes its focus, as a switch to
     another tab does (`window_focus_browser`). Navigation turns the emulation back on,
     so call this once the page has navigated."""
-    page.context.new_cdp_session(page).send(
-        "Emulation.setFocusEmulationEnabled", {"enabled": False}
-    )
+    devtools(page).send("Emulation.setFocusEmulationEnabled", {"enabled": False})
     page.bring_to_front()
 
 
@@ -2589,9 +2622,9 @@ def open_page(
 ):
     """A page at a URL, with its document and log state applied before it is handed over.
 
-    The readings — the problem list, the traffic ledger, the interception arm — come
-    from the browser this asks for the page, so they are installed whether a test calls
-    this or opens a page itself (`readable`, `WatchedBrowser`).
+    The readings — the problem list and the interception arm — come from the browser this
+    asks for the page, so they are installed whether a test calls this or opens a page
+    itself (`readable`, `WatchedBrowser`).
 
     `pin` asks for the version the URL names rather than the newest, and is a keyword
     because the URL a handover carries already has a query holding the page's key: a
@@ -2640,7 +2673,7 @@ def over_plain_http(browser, local_url):
     The browser lower-cases a URL's host, so the route rewrites that spelling to
     loopback; the machine's name needn't resolve there, as on CI's macOS runner."""
     host = gethostname().lower()
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
 
     def fetch_from_loopback(route):
         response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
@@ -2651,13 +2684,14 @@ def over_plain_http(browser, local_url):
 
 
 def opened_tab(page, destination, press):
-    """Press once and return a controlled tab after Chromium opens `destination`.
+    """Press once and return a controlled tab after the browser opens `destination`.
 
-    Playwright can permanently lose the Page for a target Chromium opened. The browser's
-    CDP target list is the durable record of the platform action, so the helper waits there
-    for one new page at the expected URL. It closes that target and navigates a controlled
-    page in the same context for the arrival assertions. This keeps the product action
-    observable without repeating a user gesture or leaking the target.
+    The helper waits for the one tab the press opens, at the expected URL, closes it and
+    navigates a controlled page in the same context for the arrival assertions. This
+    keeps the product action observable without repeating a user gesture or leaking the
+    tab. Playwright hands over the Page for a tab Firefox opens, but can permanently
+    lose it for a target Chromium opened, so in Chromium the browser's CDP target list
+    is the durable record of the platform action (`_chromium_opened`).
 
     `page` must belong to an explicitly created context such as `one_user`. Playwright
     refuses `context.new_page()` on the owner context created by `browser.new_page()`,
@@ -2671,6 +2705,29 @@ def opened_tab(page, destination, press):
     keyless = parts._replace(
         query=urlencode([p for p in query if p[0] != "t"])
     ).geturl()
+    if page.context.browser.browser_type.name == "chromium":
+        _chromium_opened(page, destination, keyless, press)
+    else:
+        with page.context.expect_page() as opening:
+            press()
+        opened = opening.value
+        opened.wait_for_url(lambda url: url in (destination, keyless))
+        opened.close()
+
+    # `page.context` is Playwright's own context, not the `WatchedContext` the fixture
+    # handed over, so the tab this makes is readable only because it is made readable
+    # here — and before the navigation, which is the only side of it an init script
+    # reaches.
+    tab = readable(
+        page.context.new_page(), java_script_enabled=page.lf_java_script_enabled
+    )
+    tab.goto(destination)
+    return tab
+
+
+def _chromium_opened(page, destination, keyless, press):
+    """Press once, wait in Chromium's CDP target list for the one page target it opens
+    at `destination` or `keyless`, and close that target (`opened_tab`)."""
     browser_session = page.context.browser.new_browser_cdp_session()
 
     def page_targets():
@@ -2739,16 +2796,6 @@ def opened_tab(page, destination, press):
                     page.wait_for_timeout(20)
         finally:
             browser_session.detach()
-
-    # `page.context` is Playwright's own context, not the `WatchedContext` the fixture
-    # handed over, so the tab this makes is readable only because it is made readable
-    # here — and before the navigation, which is the only side of it an init script
-    # reaches.
-    tab = readable(
-        page.context.new_page(), java_script_enabled=page.lf_java_script_enabled
-    )
-    tab.goto(destination)
-    return tab
 
 
 # Chromium arms request interception the first time a page is routed at all, and
@@ -2857,10 +2904,9 @@ render_probes_model.bound_expectations()
 def readable(page, *, java_script_enabled=True, native_frames=False):
     """Install what the suite reads off a page, before the page navigates.
 
-    The three readings are the same for every scripted page: the delivery ledger the traffic
-    helpers consume, the arm that keeps a later route real (installed with the page's
-    first route, `_arm`), and the problem list the
-    browser fixture rejects at the end of the test. None of them can be installed
+    Both readings are the same for every scripted page: the arm that keeps a later route
+    real (installed with the page's first route, `_arm`), and the problem list the
+    browser fixture rejects at the end of the test. Neither can be installed
     afterwards — an init script has to precede the navigation it instruments, and a
     console entry from a page nobody was listening to is simply gone — so a page that
     reaches a test without them is a page whose errors that test does not check and
@@ -2885,8 +2931,6 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     page.lf_armed = False
     if getattr(page.context, "lf_routed", False):
         _arm(page)
-    if java_script_enabled:
-        page.lf_traffic = Traffic(page)
     watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)
     return page
 
@@ -2925,10 +2969,19 @@ class WatchedContext:
         return self._context.__exit__(*exception)
 
 
+def _emulable(browser, options):
+    """Skip a test that asks Playwright's Firefox for a phone (`is_mobile`), which it
+    emulates unreliably: resizing such a page can wait without end, past every deadline
+    of Playwright's own, for a layout viewport that doesn't change. Phones are
+    Chromium's and WebKit's here (`iphone`)."""
+    if options.get("is_mobile") and browser.browser_type.name == "firefox":
+        pytest.skip("Playwright's Firefox emulates no phone")
+
+
 class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
-    `readable` installs the error collector, interception arm, and traffic reading.
+    `readable` installs the error collector and interception arm.
     `unwatched` exposes the underlying browser for product gates that deliberately
     open faulty pages and report those faults themselves. Ordinary clean-page
     journeys use the wrapped browser. Fixture policy lives in `tests/AGENTS.md`,
@@ -2939,12 +2992,14 @@ class WatchedBrowser:
         self.unwatched = browser
 
     def new_context(self, **kwargs):
+        _emulable(self._browser, kwargs)
         return WatchedContext(
             self._browser.new_context(**kwargs),
             java_script_enabled=kwargs.get("java_script_enabled", True),
         )
 
     def new_page(self, **kwargs):
+        _emulable(self._browser, kwargs)
         return readable(
             self._browser.new_page(**kwargs),
             java_script_enabled=kwargs.get("java_script_enabled", True),
@@ -3156,10 +3211,9 @@ def press_draft_control(scope, key: str, draft_id: str):
 def caret_truthful_probe(page, draft):
     """Verify the painted caret matches where a typed letter lands, then undo cleanly.
 
-    Returns None when truthful (or when the selection is non-empty or hidden/revealed
-    syntax spans on the caret's line changed on typing, after shifting downstream
-    decoration offsets by the inserted length), or a diagnostic string explaining the
-    discrepancy.
+    Returns a diagnostic for a discrepancy, otherwise None. Only compare a collapsed
+    caret on a line whose visible syntax and inline widgets stay the same, allowing
+    downstream decorations to shift by the inserted length.
     """
     before = draft_drawing.caret_probe(draft, {"phase": "before"})
     if not before or "skipped" in before:
@@ -3494,22 +3548,52 @@ PREVIEW_LINES = f"{PREVIEW} :is(.lf-preview-word, .lf-preview-detail)"
 
 
 def tab_onto(target):
-    """Step onto `target` with the keyboard, as the user does: Shift+Tab off it and Tab
-    back. Focus moved by Tab opens the target's tooltip (runtime/lib/tooltip.js), and a
-    script's focus, which a command's landing is, opens none.
+    """Step onto `target` with the keyboard, as the user does: off it to the stop beside
+    it, by Shift+Tab or, where that leaves the page, by Tab, and back until it is there
+    again. Where Tab comes back into the page from outside it is the browser's own
+    choice, which differs between engines in a modal, and the stop beside the target
+    can change as focus leaves it, as the panel row's corner control does. Focus moved
+    by Tab opens the target's tooltip (runtime/lib/tooltip.js) and draws its ring in
+    every engine, and a script's focus, which a command's landing is, opens none and
+    draws Firefox no ring.
 
-    Shift+Tab steps off the target only where the user can see it: a key pressed while
+    The keys step off the target only where the user can see it: a key pressed while
     focus stands where the user can't see it lets go of that focus first
     (panel/page-keys/controller.js). A script's focus doesn't scroll a target the window
     already holds, which may stand under the floating panel's row at the window's foot,
     so the helper then brings the target clear of the panel with Leaf's own landing
     (readings/landing-scroll.js, `scrollIntoView`), as a Tab's arrival does. That landing moves
     nothing where the user already sees the target."""
+    page = target.page
+    on_target = "node => node.getRootNode().activeElement === node"
     target.focus()
     landing.land_on(target)
-    target.page.keyboard.press("Shift+Tab")
-    target.page.keyboard.press("Tab")
+    back = "Tab"
+    page.keyboard.press("Shift+Tab")
+    if page.evaluate("() => document.activeElement === document.body"):
+        target.focus()
+        back = "Shift+Tab"
+        page.keyboard.press("Tab")
+    for _ in range(4):
+        page.keyboard.press(back)
+        if target.evaluate(on_target):
+            break
     expect(target).to_be_focused()
+
+
+# A page function pasting `count` copies of a PNG, given base64-encoded, into `target`,
+# as `locator.evaluate(PASTE_PNG, {"encoded": ...})` calls it. Firefox's ClipboardEvent
+# constructor drops the `clipboardData` it is given, so the event carries the transfer
+# as a property of its own, which a paste handler reads the same way in every engine.
+PASTE_PNG = """(target, {encoded, count = 1}) => {
+  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+  const transfer = new DataTransfer();
+  for (let index = 0; index < count; index += 1)
+    transfer.items.add(new File([bytes], `pasted-${index}.png`, {type: 'image/png'}));
+  const paste = new ClipboardEvent('paste', {bubbles: true, cancelable: true});
+  Object.defineProperty(paste, 'clipboardData', {value: transfer});
+  target.dispatchEvent(paste);
+}"""
 
 
 def put_preview_away(page):
@@ -3603,7 +3687,7 @@ def compositor_trace(page, categories=()):
     layout and conceals a frame painted out of step, so a claim about what a scroll
     paints reads these frames instead. Waiting for the trace pumps CDP delivery
     without reading the page or forcing its layout."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     events, complete = [], []
     cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
     cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))
@@ -3851,20 +3935,26 @@ def write(box, text):
     field's closed shadow root. This puts the user in the box through its own `focus()`,
     selects what it holds, and inserts the words as one input, which the field hears as
     the user's edit and announces with `input`. A native textarea takes it the same way.
+    Firefox's driver inserts words as an input method's composition with no key, which
+    the field commits in two steps where it replaces words, the second after the
+    composition has ended, where no watch can tie it to the input. So in Firefox the
+    words the box holds go first, by Delete, and the new words go into the empty box as
+    one input: two edits, each saved as a draft of its own.
     Read the words back with `to_have_js_property("value", ...)`."""
     expect(box).to_be_visible()
     box.focus()
     box.evaluate("box => box.select()")
+    keyed = not text or box.page.context.browser.browser_type.name == "firefox"
+    if keyed and box.evaluate("box => box.value"):
+        box.page.keyboard.press("Delete")
     if text:
         box.page.keyboard.insert_text(text)
-    elif box.evaluate("box => box.value"):
-        box.page.keyboard.press("Delete")
 
 
 def compare_with(page, version=None):
     """Mark what changed since a version, the way the page offers it.
 
-    Versions, a list the leaf's menu leads to, lists each version with its Compare
+    Versions, a list the Leaf menu leads to, lists each version with its Compare
     beside the note that says in words what it changed. With no version named it is
     the one before the version being read — the first Compare in the list, a row
     offering one only where it is older than this."""
@@ -4042,16 +4132,20 @@ def left_alone(page):
     released and the pointer off its controls, and arrival notices retired. Advance its
     controlled timer clock through every due callback while Date.now stays fixed.
 
-    The leaf's peek also shows while the pointer rests on the leaf or the panel's
-    field, or the focus on the leaf, as after a press on the panel, so both leave
-    before the notices are waited out.
+    The Leaf icon's peek also shows while the pointer rests on the Leaf icon or the
+    panel's field, or the focus on the Leaf icon, as after a press on the panel, so
+    both leave before the notices are waited out.
     """
 
     def prepare_children(parent):
         for frame in parent.child_frames:
             if leaf_frame(frame):
                 wait_until_ready(frame)
-                rendered(frame)
+                # A frame its parent doesn't draw has no rendering update to wait for:
+                # Firefox runs none in a hidden tab's frame, Chromium none in a closed
+                # disclosure's.
+                if frame.frame_element().evaluate("frame => frame.checkVisibility()"):
+                    rendered(frame)
             prepare_children(frame)
 
     rendered(page)
@@ -4059,7 +4153,7 @@ def left_alone(page):
     focus.release_focus(page)
     page.mouse.move(2, 300)
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
-    # A passing notice stands in the panel's empty field or in the leaf's peek
+    # A passing notice stands in the panel's empty field or in the Leaf icon's peek
     # (transport/notifications.js).
     notice = (
         ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])"

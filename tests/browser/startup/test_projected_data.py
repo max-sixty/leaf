@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 
 import pytest
 from in_page import anchors, page_words, startup_projected_data
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
 from render_cases_navigation import (
@@ -180,44 +180,15 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
             "additionalProperties": False,
         },
     }
-    module = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const Feed = Html.component({
-  name: 'Feed',
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const value = h.props.value?.value ?? null;
-    const origin = h.props.value?.origin ?? null;
-    const rows = value?.rows ?? [];
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .children(
-        ...rows.map((row) =>
-          h.p
-            .key(`${row.id}-${row.updated}`)
-            .attrs(datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }))
-            .children(`${row.label} ${row.updated}`),
-        ),
-      )));
-  },
-});
-
-export default defineWidget('lf-feed', Feed);
-"""
     url = serve(
         authored,
         layer_registry={
             "lf-feed": feed,
             "$data": {"contracts": {"deployment-rows": contract}},
         },
-        layer_widgets={"lf-feed.js": module},
+        layer_widgets={
+            "lf-feed.js": (WIDGET_FIXTURES / "keyed-record-feed.js").read_text()
+        },
     )
     page_data_model.cmd_data_set(
         serve.page_dir,
@@ -468,60 +439,6 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
         "example": '<lf-derived id="derived-example"></lf-derived>',
     }
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
-const DerivedMsg = UiSchema.TaggedEnum({ Show: { rows: Schema.Array(Row) } });
-
-const DerivedHost = Mount.makeStream('test/DerivedHost', {}, () =>
-  Stream.callback((queue) =>
-    Effect.sync(() => {
-      window.lfDerived = {
-        show(rows) {
-          Queue.offerUnsafe(queue, DerivedMsg.Show({ rows }));
-        },
-      };
-    }),
-  ),
-);
-
-const Derived = Html.component({
-  name: 'Derived',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ rows: Schema.Array(Row) }),
-  message: DerivedMsg,
-}).make({
-  init: () => ({
-    rows: [
-      { key: 'api', value: 'Ready' },
-      { key: 'worker', value: 'Ready' },
-    ],
-  }),
-  update: {
-    Show: ($, { rows }) => ({ rows }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(DerivedHost())
-      .children(
-        ...model.rows.map(({ key, value }) =>
-          h.p
-            .key(key)
-            .attrs(datumMarks(key, null))
-            .children(
-              value,
-              h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
-            ),
-        ),
-      ))),
-});
-
-export default defineWidget('lf-derived', Derived);
-"""
     page = open_page(
         browser,
         serve(
@@ -530,7 +447,9 @@ export default defineWidget('lf-derived', Derived);
                 "lf-derived": entry,
                 "$data": {"contracts": {"derived-rows": contract}},
             },
-            layer_widgets={"lf-derived.js": module},
+            layer_widgets={
+                "lf-derived.js": (WIDGET_FIXTURES / "derived-rows.js").read_text()
+            },
         ),
     )
 
@@ -895,7 +814,6 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
         route.fulfill(
             json={
                 "reading": stale["reading"] if asked else "crossed-state-reading",
-                "pages": None,
                 "drafts": route.fetch().json()["drafts"],
             }
         )
@@ -1015,40 +933,6 @@ def test_data_consumers_fail_and_recover_across_contract_only_rebindings(
             "example": f'<{tag} id="example-{contract}" source="shared"></{tag}>',
         }
 
-    def module(tag):
-        return """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const RecordDelivery = Mount.make(
-  'test/RecordDelivery',
-  { args: { id: Schema.String, value: Schema.Any } },
-  (_node, _initial, changes) =>
-    Stream.runForEach(changes, ({ id, value }) =>
-      Effect.sync(() => {
-        window.dataDeliveries ??= [];
-        window.dataDeliveries.push({ id, value });
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-
-const Feed = Html.component({
-  name: TAG,
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const value = h.props.value?.value ?? null;
-    return drawRoot(h, (root) => root.children(h.span
-      .onMount(RecordDelivery({ id: h.props.id ?? '', value }))
-      .children(JSON.stringify(value))));
-  },
-});
-
-export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
-
     authored = leaf_page(
         "Different contracts",
         '<h1 id="title">Feeds</h1>'
@@ -1069,9 +953,10 @@ export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
                 }
             },
         },
+        # One module serves both tags.
         layer_widgets={
-            "lf-array-feed.js": module("lf-array-feed"),
-            "lf-object-feed.js": module("lf-object-feed"),
+            f"{tag}.js": (WIDGET_FIXTURES / "delivery-recorder.js").read_text()
+            for tag in ("lf-array-feed", "lf-object-feed")
         },
     )
     append_carried_log_record(
@@ -1176,69 +1061,6 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
         "content": "empty",
         "example": '<lf-held-probe id="held-probe"></lf-held-probe>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, HoldReading, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const Msg = UiSchema.TaggedEnum({
-  SetValue: { value: Schema.String },
-  Held: { value: Schema.String, pending: Schema.Boolean },
-});
-
-const HoldValue = HoldReading(
-  { value: Schema.String },
-  { current: ({ value }) => value },
-);
-
-const ProbeControl = Mount.makeStream('test/HeldProbeControl', { args: {} }, (node) =>
-  Stream.callback((queue) =>
-    Effect.gen(function* () {
-      const host = node.closest('lf-held-probe');
-      if (!host) return;
-      Object.defineProperty(host, 'value', {
-        configurable: true,
-        set(value) {
-          Queue.offerUnsafe(queue, Msg.SetValue({ value: String(value) }));
-        },
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.value; }));
-    }),
-  ),
-);
-
-const Probe = Html.component({
-  name: 'HeldProbe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({
-    value: Schema.String,
-    shown: Schema.String,
-    pending: Schema.Boolean,
-  }),
-  message: Msg,
-}).make({
-  init: () => ({ value: 'first', shown: 'first', pending: false }),
-  update: {
-    SetValue: ($, { value }) => $.evolve({ value }),
-    Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(ProbeControl({}))
-      .children(
-        h.p
-          .class('probe-region')
-          .onMount(
-            HoldValue({ value: model.value }).pipe(
-              Mount.map(({ shown, pending }) => Msg.Held({ value: shown, pending })),
-            ),
-          )
-          .children(model.shown),
-      ))),
-});
-
-export default defineWidget('lf-held-probe', Probe);
-"""
     held_page = SUGGESTION_PAGE.replace(
         '<main class="layout-column">',
         '<main class="layout-column"><lf-held-probe id="held-probe"></lf-held-probe>',
@@ -1249,7 +1071,11 @@ export default defineWidget('lf-held-probe', Probe);
         serve(
             held_page,
             layer_registry={"lf-held-probe": entry},
-            layer_widgets={"lf-held-probe.js": module},
+            layer_widgets={
+                "lf-held-probe.js": (
+                    WIDGET_FIXTURES / "held-reading-probe.js"
+                ).read_text()
+            },
         ),
     )
     result = page.evaluate(
@@ -1443,48 +1269,9 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
 
 
 # A data widget that draws row `a` and two rows keyed `dup`, and draws any other row Leaf
-# asks it to reveal (`WidgetReveal`); and a declared tag that refers to it, which
-# navigation names as its caller.
-REVEALING_MODULE = """
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, WidgetReveal, drawRoot } from '/runtime/effect-widget.js';
-
-const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
-const Msg = UiSchema.TaggedEnum({ Asked: { id: Schema.Number, key: Schema.String } });
-
-const Revealing = Html.component({
-  name: 'Revealing',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ more: Schema.Array(Schema.String), shown: Schema.NullOr(Shown) }),
-  message: Msg,
-  reads: {
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-      report: (model) => model.shown,
-    },
-  },
-}).make({
-  init: () => ({ more: [], shown: null }),
-  update: {
-    Asked: ($, { id, key }) =>
-      $.evolve({
-        more: (more) => (key === 'a' || more.includes(key) ? more : [...more, key]),
-        shown: () => ({ id, at: key }),
-      }),
-  },
-  view: (h, { more }) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.p.key('a').attrs(datumMarks('a', null)).children('Row a'),
-      h.p.key('first').attrs(datumMarks('dup', null)).children('First copy'),
-      h.p.key('second').attrs(datumMarks('dup', null)).children('Second copy'),
-      ...more.map((key) => h.p.key(key).attrs(datumMarks(key, null)).children(`Row ${key}`)),
-    ))),
-});
-
-export default defineWidget('lf-revealing', Revealing);
-"""
+# asks it to reveal; and a declared tag that refers to it, which navigation names as its
+# caller.
+REVEALING_MODULE = (WIDGET_FIXTURES / "revealing-rows.js").read_text()
 REVEALING_LAYER = {
     "lf-revealing": {
         "description": "Rows drawn from data, one drawn as Leaf reveals it.",

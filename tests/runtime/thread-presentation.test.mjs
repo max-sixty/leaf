@@ -10,17 +10,10 @@ import {
 } from "./seated-threads.mjs";
 
 import { readAtom } from "/runtime/base/state-atom.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import {
-  applicationState,
-  attachApplicationPresentation,
-  documentStage,
-  whenApplicationPresented,
-  widgetRegion,
-} from "/runtime/state/semantic-state.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
-import { showHeld } from "/runtime/records/thread/held-news.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
 import {
@@ -30,22 +23,13 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { servedState } from "../served.mjs";
+import {
+  placedThread,
+  savedDraftPlace,
+} from "/runtime/records/thread/anchor-placement.js";
 
-// A widget in a thread's message, which a test draws where it needs one.
-const SLOW = "slow-panel-widget";
 applicationState.identify(1);
-applicationState.captureDocument({
-  ...applicationState.peek().document,
-  registry: {},
-  authored: new Map(),
-  descriptors: new Map([
-    [
-      SLOW,
-      { id: SLOW, document: { kind: "thread", id: "elsewhere" }, declaration: {} },
-    ],
-  ]),
-});
-setAnchoringReady(true);
+pageScriptsRan.set(true);
 
 // Each reading the server sends is newer than the last.
 let taken = 0;
@@ -73,33 +57,10 @@ const surfaceView = {
   reveal() {},
 };
 
-// The page's thread presenter with every capability but the ones a test watches
-// standing still: `passes` counts the passes that began.
-function threadPresenter({
-  readDraft = () => CLOSED_DRAFT,
-  pageShifted = () => {},
-} = {}) {
-  const counts = { passes: 0 };
-  const presenter = createThreadPresentation({
-    surfaceView,
-    pageGeometry: { pageShifted },
-    readDraft,
-    read: {
-      begin() {
-        counts.passes++;
-      },
-      present() {},
-      abort() {},
-    },
-  });
-  return { presenter, counts };
+// The page's thread presenter with every capability standing still.
+function threadPresenter() {
+  return { presenter: createThreadPresentation({ surfaceView }) };
 }
-const CLOSED_DRAFT = Object.freeze({
-  open: false,
-  anchor: null,
-  about: null,
-  drawing: null,
-});
 
 // A page widget `id` whose view draws an outlet for the threads about it
 // (`ThreadCards`), mounted on the page once it offers that outlet.
@@ -108,116 +69,14 @@ const seatOn = async (id) => {
   await turns();
   return seat;
 };
-// Whether `promise` has settled once the tasks queued now have run.
-const settledNow = async (promise) => {
-  let settled = false;
-  void promise.then(
-    () => (settled = true),
-    () => (settled = true),
-  );
-  await turns();
-  return settled;
-};
-
-// What the user asks to see in a seat on the page shows once the seats have drawn it,
-// while a widget of a message the primary reader draws is still being prepared: the
-// presentation waits for that widget after every surface has drawn.
-test("held news a page seat shows waits for no widget the primary reader holds", async (t) => {
-  boxesOnScreen(t);
-  applicationState.setPhase("ready");
-  const page = await seatOn("presentation-seat");
-  const first = said("c3m1", page.owner.id);
-  const elsewhere = servedThreadAbout("presentation-elsewhere", [
-    said("elsewhere", "nowhere"),
-  ]);
-  serve([servedThreadAbout(page.owner.id, [first]), elsewhere]);
-  const { presenter } = threadPresenter();
-  // The primary reader draws another thread, whose message holds a widget.
-  const panel = document.createElement("aside");
-  const outlet = document.createElement("div");
-  outlet.id = "presentation-panel-outlet";
-  const widget = document.createElement("div");
-  widget.id = SLOW;
-  panel.append(outlet, widget);
-  document.body.append(panel);
-  const reader = presenter.registerChromeThreadPresentation(panel, {
-    parts: (get) => {
-      const shown = threadNamed("elsewhere", get(threadStateAtom));
-      return shown
-        ? [{ outlet: outlet.id, part: "thread", thread: shown.key, message: null }]
-        : [];
-    },
-    reveal: () => false,
-    yielded: () => null,
-  });
-  // The widget is prepared, then prepared again later.
-  const preparing = attachApplicationPresentation(widgetRegion(SLOW));
-  preparing.present().resolve();
-  t.after(() => {
-    preparing.disconnect();
-    reader.unregister();
-    panel.remove();
-    page.end();
-  });
-  await presenter.present();
-  assert.ok(page.owner.querySelector('[data-lf-message="c3m1"]'), "the seat draws");
-  assert.ok(panel.querySelector('[data-lf-thread="elsewhere"]'), "the panel draws");
-  // The widget is prepared again, which takes a while, as the agent replies in the
-  // seat's thread.
-  const preparation = preparing.present();
-  t.after(() => preparation.resolve());
-  const reply = said("c3m2", page.owner.id, { author: "agent", seq: 2 });
-  serve([servedThreadAbout(page.owner.id, [first, reply]), elsewhere]);
-  await turns();
-  const drawn = () => Boolean(page.owner.querySelector('[data-lf-message="c3m2"]'));
-  assert.ok(page.owner.querySelector(".lf-thread-news"), "the seat says news waits");
-  assert.equal(drawn(), false, "the seat holds the reply back");
-  showHeld(first.id);
-  await turns();
-  assert.equal(drawn(), true);
-  // The thread's presentation still stands until the widget is prepared.
-  const presented = whenApplicationPresented();
-  assert.equal(await settledNow(presented), false);
-  preparation.resolve();
-  assert.equal(await settledNow(presented), true);
-});
-
-// A seat reads the replies being written in the presenter's reading, and no draw writes
-// anything that reading holds: a thread resolved while its reply is written in a seat
-// stays open there in the one pass its resolution claims.
-test("a thread resolved while its reply is written in a seat is drawn in one pass", async (t) => {
-  applicationState.setPhase("ready");
-  const page = await seatOn("self-write-seat");
-  const root = said("sw1", page.owner.id);
-  serve([servedThreadAbout(page.owner.id, [root])]);
-  const { key } = threadNamed(root.id, readAtom(threadStateAtom));
-  const { presenter, counts } = threadPresenter();
-  const folded = () =>
-    Boolean(page.owner.querySelector('[data-lf-thread="sw1"]')?.closest("details"));
-  t.after(() => {
-    dismissReply(key);
-    page.end();
-  });
-  await presenter.present();
-  beginReplyAt(page.owner.querySelector("leaf-text"));
-  await turns();
-  const passes = counts.passes;
-  serve([servedThreadAbout(page.owner.id, [root], { resolved: true })]);
-  await turns();
-  assert.equal(counts.passes - passes, 1);
-  assert.equal(folded(), false, "the reply being written keeps it open");
-});
-
-// A seat reads the replies being written itself (inline.js), so a reply begun or put
-// away claims no thread pass, and a thread resolved while its reply is written folds as
-// the reply is put away.
-test("a reply begun or put away claims no thread pass, and a resolved thread folds as it is put away", async (t) => {
+// A seat reads the replies being written itself (inline.js), so a thread resolved while
+// its reply is written stays open there, and folds as the reply is put away.
+test("a thread resolved while its reply is written in a seat stays open, and folds as the reply is put away", async (t) => {
   applicationState.setPhase("ready");
   const page = await seatOn("session-seat");
   const root = said("ss1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
-  const { presenter, counts } = threadPresenter();
   const folded = () =>
     Boolean(page.owner.querySelector('[data-lf-thread="ss1"]')?.closest("details"));
   const begin = () => beginReplyAt(page.owner.querySelector("leaf-text"));
@@ -225,36 +84,31 @@ test("a reply begun or put away claims no thread pass, and a resolved thread fol
     dismissReply(key);
     page.end();
   });
-  await presenter.present();
   await turns();
-  const passes = counts.passes;
   begin();
   await turns();
-  assert.equal(counts.passes - passes, 0, "a reply begun in an open thread");
   dismissReply(key);
   await turns();
-  assert.equal(counts.passes - passes, 0, "a reply put away in an open thread");
   begin();
   await turns();
   serve([servedThreadAbout(page.owner.id, [root], { resolved: true })]);
   await turns();
-  assert.equal(counts.passes - passes, 1);
   assert.equal(folded(), false, "the reply being written keeps it open");
   dismissReply(key);
   await turns();
-  assert.equal(counts.passes - passes, 1, "a reply put away in a resolved thread");
   assert.equal(folded(), true);
 });
 
 // Placement places the saved comment drafts, so a reply's words, which are about no
-// place, claim no pass as they start being saved, and a comment's on a passage does.
-test("a reply's saved words claim no thread pass, a comment draft's do, and its drawing doesn't", async (t) => {
+// place, place nothing again as they start being saved, and a comment's on a passage
+// places it, in the task that saved it, as one from another tab does. Each placement
+// stands each anchor anew, so a placement standing as it was is one nothing placed again.
+test("a reply's saved words place nothing again, a comment draft's are placed, and its drawing places nothing", async (t) => {
   applicationState.setPhase("ready");
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
   const { key } = threadNamed(root.id, readAtom(threadStateAtom));
-  const { presenter, counts } = threadPresenter();
   const reply = replyContext(key);
   const comment = commentContext("saved-words");
   t.after(() => {
@@ -262,16 +116,17 @@ test("a reply's saved words claim no thread pass, a comment draft's do, and its 
     clearDraft(comment);
     page.end();
   });
-  await presenter.present();
   await turns();
-  const passes = counts.passes;
+  const thread = placedThread(readAtom, root.id);
+  assert.ok(thread, "the thread is placed");
   saveDraft(reply, "A reply being written");
   await turns();
-  assert.equal(counts.passes - passes, 0);
+  assert.equal(placedThread(readAtom, root.id), thread, "a reply's words");
   const anchor = { element: page.owner.id };
   saveDraft(comment, "A comment being written", { anchor });
-  await turns();
-  assert.equal(counts.passes - passes, 1);
+  await Promise.resolve();
+  const saved = savedDraftPlace(readAtom, comment);
+  assert.equal(saved?.place, page.owner, "a comment's words on a passage");
   // The page's ink follows the comment's drawing itself (drawing-ink.js), so another
   // tab's stroke on it, or its removal, moves nothing placement reads.
   const stroke = (x) => ({
@@ -285,47 +140,33 @@ test("a reply's saved words claim no thread pass, a comment draft's do, and its 
   });
   saveDraft(comment, "A comment being written", { anchor, drawing: stroke(0) });
   await turns();
-  assert.equal(counts.passes - passes, 1);
+  assert.equal(savedDraftPlace(readAtom, comment), saved, "a stroke on the comment");
   saveDraft(comment, "A comment being written", { anchor, drawing: null });
   await turns();
-  assert.equal(counts.passes - passes, 1);
+  assert.equal(savedDraftPlace(readAtom, comment), saved, "the stroke taken off");
 });
 
-// A route to a message a seat holds back waits for the seat to draw it, which a failing
-// stage elsewhere in the page's presentation neither delays nor fails.
-test("a route to a held message lands though another stage fails meanwhile", async (t) => {
+// A route to a message a seat holds back waits for the seat to draw it.
+test("a route to a held message lands once the seat draws it", async (t) => {
   boxesOnScreen(t);
   applicationState.setPhase("ready");
   const page = await seatOn("route-seat");
   const first = said("rt1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [first])]);
-  const { presenter } = threadPresenter();
-  let failing = false;
-  const sibling = documentStage({
-    region: "probe-failing-sibling",
-    reading: () => ({}),
-    paint: () => {
-      if (failing) throw new Error("another stage failed");
-    },
-  });
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
     scrollToThread: async () => true,
     revealThread: async () => true,
     arrive: async () => true,
   });
-  t.after(() => {
-    sibling.disconnect();
-    page.end();
-  });
-  await presenter.present();
+  t.after(() => page.end());
+  await turns();
   const reply = said("rt2", page.owner.id, { author: "agent", seq: 2 });
   serve([servedThreadAbout(page.owner.id, [first, reply])]);
   await turns();
   assert.equal(page.owner.querySelector('[data-lf-message="rt2"]'), null);
-  failing = true;
-  void sibling.present().catch(() => {});
   const landed = await destinations.openPageThread("rt2", {
     part: "message",
     focus: false,
@@ -342,6 +183,7 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
   t.after(() => host.remove());
   const order = [];
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: host }),
     preview: {
@@ -412,6 +254,7 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
   };
   let travelled = 0;
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: host }),
     primaryPresentation: () => primary,

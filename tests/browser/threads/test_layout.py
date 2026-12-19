@@ -8,7 +8,12 @@ from datetime import datetime, timedelta
 
 import pytest
 from in_page import threads_layout
-from interact_support import PLUGIN_ROOT, append_carried_log_record, record_claim
+from interact_support import (
+    PLUGIN_ROOT,
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    record_claim,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -18,6 +23,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     LONG_PAGE,
+    allow_clipboard,
     example_media,
     holding,
     leaf_page,
@@ -46,7 +52,7 @@ from browser.threads import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, chromium_alone
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -218,7 +224,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     root = panel_comment(serve.page_dir, "Can it **wait**?", {"element": "lede"})
     source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away"
     append_agent_reply(serve.page_dir, root, source)
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     page.locator(".lf-margin-marker").first.click()
     card = page.locator(".lf-margin-preview .lf-page-thread")
@@ -264,10 +270,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     selected = page.evaluate("getSelection().toString()")
     assert selected and selected != source
     page.keyboard.press("ControlOrMeta+c")
-    page.wait_for_function(
-        "words => navigator.clipboard.readText().then((now) => now === words)",
-        arg=selected,
-    )
+    assert page.evaluate("navigator.clipboard.readText()") == selected
 
 
 def test_touch_message_controls_show_without_replaying_a_fade(browser, serve):
@@ -819,6 +822,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     ]
     assert not reached, reached
     if engine == "browser":
+        chromium_alone(page, "draws a select with appearance: base-select")
         assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
             "chromeSelect"
         ]
@@ -981,41 +985,9 @@ def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(serve, tmp_path, b
     look = tmp_path / "look"
     (look / "widgets").mkdir(parents=True)
     (look / "registry.json").write_text(json.dumps({"lf-idiom-tree": declaration}))
-    (look / "widgets" / "lf-idiom-tree.js").write_text("""
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageIdioms = Mount.make(
-  'test/IdiomTreeStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-idiom-tree');
-      if (!host || host.shadowRoot) return Component.noop;
-      const facts = document.createElement('dl');
-      facts.className = 'lf-facts';
-      facts.append(document.createElement('dt'), document.createElement('dd'));
-      facts.firstChild.textContent = 'Owner';
-      facts.lastChild.textContent = 'Imani';
-      shadowStage(host, [facts]);
-      return Component.noop;
-    }),
-);
-
-const IdiomTree = Html.component({
-  name: 'IdiomTree',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageIdioms({})))),
-});
-
-export default defineWidget('lf-idiom-tree', IdiomTree);
-""")
+    (look / "widgets" / "lf-idiom-tree.js").write_text(
+        (WIDGET_FIXTURES / "idiom-tree.js").read_text()
+    )
     (look / "defaults.css").write_text(
         ".lf-tag { background-color: rgb(0, 128, 0); }\n"
         "dt { color: rgb(0, 0, 255); }\n"

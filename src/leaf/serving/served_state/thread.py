@@ -11,9 +11,7 @@ from leaf.log.events import (
     thread_outlet,
     updates_to_answer,
 )
-from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
-from leaf.serving.served_state.wire import browser_projection
 
 
 def _named(event: dict) -> dict:
@@ -79,10 +77,8 @@ def gone_element(thread: dict, held: dict) -> dict | None:
     return thread_element(thread)
 
 
-def browser_thread(
-    work, runs: Callable[[dict], bool]
-) -> tuple[dict, ThreadMarkupReading]:
-    """Serialize the shared thread-markup work reading, adding presentation only.
+def browser_thread(work, runs: Callable[[dict], bool]) -> list[dict]:
+    """Serialize the thread history shared by every view of this log.
     Messages and closing events carry their canonical display name; unread state
     never becomes durable work authority.
 
@@ -95,20 +91,24 @@ def browser_thread(
     events, threads = work.events, work.threads
     reading = work.thread
     fragments = reading.structure.fragments
-    unread = unread_content(
-        events, threads, reading.thread_by_name, reading.thread_by_widget
-    )
+    unread = unread_content(events, threads, reading)
     summaries_for = active_summaries(events, threads)
     rendered_threads: list[dict] = []
-    owed_since: dict[str, int | None] = {}
     for thread_id, thread in threads.items():
         owed = updates_to_answer(thread)
-        owed_since[thread_id] = owed[0]["seq"] if owed else None
+        # A quiet answer can end a progress message even though only the raw
+        # thread includes the answer.
+        ends = progress_ends(thread, owed[0]["seq"] if owed else None, runs)
         messages = [
             {
                 **_named(message),
                 **({"html": True} if message["id"] in fragments else {}),
                 "content_version": content_version(message),
+                **(
+                    {"completed_by": ends[message["id"]]}
+                    if message["id"] in ends
+                    else {}
+                ),
             }
             for message in thread["msgs"]
         ]
@@ -138,20 +138,4 @@ def browser_thread(
                 "unread": unread[thread_id],
             }
         )
-    # Presentation keeps the raw messages so a surface can retain progress while the
-    # message that ended it is held. `progress_ends` reads the unstripped thread so
-    # quiet `--no-reply` settlements in `thread["turns"]` supersede earlier steps.
-    for thread in rendered_threads:
-        ends = progress_ends(threads[thread["id"]], owed_since[thread["id"]], runs)
-        for message in thread["msgs"]:
-            if message["id"] in ends:
-                message["completed_by"] = ends[message["id"]]
-    return (
-        {
-            "projection": browser_projection(
-                reading.projection, scope="thread", within={}, floors={}
-            ),
-            "threads": rendered_threads,
-        },
-        reading,
-    )
+    return rendered_threads

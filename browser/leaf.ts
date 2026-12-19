@@ -23,7 +23,7 @@ import {
   coreServicesLayer,
   mountDocument,
 } from "./runtime/document-root.js";
-import { buildPageSource } from "./runtime/records/leaf-root.js";
+import { buildPageSource, runHeadScripts } from "./runtime/records/leaf-root.js";
 import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
@@ -37,11 +37,10 @@ import {
   type ServerClientService,
 } from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer, getService } from "./runtime/base/document-context.js";
-import {
-  prepareDocument,
-  upgradeWidgets,
-  warmWidgetModules,
-} from "./runtime/records/widget-loader.js";
+import { prepareDocument, warmWidgetModules } from "./runtime/records/widget-loader.js";
+import { watchNativeContent } from "./runtime/records/native-content.js";
+import { watchMediaImages } from "./runtime/records/media.js";
+import { watchRootHeaders } from "./runtime/dom/root-headers.js";
 import {
   markPagePresented,
   markPageUpgraded,
@@ -66,7 +65,6 @@ import {
   presentationStanding,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import {
   Atom,
@@ -86,15 +84,20 @@ import type { OpenThread } from "./runtime/records/thread/address.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
-import { panelTriggerLayer } from "./runtime/panel/panel-host.js";
-import { definePanelTrigger } from "./runtime/panel/panel-trigger.js";
+import { leafIconLayer } from "./runtime/panel/panel-host.js";
+import {
+  type MarginChrome,
+  noMarginChrome,
+} from "./runtime/annotations/margin-chrome.js";
+import type { LeafIconFeature } from "./runtime/readings/seat.js";
+import { hiddenLeafIconLayer } from "./runtime/readings/authored-tree.js";
+import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
 import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
-import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
   openDocumentLayout,
   readDocumentHeaders,
@@ -146,7 +149,7 @@ async function boot() {
   try {
     const initialStateRead = beginRead(coreContext);
     const initialDocument = takeInitialDocument();
-    // Keep `entryScope` open if the registry names another generation: `sameLayer`
+    // Keep `entryScope` open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
       return;
@@ -240,16 +243,20 @@ async function boot() {
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
-    // The overlay's margin chrome (annotations/margin-chrome.js) draws threads, so it
-    // needs what the app provides, the seats of their messages' widgets included.
-    const appWithSeats = app.overlay
-      ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
-      : withSeats;
-    const rootLayer = Layer.mergeAll(
-      appWithSeats,
-      AgeElement,
-      ...(offlineInteractive ? [] : [panelTriggerLayer]),
-    ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
+    // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
+    // the page's annotations, which draws threads and so needs what the app provides,
+    // the seats of their messages' widgets included, and none elsewhere. Each branch of
+    // a Feature's choice is held to providing it, which a union of the two would hide.
+    const margin = (
+      app.overlay ? app.overlay.chrome.pipe(Layer.provide(withSeats)) : noMarginChrome
+    ) satisfies Layer.Layer<MarginChrome, never, unknown>;
+    // An export has no panel for Leaf's icon to open, so it draws the icon hidden.
+    const icon = (
+      offlineInteractive ? hiddenLeafIconLayer : leafIconLayer
+    ) satisfies Layer.Layer<LeafIconFeature, never, unknown>;
+    const rootLayer = Layer.mergeAll(withSeats, margin, AgeElement, icon).pipe(
+      Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
+    );
     const { version, aim, pageGeometry, designMode, anchorTravel } = app;
     let chrome!: ReturnType<typeof app.mountChrome>;
 
@@ -315,26 +322,18 @@ async function boot() {
       connection: await window.lfSampleConnection,
     };
     if (!offlineInteractive) {
-      definePanelTrigger();
+      defineLeafIcon();
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
-      const {
-        floatingPanel,
-        responseSurface,
-        reactions,
-        targets,
-        items,
-        goToSequence,
-        liveRepaintPainters,
-      } = chrome;
+      const { floatingPanel, responseSurface, reactions, targets, goToSequence } =
+        chrome;
       version.mount();
       floatingPanel.mount();
       responseSurface.mount();
       targets.mount();
       aim.mount();
       pageGeometry.mount();
-      items.mount();
       app.overlay?.mount();
       app.mountRead();
       goToSequence.mountGoToSequence();
@@ -345,15 +344,10 @@ async function boot() {
           reactions.setReact(false);
         },
       });
-      mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
-      // Exports retain image inspection, but no page controls. Their other current location is
-      // what a widget's own box shows, such as an options group's addition field, and a
-      // widget's controls name the keys that reach them there as on a live page.
-      mountRepaint(chrome.offlineRepaintPainters);
     }
     const { floatingPanel, responseSurface, reactions, items, writingResume } = chrome;
 
@@ -489,7 +483,6 @@ async function boot() {
         document.dispatchEvent(new Event(PRESENTATION));
         return;
       }
-      repaint();
       app.overlay?.flushLayout();
       landFragment();
       // The geometry readers PRESENTATION replaces run in the turn the stamp above opens
@@ -513,39 +506,34 @@ async function boot() {
       // Measure any sticky page header before widget modules fetch so workspace views
       // fill the exact remaining viewport height from first paint.
       readDocumentHeaders();
-      const upgraded = await upgradeWidgets({
-        initialDocument: captured,
-        buildReactBox: () =>
-          offlineInteractive
-            ? undefined
-            : reactions.buildReactBox({
-                withdrawReaction: app.withdraw,
-                postReaction: app.post,
-              }),
-        afterScripts: reapplyCarry,
-      });
-      if (!upgraded) return;
+      serverClient.revealLayer();
+      if (!offlineInteractive)
+        reactions.buildReactBox({
+          withdrawReaction: app.withdraw,
+          postReaction: app.post,
+        });
+      // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
+      // values a reload carried go onto the controls they drew.
+      await runHeadScripts(captured.scripts);
+      reapplyCarry?.();
+      watchNativeContent();
+      watchMediaImages();
+      watchRootHeaders();
+      // The page as its scripts leave it, every widget they changed drawn.
+      await whenApplicationPresented();
       // Read native document layout and subscribe annotations to its later changes.
       openDocumentLayout({
         onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
       });
       if (!offlineInteractive) {
         items.buildBulkAnswers();
-        repaint();
       }
       announcePageInterface();
       landFragment();
-      // Comments name the shown document, not the private history still loading. Its
-      // widgets and words are now settled; prepare the anchor-dependent chrome before
-      // opening keyboard capture, so malformed coordinates never become controls.
-      setAnchoringReady(true);
-      try {
-        await app.presentThread();
-        await whenApplicationPresented();
-      } catch (error) {
-        setAnchoringReady(false);
-        throw error;
-      }
+      // Anchoring opened as the page's scripts ran, and placement placed every anchor
+      // then (records/thread/anchor-placement.js); the page counts as upgraded once what
+      // that, and the steps above, drew stands.
+      await whenApplicationPresented();
       refuseBareText();
       markPageUpgraded();
       // Restoring an editor requires a visible destination. Its placement certifies
@@ -555,10 +543,7 @@ async function boot() {
         recoverAnchoredCommentBox() &&
         responseSurface.openDraft(savedAnchoredCommentBox),
       );
-      if (draftOpened) {
-        await app.presentThread();
-        await responseSurface.boxPositioned();
-      }
+      if (draftOpened) await responseSurface.boxPositioned();
       responseSurface.updateBox();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }

@@ -4,7 +4,13 @@ the links and new tabs they open."""
 import re
 
 import pytest
-from in_page import focus, navigation_go_to, notices, revealing, thread_reading
+from in_page import (
+    focus,
+    navigation_go_to,
+    notices,
+    revealing,
+    thread_reading,
+)
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -23,6 +29,8 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
+    allow_clipboard,
+    copied_text,
     held_frames,
     leaf_page,
     open_page,
@@ -1097,11 +1105,11 @@ def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stand
 
 def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser, serve):
     """A target a page key presses from where the user stands wears that key, so Go-to
-    teaches the key that needs no `g`: in a thread, its Resolve wears `r`, as the leaf
-    wears `o`. No generated code uses either letter, and the map answers `r` as
-    Resolve's code, so `g` and then `r` resolves the thread, while behind a filter that
-    hides Resolve `r` resolves nothing: it misses, and Go-to ends with the keys' notice.
-    From the page, `r` presses no Resolve, so the same Resolve wears a generated
+    teaches the key that needs no `g`: in a thread, its Resolve wears `r`, as the
+    Leaf icon wears `o`. No generated code uses either letter, and the map answers `r`
+    as Resolve's code, so `g` and then `r` resolves the thread, while behind a filter
+    that hides Resolve `r` resolves nothing: it misses, and Go-to ends with the keys'
+    notice. From the page, `r` presses no Resolve, so the same Resolve wears a generated
     letter."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
@@ -1181,12 +1189,12 @@ def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):
 
 def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve):
     """Go-to's map holds the controls Leaf draws over the page as it holds the page's
-    own: with Threads open, the floating panel's tabs and the leaf wear chips, though
-    Go-to arms as the Threads view fades in. A tab a Go-to key already opens wears that
-    key, as On Me wears M, and a tab no key opens, as Menu, wears a code that presses
-    it. Each tab's chip stands on the tab's words rather than on its box's corner, in
-    the padding it shares with the tab before it. The ✕ and the field's Close that end
-    Go-to wear none, since each would only do what Escape does
+    own: with Threads open, the floating panel's tabs and the Leaf icon wear chips,
+    though Go-to arms as the Threads view fades in. A tab a Go-to key already opens
+    wears that key, as On Me wears M, and a tab no key opens, as Menu, wears a code that
+    presses it. Each tab's chip stands on the tab's words rather than on its box's
+    corner, in the padding it shares with the tab before it. The ✕ and the field's Close
+    that end Go-to wear none, since each would only do what Escape does
     (panel/floating-panel.js, `heldByMode`)."""
     page = open_page(
         browser,
@@ -1248,7 +1256,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
 
 
 def test_a_menu_row_a_go_to_key_runs_wears_that_key(browser, serve):
-    """A row of the leaf's menu whose command a Go-to key already runs, as `g H` hides
+    """A row of the Leaf menu whose command a Go-to key already runs, as `g H` hides
     the annotations, says that key at its end and wears it as its Go-to chip, and the
     key does what the row does."""
     page = open_page(
@@ -1380,7 +1388,7 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
 def test_a_copy_control_s_code_copies(browser, serve):
     """A code block's Copy button wears a Go-to chip, and typing its code copies the
     block's source."""
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,
         serve(
@@ -1399,11 +1407,13 @@ def test_a_copy_control_s_code_copies(browser, serve):
     copy = next((code for route, code in routes.items() if "Copy" in route), None)
     assert copy, routes
     page.keyboard.press("Escape")
-    page.keyboard.press("g")
-    page.keyboard.type(copy)
-    page.wait_for_function(
-        "() => navigator.clipboard.readText().then(text => text.trim() === 'echo hello')"
-    )
+
+    def press():
+        page.keyboard.press("g")
+        page.keyboard.type(copy)
+
+    control = page.get_by_role("button", name="Copy code", exact=True)
+    assert copied_text(control, press).strip() == "echo hello"
 
 
 def heard_routes(page):
@@ -1446,7 +1456,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     expect(page.locator(CHIPS).first).to_be_visible()
     all_codes = address_codes(page)
     # The floating panel's comment field wears its named destination `C`; the 23 links
-    # and the floating panel's leaf share the generated lowercase namespace.
+    # and the Leaf icon share the generated lowercase namespace.
     assert "C" in all_codes
     codes = [code for code in all_codes if code != "C"]
     assert len(codes) == len(set(codes)) == 24
@@ -1771,7 +1781,7 @@ def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser,
         ),
     )
     page.keyboard.press("g")
-    # The two links, the floating panel's comment field (`C`), and its leaf (`o`).
+    # The two links, the floating panel's comment field (`C`), and its Leaf icon (`o`).
     expect(page.locator(CHIPS)).to_have_count(4)
     for chip in page.locator(CHIPS).all():
         expect(chip).to_be_visible()

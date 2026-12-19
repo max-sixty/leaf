@@ -11,7 +11,7 @@ swallowed. So this presses every control in every bundled package's worked examp
 import pytest
 from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
-from render_harness import Traffic, round_trip
+from render_harness import round_trip
 
 from leaf.pages.render_check.scheme import served
 from leaf.pages.render_check.widget_quality import (
@@ -142,7 +142,6 @@ def _example_pages(package):
 def open_served(browser, url):
     """The page a Leaf server serves at `url`, ready to be pressed."""
     page = browser.new_page(viewport=RENDER_VIEWPORT)
-    page.lf_traffic = Traffic(page)
     page.goto(url)
     wait_until_ready(page, served(page, url, "/api/state").json())
     rendered(page)

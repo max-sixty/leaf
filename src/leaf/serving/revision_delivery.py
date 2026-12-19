@@ -140,9 +140,9 @@ def runtime_settings(
     declared: Mapping[str, str | Literal[True] | None],
 ) -> str:
     """The script that says how a host delivered a document (`runtime/state/context.js`):
-    the layer generation it belongs to, its page root, the runtime entry, which is
-    the seam a harness finds either delivery by, and the registry probe, beside what
-    the host `declared` of its own. A served document's runs `bootstrap.js`; an
+    the identity of the layer it runs under, its page root, the runtime entry, which
+    is the seam a harness finds either delivery by, and the registry probe, beside
+    what the host `declared` of its own. A served document's runs `bootstrap.js`; an
     export's holds its payload as JSON (`data-lf-offline`)."""
     return runtime_element(
         "script",
@@ -541,8 +541,8 @@ def delivery_sheets(
     actually holds.
 
     The runtime's own chrome rules carry what they name inline, as data URLs: the
-    layer's mark, which the panel's leaf masks with, a package's replacement included.
-    Inline, the leaf is drawn in the first frame the panel mounts without an extra
+    layer's mark, which the Leaf icon masks with, a package's replacement included.
+    Inline, the Leaf icon is drawn in the first frame the panel mounts without an extra
     round trip; a preload of the mark missed when a script outside the page's own
     world, such as a test driver's or an extension's, styled it first.
     """

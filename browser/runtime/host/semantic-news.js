@@ -4,10 +4,18 @@
    module compares those readings after presentation. It remembers which source
    versions were observed, not a second account of what the page currently means.
 
-   The agent's activity is no news here: the page's status says it in the same seat a
-   notice would take, and panel/page-status.js announces a change of its kind. Rejected:
-   "Claude active on this page", which stands for four seconds in front of
-   the status line that names the agent's work.
+   News is heard, and the Leaf icon shows it: it answers the news with a motion as it
+   arrives (`newsMoment`) and goes on wearing a mark for it, so no notice repeats it
+   (transport/notifications.js). An agent's message is the Leaf icon's dot and its margin
+   marker's; something new on On Me is the Leaf icon's count, a failed answer included, since
+   the update it failed waits on the user there; and On Me emptying is the count's brief
+   green check. The words go to the live region alone (`semanticNewsWords`). The user
+   chose this over a line counting the messages and over a notice for each.
+
+   The agent's activity is no news here: the page's status says it in the panel's line,
+   and panel/page-status.js announces a change of its kind. Rejected: "Claude active on
+   this page" as a notice, which stands for four seconds in front of the status that
+   names the agent's work.
 
    New agent content is the server's `unread` reading, the same one the floating panel
    paints: a version is news the first time this tab sees it unread in a thread that
@@ -22,16 +30,12 @@
 
    On Me emptying is news, whoever emptied it: the user's last answer, one from another
    tab, or a revision that took the last question away. The list is the one the panel's
-   badge counts (state/on-list-api.js, `onUserCountAtom`). It announces its empty-view
-   words to the live region and triggers the leaf button's brief green check-pulse
-   (`on-me-empty`) without floating a passing peek pill over page content. */
-import { announces, moved } from "../state/thread/model.js";
+   badge counts (state/on-list-api.js, `onUserCountAtom`), and its words are its empty
+   view's. */
+import { announces } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
-import { agentSays, leafSays } from "../base/voice.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NOTHING_ON_ME } from "../state/on-lists.js";
-
-
 
 
 
@@ -64,7 +68,7 @@ export function semanticNewsReading(root                                    ) {
   };
 }
 
-// Unread agent content in the threads that announce it, oldest first. A failure reply
+// Unread agent content in the threads that announce it. A failure reply
 // is unread content too, but its news is the failed response's, announced from its
 // workflow.
 function unreadContent(threadView                       ) {
@@ -76,80 +80,43 @@ function unreadContent(threadView                       ) {
         return version === undefined ? [] : [{ thread: thread.id, message, version }];
       }),
     )
-    .filter(({ message }) => !("failure" in message && message.failure))
-    .sort((a, b) => Number(moved(a.message).seq) - Number(moved(b.message).seq));
+    .filter(({ message }) => !("failure" in message && message.failure));
 }
 
-// What the page asks of the user, with the agent message that holds each, if any. An
-// update handed back to them is a task, news through its failed response
-// (`responseFailures`).
+// What the page asks of the user, each question by its key with the agent message that
+// holds it, if any. An update handed back to them is a task, news through its failed
+// response (`responseFailures`).
 function userQuestions(items                          ) {
-  const held
-
-
-    = new Map();
-  for (const item of items) {
-    if (item.next_actor !== "user") continue;
-    const key =
-      item.thread === null ? ["page", item.id] : ["thread", item.thread, item.id];
-    held.set(JSON.stringify(key), {
-      source: item.id,
-      thread: item.thread,
-      message: item.message,
-    });
-  }
+  const held                             = new Map();
+  for (const item of items)
+    if (item.next_actor === "user")
+      held.set(JSON.stringify([item.thread, item.id]), item.message);
   return held;
 }
 
-function responseFailures(workflows                          ) {
-  const failures
-
-
-
-
-
-
-
-    = new Map();
-  for (const workflow of workflows) {
-    if (workflow.reason !== "handed_back") continue;
-    const source = workflow.failure;
-    if (!source) continue;
-    const key = identity(source);
-    if (!key) continue;
-    failures.set(key, {
-      key,
-      input: workflow.input,
-      thread: workflow.thread,
-      seq: workflow.seq,
-    });
-  }
-  return failures;
-}
+const responseFailures = (workflows                          ) =>
+  new Set(
+    workflows.flatMap(
+      ({ reason, failure }) =>
+        (reason === "handed_back" && failure && identity(failure)) || [],
+    ),
+  );
 
 export function observeSemanticNews(prior                     , reading             ) {
   const content = unreadContent(reading.thread);
   const questions = userQuestions(reading.questions);
   const failures = responseFailures(reading.workflows);
-  const first = prior === null;
   const observed = {
     content: new Set(prior?.content),
     failures: new Set(prior?.failures),
     questions: new Set(questions.keys()),
-    questionEpisodes: new Map(prior?.questionEpisodes),
     onMe: reading.onMe,
   };
   const news                 = [];
 
   for (const { thread, message, version } of content) {
     if (!observed.content.has(version))
-      news.push({
-        kind: "agent_content",
-        key: `content:${version}`,
-        thread,
-        message,
-        version,
-      });
+      news.push({ kind: "agent_content", thread, message });
     observed.content.add(version);
   }
   // What this tab has seen read: every other version a thread holds.
@@ -157,84 +124,36 @@ export function observeSemanticNews(prior                     , reading         
     for (const message of thread.msgs)
       if (message.content_version && !Object.hasOwn(thread.unread, message.id))
         observed.content.add(message.content_version);
-  for (const failure of failures.values()) {
-    if (!first && !observed.failures.has(failure.key))
-      news.push({
-        ...failure,
-        kind: "response_failure",
-        key: `response:${failure.key}`,
-      });
-    observed.failures.add(failure.key);
+  for (const key of failures) {
+    if (prior && !prior.failures.has(key)) news.push({ kind: "response_failure" });
+    observed.failures.add(key);
   }
-  for (const [key, question] of questions) {
-    if (prior?.questions.has(key)) continue;
-    const episode = (observed.questionEpisodes.get(key) ?? 0) + 1;
-    observed.questionEpisodes.set(key, episode);
-    if (!first)
-      news.push({
-        kind: "user_question",
-        key: `question:${key}:${episode}`,
-        sourceKey: key,
-        episode,
-        ...question,
-      });
-  }
-  if (prior && prior.onMe > 0 && reading.onMe === 0)
-    news.push({ kind: "on_me_empty", key: "on_me_empty" });
+  for (const [key, message] of questions)
+    if (prior && !prior.questions.has(key))
+      news.push({ kind: "user_question", message });
+  if (prior && prior.onMe > 0 && reading.onMe === 0) news.push({ kind: "on_me_empty" });
   return { observed, news };
 }
 
-// A waiting status-line notice drops assertions that the latest successfully
-// presented reading has since superseded. In particular,
-// an answer can replace a failure while the user's own command holds the line.
-export function currentSemanticNews(
-  news                         ,
-  reading             ,
-  observed              ,
-)                 {
-  const versions = new Set(unreadContent(reading.thread).map(({ version }) => version));
-  const questions = userQuestions(reading.questions);
-  const failures = responseFailures(reading.workflows);
-  return news.flatMap((item)                 => {
-    if (item.kind === "agent_content") return versions.has(item.version) ? [item] : [];
-    if (item.kind === "response_failure")
-      return failures.has(item.key.slice("response:".length)) ? [item] : [];
-    if (item.kind === "on_me_empty") return reading.onMe === 0 ? [item] : [];
-    return questions.has(item.sourceKey) &&
-      item.episode === observed.questionEpisodes.get(item.sourceKey)
-      ? [item]
-      : [];
-  });
-}
-
-// The one moment the panel's leaf answers a reading's news with (transport/notifications.js,
+// The one moment the Leaf icon answers a reading's news with (transport/notifications.js,
 // `gesture`), as it arrives: On Me emptying, else something new on it, which may come
-// with the agent's words that ask it, else those words. A failed response moves
-// nothing.
+// with the agent's words that ask it, else those words.
 export function newsMoment(news                         )                {
   if (news.some((item) => item.kind === "on_me_empty")) return "on-me-empty";
-  if (news.some((item) => item.kind === "user_question")) return "new-on-me";
+  if (news.some(({ kind }) => kind === "user_question" || kind === "response_failure"))
+    return "new-on-me";
   if (news.some((item) => item.kind === "agent_content")) return "reply";
   return null;
 }
 
-export function combineSemanticNews(
-  older                         ,
-  newer                         ,
-) {
-  return [...new Map([...older, ...newer].map((item) => [item.key, item])).values()];
-}
-
-// One clause per fact, joined by the middle dot the panel's line joins every fact with,
-// as parts each said by the agent or by Leaf (base/voice.js; transport/notifications.js, `notice`). A
-// single new message speaks for itself, its opening words in the agent's voice ("I
-// changed the route."), with whatever it asks of the user, since the question and the
-// message are one piece of news; that it replied, commented or edited its words is its
-// own act, which Leaf relays in its voice. Everything else is Leaf's news, set apart in
-// italic (glossary.md, "Reader-facing words"): what became of an answer, the counts, and
-// what else is new on the user's list by the list's name.
+// What the live region says of a reading's news: one clause per fact, joined by the
+// middle dot the panel's line joins every fact with. A single new message speaks for
+// itself by its opening words ("I changed the route."), with whatever it asks of the
+// user, since the question and the message are one piece of news. The rest are what
+// became of an answer, the counts, and what else is new on the user's list by the
+// list's name.
 const MESSAGE_WORDS = 60;
-export function semanticNewsNotice(news                         ) {
+export function semanticNewsWords(news                         )         {
   const content = news.filter((item) => item.kind === "agent_content");
   let questions = news.filter((item) => item.kind === "user_question");
   const clauses           = [];
@@ -244,34 +163,22 @@ export function semanticNewsNotice(news                         ) {
     const { message } = single;
     questions = questions.filter((item) => item.message !== message.id);
     const words = excerptWords(message.text, MESSAGE_WORDS);
-    clauses.push(
-      words
-        ? message.edited
-          ? [agentSays(`Edited: ${words}`)]
-          : [agentSays(words)]
-        : [agentSays(message.kind === "reply" ? "Replied" : "Commented")],
-    );
+    if (!words) clauses.push(message.kind === "reply" ? "Replied" : "Commented");
+    else clauses.push(message.edited ? `Edited: ${words}` : words);
   } else if (content.length) {
-    const replies = content.filter(({ message }) => message.kind === "reply");
+    const replies = content.every(({ message }) => message.kind === "reply");
     const threads = new Set(content.map((item) => item.thread)).size;
-    clauses.push([
-      leafSays(
-        replies.length === content.length
-          ? `${counted(content.length, "reply", "replies")} in ${counted(threads, "thread")}`
-          : `${counted(content.length, "agent message")} in ${counted(threads, "thread")}`,
-      ),
-    ]);
+    const messages = replies
+      ? counted(content.length, "reply", "replies")
+      : counted(content.length, "agent message");
+    clauses.push(`${messages} in ${counted(threads, "thread")}`);
   }
   const failed = news.filter((item) => item.kind === "response_failure").length;
-  if (failed)
-    clauses.push([failed === 1 ? NOT_ANSWERED : leafSays(`${failed} not answered`)]);
+  if (failed) clauses.push(failed === 1 ? NOT_ANSWERED.text : `${failed} not answered`);
   if (questions.length)
-    clauses.push([
-      leafSays(questions.length === 1 ? "New On Me" : `${questions.length} new On Me`),
-    ]);
-  if (news.some((item) => item.kind === "on_me_empty"))
-    clauses.push([leafSays(NOTHING_ON_ME)]);
-  return clauses.flatMap((clause, index) =>
-    index ? [leafSays(" · "), ...clause] : clause,
-  );
+    clauses.push(
+      questions.length === 1 ? "New On Me" : `${questions.length} new On Me`,
+    );
+  if (news.some((item) => item.kind === "on_me_empty")) clauses.push(NOTHING_ON_ME);
+  return clauses.join(" · ");
 }

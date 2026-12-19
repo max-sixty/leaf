@@ -22,9 +22,11 @@
    The target is the one a comment takes (`captured`), as a press's is, read from the
    page at each reading, as state/visual-parts.ts reads a visual's parts: `c`'s and `e`'s
    presses read it as they run. A reading that keeps it, such as the title and badge each
-   shows, follows focus and what a widget says on the focused element of the parts it
-   holds: each draw (`followLayout`), and each step of a widget's walk and its end
-   (records/walk-position.ts, `widgetPlace`), as a chart's keys move its point. */
+   shows, follows focus, the page's filings, whose ids say which element round the focus
+   a comment can name (readings/passages.js, `followFiling`), and what a widget says on
+   the focused element of the parts it holds: each draw (`followLayout`), and each step
+   of a widget's walk and its end (records/walk-position.ts, `widgetPlace`), as a chart's
+   keys move its point. */
 import { focused } from "../../dom/focus.js";
 import {
   aimTargetAt,
@@ -35,10 +37,11 @@ import { questionsAround, placeOf } from "../../records/current-target.js";
 import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
 
-import { followLayout } from "../../readings/passages.js";
+import { followFiling, followLayout } from "../../readings/passages.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { questionPlace, readWork } from "../../records/questions/place.js";
 import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
+import { questionNodeHere } from "../../records/questions/view.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`questionPlace`'s context), or null
@@ -63,28 +66,26 @@ function groupHolding(get          , node         ) {
   return answering ? null : group;
 }
 
-export function createCommentTarget({
-  currentLocationIn,
+function heldTarget(get          ) {
+  const held = focused(get);
+  if (!held || held === document.body) return null;
+  // Each draw of its parts a widget says on or inside the node, for a part only the
+  // widget names, and the page's filings, which say which element round it is one a
+  // comment can name.
+  followLayout(get, held);
+  widgetPlace(get);
+  followFiling(get);
+  if (inChrome(held) && heldThread(get)) return null;
+  const place = placeOf(get, held);
+  if (!place || inChrome(place)) return null;
+  if (place !== held) return aimTargetAt(place);
+  const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
+  if (working) return aimTargetAt(working);
+  const aim = focusTargetAt(held);
+  if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
+  const group = groupHolding(get, held);
+  return group ? aimTargetAt(group) : aim;
 }
 
- ) {
-  function heldTarget(get          ) {
-    const held = focused(get);
-    if (!held || held === document.body) return null;
-    // Each draw of its parts a widget says on or inside the node, for a part only the
-    // widget names.
-    followLayout(get, held);
-    widgetPlace(get);
-    if (inChrome(held) && heldThread(get)) return null;
-    const place = placeOf(get, held);
-    if (!place || inChrome(place)) return null;
-    if (place !== held) return aimTargetAt(place);
-    const working = held.matches(QUESTION_CONTROL) ? currentLocationIn(get) : null;
-    if (working) return aimTargetAt(working);
-    const aim = focusTargetAt(held);
-    if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
-    const group = groupHolding(get, held);
-    return group ? aimTargetAt(group) : aim;
-  }
-  return (get          ) => captured(heldTarget(get));
-}
+/** The target a comment or reaction at current focus acts on, read through `get`. */
+export const commentTarget = (get          ) => captured(heldTarget(get));

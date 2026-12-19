@@ -55,7 +55,7 @@
    `?` opens it from anywhere a key reaches, and the page's controls carry the same
    door as their Keyboard shortcuts row (base/page-controls.js), for a pointer. That row
    and the menu's search for a command open it from where the user was before stepping
-   into the panel (`openCommandReference`), and Escape returns to the panel's leaf. */
+   into the panel (`openCommandReference`), and Escape returns to the Leaf icon. */
 import {
   Atom,
   AtomRegistry,
@@ -77,7 +77,6 @@ import {
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
-import { repaint } from "../../dom/repaint.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -89,7 +88,7 @@ import {
 import { handBack } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -448,7 +447,7 @@ const opening =
 /** Open the reference: from the place the user held before stepping into the panel
  *  (`held`), where one is given, else from where they stand, with dismissal handing them
  *  back to `returnTo`, else to where they stood, and the search starting on `query`, as
- *  the leaf's menu passes on the words its own search holds, else on the words an
+ *  the Leaf menu passes on the words its own search holds, else on the words an
  *  opening a navigation ended held. */
 export function openCommandReference({
   held = null,
@@ -689,10 +688,19 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
       : null,
 });
 
+// Where the chosen command stands among the commands the search shows, which the
+// reference's walk reads, while the reference stands (`PlaceWalk`).
+const referencePlace = createStateAtom
+
+
+         (null);
+
 // Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
 // among the commands the search shows, once the draw that chose it has committed, and
 // go on saying it as the search narrows them, while that command stays chosen
-// (records/walk-position.js, `beginWalk`).
+// (records/walk-position.js, `beginWalk`). The Mount publishes the place its args name
+// now (`referencePlace`), which the walk's reading follows, and takes it away as the
+// reference closes, which ends the walk.
 export const PlaceWalk = Mount.make(
   "CommandReference.walk",
   {
@@ -713,27 +721,27 @@ export const PlaceWalk = Mount.make(
         id === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(RowRef.at(id)), Option.getOrNull);
-      let latest = args;
       let placed = args.walked;
-      let live = true;
+      let place = { ids: args.ids, chosen: args.chosen };
+      referencePlace.set(place);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          live = false;
-          repaint();
+          if (referencePlace.peek() === place) referencePlace.set(null);
         }),
       );
       yield* Stream.runForEach(changes, (next) =>
         Effect.gen(function* () {
-          latest = next;
+          place = { ids: next.ids, chosen: next.chosen };
+          referencePlace.set(place);
           if (next.walked === placed || next.chosen === null) return;
           placed = next.walked;
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];
           beginWalk(
             "shortcut-command",
-            () =>
-              live
-                ? listWalkPosition(latest.ids, latest.chosen, { noun: "Command" })
-                : null,
+            (get) => {
+              const at = get(referencePlace.atom);
+              return at && listWalkPosition(at.ids, at.chosen, { noun: "Command" });
+            },
             { list: () => ends },
           );
         }),
@@ -1261,7 +1269,7 @@ export function declareCommandReference({
       openCommandReference();
     },
   );
-  // The row's press stands where the user pressed it, such as the floating panel's leaf,
+  // The row's press stands where the user pressed it, such as the Leaf icon,
   // and is handed the location they had before stepping in. The reference opens from
   // that place, so its commands act there, as `?` pressed there would; closing it unrun
   // returns to the control that opened it.
@@ -1269,7 +1277,7 @@ export function declareCommandReference({
     key: "keyboard",
     rank: PAGE_CONTROL_RANK.keyboard,
     label: "Keyboard shortcuts",
-    shortcut: ["?"],
+    keysOf: open.command,
     group: "page",
     press: (held) => {
       const door = focused(readAtom);

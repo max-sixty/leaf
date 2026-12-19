@@ -1,6 +1,7 @@
 // Watches every DOM write a page makes, in its document and in each shadow root, and
-// every scroll write (at the end), from before the first byte parses. The browser
-// fixture installs it on every page a test opens (render_harness.watched).
+// every scroll write (at the end). The browser fixture installs it before parsing
+// (render_harness.watched). In a frame reusing its initial window it starts at
+// the first ready state change, before deferred modules but after inline scripts.
 //
 // A write that changes nothing is reported as an `unchanged-write` record through the
 // fixture's `__leafWatchFinding` binding, a browser problem that fails the test like any
@@ -10,9 +11,11 @@
 // node's data) change nothing when the place ends the script holding the value it
 // started with, whether the script restated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
-// it took out. A comment and an empty text node draw no content; renderers replace such
-// markers while updating real content, as Effect UI does where a component that draws
-// nothing comes and goes, so restoring only them is not judged.
+// it took out. Only elements and non-empty text draw content, so restoring only other
+// nodes is not judged: renderers replace a comment marker or an empty text node while
+// updating real content, as Effect UI does where a component that draws nothing comes
+// and goes, and Firefox's `document.open()` takes the doctype out in a record of its
+// own, which the written source then puts back.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
 // (browser/runtime/lib/keeps.js).
@@ -153,8 +156,8 @@
   const renderedChildren = (nodes) =>
     [...nodes].filter(
       (node) =>
-        node.nodeType !== Node.COMMENT_NODE &&
-        !(node.nodeType === Node.TEXT_NODE && node.data === ""),
+        node.nodeType === Node.ELEMENT_NODE ||
+        (node.nodeType === Node.TEXT_NODE && node.data !== ""),
     );
   const restored = (target, records, readings) => {
     const frameRecords = new Set(
@@ -251,10 +254,7 @@
     (() => {
       let booted = false;
       return (what, node) =>
-        !booted &&
-        what === "children" &&
-        node === node.ownerDocument.body &&
-        (booted = true);
+        !booted && what === "children" && node === document.body && (booted = true);
     })(),
     // On a plain host page (without Leaf's `#lf-source` body mount), each portable
     // `lf-*` custom element performs the same one-time Effect UI mount directly into
@@ -364,7 +364,7 @@
   // roundtrips that changed eligibility; unrelated restatements remain failures.
   // Enumeration must not keep a discarded component's shadow tree alive. Detached
   // trees still retained by the page remain observable, including closed roots.
-  const trees = new Set([new WeakRef(document)]);
+  const trees = new Set();
   function* liveTrees() {
     for (const reference of trees) {
       const tree = reference.deref();
@@ -514,7 +514,11 @@
     attributeOldValue: true,
     characterDataOldValue: true,
   };
-  observer.observe(document, options);
+  const watchTree = (tree) => {
+    trees.add(new WeakRef(tree));
+    observer.observe(tree, options);
+  };
+  window.lfWatchPlatform.onDocument(watchTree);
   // An instrument reads a page by changing it and putting it back: the render check
   // resolves a paint through a custom property set on the element and renders a widget
   // at its authored baseline before restoring it, and a test lifts a state off a control
@@ -634,8 +638,7 @@
   const attachShadow = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (init) {
     const root = attachShadow.call(this, init);
-    trees.add(new WeakRef(root));
-    observer.observe(root, options);
+    watchTree(root);
     return root;
   };
 })();

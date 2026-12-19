@@ -34,6 +34,7 @@ import {
   AtomRegistry,
   BrowserHost,
   Component,
+  Context,
   Effect,
   Fiber,
   Html,
@@ -48,14 +49,15 @@ import {
   gestureAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
-import { mountRepaint } from "/runtime/dom/repaint.js";
-import { nextRender } from "/runtime/lib/frame-pass.js";
+import { callbacksPending, nextRender } from "/runtime/lib/frame-pass.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { after } from "node:test";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];
+// The frame's pass, once the work queued for it has run.
+const frame = () => new Promise((resolve) => nextRender(resolve));
 
 test("generated addresses retain members and expand the last shortest leaf", () => {
   const members = Array.from({ length: 5 }, (_, id) => ({ id }));
@@ -90,15 +92,18 @@ const Root = Html.component({
 }
 
 // Each case's map draws its chips as a vocabulary's view does (`hintChips`), in a root of
-// its own.
+// its own, which asks the case's session to measure as a vocabulary's layer provides it
+// (`HintMeasure`).
 let maps = 0;
-function chipsLayer(t, state) {
+function chipsLayer(t, state, measure) {
   maps += 1;
-  const Layered = hintChips(`FixtureHints${maps}`, state, "fixture-hints");
+  const Measure = Context.Service(`FixtureHints${maps}.measure`);
+  const Layered = hintChips(`FixtureHints${maps}`, state, "fixture-hints", Measure);
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(BrowserHost.mount(Layered, {}, at)).pipe(
+      Effect.provide(Layer.succeed(Measure, measure)),
       Effect.provide(documentRuntime.layer),
     ),
   );
@@ -114,7 +119,7 @@ function hintMap(t, names) {
   t.after(
     provideDocumentLayer(
       document,
-      Notifications.layer.pipe(
+      Notifications.layer(() => false).pipe(
         Layer.provide(
           Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         ),
@@ -125,7 +130,15 @@ function hintMap(t, names) {
     id: "fixture.hint",
     choose: { title: "go there", description: "Go to the heard target" },
   });
-  const layer = chipsLayer(t, state);
+  // How many times the layer has asked the session to measure as the tree drew.
+  let asks = 0;
+  const layer = chipsLayer(t, state, {
+    drawn: () => {
+      asks += 1;
+      hints.measure.drawn();
+    },
+    moved: () => hints.measure.moved(),
+  });
   const links = new Map();
   const link = (name) => {
     if (!links.has(name)) {
@@ -188,7 +201,6 @@ function hintMap(t, names) {
       all: "All hints.",
     },
   });
-  hints.mount();
   // The notices a vocabulary's Command hands each step, and the session as a press
   // reaches it through one.
   const say = getService(Notifications);
@@ -220,6 +232,8 @@ function hintMap(t, names) {
   });
   return {
     session,
+    state,
+    asks: () => asks,
     // The keys of the rows that run now, as an atom that follows them reads them.
     keys: () =>
       documentRuntime.registry
@@ -227,11 +241,12 @@ function hintMap(t, names) {
         .filter(({ does }) => does === "runs")
         .flatMap(({ keys }) => keys)
         .join(" ") || null,
-    // A paint where a frame would run one, and the draws it starts, which a chip whose
-    // seat stood takes in Effect UI's flush (chip-seats.js), and the seating after them,
-    // all in the microtasks that end this task.
+    // A measurement, as the layer asks for one once the tree has drawn, run in the
+    // frame's pass, and the draws it starts, which a chip whose seat stood takes in
+    // Effect UI's flush (chip-seats.js), and the seating after them.
     paint: async () => {
-      session.paint();
+      hints.measure.drawn();
+      await frame();
       await afterTask();
     },
     layer,
@@ -288,7 +303,7 @@ function hintMap(t, names) {
 // hides where it found no room, nor the chip, which the map hides where it doesn't
 // show, is hidden.
 const shows = (chip) =>
-  !chip.closest(".lf-chip-unplaced") &&
+  !chip.closest(".lf-paint-unplaced") &&
   chip.style.visibility !== "hidden" &&
   chip.closest(".lf-chip-seat").style.visibility !== "hidden";
 
@@ -309,7 +324,7 @@ test("arming reads the scene once it is drawn, and offers the map's rows until t
   const map = hintMap(t, ["one", "two"]);
   const armed = map.session.arm();
   assert.equal(map.reads(), 0);
-  assert.equal(map.session.offered(), true);
+  assert.equal(readAtom(map.state.offered), true);
   await armed;
   assert.equal(map.reads(), 1);
   await map.paint();
@@ -320,9 +335,9 @@ test("arming reads the scene once it is drawn, and offers the map's rows until t
 test("a map whose reading finds no member stops offering its rows once read", async (t) => {
   const map = hintMap(t, []);
   const armed = map.session.arm();
-  assert.equal(map.session.offered(), true);
+  assert.equal(readAtom(map.state.offered), true);
   await armed;
-  assert.equal(map.session.offered(), false);
+  assert.equal(readAtom(map.state.offered), false);
 });
 
 // The rows read the map through `get`, so the keys their scope says follow it, with no
@@ -656,7 +671,7 @@ test("without character routes a walk shows each chip in the seat it stood in", 
 test("a map disarmed before its draw is seated leaves no chip", async (t) => {
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
-  map.session.paint();
+  map.session.measure.drawn();
   map.session.disarm();
   await map.paint();
   assert.deepEqual(map.shown(), []);
@@ -701,31 +716,73 @@ test("a filter narrows the map to the members it keeps, their codes and seats un
   assert.equal(seat.style.cssText, stood);
 });
 
-// The walk's rows stand on whether the filtered map holds anyone, so a re-read that
-// empties or refills it asks for the keys again even while the unfiltered scene still
-// holds members.
-test("a re-read that empties or refills a filtered map repaints the keys", async (t) => {
+// The walk's rows and the words Go-to says of an empty map stand on whether the
+// filtered map holds anyone, so a reading of that follows a re-read that empties or
+// refills it even while the unfiltered scene still holds members.
+test("a re-read that empties or refills a filtered map moves what it offers", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
-  let frames = 0;
-  const frame = () => new Promise((resolve) => nextRender(resolve));
-  mountRepaint([() => frames++]);
-  t.after(() => mountRepaint([]));
+  const offers = [];
+  t.after(
+    documentRuntime.registry.subscribe(map.state.offered, (on) => offers.push(on)),
+  );
   await map.session.arm();
   map.filter(({ name }) => name.startsWith("t"));
   await map.paint();
-  await frame();
   assert.equal(map.canChoose(), false);
 
-  for (const scene of [["one"], ["one", "two"]]) {
+  for (const [scene, offered] of [
+    [["one"], false],
+    [["one", "two"], true],
+  ]) {
     map.show(scene);
     map.session.invalidate();
-    await frame();
-    const before = frames;
     await map.paint();
-    await frame();
-    assert.ok(frames > before, `no repaint after the map read ${scene}`);
+    assert.equal(offers.at(-1), offered, `what the map offers once it read ${scene}`);
   }
   assert.deepEqual(map.shown(), ["s"]);
+});
+
+// The draws a measurement causes, of the chips and of their seats, each ask the session
+// to measure again once they commit (`HintMeasure`, `drawn`). That measurement finds the
+// scene the last one read, so it writes nothing and draws nothing, and the page then
+// asks for no frame and measures nothing more.
+test("a measurement's own draws are each measured once and write nothing", async (t) => {
+  const map = hintMap(t, ["one", "two"]);
+  const settled = async () => {
+    for (let frames = 0; callbacksPending() && frames < 8; frames += 1) await frame();
+    assert.equal(callbacksPending(), false, "the page still asks for frames");
+  };
+  await map.session.arm();
+  await map.paint();
+  await settled();
+  let writes = 0;
+  t.after(
+    documentRuntime.registry.subscribe(map.state.scene.atom, () => {
+      writes += 1;
+    }),
+  );
+  // Each measurement of an armed map asks whether the document holds the keyboard
+  // (focus-targets.js, `documentHoldsKeys`) once.
+  const measured = t.mock.method(document, "hasFocus", () => true);
+  const asked = map.asks();
+
+  map.move("one", 100);
+  map.session.invalidate();
+  await settled();
+  assert.equal(writes, 1);
+  const draws = map.asks() - asked;
+  assert.ok(draws > 0, "the measurement's draws asked for no measurement");
+  assert.ok(
+    measured.mock.callCount() <= 1 + draws,
+    `${measured.mock.callCount()} measurements for one change and ${draws} draws`,
+  );
+
+  // At rest, nothing measures again.
+  const measurements = measured.mock.callCount();
+  for (let frames = 0; frames < 4; frames += 1) await afterTask();
+  assert.equal(callbacksPending(), false);
+  assert.equal(measured.mock.callCount(), measurements);
+  assert.equal(writes, 1);
 });
 
 // A revision or an opening disclosure moves the page under an armed map with no scroll:
@@ -809,7 +866,6 @@ test("a map disarmed while its scene is arriving stops looking", async (t) => {
     return [heldAtStart(1)];
   };
   map.session.arm();
-  const frame = () => new Promise((resolve) => nextRender(resolve));
   while (looks === 0) await frame();
   map.session.disarm();
   const seen = looks;

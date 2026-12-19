@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import focus, render_reactions, walk_words
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -56,6 +56,7 @@ from render_harness import (
     selection_field,
     sending,
     suggestion_control,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -70,7 +71,7 @@ from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import layout_passes
 
 # The keys of the bar's other responses, in each engine.
@@ -822,6 +823,39 @@ def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serv
     page.keyboard.press("c")
     expect(choices).to_have_count(0)
     expect(page.locator("leaf-text")).not_to_be_focused()
+
+
+FIELD_PAGE = leaf_page(
+    "a suggestion beside a field",
+    """
+<h1 id="h">Feeder notes</h1>
+<p id="replace">The camera survey found two dead zones.
+  <lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion></p>
+<p><label>Feeder <input id="feeder" type="text"></label></p>
+""",
+)
+
+
+def test_focus_entering_a_field_puts_the_margin_s_reactions_away_and_stays(
+    browser, serve
+):
+    """Focus that enters a box taking letters while the margin's reactions stand, as a
+    page's script moving it there, puts them away as Escape does, so the user's typing
+    goes into the box rather than choosing a reaction. They went there, so they stay."""
+    page = open_page(browser, serve(FIELD_PAGE))
+    item = page.locator('[data-lf-margin-for="sug-refill"]')
+    focus_item(page, "#sug-refill")
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    field = page.locator("#feeder")
+    field.focus()
+    expect(item.locator(MARGIN_RESPONSES)).to_have_count(0)
+    expect(field).to_be_focused()
+    page.keyboard.type("12")
+    expect(field).to_have_value("12")
 
 
 def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serve):
@@ -1919,41 +1953,7 @@ def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, se
                 }
             },
             layer_widgets={
-                "lf-staged.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const Stage = Mount.make(
-  'test/ReactionStaged',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-staged');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const Staged = Html.component({
-  name: 'ReactionStaged',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(Stage({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-staged', Staged);
-"""
+                "lf-staged.js": (WIDGET_FIXTURES / "inner-shadow-staged.js").read_text()
             },
         ),
     )
@@ -2559,7 +2559,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.tap()
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def centre(emoji):
         box = strip.locator(f'.lf-react[data-lf-emoji="{emoji}"]').bounding_box()
@@ -2702,8 +2702,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
     }"""
     # The trigger stands ringed from the keyboard as it is pressed, a ring the platform
     # would otherwise carry onto the reaction the press puts the user on.
-    page.keyboard.press("Shift")
-    trigger.focus()
+    tab_onto(trigger)
     assert trigger.evaluate("node => node.matches(':focus-visible')")
     trigger.click()
     selected = strip.locator('.lf-react[data-lf-emoji="👍"]')

@@ -18,9 +18,9 @@
    A send moves the box it was sent from, once the user saw it, by no more than the turn
    it adds above it, and no lower than the line typing keeps it within, even once the
    user is outside the box; a box out of view lands the turn around it
-   (`sendLanding`). A box growing under the user's keystrokes keeps its controls in
-   the band and the words just above it beside it. Growth reveals the writing area
-   alone; earlier turns the reader has passed stay out of view. Every box a thread or a
+   (`readSendFoot`, `landSend`). A box growing under the user's keystrokes keeps its
+   controls in the band and the words just above it beside it. Growth reveals the
+   writing area alone; earlier turns the reader has passed stay out of view. Every box a thread or a
    seat holds answers both, whichever owner built it. The climbs cross shadow roots,
    since a widget may draw a thread inside its own tree and still be scrolled by the
    page, and the box that scrolls a thread is the reading region's (`scrollerFor`). A
@@ -31,11 +31,11 @@
    the turn the user was reading, even when it is not the latest one. A thread opened
    for reading, on a card or in the panel's view, shows its first unread turn, else
    its latest (`showReturnTurn`). */
+import { Schema } from "/vendor/effect-ui.js";
 import { setScroll } from "../../dom/arrivals.js";
 import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
 import { userScrollport } from "../../lib/scroll-range.js";
 import { scrollBehavior } from "../../dom/motion.js";
-import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
@@ -255,14 +255,20 @@ export function scrollThreadIntoView(
   landThread(held, control, behavior, block);
 }
 
-// Taken as the user sends, before the send draws anything; the step it returns is taken
-// once the send has left the user on the thread (landing.js, `landSent`). The box the
-// user sent from was under their aim, and Send and the caret stood at its foot. In flow,
+// Where the box the user sends from stands, read as they send, before the send draws
+// anything, for the landing the surface takes once it has drawn the sent turn
+// (`landSend`). Each surface that draws a reply box lands the sends it draws: the
+// thread's card in the run that draws the sent turn (card.ts, `CardWork`), the floating
+// panel's view as its card draws it (panel/panel-thread-controller.js, `drawn`), and a
+// package's reader, whose sent turn is a message part it paints, in the paint that
+// draws it (primary-reader.js, `sends`). The box the user sent from
+// was under their aim, and Send and the caret stood at its foot. In flow,
 // its new turn grows the thread just above it, so the box goes down by what the turn
 // adds, less what the emptied box gives back, as an append region lets it
 // (`browser/AGENTS.md`, "The page holds still under the user's aim"), until its foot
 // meets the band's foot, the line typing keeps it within (`revealWritingArea`); a foot
-// already past that line stays where it stood.
+// already past that line stays where it stood. Null for a box that didn't stand shown
+// in flow.
 // Rejected: landing the thread around the box, which aimed at the thread's foot and its
 // focus ring's room while the thread fitted and at the row's foot once it did not, so
 // the box stepped by the line between them; and holding the box where it stood, which
@@ -276,34 +282,37 @@ export function scrollThreadIntoView(
 // The geometry owner then preserves the landed end while it fits that room. The
 // sent turn's `unfoldBlock` and any reply-row shrink present the send on one clock, so
 // the landing stays one instant scroll.
-export function sendLanding(input: Element) {
+export const SendFootSchema = Schema.NullOr(
+  Schema.Struct({ foot: Schema.Number, within: Schema.Number }),
+);
+export type SendFoot = NonNullable<typeof SendFootSchema.Type>;
+// The row's foot on screen, and below the top of the thread it grows in.
+const footOf = (held: Element, row: Element): SendFoot => ({
+  foot: edgeAt(row, "bottom"),
+  within: row.getBoundingClientRect().bottom - held.getBoundingClientRect().top,
+});
+export function readSendFoot(input: Element): SendFoot | null {
   const held = input.closest(THREAD);
-  if (!held) return () => {};
-  const reply = replyRowOf(held, input);
-  // The row's foot on screen, and below the top of the thread it grows in.
-  const read = (row: Element) => ({
-    foot: edgeAt(row, "bottom"),
-    within: row.getBoundingClientRect().bottom - held.getBoundingClientRect().top,
-  });
-  const stood =
-    reply && !pinnedReply(reply) && !separateTranscript(held) && alreadyShown(reply)
-      ? { row: reply, ...read(reply) }
-      : null;
-  return () => {
-    const mayLand = retainUserIntent({ available: () => held.isConnected });
-    void whenDocumentPresented()
-      .then(() => {
-        if (!mayLand() || !input.isConnected) return;
-        if (stood === null || !held.contains(stood.row))
-          return scrollThreadIntoView(held, input, "instant");
-        const reply = stood.row;
-        // Where the send's own growth takes the foot, whatever scrolled meanwhile.
-        returnTo(reply, "bottom", stood.foot + read(reply).within - stood.within);
-        revealWritingArea(held, input, reply);
-        if (edgeAt(reply, "bottom") < stood.foot) returnTo(reply, "bottom", stood.foot);
-      })
-      .catch(() => {});
-  };
+  const reply = held && replyRowOf(held, input);
+  return held &&
+    reply &&
+    !pinnedReply(reply) &&
+    !separateTranscript(held) &&
+    alreadyShown(reply)
+    ? footOf(held, reply)
+    : null;
+}
+/** Land the send from the reply box of the thread `held` draws, which stood at `stood`
+ *  as it sent (`readSendFoot`), once the surface has drawn the sent turn. */
+export function landSend(held: Element, stood: SendFoot | null) {
+  const input = held.querySelector(SAY_BOX);
+  if (!input) return;
+  const reply = stood && replyRowOf(held, input);
+  if (!stood || !reply) return scrollThreadIntoView(held, input, "instant");
+  // Where the send's own growth takes the foot, whatever scrolled meanwhile.
+  returnTo(reply, "bottom", stood.foot + footOf(held, reply).within - stood.within);
+  revealWritingArea(held, input, reply);
+  if (edgeAt(reply, "bottom") < stood.foot) returnTo(reply, "bottom", stood.foot);
 }
 
 // A box growing or shrinking under the user's own keystrokes keeps two things: its

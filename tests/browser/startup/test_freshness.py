@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 import pytest
 from in_page import startup_freshness
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
     declare_work,
@@ -16,6 +17,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     LONG_PAGE,
+    ChromiumSays,
     _traffic,
     consume_browser_errors,
     expect_preview_words,
@@ -694,9 +696,12 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
     assert "_leaf-recovered" not in page.evaluate("location.href")
     page.unroute(f"**/{lost}", lose)
     page.unroute("**/registry.json", probe)
-    consume_browser_errors(
-        page, lost, "registry.json", "net::ERR_INTERNET_DISCONNECTED"
-    )
+    # Chromium reports every load the network lost; Firefox only a module's, so the
+    # lost stylesheet and the registry probe leave its console nothing.
+    reports = [ChromiumSays("net::ERR_INTERNET_DISCONNECTED")]
+    if lost.endswith(".js"):
+        reports.append(lost)
+    consume_browser_errors(page, *reports)
 
 
 def test_a_failing_clock_selector_on_calibration_does_not_abort_state_application(
@@ -710,30 +715,6 @@ def test_a_failing_clock_selector_on_calibration_does_not_abort_state_applicatio
         "content": "empty",
         "example": '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe>',
     }
-    module = """
-import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
-import { Clock, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const FailingClock = UiAtom.share(
-  Atom.make((get) => {
-    const now = get(Clock.atom);
-    if (window.__clockFail) throw new Error('clock selector threw on calibration');
-    return now;
-  }),
-  { name: 'FailingClock' },
-);
-const Probe = Html.component({
-  name: 'FailingClockProbe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  reads: { now: FailingClock },
-}).make({
-  init: () => null,
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(h.reads.now)))),
-});
-
-export default defineWidget('lf-failing-clock-probe', Probe);
-"""
     page = open_page(
         browser,
         serve(
@@ -742,7 +723,11 @@ export default defineWidget('lf-failing-clock-probe', Probe);
                 '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe></main>',
             ),
             layer_registry={"lf-failing-clock-probe": entry},
-            layer_widgets={"lf-failing-clock-probe.js": module},
+            layer_widgets={
+                "lf-failing-clock-probe.js": (
+                    WIDGET_FIXTURES / "failing-clock-probe.js"
+                ).read_text()
+            },
         ),
     )
     page.evaluate("() => { window.__clockFail = true; }")

@@ -1,4 +1,4 @@
-/* A moving widget for readiness and covered-word checks.
+/* Compiled from drift.ts by build/typescript.mjs; edit that file. */ /* A moving widget for readiness and covered-word checks.
  * Its offset is authoritative; deep stages animated words in a shadow root, and
  * bare deliberately omits their element so the page must refuse presentation. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
@@ -19,7 +19,7 @@ const DriftMount = Mount.make(
       bare: Schema.Boolean,
     },
   },
-  (host, initial, changes) =>
+  (host             , initial, changes) =>
     Effect.suspend(() => {
       let current = initial.offset;
       if (initial.deep) {

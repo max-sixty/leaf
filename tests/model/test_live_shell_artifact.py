@@ -12,7 +12,7 @@ from leaf.records.revisioning import activate_source
 from leaf.serving.revision_delivery import json_script, layer_import_map
 from leaf.source.revision_artifact import read_artifact
 from leaf.source.runtime_selection import executing
-from leaf.source.vocabulary import load_registry
+from leaf.source.vocabulary import load_registry, page_layer
 from leaf_website.live_shell import write_live_shell
 
 
@@ -110,9 +110,11 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         assert f'data-lf-probe="{root}/registry.json"' in document
         assert f'href="{page_root}/" data-lf-runtime' in document
         assert additions in document
-        assert (
-            json.loads((resources / "registry.json").read_text()) == artifact.registry
-        )
+        # The revision's vocabulary, in the layer its documents run under.
+        assert json.loads((resources / "registry.json").read_text()) == {
+            **artifact.registry,
+            "$layer": page_layer(page_dir, revision),
+        }
         assert (
             resources / "page" / "nested" / "value.js"
         ).read_text() == f"export const value = {version};"

@@ -16,6 +16,7 @@ from render_harness import (
     panel_settled,
     resized,
     root_overflow,
+    tab_onto,
     write,
 )
 
@@ -59,8 +60,9 @@ def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, 
     )
     reading_page.add_style_tag(content=":root { font-size: 20px; }")
     after = sizes(reading_page)
+    # Firefox resolves a computed length to its 1/60 px layout unit, Chromium exactly.
     for name in ("prose", "code"):
-        assert after[name] == before[name] * 1.25, after
+        assert after[name] == pytest.approx(before[name] * 1.25, abs=1 / 60), after
     assert after["badge"] == 23, after
     choice = reading_page.get_by_role("checkbox", name="Include notes")
     choice.press("Space")
@@ -761,8 +763,9 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
     assert nested.evaluate(style, "paddingLeft") == direct.evaluate(
         style, "paddingLeft"
     )
-    mark.click()
-    page.keyboard.press("Space")
+    # Reached by Tab, which rings it in every engine: a key after a click rings it
+    # only where the browser's `:focus-visible` takes that key, as Chromium's does.
+    tab_onto(mark)
     rendered(page)
     assert nested.evaluate(style, "outlineStyle") == "solid"
     assert mark.evaluate(style, "outlineStyle") == "none"

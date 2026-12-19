@@ -1068,6 +1068,12 @@ export function mountHistory({
         if (!placed && record?.page && placesPage(record.page))
           restorePlace(record.page, null, mayReturn);
         else if (!placed) event.scroll();
+        // Firefox and WebKit may apply the traversal after this placement and move
+        // the page as they do (above), even while the thread view below is still
+        // opening, which moves no scroller. Once they have, the first block on screen
+        // goes back to where the placement stood it.
+        const mark = readingBlock() ?? document.documentElement;
+        const stood = mark.getBoundingClientRect().top;
         // The thread view opens or goes once the page stands where the entry left it,
         // so a card takes its side against the page the user returns to: opened
         // against the page they leave, it stood below its words and over them once
@@ -1076,15 +1082,16 @@ export function mountHistory({
         // view of the very thread the entry names.
         await claimAndReturn(url, record ?? null, mayReturn);
         if (!mayReturn() || (!placed && !record)) return;
-        // Firefox and WebKit may apply the traversal after this placement and move
-        // the page as they do (above). Once they have, the first block on screen goes
-        // back to where the placement stood it. Firefox also drops focus to the body
-        // as it applies the traversal (Firefox 160), so the node the return put the
-        // user on takes it back, with its caret.
+        // Firefox also drops focus to the body as it applies the traversal (Firefox
+        // 160), and collapses the page's selection, so the node the return put the
+        // user on takes focus back, with its caret or the words the return selected.
         const returned = record ? deepFocus() : null;
         const caret = readCaret(returned);
-        const mark = readingBlock() ?? document.documentElement;
-        const stood = mark.getBoundingClientRect().top;
+        const selection = getSelection();
+        const selected =
+          returned && !caret && selection && !selection.isCollapsed
+            ? drawnEnds(selection)
+            : null;
         await applied;
         if (!mayReturn()) return;
         if (
@@ -1093,7 +1100,10 @@ export function mountHistory({
           returned.isConnected &&
           deepFocus() === document.body
         )
-          mayReturn.handoff(() => focusDestination(returned, "return", { caret }));
+          mayReturn.handoff(() => {
+            focusDestination(returned, "return", { caret });
+            if (selected) selectEnds(...selected);
+          });
         if (!mark.isConnected) return;
         const moved = mark.getBoundingClientRect().top - stood;
         if (moved)

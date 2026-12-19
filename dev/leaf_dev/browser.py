@@ -18,6 +18,7 @@ from pathlib import Path
 import click
 from playwright.sync_api import (
     Browser,
+    CDPSession,
     FrameLocator,
     Locator,
     Page,
@@ -140,9 +141,22 @@ ENGINES = ("chromium", "firefox", "webkit", "ios")
 # so any test can trip it, and the browser fixtures fail a test on that warning as on
 # one the page raised. Mode 0 (`nsIBounceTrackingProtection.MODE_DISABLED`) leaves the
 # feature off.
+#
+# A page reading the clipboard that another page or program wrote makes Firefox ask
+# the user to press a Paste menu first, which no headless run can press, so the read
+# never settles and a test waits out its worker. Firefox's own testing switch reads it
+# unasked, as Chromium does once its context holds the permission.
+#
+# Firefox sends a wheel to the box the last wheel scrolled until 1.5 s have passed
+# without one (`mousewheel.transaction.timeout`), wherever the pointer has gone since
+# within that box, so a wheel over a scrolling box inside a page the last wheel
+# scrolled scrolls the page, or the box, by how soon it came. At 0 each wheel scrolls
+# what stands under the pointer, as each of Chromium's wheel gestures does.
 FIREFOX_PREFS = {
     "ui.prefersReducedMotion": 0,
     "privacy.bounceTrackingProtection.mode": 0,
+    "dom.events.testing.asyncClipboard": True,
+    "mousewheel.transaction.timeout": 0,
 }
 
 
@@ -354,6 +368,25 @@ def screenshot(page) -> bytes:
     return page.screenshot()
 
 
+def chromium_alone(page: Page | Browser, reading: str) -> None:
+    """Skip the test asking for `reading`, one only Chromium gives, where `page` (or
+    the browser itself) is another engine's, as under the suite's `--browser firefox`:
+    the test has run in that engine as far as the question."""
+    browser = page.context.browser if isinstance(page, Page) else page
+    if browser and browser.browser_type.name != "chromium":
+        import pytest
+
+        pytest.skip(reading)
+
+
+def devtools(page: Page) -> CDPSession:
+    """A DevTools protocol session on `page`, for a reading or input only Chromium gives,
+    such as which rule drew a ring, the accessibility tree or a touch from the mouse
+    (`chromium_alone`)."""
+    chromium_alone(page, "reads Chromium's DevTools protocol")
+    return page.context.new_cdp_session(page)
+
+
 @contextmanager
 def chromium_metrics(page: Page, *, ticks: bool = False):
     """Read Chromium's counts of `page`'s renderer work for the life of the block:
@@ -361,7 +394,7 @@ def chromium_metrics(page: Page, *, ticks: bool = False):
     such as `LayoutCount`, `RecalcStyleCount`, `Nodes` and `TaskDuration`, the
     main thread's time in its tasks in seconds. With `ticks` its times are thread
     ticks, the CPU the thread spent, rather than wall time."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     session.send("Performance.enable", {"timeDomain": "threadTicks"} if ticks else {})
     try:
         yield lambda: {
@@ -379,7 +412,8 @@ def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]
     out n boxes because something had changed them (`dirtyObjects`). A slow host
     scarcely changes a count, so it bounds what a change reaches rather than how long
     it takes. The trace records every tab, so the page is the only one working while
-    `act` runs."""
+    `act` runs. Only Chromium traces (`chromium_alone`)."""
+    chromium_alone(page, "reads Chromium's trace")
     browser = page.context.browser
     assert browser is not None
     browser.start_tracing(page=page, categories=["devtools.timeline"])
@@ -401,9 +435,7 @@ def slow_cpu(page: Page, rate: float) -> None:
     """Run Chromium's CPU for `page` `rate` times slower, through CDP, as on a slower
     machine than this one. Set before the page navigates, the throttle holds through
     every later navigation of the page."""
-    page.context.new_cdp_session(page).send(
-        "Emulation.setCPUThrottlingRate", {"rate": rate}
-    )
+    devtools(page).send("Emulation.setCPUThrottlingRate", {"rate": rate})
 
 
 def load(page: Page, address: str) -> None:
@@ -544,18 +576,19 @@ def scroll_settled(page, scroller=None, axis="y"):
         ) from None
 
 
-# The floating panel's row ends in the leaf, which counts what waits on the user
-# on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and opens the On view on the tab those
-# marks point at (panel/floating-panel.js, `leafOpens`). While a mode or search stands, its
-# way out (`.lf-fp-row > .lf-fp-exit`) stands before it. A view's Close
-# (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another view's head line instead.
+# The floating panel's row ends in the Leaf icon, which counts what waits on the user
+# on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and opens
+# the On view on the tab those marks point at (panel/floating-panel.js, `leafOpens`).
+# While a mode or search stands, its way out (`.lf-fp-row > .lf-fp-exit`) stands
+# before it. A view's Close (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another
+# view's head line instead.
 LEAF = ".lf-fp-leaf"
 
 # The floating panel (runtime/panel/floating-panel.js) is Leaf's one chrome: a row of the
-# field and the leaf, with a view opened above it, the leaf's menu among them. Its state
-# stands on its host as attributes: `data-lf-open` names the open view (menu, versions,
-# group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"` the panel
-# folded to the leaf.
+# field and the Leaf icon, with a view opened above it, the Leaf menu among them. Its
+# state stands on its host as attributes: `data-lf-open` names the open view (menu,
+# versions, group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"`
+# the panel folded to the Leaf icon.
 PANEL = ".lf-floating-panel"
 
 
@@ -606,10 +639,10 @@ def mouse_press(control: Locator) -> None:
 
 
 def unfold(page: Page | FrameLocator, press=mouse_press):
-    """Unfold a panel folded to the leaf, by `.` or where focus landed on a place its
-    row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the leaf.
-    When On Me items wait on the user, that press opens On Me in the same step
-    (panel/floating-panel.js, `pressLeaf`)."""
+    """Unfold a panel folded to the Leaf icon, by `.` or where focus landed on a place
+    its row alone would hide (panel/floating-panel.js, `giveWay`), with a press on the
+    Leaf icon. When On Me items wait on the user, that press opens On Me in the same
+    step (panel/floating-panel.js, `pressLeaf`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
         press(page.locator(LEAF))
@@ -619,7 +652,7 @@ def unfold(page: Page | FrameLocator, press=mouse_press):
 def unfold_row(page: Page | FrameLocator, press=mouse_press):
     """Stand the floating panel at its resting row with no view open above it,
     unfolding a folded panel and closing any open view (such as On Me opened by
-    unfolding, or a thread left open by an earlier send). When `<lf-panel-trigger>`
+    unfolding, or a thread left open by an earlier send). When `<lf-leaf-icon>`
     anchors the panel (`data-lf-anchored`), closing a view folds back to the seat,
     so close any open view first and press `.` to stand the bare row."""
     host = page.locator(PANEL)
@@ -639,12 +672,13 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
-    unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
-    point at; another view, mode or search is closed first by its exit. A press on the
-    leaf that folds a bare anchored row or closes a view the On view led to is followed by
-    a second press to open the On view. `page` may be a live sample's frame."""
-    # A mode's exit goes in the repaint frame. Read the controls only after the
-    # previous input has rendered, before choosing a pointer route.
+    unfolded first (`unfold`). From the row the Leaf icon opens the view on the tab its
+    marks point at; another view, mode or search is closed first by its exit. A press on
+    the Leaf icon that folds a bare anchored row or closes a view the On view led to is
+    followed by a second press to open the On view. `page` may be a live sample's
+    frame."""
+    # Read the controls only after the previous input has rendered, a mode's exit
+    # included, before choosing a pointer route.
     rendered(
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
     )
@@ -662,12 +696,12 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
 
 
 def open_menu(page: Page | FrameLocator, press=mouse_press):
-    """Open the leaf's menu by pointer, as a user reaches it from whatever the panel
-    shows, and return the menu's view. The leaf unfolds a folded panel; a list over the
-    menu goes back to it; otherwise the leaf opens the On view on the tab its marks
-    point at, unless the view stands already, and the Menu tab turns the view to the
-    menu. A press on the leaf that put away a view the On view led to, as a thread
-    opened from Threads, opens the view with the next."""
+    """Open the Leaf menu by pointer, as a user reaches it from whatever the panel
+    shows, and return the menu's view. The Leaf icon unfolds a folded panel; a list over
+    the menu goes back to it; otherwise the Leaf icon opens the On view on the tab its
+    marks point at, unless the view stands already, and the Menu tab turns the view to
+    the menu. A press on the Leaf icon that put away a view the On view led to, as a
+    thread opened from Threads, opens the view with the next."""
     host = page.locator(PANEL)
     leaf = page.locator(LEAF)
     on_view = re.compile("^(menu|on-list|threads)$")
@@ -697,9 +731,9 @@ def threads_tab(page: Page | FrameLocator, press=mouse_press):
 
 
 def open_on_me(page: Page | FrameLocator):
-    """Open On Me by pointer, as a user reaches it: the leaf, which opens the On view on
-    On Me while anything waits on the user, then On Me's tab where it opened on another,
-    and return the view."""
+    """Open On Me by pointer, as a user reaches it: the Leaf icon, which opens the On
+    view on On Me while anything waits on the user, then On Me's tab where it opened on
+    another, and return the view."""
     tab = on_tab(page, "On Me")
     if page.locator(PANEL).get_attribute("data-lf-open") != "on-list" or (
         tab.get_attribute("aria-pressed") != "true"
@@ -713,8 +747,8 @@ def open_on_me(page: Page | FrameLocator):
 def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
     thread opened over Threads by its way back, else by the Threads tab (`threads_tab`)
-    unless the leaf opened Threads itself. The view lists the open threads, then the
-    resolved ones folded under a Resolved heading (`show_resolved`)."""
+    unless the Leaf icon opened Threads itself. The view lists the open threads, then
+    the resolved ones folded under a Resolved heading (`show_resolved`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-open") == "threads":
         return

@@ -6,7 +6,7 @@ import re
 
 import pytest
 from in_page import anchors, widget_trips, widgets_code_and_documents
-from interact_support import append_carried_log_record, wait_for
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
@@ -14,6 +14,8 @@ from render_cases_widgets import LONG_LINE_DIFF_PAGE
 from render_harness import (
     ROOT,
     WORDS_RECTS,
+    allow_clipboard,
+    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -33,6 +35,7 @@ from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1199,7 +1202,7 @@ def test_enter_on_a_text_document_copies_its_words(browser, serve):
     text = "first = 1\nsecond = 2\n"
     page_data_model.cmd_data_set(serve.page_dir, "doc-text", text)
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     listing = page.locator("#doc pre")
     listing.focus()
     expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
@@ -1947,7 +1950,7 @@ def drawn_numbers(page, document):
     """The number each drawn row of the text document `document` shows, as
     [(line, text)], read off Chromium's layout tree, since script can't read the text a
     counter draws. A row the browser skips draws no number and is left out."""
-    snapshot = page.context.new_cdp_session(page).send(
+    snapshot = devtools(page).send(
         "DOMSnapshot.captureSnapshot", {"computedStyles": []}
     )
     strings = snapshot["strings"]
@@ -2325,11 +2328,12 @@ second line</pre></lf-text-document>
 """,
         ),
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 760},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 760},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     bar = page.locator("#walk .lf-code-bar")
@@ -2389,19 +2393,19 @@ def bracket(temp):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
 
-    def copies(selector, expected):
-        page.locator(selector).focus()
-        page.keyboard.press("Enter")
-        wait_for(
-            lambda: page.evaluate("navigator.clipboard.readText()").strip(),
-            lambda text: text == expected,
-            failure=f"Enter on {selector} never copied {expected!r}",
-        )
-
-    copies("#hint pre", "bracket(-1)")
-    copies("#walk .lf-code-source", 'def bracket(temp):\n    return "steel"')
+    page.locator("#hint pre").focus()
+    inner = page.locator(".lf-chrome .lf-code-copy")
+    assert (
+        copied_text(inner, lambda: page.keyboard.press("Enter")).strip()
+        == "bracket(-1)"
+    )
+    page.locator("#walk .lf-code-source").focus()
+    outer = page.locator("#walk .lf-code-bar").get_by_role("button", name="Copy code")
+    assert copied_text(outer, lambda: page.keyboard.press("Enter")).strip() == (
+        'def bracket(temp):\n    return "steel"'
+    )
 
 
 def test_a_reader_hides_a_blocks_notes_to_read_its_code_whole(browser, serve):
@@ -2466,10 +2470,9 @@ print("no notes")
     page.keyboard.press("n")
     expect(note).to_be_hidden()
     # Copy, the toolbar's last mark, copies the code without the note's words.
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#walk .lf-code-source").hover()
-    bar.get_by_role("button", name="Copy").click()
-    assert page.evaluate("navigator.clipboard.readText()") == (
+    assert copied_text(bar.get_by_role("button", name="Copy")) == (
         'def bracket(temp):\n    if temp < 0:\n        return "steel"\n    return "cedar"'
     )
     page.reload()

@@ -84,10 +84,16 @@ import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
-import { CaptureArea } from "./annotations/composing/capture-area.js";
-import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
-import type { OpenThread } from "./host/leaf-services.js";
-import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
+import {
+  CaptureArea,
+  captureAreaCommands,
+} from "./annotations/composing/capture-area.js";
+import {
+  MarginReactions,
+  marginReactionCommands,
+  RaisedReactions,
+} from "./annotations/reactions.js";
+import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -98,14 +104,23 @@ import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
-import { GoToHints, GoToJumps, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import {
+  GoToHints,
+  GoToJumps,
+  GoToKeys,
+  goToWords,
+} from "./panel/page-keys/go-to-sequence.js";
 import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
+import {
+  type AuthoredRequirements,
+  drawNodes,
+  flushSubscription,
+} from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
@@ -116,18 +131,13 @@ import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import {
-  DocumentConfig,
-  annotationMode,
-  offlineInteractive,
-  runtime,
-} from "./state/context.js";
+import { DocumentConfig, offlineInteractive, runtime } from "./state/context.js";
 import {
   AnchoredCommentBox,
-  BoxLeaving,
+  BoxStands,
   CommentSeat,
+  LeaveBox,
 } from "./annotations/composing/anchored-comment-box.js";
-import { Leave } from "./records/dialog-opening.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -135,7 +145,7 @@ import {
   type AuthoredRoot,
 } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
-import { LivePages } from "./host/live-pages.js";
+import { livePagesLayer } from "./host/live-pages.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
@@ -150,7 +160,6 @@ import {
   PageMap,
   mapOpening,
   type MapOpening as Mapping,
-  type PressMapItem,
 } from "./panel/page-map-dialog.js";
 import {
   MediaKeys,
@@ -196,7 +205,7 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   ClosedMap: { key: Schema.Number },
   // The image viewer opened as `key` has closed.
   ClosedViewer: { key: Schema.Number },
-  // A close put the comment box away with a user to hand on.
+  // A close put the comment box away.
   LeftBox: {},
 });
 
@@ -298,13 +307,12 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
-    // Where the close that put the comment box away hands on the user it held, once
-    // that close's draw has committed (annotations/composing/anchored-comment-box.js;
-    // records/dialog-opening.js, `Leave`). Either way the landing takes focus off a
-    // field the draw hid, so it names no layer to blur.
-    leaving: {
-      provider: BoxLeaving,
-      onChange: (landing) => (landing ? ChromeMessage.LeftBox() : undefined),
+    // Whether the comment box stands. Its going is how the chrome hears a close put the
+    // box away, and the user the box held is handed on once that close's draw has
+    // committed (annotations/composing/anchored-comment-box.js, `LeaveBox`).
+    box: {
+      provider: BoxStands,
+      onChange: (stands) => (stands ? undefined : ChromeMessage.LeftBox()),
     },
     reactions: RaisedReactions,
   },
@@ -322,8 +330,7 @@ export const ChromeRoot = Html.component({
         : $.model,
     ClosedViewer: ($, { key }) =>
       $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
-    LeftBox: ($) =>
-      $.reads.leaving ? $.run(Leave.make({ leaving: $.reads.leaving })) : $.model,
+    LeftBox: ($) => $.run(LeaveBox.make({})),
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -350,13 +357,11 @@ export const ChromeRoot = Html.component({
         // The margin's chrome, its thread card, which the overlay draws on a page whose
         // annotations it presents (annotations/margin-chrome.js), ahead of the chips and
         // dialogs it passes under.
-        annotationMode === "overlay"
-          ? MarginChrome.render(h, {
-              key: "margin",
-              props: {},
-              fallback: () => contents(h, []),
-            })
-          : null,
+        MarginChrome.render(h, {
+          key: "margin",
+          props: {},
+          fallback: () => contents(h, []),
+        }),
         // The margin's bars, the comparison's card and the gaps' stand-ins
         // (features/margin-bars.js), which every page draws, under the chips.
         MarginBars(h, { key: "bars" }),
@@ -663,24 +668,28 @@ const coreFoundationLayer = Layer.mergeAll(
 );
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
-  Notifications.layer,
-  LivePages.layer,
+  // The panel's seat gives way to the field's Go-to words while they stand.
+  Notifications.layer((get) => goToWords(get) !== null),
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
- *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
- *  words (`PageWalk`) and where its blocks stand on screen
+ *  the drafts and the sessions editing them (`EditorSessions`), the machine's other
+ *  live pages (`livePagesLayer`), the walk of the page's words (`PageWalk`) and where
+ *  its blocks stand on screen
  *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
  *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
  *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
-    Layer.provideMerge(coreClientLayer),
-  ),
+  Layer.mergeAll(
+    Drafts.layer,
+    EditorSessions.layer,
+    PageWalk.layer,
+    livePagesLayer,
+  ).pipe(Layer.provideMerge(coreClientLayer)),
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
@@ -725,17 +734,52 @@ export const pageInputsLayer = Layer.mergeAll(
   keyCaretsLayer,
 );
 
+/** The Commands of the chrome's views that reach past the views, which the root
+ *  provides as the page shows, each taking what it acts through as it is built. */
+const chromeCommands = Layer.mergeAll(
+  reportAboutErrorLayer,
+  tellStatusLayer,
+  commandReferenceLayer,
+  marginReactionCommands,
+  captureAreaCommands,
+);
+
+/** The Layers the document's root provides itself as the page shows: the chrome's
+ *  Commands, the readers of the user's inputs and a live sample's port. */
+const rootLayers = (port: MessagePort | undefined) =>
+  Layer.mergeAll(chromeCommands, pageInputsLayer, hostedSampleLayer(port));
+
+/** What the root's views and its own Layers ask of the page's application, beyond the
+ *  document's registry: each requirement of every component the root draws, as its
+ *  type carries it to the root, less what the root provides itself. */
+type RootRequirements = Exclude<
+  | Component.Requirements<typeof LeafRoot>
+  | Layer.Services<ReturnType<typeof rootLayers>>,
+  Layer.Success<ReturnType<typeof rootLayers>> | AtomRegistry.AtomRegistry
+>;
+
+/** What a Feature's implementation among the application's Layers may leave to the tree
+ *  the root draws: what the authored nodes it draws ask, the seats among them, as a seat
+ *  holds seats (`AuthoredRequirements`), and the shared state the tree's providers host.
+ *  Effect UI closes a Feature's requirements where its Layer is built and runs its
+ *  implementation with the tree's services as well (effect-widget.js,
+ *  `WidgetRequirements`), so these resolve as the implementation draws. Any other
+ *  service the application's Layers need, they provide one another as they build. */
+type TreeProvided = AuthoredRequirements | Component.Shared.Any;
+
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`pageInputsLayer`, and the port of a
- *  live sample's `connection`), then removes what the body held as parsed (the source
- *  template, and where an early fault revealed it, the locked copy of the authored
- *  content and the notice of the fault), and reloads if the root fails. `authored` is
+ *  complete context once with the root's own Layers (`rootLayers`), then removes what
+ *  the body held as parsed (the source template, and where an early fault revealed it,
+ *  the locked copy of the authored content and the notice of the fault), and reloads if
+ *  the root fails. `rootLayer` supplies the rest of what the root requires
+ *  (`RootRequirements`), so a page whose application leaves out a service any view or
+ *  Command under the root needs fails to type-check where it calls this. `authored` is
  *  what the document delivery wrote says of its `lang`, `dir` and title. */
-export async function mountDocument<A>(
+export async function mountDocument(
   rootLayer: Layer.Layer<
-    Errors | PressMapItem | OpenThread | RespondTo | A,
+    RootRequirements,
     never,
-    AtomRegistry.AtomRegistry
+    AtomRegistry.AtomRegistry | TreeProvided
   >,
   {
     authored,
@@ -756,15 +800,12 @@ export async function mountDocument<A>(
       : null,
   };
   try {
-    const docContext = openDocumentLayer(
+    const docContext = openDocumentLayer<
+      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements,
+      TreeProvided
+    >(
       document,
-      Layer.mergeAll(
-        reportAboutErrorLayer,
-        tellStatusLayer,
-        commandReferenceLayer,
-        pageInputsLayer,
-        hostedSampleLayer(connection?.port),
-      ).pipe(Layer.provideMerge(rootLayer)),
+      rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );

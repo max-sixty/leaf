@@ -82,14 +82,13 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
     """A card stands in the box that scrolls its row out of view. A screenshot in the
     page's flow scrolls nothing down, whether at Fit, which shows its whole image, or at
     100%, which only pans it sideways, and a pane the page scrolls scrolls nothing
-    itself. So a comment ⌥-clicked into the shot stands beside it rather than over it,
-    and one on words in the pane takes the window's room: the answer that arrives grows
-    the card, rather than scrolling inside a card the shot or the pane cuts short. The
-    answer grows a card beside the shot past the window's foot, which lifts it
-    (margin-card.js, `rises`). The window's foot then holds the card in, also where
-    the shot's own foot stands on that line, so the card stands in the window's plane:
-    a scroll of the page leaves it where it stands and writes nothing to it
-    (comment-placement.js, `plane`)."""
+    itself. So the answer that arrives grows the card rather than scrolling inside a
+    card the shot or the pane cuts short. A shot spans both margins, so a comment
+    ⌥-clicked into it stands above it, and the answer grows the card past the room above
+    the shot into the window's room, over the shot's top, as a card beside its subject
+    rises past the window's foot (margin-card.js, `rises`). The window's head then
+    holds the card in, so it stands in the window's plane: a scroll of the page leaves
+    it where it stands and writes nothing to it (comment-placement.js, `plane`)."""
     shot = None
     if subject.startswith("shot"):
         page = open_page(browser, serve(named_source("release-notes")))
@@ -154,9 +153,10 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         "list => list.scrollHeight <= list.clientHeight + 1"
     ), card.evaluate("card => getComputedStyle(card).maxHeight")
     if shot:
-        right = shot.bounding_box()["x"] + shot.bounding_box()["width"]
-        assert card.bounding_box()["x"] >= right - 0.5, (card.bounding_box(), right)
-        top = card.bounding_box()["y"]
+        expect(card).to_have_attribute("data-lf-thread-placement", "above")
+        box = card.bounding_box()
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 900, box
+        top = box["y"]
         writes = scroll_writes(page, (5, 5, -5, 5))
         assert not [
             w

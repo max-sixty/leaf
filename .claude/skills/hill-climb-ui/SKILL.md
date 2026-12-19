@@ -51,7 +51,7 @@ Split work across two evaluation tiers (`evals/README.md`, "Compare saved sample
   against plain HTML in minutes. Add new variants there when a real task shape is missing.
 - **Agent-backed multi-turn tasks.** Use `arrangement_eval` (default `--condition leaf`;
   `--condition both` and `--judge pair` remain available) when changes touch Leaf's
-  floating panel, `<lf-panel-trigger>`, margin pins, or full-chrome workflows, and
+  floating panel, `<lf-leaf-icon>`, margin pins, or full-chrome workflows, and
   `usability_eval` / `delivery_eval` (Leaf-only) for comment, revision, and delivery
   handoffs.
 

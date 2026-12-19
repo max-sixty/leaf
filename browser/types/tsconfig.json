@@ -55,6 +55,8 @@
     "../../src/leaf/pages/static-export.js",
     "../../build/entries/**/*.mjs",
     "../../tests/in_page/*.ts",
+    "../../tests/fixtures/widgets/*.ts",
+    "../../tests/fixtures/packages/*/widgets/*.ts",
     "../../dev/leaf_dev/in_page/*.ts"
   ]
 }

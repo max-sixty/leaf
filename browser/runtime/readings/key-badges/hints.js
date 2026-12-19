@@ -5,7 +5,7 @@
    scene, gives each member an opaque prefix-free code, and paints a chip on it. Typed
    letters narrow the map, Tab walks it aloud, Enter takes the one just heard, and
    Escape gives a letter back. A letter that names nothing is spoken, shown as a
-   transient panel notice paired with the leaf's shake until the next valid step or
+   transient panel notice paired with the Leaf icon's shake until the next valid step or
    exit, and leaves the current map alone, because a mistyped route should not cost the
    user the letters they had right. A scroll holds the map as it stands, each chip
    riding with what it names, and the map is read and seated again once the scroll
@@ -24,11 +24,11 @@
    What the members are, what taking one does, and where chrome stands belong to the
    caller, which also names the class and marks of its chips (`ChipFace`) and declares
    the map's state once at its top level (`hintState`). Everything above is here once,
-   and so is how a chip draws: the session measures the scene once a frame, each
-   member's chip is read from that scene, its code, the letters typed and where the walk
-   stands (`hintState`, `chips`), and the layer the caller's view draws (`hintChips`)
-   draws each in its seat and the afterimage a taken chip leaves, and seats them
-   (chip-seats.js).
+   and so is how a chip draws: the session measures the scene in the frame's pass,
+   each member's chip is read from that scene, its code, the letters typed and where
+   the walk stands (`hintState`, `chips`), and the layer the caller's view draws
+   (`hintChips`) draws each in its seat and the afterimage a taken chip leaves, and
+   seats them (chip-seats.js).
 
    A hint code is generated from a caller-owned alphabet. Replacing one leaf with all of
    its children keeps the result prefix-free while leaving most targets on one letter;
@@ -60,10 +60,12 @@ import {
   Atom,
   Command,
   Component,
+
   Effect,
   Html,
   ListNavigation,
   Mount,
+  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -82,13 +84,12 @@ import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
-import { nextFrame } from "../../lib/frame-pass.js";
+import { cancelRender, nextFrame, nextRender } from "../../lib/frame-pass.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
 import { documentHoldsKeys } from "../../dom/focus-targets.js";
 
-import { repaint } from "../../dom/repaint.js";
 
 
 
@@ -755,9 +756,20 @@ const faceOf = ({
 
 
 
+/** What a map's layer asks of its session (`createHintSession`, `measure`), which the
+ *  vocabulary's module provides from the session the chrome makes: to measure the
+ *  scene again once a draw of the document's tree has committed, since a draw can bring
+ *  chrome over a member or take one away (`drawn`), and to read it again once a scroll
+ *  settles or the window resizes, which moves the members (`moved`). Each measures in
+ *  the next frame's pass, or in the running one, while the map is armed. */
+
+
 /* The placement of one map's chips in the layer its view draws (`hintChips`), for as
    long as the layer stands. It takes the chips its map reads as args, once the draw that
-   shows them has committed, and keeps only the geometry: where each seat stands.
+   shows them has committed, and keeps only the geometry: where each seat stands. It also
+   asks its session to measure the scene (`HintMeasure`) as the tree draws, the page
+   settles from a scroll or the window resizes, and as the map's state asks to be read
+   again (`stale`), as the character routes turning on or off do.
 
    A paint at rest seats every member's chip, whatever narrowing or character routes
    leave showing, so a walk or a letter that shows another chip finds it seated. It
@@ -766,12 +778,31 @@ const faceOf = ({
    that shows with no home, or a walk onto a chip withheld for want of room, which seats
    the map again with that chip first (`seatHints`, `browsed`). Otherwise, and through a
    scroll, each chip stays in the seat it stands in, and the view draws what it says. */
-const placeHints = (name        , homes                               ) =>
+const placeHints =    (
+  name        ,
+  { homes, stale }                                                      ,
+  measure                             ,
+) =>
   Mount.make(
     `${name}.seat`,
     { args: { chips: Schema.declare((u         )                 => u !== null) } },
     (layer             , _args, changes) =>
       Effect.gen(function* () {
+        const scene = yield* measure;
+        yield* Renderer.onFlush({ after: scene.drawn });
+        const stopScrolls = watchScrollEnds(scene.moved);
+        window.addEventListener("resize", scene.moved, { passive: true });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            stopScrolls();
+            window.removeEventListener("resize", scene.moved);
+          }),
+        );
+        yield* Stream.runForEach(Atom.toStream(stale.atom), (again) =>
+          Effect.sync(() => {
+            if (again) scene.drawn();
+          }),
+        ).pipe(Effect.forkScoped);
         // What the seats were measured against: each chip's code and target, the
         // chrome's covers, and the chips withheld for want of a seat that reads as
         // their targets'.
@@ -956,8 +987,8 @@ export function hintState                            (walk          ) {
 
 
 // The scene a vocabulary reads has changed meaning, as the character routes its chips
-// may show have: the letters typed and the walk start over, and the frame that paints
-// reads the scene again.
+// may show have: the letters typed and the walk start over, and the scene is read
+// again, which the map's layer asks of its session (`placeHints`).
 function restale                            ({
   miss,
   typed,
@@ -968,20 +999,21 @@ function restale                            ({
   typed.set("");
   walkAt.set(-1);
   stale.set(true);
-  repaint();
 }
 const HintsMessage = UiSchema.TaggedEnum({ ShortcutsChanged: {}, Faded: {} });
 /** A vocabulary's chips, a view the chrome draws (document-root.js) of `state`'s chips
  *  in a layer of `className`, drawing none while `hidden` holds: each chip in its seat
- *  (chip-seats.js), which the layer's Mount places (`placeHints`), and the afterimage of
- *  the chip taken as the map ended, where it stood, until it has faded or the next map
- *  arms. Paint chrome, so it says nothing to a screen reader: the live region and the
- *  walk say the same map. Quick shortcuts decide which characters its chips may show, so
- *  the map is read again as they turn on or off (`restale`). */
-export const hintChips =                             (
+ *  (chip-seats.js), which the layer's Mount places (`placeHints`), asking the session
+ *  that `measure` names to measure the scene, and the afterimage of the chip taken as
+ *  the map ended, where it stood, until it has faded or the next map arms. Paint chrome,
+ *  so it says nothing to a screen reader: the live region and the walk say the same map.
+ *  Quick shortcuts decide which characters its chips may show, so the map is read again
+ *  as they turn on or off (`restale`). */
+export const hintChips =                                (
   name        ,
   state              ,
   className        ,
+  measure                             ,
   hidden                             = () => false,
 ) => {
   const Chips = UiAtom.share(state.chips, { name: `${name}.chips` });
@@ -1001,7 +1033,7 @@ export const hintChips =                             (
       return Component.noop;
     }),
   );
-  const PlaceHints = placeHints(name, state.homes);
+  const PlaceHints = placeHints(name, state, measure);
   const Seats = chipSeats(name, state.homes, HintChipFace, hintChip);
   return Html.component({
     name,
@@ -1150,16 +1182,7 @@ export function createHintSession                            (
     words,
   }                       ,
 ) {
-  const {
-    typed,
-    walkAt,
-    unread,
-    mapped,
-    miss,
-    offered: offeredAtom,
-    stale,
-    scene,
-  } = state;
+  const { typed, walkAt, unread, mapped, miss, stale, scene } = state;
   const { id } = state.walk;
   let armed = false;
   let candidates      = [];
@@ -1211,12 +1234,15 @@ export function createHintSession                            (
     mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
+  // The map is read and held as one change, so what it offers (`offered`) never reads
+  // empty between the two.
   const ready = () => {
     if (!unread.peek()) return;
-    unread.set(false);
-    hold(read());
+    Atom.batch(() => {
+      unread.set(false);
+      hold(read());
+    });
   };
-  const offered = (get           = readAtom) => get(offeredAtom);
   const enabled = (candidate   ) => [...candidate.code].every(bindingEnabled);
 
   // Every way the map is replaced whole puts the user back at its head, with no letters
@@ -1285,12 +1311,14 @@ export function createHintSession                            (
       if (unread.peek()) ready();
       else if (!typed.peek()) readAgain();
       if (!answered) then(candidates);
-      repaint();
+      measure();
     });
   }
 
   function disarm() {
     armed = false;
+    cancelRender(measuring);
+    measuring = 0;
     reading = null;
     unread.set(false);
     clearMiss();
@@ -1308,7 +1336,6 @@ export function createHintSession                            (
     walkAt.set(-1);
     narrowed = true;
     mapped.set(candidates.filter(kept));
-    repaint();
     return mapped.peek();
   }
 
@@ -1323,7 +1350,7 @@ export function createHintSession                            (
     }
     hold(current);
     say.announce("That target is no longer visible. The hints are reset.");
-    repaint();
+    measure();
   }
 
   function reportMiss(steps                   , say     ) {
@@ -1352,7 +1379,6 @@ export function createHintSession                            (
     const complete = hinted().find(({ code }) => code === next);
     if (complete) return take(complete, say);
     say.announce(`${hinted().length} targets remain.`);
-    repaint();
   }
 
   function walk(direction      , say     ) {
@@ -1372,7 +1398,6 @@ export function createHintSession                            (
     say.announce(
       (get) => `${heard} ${sayKeys(get, ({ command }) => command === WALK.choose)}`,
     );
-    repaint();
   }
 
   // One letter back, or nothing to give back. The caller's Escape rung continues to its
@@ -1384,7 +1409,6 @@ export function createHintSession                            (
     typed.set(letters.slice(0, -1));
     walkAt.set(-1);
     say.announce(typed.peek() ? `Hint ${typed.peek()}.` : words.all);
-    repaint();
     return true;
   }
 
@@ -1404,11 +1428,11 @@ export function createHintSession                            (
     return false;
   }
 
-  // The measurement at the browser's edge, once a frame: whether the page is moving, the
-  // chrome's covers, and the scene read again where it has moved or changed meaning, its
-  // members laid out where their chips ask to stand. What each chip says and whether it
-  // shows is read from the map's state (`hintState`, `chips`), so a letter or a step of
-  // the walk draws without this.
+  // The measurement at the browser's edge, in the frame's pass: whether the page is
+  // moving, the chrome's covers, and the scene read again where it has moved or changed
+  // meaning, its members laid out where their chips ask to stand. What each chip says
+  // and whether it shows is read from the map's state (`hintState`, `chips`), so a
+  // letter or a step of the walk draws without this.
   function paint() {
     if (!armed || !documentHoldsKeys()) {
       if (scene.peek().plans.length) scene.set(NO_SCENE);
@@ -1416,8 +1440,6 @@ export function createHintSession                            (
     }
     // A page in flight, or a map whose arming hasn't yet been drawn (`arm`).
     const moving = scrolling() || scrollDrawn() !== null || reading !== null;
-    const wasWalking = walkAt.peek() >= 0;
-    const offeredBefore = offered();
     const detached = candidates.some((candidate) => !identity(candidate).isConnected);
     const barriers = coverBoxes();
     const seen = scene.peek();
@@ -1457,29 +1479,28 @@ export function createHintSession                            (
         moving,
         barriers: moving ? seen.barriers : barriers,
       });
-    if (moving) return;
-    // The keys were painted before a reading retired the browsed hint, and a map that
-    // has just emptied or filled changes which of the caller's rows stand.
-    if ((wasWalking && walkAt.peek() < 0) || offeredBefore !== offered()) repaint();
   }
 
+  // The scene measured in the frame's pass, the asks before it runs taken as one, while
+  // the map is armed (`HintMeasure`): a map at rest measures nothing.
+  let measuring = 0;
+  function measure() {
+    if (!armed) return;
+    measuring ||= nextRender(() => {
+      measuring = 0;
+      paint();
+    });
+  }
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
   // so the map is read again once the scroll settles and the browser has drawn where it
   // left the page: the runtime's own scroll ends before the update that moves what is
-  // anchored to the page (`arm`). Only while armed: what the page's own repaint door
-  // says holds at every scroll position, no list's membership moving with the page.
-  function mount() {
-    watchScrollEnds(() => {
-      if (!armed) return;
-      stale.set(true);
-      repaint();
-      scrollDrawn()?.then(repaint);
-    });
-    addEventListener("resize", () => {
-      if (!armed) return;
-      stale.set(true);
-      repaint();
-    });
+  // anchored to the page (`arm`). Only while armed: what the page says of a map at rest
+  // holds at every scroll position, no list's membership moving with the page.
+  function moved() {
+    if (!armed) return;
+    stale.set(true);
+    measure();
+    scrollDrawn()?.then(measure);
   }
 
   return {
@@ -1487,11 +1508,12 @@ export function createHintSession                            (
     backOneLetter,
     confirm,
     disarm,
-    invalidate: () => restale(state),
-    mount,
+    invalidate: () => {
+      restale(state);
+      measure();
+    },
+    measure: { drawn: measure, moved }                      ,
     narrow,
-    offered,
-    paint,
     prefix: (get           = readAtom) => get(typed.atom),
     pressWalk,
     ready,

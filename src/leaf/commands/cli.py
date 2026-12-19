@@ -705,14 +705,18 @@ def page_list() -> dict:
     """Print each page on this machine in `pages`: every serving page, and every
     page a session claimed, served or not.
 
-    A page names its directory, its title, its `url` (null when nothing
-    serves it), whether its server is restarting or waiting for its first page listing
+    A page names its directory, its stable `page_key` (the one in `/api/pages`),
+    its title, its `url` (null when nothing serves it), whether its server is
+    restarting or waiting for its first page listing
     (`restarting`), and the session that holds it: `claim_session`, the name its
     harness gives it now (`session_name`), the directory it claimed from
-    (`session_cwd`), and whether it still runs (`session_alive`). A serving
-    page also carries how many rows On Me holds (`on_user`, none on a developer
-    preview, whose asks are test material) and its open and
-    unread thread counts (`threads`). `page state PAGE` reads one page whole."""
+    (`session_cwd`), and whether that session still exists (`session_alive`). A
+    session can exist with no process running: a background job whose idle worker
+    the daemon retired is alive, and a reply on the page resumes it. A session
+    running an older Leaf than this one can read as not alive while it works, since
+    this Leaf may not read its records. A serving page also carries how many rows
+    On Me holds (`on_user`, none on a developer preview, whose asks are test
+    material) and its open and unread thread counts (`threads`). `page state PAGE` reads one page whole."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}

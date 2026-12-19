@@ -26,9 +26,10 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from functools import cache
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
@@ -58,7 +59,6 @@ from leaf.agents import delivery as delivery_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
-from leaf.base import page_listings as listings_model
 from leaf.base import page_memory as page_memory_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
@@ -413,6 +413,27 @@ def running_http_server(httpd):
         thread.join(timeout=STATED_TIMEOUT)
         assert not thread.is_alive(), "the fixture HTTP server did not stop"
         httpd.server_close()
+
+
+@pytest.fixture
+def static_site():
+    """Serve a directory as a plain static web server does."""
+    with ExitStack() as servers:
+
+        def go(directory: Path) -> str:
+            class Quiet(SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(directory), **kwargs)
+
+                def log_message(self, format, *args):
+                    pass
+
+            httpd = servers.enter_context(
+                running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Quiet))
+            )
+            return f"http://127.0.0.1:{httpd.server_address[1]}/"
+
+        yield go
 
 
 def pytest_configure(config):
@@ -1055,30 +1076,6 @@ def write_record(path, value):
     record.write(path, value)
 
 
-def write_page_listing(path, page):
-    """Publish a page listing for `page` at `path` with every field a serving
-    page's producer writes, none of them saying anything."""
-    activity = dict.fromkeys(listings_model.ACTIVITY_FIELDS)
-    activity["counts"] = dict.fromkeys(listings_model.COUNT_FIELDS, 0)
-    listings_model.PAGE_LISTING.write(
-        path,
-        {
-            "page": str(page),
-            "page_key": cleanup_model.page_key(page),
-            "server_id": "fixture-server",
-            "listing": {
-                "title": page.name,
-                "session_cwd": None,
-                "agent": "Agent",
-                "activity": activity,
-                "on_user_items": [],
-                "threads": {"open": 0, "unread": 0},
-                "unread_threads": [],
-            },
-        },
-    )
-
-
 def record_claim(page, /, harness="claude-code", **fields):
     """Write the canonical claim shape for lifecycle fixtures.
 
@@ -1656,7 +1653,7 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
                     urllib.parse.urlsplit(url)._replace(path="/api/state").geturl()
                 )
                 with opener.open(state_url) as state:
-                    layer = json.loads(state.read())["layer"]["generation"]
+                    layer = json.loads(state.read())["layer"]["identity"]
             request_headers["Leaf-Layer"] = layer
         request = urllib.request.Request(url, data=data, headers=request_headers)
         with opener.open(request) as res:
@@ -2497,9 +2494,9 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
 
     The widget is a wrapper round authored content: its declaration
     (`element_declaration`), a framed block in the theme and, for an upgraded widget,
-    a plain custom-element module that draws nothing of its own. A test specializes the
-    declaration in `registry.json` and rewrites the module where its subject needs
-    behavior of its own."""
+    a module that draws nothing of its own (`authored-wrapper.ts` in WIDGET_FIXTURES).
+    A test specializes the declaration in `registry.json` and rewrites the module
+    where its subject needs behavior of its own."""
     created = leaf("package", "init", package)
     assert created.exit_code == 0, created.output
     registry_path = package / "registry.json"
@@ -2522,19 +2519,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n\n'
-            "const View = Html.component({\n"
-            f'  name: "{tag}",\n'
-            "  props: Schema.Struct(widgetProps),\n"
-            "  model: Schema.Null,\n"
-            "  message: Schema.Never,\n"
-            "}).make({\n"
-            "  init: () => null,\n"
-            "  update: {},\n"
-            "  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),\n"
-            "});\n\n"
-            f'export default defineWidget("{tag}", View);\n'
+            (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
         )
     return declaration
 

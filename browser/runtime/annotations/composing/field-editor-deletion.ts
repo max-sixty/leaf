@@ -23,8 +23,10 @@
  *   that line still continues the paragraph (`takeLastAfterBreak`).
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole.
- * - A line holding nothing past its markers, as a new item or a fence's first code
- *   line does, goes whole.
+ * - A line holding nothing past its markers, as a fence's first code line or the next
+ *   item Shift+Enter begins does, goes whole. Where the marker opens its list or quote,
+ *   or a blank line stands above it, the user typed it, so Backspace takes the marker
+ *   and leaves the line.
  * These rules propose each key's edits; the edit made is the first the draft reads as
  * before under (`keeps`). Where none does, and at an edge the rules never take, as the
  * start of code below its fence, the key moves the caret over the edge, as an arrow
@@ -38,6 +40,7 @@
  */
 import { LEAF, isBlockPlacement } from "../../lib/markdown.js";
 import {
+  LIST,
   carried,
   columns,
   differing,
@@ -84,8 +87,8 @@ export function createFieldDeletion(
   // out a level), and a quote's `>` with those of each line of the paragraph it opens
   // and the blank quote lines directly beside it, so the paragraph leaves the quote
   // whole and stays parted from what stays quoted. A setext heading's underline goes
-  // with its line. A line the block above would otherwise take in as its own words
-  // (`keeps`) stands apart after a blank line, and a multi-line indented code block's
+  // with its line. In a file, a line the block above would take in as its own
+  // words stands apart after a blank line, and a multi-line indented code block's
   // first line parts from the remaining code lines below. Where none of these keeps the
   // draft, as for a heading's words that would read as a rule (`# ___`), the marker
   // stays.
@@ -182,12 +185,27 @@ export function createFieldDeletion(
           ? state.doc.line(lastLine(state, block)).to
           : line.to;
     const before = { from: line.from, insert: `${carry}\n` };
+    // A message shows every line break. Include a neighbouring paragraph's
+    // boundary in the edit so `keeps` lets it join. Other blocks must keep
+    // their extent, or a table above could take in the words as another row.
+    const keepBreak = (at: number, edge: "from" | "to"): Edit[] =>
+      state.facet(message) &&
+      state
+        .field(reading)
+        .placed.some((p) => p.token.type === "paragraph_open" && p[edge] === at)
+        ? [{ from: at - 1, to: at, insert: "\n" }]
+        : [];
+    const left = keepBreak(line.from, "to");
+    const right = keepBreak(afterEnd + 1, "from");
     // Order `before` ahead of marker removal at `line.from` so `mapPos(head, 1)` keeps
     // a caret at the line's start with the unwrapped words rather than on the blank line.
-    const candidates: Edit[][] = [changes, [before, ...changes]];
+    const candidates = [
+      [...left, ...changes, ...right],
+      [before, ...changes, ...right],
+    ];
     if (afterEnd < state.doc.length) {
       const after = { from: afterEnd, insert: `\n${carry}` };
-      candidates.push([...changes, after], [before, ...changes, after]);
+      candidates.push([...left, ...changes, after], [before, ...changes, after]);
     }
     return candidates;
   }
@@ -300,12 +318,26 @@ export function createFieldDeletion(
   function deletionBefore(state: EditorState, at: number): Edit[][] | boolean {
     const line = state.doc.lineAt(at);
     const parts = lineParts(state, line);
-    if (parts.bare)
-      return lineGone(line, {
+    const { block, own, words } = parts;
+    if (parts.bare) {
+      const gone = lineGone(line, {
         from: line.number > 1 ? brokenFrom(state, line) : line.from,
         to: line.to,
       });
-    const { block, own, words } = parts;
+      const opens =
+        state
+          .field(reading)
+          .placed.some(
+            ({ token, from }) =>
+              from === line.from &&
+              (LIST.test(token.type) || token.type === "blockquote_open"),
+          ) || !state.doc.line(line.number - 1).text.trim();
+      if (!own || !opens) return gone;
+      // The edit runs from the line above, so the check lets that line's block take in
+      // the spaces left on this one, as Backspace's other edits that span blocks do.
+      const from = Math.max(0, line.from - 1);
+      return [[{ from, to: line.to, insert: state.sliceDoc(from, own[0]) }], ...gone];
+    }
     // A blank line of a file goes whole where the blocks around it read as they did
     // without it, and otherwise stays, as between a paragraph and the `---` that would
     // make it a heading.

@@ -15,9 +15,11 @@ A red `ci` run on `main` affects whoever pulls next, so treat it as live
   `runner_id` 0, which is not a failure. A `test` job that held a runner and still
   ended cancelled hit its timeout and is a failure.
 - **Push vs schedule ownership.** Scheduled `ci` runs execute every push test plus
-  `journeys`, `nightly`, and `test-macos`. When both reports need diagnosis, the push
-  report owns failures pushes also show; the schedule report diagnoses only `journeys`,
-  `nightly`, and `test-macos`, linking the push report and its causes for the rest.
+  `journeys`, `nightly`, `test-macos`, and `test-firefox`. When both reports need
+  diagnosis, the push report owns failures pushes also show; the schedule report
+  diagnoses only `journeys`, `nightly`, `test-macos`, and `test-firefox`, linking the
+  push report and its causes for the rest. A `test-firefox` failure reproduces with
+  `--browser firefox` on its node id.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
   browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
   them under each artifact's `screens/`). `nightly`-tier tests run only on the daily

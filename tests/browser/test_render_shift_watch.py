@@ -26,7 +26,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import OUTSTANDING, rendered
-from leaf_dev.browser import slow_cpu
+from leaf_dev.browser import chromium_alone, slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
 # field, or grows the field itself, as the page's `data-key` says.
@@ -224,6 +224,7 @@ def test_a_press_its_host_carries_into_an_opaque_frame_owns_what_it_moves(
     page.goto(
         "data:text/html,"
         + quote(
+            "<!doctype html>"
             f'<iframe id=frame sandbox="allow-scripts" srcdoc="{escape(child, quote=True)}"></iframe>'
             + parent
         )
@@ -356,15 +357,17 @@ def test_hidden_returns_protect_only_the_resumed_reading(browser, serve):
 
 @pytest.mark.parametrize("cause", ["typing", "passive"])
 def test_editcontext_growth_keeps_input_credit_with_its_actual_field(
-    browser, serve, cause
+    chromium_browser, serve, cause
 ):
-    """Native EditContext growth is typing; carrying its field still violates stability."""
-    context = browser.new_context(
+    """Native EditContext growth is typing; carrying its field still violates stability.
+    The editor takes EditContext in Chrome on Android, which the user agent claims;
+    Firefox has no EditContext, so the test runs in Chromium."""
+    context = chromium_browser.new_context(
         user_agent="Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"
     )
     page = open_page(
-        browser,
+        chromium_browser,
         serve(
             leaf_page(
                 "Native typing geometry", '<h1>Edit a reply</h1><div id="above"></div>'
@@ -487,7 +490,8 @@ def test_a_shift_without_input_fails(browser):
 # `arrives`, a spinner keeps the page moving while words arrive, and then slide; for
 # `scrolling`, the words slide while a pane beside them scrolls; for `anchored`, a
 # button fixed to the window slides while scroll anchoring holds the page as the
-# spacer above it grows.
+# spacer above it grows, by 2 px a frame: Firefox stops anchoring a scroller whose
+# run of adjustments averages less, and says so in the console.
 STEPPED_MOTION = """<!doctype html><body style="margin:0">
 <div id="spacer" style="height:10px"></div>
 <div id="box" style="height:24px"></div>
@@ -530,7 +534,7 @@ overflow:auto"><div style="height:400px">Pane</div></div>
       at = Math.min(16, at + step);
       effect.currentTime = at;
       if (motion === "scrolling") pane.scrollTop += 4;
-      if (motion === "anchored") spacer.style.height = `${10 + at}px`;
+      if (motion === "anchored") spacer.style.height = `${10 + 4 * at}px`;
       requestAnimationFrame(at < 16 ? next : done);
     };
     requestAnimationFrame(next);
@@ -670,11 +674,7 @@ def test_a_card_standing_on_its_foot_rises_as_it_widens_only_as_far_as_its_trans
     judge_watches()
     if not credited:
         consume_browser_errors(
-            page,
-            lambda problem: (
-                problem.code == "moved-without-input"
-                and ["div#card"] in problem.values["beside"]
-            ),
+            page, moved_within("button#close"), moved_within("div#log")
         )
 
 
@@ -690,7 +690,9 @@ def test_the_document_moves_what_it_painted_half_parsed_without_a_finding(browse
     class Halves(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
-            self.send_header("Content-Type", "text/html")
+            # A declared charset lets Firefox parse the first half as it arrives
+            # rather than hold it to sniff the encoding.
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(head) + len(tail)))
             self.end_headers()
             self.wfile.write(head)
@@ -706,7 +708,9 @@ def test_the_document_moves_what_it_painted_half_parsed_without_a_finding(browse
         page = browser.new_page()
         page.goto(f"http://127.0.0.1:{httpd.server_port}/", wait_until="commit")
         expect(page.locator("#pick")).to_be_attached()
-        paint(page)
+        # Its frames alone paint the half-parsed page: a screenshot waits for
+        # `document.fonts.ready`, which Firefox resolves only once the page has loaded.
+        page.evaluate(PAINTED)
         narrow = page.locator("#pick").bounding_box()
         released.set()
         page.wait_for_function("document.readyState === 'complete'")
@@ -1452,6 +1456,29 @@ def test_boxless_overflow_does_not_hide_carried_reading(browser):
     assert names_move(errors, "button#target"), errors
 
 
+@pytest.mark.parametrize("clip", ["inset(50%)", "none"])
+def test_words_a_clip_path_hides_move_unseen(browser, clip):
+    """Words a clip-path leaves nothing of, as a visually hidden heading's `inset(50%)`
+    leaves nothing of its box, paint nowhere, so their move is no shift; the same words
+    unclipped are carried."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="above" style="height:40px"></div>'
+            f'<p id="words" style="clip-path:{clip}">Words for assistive tech</p>'
+            "</body>"
+        )
+    )
+    paint(page)
+    page.locator("#above").evaluate("node => node.style.height = '80px'")
+    judge_watches()
+    if clip == "none":
+        errors = consume_browser_errors(page, {"code": "moved-without-input"})
+        assert names_move(errors, "p#words"), errors
+
+
 @pytest.mark.parametrize("bounded", [False, True])
 @pytest.mark.parametrize("position", ["static", "sticky"])
 def test_append_uses_an_actual_scrollport_past_boxless_overflow(
@@ -1576,10 +1603,12 @@ CAPPED_METADATA = "".join(
         "moved_then_removed",
     ],
 )
-def test_metadata_at_the_source_cap_cannot_hide_a_control(browser, motion):
-    """Five receipt sources pass only when an omitted control also holds still."""
+def test_metadata_at_the_source_cap_cannot_hide_a_control(chromium_browser, motion):
+    """Five receipt sources pass only when an omitted control also holds still. The
+    cap is Chrome's: its layout-shift entries name at most five sources, and Firefox
+    reports no layout-shift entries, so the test runs in Chromium."""
     rows = CAPPED_METADATA
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    page = chromium_browser.new_page(viewport={"width": 1400, "height": 900})
     button = (
         '<button id="action" style="font-size:8px;padding:0;width:40px;height:12px;'
         + ("visibility:hidden;" if motion == "hidden" else "")
@@ -1699,10 +1728,12 @@ def test_metadata_at_the_source_cap_cannot_hide_a_control(browser, motion):
     [("open", ""), ("closed", ""), ("open", "reparent"), ("open", "remove")],
 )
 def test_nested_shadow_regions_keep_enclosing_guarantees_at_source_cap(
-    browser, outer_mode, shadow_mode, departure
+    chromium_browser, outer_mode, shadow_mode, departure
 ):
-    """Omitted shadow controls keep the region guarantees under which they painted."""
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    """Omitted shadow controls keep the region guarantees under which they painted,
+    at the five-source cap of Chrome's layout-shift entries, which Firefox doesn't
+    report, so the test runs in Chromium."""
+    page = chromium_browser.new_page(viewport={"width": 1400, "height": 900})
     page.goto(
         "data:text/html,"
         + quote(
@@ -2579,9 +2610,11 @@ def test_a_native_presentation_change_seals_typing_before_its_layout(
     consume_browser_errors(page, moved_within("textarea#field", by=[0, 40]))
 
 
-def test_a_resize_cannot_own_a_passive_shift_painted_before_dispatch(browser):
-    """Delayed health sampling cannot let a later resize excuse existing paint."""
-    page = field_page(browser)
+def test_a_resize_cannot_own_a_passive_shift_painted_before_dispatch(chromium_browser):
+    """Delayed health sampling cannot let a later resize excuse existing paint that
+    Chrome's layout-shift entry reports. Firefox reports no such entries, so the test
+    runs in Chromium."""
+    page = field_page(chromium_browser)
     page.set_viewport_size({"width": 900, "height": 600})
     page.locator("#field").fill("x")
     judge_watches()
@@ -2622,13 +2655,14 @@ addEventListener("resize", (event) => {
 });"""
 
 
-def test_a_resize_owns_its_layout_before_its_event_dispatches(browser):
+def test_a_resize_owns_its_layout_before_its_event_dispatches(chromium_browser):
     """Chrome lays out a resized viewport before it dispatches `resize`, and on a busy
     machine a layout-shift record can reach the observer in between, its fresh pose
     already at the new size. The size is the input; the event is late news of it.
     Holding both the event and the health frames puts the record in that gap: the
-    column's reflow gives Chrome a record, and the button it does not name is carried."""
-    context = browser.new_context(viewport={"width": 900, "height": 600})
+    column's reflow gives Chrome a record, and the button it does not name is carried.
+    Firefox reports no layout-shift records, so the test runs in Chromium."""
+    context = chromium_browser.new_context(viewport={"width": 900, "height": 600})
     context.add_init_script(HOLD_RESIZE)
     page = context.new_page()
     page.goto(
@@ -2916,10 +2950,14 @@ def test_a_control_drawn_out_of_skipped_content_is_watched(browser, holder):
             f'<div id="holder" hidden="until-found">{inside}</div>',
             "holder.hidden = false",
         ),
+        # Firefox scrolls a skipped box into view at the size it has skipped, none, and
+        # then draws it there, so at the window's edge its control would stand just
+        # outside the window; centred, with room after it, it stands inside.
         "auto": (
             '<div style="height:3000px"></div>'
-            f'<div id="holder" style="content-visibility:auto">{inside}</div>',
-            "holder.scrollIntoView()",
+            f'<div id="holder" style="content-visibility:auto">{inside}</div>'
+            '<div style="height:3000px"></div>',
+            "holder.scrollIntoView({block: 'center'})",
         ),
     }[holder]
     page = browser.new_page()
@@ -3179,6 +3217,153 @@ def test_a_size_animation_carries_what_its_box_lays_out(browser, arm):
         assert take_browser_errors(page) == []
     else:
         consume_browser_errors(page, moved_within("span#words"))
+
+
+@pytest.mark.parametrize("drift", [False, True])
+def test_a_resizing_card_and_its_growing_tail_carry_the_reply_once(browser, drift):
+    """A reply follows the growing message while the card opens. At the end of
+    the unfold each step is under a pixel and the append rule can credit it too.
+    A reply moving beyond the card's growth still fails."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            """<!doctype html><body style="margin:0">
+            <button id="start">Start</button>
+            <div id="card" data-lf-runtime style="position:fixed;height:100px">
+              <div data-lf-reflow="append">
+                <div id="tail" data-lf-append-tail style="height:40px">Answer</div>
+              </div>
+              <button id="reply">Reply</button>
+            </div>
+            <script>
+              start.addEventListener("pointerdown", () => {
+                window.effect = card.animate([{height:"100px"}, {height:"200px"}],
+                  {duration:100, fill:"forwards"});
+                effect.playbackRate = 0;
+                effect.currentTime = 0;
+              });
+            </script>"""
+        )
+    )
+    page.locator("#start").click()
+    paint(page)
+    reply = page.locator("#reply")
+    top = reply.bounding_box()["y"]
+    page.evaluate(
+        """async drift => {
+          for (const growth of [80, 80.5, 81, 81.5, 82]) {
+            await new Promise(requestAnimationFrame);
+            effect.currentTime = growth;
+            tail.style.height = 40 + growth + "px";
+          }
+          if (drift) reply.style.translate = "0 10px";
+        }""",
+        drift,
+    )
+    assert reply.bounding_box()["y"] == top + (92 if drift else 82)
+    judge_watches()
+    if drift:
+        consume_browser_errors(page, moved_within("button#reply"))
+    else:
+        assert take_browser_errors(page) == []
+
+
+# A frame standing on its foot, sized by the card in it, with a mark pinned over its top
+# corner. A press begins a native animation of the card's height, paused at its start.
+FRAMED = """<!doctype html><body style="margin:0">
+<button id="start">Start</button>
+<div id="frame" style="position:fixed;bottom:0;left:40px;width:200px">
+  <div id="card" style="height:20px"></div>
+  <button id="mark" style="position:absolute;top:-10px;right:-10px">Mark</button>
+</div>
+<script>
+  start.addEventListener("pointerdown", () => {
+    window.effect = card.animate([{height: "20px"}, {height: "120px"}],
+      {duration: 400, fill: "forwards"});
+    effect.playbackRate = 0;
+    effect.currentTime = 0;
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    "script", ["", "mark.style.top = '-40px'"], ids=["edge", "off"]
+)
+def test_a_size_animation_carries_a_mark_pinned_to_its_frame(browser, script):
+    """A card a press's animation grows takes its frame's edge with it, and the mark
+    pinned to that edge, though the mark stands outside the card. A mark a script moves
+    off the edge in the same frame still fails."""
+    page = browser.new_page()
+    page.goto("data:text/html," + quote(FRAMED))
+    page.locator("#start").click()
+    assert page.evaluate("effect.playState") == "running"
+    paint(page)
+    page.evaluate("script => { effect.currentTime = 400; eval(script); }", script)
+    judge_watches()
+    if script:
+        consume_browser_errors(page, moved_within("button#mark"))
+    else:
+        assert take_browser_errors(page) == []
+
+
+# A card standing on its foot, whose scroller fills it and follows its words' end as the
+# card's size reaches it. A press begins a native animation of the card's height, paused
+# at its start, where the words fit.
+SHRINKING = """<!doctype html><body style="margin:0">
+<button id="start">Start</button>
+<div id="card" style="position:fixed;bottom:0;left:40px;width:200px;height:200px">
+  <div id="port" style="height:100%;overflow:auto">
+    <p id="words" style="margin:0;height:200px">Words</p>
+  </div>
+</div>
+<script>
+  new ResizeObserver(() => {
+    const below = port.scrollHeight - port.clientHeight - port.scrollTop;
+    if (below) port.scrollTop += below;
+  }).observe(port);
+  start.addEventListener("pointerdown", () => {
+    window.effect = card.animate([{height: "200px"}, {height: "100px"}],
+      {duration: 100, fill: "forwards"});
+    effect.playbackRate = 0;
+    effect.currentTime = 0;
+  });
+  // One step of the shrink before each of three frames running, `script` in the second.
+  // A step lands between frames, as a playing animation's does, so each frame's
+  // callbacks find the new size and the scroll that followed the last one.
+  window.shrink = script => new Promise(done => {
+    const steps = [10, 50, 60];
+    const step = () => {
+      effect.currentTime = steps.shift();
+      if (steps.length === 1) eval(script);
+      requestAnimationFrame(() => setTimeout(steps.length ? step : done));
+    };
+    step();
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["", "words.style.boxSizing = 'border-box'; words.style.paddingTop = '30px'"],
+    ids=["follows", "pushed"],
+)
+def test_a_size_animation_carries_words_its_scroller_follows(browser, script):
+    """A card a press's animation shrinks carries the words in it, while their scroller
+    scrolls to keep their end in view after each size reaches it. Words a script pushes
+    down in the same frame still fail."""
+    page = browser.new_page()
+    page.goto("data:text/html," + quote(SHRINKING))
+    page.locator("#start").click()
+    assert page.evaluate("effect.playState") == "running"
+    paint(page)
+    page.evaluate("script => shrink(script)", script)
+    judge_watches()
+    if script:
+        chromium_alone(page, "a move during a scroll needs a layout-shift entry")
+        consume_browser_errors(page, moved_within("p#words"))
+    else:
+        assert take_browser_errors(page) == []
 
 
 @pytest.mark.parametrize(
@@ -3783,9 +3968,13 @@ def test_an_unpainted_roundtrip_keeps_the_visible_control_in_place(browser):
 
 @pytest.mark.parametrize("axis", [None, "left", "top"])
 def test_scrolling_a_sticky_owner_does_not_credit_its_controls_local_motion(
-    browser, axis
+    chromium_browser, axis
 ):
-    page = browser.new_page()
+    """A control's own move in the frame its sticky owner's scroller scrolls still
+    fails. A move in a frame that scrolls stands only on Chrome's report of painting it
+    (`shift_watch.js`, "Runs of motion"), which Firefox doesn't give, so the test runs
+    in Chromium."""
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote("""<!doctype html><body style="margin:0">
@@ -4159,6 +4348,11 @@ def test_native_anchor_scroll_retains_local_motion_proof(
     name = "textarea#field.f" if classed else "textarea#field"
     shown = "field.showPopover({source: target})" if declared == "implicit" else ""
     page = browser.new_page()
+    if transform != "none":
+        # The field follows its anchor through the transform only where `anchor()`
+        # reads the transformed box (browser/browser-support.md, "An anchor's
+        # transforms in Firefox").
+        chromium_alone(page, "anchor() follows its anchor's transformed box")
     page.goto(
         "data:text/html,"
         + quote(f"""<!doctype html>{sheet}<body style="margin:0"><div style="{scope}">
@@ -4780,7 +4974,7 @@ motion.pause();motion.currentTime=150;
 
 # `implicit` is Leaf's preview: a popover shown with its anchor as `source`, under the
 # chrome guard's rollback, its insets an offset from a custom property under a rule
-# leaving them `auto` (chrome.css, `.lf-preview`), as the Leaf button carries it
+# leaving them `auto` (chrome.css, `.lf-preview`), as the Leaf icon carries it
 # through a fold. `reshown` asks it to show again with another `source` while it stands
 # open, which the browser ignores, keeping the first; that other element's travel then
 # explains nothing of an equal independent move.
@@ -4799,8 +4993,12 @@ motion.pause();motion.currentTime=150;
     ],
 )
 def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
-    browser, fault, guard
+    chromium_browser, fault, guard
 ):
+    """A box anchored to a box an owned animation translates follows it and is
+    credited that far, and an offset of its own still fails. Firefox's `anchor()`
+    leaves out its anchor's transforms (browser/browser-support.md, "An anchor's
+    transforms in Firefox"), so nothing follows there and the test runs in Chromium."""
     anchored = (
         "position:fixed;position-anchor:--source;left:anchor(left);top:anchor(bottom)"
     )
@@ -4831,7 +5029,7 @@ def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
           #tip.below { left:calc(anchor(left) + var(--x));
             top:calc(anchor(bottom) + var(--y)) }"""
     mover = "other" if guard == "reshown" else "source"
-    page = browser.new_page()
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote(f"""<!doctype html><style>{guards}</style><body style="margin:0">
@@ -5215,7 +5413,9 @@ def test_native_pointer_motion_owns_only_an_active_drag(browser, pressed):
     [(False, False), (True, False), (True, True)],
     ids=["stationary", "active-carry", "closed-carry"],
 )
-def test_a_delayed_native_frame_keeps_the_typing_origins_camera(browser, fault, close):
+def test_a_delayed_native_frame_keeps_the_typing_origins_camera(
+    chromium_browser, fault, close
+):
     """Frame association precedes its delayed pose, but typing keeps its own origin.
 
     Hold callbacks with their actual native frame timestamps, then type before they
@@ -5223,8 +5423,10 @@ def test_a_delayed_native_frame_keeps_the_typing_origins_camera(browser, fault, 
     ancestor changes paint without moving the field, so the field's later comparison
     still needs that ancestor's original camera; the matched carry must still fail,
     including when typing closes after the fault paints but before judgment drains.
+    What associates a paint with its frame is Chrome's layout-shift entry, which
+    Firefox doesn't report, so the test runs in Chromium.
     """
-    page = browser.new_page()
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote("""<!doctype html><body style="margin:0">
@@ -5318,9 +5520,6 @@ def test_long_held_native_anchor_keeps_complete_history(browser, fault):
     )
     paint(page)
     initial = page.locator("#field").bounding_box()
-    page.evaluate(
-        "() => {window.nativeEntries=[];new PerformanceObserver(list=>nativeEntries.push(...list.getEntries().map(e=>e.startTime))).observe({type:'layout-shift'})}"
-    )
     # The anchor stays put across completed evidence-retirement checkpoints.
     # Each checkpoint drains native observer records; no elapsed window defines it.
     page.evaluate("ancestor.style.opacity='.99'")
@@ -5340,7 +5539,6 @@ def test_long_held_native_anchor_keeps_complete_history(browser, fault):
     assert after["x"] == initial["x"]
     assert after["width"] == initial["width"] and after["height"] == initial["height"]
     if fault:
-        assert page.evaluate("nativeEntries.length") > 0
         error = next(
             e
             for e in errors
@@ -5399,11 +5597,6 @@ def test_owned_native_finish_records_the_applied_endpoint(browser, fault, fill):
         paint(page)
     page.locator("#other").click()
     paint(page)
-    page.evaluate("""() => {
-      window.finishPaint=[];
-      new PerformanceObserver(list=>finishPaint.push(...list.getEntries().map(entry=>entry.startTime)))
-        .observe({type:'layout-shift',buffered:false});
-    }""")
     before = page.evaluate(
         """fault => {
       const origin = window.endpointReplay ? 430 : 350;
@@ -5421,7 +5614,6 @@ def test_owned_native_finish_records_the_applied_endpoint(browser, fault, fill):
     assert before["state"] == "running"
     assert before["translation"] > 1
     paint(page)
-    page.wait_for_function("finishPaint.length > 0")
     after = page.locator("#field").bounding_box()
     assert (
         abs(
@@ -5603,10 +5795,15 @@ window.inner = host.shadowRoot.getElementById("inner");
 
 
 def test_unavailable_computed_padding_keeps_an_unchanged_reading(browser):
-    """A native media source has no computed padding, even while connected."""
+    """A native media source has no computed padding, even while connected. The
+    element loads nothing (`preload="none"`), so no failed load reaches the console."""
     page = browser.new_page()
     page.goto(
-        "data:text/html," + quote('<!doctype html><audio><source id="source"></audio>')
+        "data:text/html,"
+        + quote(
+            '<!doctype html><audio preload="none">'
+            '<source id="source" src="data:audio/wav,"></audio>'
+        )
     )
     assert page.locator("#source").evaluate("""node => {
       const style = getComputedStyle(node);
@@ -6345,10 +6542,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "</details>"
         ),
     }[defect]
-    # The extra drift must land in the same comparison as the folds' closing, on a
-    # machine of any speed. So that case's close lasts ten minutes, and the drift's
-    # task also takes the transition away, collapsing both folds at once.
-    close_time = "600s" if defect == "extra-drift" else "600ms"
+    # What the case tests (the extra drift, or the passive fold's close) must land in
+    # the same comparison as the owned fold's closing, on a machine of any speed. So
+    # each close lasts ten minutes, and the task that makes the case also takes the
+    # transition away, collapsing every fold at once.
     click_action = (
         "first.open = false; second.open = false;"
         if defect == "extra-drift"
@@ -6361,8 +6558,8 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "<!doctype html><style>body{margin:0}"
             "details{interpolate-size:allow-keywords}"
             "details::details-content{block-size:auto;overflow:clip;"
-            f"transition:block-size {close_time} linear,"
-            f"content-visibility {close_time} allow-discrete}}"
+            "transition:block-size 600s linear,"
+            "content-visibility 600s allow-discrete}"
             "details:not([open])::details-content{block-size:0}"
             "body.closed details::details-content{transition:none}</style>"
             '<button id="act" type="button">Collapse</button>'
@@ -6376,13 +6573,14 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
     paint(page)
     page.locator("#act").click()
     page.wait_for_function("() => !window.lfInputRenderingOpen()")
-    if defect == "extra-drift":
-        page.evaluate(
+    page.evaluate(
+        (
             "document.querySelector('#after').style.top = '20px';"
-            " document.body.classList.add('closed')"
+            if defect == "extra-drift"
+            else "document.querySelector('#second').open = false;"
         )
-    else:
-        page.evaluate("document.querySelector('#second').open = false")
+        + " document.body.classList.add('closed')"
+    )
     page.wait_for_function(
         """() => [...document.querySelectorAll('details')].every(
           d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'

@@ -34,6 +34,7 @@ from render_harness import (
 from browser.threads import thread_row
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -258,7 +259,7 @@ def test_the_picker_s_way_out_stays_available_across_pointer_changes(browser, se
     expect(page.locator(".lf-select-mode-hint")).to_have_count(3)
     expect(cancel).to_be_visible()
 
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     expect(cancel).to_be_visible()
     cancel.click()
@@ -511,18 +512,19 @@ def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subt
         ), geometry
 
     with subtests.test(case="layout moves the target"):
-        # The chip's own corner against the corner it names, so the step is the only
-        # thing that moves when the box does.
-        step = """() => {
-          const chip = [...document.querySelectorAll('.lf-select-mode-hint')]
-            .find(node => node.dataset.lfHintCode === 's');
-          return Math.round(chip.getBoundingClientRect().left
-                            - document.querySelector('#inner').getBoundingClientRect().left);
-        }"""
-        indented = page.evaluate(step)
-        chip_left = page.locator(
+        # Moving the chrome makes the map read the page again and code its members by
+        # position, so once #inner stands left of #outer the letter `s` names #outer.
+        # The chip node stays #inner's, so hold it rather than its letter. Its corner
+        # against #inner's is the step, the only thing that moves when the box does.
+        chip = page.locator(
             '.lf-select-mode-hint[data-lf-hint-code="s"]'
-        ).evaluate("chip => Math.round(chip.getBoundingClientRect().left)")
+        ).element_handle()
+        step = """chip => Math.round(chip.getBoundingClientRect().left
+            - document.querySelector('#inner').getBoundingClientRect().left)"""
+        indented = chip.evaluate(step)
+        chip_left = chip.evaluate(
+            "chip => Math.round(chip.getBoundingClientRect().left)"
+        )
 
         # Break the containment and ask for a frame, without scrolling or resizing the
         # window.
@@ -533,11 +535,11 @@ def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subt
             }"""
         )
         page.wait_for_function(
-            "left => Math.round(document.querySelector('[data-lf-hint-code=\"s\"]')"
-            ".getBoundingClientRect().left) === left - 60",
-            arg=chip_left,
+            "([chip, left]) => chip.isConnected"
+            " && Math.round(chip.getBoundingClientRect().left) === left - 60",
+            arg=[chip, chip_left],
         )
-        assert page.evaluate(step) == indented
+        assert chip.evaluate(step) == indented
 
 
 def test_identical_nested_target_hints_choose_the_innermost_target(browser, serve):

@@ -6,7 +6,11 @@ from math import hypot
 
 import pytest
 from in_page import margin_pins
-from interact_support import append_carried_log_record, element_declaration
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    element_declaration,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -438,17 +442,8 @@ def test_a_control_an_authored_anchor_name_moves_into_a_pin_s_seat_moves_the_pin
 
 
 # Ways a page's own code can move a button onto the pin by `#t` in reaction to the trace
-# a margin entry draws on `#a`, each changing no box's size: a restyle, a class whose
-# words a no-break space runs together so a rule stops matching, and an anchor name
-# handed to a box standing on the pin.
-REACTIONS = {
-    "style": "act.style.translate = 'none';",
-    "class": "act.className = 'off\\u00a0away';",
-    "anchor-name": (
-        "document.getElementById('there').style.anchorName = 'none';"
-        "document.getElementById('spot').style.anchorName = '--spot';"
-    ),
-}
+# a margin entry draws on `#a`, each changing no box's size (mark-reactor.ts).
+REACTIONS = ("style", "class", "anchor-name")
 
 
 @pytest.mark.parametrize("reaction", REACTIONS)
@@ -460,8 +455,8 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     of its own that moves a button onto a pin. The margin hears that change as any other
     and seats the pin clear of the button."""
     body = (
-        '<lf-test-reactor id="a"><p>A paragraph whose margin entry the pointer rests '
-        "on.</p></lf-test-reactor>"
+        f'<lf-test-reactor id="a" reaction="{reaction}"><p>A paragraph whose margin '
+        "entry the pointer rests on.</p></lf-test-reactor>"
         '<p id="t">Another paragraph, with a pin at its top right corner.</p>'
         '<div id="there" style="height: 2rem; margin-top: 40rem; anchor-name: --spot"></div>'
         '<div id="spot" style="position: absolute; width: 1px; height: 1px"></div>'
@@ -470,6 +465,11 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         "#act.anchored { position-anchor: --spot; top: anchor(top); left: anchor(left); }"
         "</style>"
     )
+    reactor = element_declaration("lf-test-reactor", upgrade=True)
+    reactor["attributes"]["properties"]["reaction"] = {
+        "type": "string",
+        "enum": list(REACTIONS),
+    }
     button = (
         '<button id="act" class="anchored">Act</button>'
         if reaction == "anchor-name"
@@ -477,44 +477,15 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         + (' style="translate: 0 60rem"' if reaction == "style" else "")
         + ">Act</button>"
     )
-    reactor = (
-        "import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';\n"
-        "import { defineWidget, drawAuthored, drawRoot, widgetProps } from '/runtime/effect-widget.js';\n"
-        "const WatchPointed = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
-        "  Effect.acquireRelease(\n"
-        "    Effect.sync(() => {\n"
-        "      const observer = new MutationObserver(() => {\n"
-        "        if (!(host.getAttribute('data-lf-mark') ?? '').split(' ').includes('hover')) return;\n"
-        "        const act = document.getElementById('act');\n"
-        f"        {REACTIONS[reaction]}\n"
-        "      });\n"
-        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-mark'] });\n"
-        "      return observer;\n"
-        "    }),\n"
-        "    (observer) => Effect.sync(() => observer.disconnect()),\n"
-        "  ).pipe(Effect.as(Component.noop)),\n"
-        ");\n"
-        "const Reactor = Html.component({\n"
-        "  name: 'TestReactor',\n"
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchPointed({})).children(drawAuthored(h, h.props.children ?? []))),\n"
-        "});\n"
-        "export default defineWidget('lf-test-reactor', Reactor);\n"
-    )
     page = open_page(
         browser,
         serve(
             leaf_page("a reaction", f"<div>{body}{button}</div>", layout=None),
             events=[_comment_on("a"), _comment_on("t")],
-            layer_registry={
-                "lf-test-reactor": element_declaration("lf-test-reactor", upgrade=True)
+            layer_registry={"lf-test-reactor": reactor},
+            layer_widgets={
+                "lf-test-reactor.js": (WIDGET_FIXTURES / "mark-reactor.js").read_text()
             },
-            layer_widgets={"lf-test-reactor.js": reactor},
         ),
     )
     resized(page, 1440, 900)
@@ -704,36 +675,7 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
 
 
 # A widget that draws in a shadow root of its own, its words shown through the root's slot.
-SHADOWED = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const AttachSlot = Mount.make(
-  'test/ShadowedSlot',
-  { args: {} },
-  (host) =>
-    Effect.sync(() => {
-      if (!host.shadowRoot)
-        host.attachShadow({ mode: 'open' }).append(document.createElement('slot'));
-      return Component.noop;
-    }),
-);
-
-const Shadowed = Html.component({
-  name: 'TestShadowed',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(AttachSlot({})).children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget('lf-test-shadowed', Shadowed);
-"""
+SHADOWED = (WIDGET_FIXTURES / "slotted-shadow.js").read_text()
 
 
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):
@@ -865,7 +807,7 @@ def test_a_pin_stays_inside_a_window_that_shrinks_around_a_fixed_canvas(browser,
 
 
 def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, serve):
-    """A phone has no `g H` to press, so the leaf's menu holds the same toggle under
+    """A phone has no `g H` to press, so the Leaf menu holds the same toggle under
     Annotate: the pin goes, no box of the page moves, and the row's word turns to the way
     back."""
     context = browser.new_context(

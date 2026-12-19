@@ -23,7 +23,6 @@ from leaf.serving.drafts import no_drafts
 from leaf.serving.served_state.context import PageRead
 from leaf.source.data import read_data
 from leaf.source.data_contracts import resource_urls
-from leaf.source.layer import served_layer
 from leaf.source.page_inputs import join_reading
 from leaf.source.reading import SourceReading
 from leaf.source.revision_artifact import (
@@ -37,7 +36,7 @@ from leaf.source.revision_artifact import (
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
-from leaf.source.vocabulary import read_page_registry
+from leaf.source.vocabulary import page_layer, read_page_registry
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +87,11 @@ class PageSnapshot:
 
     def revision(self, revision: int) -> SourceReading:
         return self.context.revision(revision)
+
+    def layer(self, revision: int | None) -> dict:
+        if revision in (None, self.active_revision()):
+            return self.candidate.registry["$layer"]
+        return page_layer(self.page_dir, revision)
 
     def events(self) -> list[dict]:
         return list(self.context.events)
@@ -184,7 +188,6 @@ def capture_page_snapshot(
     data_resources = {
         url: capture_local_resource(page_dir, url) for url in sorted(data_urls)
     }
-    layer = selected.layer.served(registry["$layer"])
     # The candidate is its stored revision's held reading where that holds it, and
     # otherwise the checked document under its capture's vocabulary.
     stored = read_revision(page_dir, revision) if revision in names else None
@@ -205,7 +208,7 @@ def capture_page_snapshot(
                 document.digest,
                 events[-1]["seq"] if events else 0,
                 data["version"],
-                layer["fingerprint"],
+                selected.identity,
                 versions,
             )
         ).encode()
@@ -219,8 +222,6 @@ def capture_page_snapshot(
                 shown if number == revision else read_revision(page_dir, number)
             ),
             registry=registry,
-            stored_layer=lambda: layer,
-            serve_layer=lambda metadata: served_layer(metadata, page_dir),
             stored_data=lambda: data,
             bound_files=dict,
             versions=versions,

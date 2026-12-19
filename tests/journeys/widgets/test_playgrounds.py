@@ -13,7 +13,7 @@ from browser.widgets.test_playgrounds import (
     _field_values,
     playground_values,
 )
-from interact_support import wait_for
+from interact_support import WIDGET_FIXTURES, wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_harness import (
@@ -117,110 +117,10 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     assert len(titles()) == recorded + 1, "leaving recorded more than its edit"
 
 
-DELAYABLE_QUERY_EDITOR_WIDGET = """
-import { Command, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
-
-const DEFAULT_SLICES = {
-  filters: { default: { region: "eu-west-1" }, editor: "query-editor" },
-};
-
-const Msg = UiSchema.TaggedEnum({
-  Typed: { region: Schema.String },
-  Sync: {},
-  JoinSlice: { name: Schema.String, spec: Schema.Any },
-});
-
-const InitSync = Command.make("DelayableQueryEditor.initSync", {}, () =>
-  Effect.succeed(Msg.Sync()),
-);
-
-const HearJoin = Mount.makeStream(
-  "test/DelayableQueryEditorJoin",
-  { args: {} },
-  (node) =>
-    Stream.callback((out) =>
-      Effect.gen(function* () {
-        const host = node.closest("lf-query-editor");
-        const controller = new AbortController();
-        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        host?.addEventListener(
-          "lf-test-join-slice",
-          (event) => {
-            const { name, spec } = event.detail;
-            Queue.offerUnsafe(out, Msg.JoinSlice({ name, spec }));
-          },
-          { signal: controller.signal },
-        );
-      }),
-    ),
-);
-
-const instructionOf = (values) => {
-  const region = values?.filters?.region ?? "eu-west-1";
-  const stream = values?.stream ?? "checkout";
-  return `Implement ${stream} alerts for region ${region}.`;
-};
-
-const DelayableQueryEditor = Html.component({
-  name: "DelayableQueryEditor",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ slices: Schema.Record(Schema.String, Schema.Any) }),
-  message: Msg,
-  reads: {
-    playground: {
-      provider: PlaygroundShare,
-      optional: true,
-      onChange: () => Msg.Sync(),
-      report: (model) => ({ slices: model.slices }),
-    },
-  },
-}).make({
-  init: ($) =>
-    $.set({
-      slices:
-        sessionStorage.getItem("delay-query-contributors") === "true"
-          ? {}
-          : DEFAULT_SLICES,
-    }).run(InitSync.make()),
-  update: {
-    Typed: ($, { region }) =>
-      $.send(
-        PlaygroundShare,
-        PlaygroundMessage.SetValues({ values: { filters: { region } } }),
-      ),
-    JoinSlice: ($, { name, spec }) =>
-      $.evolve({ slices: { ...$.model.slices, [name]: spec } }),
-    Sync: ($) => {
-      const values = $.reads.playground?.values;
-      if (!values?.filters) return $.model;
-      const text = instructionOf(values);
-      if ($.reads.playground?.instruction === text) return $.model;
-      return $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
-    },
-  },
-  view: (h, model) => {
-    const values = h.reads.playground?.values ?? {};
-    const region = values?.filters?.region ?? "eu-west-1";
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .attr("data-test-values", JSON.stringify(values))
-      .onMount(HearJoin({}))
-      .children(
-        h.label.attr("for", "region-filter").children("Region filter"),
-        h.input
-          .attr("id", "region-filter")
-          .attr("type", "text")
-          .value(model.slices.filters ? region : "")
-          .on("input", ({ value }) => Msg.Typed({ region: value })),
-        drawAuthored(h, h.props.children ?? []),
-      )));
-  },
-});
-
-export default defineWidget("lf-query-editor", DelayableQueryEditor);
-"""
+# The query editor as a contributor whose slices can join the playground late.
+DELAYABLE_QUERY_EDITOR_WIDGET = (
+    WIDGET_FIXTURES / "playground-delayable-query-editor.js"
+).read_text()
 
 
 def _read_contributor_values(page):

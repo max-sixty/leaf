@@ -12,11 +12,13 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import NOTED_PAGE
 from render_harness import (
+    available_commands,
     expect_open_threads,
     expect_panel_says,
     open_page,
     page_comment,
     panel_field,
+    panel_menu,
     stamp_page,
     told,
     wait_for_revision,
@@ -256,8 +258,8 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     )
 
     # Blurring into the left pane removes key badges (`[m]` and card `[c]`) with zero
-    # shift while keeping the clickable Next On Me button visible, and dims the resting
-    # floating panel's leaf (full again when open).
+    # shift while keeping the clickable Next On Me button visible, and dims the floating
+    # panel's Leaf icon at rest (full again when open).
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
     panel = frame.locator(".lf-floating-panel")
@@ -375,6 +377,33 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
         "rows => rows.map(row => row.getAttribute('data-lf-row'))"
     )
     assert blurred_rows == focused_rows
+
+
+def test_the_menu_shows_a_key_only_where_it_runs(browser, serve):
+    """A row of the Leaf menu shows a key only where pressing it would run the row,
+    as the field's end does. The menu's search keeps every letter for its words, and ⌘Z
+    for them too, so while focus stands in it no row shows a key; stepping out of the
+    search shows each row's key again, and pressing one runs its row."""
+    page = open_page(browser, serve(NOTED_PAGE, comments=1))
+    menu = panel_menu(page)
+    search = page.get_by_role("combobox", name="Search menu")
+    search.click()
+    expect(search).to_be_focused()
+    undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')
+    expect(undo.locator(".lf-fp-label")).to_contain_text("Undo: commented")
+    expect(menu.locator("kbd.lf-key-badge")).to_have_count(0)
+    assert "history.undo" not in available_commands(page)
+
+    page.keyboard.press("Shift+Tab")
+    expect(search).not_to_be_focused()
+    expect(menu.locator('[data-lf-row="keyboard"] kbd.lf-key-badge')).to_have_text(
+        ["?"]
+    )
+    expect(undo.locator("kbd.lf-key-badge")).to_have_text(
+        [re.compile(r"^(⌘z|Ctrl\+z)$")]
+    )
+    page.keyboard.press("ControlOrMeta+z")
+    expect(page.locator(".lf-live")).to_contain_text("Undone: commented")
 
 
 def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, serve):

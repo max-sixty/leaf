@@ -3,14 +3,13 @@
    as a view (contribution-controls.js). Every change publishes at once to whatever reads
    the contributions through `get` (`followContributions`): the margin's inventory and the
    seats beside widgets in thread messages, which draw it with the rest of the root's
-   draw. A focus asked with an update, or by `focus`, lands on the control a surface
-   stands for the entry once the script that asked has run (`requestControlFocus`). A
-   control lookup in the same script finds the controls already drawn and none about to
-   be. */
+   draw. A focus asked with an update, or by `focus`, is state the surfaces read, and
+   lands on the control a surface shows for the entry once the draw that shows it has
+   committed (`requestControlFocus`). A control lookup in the same script finds the
+   controls already drawn and none about to be. */
 import { followKeys, invalidateKeys, type AtomRead } from "../base/state-atom.js";
 import {
   contributionControl,
-  contributionContains,
   contributionHasCurrentLocation,
   forgetContributionControls,
   requestControlFocus,
@@ -49,13 +48,11 @@ export type ContributionSource = {
   registration: ContributionRegistration;
 };
 type ContributionRegistration = {
-  entry: (key: string) => OwnedEntry | null;
   control: (
     key: string,
     surface?: ContributionSurface | null,
     visible?: boolean,
   ) => Element | null;
-  contains: (node: Node | null) => boolean;
   hasCurrentLocation: () => boolean;
   activate: (key: string, context?: ActivationRequest) => boolean;
   activateReading: (id: string) => boolean;
@@ -151,13 +148,7 @@ export function registerContribution({
     visible: boolean = false,
   ) => contributionControl(offered, entryKey, surface, visible);
   const registration: ContributionRegistration = Object.freeze({
-    entry(entryKey) {
-      return entry(text(entryKey));
-    },
     control,
-    contains(node) {
-      return contributionContains(offered, node);
-    },
     hasCurrentLocation() {
       return contributionHasCurrentLocation(offered);
     },
@@ -182,15 +173,14 @@ export function registerContribution({
       return true;
     },
     // Puts the user on the entry's control, saying what moved them (dom/focus.js,
-    // `focusDestination`), once a surface stands it.
+    // `focusDestination`), once a surface shows it.
     focus(entryKey, cause, surface = null) {
-      changed();
       requestControlFocus(offered, text(entryKey), cause, surface);
     },
-    // A focus asked for with an update lands on the control the script's render leaves:
-    // two updates in one script (an undo shown pending, then its publication) render
-    // once rather than painting the step between them. The user is handed across from
-    // what the update replaced, a return.
+    // A focus asked for with an update lands on the control the script's draw leaves:
+    // two updates in one script (an undo shown pending, then its publication) draw once
+    // rather than painting the step between them, and the later ask replaces the
+    // earlier. The user is handed across from what the update replaced, a return.
     update({ focus = null } = {}) {
       publishReading(offered);
       changed();

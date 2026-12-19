@@ -70,7 +70,7 @@ from leaf.serving.samples import Samples
 from leaf.serving.served_state.service import LivePage, PageSource, PageStateService
 from leaf.serving.served_state.tail import answer as tail_answer
 from leaf.source.layer import running_leaf, selected_layer
-from leaf.source.registry.storage import layer_metadata
+from leaf.source.registry.storage import require_layer
 from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -107,7 +107,6 @@ class PageEndpoint:
         *,
         page_dir: Path | None = None,
         token: str | None = None,
-        layer_identity: dict | None = None,
         preview: dict | None = None,
         page_snapshot=None,
         publication=None,
@@ -129,7 +128,6 @@ class PageEndpoint:
         # each request in `_select_page`, from the address it arrived at.
         self._page_dir = page_dir
         self.token = token
-        self.layer_identity = layer_identity
         self.preview = preview
         self.page_snapshot = page_snapshot
         # Published website pages use the complete server contract without a Leaf work
@@ -137,14 +135,15 @@ class PageEndpoint:
         # the deliberately unattended page for an abandoned ordinary Leaf.
         self.publication = publication
         # A website release spans its document, static layer and container image.
-        # Ordinary page servers have no release boundary beyond their layer generation.
+        # Ordinary page servers have no release boundary beyond their layer identity.
         self.release = release
         # Empty on the ordinary one-page server. A published site and a sample's child
         # serve beneath a prefix, and only Leaf-owned routes are rewritten under it.
         self.page_root = page_root
-        # The generation this answer speaks: the tab's own once it is authorized
-        # (`_answer`), narrowed by a route to the revision it actually served.
-        self.response_layer = self.layer
+        # The layer identity this answer speaks: none until `_answer` names the
+        # layer of the revision the tab reads, narrowed by a route to the revision it
+        # actually served.
+        self.response_layer = ""
         # The revision a POST's layer gate held it to (`http_routes.layer_gate`): the
         # one the tab named, or the active one when it named none. None until that gate runs.
         self.layer_revision: int | None = None
@@ -191,24 +190,15 @@ class PageEndpoint:
         return self.server.samples.setdefault(self.page_dir, Samples())
 
     @property
-    def layer(self) -> str:
-        """The generation of the bound page's layer record.
-
-        Derived rather than stored, so binding a page in `_select_page` cannot leave
-        a second copy of it behind. Empty until a multiplexed transport has bound one.
-        """
-        return self.layer_identity["generation"] if self.layer_identity else ""
-
-    @property
     def source(self) -> PageSource:
         """The page every route reads: the capture this server was given, or the
         bound page directory, read anew.
 
-        Derived rather than stored, like `layer`, because a multiplexed transport
-        binds the page directory in `_select_page`, after construction."""
+        Derived rather than stored, because a multiplexed transport binds the page
+        directory in `_select_page`, after construction."""
         if self.page_snapshot is not None:
             return self.page_snapshot
-        return LivePage(self.page_dir, self.layer_identity)
+        return LivePage(self.page_dir)
 
     def interaction_owner(self) -> "PageEndpoint":
         """The durable authored page retaining every descendant sample's trace."""
@@ -572,7 +562,6 @@ class PageEndpoint:
             path=inside or "/",
             asset_root=sample.asset_root,
             page_dir=sample.directory,
-            layer_identity=sample.layer,
             page_root=f"{self.page_root}/api/samples/{segment}",
             sample=sample,
         )
@@ -584,14 +573,15 @@ class PageEndpoint:
         return answer
 
     def _named_layer(self) -> str:
-        """The generation an answer speaks unless its route serves another revision.
-        It is the one the tab reading `named_revision` speaks (`revision_layer`), or
-        the page's own layer when the tab names a revision the page lacks."""
+        """The layer identity an answer speaks unless its route serves another
+        revision. It is the one the tab reading `named_revision` speaks
+        (`revision_layer`), or the page's own layer's when the tab names a revision
+        the page lacks."""
         try:
             revision = named_revision(self.query, self.headers, self.source)
         except ValueError:
-            return self.layer
-        return revision_layer(self.source, self.layer, revision)
+            revision = None
+        return revision_layer(self.source, revision)
 
     def _document_asset_root(self, revision: int) -> str:
         """The immutable dependency namespace selected for this document."""
@@ -607,11 +597,27 @@ class PageEndpoint:
         self, artifact: RevisionArtifact, revision: int, version: int | None
     ) -> Response:
         """Serve one immutable document under the current delivery boundary."""
-        self.response_layer = artifact.registry["$layer"]["generation"]
         artifact = executing(artifact)
-        return compose_served_document(
-            artifact, revision, version, self._delivery(artifact, revision)
+        self.response_layer = artifact.registry["$layer"]["identity"]
+        delivery = self._delivery(artifact, revision)
+        # Plain HTTP away from loopback carries no Fetch Metadata. In that case
+        # the bootstrap can still tell a tab from an embedded page.
+        handover = (
+            self.keyed
+            and "t" in self.query
+            and self.headers.get("Sec-Fetch-Site") in {None, "cross-site"}
+            and self.headers.get("Sec-Fetch-Dest") in {None, "document"}
         )
+        if handover:
+            delivery = replace(
+                delivery,
+                html_attributes={**delivery.html_attributes, "data-lf-handover": ""},
+            )
+        response = compose_served_document(artifact, revision, version, delivery)
+        if handover:
+            # Keep the key out of the same-origin navigation's Referer.
+            response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
@@ -727,29 +733,26 @@ def page_endpoint(
 ) -> partial[PageEndpoint]:
     """Bind one page, publication view, and key to the endpoint each request becomes.
 
-    The layer identity and the preview reading are read once here rather than per
-    request: they are facts about the layer record this server was started over. So
-    is whether this Leaf can serve that page at all: every one-page server, durable
-    or temporary, passes here before it binds, and refuses, naming the repair, when
-    the page has no layer record, or one this Leaf cannot serve
-    (`registry.storage.layer_record`) or compose. Reading the page needs only its
-    vocabulary (`layer.LayerVocabulary`), so this is where `server start` refuses a
-    package sheet or module the document's first request would fail on. A snapshot
-    serves the revision it froze, which its capture already judged
+    The preview reading is read once here rather than per request: it is a fact
+    about the page this server was started over. So is whether this Leaf can serve
+    that page at all: every one-page server, durable or temporary, passes here before
+    it binds, and refuses, naming the repair, when the page has no layer record, or
+    one this Leaf cannot serve (`registry.storage.layer_record`) or compose. The
+    layer's identity is read with each answer instead (`http_routes.revision_layer`),
+    so a package installed under the server reaches its tabs. Reading the page needs
+    only its vocabulary (`layer.LayerVocabulary`), so this is where `server start`
+    refuses a package sheet or module the document's first request would fail on. A
+    snapshot serves the revision it froze, which its capture already judged
     (`page_snapshot.capture_page_snapshot`).
     The key has no default: every server over a page directory is reachable by
     whatever reached the machine, so there is no construction that should quietly go
     without one."""
     if page_snapshot is None:
-        identity = layer_metadata(page_dir)
-        selected_layer(identity, page_dir)
-    else:
-        identity = page_snapshot.context.layer
+        selected_layer(require_layer(page_dir), page_dir)
     return partial(
         endpoint,
         page_dir=page_dir,
         token=token,
-        layer_identity=identity,
         preview=preview_metadata(page_dir),
         page_snapshot=page_snapshot,
         publication=publication,
@@ -762,8 +765,9 @@ def page_app(endpoint, server):
     Every request becomes its own `PageEndpoint` and nothing else: no state crosses
     between two of them. The routes are ordinary blocking code — page transactions,
     log reads, atomic writes — so they run on the serving loop's worker threads.
-    Each answer completes rather than keeping a per-document HTTP connection open.
-    The Leaf the server runs, and the browser runtime it serves, are read here, as
+    Each answer completes rather than keeping a per-document HTTP connection open;
+    the one that waits, for the list of other pages to change, answers within
+    `http_routes.PAGES_HOLD_S`. The Leaf the server runs, and the browser runtime it serves, are read here, as
     it is built, rather than at its first request, after which its checkout may have
     moved on (`layer.running_leaf`, `runtime_selection.serving_runtime`).
     """

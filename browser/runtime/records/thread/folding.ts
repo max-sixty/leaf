@@ -2,15 +2,24 @@
 
    A resolution's landing is the surface's own: `prepareLanding` returns the step that
    carries the user where the gesture leaves them, which may be away from the thread.
-   The log refusing the gesture takes the way back to the thread here, while the user
-   has not acted since, once the page presents the refusal, so the route to the thread
-   reads it open again and opens it where every route opens it, by the user's choice of
-   where threads open (records/undo.js, `returnToThread`). records/undo.js notes the resolution for ⌘Z
-   and the notice's Undo (`retainGesture`).
+   The press starts the gesture (`changeResolution`), which keeps that step by the
+   gesture's attempt, and the view that took the press lands it from its update for the
+   press's result (`landResolution`), so the landing runs once the draw showing the
+   gesture has committed, as a close hands the user on (records/dialog-opening.js,
+   `handOn`). That draw comes before any answer can, so the landing follows it, and the
+   answer then decides the rest. The log refusing the gesture takes the way back to the
+   thread, while the user has not acted since: the refusal is the application's state
+   as it settles, so the route to the thread reads it open again and opens it where every
+   route opens it, by the user's choice of where threads open (records/undo.js,
+   `returnToThread`). A landing the view never asks for, as where the card or the panel
+   went before its draw, ends with the answer, which still takes the way back on a
+   refusal. records/undo.js notes the resolution for ⌘Z and the notice's Undo
+   (`retainGesture`).
 
-   A sent resolution says what it did in the notice seat, since its landing may carry the
-   user away from the thread and leave nothing on screen to say it was resolved, and
-   offers the press that matters most next (`nextStep`). After a Resolve that is the
+   A sent resolution says what it did in the panel's line, since its landing may carry the
+   user on to another thread, and offers the press that matters most next (`nextStep`).
+   Folded, the panel's Leaf icon leaves that unsaid, since the user saw the thread close where
+   they resolved it (panel/field-controller.ts, `SHOWN_FOLDED`). After a Resolve that is the
    next open thread, `t`'s press, while one stands open, which the field shows only
    while `t` would take the user to it (panel/field-controller.ts, `noticeRuns`), so
    not once a Resolve has moved them on to the last; after a Reopen, or a Resolve
@@ -32,8 +41,6 @@ import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications, type NoticePress } from "../../transport/notifications.js";
-import { bindQueuedWork } from "../../lib/queued-work.js";
-import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
@@ -61,7 +68,30 @@ const nextStep = (resolving: boolean, undo: NoticePress): NoticePress =>
     : undo;
 
 export type Landing = () => boolean | void | Promise<boolean | void>;
-export async function changeResolution({
+// A landing step, which says whether it landed; one that throws lands nothing, and
+// what failed reports itself.
+const step = async (work: (() => unknown) | null | undefined) => {
+  try {
+    return Boolean(await work?.());
+  } catch {
+    return false;
+  }
+};
+// What a resolution's landing holds until the view that took the press asks for it
+// (`landResolution`), or its answer ends it: the surface's step (`land`), the send's
+// answer, whether the gesture is still on its way, and the way back on a refusal.
+type Owed = {
+  land: Landing | null | undefined;
+  answer: Promise<Event | null>;
+  pending: () => boolean;
+  refused: () => unknown;
+};
+const owed = new Map<string, Owed>();
+
+/** Resolves or reopens the thread `key` names, as a press of its resolution means, and
+ *  says the gesture's attempt, by which its view lands it (`landResolution`), else null
+ *  where it sent nothing. */
+export function changeResolution({
   parent,
   key,
   resolved,
@@ -87,7 +117,7 @@ export async function changeResolution({
   const thread = threadNamed(key, readAtom(threadStateAtom));
   const named = thread ? quotedInline(threadName(thread), NAMED) : "the thread";
   const answer = actions.setResolved(key, !resolved, { attempt });
-  if (!answer) return;
+  if (!answer) return null;
   undo.retainGesture(attempt, { resolution: true });
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
@@ -95,57 +125,40 @@ export async function changeResolution({
       ? inlineWords(joinInline(["Resolved ", named], ""))
       : "All threads resolved";
   getService(Notifications).notice(said, {
+    about: "resolution",
     press: nextStep(!resolved, undo.offerUndo(attempt)),
   });
-  await landGesture({
+  const landing: Owed = {
     land,
     answer,
     pending: () =>
       pendingEntries(readAtom).some((entry) => entry.event.attempt === attempt),
     // The landing has moved focus, so the return is the user's while no input has
     // come since the gesture, wherever focus now stands.
-    refused: async () => {
-      const mayReturn = retainUserIntent({ since });
-      await whenDocumentPresented();
-      return undo.returnToThread(parent(), mayReturn);
-    },
+    refused: () => undo.returnToThread(parent(), retainUserIntent({ since })),
+  };
+  owed.set(attempt, landing);
+  // A landing no view has asked for by the answer ends with it, taking the way back on
+  // a refusal.
+  void answer.then((accepted) => {
+    if (owed.get(attempt) !== landing) return;
+    owed.delete(attempt);
+    if (!accepted && land) void step(landing.refused);
   });
+  return attempt;
 }
 
-/** Carry the user where a sent gesture leaves them, and back if the log refuses it.
- *
- * `land` is the surface's landing step, or null; `answer` the send's answer;
- * `pending` whether the gesture is still on its way, so a landing the log answered
- * before the page presented the gesture waits for that answer. */
-async function landGesture({
-  land,
-  answer,
-  pending,
-  refused,
-}: {
-  land: Landing | null | undefined;
-  answer: Promise<Event | null>;
-  pending: () => boolean;
-  refused: () => unknown;
-}) {
-  const step = async (work: (() => unknown) | null | undefined) => {
-    try {
-      return Boolean(await work?.());
-    } catch {
-      return false;
-    } // The thread ticket reports presentation failures.
-  };
-  // These are the command's two deferred invocations, rather than the native async
-  // tail that waits for them. Capture both before presentation yields the gesture.
-  const startLanding = bindQueuedWork(() => (pending() ? step(land) : false));
-  const finishLanding = bindQueuedWork(
-    (accepted: Event | null, landed: boolean | undefined) => {
-      if (!accepted) return land && step(refused);
-      if (!landed) return step(land);
-    },
-  );
-  await whenDocumentPresented();
-  const landed = await startLanding();
+/** Carries the user where the resolution sent under `attempt` leaves them, and back if
+ *  the log refuses it, once the view that took its press has drawn the gesture: the
+ *  surface's landing, where the gesture is still on its way, else once the log has
+ *  accepted it; and the way back where the log refuses it. */
+export async function landResolution(attempt: string) {
+  const landing = owed.get(attempt);
+  if (!landing) return;
+  owed.delete(attempt);
+  const { land, answer, pending, refused } = landing;
+  const landed = pending() ? await step(land) : false;
   const accepted = await answer;
-  await finishLanding(accepted, landed);
+  if (!accepted) return land && step(refused);
+  if (!landed) return step(land);
 }

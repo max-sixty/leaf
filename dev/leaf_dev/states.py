@@ -486,15 +486,15 @@ def page_about(page: Page) -> None:
 
 
 def panel_leaf(page: Page) -> None:
-    """The floating panel's leaf, which opens the On view, with its keyboard focus
+    """The floating panel's Leaf icon, which opens the On view, with its keyboard focus
     paint."""
     keyboard_modality(page)
     page.locator(".lf-fp-leaf").focus()
 
 
 def panel_status_hover(page: Page) -> None:
-    """The expanded panel while the pointer rests over its leaf, whose preview says
-    what waits on the user."""
+    """The expanded panel while the pointer rests over the Leaf icon, whose preview
+    says what waits on the user."""
     page.locator(".lf-fp-leaf").hover()
     rest_past_dwell(page)
 
@@ -543,7 +543,7 @@ def panel_status_cut(page: Page) -> None:
 
 
 def panel_errors(page: Page) -> None:
-    """The leaf's menu opened by its error dot, over an error the user edited past in
+    """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
     raised_errors.raise_passed(page, "That writing place is unavailable")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
@@ -1764,8 +1764,8 @@ def walked_to_draft(page: Page) -> None:
 
 
 def leaf_draft_kept(page: Page) -> None:
-    """The panel folded to its leaf while a comment the user put away waits unsent and
-    no thread has news, so the leaf wears the dot for a kept draft."""
+    """The panel folded to the Leaf icon while a comment the user put away waits unsent
+    and no thread has news, so the Leaf icon wears the dot for a kept draft."""
     panel_draft_kept(page)
     page.locator("body").focus()
     page.keyboard.press(".")
@@ -1777,8 +1777,8 @@ def leaf_draft_kept(page: Page) -> None:
 
 
 def leaf_folded(page: Page) -> None:
-    """The panel folded to its leaf while something waits on the user and a thread has
-    news, so the leaf's tile wears its count and its news dot."""
+    """The panel folded to the Leaf icon while something waits on the user and a thread
+    has news, so the Leaf icon wears its count and its news dot."""
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
@@ -3179,9 +3179,9 @@ def pane_focused(page: Page) -> None:
     page.locator("#sort-source").focus()
 
 
-def aim_cut_by_pane(page: Page) -> None:
-    """The aim over a paragraph whose top a workspace pane has scrolled out of view:
-    the pane cuts the aim where it cuts the paragraph."""
+def over_note_cut_by_pane(page: Page) -> None:
+    """The pointer over the source note, whose top the source pane has scrolled out of
+    view."""
     page.locator("#sort-source").evaluate(
         """source => {
           const note = document.getElementById('sort-source-note');
@@ -3192,10 +3192,25 @@ def aim_cut_by_pane(page: Page) -> None:
     box = page.locator("#sort-source").bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + 120, box["y"] + 20)
+
+
+def aim_cut_by_pane(page: Page) -> None:
+    """The aim over a paragraph whose top a workspace pane has scrolled out of view:
+    the pane cuts the aim where it cuts the paragraph."""
+    over_note_cut_by_pane(page)
     page.keyboard.down("Alt")
     page.wait_for_function(
         "() => document.getElementById('sort-source-note')?.hasAttribute('data-lf-aimed')"
     )
+
+
+def design_label_cut_by_pane(page: Page) -> None:
+    """Design mode's name under the pointer, over a paragraph whose top a workspace pane
+    has scrolled out of view: the name stands inside the corner of what shows, and the
+    pane cuts it where it cuts the paragraph."""
+    over_note_cut_by_pane(page)
+    page.keyboard.press("l")
+    expect(page.locator(".lf-inspect")).to_contain_text("sort-source-note")
 
 
 def agent_at_work(page: Page) -> None:
@@ -3396,14 +3411,21 @@ def option_thread_open(page: Page) -> None:
 
 
 def more_menu(page: Page) -> None:
-    """The leaf's menu, the On view's first tab, opened: the agent's state at its head
+    """The Leaf menu, the On view's first tab, opened: the agent's state at its head
     over the page's controls, the field its search and the tabs at its foot."""
     open_menu(page)
     page.locator(".lf-fp-menu").wait_for()
 
 
+def menu_search(page: Page) -> None:
+    """The Leaf menu with the caret in its search, as the Leaf icon opens it: the search
+    keeps every letter for its words, so no row shows a key."""
+    more_menu(page)
+    page.locator(".lf-fp-search").click()
+
+
 def capture_menu(page: Page) -> None:
-    """Capture area, chosen from the leaf menu's Annotations, standing over the dimmed
+    """Capture area, chosen from the Leaf menu's Annotations, standing over the dimmed
     page with no area drawn until a drag draws one."""
     more_menu(page)
     page.locator('.lf-fp-item[data-lf-row="group:annotate"]').click()
@@ -3434,7 +3456,7 @@ def capture_small_drag(page: Page) -> None:
 
 
 def versions_menu(page: Page) -> None:
-    """Versions, opened from the leaf's menu: a row for each version, with its note,
+    """Versions, opened from the Leaf menu: a row for each version, with its note,
     the agent's latest as long as a stamp's note runs on real pages (about 90
     characters), where the fixture's own say only Earlier draft."""
     source = served_page.get().directory / "index.html"
@@ -3536,6 +3558,16 @@ def go_to(page: Page) -> None:
     page.wait_for_function("() => document.body.hasAttribute('data-lf-go-to-active')")
 
 
+def select_mode(page: Page) -> None:
+    """Select mode armed from the keyboard, each target the window shows wearing its
+    chip."""
+    page.keyboard.press("s")
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('.lf-select-mode-hints .lf-chip-seat')]"
+        ".some((seat) => seat.checkVisibility())"
+    )
+
+
 def go_to_mid_page(page: Page) -> None:
     """The Go-to sequence armed a reading page down, where the page's jumps to its top
     and its bottom both stand, each wearing its key."""
@@ -3553,7 +3585,7 @@ def panel_go_to(page: Page) -> None:
 
 
 def menu_go_to(page: Page) -> None:
-    """The Go-to sequence armed over the leaf's menu, whose tabs and rows that a Go-to
+    """The Go-to sequence armed over the Leaf menu, whose tabs and rows that a Go-to
     key opens wear that key, as Versions wears V and On Me M."""
     go_to_threads(page)
     page.locator(".lf-fp-tab", has_text="Menu").click()
@@ -3878,6 +3910,113 @@ def deck_card_by_keyboard(page: Page) -> None:
     settle(page)
 
 
+def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
+    """One row of a fixture listing of Fleet's other live pages, as `/api/pages` serves
+    it, framed as a blank document (`serve_fleet_listing`)."""
+    an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
+    return {
+        "page_key": key,
+        "url": f"{origin}/fleet-listing/{key}",
+        "title": title,
+        "session_cwd": f"/Users/max/workspace/aviary.{key}",
+        "agent": agent,
+        "activity": {
+            "presence": "here",
+            "state": "idle",
+            "reason": None,
+            "intervention": None,
+            "detail": "",
+            "observed": "",
+            "observed_kind": None,
+            "counts": {"running": 0, "waiting": 0, "stalled": 0, "undelivered": 0},
+            "ts": an_hour_ago,
+            "next_transition_at": None,
+            **activity,
+        },
+        "on_user_items": [
+            {
+                "id": f"w:{n}",
+                "kind": "widget",
+                "title": None,
+                "target": None,
+                "thread": None,
+            }
+            for n in range(on_user)
+        ],
+        "threads": {"open": unread, "unread": unread},
+        "unread_threads": [
+            {"id": f"t{n}", "title": None, "last_unread": f"m{n}"}
+            for n in range(unread)
+        ],
+    }
+
+
+def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
+    """Reloads Fleet reading `pages` as the machine's other live pages: the fixture
+    answers the page's first request for the list and holds each later one, as the
+    server holds a request until the list changes (host/live-pages.js)."""
+
+    held = []
+
+    def listing(route):
+        if "after=fixture" in route.request.url:
+            held.append(route)
+        else:
+            route.fulfill(json={"reading": "fixture", "pages": pages})
+
+    page.route("**/api/pages*", listing)
+    page.route(
+        "**/fleet-listing/**",
+        lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"),
+    )
+    page.reload()
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    expect(page.locator(".lf-fleet-row")).to_have_count(len(pages))
+
+
+def fleet_row_marks(page: Page) -> None:
+    """Fleet's rail listing three other live pages with unread threads, whose rows end
+    in each mark of what waits on the user: a question in the terminal, an On Me count,
+    and nothing."""
+    origin = page.evaluate("location.origin")
+    pages = [
+        fleet_row(
+            origin,
+            "baffles",
+            "Fit the squirrel baffles",
+            "Claude",
+            0,
+            1,
+            state="running",
+            intervention="terminal",
+            observed_kind="terminal",
+        ),
+        fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1),
+        fleet_row(origin, "survey", "Feeder survey notes", "Codex", 0, 2, state="idle"),
+    ]
+    serve_fleet_listing(page, pages)
+
+
+def fleet_agent_order(page: Page) -> None:
+    """Fleet's rail ordered by its agent (`fleet.data.json`): two sessions idle until
+    the user answers above the one whose agent works with a question waiting and the
+    one with only unread threads, each group in the agent's rank, and each row in Needs
+    attention with the agent's reason as its second line; below them, one working with
+    nothing waiting."""
+    origin = page.evaluate("location.origin")
+    working = {"state": "running"}
+    pages = [
+        fleet_row(origin, "release", "Ship the importer release", "Claude", 1, 0),
+        fleet_row(origin, "schema", "Schema review", "Codex", 1, 0, **working),
+        fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="idle"),
+        fleet_row(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
+        fleet_row(
+            origin, "docs", "Docs sweep", "Codex", 0, 0, detail="Rewording", **working
+        ),
+    ]
+    serve_fleet_listing(page, pages)
+
+
 @dataclass(frozen=True)
 class State:
     """The page `source` names, brought to this state by `drive` once it has loaded,
@@ -3895,6 +4034,8 @@ class State:
 
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
+    State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
     State(
         "dynamic-request-preview",
         "dynamic-widgets",
@@ -4652,6 +4793,7 @@ STATES = (
     State("plan-panel-go-to", "review-a-plan", panel_go_to),
     State("plan-menu-go-to", "review-a-plan", menu_go_to),
     State("plan-card-go-to", "review-a-plan", card_go_to),
+    State("plan-select-mode", "review-a-plan", select_mode),
     State(
         "plan-thread-in-panel",
         "review-a-plan",
@@ -4659,6 +4801,7 @@ STATES = (
         window=WINDOWS["phone"],
     ),
     State("plan-more", "review-a-plan", more_menu),
+    State("plan-menu-search", "review-a-plan", menu_search),
     State("plan-capture", "review-a-plan", capture_area),
     State(
         "plan-capture-drag",
@@ -4960,6 +5103,7 @@ STATES = (
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),
     State("sort-aim-cut", "rust-sort", aim_cut_by_pane),
+    State("sort-design-label-cut", "rust-sort", design_label_cut_by_pane),
     # Each page the corpus composes, as it loads, named after its file.
     *(State(source.stem, source.stem) for source in corpus_sources()),
 )

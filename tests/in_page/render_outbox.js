@@ -8,7 +8,7 @@ import {
   readApplicationPresentation,
   watchSemantic,
 } from "/runtime/check-api.js";
-import { applicationPresented, presentationPending } from "./widget_preparation.js";
+import { applicationPresented } from "./widget_preparation.js";
 
 /** How long a notice stands before it goes (transport/notifications.ts). */
 export function noticeMs()         {
@@ -18,29 +18,29 @@ export function noticeMs()         {
 
 let rejection                      = null;
 
-/** Record the page's presentation at the instant after the publication that takes the
- *  page's last thread away, as a refused first message does, has sealed, before its
- *  queued application runs, for `rejectionPresentation`. */
-export function watchRejection()       {
+/** Record the page's presentation in the first task after the publication that takes
+ *  the page's last thread away, as a refused first message does, as a reader outside
+ *  the page first sees it, for `rejectionPresentation`: whether the publication had
+ *  sealed, whether the page read as presented, and whether `thread`, a selector for the
+ *  view of the thread the refusal took away, still matches. */
+export function watchRejection(thread        )       {
   const threads = () => readApplication().effective.thread.collection.threads.length;
   let previous = threads();
   watchSemantic((root) => {
     const count = root.effective.thread.collection.threads.length;
     if (previous > 0 && count === 0)
-      queueMicrotask(() => {
+      setTimeout(() => {
         rejection = {
           sealed: readApplicationPresentation().sealed,
           presented: applicationPresented(),
-          pending: presentationPending(),
+          shown: document.querySelector(thread) !== null,
         };
       });
     previous = count;
   });
 }
 
-/** What `watchRejection` recorded: whether the publication had sealed, whether the
- *  page read it as presented, and the regions it had yet to present. Null until it
- *  has recorded one. */
+/** What `watchRejection` recorded, null until it has recorded one. */
 export function rejectionPresentation()                      {
   return rejection;
 }

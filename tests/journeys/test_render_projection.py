@@ -9,6 +9,7 @@ from click.testing import CliRunner
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -75,7 +76,6 @@ from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry.storage import layer_record
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -669,57 +669,7 @@ def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
 
     module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
     module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text(
-        """\
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
-
-const MarkSettled = Mount.make("MarkSettled", {}, (node) =>
-  Effect.gen(function* () {
-    const host = node.closest("lf-trial");
-    if (!host) return Component.noop;
-    const mark = () => {
-      if (host.isConnected) keeps(host, "data-lf-state", "shelve");
-    };
-    if (document.body.dataset.lfPresented === "1") {
-      mark();
-      return Component.noop;
-    }
-    const observer = new MutationObserver(() => {
-      if (document.body.dataset.lfPresented !== "1") return;
-      observer.disconnect();
-      mark();
-    });
-    observer.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["data-lf-presented"],
-    });
-    yield* Effect.never.pipe(
-      Effect.ensuring(Effect.sync(() => observer.disconnect())),
-    );
-    return Component.noop;
-  }),
-);
-
-const Trial = Html.component({
-  name: "lf-trial",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(MarkSettled())
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget("lf-trial", Trial);
-"""
-    )
+    module.write_text((WIDGET_FIXTURES / "false-settlement-trial.js").read_text())
     stamp_page(
         serve.page_dir,
         (serve.page_dir / "index.html")
@@ -1026,7 +976,7 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
 
     # Let the page learn that the second revision exists before holding a read. The
     # draft, with the caret in it, keeps the first revision shown. It holds only while
-    # the caret stays: opening the leaf's menu moves focus to its search, and the next
+    # the caret stays: opening the Leaf menu moves focus to its search, and the next
     # heartbeat then installs the second revision under the menu. So every press below
     # leaves the caret where it is.
     (serve.page_dir / "index.html").write_text(executable_revision(LIVE_V2, "two"))
@@ -1075,10 +1025,8 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         assert held[0].request.headers.get("leaf-view-revision") == "1", (
             "the held read was not the one taken on the first revision"
         )
-        layer = layer_record(serve.page_dir)
-        assert layer is not None
-        generation = layer["generation"]
-        assert held[0].request.headers.get("leaf-layer") == generation
+        identity = vocabulary_model.page_layer(serve.page_dir, 1)["identity"]
+        assert held[0].request.headers.get("leaf-layer") == identity
         release_the_held_read()
         told(page)
         expect(page).to_have_title("Live second")

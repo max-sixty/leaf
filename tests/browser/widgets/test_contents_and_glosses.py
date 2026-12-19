@@ -26,6 +26,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -762,7 +763,16 @@ def test_an_eyebrow_and_heading_keep_one_title_rhythm_through_contents(browser, 
           }];
         }))"""
     )
-    assert rhythm == {
+    # Within less than either engine's layout unit (1/64 or 1/60 px): Firefox's
+    # boxes carry float32 edges, so its 48 px gap reads 47.99994.
+    assert {
+        level: {
+            **gaps,
+            "outer": round(gaps["outer"], 2),
+            "inner": round(gaps["inner"], 2),
+        }
+        for level, gaps in rhythm.items()
+    } == {
         "h2": {"outer": 48, "inner": 10, "between": []},
         "h3": {"outer": 32, "inner": 10, "between": []},
     }
@@ -1462,7 +1472,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     assert toc.evaluate(ROW_BOXES) == boxes, "a mark moved the map"
     verify = toc.locator("li", has_text="Verify")
     assert verify.evaluate(CHANGED)
-    # Versions hands focus to the panel's leaf as its Compare closes it; back on the
+    # Versions hands focus to the Leaf icon as its Compare closes it; back on the
     # map's row, the map stands open under the pointer again.
     toc.get_by_role("link", name="Ledger").focus()
     assert preview_parts(toc.get_by_role("link", name="Switch the services")) == [
@@ -1746,6 +1756,9 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
         ),
         context=context,
     )
+    # The touch held beside the mouse's press is Chromium's input protocol, and
+    # Playwright's Firefox tap on these words gives no click, as a real tap does.
+    cdp = devtools(page)
     phrase = page.locator("#term")
     card = phrase.locator("[popover]")
     phrase.tap(position={"x": 15, "y": 8})
@@ -1753,7 +1766,6 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
     box = phrase.bounding_box()
     assert box is not None
     x, y = box["x"] + 15, box["y"] + 8
-    cdp = context.new_cdp_session(page)
     page.mouse.move(x, y)
     page.mouse.down()
     cdp.send(

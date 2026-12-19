@@ -12,9 +12,9 @@ import "./boot.mjs";
 import { quoteRepeats, resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { registry } from "/runtime/state/registry.js";
 
-/** @param {string} markup @param {string} generation */
-const page = (markup, generation) => {
-  Object.assign(registry, { $layer: { generation } });
+/** @param {string} markup @param {string} identity */
+const page = (markup, identity) => {
+  Object.assign(registry, { $layer: { identity } });
   document.body.innerHTML = `<main>${markup}</main>`;
 };
 

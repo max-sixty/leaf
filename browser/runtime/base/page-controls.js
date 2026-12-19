@@ -4,15 +4,15 @@
  * A module registers each control it offers once, as one row: its `label` (for a row
  * that copies, the text it copies named as it reads mid-sentence, such as "link", which a
  * presentation puts after "Copy" and capitalizes to head a line), a terse `value` such as
- * a count, the `command` its press runs, whose Go-to key the row wears
- * (panel/page-keys/go-to-sequence.js, `data-lf-command`), the `shortcut` that reaches it
- * from the keyboard as its steps, each spelled as a key chip spells it, where it isn't
- * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
+ * a count, the `command` its press runs, whose keys the row shows and whose Go-to key it
+ * wears (panel/page-keys/go-to-sequence.js, `data-lf-command`), another command whose
+ * keys the row shows instead where those keys run (`keysOf`), as Comment on the page
+ * shows `c`, which comments on the page when nothing nearer takes it, the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
- * it copies where it copies one (`copies`), its structured label/value pairs where About
- * lays them out instead of one flat block (`facts`, with an optional `kind` selecting
- * display format while `copies` keeps the raw `value`), whether
+ * it copies where it copies one (`copies`), the label/value pairs it copies instead where
+ * About lays them out (`facts`, with an optional `kind` selecting display format), which
+ * offer the row while there are any and copy as a line each under its label, whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -21,7 +21,7 @@
  *
  * An `exit` row is the way out of the mode the user is in, such as page search or
  * Draw mode (panel/page-keys/touch-controls.js), which stands in the panel's row before the
- * leaf as a ✕. No other row stands in the panel's row: what a gesture does next, a
+ * Leaf icon as a ✕. No other row stands in the panel's row: what a gesture does next, a
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
@@ -30,10 +30,9 @@
  * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
 import { Schema } from "/vendor/effect-ui.js";
 import {                invalidate, invalidation, readAtom } from "./state-atom.js";
+import { capitalized } from "../lib/words.js";
 import { afterScript } from "./rendering.js";
 
-
-const EMPTY                    = Object.freeze([]);
 
 // Where each contributor's rows stand, among the others'.
 export const PAGE_CONTROL_RANK = Object.freeze({
@@ -41,7 +40,8 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   claimant: 15,
   preview: 20,
   comment: 25,
-  layer: 30,
+  page: 28,
+  leaf: 30,
   inspection: 32,
   share: 35,
   latest: 50,
@@ -90,15 +90,7 @@ export const PageControlFactKind = Schema.Literals([
 
 
 
-const read =
-
-
-
-
-
-
-
- (
+const read =                                                (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);
@@ -149,25 +141,34 @@ export function readPageControls(
     .filter((row) => !exitOnly || Boolean(row.exit))
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
     .filter((row) => read(row.offered, get) ?? true)
-    .map((row) =>
-      Object.freeze({
+    .flatMap((row) => {
+      const label = read(row.label, get);
+      const facts = row.facts?.(get) ?? null;
+      if (facts && !facts.length) return [];
+      return Object.freeze({
         key: row.key,
-        label: read(row.label, get),
+        label,
         value: read(row.value, get) ?? "",
         title: read(row.title, get) ?? "",
         command: row.command ?? null,
-        shortcut: read(row.shortcut, get) ?? EMPTY,
+        keysOf: row.keysOf ?? null,
         group: includeGroup ? read(row.group, get) : null,
-        copies: read(row.copies, get) ?? "",
-        facts: read(row.facts, get) ?? null,
+        copies: facts ? copiedFacts(label, facts) : (read(row.copies, get) ?? ""),
+        facts,
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,
         disabled: Boolean(read(row.disabled, get)),
         press: row.press ?? null,
-      }),
-    );
+      });
+    });
 }
+
+const copiedFacts = (label        , facts                            ) =>
+  [
+    capitalized(label),
+    ...facts.map((fact) => `${fact.label.toLowerCase()}: ${fact.value}`),
+  ].join("\n");
 
 /** One-shot read of the offered page controls outside an Effect derivation. */
 export const pageControls = (options

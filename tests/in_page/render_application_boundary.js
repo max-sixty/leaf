@@ -11,6 +11,7 @@ import {
   readingRegionFor,
   readWidget,
   ThreadActions,
+  watchPresentation,
   watchSemantic,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
@@ -268,4 +269,25 @@ export function startThreadOnPress(key        , text        )       {
 export function createdKey()         {
   if (!created) throw new Error("no thread was started");
   return created;
+}
+
+let presentedWithout           = [];
+
+/** Watch each pass that presents the page for the message `id`, which the reading holds
+ *  but `reader`, a package's reader, hasn't drawn, with the widget `widget` its words
+ *  hold rendered (`presentedBeforeParts`). */
+export function watchPresentedParts(reader         , id        , widget        )       {
+  presentedWithout = [];
+  watchPresentation(() => {
+    const held = readThreads(readAtom).threads.some((thread) => thread.id === id);
+    const drawn = reader.querySelector(
+      `[data-lf-event="${id}"] #${widget}[data-lf-rendered]`,
+    );
+    if (held && !drawn) presentedWithout.push(id);
+  });
+}
+
+/** The messages a pass presented the page without, since `watchPresentedParts`. */
+export function presentedBeforeParts()           {
+  return presentedWithout;
 }

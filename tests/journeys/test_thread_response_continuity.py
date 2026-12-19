@@ -5,6 +5,7 @@ from in_page import thread_response_continuity
 from playwright.sync_api import expect
 from render_cases_navigation import patch_value
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     heard_draft,
     hold_routes,
@@ -19,6 +20,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 EDITOR_INSPECTION = """(() => {
   const attach = Element.prototype.attachShadow;
@@ -188,13 +190,15 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         assert before["height"] < narrow["height"] - 20, (narrow, before)
         if platform == "android":
             # CodeMirror's EditContext input updates the renderer from a native
-            # textupdate, without a DOM beforeinput or an already changed layout.
+            # textupdate, before the layout changes; whether a DOM beforeinput
+            # comes first varies by Chromium version, and the field opens the
+            # edit's bracket once either way.
             thread_response_continuity.hear_edits_through(editor)
         expected = draft + "!"
         if edit == "resize-paste":
             # The browser's Paste command reaches CodeMirror without keydown or
             # beforeinput, as a context-menu paste does. Preserve the OS clipboard.
-            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            allow_clipboard(page.context)
             page.evaluate("""async () => {
               window.previousReplyClipboard = await navigator.clipboard.read();
             }""")
@@ -206,7 +210,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
                     document.addEventListener(type,
                       () => window.replyPasteEvents.push(type), {capture: true});
                 }""")
-                page.context.new_cdp_session(page).send(
+                devtools(page).send(
                     "Input.dispatchKeyEvent",
                     {"type": "char", "key": "Unidentified", "commands": ["Paste"]},
                 )
@@ -258,7 +262,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             page.bring_to_front()
             editor.focus()
             editor.evaluate("box => box.select()")
-            context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.imeSetComposition",
                 {"text": "Composing", "selectionStart": 9, "selectionEnd": 9},
             )
@@ -546,10 +550,20 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             # The panel's view gives the refused turn's room back, and its field grows to
             # show the words handed back whole, as typing grows it: the view's head and the
             # row over the field move, and nothing outside the panel does (browser/AGENTS.md,
-            # "The page holds still under the user's aim").
+            # "The page holds still under the user's aim"). Each move is read by where the
+            # watch found the box after it, since only Chromium names the boxes beside one.
+            panel = page.locator(".lf-floating-panel").bounding_box()
+            assert panel
+
             def carried_in_panel(problem):
-                return problem.code == "moved-without-input" and any(
-                    path and "lf-fp-" in path[-1] for path in problem.values["beside"]
+                if problem.code != "moved-without-input":
+                    return False
+                box = problem.values["evidence"]["comparisons"][-1]["after"]["rect"]
+                return (
+                    panel["x"] - 0.5 <= box["left"]
+                    and box["right"] <= panel["x"] + panel["width"] + 0.5
+                    and panel["y"] - 0.5 <= box["top"]
+                    and box["bottom"] <= panel["y"] + panel["height"] + 0.5
                 )
 
             consume_browser_errors(page, http_error_console(400), carried_in_panel)
@@ -575,7 +589,8 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             # the words whole: the reply box, and the page after it, move. A margin card
             # holds its top through a send (`keptLine`, margin-card.js), so its reply
             # box rises into that room while its head row stands still; the watch names
-            # the reply's field, beside its compose field, as what rose.
+            # the reply's field, beside its compose field, as what rose. A box scrolled to
+            # its end gives the room back with nothing moving in it.
             def carried_by_card(problem):
                 return problem.code == "moved-without-input" and any(
                     path
@@ -590,7 +605,8 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
                     for path in [problem.values["node"], *problem.values["beside"]]
                 )
 
-            consume_browser_errors(page, http_error_console(400), carried_by_card)
+            moves = () if place == "nested-end" else (carried_by_card,)
+            consume_browser_errors(page, http_error_console(400), *moves)
             assert shows_whole(draft)
             restored = pose()
             if "close" in pending:

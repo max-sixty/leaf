@@ -49,7 +49,7 @@
    `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
    (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
    view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
-   panel/floating-panel.js), as its leaf, tabs and menu rows open them; `g C` opens and
+   panel/floating-panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
    focuses the panel's comment field, leaving any open view or standing mode.
    Completing one that opens a surface leaves the user in that surface, whose own Escape
    step is the way out of it — the same step for a surface the user already had, and
@@ -99,9 +99,11 @@ import {
   AtomRegistry,
   Command,
   Component,
+  Context,
   Effect,
   Equal,
   Html,
+  Layer,
   Mount,
   Schema,
   UiAtom,
@@ -129,7 +131,11 @@ import {
   hintState,
   hintWalkRows,
 } from "../../readings/key-badges/hints.js";
-import type { ChipFace, HintSessionOptions } from "../../readings/key-badges/hints.js";
+import type {
+  ChipFace,
+  HintMeasure,
+  HintSessionOptions,
+} from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
@@ -165,7 +171,6 @@ import { getService } from "../../base/document-context.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
-import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
@@ -222,12 +227,18 @@ const goToHints = hintState<GoToCandidate>({
   id: "navigation.target",
   choose: { title: "go to target" },
 });
+/** The measuring of the go-to map's scene, which the sequence's session does
+ *  (`createGoToSequence`) and the application provides (`goToLayer`). */
+class GoToMeasure extends Context.Service<GoToMeasure, HintMeasure>()(
+  "leaf/GoToMeasure",
+) {}
 /** The eye's copy of the go-to map, which the chrome draws (document-root.js). The live
  *  region and the Tab walk give the same map. */
 export const GoToHints = hintChips(
   "GoToHints",
   goToHints,
   "lf-ui lf-key-chips lf-go-to-hints",
+  GoToMeasure,
 );
 // Whether the sequence is armed, which its scope's `at` and its rows' `when` read
 // through `get`, so the keys follow it as it arms and rests.
@@ -235,6 +246,16 @@ const armed = createStateAtom(false);
 // The kind filter the user has asked for, which the sequence's rows and words read
 // through `get`, as they read the letters typed (`goToHints`).
 const targetFilter = createStateAtom<TargetFilter | null>(null);
+/** What the field says while the sequence waits for a key and its map holds no member,
+ *  the page's targets or a filter's being out of view, or null: useful state for as
+ *  long as the sequence waits, not a four-second event, since without it the next key
+ *  would go to Go-to with nothing on screen saying so. Whether the map holds a member is
+ *  the map's own answer from the reading it already holds (hints.js, `offered`), which
+ *  until the map is read is that it may, so the field says nothing yet. */
+export const goToWords = (get: AtomRead) =>
+  get(armed.atom) && !get(goToHints.offered)
+    ? `No visible ${get(targetFilter.atom)?.words[1] ?? "targets"}`
+    : null;
 // The page keys targets have worn as their codes since the sequence armed
 // (`namedKey`), which the map answers beside its letters (`navigation.target`). Until
 // the map is read none is (hints.js, `arm`); a key typed sooner enters `onGoToMiss`,
@@ -290,7 +311,7 @@ const reach = (command: string, binding: string | null) =>
 
 // `g g` and `g G` take the box the user reads to its edges, and the page shows each
 // where it goes: a jump at that box's corner, as a thread's jumps over its messages
-// stand in its box (records/thread/thread-card.js, `#jumps`), wearing its key as its
+// stand in its box (records/thread/thread-view.js, `jump`), wearing its key as its
 // chip (`namedKey`). A jump stands while the sequence does, on a box of the page's
 // own, and only where its step would move that box, as a thread's shows only while
 // messages stand past its edge. In Leaf's own surfaces, as a thread's view, the
@@ -549,32 +570,41 @@ class PressGoTo extends Command.Service<PressGoTo>()("leaf/PressGoTo", {
     binding: Schema.NullOr(Schema.String),
   },
 }) {}
-/** The sequence's Command, which the application provides. The sequence is the chrome's
- *  (`createGoToSequence`), which the application makes once the document's root has
- *  mounted, after the root's layers are built, so the Command asks for it at the press.
- *  A key a row holds while its input arrives, as `g V` before the saved reading, is no
- *  miss. */
+/** The sequence's Command and the measuring of its map's scene, which the application
+ *  provides. The sequence is the chrome's (`createGoToSequence`), which the application
+ *  makes once the document's root has mounted, after the root's layers are built, so
+ *  each asks for it as it runs, and the map's layer, which draws from the root's first
+ *  draw, measures nothing before the sequence stands. A key a row holds while its input
+ *  arrives, as `g V` before the saved reading, is no miss. */
 export const goToLayer = (
-  sequence: () => Pick<ReturnType<typeof createGoToSequence>, "pressRow">,
+  sequence: () =>
+    | Pick<ReturnType<typeof createGoToSequence>, "pressRow" | "measureHints">
+    | undefined,
 ) =>
-  PressGoTo.toLayer(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const say = yield* Notifications;
-      return ({ scope, command, binding }) =>
-        Effect.sync(() => {
-          const held = registry
-            .get(goToScopes)
-            .some(({ rows }) =>
-              rows.some(
-                ({ does, keys }) =>
-                  does === "pending" && binding !== null && keys.includes(binding),
-              ),
-            );
-          if (command === GO_TO_MISS && held) return;
-          sequence().pressRow(scope, command, binding, say);
-        });
+  Layer.mergeAll(
+    Layer.succeed(GoToMeasure, {
+      drawn: () => sequence()?.measureHints.drawn(),
+      moved: () => sequence()?.measureHints.moved(),
     }),
+    PressGoTo.toLayer(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const say = yield* Notifications;
+        return ({ scope, command, binding }) =>
+          Effect.sync(() => {
+            const held = registry
+              .get(goToScopes)
+              .some(({ rows }) =>
+                rows.some(
+                  ({ does, keys }) =>
+                    does === "pending" && binding !== null && keys.includes(binding),
+                ),
+              );
+            if (command === GO_TO_MISS && held) return;
+            sequence()?.pressRow(scope, command, binding, say);
+          });
+      }),
+    ),
   );
 const GoToKeysMessage = UiSchema.TaggedEnum({
   Pressed: {
@@ -1236,7 +1266,12 @@ export function createGoToSequence({
     hints.confirm(spell(binding));
   };
 
+  // The sequence arms or rests as one change, so its words (`goToWords`) never read an
+  // armed sequence whose map is not yet waiting to be read as one holding no target.
   function setGoToSequence(on: boolean) {
+    Atom.batch(() => armOrRest(on));
+  }
+  function armOrRest(on: boolean) {
     // The map waits for a still scene, so the glides under way land at once, where the
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
@@ -1253,7 +1288,7 @@ export function createGoToSequence({
       pageKeys = null;
       pageCodes.set([]);
       hints.disarm();
-      return repaint();
+      return;
     }
     // The chips are the eye's copy; the sequence itself is spoken, or the context change is silent
     // to exactly the user who cannot see them.
@@ -1263,7 +1298,6 @@ export function createGoToSequence({
           `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${sayGoToKeys(get)}`,
       ),
     );
-    repaint();
   }
 
   function filterTargets(binding: string, say: NotificationsService) {
@@ -1271,7 +1305,7 @@ export function createGoToSequence({
     if (!chosen) return;
     targetFilter.set(chosen);
     // The narrowed hints show the eye what the filter found, so a listener alone is
-    // told; with none, the field says so while the filter stands (`goToStatus`).
+    // told; with none, the field says so while the filter stands (`goToWords`).
     const found = hints.narrow();
     say.announce(
       found.length
@@ -1284,18 +1318,6 @@ export function createGoToSequence({
     `visible ${one}`,
     `visible ${many}`,
   ];
-
-  // Hint chips show the eye that the sequence waits for a key. Where none shows, the
-  // page's targets or a filter's being out of view, the field says so for as long as
-  // the sequence waits, which is useful state, not a four-second event; without it the
-  // next key would go to Go-to with nothing on screen saying so. Whether the map holds a
-  // member is the hint session's answer from the reading it already holds, which keeps
-  // the shortcut repaint out of the expensive visibility and hit-test pass; until the
-  // map is read the answer is that it may (`offered`), so the field says nothing yet.
-  function goToStatus() {
-    if (!armed.peek() || hints.offered()) return null;
-    return `No visible ${targetFilter.peek()?.words[1] ?? "targets"}`;
-  }
 
   function pressArmed(
     command: string,
@@ -1378,7 +1400,6 @@ export function createGoToSequence({
   // back to the node it moved moves no one, so it publishes nothing to rest it
   // (dom/focus.js, `onCurrentLocation`).
   function mountGoToSequence() {
-    hints.mount();
     onCurrentLocation(() => {
       if (armed.peek() && takesLetters(focused(readAtom))) setGoToSequence(false);
     });
@@ -1388,9 +1409,8 @@ export function createGoToSequence({
   }
 
   return {
-    goToStatus,
     setGoToSequence,
-    paintGoToHints: hints.paint,
+    measureHints: hints.measure,
     mountGoToSequence,
     pressRow,
   };

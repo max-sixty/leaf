@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import posts, tab_drafts, thread_reading
-from interact_support import add_test_widget, append_carried_log_record
+from interact_support import WIDGET_FIXTURES, add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -307,12 +307,12 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
     expect(box).to_have_js_property("value", words)
     # The box is back with the words, so the refusal names no address for them. It is
     # about the passage's box, so it stands there over the words, which send nothing
-    # until the user's first key or press there, and the leaf's dot waits for it.
+    # until the user's first key or press there, and the Leaf icon's dot waits for it.
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text("Comment not saved — refused before append")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # The first Enter only lifts the cover, with the caret at the words' end, so the
-    # words are never sent unseen; the error waits in the leaf's menu.
+    # words are never sent unseen; the error waits in the Leaf menu.
     page.keyboard.press("Enter")
     expect(cover).to_be_hidden()
     expect(box).to_be_focused()
@@ -392,7 +392,7 @@ def refuse(page, held):
 def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve):
     """The error stands over the refused words, not over the box: one comment box
     serves every passage, so once Escape puts the words away the error waits in the
-    leaf's menu, and the box opened on another passage is free of it. The words over
+    Leaf menu, and the box opened on another passage is free of it. The words over
     them stop at the box's last whole line."""
     browser, held = held_events
     page = open_page(browser, serve(LONG_PAGE))
@@ -505,7 +505,7 @@ def test_a_refused_selection_comment_written_past_is_where_resume_writing_goes(
             },
         )
     # The field holds the later words, so it cannot say an error about nothing in
-    # particular: the refusal waits in the leaf's menu, its dot on the leaf.
+    # particular: the refusal waits in the Leaf menu, its dot on the Leaf icon.
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
     expect(page.locator(".lf-response-control")).not_to_be_visible()
 
@@ -583,7 +583,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
     cover = page.locator(".lf-fp-field .lf-compose-error")
     expect(cover).to_contain_text("Comment not saved — refused before append")
     # Resume writing leads to the comment, the one place that brings the reply back,
-    # and is the user coming back to its words: the error goes to the leaf's menu and
+    # and is the user coming back to its words: the error goes to the Leaf menu and
     # the caret stands at the words' end, where Enter sends them.
     page.keyboard.press("Escape")
     expect(box).not_to_be_focused()
@@ -618,13 +618,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
         page.locator(f'{PANEL_THREAD}[data-lf-thread="{sent["id"]}"]')
     ).to_be_visible()
     expect(page.locator(PANEL_REPLY)).to_have_js_property("value", reply)
-    # An unsent reply's box goes down with the thread; the notice says where its words
-    # went, which is what the guard's report is about.
-    consume_browser_errors(
-        page,
-        http_error_console(400),
-        *([] if reply_sent else [{"code": "words-left-screen", "words": reply}]),
-    )
+    consume_browser_errors(page, http_error_console(400))
 
 
 @pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
@@ -884,11 +878,7 @@ def test_a_reply_erased_under_a_second_refused_comment_leaves_the_first(
     holding(page, held, 1, "the second comment")
     refuse(page, held)
     assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
-    consume_browser_errors(
-        page,
-        http_error_console(400),
-        {"code": "words-left-screen", "words": "Child 1"},
-    )
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):
@@ -1600,65 +1590,8 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
     expect(box).to_have_js_property("value", given)
 
 
-# A package's own widget whose verb declares the words it records (a body record): a
-# box kept in the draft Leaf keeps for that verb, and Save recording the verb with the
-# draft's generation. It holds no code for undo.
-NOTE_WIDGET = """\
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { draft } from "/runtime/widget-api.js";
-import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const NoteBox = Mount.make(
-  "test/NoteBox",
-  { args: { id: Schema.String } },
-  (box, { id }) =>
-    Effect.gen(function* () {
-      const record = yield* RecordAction;
-      const words = draft(id, "write");
-      const field = box.querySelector("textarea");
-      field.value = words.read()?.text ?? "";
-      field.addEventListener("input", () => words.save(field.value));
-      box.querySelector("button").addEventListener("click", () => {
-        const generation = words.read();
-        if (generation)
-          void Effect.runPromise(
-            record({
-              verb: "write",
-              detail: { value: generation.text },
-              attempt: generation.attempt,
-            }),
-          );
-      });
-      const stop = words.watch((value) => (field.value = value ?? ""), {
-        input: field,
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(stop));
-      return Component.noop;
-    }),
-);
-
-const Note = Html.component({
-  name: "Note",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.p.class("note-saved").children(String(h.props.state?.write?.value ?? "")),
-      h.div
-        .onMount(NoteBox({ id: h.props.id ?? "" }))
-        .children(
-          h.textarea.attr("aria-label", "Note"),
-          h.button.attr("type", "button").children("Save"),
-        ),
-    ))),
-});
-
-export default defineWidget("lf-note", Note);
-"""
+# A package's own widget whose verb declares the words it records, with no code for undo.
+NOTE_WIDGET = (WIDGET_FIXTURES / "note-box.js").read_text()
 
 
 def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(

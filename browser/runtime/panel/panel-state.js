@@ -68,21 +68,12 @@ import {
 
 
 
-
-
-
-
-
-
-
-
-
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and On tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
  *  that the user stood in as they left it. A way back (`back`) returns them to the row
  *  they stood on in the list (`row`), else the one leading to the view they left
- *  (`left`, by its route's key), else to the list, or to the leaf where they left a
+ *  (`left`, by its route's key), else to the list, or to the Leaf icon where they left a
  *  reply for nothing else (`leaf`). */
 
 
@@ -128,16 +119,8 @@ import {
 
 
 
-
-
-
-
-
-
-
 const EMPTY_TRAIL                        = Object.freeze([]);
 const EMPTY_UNFOLDED                      = new Set();
-const EMPTY_KEYS                    = Object.freeze([]);
 
 export const INITIAL_PANEL_STATE               = Object.freeze({
   trail: EMPTY_TRAIL,
@@ -156,12 +139,6 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   left: null,
   openItem: null,
   copyRefused: false,
-  threadsSettle: Object.freeze({
-    gen: 0,
-    keys: EMPTY_KEYS,
-    carried: false,
-    coarse: false,
-  }),
   entry: null,
 });
 
@@ -204,10 +181,6 @@ function withTrail(
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
   const openItem = keyChanged ? null : state.openItem;
-  const threadsSettle =
-    keyChanged && state.threadsSettle.keys.length
-      ? { ...state.threadsSettle, keys: EMPTY_KEYS }
-      : state.threadsSettle;
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
     ? overrides.entry
@@ -223,7 +196,6 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     openItem === state.openItem &&
-    threadsSettle === state.threadsSettle &&
     entry === state.entry
   ) {
     return state;
@@ -237,7 +209,6 @@ function withTrail(
     fieldExpanded,
     unfolded,
     openItem,
-    threadsSettle,
     entry,
   };
 }
@@ -324,24 +295,6 @@ export function reducePanel(state              , action             )           
       const next = new Set(state.unfolded);
       if (!next.delete(action.key)) next.add(action.key);
       return { ...state, unfolded: next };
-    }
-    case "SettleThreads": {
-      let unfolded = state.unfolded;
-      if (action.unfoldResolved && !unfolded.has("resolved")) {
-        const next = new Set(unfolded);
-        next.add("resolved");
-        unfolded = next;
-      }
-      return {
-        ...state,
-        unfolded,
-        threadsSettle: {
-          gen: state.threadsSettle.gen + 1,
-          keys: action.keys,
-          carried: Boolean(action.carried),
-          coarse: Boolean(action.coarse),
-        },
-      };
     }
     case "OfferUnread":
       return action.opening !== state.opening || state.unreadSeat

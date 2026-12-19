@@ -1,15 +1,15 @@
 // The words watch must read actual document ancestry, including named document
 // properties, without depending on a browser frame's execution speed.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import { JSDOM } from "jsdom";
+import { watchWords } from "../words_watch.js";
 
-const source = readFileSync(new URL("../words_watch.js", import.meta.url), "utf8");
-// What the watch reads of the runtime (in_page/watch_runtime.ts): no field here takes an
-// edit of its own.
-const watchRuntime = { onBeforeEdit: () => {} };
+// The watch's source, which each case runs in its document's own realm, handed what it
+// reads of the runtime (in_page/watch_runtime.ts): no field here takes an edit of its
+// own.
+const source = `(${watchWords})({ onBeforeEdit: () => {} });`;
 
 test("a form named host cannot trap the words watch's ancestry climb", () => {
   const dom = new JSDOM(
@@ -35,7 +35,6 @@ test("a form named host cannot trap the words watch's ancestry climb", () => {
     subscribe: (run) => (window.checkpoint = run),
     dispatching: () => false,
   };
-  window.lfWatchRuntime = watchRuntime;
   window.__leafWatchFinding = (finding) => findings.push(finding);
   const field = window.document.querySelector("textarea");
   // Layout isn't part of this reading: this field remains drawn until removed.
@@ -101,7 +100,6 @@ for (const [foreignFirst, reported] of [
       subscribe: (run) => (checkpoint = run),
       dispatching: () => false,
     };
-    window.lfWatchRuntime = watchRuntime;
     window.__leafWatchFinding = (finding) => findings.push(finding);
     const field = window.document.querySelector("textarea");
     field.checkVisibility = () => field.isConnected;
@@ -158,7 +156,6 @@ for (const replaced of [false, true]) {
       subscribe: () => {},
       dispatching: () => false,
     };
-    window.lfWatchRuntime = watchRuntime;
     window.__leafWatchFinding = (finding) => findings.push(finding);
     const field = window.document.querySelector("textarea");
     field.checkVisibility = () => field.isConnected;

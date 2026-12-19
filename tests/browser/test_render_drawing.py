@@ -1,5 +1,6 @@
 """Drawing-comment browser journeys."""
 
+import math
 import re
 from io import BytesIO
 
@@ -39,12 +40,23 @@ from browser.threads import open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
 STROKE = ((0.22, 0.62), (0.5, 0.25), (0.78, 0.62))
+
+
+def pressed(box, point):
+    """The viewport pixel a gesture presses for `point`, a fraction of `box`.
+
+    Firefox delivers a pointer at whole CSS pixels, dropping any fraction, where
+    Chromium keeps it, so the drawing gestures here press whole pixels and both engines
+    hear the point asked for. A test reads where its stroke started from here.
+    """
+    x, y = point
+    return round(box["x"] + box["width"] * x), round(box["y"] + box["height"] * y)
 
 
 def stroke_over(page, locator, *, steps=8, points=STROKE):
@@ -54,9 +66,7 @@ def stroke_over(page, locator, *, steps=8, points=STROKE):
     """
     locator.scroll_into_view_if_needed()
     box = locator.bounding_box()
-    start, middle, end = [
-        (box["x"] + box["width"] * x, box["y"] + box["height"] * y) for x, y in points
-    ]
+    start, middle, end = [pressed(box, point) for point in points]
     page.mouse.move(*start)
     page.mouse.down()
     page.mouse.move(*middle, steps=steps)
@@ -68,9 +78,7 @@ def stroke_over(page, locator, *, steps=8, points=STROKE):
 def draw_over(page, locator, *, steps=8, points=STROKE):
     """Enter Draw mode with the pointer at the stroke's start, then draw it."""
     locator.scroll_into_view_if_needed()
-    box = locator.bounding_box()
-    x, y = points[0]
-    start = (box["x"] + box["width"] * x, box["y"] + box["height"] * y)
+    start = pressed(locator.bounding_box(), points[0])
     page.mouse.move(*start)
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
@@ -191,9 +199,20 @@ def test_a_drawing_uses_its_anonymous_svg_inside_its_semantic_figure(browser, se
     url = serve(NATIVE_FRAME_PAGE)
     page = open_page(browser, url)
     second = page.locator("#visuals svg").nth(1)
+
+    def pressed_in_view(point, left, top):
+        """Where a stroke's `point` was pressed in the viewBox `left top 400 160`, which
+        the svg's box shows whole."""
+        box = second.bounding_box()
+        x, y = pressed(box, point)
+        return [
+            left + (x - box["x"]) * 400 / box["width"],
+            top + (y - box["y"]) * 160 / box["height"],
+        ]
+
     draw_over(page, second)
     start = native_ink_start(page, "#visuals svg:nth-of-type(2)")
-    assert start == pytest.approx([108, 129.2], abs=0.03)
+    assert start == pytest.approx(pressed_in_view(STROKE[0], 20, 30), abs=0.03)
     render_drawing.pan_to(second, "50 50 400 160")
     # The ink stands again in the rendering pass the layout change asks for.
     rendered(page)
@@ -211,10 +230,11 @@ def test_a_drawing_uses_its_anonymous_svg_inside_its_semantic_figure(browser, se
     assert native_ink_start(page, "#visuals svg:nth-of-type(2)") == pytest.approx(
         start, abs=0.03
     )
-    # Draw on the same graphic points after the camera moved by 30x20 user units.
-    stroke_over(
-        page, second, points=tuple((x - 30 / 400, y - 20 / 160) for x, y in STROKE)
-    )
+    # Draw on the same graphic points after the camera moved by 30x20 user units, each
+    # as near as a whole pixel's press comes.
+    moved = tuple((x - 30 / 400, y - 20 / 160) for x, y in STROKE)
+    stroke_over(page, second, points=moved)
+    again = pressed_in_view(moved[0], 50, 50)
     with sending(page, "the second anonymous sketch"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = events_model.read_events(serve.page_dir)[-1]
@@ -225,9 +245,7 @@ def test_a_drawing_uses_its_anonymous_svg_inside_its_semantic_figure(browser, se
         "path": [{"tag": "svg", "index": 1, "siblings": 3}],
     }
     assert event["drawing"]["strokes"][0][0] == pytest.approx(start, abs=0.03)
-    assert event["drawing"]["strokes"][0][0] == pytest.approx(
-        event["drawing"]["strokes"][1][0], abs=0.03
-    )
+    assert event["drawing"]["strokes"][1][0] == pytest.approx(again, abs=0.03)
     page.reload(wait_until="load")
     wait_until_ready(page)
     posted = f'.lf-drawing-posted[data-lf-thread="{event["id"]}"]'
@@ -284,9 +302,10 @@ def test_native_image_frames_follow_object_fit_and_position(browser, serve):
     image = page.locator("#visuals img")
     image.evaluate("el => el.decode()")
     box = image.bounding_box()
-    page.mouse.move(box["x"] + 100, box["y"] + 100)
+    x, y = round(box["x"] + 100), round(box["y"] + 100)
+    page.mouse.move(x, y)
     page.keyboard.press("w")
-    trace(page, [(box["x"] + 100, box["y"] + 100), (box["x"] + 150, box["y"] + 110)])
+    trace(page, [(x, y), (x + 50, y + 10)])
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     page.set_viewport_size({"width": 680, "height": 720})
     rendered(page)
@@ -295,8 +314,8 @@ def test_native_image_frames_follow_object_fit_and_position(browser, serve):
     # contain's scale is width/400 here; y includes bottom20px letterboxing.
     old_scale = box["width"] / 400
     new_scale = current["width"] / 400
-    local_x = (100 + 10) / old_scale
-    local_y = (100 - (400 - 100 * old_scale - 20)) / old_scale
+    local_x = (x - box["x"] + 10) / old_scale
+    local_y = (y - box["y"] - (400 - 100 * old_scale - 20)) / old_scale
     assert relation[:2] == pytest.approx(
         [local_x * new_scale - 10, local_y * new_scale + 400 - 100 * new_scale - 20],
         abs=0.03,
@@ -368,8 +387,9 @@ WORDS_BOX = """([selector, words]) => {
 
 
 def trace(page, points):
-    """Drag one stroke through viewport `points`."""
-    first, *rest = points
+    """Drag one stroke through viewport `points`, each at its nearest whole pixel
+    (`pressed`)."""
+    first, *rest = [(round(x), round(y)) for x, y in points]
     page.mouse.move(*first)
     page.mouse.down()
     for point in rest:
@@ -752,7 +772,7 @@ def test_two_fingers_pan_and_zoom_in_draw_mode_while_one_draws(browser, serve):
     page = open_page(browser, serve(html), context=context)
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def fingers(*paths):
         """Touch down at each path's first point, move along them together, lift."""
@@ -832,7 +852,7 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
     page = open_page(browser, serve(TARGETS_PAGE), context=context)
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def touch(kind, *points):
         cdp.send(
@@ -871,7 +891,7 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
 
 def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     """The document plane is drawable, but a press on Leaf's chrome remains the
-    control's gesture rather than becoming a drawing; opening the leaf menu keeps Draw
+    control's gesture rather than becoming a drawing; opening the Leaf menu keeps Draw
     mode standing, while jumping to Threads via `g T` exits Draw mode cleanly."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("w")
@@ -1256,6 +1276,9 @@ def test_drawing_ink_follows_its_targets_transform(browser, serve, transform):
     draw_over(page, target, points=((0.2, 0.4), (0.4, 0.4), (0.7, 0.4)))
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     box = target.bounding_box()
+    # Where the press stood from the surface's corner, the transforms' origin.
+    x, y = pressed(box, (0.2, 0.4))
+    x, y = x - box["x"], y - box["y"]
     transformed = (
         page.locator("#viewport") if transform.startswith("ancestor") else target
     )
@@ -1267,10 +1290,13 @@ def test_drawing_ink_follows_its_targets_transform(browser, serve, transform):
       return [point.x, point.y];
     }""")
     if "scale" in transform:
-        expected = [box["x"] + 0.1 * box["width"], box["y"] + 0.2 * box["height"]]
+        expected = [box["x"] + x / 2, box["y"] + y / 2]
     else:
-        expected = [box["x"] - 0.4 * box["height"], box["y"] + 0.2 * box["width"]]
-    assert point == pytest.approx(expected, abs=0.02)
+        expected = [box["x"] - y, box["y"] + x]
+    # Firefox measures at its 1/60 px layout unit and Leaf writes the ink's insets at
+    # 1/64 px (71.96875 px there for the turned ink's 72 px drop), so in Firefox the ink
+    # stands up to two of its units off the frame.
+    assert point == pytest.approx(expected, abs=0.05)
 
 
 def test_a_drawing_captured_on_a_scaled_svg_keeps_its_local_feature(browser, serve):
@@ -1287,11 +1313,16 @@ def test_a_drawing_captured_on_a_scaled_svg_keeps_its_local_feature(browser, ser
     )
     draw_over(page, target)
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
+    # Where the press stood across the scaled svg, as a fraction of each side.
+    scaled = target.bounding_box()
+    x, y = pressed(scaled, STROKE[0])
+    x = (x - scaled["x"]) / scaled["width"]
+    y = (y - scaled["y"]) / scaled["height"]
     with sending(page, "the drawing on the scaled SVG"):
         page.keyboard.press("ControlOrMeta+Enter")
     drawing = events_model.read_events(serve.page_dir)[-1]["drawing"]
     assert drawing["box"] == pytest.approx([180, 100], abs=0.02)
-    assert drawing["strokes"][0][0] == pytest.approx([180 * 0.22, 100 * 0.62], abs=0.02)
+    assert drawing["strokes"][0][0] == pytest.approx([180 * x, 100 * y], abs=0.02)
     render_drawing.transform_to(target, "none")
     rendered(page)
     box = target.bounding_box()
@@ -1301,7 +1332,7 @@ def test_a_drawing_captured_on_a_scaled_svg_keeps_its_local_feature(browser, ser
       return [point.x, point.y];
     }""")
     assert point == pytest.approx(
-        [box["x"] + box["width"] * 0.22, box["y"] + box["height"] * 0.62], abs=0.02
+        [box["x"] + box["width"] * x, box["y"] + box["height"] * y], abs=0.02
     )
 
 
@@ -1320,10 +1351,11 @@ def test_drawing_ink_follows_pixels_inside_their_ancestor_viewport(browser, serv
     mark = page.locator(".lf-drawing-pending")
     expect(mark).to_have_count(1)
     expect(page.locator(".lf-response-control")).to_be_focused()
+    # The page says each pan, as a rearrangement inside an unchanged box does: Firefox's
+    # anchor positioning leaves an anchor's transform out, so there the ink moves only
+    # when Leaf measures again on that word.
     for pan in (-100, 180):
-        target.evaluate(
-            "(el, x) => { el.style.transform = `translateX(${x}px)`; }", pan
-        )
+        render_drawing.transform_to(target, f"translateX({pan}px)")
         rendered(page)
         viewport = page.locator("#viewport").bounding_box()
         pixels = target.bounding_box()
@@ -1509,6 +1541,13 @@ def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_repla
     page = open_page(browser, url)
     prose = page.locator("#prose")
     wide = page.viewport_size
+    added = ((0.3, 0.3), (0.5, 0.7), (0.7, 0.3))
+
+    def local(box, point):
+        """Where a stroke's `point` was pressed, from `box`'s corner."""
+        x, y = pressed(box, point)
+        return [x - box["x"], y - box["y"]]
+
     draw_over(page, prose)
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     original_path = page.locator(".lf-drawing-pending path").get_attribute("d")
@@ -1523,11 +1562,11 @@ def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_repla
     assert mark_relation(page, ".lf-drawing-pending", "#prose") == pytest.approx(
         original_relation, abs=0.02
     )
-    stroke_over(page, prose, points=((0.3, 0.3), (0.5, 0.7), (0.7, 0.3)))
+    stroke_over(page, prose, points=added)
     path = page.locator(".lf-drawing-pending path").get_attribute("d")
     assert mark_relation(page, ".lf-drawing-pending", "#prose")[2] == pytest.approx(
-        max(drawn_at["width"] * 0.78, narrow["width"] * 0.7)
-        - min(drawn_at["width"] * 0.22, narrow["width"] * 0.3),
+        max(local(drawn_at, STROKE[2])[0], local(narrow, added[2])[0])
+        - min(local(drawn_at, STROKE[0])[0], local(narrow, added[0])[0]),
         abs=0.02,
     ), "a pending drawing wider than the viewport keeps its full width"
     assert path.startswith(original_path + " M"), (
@@ -1537,19 +1576,15 @@ def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_repla
     expect(page.locator(".lf-drawing-pending path")).to_have_attribute(
         "d", original_path
     )
-    stroke_over(page, prose, points=((0.3, 0.3), (0.5, 0.7), (0.7, 0.3)))
+    stroke_over(page, prose, points=added)
     with sending(page, "the resized drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
 
     event = events_model.read_events(serve.page_dir)[-1]
     drawing = event["drawing"]
     first, second = drawing["strokes"]
-    assert first[0] == pytest.approx(
-        [drawn_at["width"] * STROKE[0][0], drawn_at["height"] * STROKE[0][1]], abs=0.02
-    )
-    assert second[0] == pytest.approx(
-        [narrow["width"] * 0.3, narrow["height"] * 0.3], abs=0.02
-    )
+    assert first[0] == pytest.approx(local(drawn_at, STROKE[0]), abs=0.02)
+    assert second[0] == pytest.approx(local(narrow, added[0]), abs=0.02)
     posted = f'.lf-drawing-posted[data-lf-thread="{event["id"]}"]'
     expect(page.locator(posted)).to_have_count(1)
     relation = mark_relation(page, posted, "#prose")
@@ -1649,7 +1684,9 @@ def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
     trail = page.locator("#map-trail")
     trail.scroll_into_view_if_needed()
     box = trail.bounding_box()
-    point = (box["x"] + box["width"] * 0.5, box["y"])
+    # The first whole pixel inside the trail's top edge: a gesture presses whole pixels
+    # (`pressed`), and the pixel the edge falls in can be the seam's gap between options.
+    point = (round(box["x"] + box["width"] * 0.5), math.ceil(box["y"]))
     target = page.evaluate(
         "([x, y]) => document.elementFromPoint(x, y)?.closest('lf-option')?.id",
         point,

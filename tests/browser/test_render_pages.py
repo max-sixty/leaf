@@ -9,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import render_pages
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     declare_on_page,
     element_declaration,
@@ -3610,13 +3611,21 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
 def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     """The URL `server run` prints is the page root carrying the key, so every handover
     reads the latest version there while keeping the live address, and the key leaves
-    the address bar on arrival. Three things only a real browser can say have to hold:
-    the arrival sets the cookie used by the page's relative polling requests, the tab
-    is left on the bare address, and a reload of that bare address is admitted. The
-    link is followed from another site, as it is from a chat or an issue, since a
-    `SameSite=Strict` cookie is withheld from requests another site starts: one
-    withheld from the reload would land the user on a refusal."""
-    url = serve(INLINE_PAGE)
+    the address bar on arrival. The user's arrival runs the page once and leaves one
+    history entry at the bare address. The cookie admits both the page's relative
+    polling requests and a reload of that bare address. Follow the link from another
+    site, as from a chat or an issue, since a browser can withhold a Strict cookie
+    from a reload of a page another site opened."""
+    url = serve(
+        leaf_page(
+            "Handover",
+            "<h1>Handover</h1>",
+            head=(
+                "<script>sessionStorage.runs = Number(sessionStorage.runs || 0) + 1"
+                "</script>"
+            ),
+        )
+    )
     bare = url.rsplit("/versions/", 1)[0] + "/"
     handover = f"{bare}?t={TOKEN}"
 
@@ -3624,22 +3633,28 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.route(
         "https://elsewhere.test/",
         lambda route: route.fulfill(
-            content_type="text/html", body=f'<a href="{handover}">the page</a>'
+            content_type="text/html",
+            body=f'<!doctype html><a href="{handover}">the page</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
     page.click("a")
     page.wait_for_url(bare)
     wait_until_ready(page)
+    assert TOKEN not in page.evaluate("document.referrer")
+    assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     # The poll is the page's own fetch, relative and query-less: it answers only if the
     # cookie rode along.
     assert page.evaluate("() => fetch('/api/state').then(r => r.status)") == 200
 
-    page.reload()
+    reloaded = page.reload()
+    assert reloaded and reloaded.status == 200
     wait_until_ready(page)
     expect(page).to_have_url(bare)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url("https://elsewhere.test/")
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
@@ -3783,50 +3798,9 @@ def test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rule
             ),
             layer_registry={"lf-own-controls": declaration},
             layer_widgets={
-                "lf-own-controls.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(`@layer lf-base {
-  @layer library { .library { font: 18px Georgia; } }
-  .own { font: 20px Georgia; }
-}`);
-
-const StageControls = Mount.make(
-  'test/OwnControlsStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-own-controls');
-      if (!host) return Component.noop;
-      const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
-      root.adoptedStyleSheets = [sheet];
-      shadowStage(host, ['bare', 'own', 'library'].map((name) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = name;
-        button.textContent = name;
-        return button;
-      }));
-      return Component.noop;
-    }),
-);
-
-const OwnControls = Html.component({
-  name: 'OwnControls',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageControls({})))),
-});
-
-export default defineWidget('lf-own-controls', OwnControls);
-"""
+                "lf-own-controls.js": (
+                    WIDGET_FIXTURES / "own-controls-stage.js"
+                ).read_text()
             },
         ),
     )

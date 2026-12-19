@@ -35,7 +35,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
@@ -77,8 +77,10 @@ def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, ser
     )
 
 
-def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
-    """Only adjacent pointer selections travel; a new input retargets or ends the cue."""
+def test_pointer_tab_underline_moves_without_delaying_the_view(chromium_browser, serve):
+    """Only adjacent pointer selections travel; a new input retargets or ends the cue.
+    Firefox draws no travel, since it transitions no `anchor()` position
+    (`browser/browser-support.md`, "Tab underline travel between anchors")."""
     source = leaf_page(
         "Selection motion",
         '<h1>Selection motion</h1><section><lf-tabs id="moving-tabs">'
@@ -93,7 +95,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
         head="<style>#moving-tabs { max-width:480px }</style>",
     )
     page = open_page(
-        browser,
+        chromium_browser,
         serve(source),
         init_script="""document.addEventListener('transitionrun', event => {
           if (!event.target.matches('.lf-tab-selection')) return;
@@ -612,7 +614,7 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
         layout="workspace",
     )
     page = browser.new_page(viewport={"width": 900, "height": 600})
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Audits.enable")
     issues = []
     cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))
@@ -1567,8 +1569,12 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(row("untouched")).to_have_accessible_description("To answer")
     expect(row("notes").locator(".lf-tab-status")).to_have_count(0)
     expect(answer("notes")).to_have_count(0)
+    # Rows keep their height within less than either engine's layout unit (1/64 or
+    # 1/60 px), since Firefox hands Playwright a box's edges in float32: a 50.983 px
+    # row reads 50.98334 at one place and 50.98333 at another.
     height = row("untouched").bounding_box()["height"]
     assert row("notes").bounding_box()["height"] < height
+    kept = pytest.approx(height, abs=0.01)
 
     row("answered").click()
     with sending(page, "the answered part's pick"):
@@ -1580,7 +1586,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(row("answered")).to_have_accessible_description("Answered")
     name = row("answered").locator(".lf-tab-name").bounding_box()
     assert answer("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
-    assert row("answered").bounding_box()["height"] == height
+    assert row("answered").bounding_box()["height"] == kept
 
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"element": "sent-ask"})
@@ -1588,7 +1594,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(answer("sent")).to_have_text("")
     expect(row("sent")).to_have_accessible_name("Sent")
     expect(row("sent")).to_have_accessible_description("On Claude")
-    assert row("sent").bounding_box()["height"] == height
+    assert row("sent").bounding_box()["height"] == kept
     one_column()
 
     row("reopened").click()
@@ -1598,7 +1604,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     undo(page)
     status("reopened", "inbox")
     expect(answer("reopened")).to_have_text("")
-    assert row("reopened").bounding_box()["height"] == height
+    assert row("reopened").bounding_box()["height"] == kept
 
     # The bar marks the active part. Opening the drawer reveals the same column of icons.
     resized(page, 390, 800)

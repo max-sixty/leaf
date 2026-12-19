@@ -44,7 +44,7 @@ repos:
         language: system
         entry: node build/typescript.mjs
         pass_filenames: false
-        files: '^(browser|packages|tests/in_page|dev/leaf_dev/in_page)/.*\.ts$|^build/(typescript|in-page-callers)\.mjs$'
+        files: '^(browser|packages|tests/in_page|tests/fixtures/(widgets|packages)|dev/leaf_dev/in_page)/.*\.ts$|^build/(typescript|in-page-callers)\.mjs$'
       - id: typescript-outputs-check
         name: compiled TypeScript modules match sources
         language: system

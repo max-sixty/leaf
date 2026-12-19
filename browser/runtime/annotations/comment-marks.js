@@ -102,8 +102,7 @@ import {
 // The highlights a comment's marked words paint in, and the draft's.
 export const MARK = "lf-mark";
 export const PENDING = "lf-pending";
-const HOVER = "lf-mark-hover";
-const HERE = "lf-mark-here";
+const LIT = "lf-mark-lit";
 
 
 // ---------- What is marked ----------
@@ -445,17 +444,16 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
       const highlights                              = {
         [MARK]: new Highlight(),
         [PENDING]: Object.assign(new Highlight(), { priority: 3 }),
-        [HOVER]: Object.assign(new Highlight(), { priority: -3 }),
-        [HERE]: Object.assign(new Highlight(), { priority: -2 }),
+        [LIT]: Object.assign(new Highlight(), { priority: -2 }),
       };
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          for (const name of [PENDING, HOVER, HERE]         )
+          for (const name of [PENDING, LIT]         )
             CSS.highlights.set(name, highlights[name]);
         }),
         () =>
           Effect.sync(() => {
-            for (const name of [MARK, PENDING, HOVER, HERE]         )
+            for (const name of [MARK, PENDING, LIT]         )
               CSS.highlights.delete(name);
           }),
       );
@@ -900,10 +898,9 @@ const MarkPaint = Html.component({
         Subscription.make("pending", rangesKey(reading.pending?.ranges), () =>
           standing((s) => s.stand(PENDING, s.reading().pending?.ranges ?? [])),
         ),
-      // The thread pointed at lights its words (`pointedAt`); the thread the user is in
-      // lights them too.
-      words(HOVER, pointed?.id ?? null),
-      words(HERE, here),
+      // The thread pointed at (`pointedAt`) and the thread the user is in light their
+      // words, once where they are one thread.
+      ...[...new Set([pointed?.id ?? null, here])].map((thread) => words(LIT, thread)),
       // Each element holding a comment's or the draft's words, hidden or shown.
       ...holding(reading).map((element) =>
         Subscription.make("holds", tokenOf(element), () =>

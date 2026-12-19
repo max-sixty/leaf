@@ -3,7 +3,11 @@ widgets' initial state and replay, undo, refusals and the Done press."""
 
 import pytest
 from in_page import focus, projection_thread_replies
-from interact_support import append_carried_log_record, append_command
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     MARKDOWN_REPLY,
@@ -182,55 +186,7 @@ def test_thread_body_initial_state_comes_from_source_before_upgrade(
                 },
             },
             "layer_widgets": {
-                f"{tag}.js": """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { keepsText } from '/runtime/lib/keeps.js';
-import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
-
-const DelayedSync = Mount.make(
-  'test/DelayedBodySync',
-  { args: { value: Schema.Any } },
-  (node, _initial, changes) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-delayed-body');
-      if (!host) return;
-      host.dispatchEvent(new PendingTaskEvent(
-        new Promise((resolve) => requestAnimationFrame(() => {
-          const pre = node.querySelector('pre');
-          if (pre) pre.textContent = 'Presentation-only rewrite.';
-          resolve();
-        })),
-      ));
-    }).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
-          Effect.sync(() => {
-            keepsText(node.querySelector('pre'), value);
-          }),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
-const DelayedBody = Html.component({
-  name: 'DelayedBody',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(DelayedSync({ value: h.props.state?.edit?.value ?? '' }))
-      .children(drawSource(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-delayed-body', DelayedBody);
-"""
+                f"{tag}.js": (WIDGET_FIXTURES / "delayed-body.js").read_text()
             },
         }
     url = serve(REPLY_HOST_PAGE, **layer)
@@ -673,7 +629,9 @@ def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
     page.keyboard.press("m")
-    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    # The walk counts the next press from where this one arrives, and the panel's thread
+    # draws before the arrival's focus lands in it.
+    expect(page.locator("#tq-one-decision")).to_be_focused()
     page.keyboard.press("m")
     expect(page.locator("#tq-set-decision")).to_be_focused()
     done = page.locator("#tq-set .lf-done")

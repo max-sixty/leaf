@@ -1,4 +1,4 @@
-/* A seated question whose press paints optimistically before dispatching settlement. */
+/* Compiled from seated-ask.ts by build/typescript.mjs; edit that file. */ /* A seated question whose press paints optimistically before dispatching settlement. */
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -10,8 +10,10 @@ import {
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 
+
+
 const SeatedThreads = UiAtom.family(
-  Atom.family((id) =>
+  Atom.family((id        ) =>
     Atom.make((get) => {
       const threads = id ? readThreads(get, id) : null;
       return {
@@ -20,7 +22,8 @@ const SeatedThreads = UiAtom.family(
       };
     }).pipe(
       Atom.withEquality(
-        (a, b) => a.commentable === b.commentable && a.writing === b.writing,
+        (a        , b        ) =>
+          a.commentable === b.commentable && a.writing === b.writing,
       ),
     ),
   ),
@@ -60,8 +63,7 @@ const SeatedVerdict = Html.component({
   },
   view: (h, model) => {
     const { commentable, writing } = h.reads.threads;
-    const settled =
-      model.optimistic || Boolean(/** @type {any} */ (h.props.state)?.settle?.value);
+    const settled = model.optimistic || Boolean(h.props.state?.settle?.value);
     return drawRoot(h, (root) =>
       root.children(
         drawAuthored(h, h.props.children ?? []),
@@ -91,6 +93,4 @@ const SeatedVerdict = Html.component({
   },
 });
 
-export function defineSeatedQuestion() {
-  return defineWidget("lf-verdict", SeatedVerdict);
-}
+export default defineWidget("lf-verdict", SeatedVerdict);

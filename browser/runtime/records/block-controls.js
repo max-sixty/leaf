@@ -420,7 +420,7 @@ const BlockControl = Html.component({
       h,
       words.role,
       kind === "code"
-        ? Html.classNames("lf-code-copy", shown && "lf-code-copy-focused")
+        ? "lf-code-copy"
         : Html.classNames(
             "lf-heading-link",
             shown && "lf-heading-link-shown",
@@ -466,7 +466,9 @@ const BlockControl = Html.component({
     );
     // The control stands in the frames its block's headers cut, each nested in the one
     // before (dom/css-anchors.js, `cutFrameStyle`).
-    const framed = (at        )                                                =>
+    const framed = (
+      at        ,
+    )                                                                           =>
       at === measure.frames.length
         ? face
         : h.div

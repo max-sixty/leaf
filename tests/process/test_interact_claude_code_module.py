@@ -324,6 +324,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
             "presence": "here",
             "state": "running",
             "reason": None,
+            "intervention": None,
             "detail": "Writing the notes",
         },
     }
@@ -368,6 +369,74 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     driven.quit()
 
 
+def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tmp_path):
+    """An unheld page with owed updates (`intervention: "reclaim"`) wears the warning
+    tone in the Claude Code band, matching the Leaf icon, while a quiet unheld page
+    stays inactive."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    pages = [
+        {
+            "page_key": "k-reclaim",
+            "url": "http://127.0.0.1:1/?t=k1",
+            "title": "Reclaim",
+            "on_user": 0,
+            "on_user_names": [],
+            "threads": {"open": 0, "unread": 0},
+            "preview": False,
+            "activity": {
+                "presence": "gone",
+                "state": "waiting",
+                "reason": None,
+                "intervention": "reclaim",
+                "detail": "",
+            },
+        },
+        {
+            "page_key": "k-idle",
+            "url": "http://127.0.0.1:2/?t=k2",
+            "title": "Idle",
+            "on_user": 0,
+            "on_user_names": [],
+            "threads": {"open": 0, "unread": 0},
+            "preview": False,
+            "activity": {
+                "presence": "gone",
+                "state": "idle",
+                "reason": None,
+                "intervention": None,
+                "detail": "",
+            },
+        },
+    ]
+    launcher.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *--pages*)\n'
+        f"  echo '{json.dumps({'pages': pages, 'do': []})}'\n"
+        "  exec sleep 60;;\n"
+        "esac\n"
+    )
+    launcher.chmod(0o755)
+    driven = ClaudeCode(spawn, "cc-reclaim", {"pluginRoot": str(tmp_path)})
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    expected = [
+        ("Leaf Reclaim", pages[0]["url"]),
+        ("Leaf Idle", pages[1]["url"]),
+    ]
+    drawn = wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        lambda drawn: band_lines(drawn["terminal"], "terminal") == expected,
+        failure=f"the band never showed {expected}",
+    )
+    tones = [
+        node["props"].get("color")
+        for node in elements(drawn["terminal"], "Text")
+        if node.get("children") == ["Leaf"]
+    ]
+    assert tones == ["warning", "inactive"]
+    driven.quit()
+
+
 @pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
 def test_the_module_renames_the_session_to_show_its_on_me_count(
     spawn, sessionless, tmp_path, option
@@ -393,6 +462,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
             "presence": "here",
             "state": "waiting",
             "reason": None,
+            "intervention": None,
             "detail": "",
         },
     }
@@ -810,6 +880,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
             "presence": "here",
             "state": "waiting",
             "reason": None,
+            "intervention": None,
             "detail": "",
         },
     }

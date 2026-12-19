@@ -1,6 +1,7 @@
 """Lifecycle and trusted inputs for the page the render check reads."""
 
 import re
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -14,6 +15,7 @@ from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     PageNotReady,
+    wait_for_probe,
 )
 
 # What a frame of another live Leaf page shows during a check (`stand_in_other_pages`).
@@ -116,29 +118,50 @@ def answer_presses(page) -> None:
     page go, so the reading answers dialogs itself; it declines every other one a press
     opens, such as a confirm, as Playwright would."""
 
-    def press(route):
-        event = route.request.post_data_json
-        if event is not None and event["kind"] == "error":
-            route.fallback()
-        else:
-            _refuse(route, event)
-
-    page.route("**/api/event", press)
+    page.route("**/api/event", _press)
     _keep_on_page(page)
 
 
-def hold_presses(page) -> None:
-    """Hold non-error event posts pending for a final read-only probe that toggles
+def _press(route) -> None:
+    """Refuse a press's event as `answer_presses` says, passing an error report on."""
+    event = route.request.post_data_json
+    if event is not None and event["kind"] == "error":
+        route.fallback()
+    else:
+        _refuse(route, event)
+
+
+@contextmanager
+def holding_presses(page):
+    """Hold non-error event posts pending while a final read-only probe toggles
     controls (`preview_shift_advice`), so widgets show their optimistic state without
-    depending on refusal-retention semantics while the page closes right afterwards."""
+    depending on refusal-retention semantics.
+
+    On the way out each held post, and every post after it, is refused as
+    `answer_presses` refuses a press, and the way out ends once the runtime has had
+    its answer to each, and to each attempt queued behind them (`sendsAcked`).
+    `close_render_page` takes the page's routes away before it closes the page, so a
+    post still held then, or sent after, would go on to the read-only server, whose
+    refusal Chrome reports as a console error if it lands before the page is gone."""
+    held = []
 
     def hold(route):
         event = route.request.post_data_json
         if event is not None and event["kind"] == "error":
             route.fallback()
+        else:
+            held.append(route)
 
     page.route("**/api/event", hold)
     _keep_on_page(page)
+    try:
+        yield
+    finally:
+        page.route("**/api/event", _press)
+        while held:
+            route = held.pop(0)
+            _refuse(route, route.request.post_data_json)
+    wait_for_probe(page, "sendsAcked")
 
 
 def _keep_on_page(page) -> None:
@@ -177,6 +200,9 @@ def rendered_revision(url: str, state: dict) -> int:
 _FORCED_LAYOUT = (
     '[JavaScript Warning: "Layout was forced before the page was fully loaded'
 )
+_REORDERED_MICROTASKS = (
+    '[JavaScript Warning: "The execution of microtasks on this page was reordered'
+)
 # WebKit before 27.3 (including Playwright 1.66's `webkit-2405`, 27.2, on Linux mobile
 # contexts) logs this engine error when parsing `interactive-widget=resizes-content` in
 # Leaf's default viewport meta tag (`revision_delivery.py`) and ignores the key. Remove
@@ -214,9 +240,21 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
     from a frame, which also hides a frame's own script reading layout too early.
     Firefox files the warning under the script that forced layout where one did,
     so a frame is known by where its documents come from (`_in_frame`), and the
-    page's own warning is kept.
+    page's own warning is kept. A message Firefox files under its own code, a
+    `chrome://` location, is the browser's and not the page's, as when the script
+    Playwright drives Firefox through reads layout before the page has loaded.
+
+    Another is Firefox's notice that "the execution of microtasks on this page was
+    reordered": its own stream piping defers a promise it resolves, so a page that
+    pipes a stream (`pipeThrough`), as an interactive export does to unzip its data,
+    says it once. No page can prevent it but by not piping, so it is dropped
+    wherever it appears.
     """
     said = {"text": message.text, "url": message.location["url"]}
+    if urlsplit(said["url"]).scheme == "chrome":
+        return None
+    if message.type == "warning" and message.text.startswith(_REORDERED_MICROTASKS):
+        return None
     if (
         message.type == "warning"
         and message.text.startswith(_FORCED_LAYOUT)

@@ -170,7 +170,15 @@ test("ensureTypescriptOutputs compiles missing and stale outputs but refuses han
 test(".gitattributes and .rgignore hide compiled outputs without hiding hand-written JS", () => {
   const tracked = execFileSync(
     "git",
-    ["ls-files", "browser/", "packages/", "tests/in_page/", "dev/leaf_dev/in_page/"],
+    [
+      "ls-files",
+      "browser/",
+      "packages/",
+      "tests/in_page/",
+      "tests/fixtures/widgets/",
+      "tests/fixtures/packages/",
+      "dev/leaf_dev/in_page/",
+    ],
     {
       cwd: repoRoot,
       encoding: "utf8",
@@ -213,7 +221,15 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
 
   const rgProbe = spawnSync(
     "rg",
-    ["--files", "browser/", "packages/", "tests/in_page/", "dev/leaf_dev/in_page/"],
+    [
+      "--files",
+      "browser/",
+      "packages/",
+      "tests/in_page/",
+      "tests/fixtures/widgets/",
+      "tests/fixtures/packages/",
+      "dev/leaf_dev/in_page/",
+    ],
     {
       cwd: repoRoot,
       encoding: "utf8",

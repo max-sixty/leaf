@@ -37,7 +37,7 @@ type FieldWords = {
   steps: readonly (readonly [OwnerStep, OwnerStep])[];
 };
 export type FieldConfiguration = {
-  typed: (native: boolean, insert: () => void) => void;
+  typed: (insert: () => void) => void;
   returned: () => boolean;
   oneLine: () => boolean;
   message: () => boolean;
@@ -82,7 +82,8 @@ function fieldEditor(
 
   const readingCtx = createFieldReading(cm);
   const { message, reading } = readingCtx;
-  const { joints, jointBefore, livePreview } = createFieldPreview(cm, readingCtx);
+  const preview = createFieldPreview(cm, readingCtx);
+  const { joints, jointBefore, livePreview } = preview;
   const { deleteAtEdge, unwrapContainers } = createFieldDeletion(
     readingCtx,
     jointBefore,
@@ -93,11 +94,7 @@ function fieldEditor(
     joints,
     unwrapContainers,
   );
-  const { lineSteps, rowEdge, leaveCode } = createFieldMotion(
-    cm,
-    readingCtx,
-    jointBefore,
-  );
+  const { lineSteps, rowEdge, leaveCode } = createFieldMotion(cm, readingCtx, preview);
   const settling = createFieldSettling(cm, readingCtx);
 
   const hooks = new Compartment();
@@ -106,17 +103,14 @@ function fieldEditor(
   const attributes = new Compartment();
 
   const fieldExtensions = (field: FieldConfiguration) => [
-    // DOM input has already changed the words when CodeMirror reads it, so its
-    // bracket started at beforeinput. EditContext leaves rendering to the editor;
-    // its transactions, like commands, still start before the DOM changes.
     EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
-      field.typed(!view.contentDOM.editContext, () => view.dispatch(insert()));
+      field.typed(() => view.dispatch(insert()));
       return true;
     }),
     // Words typed over a selection replace it here, not in the DOM: in a shadow
     // root, Firefox inserts them beside a selection that crosses a decoration's
     // element and leaves the selected words in place (Firefox 157, CodeMirror
-    // 6.43). The beforeinput already opened the edit's bracket. An input method's
+    // 6.43). The field brackets the edit (`typed`). An input method's
     // composition, whose beforeinput can't be cancelled, starts once the editor
     // has taken the selected words away, since Firefox drops one begun over them
     // and keeps the words (Firefox 159); its first update is the one before the
@@ -131,7 +125,7 @@ function fieldEditor(
           !view.state.readOnly &&
           !view.contentDOM.editContext
         ) {
-          field.typed(true, () =>
+          field.typed(() =>
             view.dispatch(
               view.state.update(view.state.replaceSelection(""), {
                 userEvent: "input.type.compose.start",
@@ -149,7 +143,7 @@ function fieldEditor(
         )
           return false;
         event.preventDefault();
-        field.typed(true, () =>
+        field.typed(() =>
           view.dispatch(
             view.state.update(view.state.replaceSelection(inputText), {
               scrollIntoView: true,
@@ -260,8 +254,8 @@ function fieldEditor(
    * field's configuration. The draft's history starts from its `base`; its `text`,
    * where the user changed it before the editor built, is one step after that, so
    * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
-   * `head` are its selection. `field.typed(native, insert)` runs text input the editor
-   * takes, saying whether the DOM has already changed, `field.returned()` says
+   * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
+   * from the DOM or an EditContext, `field.returned()` says
    * whether Return may insert a line, `field.oneLine()` whether the field holds one
    * line, `field.message()` whether its words read as a message or, where it edits a
    * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),

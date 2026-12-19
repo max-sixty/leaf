@@ -5,7 +5,9 @@ boundary; this module owns what each page route reads and mutates once a request
 passes that boundary, and the ordered gates each POST route runs before its handler.
 """
 
+import functools
 import re
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +16,7 @@ from typing import Any, Protocol
 from starlette.requests import Request
 from starlette.responses import Response
 
-from leaf.agents.presence import pages_reading
+from leaf.agents.presence import PRESENCE_CACHE_S, pages_reading
 from leaf.base.files import (
     missing_revision,
     revision_num,
@@ -24,7 +26,10 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
+from leaf.base.page_listings import PAGE_LISTINGS_DIR
 from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
+from leaf.base.state import state_home
+from leaf.log.file_changes import FileChanges
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
@@ -49,13 +54,18 @@ from leaf.source.file_bindings import (
     save_file,
 )
 from leaf.source.revision_artifact import Resource, RevisionArtifact
-from leaf.source.runtime_selection import serving_runtime
+from leaf.source.runtime_selection import executing, serving_runtime
 
 
 class EventServer(Protocol):
-    """The server surface `accept_event_route` nudges once a browser event lands."""
+    """The server surface routes reach: the hook `accept_event_route` nudges once a
+    browser event lands, and whether the server has begun to stop, which ends a
+    wait on the list of other pages (`pages_route`)."""
 
     on_admitted: Callable[[], None] | None
+
+    @property
+    def stopping(self) -> bool: ...
 
 
 class RouteEndpoint(Protocol):
@@ -77,9 +87,6 @@ class RouteEndpoint(Protocol):
 
     @property
     def headers(self) -> Mapping[str, str]: ...
-
-    @property
-    def layer(self) -> str: ...
 
     @property
     def source(self) -> PageSource: ...
@@ -169,21 +176,20 @@ def named_revision(
     return revision
 
 
-def revision_layer(
-    source: PageSource, fallback_layer: str, revision: int | None
-) -> str:
-    """The generation a tab reading `revision` speaks: that revision's layer, or
-    `fallback_layer` when there is no revision.
+def revision_layer(source: PageSource, revision: int | None) -> str:
+    """The layer identity a tab reading `revision` speaks: that revision's layer's
+    as this server composes it now, or the page's own layer's when there is no
+    revision (`PageSource.layer`).
 
-    A tab whose page was re-initialized under it still holds a revision of the older
-    layer, and can read an answer that carries nothing newer, such as a freshness
-    token, in that layer. The newer layer reaches it as a revision whose executable
-    changed, which the tab installs once the user is not in the middle of
-    something (`features/version.js`). Named in the page's newer layer, the same answer
-    would be refused and reload the tab at once (`transport/server-client.js`)."""
-    if revision is None:
-        return fallback_layer
-    return source.revision(revision).registry["$layer"]["generation"]
+    A tab whose page was re-initialized with another selection under it still holds
+    a revision of the older layer, and can read an answer that carries nothing
+    newer, such as a freshness token, in that layer. The newer layer reaches it as a
+    revision whose executable changed, which the tab installs once the user is not
+    in the middle of something (`features/version.js`). Named in the page's newer
+    layer, the same answer would be refused and reload the tab at once
+    (`transport/server-client.js`), as an answer is once a package the tab's
+    revision selects is installed anew."""
+    return source.layer(revision)["identity"]
 
 
 def _requested_view_sequence(query: Mapping[str, list[str]]) -> int:
@@ -207,26 +213,68 @@ def _other_pages(endpoint: RouteEndpoint) -> list[dict]:
 
 def news_route(endpoint: RouteEndpoint) -> Response:
     """A finite reading of what a visible page is watching: the page's own files
-    and presence (`reading`), and the machine's other live pages (`pages`).
+    and presence (`reading`), and the store and version of the user's drafts.
 
     The browser compares each cheap token with the one it has in hand, and asks
-    `/api/state` only when the page's own reading differs, and `/api/pages` only
-    when the pages reading does, so another page's change never makes this one
-    read its state again. Each request releases its HTTP slot, so live child
-    pages cannot hold the origin's connections away from modules, updates or
-    revisions. Presence caches its process and lease observations; page files
-    are read anew, including external data and authored dependencies. A look
-    never waits for the page's transaction (`LivePage.news`).
+    `/api/state` only when the page's own reading differs. Each request releases its
+    HTTP slot, so live child pages cannot hold the origin's connections away from
+    modules, updates or revisions. Presence caches its process and lease
+    observations; page files are read anew, including external data and authored
+    dependencies. A look never waits for the page's transaction (`LivePage.news`).
     """
     endpoint.housekeeping = True
     drafts = endpoint.source.drafts()
     return endpoint.json_body(
         {
             "reading": endpoint.source.news(),
-            "pages": pages_reading(_other_pages(endpoint)),
             "drafts": {"store": drafts["store"], "version": drafts["version"]},
         }
     )
+
+
+# How long a request for the list of other pages waits for the list to change
+# before answering it as it stands (`pages_route`). The tab asks again at once, so
+# no reader sees the bound. It caps what a wait whose tab has gone holds, since a
+# route on a worker thread can't hear its client leave: the thread, and its look at
+# the listings every `PRESENCE_CACHE_S`. It also keeps each wait well inside the
+# 60 s a proxy in front of the server, such as nginx, waits on a response by default.
+PAGES_HOLD_S = 25.0
+
+
+@functools.cache
+def _listing_changes(listings: Path) -> FileChanges:
+    """This process's watch of the folder every serving page writes its listing to,
+    made when a tab first waits on the list of other pages. The folder is made too,
+    as its first listing would make it, since a watch of a missing folder watches
+    its parent and would go on missing the listings."""
+    listings.mkdir(parents=True, exist_ok=True)
+    return FileChanges({listings: False}, lambda _path: True)
+
+
+def pages_route(endpoint: RouteEndpoint) -> Response:
+    """The machine's other live pages and their reading (`presence.pages_reading`),
+    once that reading is no longer the one the tab names in `after`: at once for a
+    tab that names none.
+
+    A tab following the list keeps one such request out (`host/live-pages.js`), so
+    another page's change reaches it once that page's server writes its listing. The
+    wait wakes when a listing is written, and looks again every `PRESENCE_CACHE_S`,
+    since a server that ends may leave its listing behind and its page leaves the
+    list once its lease is seen gone. It answers the list as it stands after
+    `PAGES_HOLD_S`, or at its next look once this server begins to stop.
+    """
+    endpoint.housekeeping = True
+    after = endpoint.query.get("after", [""])[-1]
+    changes = _listing_changes(state_home() / PAGE_LISTINGS_DIR)
+    deadline = time.monotonic() + PAGES_HOLD_S
+    while True:
+        mark = changes.mark()
+        pages = _other_pages(endpoint)
+        reading = pages_reading(pages)
+        left = deadline - time.monotonic()
+        if reading != after or left <= 0 or endpoint.server.stopping:
+            return endpoint.json_body({"reading": reading, "pages": pages})
+        changes.wait(mark, min(PRESENCE_CACHE_S, left))
 
 
 def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
@@ -289,8 +337,11 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         revision = endpoint.source.active_revision()
         if revision is None:
             return None
-        registry = endpoint.source.revision(revision).registry
-        endpoint.response_layer = registry["$layer"]["generation"]
+        # The registry the active revision's documents load beside its resources
+        # (`runtime_selection.executing`), which follows a package installed since,
+        # as the identity a tab's probe reads here does.
+        registry = executing(endpoint.source.artifact(revision)).registry
+        endpoint.response_layer = registry["$layer"]["identity"]
         return endpoint.json(registry)
     if (resource := endpoint.source.data_resources.get(path)) is not None:
         endpoint.housekeeping = True
@@ -345,8 +396,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/pages":
-        endpoint.housekeeping = True
-        return endpoint.json_body(_other_pages(endpoint))
+        return pages_route(endpoint)
     if path == "/api/drafts":
         return endpoint.json_body(endpoint.source.drafts())
     if path == "/api/events":
@@ -361,13 +411,10 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             state = endpoint.page_state(revision)
         except ValueError as error:
             return endpoint.json({"error": str(error)}, 400)
-        # Reading state activates the page's source, which may leave a newer
-        # revision active than the one `_answer` resolved before the read.
-        if revision is None and state["active"] is not None:
-            revision = state["active"]["revision"]
-        endpoint.response_layer = revision_layer(
-            endpoint.source, endpoint.layer, revision
-        )
+        # The layer the state was read in, which names the revision it shows: reading
+        # state activates the page's source, which may leave a newer revision active
+        # than the one `_answer` resolved before the read.
+        endpoint.response_layer = state["layer"]["identity"]
         answer = endpoint.json_body(endpoint.sent(state))
         # What the answer holds turns on the reading, data and revision the tab
         # names (`CACHE_CONTROL`).
@@ -398,9 +445,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         artifact = endpoint.source.artifact(revision)
         report = inspect_artifact(artifact, revision)
-        endpoint.response_layer = revision_layer(
-            endpoint.source, endpoint.layer, revision
-        )
+        endpoint.response_layer = revision_layer(endpoint.source, revision)
         return endpoint.json(report)
     # Browsers ask for this unprompted, and go on asking where nothing in the
     # markup names an icon — the runtime's link is written as the chrome is built,
@@ -425,21 +470,19 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
     The tab names the revision it reads (`named_revision`) and sends the layer
-    generation it was built from. A stale runtime gets the generation it should
+    identity it was built from. A stale runtime gets the identity it should
     speak (`revision_layer`) instead of a verdict in a vocabulary it no longer
     speaks; the body was already read, so the connection stays reusable. The
     revision it held the write to is `layer_revision`, which a handler reads
     rather than resolving the active revision again after an activation may have
-    moved it, and the generation is resolved from that same reading."""
+    moved it, and the identity is resolved from that same reading."""
     try:
         endpoint.layer_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source
         )
     except ValueError as error:
         return endpoint.refuse(str(error))
-    endpoint.response_layer = revision_layer(
-        endpoint.source, endpoint.layer, endpoint.layer_revision
-    )
+    endpoint.response_layer = revision_layer(endpoint.source, endpoint.layer_revision)
     if endpoint.headers.get("Leaf-Layer") != endpoint.response_layer:
         return endpoint.json({"layer": endpoint.response_layer})
     return None

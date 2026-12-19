@@ -9,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import render_startup
 from interact_support import (
+    WIDGET_FIXTURES,
     wait_for,
 )
 from playwright.sync_api import expect
@@ -21,8 +22,11 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
+    ChromiumSays,
     _traffic,
+    allow_clipboard,
     consume_browser_errors,
+    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -39,13 +43,14 @@ from render_harness import (
     write,
 )
 
+from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.serving import reader as reader_model
-from leaf.source.layer import served_layer
+from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.vocabulary import load_registry
+from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -82,9 +87,10 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     producer = {
         "commit": "26499ea1abcd",
@@ -106,30 +112,34 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
         context=context,
     )
-    # About this page, a row of the leaf's menu, shows the preview's diagnostics and
-    # copies them.
+    # About this page, a row of the Leaf menu, shows which preview serves the page,
+    # which page it is and which Leaf serves it, and copies each.
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
     details = about.get_by_role("region", name="Page details")
     expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
         "fb77"
     )
-    about.get_by_role("button", name="Copy Preview diagnostics", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('Leaf preview'))"
-    )
-    diagnostics = page.evaluate("() => navigator.clipboard.readText()")
-    assert "example: triage-board" in diagnostics
-    assert "checkout: fb77" in diagnostics
-    assert "interaction: user" in diagnostics
-    assert "commit: 26499ea1abcd" in diagnostics
-    assert "dirty: true" in diagnostics
-    assert f"committed: {producer['committed']}" in diagnostics
-    assert "layer generation:" in diagnostics
-    assert "layer fingerprint: sha256:" in diagnostics
-    assert "revision: 1" in diagnostics
-    assert "event sequence: 1" in diagnostics
-    assert "?t=" not in diagnostics
+
+    def copied(about, block):
+        text = copied_text(
+            about.get_by_role("button", name=f"Copy {block}", exact=True)
+        )
+        assert text.startswith(f"{block}\n")
+        return text
+
+    shown = copied(about, "Preview")
+    assert "example: triage-board" in shown
+    assert "checkout: fb77" in shown
+    assert "interaction: user" in shown
+    shown = copied(about, "Leaf version")
+    assert "commit: 26499ea1abcd" in shown
+    assert "dirty: true" in shown
+    assert f"committed: {producer['committed']}" in shown
+    shown = copied(about, "Page version")
+    assert "revision: r1" in shown
+    assert f"protocol: {kernel_protocol()}" in shown
+    assert "?t=" not in shown
     page.close()
 
     context.unroute("**/api/state*", provenance)
@@ -140,21 +150,13 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
     )
     panel_control(ordinary, "inspection").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    version = about.get_by_label("Leaf version", exact=True)
-    expect(version).to_be_visible()
-    expect(about.get_by_label("Preview diagnostics", exact=True)).to_have_count(0)
-    layer = served_layer(load_registry(serve.page_dir)["$layer"], serve.page_dir)
-    producer = layer.get("producer", {})
-    about.get_by_role("button", name="Copy Leaf version", exact=True).click()
-    ordinary.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('Leaf layer'))"
-    )
-    diagnostics = ordinary.evaluate("() => navigator.clipboard.readText()")
-    assert f"fingerprint: {layer['fingerprint']}" in diagnostics
-    if producer.get("commit"):
-        assert f"commit: {producer['commit']}" in diagnostics
-    if producer.get("committed"):
-        assert f"committed: {producer['committed']}" in diagnostics
+    expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
+    expect(about.get_by_label("Preview", exact=True)).to_have_count(0)
+    shown = copied(about, "Leaf version")
+    assert f"runtime: {serving_runtime().identity}" in shown
+    for fact in ("commit", "committed"):
+        if fact in running_leaf():
+            assert f"{fact}: {running_leaf()[fact]}" in shown
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):
@@ -401,28 +403,6 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         "shadow": True,
         "example": '<lf-probe id="probe"></lf-probe>',
     }
-    widget = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-const StageProbe = Mount.make('StageProbe', {}, (node) =>
-  Effect.sync(() => {
-    const p = document.createElement('p');
-    p.textContent = 'Good words';
-    shadowStage(node, [p]);
-    return Component.noop;
-  }),
-);
-const Probe = Html.component({
-  name: 'lf-probe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.attr('data-stage', '').onMount(StageProbe()))),
-});
-export default defineWidget('lf-probe', Probe);"""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held = []
     page.route("**/api/state*", lambda r: held.append(r))
@@ -432,7 +412,9 @@ export default defineWidget('lf-probe', Probe);"""
                 "Late shadow", '<h1>Late shadow</h1><lf-probe id="probe"></lf-probe>'
             ),
             layer_registry={"lf-probe": entry},
-            layer_widgets={"lf-probe.js": widget},
+            layer_widgets={
+                "lf-probe.js": (WIDGET_FIXTURES / "inner-shadow-stage.js").read_text()
+            },
         ),
         wait_until="load",
     )
@@ -485,6 +467,9 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
         page.locator(".lf-fp-leaf").focus()
         page.evaluate("getSelection().removeAllRanges()")
     expect(field).to_be_visible()
+    # The page's first state read and its sample's both wait for the answer, however
+    # soon the sample asks.
+    holding(page, held, 2, "the page's and its sample's first state reads")
     page.unroute("**/api/state*")
     for route in held:
         if answer == "ready":
@@ -500,7 +485,13 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     ]
     expect(page.get_by_role("status").filter(has_text="Draft kept")).to_have_count(0)
     if answer == "offline":
-        consume_browser_errors(page, "net::ERR_INTERNET_DISCONNECTED")
+        # Chromium says each read got no answer; Firefox says so only of the
+        # sample's, which crosses origins.
+        consume_browser_errors(
+            page,
+            ChromiumSays("net::ERR_INTERNET_DISCONNECTED"),
+            "CORS request did not succeed",
+        )
 
 
 def test_offline_reaction_waits_for_its_saved_state(browser, serve):

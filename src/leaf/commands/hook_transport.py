@@ -179,7 +179,7 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
     """A line for each page whose status line has stood `STATUS_RENEWAL`. A
     page working with no line from the agent is reminded only while the agent
     owes it an update: the harness's word that the session is busy reaches every
-    page the session holds, and an open promise may be one the agent left for
+    page the session holds, and an open own task may be one the agent left for
     later while it works elsewhere."""
     now = datetime.now().astimezone()
     lines = []
@@ -233,7 +233,7 @@ class PagePlan:
     pending: list[dict]
     batch: dict | None
     owed: list[dict]
-    due_promises: list[dict]
+    due_own_tasks: list[dict]
     running: list[dict]
     unchecked: list[dict]
     watched: bool
@@ -280,7 +280,7 @@ def read_plans(
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
-        due_promises,
+        due_own_tasks,
         item_ids,
         marked_running,
         turn_answers,
@@ -354,9 +354,9 @@ def read_plans(
                         else None,
                         owed,
                         [
-                            promise
-                            for promise in due_promises(state)
-                            if not reminded(page.events, item_ids(promise), session_id)
+                            task
+                            for task in due_own_tasks(state)
+                            if not reminded(page.events, item_ids(task), session_id)
                         ],
                         running if lists else [],
                         [
@@ -398,7 +398,7 @@ def stop_continues(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        ((plan.owed or plan.due_promises or plan.unchecked) and not reminds)
+        ((plan.owed or plan.due_own_tasks or plan.unchecked) and not reminds)
         or plan.unready
         or (not plan.watched and (plan.pending or not plan.preview))
         for plan in plans
@@ -411,7 +411,7 @@ def remedies(
 ) -> list[tuple[str, str | None]]:
     """Format remedies from already-read facts, with harness wording at the edge."""
     from leaf.records.activity import (
-        promise_choices,
+        own_task_choices,
         running_check,
         running_list,
         unanswered,
@@ -437,9 +437,12 @@ def remedies(
                     ANSWER_INSTRUCTION,
                 )
             )
-        if plan.due_promises:
+        if plan.due_own_tasks:
             reasons.append(
-                (f"{plan.page}: {promise_choices(plan.due_promises, plan.page)}.", None)
+                (
+                    f"{plan.page}: {own_task_choices(plan.due_own_tasks, plan.page)}.",
+                    None,
+                )
             )
         if plan.unchecked:
             reasons.append(
@@ -481,7 +484,7 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     lifecycle: dict | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-acked debt, due promises
+    """Record a prompt's or Stop's entry of already-acked debt, due own tasks
     and the running check's items that `remedies()` actually names as a separate
     transition. The list of running items a prompt carries records nothing, so it
     never spends the check.
@@ -496,11 +499,11 @@ def pick_up_acknowledged(
     (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import due_promises, marked_running, turn_answers
+    from leaf.records.activity import due_own_tasks, marked_running, turn_answers
 
     for plan in plans:
         if (
-            not plan.owed and not plan.due_promises and not plan.unchecked
+            not plan.owed and not plan.due_own_tasks and not plan.unchecked
         ) or plan.unwritable:
             continue
         expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
@@ -522,7 +525,7 @@ def pick_up_acknowledged(
                 work = read_work(plan.page, page.events)
                 current = work.activity_state()
                 still_owed = {item["input"] for item in turn_answers(current)}
-                still_due = {promise["id"] for promise in due_promises(current)}
+                still_due = {task["id"] for task in due_own_tasks(current)}
                 still_running = {item["id"] for item in marked_running(current)}
                 by_id = {event["id"]: event for event in page.events}
                 reminded_events = (
@@ -534,9 +537,9 @@ def pick_up_acknowledged(
                         and (str(plan.page), item["input"]) not in handed
                     ]
                     + [
-                        by_id[promise["id"]]
-                        for promise in plan.due_promises
-                        if promise["id"] in by_id and promise["id"] in still_due
+                        by_id[task["id"]]
+                        for task in plan.due_own_tasks
+                        if task["id"] in by_id and task["id"] in still_due
                     ]
                     + [
                         by_id[item["id"]]

@@ -798,7 +798,7 @@ def test_stop_asks_once_what_carries_a_started_move(claimed, printing, capsys):
     lease.close()
 
 
-@pytest.mark.parametrize("started", ["update", "promise"])
+@pytest.mark.parametrize("started", ["update", "task"])
 def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys, started):
     """leaf.page's host runs nothing of the session past its turn, as no harness tells
     Leaf which work carries which item, so Stop asks that turn once what carries what

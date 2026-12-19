@@ -582,7 +582,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     browser, serve
 ):
     """A choosing lf-options that stands at its own source, as each does in a named
-    group holding two questions (`records/questions/place.js`), hands the focus ring to
+    group holding two questions (`records/work/place.js`), hands the focus ring to
     the row as a group's question does. If the choice kept its ring, a Tab in would
     draw the choice's ring on its frame and the row's just inside it, two rings
     for one fact. The options are bare labels, the form that joins its rows in one

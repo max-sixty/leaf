@@ -26,7 +26,7 @@
 
    Arrival belongs to the item's owner, so the walk adds no arrival of its own beside
    theirs: a question arrives through the question view's `arriveAtRecord`, at the
-   place records/questions/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
+   place records/work/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
    wherever that walk lands. Only what is no question the page places has no owner
    that arrives at it, a page widget action handed back to the user or an On <agent>
    card's task, so travel's `arrive` puts the user where its subject stands
@@ -59,7 +59,7 @@
    its own (`questions.py`).
 
    Page order is each question's place in the page as rendered: a question's own
-   element (records/questions/place.js), or its thread's passage for a question seated in
+   element (records/work/place.js), or its thread's passage for a question seated in
    a thread; a thread's passage; the widget an action was made on. An item with no place
    on the page, a general thread or one whose passage is gone, comes after every placed one in the list's own order, as the t/T walk reaches
    such threads from its list's ends. A step past either end comes round to the other.
@@ -68,7 +68,7 @@
 
    The walk can also step within one region of the page (`Navigate`, as an
    `lf-tally`'s Next On Me presses it): its stops are then the questions waiting on the user
-   that the region holds (`readWork(get, region)`, records/questions/place.js), stepped by the same current location and
+   that the region holds (`readWork(get, region)`, records/work/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
    one on the tally's own control above it, counts from the question the user last went to, if
    it is in the region: Tab and Shift+Tab pass over what they cross on the way to the
@@ -116,7 +116,7 @@ import {
 import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import { byRenderedOrder, under, closestAcross } from "../lib/shadow-tree.js";
-import type { Question } from "../state/questions/source.js";
+import type { Question } from "../state/work/source.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
 import { questionEnding, questionWord } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
@@ -125,7 +125,7 @@ import {
   workAtom,
   readWork,
   subjectPlace,
-} from "../records/questions/place.js";
+} from "../records/work/place.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import {
   onUserCountAtom,
@@ -140,10 +140,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import type { Inline } from "../lib/inline.js";
 import { preference } from "../state/storage.js";
-import {
-  questionPlaceNames,
-  type QuestionPlaceNames,
-} from "../state/questions/source.js";
+import { questionPlaceNames, type QuestionPlaceNames } from "../state/work/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
   beginWalk,
@@ -151,6 +148,7 @@ import {
   type StopMark,
   type WalkPosition,
 } from "../records/walk-position.js";
+import { objectIds } from "../base/ids.js";
 import { onListTitleWith } from "./on-list-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -182,6 +180,7 @@ type Stops = {
 type Seat = { stop: OnListStop; place: Element | null; heading: Element | null };
 type Grouping = "place" | "kind" | "plan";
 
+const regionId = objectIds();
 // Each stop's pip (header): the user's mark, with its thread's news where it has any.
 const ON_ME: StopMark = Object.freeze({ mark: "user", unread: false, working: false });
 const ON_ME_NEWS: StopMark = Object.freeze({ ...ON_ME, unread: true });
@@ -203,8 +202,8 @@ const NOUNS = Object.freeze({
   subject: "Update",
 });
 // What a stop is called: a question by its widget's own word, else by where it is arrived
-// at, but the agent's promise is a Task rather than the Update a subject's stop otherwise
-// is.
+// at, but a task the agent opened itself is a Task rather than the Update a subject's
+// stop otherwise is.
 const nounOf = (item: OnListItem, stop: Stop) =>
   asksQuestion(item)
     ? questionWord(item.record)
@@ -218,8 +217,8 @@ const nounOf = (item: OnListItem, stop: Stop) =>
 // own id, but in a thread only a widget's answered by its controls, since a question
 // asked in words is arrived at, like anything else there, by the thread it stands in;
 // or else where its subject stands (`subjectPlace`), as an action
-// handed back is arrived at on the widget it was made on and the agent's promise at its
-// element.
+// handed back is arrived at on the widget it was made on and the agent's own task at
+// its element.
 const stopOf = (item: OnListItem): Stop =>
   asksQuestion(item) && (item.thread === null || item.record.source.kind === "widget")
     ? {
@@ -699,13 +698,13 @@ export function createOnListWalk({
       return { current: null, next: off(null) };
     const current = currentLocationStop(stops, origin);
     if (current) return { current, next: off(current) };
+    const question = origin.kind === "at" ? origin.question : null;
     const at =
-      origin.kind !== "enter" && origin.thread
-        ? (list.find(
-            (candidate) =>
-              candidate.kind === "thread" && candidate.id === origin.thread,
-          ) ?? null)
-        : null;
+      (question &&
+        list.find((stop) => stop.kind === "question" && stop.id === question)) ||
+      (origin.thread &&
+        list.find((stop) => stop.kind === "thread" && stop.id === origin.thread)) ||
+      null;
     return {
       current: null,
       next: stepFrom(list, origin, dir, (stop) => stop.place, at),
@@ -767,6 +766,7 @@ export function createOnListWalk({
       total: stops.list.length,
       qualifier: qualifier(region, stops.list, get),
       marks: stops.marks,
+      destination: (i) => `${region ? regionId(region) : 0}:${stops.list[i]!.key}`,
     };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
@@ -817,9 +817,14 @@ export function createOnListWalk({
   }
 
   // An On Me row arrives where the walk would, whichever list its question is on.
-  const arriveAtItem = (item: OnListItem) => arriveAt(stopOf(item));
+  function arriveAtItem(item: OnListItem) {
+    const stop = stopOf(item);
+    return stop.kind === "question" && stop.question.next_actor === "user"
+      ? goToQuestion(stop.question)
+      : arriveAt(stop);
+  }
 
-  // A press naming one question outright, as a Page Map row or
+  // A press naming one question outright, as Show, a Page Map row or
   // `Navigate` does, arrives where the walk would and says where the
   // question stands in On Me as `m` landing there would, so every route counts the one
   // list. It says so only where the stop the user then stands on is the question's

@@ -215,9 +215,9 @@ Options:
                      option, from piped stdin
   --emoji EMOJI      the reply as one emoji, a reaction, in place of --text or
                      --file
-  --task TITLE       the reply promises work it doesn't deliver; opens that task
-                     on the thread, updated by `leaf task status` with the
-                     reply's id
+  --task TITLE       work the reply owes and doesn't deliver; opens that task on
+                     the thread, updated by `leaf task status` with the reply's
+                     id
   --running LINE     with --task: also start the task immediately with LINE as
                      its status line
   --later            with --task: defer the task to Later (no reminder until

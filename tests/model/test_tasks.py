@@ -23,14 +23,14 @@ from interact_support import (
     heard_next,
     leaf,
     model_layer,
-    open_promises,
+    open_own_tasks,
     owed_answers,
     page_state,
     questions_on_user,
     queue_board_registry,
     record_claim,
     response_reference,
-    served_promises,
+    served_own_tasks,
     served_questions,
     served_thread,
     serving,
@@ -138,10 +138,10 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
 
 
 def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
-    """A reply that promises work answers the comment and, with `--task`, opens that
+    """A reply that owes work answers the comment and, with `--task`, opens that
     work on its thread under the reply's id in the same write. Resolving the thread
     closes it, but the task stays on the agent's queue until the agent ends it: the
-    work a reply promised is no longer owed nowhere."""
+    work a reply opened a task for is no longer owed nowhere."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -155,7 +155,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     state = state_json(page_dir)
     assert kinds(state["on_lists"]["on_agent"]) == [("task", comment["id"])]
 
-    promise = written(
+    own_task = written(
         leaf(
             "thread",
             "reply",
@@ -166,19 +166,19 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
             "Rebuild the banner quieter",
         )
     )
-    assert (promise["kind"], promise["task"]) == (
+    assert (own_task["kind"], own_task["task"]) == (
         "reply",
         {"title": "Rebuild the banner quieter"},
     )
     state = state_json(page_dir)
-    [item] = open_promises(state)
+    [item] = open_own_tasks(state)
     assert (item["id"], item["source"]["subject"]) == (
-        promise["id"],
+        own_task["id"],
         {"kind": "thread", "id": comment["id"]},
     )
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", promise["id"])]
+    assert kinds(state["on_lists"]["on_agent"]) == [("task", own_task["id"])]
     assert state["on_lists"]["on_user"] == []
-    assert state["threads"][0]["leading"] == promise["id"]
+    assert state["threads"][0]["leading"] == own_task["id"]
 
     append_command(
         page_dir,
@@ -188,35 +188,35 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     # panel names it from its served record.
     state = state_json(page_dir)
     assert state["threads"][0]["leading"] is None
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", promise["id"])]
+    assert kinds(state["on_lists"]["on_agent"]) == [("task", own_task["id"])]
     served = page_state(page_dir)
-    assert [item["prompt"]["text"] for item in served_promises(served["browser"])] == [
+    assert [item["prompt"]["text"] for item in served_own_tasks(served["browser"])] == [
         "Rebuild the banner quieter"
     ]
     thread = leaf("page", "state", page_dir, comment["id"])
     assert thread.exit_code == 0, thread.output
-    assert [item["id"] for item in open_promises(json.loads(thread.output))] == [
-        promise["id"]
+    assert [item["id"] for item in open_own_tasks(json.loads(thread.output))] == [
+        own_task["id"]
     ]
 
     end = written(
-        leaf("task", "status", page_dir, promise["id"], "done", "--text", "version 2")
+        leaf("task", "status", page_dir, own_task["id"], "done", "--text", "version 2")
     )
     assert (end["kind"], end["item"], end["state"], end["detail"]) == (
         "task_status",
-        promise["id"],
+        own_task["id"],
         "done",
         "version 2",
     )
     state = state_json(page_dir)
     assert state["on_lists"]["on_agent"] == []
-    assert open_promises(state) == []
+    assert open_own_tasks(state) == []
     # The browser is served the ended task beside the open ones, for the On panel's
     # Done list, with its outcome.
     served = page_state(page_dir)
-    [ended] = served_promises(served["browser"])
+    [ended] = served_own_tasks(served["browser"])
     assert (ended["id"], ended["state"], ended["outcome"], ended["end"]["detail"]) == (
-        promise["id"],
+        own_task["id"],
         "ended",
         "done",
         "version 2",
@@ -227,7 +227,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     (page_dir / "index.html").write_text(FLOW_PAGE)
     before = (page_dir / EVENTS_FILE).read_bytes()
     (page_dir / EVENTS_FILE).chmod(0o444)
-    shown = written(leaf("task", "show", page_dir, promise["id"]))
+    shown = written(leaf("task", "show", page_dir, own_task["id"]))
     assert (shown["outcome"], shown["end"]) == (ended["outcome"], ended["end"])
     missing = leaf("task", "show", page_dir, comment["id"])
     assert missing.exit_code != 0 and "unknown task" in missing.output
@@ -235,7 +235,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
 
 
 def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
-    """An answer declares whether it delivers (`--done`) or promises work
+    """An answer declares whether it delivers (`--done`) or opens a task for work
     (`--task`), not both, unless its markup asks back; progress declares none. A
     refused answer leaves the comment owed."""
     stamp_version(page_dir)
@@ -247,7 +247,7 @@ def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
     for text, flags in (
         ("On it.", []),
         ("On it.", ["--done", "--task", "Tighten"]),
-        # A blank task promises nothing, so it settles nothing either.
+        # A blank task opens nothing, so it settles nothing either.
         ("On it.", ["--task", "   "]),
         ("On it.", ["--ephemeral", "--done"]),
         # HTML with no question in it asks nothing back, so it declares nothing.
@@ -284,13 +284,13 @@ def titles(page_dir) -> dict[str, str]:
     return {
         record["id"]: record["prompt"]["text"]
         for record in state_json(page_dir)["tasks"]
-        if record["source"]["kind"] == "promise"
+        if record["source"]["kind"] == "task"
     }
 
 
 def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     """The plan nests steps by depth and writes no standing: a step shows its task's
-    or question's own, a heading that of the records under it, and a `promise` step
+    or question's own, a heading that of the records under it, and a `task` step
     opens the task the plan then names. A step follows its task's start and end, and
     the end says where the result is, so the plan follows the work without a rewrite,
     and a rewrite that leaves a task out leaves it owed on the agent's list."""
@@ -301,7 +301,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
 
     asking(page_dir)
     [item] = state_json(page_dir)["questions"]
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Cut to two lines")
     )
     written(
@@ -309,7 +309,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "running",
             "--text",
             "Cutting the example",
@@ -321,7 +321,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
                 {"depth": 0, "title": "Review the change"},
                 {"depth": 1, "task": "Check the diffs"},
                 {"depth": 1, "title": "Draft the response"},
-                {"depth": 2, "item": promise["id"]},
+                {"depth": 2, "item": own_task["id"]},
                 {"depth": 1, "item": item["id"]},
                 {"depth": 1, "task": "Post it"},
             ]
@@ -330,13 +330,13 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     checking, posting = [
         step["item"]
         for step in record["steps"]
-        if "item" in step and step["item"] not in (promise["id"], item["id"])
+        if "item" in step and step["item"] not in (own_task["id"], item["id"])
     ]
     opened = titles(page_dir)
     assert (opened[checking], opened[posting]) == ("Check the diffs", "Post it")
-    # Plan-created `promise` steps start in `later` (silent on idle wake).
-    states = {rec["id"]: rec["state"] for rec in open_promises(state_json(page_dir))}
-    assert (states[checking], states[posting], states[promise["id"]]) == (
+    # Plan-created `task` steps start in `later` (silent on idle wake).
+    states = {rec["id"]: rec["state"] for rec in open_own_tasks(state_json(page_dir))}
+    assert (states[checking], states[posting], states[own_task["id"]]) == (
         "later",
         "later",
         "running",
@@ -382,7 +382,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     )
     assert goal["steps"][0]["detail"] == "In PR #12"
     cut = goal["steps"][1]["steps"][0]
-    assert cut["item"] == {"kind": "task", "id": promise["id"]}
+    assert cut["item"] == {"kind": "task", "id": own_task["id"]}
     assert cut["start"]["text"] == "Cutting the example"
     assert cut["start"]["ts"]
 
@@ -391,7 +391,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     write_handover(page_dir)
     [goal] = state_json(page_dir)["plan"]["steps"]
     assert (goal["next_actor"], goal["steps"][1]["state"]) == ("user", "waiting")
-    written(leaf("task", "status", page_dir, promise["id"], "done", "--text", "Cut"))
+    written(leaf("task", "status", page_dir, own_task["id"], "done", "--text", "Cut"))
     [goal] = state_json(page_dir)["plan"]["steps"]
     assert (goal["next_actor"], goal["steps"][1]["outcome"]) == ("user", "done")
 
@@ -479,22 +479,24 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     and failed, as it does where the failed task stands deeper under a step that
     finished."""
     append, log = task_log
-    promise = append("task", subject={"kind": "page"}, title="Rebuild the chart")
-    append("task_status", item=promise["id"], state="failed", detail="The data is gone")
+    own_task = append("task", subject={"kind": "page"}, title="Rebuild the chart")
+    append(
+        "task_status", item=own_task["id"], state="failed", detail="The data is gone"
+    )
     published = append("task", subject={"kind": "page"}, title="Publish the chart")
     append("task_status", item=published["id"], state="done", detail="On the site")
 
     def goal_of(steps):
         append("plan", steps=steps)
         reading = plans_model.plan_reading(
-            log, set(), task_records.TaskReading(log).promises
+            log, set(), task_records.TaskReading(log).own_tasks
         )
         assert reading is not None
         [goal] = reading["steps"]
         return goal
 
     goal = goal_of(
-        [{"depth": 0, "title": "Chart the year"}, {"depth": 1, "item": promise["id"]}]
+        [{"depth": 0, "title": "Chart the year"}, {"depth": 1, "item": own_task["id"]}]
     )
     [step] = goal["steps"]
     assert (step["state"], step["outcome"]) == ("ended", "failed")
@@ -503,7 +505,7 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
         [
             {"depth": 0, "title": "Chart the year"},
             {"depth": 1, "item": published["id"]},
-            {"depth": 2, "item": promise["id"]},
+            {"depth": 2, "item": own_task["id"]},
         ]
     )
     assert (goal["outcome"], goal["done"], goal["total"]) == ("failed", 1, 1)
@@ -514,15 +516,15 @@ def test_a_step_names_the_side_of_what_it_arranges_even_once_it_is_gone(task_log
     task the agent owes, read from the item's id, so a record gone from the inventory
     keeps its side."""
     append, log = task_log
-    promise = append("task", subject={"kind": "page"}, title="Kept step")
+    own_task = append("task", subject={"kind": "page"}, title="Kept step")
     gone = ["widget:removed", "message:asked", "a1b2c3d4"]
     # Admission refuses a step naming what the page doesn't hold, so the plan is
     # written as a log holds one whose records later left the inventory.
-    steps = [{"depth": 0, "item": item} for item in [promise["id"], *gone]]
-    log.append({"kind": "plan", "id": "p1", "ts": promise["ts"], "steps": steps})
+    steps = [{"depth": 0, "item": item} for item in [own_task["id"], *gone]]
+    log.append({"kind": "plan", "id": "p1", "ts": own_task["ts"], "steps": steps})
     record = {
-        "id": promise["id"],
-        "source": {"kind": "promise"},
+        "id": own_task["id"],
+        "source": {"kind": "task"},
         "prompt": {"text": "Kept step"},
         "start": None,
         "end": None,
@@ -532,7 +534,7 @@ def test_a_step_names_the_side_of_what_it_arranges_even_once_it_is_gone(task_log
     reading = plans_model.plan_reading(log, set(), [record])
     assert reading is not None
     assert [step["item"] for step in reading["steps"]] == [
-        {"kind": "task", "id": promise["id"]},
+        {"kind": "task", "id": own_task["id"]},
         {"kind": "question", "id": "widget:removed"},
         {"kind": "question", "id": "message:asked"},
         {"kind": "task", "id": "a1b2c3d4"},
@@ -588,18 +590,18 @@ def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_wai
             {"depth": 1, "item": gone},
         ]
     ) == ("waiting", None, "agent", 0, 1)
-    done_promise = append("task", subject={"kind": "page"}, title="Done step")
-    append("task_status", item=done_promise["id"], state="done", detail="Finished")
+    done_task = append("task", subject={"kind": "page"}, title="Done step")
+    append("task_status", item=done_task["id"], state="done", detail="Finished")
     assert standing(
         [
             {"depth": 0, "title": "Mixed"},
-            {"depth": 1, "item": done_promise["id"]},
+            {"depth": 1, "item": done_task["id"]},
             {"depth": 1, "title": "Later"},
         ],
         [
             record
-            for record in task_records.TaskReading(log).promises
-            if record["id"] == done_promise["id"]
+            for record in task_records.TaskReading(log).own_tasks
+            if record["id"] == done_task["id"]
         ],
     ) == ("waiting", None, "agent", 1, 2)
 
@@ -626,10 +628,10 @@ def test_a_plan_step_stands_where_its_task_does_past_the_turn_that_started_it(
 ):
     """A step naming a task stands where the task does: the start its turn left
     stands past the turn's end as the agent's word, under the line it last said."""
-    promise = written(leaf("task", "create", claimed, "page", "--title", "Cut it"))
+    own_task = written(leaf("task", "create", claimed, "page", "--title", "Cut it"))
     written(
         leaf(
-            "task", "status", claimed, promise["id"], "running", "--text", "Cutting it"
+            "task", "status", claimed, own_task["id"], "running", "--text", "Cutting it"
         )
     )
     written(
@@ -637,7 +639,7 @@ def test_a_plan_step_stands_where_its_task_does_past_the_turn_that_started_it(
             "task",
             "plan",
             claimed,
-            input=json.dumps([{"depth": 0, "item": promise["id"]}]),
+            input=json.dumps([{"depth": 0, "item": own_task["id"]}]),
         )
     )
     claim = service_model.page_claim(claimed)
@@ -705,15 +707,21 @@ def test_the_door_refuses_a_task_off_the_page_and_an_outcome_twice(page_dir):
     )
     assert threaded["subject"] == {"kind": "thread", "id": comment["id"]}
 
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Look into it")
     )
     written(
         leaf(
-            "task", "status", page_dir, promise["id"], "dropped", "--text", "not needed"
+            "task",
+            "status",
+            page_dir,
+            own_task["id"],
+            "dropped",
+            "--text",
+            "not needed",
         )
     )
-    again = leaf("task", "status", page_dir, promise["id"], "done")
+    again = leaf("task", "status", page_dir, own_task["id"], "done")
     assert again.exit_code != 0
     assert "already ended (dropped)" in again.output
 
@@ -790,7 +798,7 @@ def test_an_opening_question_retains_its_answer_in_the_question_inventory(
         },
     )
     served = page_state(page_dir)
-    assert served_promises(served["browser"]) == []
+    assert served_own_tasks(served["browser"]) == []
     [ended] = served_questions(served["browser"])["all"]
     assert standing_model.answered(ended)
     assert (ended["source"]["id"], ended["answer"]["event"]["id"]) == (
@@ -806,7 +814,7 @@ def test_an_opening_question_retains_its_answer_in_the_question_inventory(
             entry["source"]["id"]
             for entry in served_questions(served["browser"])["user"]
         ] == [question["id"]]
-        assert served_promises(served["browser"]) == []
+        assert served_own_tasks(served["browser"]) == []
 
 
 def test_an_question_ends_at_the_reaction_after_it(page_dir):
@@ -947,23 +955,23 @@ def test_working_names_a_move_until_its_answer_and_a_task_until_its_end(page_dir
 
     # A task the agent opens on the page, for work no move asked for, runs under its
     # start's line until the task ends; the panel's status shows that line.
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Add a glossary")
     )
-    assert promise["subject"] == {"kind": "page"}
+    assert own_task["subject"] == {"kind": "page"}
     written(
         leaf(
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "running",
             "--text",
             "Drafting the glossary",
         )
     )
     state = state_json(page_dir)
-    [served] = open_promises(state)
+    [served] = open_own_tasks(state)
     assert served["start"]["text"] == "Drafting the glossary"
     assert state["activity"]["detail"] == "Drafting the glossary"
     [item] = state["on_lists"]["on_agent"]
@@ -973,14 +981,14 @@ def test_working_names_a_move_until_its_answer_and_a_task_until_its_end(page_dir
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "done",
             "--text",
             "the glossary section",
         )
     )
     state = state_json(page_dir)
-    assert open_promises(state) == []
+    assert open_own_tasks(state) == []
     assert state["activity"]["state"] != "running"
 
 
@@ -1058,7 +1066,7 @@ def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
 )
 def test_a_thread_task_runs_under_its_start_line(page_dir, capsys, start):
     """A thread waits on a started task by its id, and the task's record carries the
-    line its start runs under. Progress posted where the work was promised starts it as
+    line its start runs under. Progress posted where the task was opened starts it as
     `leaf task start` does: on the reference whose answer opened the task, as a
     worker briefed with that reference posts it, or on the task's own message."""
     claim_page(page_dir)
@@ -1068,7 +1076,7 @@ def test_a_thread_task_runs_under_its_start_line(page_dir, capsys, start):
         {"kind": "comment", "author": "user", "revision": 1, "text": "Rebuild it."},
     )
     reference = response_reference(page_dir, comment["id"])
-    promise = written(
+    own_task = written(
         leaf(
             "thread",
             "reply",
@@ -1081,22 +1089,22 @@ def test_a_thread_task_runs_under_its_start_line(page_dir, capsys, start):
     )
     line = ("--text", "Waiting on the build")
     if start == "task start":
-        written(leaf("task", "status", page_dir, promise["id"], "running", *line))
+        written(leaf("task", "status", page_dir, own_task["id"], "running", *line))
     else:
         address = (
             (reference,)
             if start == "progress on the reference"
-            else (page_dir, promise["id"])
+            else (page_dir, own_task["id"])
         )
         capsys.readouterr()
         progress = written(leaf("thread", "reply", *address, "--ephemeral", *line))
-        assert progress["start"] == {"item": promise["id"]}
+        assert progress["start"] == {"item": own_task["id"]}
     state = state_json(page_dir)
     [thread] = state["threads"]
-    assert thread["leading"] == promise["id"]
-    [record] = open_promises(state)
+    assert thread["leading"] == own_task["id"]
+    [record] = open_own_tasks(state)
     assert (record["id"], record["start"]["text"]) == (
-        promise["id"],
+        own_task["id"],
         "Waiting on the build",
     )
 
@@ -1167,7 +1175,7 @@ def test_a_task_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     def waits() -> dict:
         return {
             record["id"]: record["waiting_on"]
-            for record in open_promises(state_json(page_dir))
+            for record in open_own_tasks(state_json(page_dir))
         }
 
     full_wait = "its review by the release team and then CI"
@@ -1246,7 +1254,7 @@ def test_a_task_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     assert {
         record["id"]: (record["state"], record["waiting_on"])
         for record in state["tasks"]
-        if record["source"]["kind"] == "promise"
+        if record["source"]["kind"] == "task"
     } == {held["id"]: ("ended", None), created["id"]: ("ended", None)}
     assert steps() == {held["id"]: ("ended", None), created["id"]: ("ended", None)}
 
@@ -1255,8 +1263,8 @@ def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
     """The agent picking up the wait gets both the reason and the exact address,
     even when the other page is unavailable."""
     stamp_version(page_dir)
-    promise = written(leaf("task", "create", page_dir, "page", "--title", "Ship it"))
-    status = ("task", "status", page_dir, promise["id"])
+    own_task = written(leaf("task", "create", page_dir, "page", "--title", "Ship it"))
+    status = ("task", "status", page_dir, own_task["id"])
     peer = "other pages/review-the-release-candidate-for-production"
     hold = (*status, "on_hold", "--text", "Release review")
     follow = ("--follow", peer, "abc123de")
@@ -1266,7 +1274,7 @@ def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
         return next(
             item
             for item in state_json(page_dir, "--all")["tasks"]
-            if item["id"] == promise["id"]
+            if item["id"] == own_task["id"]
         )
 
     refused = leaf(*status, "waiting", *follow)
@@ -1326,12 +1334,12 @@ def test_any_agent_session_can_end_a_task_another_started(task_log):
     """A start says who is at work, not who may end the task: a session that
     neither opened nor started it ends it."""
     append, log = task_log
-    promise = append("task", session="opener", subject={"kind": "page"}, title="Plan")
-    append("start", session="worker", item=promise["id"], text="Working")
+    own_task = append("task", session="opener", subject={"kind": "page"}, title="Plan")
+    append("start", session="worker", item=own_task["id"], text="Working")
     completed = append(
-        "task_status", session="third", item=promise["id"], state="failed"
+        "task_status", session="third", item=own_task["id"], state="failed"
     )
-    [ended] = task_records.TaskReading(log).promises
+    [ended] = task_records.TaskReading(log).own_tasks
     assert (ended["state"], ended["outcome"]) == ("ended", "failed")
     assert ended["end"]["event"]["id"] == completed["id"]
 
@@ -1360,23 +1368,23 @@ def test_a_widget_task_stands_on_any_live_widget_and_ends_with_task_status(
     assert drawing["subject"] == {"kind": "widget", "id": "flow"}
     written(leaf("task", "status", page_dir, drawing["id"], "dropped", "--text", "No"))
 
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "rollout-card", "--title", "Check the rollout")
     )
-    assert promise["subject"] == {"kind": "widget", "id": "rollout-card"}
-    assert promise["revision"] == 1
+    assert own_task["subject"] == {"kind": "widget", "id": "rollout-card"}
+    assert own_task["revision"] == 1
     written(
         leaf(
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "running",
             "--text",
             "Checking the fallback",
         )
     )
-    [served] = open_promises(state_json(page_dir))
+    [served] = open_own_tasks(state_json(page_dir))
     assert served["start"]["text"] == "Checking the fallback"
 
     # An unrelated version and one that drops its card both leave the task open.
@@ -1384,14 +1392,14 @@ def test_a_widget_task_stands_on_any_live_widget_and_ends_with_task_status(
         WORK_PAGE.replace("<title>t</title>", "<title>t · v2</title>")
     )
     assert stamp(page_dir, "Elsewhere").exit_code == 0
-    assert [item["id"] for item in open_promises(state_json(page_dir))] == [
-        promise["id"]
+    assert [item["id"] for item in open_own_tasks(state_json(page_dir))] == [
+        own_task["id"]
     ]
     (page_dir / "index.html").write_text(FLOW_PAGE)
     dropped = stamp(page_dir, "Card gone")
     assert dropped.exit_code == 0, dropped.output
-    assert [item["id"] for item in open_promises(state_json(page_dir))] == [
-        promise["id"]
+    assert [item["id"] for item in open_own_tasks(state_json(page_dir))] == [
+        own_task["id"]
     ]
 
     done = written(
@@ -1399,7 +1407,7 @@ def test_a_widget_task_stands_on_any_live_widget_and_ends_with_task_status(
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "done",
             "--text",
             "Rollout checked",
@@ -1407,24 +1415,24 @@ def test_a_widget_task_stands_on_any_live_widget_and_ends_with_task_status(
     )
     assert (done["kind"], done["item"], done["state"], done["detail"]) == (
         "task_status",
-        promise["id"],
+        own_task["id"],
         "done",
         "Rollout checked",
     )
-    assert open_promises(state_json(page_dir)) == []
+    assert open_own_tasks(state_json(page_dir)) == []
     ended = {
         item["id"]: item
         for item in task_records.TaskReading(
             events_model.read_events(page_dir)
-        ).promises
-    }[promise["id"]]
+        ).own_tasks
+    }[own_task["id"]]
     assert (ended["state"], ended["outcome"], ended["end"]["detail"]) == (
         "ended",
         "done",
         "Rollout checked",
     )
     assert (
-        promise["id"]
+        own_task["id"]
         not in task_records.TaskReading(events_model.read_events(page_dir)).starts
     )
 
@@ -1440,7 +1448,7 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Tighten it."},
     )
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Draft the plan")
     )
     written(
@@ -1448,7 +1456,7 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "running",
             "--text",
             "Drafting the plan",
@@ -1477,9 +1485,9 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
     assert [(item["state"], item["taken_in"]) for item in state["workflows"]] == [
         ("waiting", False)
     ]
-    [served] = open_promises(state)
+    [served] = open_own_tasks(state)
     assert (served["id"], served["state"], served["start"]) == (
-        promise["id"],
+        own_task["id"],
         "waiting",
         None,
     )
@@ -1489,7 +1497,7 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "running",
             "--text",
             "Drafting the second plan",
@@ -1503,16 +1511,22 @@ def test_idle_refuses_over_an_open_task(page_dir):
     """Closing the page discharges no task: idle names each open one and how to end
     it, and goes through once they have ended."""
     stamp_version(page_dir)
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Add a glossary")
     )
     refused = leaf("page", "close", page_dir)
     assert refused.exit_code != 0
-    assert f"1 open task: {promise['id']} (Add a glossary)" in refused.output
+    assert f"1 open task: {own_task['id']} (Add a glossary)" in refused.output
     assert "leaf task status <page> <id> done" in refused.output
     written(
         leaf(
-            "task", "status", page_dir, promise["id"], "dropped", "--text", "not needed"
+            "task",
+            "status",
+            page_dir,
+            own_task["id"],
+            "dropped",
+            "--text",
+            "not needed",
         )
     )
     written(leaf("page", "close", page_dir))
@@ -1539,7 +1553,7 @@ def test_a_start_on_a_widget_task_holds_the_moves_delivered_before_it(page_dir):
             "answered": True,
         },
     )
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "choice", "--title", "Build the chosen plan")
     )
     start = written(
@@ -1547,7 +1561,7 @@ def test_a_start_on_a_widget_task_holds_the_moves_delivered_before_it(page_dir):
             "task",
             "status",
             page_dir,
-            promise["id"],
+            own_task["id"],
             "running",
             "--text",
             "Building flag first",
@@ -1559,7 +1573,7 @@ def test_a_start_on_a_widget_task_holds_the_moves_delivered_before_it(page_dir):
         "running",
         "Building flag first",
     )
-    assert [held["item"] for held in workflow["started_by"]] == [promise["id"]]
+    assert [held["item"] for held in workflow["started_by"]] == [own_task["id"]]
     assert workflow["started_by"][0]["seq"] == start["seq"]
 
     later = append_command(
@@ -1584,12 +1598,12 @@ def test_a_start_on_a_widget_task_holds_the_moves_delivered_before_it(page_dir):
 
 def test_a_start_line_is_one_sentence(page_dir):
     stamp_version(page_dir)
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Add a glossary")
     )
     for line in ("", "   ", "two\nlines"):
         refused = leaf(
-            "task", "status", page_dir, promise["id"], "running", "--text", line
+            "task", "status", page_dir, own_task["id"], "running", "--text", line
         )
         assert refused.exit_code != 0
         assert "start event is invalid" in refused.output
@@ -1603,10 +1617,10 @@ def asking(page_dir):
     stamp_version(page_dir)
 
 
-def done(page_dir, promise: str) -> tuple[int, dict]:
-    """A Done on `promise` posted to the browser's door, which takes none."""
+def done(page_dir, own_task: str) -> tuple[int, dict]:
+    """A Done on `own_task` posted to the browser's door, which takes none."""
     return endpoint_model.accept_event(
-        page_dir, {"kind": "task_status", "item": promise, "state": "done"}
+        page_dir, {"kind": "task_status", "item": own_task, "state": "done"}
     )
 
 
@@ -1619,8 +1633,8 @@ def test_the_browser_ends_no_task_or_question_outright(page_dir):
         leaf("task", "create", page_dir, "page", "--title", "Add a glossary")
     )
     [item] = questions_on_user(state_json(page_dir))
-    for promise in (mine["id"], item["id"]):
-        status, answer = done(page_dir, promise)
+    for own_task in (mine["id"], item["id"]):
+        status, answer = done(page_dir, own_task)
         assert status == 400, answer
     refused = leaf(
         "task",
@@ -1632,7 +1646,7 @@ def test_the_browser_ends_no_task_or_question_outright(page_dir):
         "Answering it myself",
     )
     assert refused.exit_code != 0
-    assert open_promises(state_json(page_dir))[-1]["id"] == mine["id"]
+    assert open_own_tasks(state_json(page_dir))[-1]["id"] == mine["id"]
 
 
 def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_dir):
@@ -2541,16 +2555,16 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
     - targeting an owed user update with non-`running` status fails with `update-status`."""
     claim_page(page_dir)
     stamp_version(page_dir)
-    promise = written(
+    own_task = written(
         leaf("task", "create", page_dir, "page", "--title", "Cut over wake gate")
     )
-    tid = promise["id"]
+    tid = own_task["id"]
 
     def reading():
         return task_records.TaskReading(events_model.read_events(page_dir))
 
     # Created with default `--status active` -> `waiting`.
-    [served] = open_promises(state_json(page_dir))
+    [served] = open_own_tasks(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("waiting", None)
 
     # CLI flag validation on `leaf task status` and `leaf task create`
@@ -2580,7 +2594,7 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
     written(
         leaf("task", "status", page_dir, tid, "running", "--text", "Editing wake.py")
     )
-    assert open_promises(state_json(page_dir))[0]["start"]["text"] == "Editing wake.py"
+    assert open_own_tasks(state_json(page_dir))[0]["start"]["text"] == "Editing wake.py"
 
     # started -> on_hold (clears active start lease and sets waiting_on)
     held = written(
@@ -2593,7 +2607,7 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
         "PR review",
     )
     assert tid not in reading().starts
-    [served] = open_promises(state_json(page_dir))
+    [served] = open_own_tasks(state_json(page_dir))
     assert (served["state"], served["waiting_on"], served["start"]) == (
         "on_hold",
         "PR review",
@@ -2603,7 +2617,7 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
     # on_hold -> on_hold updates the reason; a `handover` leaves it on_hold
     written(leaf("task", "status", page_dir, tid, "on_hold", "--text", "CI green"))
     write_handover(page_dir)
-    assert open_promises(state_json(page_dir))[0]["waiting_on"] == "CI green"
+    assert open_own_tasks(state_json(page_dir))[0]["waiting_on"] == "CI green"
 
     # on_hold -> later clears waiting_on; a `handover` leaves it in later
     deferred = written(leaf("task", "status", page_dir, tid, "later"))
@@ -2614,17 +2628,17 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
     )
     assert "waiting_on" not in deferred
     write_handover(page_dir)
-    [served] = open_promises(state_json(page_dir))
+    [served] = open_own_tasks(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("later", None)
 
     # later -> waiting
     written(leaf("task", "status", page_dir, tid, "waiting"))
-    assert open_promises(state_json(page_dir))[0]["state"] == "waiting"
+    assert open_own_tasks(state_json(page_dir))[0]["state"] == "waiting"
 
     # waiting -> later -> started promotes back to waiting and acquires a start lease
     written(leaf("task", "status", page_dir, tid, "later"))
     written(leaf("task", "status", page_dir, tid, "running", "--text", "Merging now"))
-    [served] = open_promises(state_json(page_dir))
+    [served] = open_own_tasks(state_json(page_dir))
     assert (served["state"], served["waiting_on"], served["start"]["text"]) == (
         "running",
         None,
@@ -2633,12 +2647,12 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
 
     # started -> waiting on a `handover` (puts down start lease)
     write_handover(page_dir)
-    [served] = open_promises(state_json(page_dir))
+    [served] = open_own_tasks(state_json(page_dir))
     assert (served["state"], served["start"]) == ("waiting", None)
 
     # waiting -> closed (terminal): further `task status` calls are refused
     written(leaf("task", "status", page_dir, tid, "done", "--text", "Merged"))
-    assert not reading().open_promises
+    assert not reading().open_own_tasks
     assert (
         leaf("task", "status", page_dir, tid, "on_hold", "--text", "X").exit_code != 0
     )
@@ -2761,7 +2775,7 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
     with transaction_model.PageTransaction(page_dir) as txn:
         assert "on_hold" not in delivery_model.batch_data(page_dir, txn, [follow])
     written(leaf("task", "status", page_dir, rtid, "done", "--text", "Landed"))
-    assert not reading().open_promises
+    assert not reading().open_own_tasks
     assert rtid not in reading().starts
 
 
@@ -2770,8 +2784,8 @@ def test_task_status_starts_an_update_and_reports_ended_task_on_start(page_dir):
     gives its record, and starting an already-ended task returns `ended-task` rather
     than `unowed-start`."""
     stamp_version(page_dir)
-    promise = written(leaf("task", "create", page_dir, "page", "--title", "Ship fix"))
-    tid = promise["id"]
+    own_task = written(leaf("task", "create", page_dir, "page", "--title", "Ship fix"))
+    tid = own_task["id"]
     written(leaf("task", "status", page_dir, tid, "done", "--text", "Done"))
 
     [ended_finding] = command_findings(
@@ -3084,13 +3098,13 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     assert updated["gates"] == ["widget:decide-m1"]
     state = state_json(page_dir)
     assert state["on_lists"]["on_user"] == []
-    assert [item["id"] for item in open_promises(state)] == [replied["id"]]
+    assert [item["id"] for item in open_own_tasks(state)] == [replied["id"]]
     by_id = {item["id"]: item for item in state["tasks"]}
     assert by_id[replied["id"]]["gates"] == ["widget:decide-m1"]
 
 
 def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
-    """`leaf thread reply --task ... --running LINE` starts the promised task
+    """`leaf thread reply --task ... --running LINE` starts the task it opens
     atomically in the same transaction; `leaf task create --status
     active|running|later|on-hold` + `--text` mirrors `leaf task status` 1-for-1 and
     rolls back atomically if `start` is refused."""
@@ -3166,7 +3180,7 @@ def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
         started_reply["id"],
         "Parsing series",
     )
-    by_id = {rec["id"]: rec for rec in open_promises(state_json(page_dir))}
+    by_id = {rec["id"]: rec for rec in open_own_tasks(state_json(page_dir))}
     assert (
         by_id[started_reply["id"]]["state"],
         by_id[started_reply["id"]]["start"]["text"],
@@ -3184,7 +3198,7 @@ def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
         == 2
     )
 
-    # Multiline `--status running --text` on `task create` appends neither `promise` nor `start`.
+    # Multiline `--status running --text` on `task create` appends neither `task` nor `start`.
     before_create = events_model.read_events(page_dir)
     bad_create = leaf(
         "task",
@@ -3201,7 +3215,7 @@ def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
     assert bad_create.exit_code != 0
     assert events_model.read_events(page_dir) == before_create
 
-    # Valid `task create --status running --text ... --gates widget:decide-r` appends `promise` + `start` atomically.
+    # Valid `task create --status running --text ... --gates widget:decide-r` appends `task` + `start` atomically.
     created = written(
         leaf(
             "task",
@@ -3223,7 +3237,7 @@ def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
     assert (events[-1]["item"], events[-1]["text"]) == (created["id"], "Scanning files")
     state = state_json(page_dir)
     assert state["on_lists"]["on_user"] == []
-    by_id = {rec["id"]: rec for rec in open_promises(state)}
+    by_id = {rec["id"]: rec for rec in open_own_tasks(state)}
     assert (by_id[created["id"]]["state"], by_id[created["id"]]["start"]["text"]) == (
         "running",
         "Scanning files",

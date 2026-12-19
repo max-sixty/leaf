@@ -459,7 +459,7 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PageSent: { raw: Schema.String },
   PageKey: { command: Schema.String },
   PressedFieldEnd: { thread: Schema.NullOr(Schema.String) },
-  PressedWalkStop: { index: Schema.Number },
+  PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
   ReplyEditLast: { id: Schema.String },
 });
@@ -507,7 +507,7 @@ type FloatingPanelModel = typeof FloatingPanelModel.Type;
  *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); the page's search asked for, which
  *  takes the panel's search field, standing already or not (`PageSearchAsked`); On's
- *  open card folded back to its line (`ItemFolded`); a promise's row opened in On
+ *  open card folded back to its line (`ItemFolded`); an own task's row opened in On
  *  <agent> (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
@@ -771,8 +771,8 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                   emit(FloatingPanelEvents.PageKey({ command })),
                 PressedRest: () =>
                   emit(FloatingPanelEvents.PressedFieldEnd({ thread: null })),
-                PressedStop: ({ index }) =>
-                  emit(FloatingPanelEvents.PressedWalkStop({ index })),
+                PressedStop: ({ destination }) =>
+                  emit(FloatingPanelEvents.PressedWalkStop({ destination })),
                 RequestedUndoStroke: () => undefined,
                 RequestedRemoveDrawing: () => undefined,
               },
@@ -816,8 +816,8 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                               thread: reply.thread,
                             }),
                           ),
-                    PressedStop: ({ index }) =>
-                      emit(FloatingPanelEvents.PressedWalkStop({ index })),
+                    PressedStop: ({ destination }) =>
+                      emit(FloatingPanelEvents.PressedWalkStop({ destination })),
                   },
                 })
               : null,

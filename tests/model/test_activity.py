@@ -489,7 +489,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
                 running["state"],
                 running["detail"],
                 running["observed_kind"],
-                [promise["start"] for promise in running["promises"]],
+                [own_task["start"] for own_task in running["own_tasks"]],
             ) == ("running", "", "working", [None])
 
         sessions_model.close_session_turn("s1")
@@ -868,7 +868,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
         ),
     )
     runner = CliRunner()
-    promise = json.loads(
+    own_task = json.loads(
         runner.invoke(
             cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Ship"]
         ).stdout
@@ -880,7 +880,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
                 "task",
                 "status",
                 str(claimed),
-                promise["id"],
+                own_task["id"],
                 "running",
                 "--text",
                 "Going",
@@ -1333,9 +1333,9 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
     assert activity_model.answers_left(state) == [owed]
 
 
-def test_deferred_later_promises_read_idle_while_due_promises_read_waiting(claimed):
-    """Deferred `later` promises remain open on On Agent without making the page's
-    headline read `waiting`; a due promise switches the headline back to `waiting`."""
+def test_deferred_own_tasks_read_idle_while_due_ones_read_waiting(claimed):
+    """Deferred `later` own tasks remain open on On Agent without making the page's
+    headline read `waiting`; a due own task switches the headline back to `waiting`."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
     append_carried_log_record(
@@ -1365,10 +1365,10 @@ def test_deferred_later_promises_read_idle_while_due_promises_read_waiting(claim
     assert (due["state"], due["reason"], due["intervention"]) == ("waiting", None, None)
 
 
-def test_stalled_promise_keeps_nudge_and_unheld_updates_expose_reclaim(
+def test_stalled_own_task_keeps_nudge_and_unheld_updates_expose_reclaim(
     claimed, dead_pid
 ):
-    """A quiet start on a promise cannot hide a separately stranded update's nudge
+    """A quiet start on an own task cannot hide a separately stranded update's nudge
     intervention behind `reason: "quiet"`, and owed updates on an unheld page expose
     `intervention: "reclaim"` directly."""
     serving(claimed, 1)

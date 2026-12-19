@@ -677,13 +677,13 @@ def batch_data(
         captured.append(entry)
     on_hold = [
         {
-            "id": promise["id"],
-            "text": promise["prompt"]["text"],
+            "id": task["id"],
+            "text": task["prompt"]["text"],
             "waiting_on": waits,
-            **({"following": promise["following"]} if "following" in promise else {}),
+            **({"following": task["following"]} if "following" in task else {}),
         }
-        for promise in durable.log.open_promises
-        if (waits := promise["waiting_on"])
+        for task in durable.log.open_own_tasks
+        if (waits := task["waiting_on"])
     ]
     digests = batch_threads(
         events,
@@ -1134,7 +1134,7 @@ def record_pickup(
 ) -> dict | None:
     """Durably record one delivery transition for exact attention-bearing inputs,
     or (`reminder=True`) a ref-less `opened` reminder of updates the agent owes and due
-    active promises (`reminded`), which whatever gives the agent the reminder records: the wake
+    active own tasks (`reminded`), which whatever gives the agent the reminder records: the wake
     (`wake.record_reminder`), or a prompt or Stop hook (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
@@ -1156,8 +1156,8 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    updates the agent owes or due promises (`reminder=True`, skipping the
-    user-attention filter so agent-authored promise ids share `reminded()`
+    updates the agent owes or due own tasks (`reminder=True`, skipping the
+    user-attention filter so the agent's own task ids share `reminded()`
     deduplication), passes none.
     """
     claim = page.claim

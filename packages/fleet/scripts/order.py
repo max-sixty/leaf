@@ -55,9 +55,9 @@ not by whether its agent is working right now. Weigh how long something has wait
 Infer loosely from titles and questions which sessions work on related things, and say
 so where one blocks another.
 
-For each row write "why": at most 48 characters, to the user, saying what it waits on or
-what answering unblocks, for example "merge #10230 is one click; frees the Fleet push"
-or "FYI only; nothing to decide". Don't restate the title, and leave out whether its
+For each row write "why": at most 32 characters, which the sidebar shows on one line, to
+the user, saying what it waits on or what answering unblocks, for example "merge #10230
+is one click" or "FYI only; nothing to decide". Don't restate the title, and leave out whether its
 agent is working now, which the row shows and which changes without a new order.
 
 Return every row exactly once."""

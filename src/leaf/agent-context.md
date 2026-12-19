@@ -31,7 +31,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
   `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`
-  queue depth, on-hold promises in `batch["on_hold"]`, and repeated `$events.handling`
+  queue depth, on-hold own tasks in `batch["on_hold"]`, and repeated `$events.handling`
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
   `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
@@ -42,7 +42,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 ### Stop hook
 
 - **Hook events**: `Stop`, `agent_before_settle` (Pi).
-- **Carries**: Continuation remedies for updates owed an answer, due promises,
+- **Carries**: Continuation remedies for updates owed an answer, due own tasks,
   unready or unwritable page findings, or unwatched pages; pointer reminders for
   already-acknowledged updates still owed an answer; and inline or pointer delivery whenever
   `Harness.watches_between_turns()` is false (including Codex even with an
@@ -98,8 +98,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: One line, the same by either route. For new input, `wake.input_line`
   quotes every pending user message, rewrite, and answering widget pick verbatim
   (`delivery.quoted_input`). For what the closed turn left owed, `wake.left_line` names
-  each update, with the command that answers it and the user's words, and each promise,
-  with what the agent can do about it. A line Leaf queued that wakes the session is
+  each update, with the command that answers it and the user's words, and each own
+  task, with what the agent can do about it. A line Leaf queued that wakes the session is
   the wake itself (`agent_queue.waking`).
 - **Bounds and unbounded edges**: `MAX_WAKE_ATTEMPTS` bounds unwatched wake
   retries per turn ending (`src/leaf/session-lifetime.md` owns wake cadence).

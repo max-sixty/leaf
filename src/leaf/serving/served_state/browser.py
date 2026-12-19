@@ -44,7 +44,7 @@ def _view_threads(
     and the record stands on the agent's. A waiting update whose owed inputs are all
     inline reaction chips (`events.is_reaction_chip`) — with no owed thread-widget
     action sharing the batch — stays quiet while queued so a nod on a reply shows no
-    "Queued" chrome and never hides an open promise on the same thread; once running or
+    "Queued" chrome and never hides an open own task on the same thread; once running or
     stalled it speaks as usual. `records` are the questions and tasks of the view these
     threads are served in, so a pinned revision's threads take the leading record its
     own vocabulary reads; the tasks among them stand as `activity` read them."""
@@ -115,7 +115,7 @@ def browser_state(
 
     active_starts = {
         start["seq"]
-        for item in work.activity["promises"]
+        for item in work.activity["own_tasks"]
         if item["state"] == "running" and (start := item["start"])
     } | {
         start["seq"]

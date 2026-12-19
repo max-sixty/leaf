@@ -623,9 +623,9 @@ const threadRecord =
       // The questions that stand in it: those widgets in its messages ask, such as an
       // `lf-options` the user owes a pick there, and those its messages ask in words.
       questions,
-      // The tasks that stand in it: those its updates open, and the agent's promises on
-      // it. A reply that promised a task says it is still open (a promise a reply opens
-      // takes the reply's id, `tasks.py`), and a running one is work the thread's
+      // The tasks that stand in it: those its updates open, and those the agent opened
+      // itself on it. A reply that opened a task says it is still open (a task a reply
+      // opens takes the reply's id, `tasks.py`), and a running one is work the thread's
       // working message reads whoever's turn the thread is.
       tasks,
       workflows,

@@ -5,7 +5,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { onListsAtom, type CurrentOnListItem } from "../state/on-list-api.js";
 import { itemOutcome } from "../state/on-lists.js";
 import type { Question } from "../state/semantic-application.js";
-import { workflowWord, promiseWord } from "./thread/workflow.js";
+import { workflowWord, ownTaskWord } from "./thread/workflow.js";
 import { messageWords } from "./thread/messages.js";
 import { threadList } from "./thread/state.js";
 
@@ -30,8 +30,8 @@ export function workResult(get: AtomRead, item: CurrentOnListItem) {
 export const workStatus = (row: CurrentOnListItem, agent: string) =>
   row.record.state === "ended"
     ? itemOutcome(row)
-    : row.record.source.kind === "promise"
-      ? promiseWord(row.record)
+    : row.record.source.kind === "task"
+      ? ownTaskWord(row.record)
       : workflowWord(row.workflow, agent);
 
 // A delivery belongs to the answer that created it. Pending choices, earlier

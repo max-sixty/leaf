@@ -37,7 +37,7 @@ def widget_groups(document: SourceDocument, registry: dict):
     it (`group_tags`), or None. The group's resolved name (`passages.element_name`: its
     `label`, else its opening heading or `<hgroup>`) is the widget's prompt, and the
     group is where the question stands and going to it starts while it holds no other
-    (`records/questions/place.js` in the browser). Python reads only the authored
+    (`records/work/place.js` in the browser). Python reads only the authored
     source, so a group the runtime draws holds no question. A widget set among words
     (`inline`), such as a suggestion, has none: its sentence and its own words name it.
 

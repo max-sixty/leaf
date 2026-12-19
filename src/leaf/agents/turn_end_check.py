@@ -491,7 +491,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     started = []
     for item, start in item_starts(events).items():
         task = tasks.get(item)
-        if task and task["source"]["kind"] == "promise" and task["state"] != "ended":
+        if task and task["source"]["kind"] == "task" and task["state"] != "ended":
             about = f'the agent\'s task "{task["prompt"]["text"]}"'
         elif item in updates:
             subject = updates[item]["subject"]

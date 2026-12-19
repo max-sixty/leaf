@@ -1,5 +1,5 @@
 /* Mechanical presentation and arrival for the questions placed on the page, widgets'
-   (records/questions/place.js).
+   (records/work/place.js).
 
    The application publisher owns the complete question inventory, typed answers,
    completion and attention. This view selects widget sources and resolves their
@@ -8,7 +8,7 @@
    answered in words navigate through their thread owner instead.
 
    A question keeps its source identity. Its prompt.target names where the user arrives:
-   the group the author declares round it (records/questions/place.js), otherwise the widget
+   the group the author declares round it (records/work/place.js), otherwise the widget
    itself. The source owns the answer and the keys that give it. The group changes
    neither the question nor its answer.
 
@@ -42,7 +42,7 @@ import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { whereGlidesLand } from "../../dom/scrolling.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
-import { hasSource } from "../../state/questions/source.js";
+import { hasSource } from "../../state/work/source.js";
 import { questionEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -59,7 +59,7 @@ import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { THREAD, wholeThread } from "../thread/selectors.js";
 import { threadLanding } from "../thread/placement.js";
-import { questionPlace, workAtom, questionSource, readWork } from "./place.js";
+import { questionPlace, workAtom, questionSource, readWork } from "../work/place.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 import type { Question, Task } from "../../state/semantic-application.js";
 import type { Arrive } from "../../dom/arrival-plan.js";

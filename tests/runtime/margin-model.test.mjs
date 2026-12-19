@@ -237,7 +237,7 @@ test("thread aggregation preserves canonical user attention and question precede
 });
 
 test("a thread's margin entry and Page Map row say the word Threads gives it", () => {
-  // The record the server names for a thread an open promise holds once the reply it
+  // The record the server names for a thread an open own task holds once the reply it
   // answered has settled, and for one an agent is working on. Threads says Still to do
   // and Working on their cards; the margin and Page Map say the same of them.
   const working = Object.freeze({
@@ -260,7 +260,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     state: "waiting",
     reason: null,
     outcome: null,
-    prompt: { text: kind === "promise" ? "Rebuild the banner quieter" : null },
+    prompt: { text: kind === "task" ? "Rebuild the banner quieter" : null },
     ...standing,
   });
   // Each line with who says it, on the margin entry and the Page Map row alike.
@@ -275,12 +275,9 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     [text, voice],
     [text, voice],
   ];
+  assert.deepEqual(said(thread(record("task", "agent"))), both("Still to do", "agent"));
   assert.deepEqual(
-    said(thread(record("promise", "agent"))),
-    both("Still to do", "agent"),
-  );
-  assert.deepEqual(
-    said(thread(record("promise", "agent", { state: "running" }), { unread: 1 })),
+    said(thread(record("task", "agent", { state: "running" }), { unread: 1 })),
     both("On it", "agent"),
   );
   // A thread whose workflow is under way carries it as its receipt, which says it in

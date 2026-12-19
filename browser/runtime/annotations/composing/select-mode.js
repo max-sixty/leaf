@@ -612,7 +612,8 @@ export function createSelectMode({
   // How long a slice searches before the page may draw.
   const SLICE_MS = 8;
   let repeatedSearch                                          = null;
-  const matchNodeId = objectIds();
+  // Slices append to the same matches. A new query or reading replaces them.
+  const matchId = objectIds();
 
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
@@ -835,13 +836,6 @@ export function createSelectMode({
     );
   }
 
-  function matchIdentity(query        , segments       ) {
-    const parts = segments.map(
-      ({ node, start, end }) => `${matchNodeId(node)}:${start}:${end}`,
-    );
-    return `${query}\u0000${parts.join(",")}`;
-  }
-
   function selectionIs(segments       ) {
     const selection = getSelection();
     if (
@@ -889,7 +883,8 @@ export function createSelectMode({
       if (!selectionIs(selected)) return null;
     }
     return {
-      target: matchIdentity(query, selected),
+      target: matchId(selected),
+      destination: (i        ) => matchId(found[i] ),
       position: active + 1,
       total: found.length,
       noun: "Match",
@@ -905,11 +900,9 @@ export function createSelectMode({
     }) ?? matchPlace();
 
   function jumpToMatch(query        , index        ) {
-    if (matchesFor !== query || pageText() !== matchesIn) find(query, null);
-    settle((found) => index < found.length);
-    const found = matches.peek();
-    const selected = found[index];
-    if (!selected) return;
+    if (matchesFor !== query || pageText() !== matchesIn) return;
+    const selected = matches.peek()[index];
+    if (!selected || !matchIsRangeable(selected)) return;
     activeMatch.set(index);
     if (repeatedSearch) repeatedSearch.index = index;
     showMatch();

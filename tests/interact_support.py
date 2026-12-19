@@ -1005,8 +1005,8 @@ def served_thread(browser: dict) -> dict:
 def served_questions(browser: dict, *, page: bool = False) -> dict:
     """The questions the one view `browser` serves, by the selections
     `standing.collection` makes: the threads' questions, or with `page` the document's.
-    The tasks the user's updates open are `served_updates`, and the agent's promises
-    `served_promises`."""
+    The tasks the user's updates open are `served_updates`, and the agent's own
+    `served_own_tasks`."""
     [view] = browser["views"].values()
     return collection(
         [item for item in view["questions"] if (item["thread"] is None) == page]
@@ -1020,20 +1020,20 @@ def served_updates(browser: dict) -> list[dict]:
     return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
 
 
-def served_promises(browser: dict) -> list[dict]:
-    """The agent's promises, open and ended, as the one view `browser` serves them
+def served_own_tasks(browser: dict) -> list[dict]:
+    """The agent's own tasks, open and ended, as the one view `browser` serves them
     (`tasks`)."""
     [view] = browser["views"].values()
-    return [item for item in view["tasks"] if item["source"]["kind"] == "promise"]
+    return [item for item in view["tasks"] if item["source"]["kind"] == "task"]
 
 
-def open_promises(state: dict) -> list[dict]:
-    """The promises the agent still owes among an agent-facing state's `tasks`, as
+def open_own_tasks(state: dict) -> list[dict]:
+    """The own tasks the agent still owes among an agent-facing state's `tasks`, as
     `page state` prints them for the page, a thread or a widget."""
     return [
         item
         for item in state["tasks"]
-        if item["source"]["kind"] == "promise" and item["state"] != "ended"
+        if item["source"]["kind"] == "task" and item["state"] != "ended"
     ]
 
 
@@ -1992,7 +1992,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
                     task["id"]
                     for task in TaskReading(
                         events_model.read_events(page_dir)
-                    ).open_promises
+                    ).open_own_tasks
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,
@@ -2019,7 +2019,7 @@ def end_work(page_dir):
     so nothing the agent opened for itself is in hand any more."""
     from leaf.records.tasks import TaskReading
 
-    for task in TaskReading(events_model.read_events(page_dir)).open_promises:
+    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == {"kind": "page"}:
             append_carried_log_record(
                 page_dir,
@@ -2038,7 +2038,7 @@ def end_work_on(page_dir, subject):
     from leaf.records.work import page_subject
 
     named = page_subject(page_dir, events_model.read_events(page_dir), subject)
-    for task in TaskReading(events_model.read_events(page_dir)).open_promises:
+    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
@@ -2077,7 +2077,7 @@ def working(page_dir, line, subject="page"):
     task = next(
         (
             task
-            for task in TaskReading(log_model.read_events(page_dir)).open_promises
+            for task in TaskReading(log_model.read_events(page_dir)).open_own_tasks
             if task["source"]["subject"] == named
         ),
         None,

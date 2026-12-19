@@ -390,9 +390,10 @@ export function pageStatus(
 }
 
 // The page's two On lists (`served_state.on_lists`), as the status's explanation names
-// them: each side's kinds and each open promise's title. The floating panel counts what
-// waits on the user on its leaf. What a widget registered is counted as what is
-// left to answer, since only On Me's By kind names it by its widget (`questionWord`).
+// them: each side's kinds and the title of each open task the agent opened itself. The
+// floating panel counts what waits on the user on its leaf. What a widget registered is
+// counted as what is left to answer, since only On Me's By kind names it by its widget
+// (`questionWord`).
 // A question asked in a message is counted with them, so kinds that share words share
 // one count.
 const TO_ANSWER = Object.freeze(["to answer", "to answer"] as const);
@@ -415,8 +416,7 @@ function onListKinds(items: readonly OnListItem[]) {
       byWords.set(nouns, group);
     }
     group.count++;
-    const title =
-      item.record.source.kind === "promise" ? item.record.prompt.text : null;
+    const title = item.record.source.kind === "task" ? item.record.prompt.text : null;
     if (title !== null) {
       if (group.titles.length) group.titles.push(leafSays(" · "));
       group.titles.push(agentSays(title));
@@ -425,8 +425,9 @@ function onListKinds(items: readonly OnListItem[]) {
   return [...byWords].map(([nouns, { count: size, titles }]) => {
     const count = counted(size, nouns[0], nouns[1]);
     if (nouns !== TASK) return [leafSays(count)];
-    // A promise outlasts the turns and the thread that opened it (`tasks.py`), so each
-    // open one is named, including one on a thread the user has resolved.
+    // A task the agent opened itself outlasts the turns and the thread that opened it
+    // (`tasks.py`), so each open one is named, including one on a thread the user has
+    // resolved.
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
@@ -481,8 +482,8 @@ const statusKind = (
 // beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the Leaf icon's
 // `tone`, the row's `summary`, the `explanation` and
 // what it `adds` to the summary, and whether the status `asks` the user to act. The
-// explanation names each open promise, so it is joined only when a seat reads it: most
-// reads of a status ask only its tone or summary.
+// explanation names each open task the agent opened itself, so it is joined only when a
+// seat reads it: most reads of a status ask only its tone or summary.
 export function statusModel(status: Status, lists: OnLists, agent: string) {
   const { kind, tone, summary, adds, asks = false } = status;
   let explained: { readonly parts: readonly Said[]; readonly text: string } | null =

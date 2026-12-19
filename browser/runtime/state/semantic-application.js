@@ -17,7 +17,7 @@ import {
   updateTask,
 
 
-} from "./questions/source.js";
+} from "./work/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -402,7 +402,7 @@ const NO_ON_LISTS              = { on_user: [], on_agent: [], done: [] };
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
 // messages': whether a region's markup asks the user something, whatever the inventory
-// says of its question (records/questions/place.js, `asks`).
+// says of its question (records/work/place.js, `asks`).
 function askingWidgets(descriptors                                 ) {
   const declaring = [...descriptors.values()].filter(
     ({ declaration }) => declaration.awaits !== undefined,
@@ -585,7 +585,7 @@ function localOnLists(
         inventoryAt.get(a.id)  - inventoryAt.get(b.id) ,
     ),
     on_agent: listed.on_agent.toSorted(
-      (a, b) => Number(promised(a)) - Number(promised(b)),
+      (a, b) => Number(isOwnTask(a)) - Number(isOwnTask(b)),
     ),
     done: listed.done,
   };
@@ -625,9 +625,9 @@ function localUpdates(workflows                     ) {
 // The order the server lists On Me in: questions, then tasks to send again;
 // records of a side among themselves in the order the view's inventory holds them.
 const onUserRank = (item            ) => (item.kind === "task" ? 1 : 0);
-// Whether a row's task is the agent's own promise, which On <agent> lists after the
-// updates' tasks.
-const promised = (item                   ) => item.record.source.kind === "promise";
+// Whether a row's task is one the agent opened itself, which On <agent> lists after
+// the updates' tasks.
+const isOwnTask = (item                   ) => item.record.source.kind === "task";
 
 
 

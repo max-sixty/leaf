@@ -1654,7 +1654,7 @@ def thread_create(
 @click.option(
     "--task",
     metavar="TITLE",
-    help="the reply promises work it doesn't deliver; opens that task on the "
+    help="work the reply owes and doesn't deliver; opens that task on the "
     "thread, updated by `leaf task status` with the reply's id",
 )
 @click.option(

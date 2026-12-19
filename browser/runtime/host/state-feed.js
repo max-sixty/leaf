@@ -34,6 +34,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { cancelAnimation, nextAnimation } from "../lib/frame-pass.js";
 import { Traffic,                     } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
 import { DocumentConfig,                           runtime } from "../state/context.js";
@@ -560,7 +561,8 @@ export class StateFeed extends Context.Service                             ()(
           // Each visible document asks for a cheap reading, never holding a connection
           // between looks. State still travels through the coalesced read above, and an
           // unchanged token does not replay or repaint the page. The news request is also
-          // this document's visible-page lease; hidden documents cancel it and stop asking.
+          // this document's visible-page lease; hidden documents cancel it and stop asking,
+          // and a page in a hidden frame stops asking too (`drawn`).
           const pageIsVisible = () => document.visibilityState !== "hidden";
           let ear           = { phase: "booting" };
           const stopListening = () => {
@@ -649,6 +651,7 @@ export class StateFeed extends Context.Service                             ()(
             runEar(
               Effect.gen(function* () {
                 while (true) {
+                  yield* drawn;
                   const delay = yield* lookOnce;
                   yield* Effect.sleep(delay);
                 }
@@ -762,6 +765,19 @@ const TICK_MS = 2000;
 // leaves the origin's HTTP slots free. Each completed check waits 250 ms before
 // the next; request duration adds to the interval. Quiet checks do not rebuild.
 const LOOK_MS = 250;
+
+// A page whose host hides its frame still reads as visible, and a host at another port
+// hides the frame element from it too (base/frame-visibility.ts). Chromium and Firefox
+// run no animation frames in such a frame while it is hidden, so a framed page waits for
+// one before each look: it stops looking while hidden and looks as soon as it shows.
+// Safari keeps running them, so there a hidden page keeps looking.
+const drawn                      =
+  window.parent === window
+    ? Effect.void
+    : Effect.callback((resume) => {
+        const frame = nextAnimation(() => resume(Effect.void));
+        return Effect.sync(() => cancelAnimation(frame));
+      });
 
 // How long a state read may go unanswered before it ends on time alone, as a completed
 // offline answer that releases the slot for a retry. While the page looks for news, a

@@ -61,7 +61,7 @@ def _plan(
     *,
     activity: dict | None = None,
     owed: list[dict] | None = None,
-    due_promises: list[dict] | None = None,
+    due_own_tasks: list[dict] | None = None,
     running: list[dict] | None = None,
     unchecked: list[dict] | None = None,
     pending: list[dict] | None = None,
@@ -83,7 +83,7 @@ def _plan(
         pending=pending or [],
         batch=None,
         owed=owed or [],
-        due_promises=due_promises or [],
+        due_own_tasks=due_own_tasks or [],
         running=running or [],
         unchecked=unchecked or [],
         watched=watched,
@@ -754,7 +754,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     due_plan = _plan(
         page,
         claude,
-        due_promises=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
+        due_own_tasks=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
         watched=True,
     )
     forty_minutes_ago = (_FixedDatetime.now(UTC) - timedelta(minutes=40)).isoformat()
@@ -821,7 +821,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "wake_owed_update": wake_model.left_line(
                 txn, wake_model.Left([owed_update], [], [])
             ),
-            "wake_due_promise": wake_model.left_line(
+            "wake_due_task": wake_model.left_line(
                 txn, wake_model.Left([], [active_todo], [])
             ),
             "wake_running_check": wake_model.left_line(

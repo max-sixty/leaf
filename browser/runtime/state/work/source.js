@@ -11,7 +11,7 @@
 
 /** A question on the user, which a widget or an agent's message asks (`questions.py`). */
 
-/** A task on the agent, which an update or the agent's own promise opened
+/** A task on the agent, which an update opened or the agent opened itself
  * (`tasks.py`). */
 
 
@@ -19,8 +19,8 @@
  * (`standing.is_task`). */
 export const isTask =                            (
   record   ,
-)                                                                   =>
-  record.source.kind === "update" || record.source.kind === "promise";
+)                                                                =>
+  record.source.kind === "update" || record.source.kind === "task";
 
 /** The standing of something open on `actor`, before anyone is seen at work on it
  * (`standing.on`). */
@@ -73,7 +73,7 @@ export const questionScope = (question        ) => `question:${question}`;
 
 
 /** Where in a list of questions each id that names a place stands
- * (records/questions/place.js, `questionPlace`): the id of a widget's source and of
+ * (records/work/place.js, `questionPlace`): the id of a widget's source and of
  * its context, each with the places in the list of the questions it names, in the
  * list's order. An id finds candidates, and placing each says whether it stands there,
  * so asking which of them holds a node costs the node's depth
@@ -97,7 +97,7 @@ export function questionPlaceNames(
 }
 
 /** Whether a question still asks anything: a withdrawn one stands in no region
- * (records/questions/place.js, `readWork`). */
+ * (records/work/place.js, `readWork`). */
 const live = (item                 ) => item.outcome !== "dropped";
 
 /** Open widget questions asked by a thread's latest agent message, in message order. */

@@ -379,7 +379,7 @@
       ]
     },
     "WorkState": {
-      "description": "Where the page's agent work stands (`activity.py`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred promise) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` promises).",
+      "description": "Where the page's agent work stands (`activity.py`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
       "enum": ["waiting", "running", "stalled", "idle"]
     },
     "StallReason": {
@@ -718,7 +718,7 @@
         },
         "detail": { "type": ["string", "null"] },
         "waiting_on": {
-          "description": "On a promise's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`tasks`), or null.",
+          "description": "On an own task's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`tasks`), or null.",
           "type": ["string", "null"]
         },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/PlanStep" } },
@@ -1135,11 +1135,11 @@
       "required": ["kind", "id", "subject"],
       "additionalProperties": false
     },
-    "PromiseTaskSource": {
-      "description": "The agent's own promise opened the task, by a `task` event or a reply carrying `task`: `id` is that event, `subject` what it stands on.",
+    "OwnTaskSource": {
+      "description": "The agent opened the task itself, by a `task` event or a reply carrying `task`: `id` is that event, `subject` what it stands on.",
       "type": "object",
       "properties": {
-        "kind": { "const": "promise" },
+        "kind": { "const": "task" },
         "id": { "type": "string" },
         "subject": { "$ref": "#/$defs/Subject" }
       },
@@ -1248,14 +1248,14 @@
       ]
     },
     "Task": {
-      "description": "A task on the agent, which an update the user handed over or the agent's own promise opened (`tasks.py`); `source` says which. It says where it stands in the fields every record does (`standing.py`). Its id is the event that opened it: the update's, or the promise's.",
+      "description": "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks.py`); `source` says which. It says where it stands in the fields every record does (`standing.py`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
         "source": {
           "anyOf": [
             { "$ref": "#/$defs/UpdateTaskSource" },
-            { "$ref": "#/$defs/PromiseTaskSource" }
+            { "$ref": "#/$defs/OwnTaskSource" }
           ]
         },
         "thread": { "type": ["string", "null"] },
@@ -1263,7 +1263,7 @@
         "prompt": { "$ref": "#/$defs/Prompt" },
         "answer": { "anyOf": [{ "$ref": "#/$defs/Answer" }, { "type": "null" }] },
         "end": {
-          "description": "On a promise: how the agent ended it, by `leaf task status ... done|failed|dropped`; where the result is, or why there is none.",
+          "description": "On an own task: how the agent ended it, by `leaf task status ... done|failed|dropped`; where the result is, or why there is none.",
           "anyOf": [
             {
               "type": "object",
@@ -1309,16 +1309,16 @@
           "$ref": "leaf:event/task_status#/properties/following"
         },
         "waiting_on": {
-          "description": "On a promise: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
+          "description": "On an own task: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
           "type": ["string", "null"]
         },
         "gates": {
-          "description": "On a promise: the widget question ids it explicitly gates off On Me while open (`tasks`).",
+          "description": "On an own task: the widget question ids it explicitly gates off On Me while open (`tasks`).",
           "type": "array",
           "items": { "type": "string" }
         },
         "start": {
-          "description": "On a promise: the start in force on it, whose text is the line the agent last said of it, or null.",
+          "description": "On an own task: the start in force on it, whose text is the line the agent last said of it, or null.",
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
         },
         "seq": { "type": "integer" },
@@ -1361,7 +1361,7 @@
         },
         {
           "properties": {
-            "source": { "$ref": "#/$defs/PromiseTaskSource" },
+            "source": { "$ref": "#/$defs/OwnTaskSource" },
             "message": { "type": "null" },
             "answer": { "type": "null" }
           },

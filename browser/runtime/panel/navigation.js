@@ -289,6 +289,7 @@ function stepThread(
       noun: names.noun,
       qualifier: names.qualifier,
       marks: now.marks,
+      destination: (i) => now.keys[i] ,
     };
   };
   return stepWalk({

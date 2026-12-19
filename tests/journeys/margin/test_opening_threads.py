@@ -28,7 +28,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     the Tab order.
 
     The location is the bracket's group, where its single question's receipt stands
-    (records/questions/place.js). The group opens without its heading, since a group
+    (records/work/place.js). The group opens without its heading, since a group
     opening with one carries its comments on its own Comment button rather than a
     margin row."""
     source = QUESTION_PAGE.replace(

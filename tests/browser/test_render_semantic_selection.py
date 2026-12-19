@@ -863,6 +863,13 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     assert page.evaluate(selected_in) == "first"
     expect_panel_says(page, "Match 1 of 2")
 
+    # Jumping to a match also moves the origin for the next n.
+    page.locator(".lf-stop-press").last.click()
+    assert page.evaluate(selected_in) == "second"
+    page.keyboard.press("n")
+    assert page.evaluate(selected_in) == "first"
+    expect_panel_says(page, "Match 1 of 2")
+
     # A new query owns the field while it is open. Canceling it retires that position
     # without replacing the accepted query that n/N will resume.
     page.keyboard.press("/")

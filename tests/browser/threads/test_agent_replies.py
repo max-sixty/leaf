@@ -650,13 +650,13 @@ def test_held_progress_shows_as_the_user_arrives_by_key(browser, serve):
 
 
 def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request):
-    """An answer that asks back or promises work says so in its head, beside its time,
-    for as long as the question is the user's or the task stays open, and a promise
-    reads On it while its work runs, as the task does everywhere else. The promise's
+    """An answer that asks back or opens a task says so in its head, beside its time,
+    for as long as the question is the user's or the task stays open, and an own task
+    reads On it while its work runs, as the task does everywhere else. The own task's
     word opens its task's card in view, below a list of earlier tasks."""
     url = serve(PANEL_PAGE)
     asked = panel_comment(serve.page_dir, "Which store owns it?", {"element": "h-how"})
-    promised = panel_comment(serve.page_dir, "Rebuild the banner", {"element": "lede"})
+    tasked = panel_comment(serve.page_dir, "Rebuild the banner", {"element": "lede"})
     claim_for_codex(serve.page_dir, request)
     codex = {"agent": "Codex", "session": "codex-thread"}
     question = thread_model.post_reply(
@@ -666,12 +666,12 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         question=True,
         identity=codex,
     )
-    # Earlier tasks stand above the promise's task in On Codex, past the list's view.
+    # Earlier tasks stand above the reply's task in On Codex, past the list's view.
     for n in range(26):
         tasks_model.cmd_create(serve.page_dir, "page", f"Task {n}")
-    promise = thread_model.post_reply(
+    own_task = thread_model.post_reply(
         serve.page_dir,
-        {"responds": promised},
+        {"responds": tasked},
         "Rebuilding it; it lands in v4.",
         task="Rebuild the banner quieter",
         identity=codex,
@@ -679,20 +679,20 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     page = open_page(browser, url)
     for root, reply, words, section in (
         (asked, question, "Waiting on me", "h-how"),
-        (promised, promise, "Still to do", "lede"),
+        (tasked, own_task, "Still to do", "lede"),
     ):
         open_margin_card(page, section)
         thread = page.locator(card_of(root))
         head = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"] .lf-msg-head')
         expect(head.locator(".lf-msg-leaves")).to_have_text(words)
 
-    # The promise's word opens On Codex at its task with the card open: the keys land
+    # The own task's word opens On Codex at its task with the card open: the keys land
     # on the task's line, and a pointer opens the same card.
-    word = page.locator(card_of(promised)).locator(
-        f'.lf-msg[data-lf-event="{promise["id"]}"] .lf-msg-leaves'
+    word = page.locator(card_of(tasked)).locator(
+        f'.lf-msg[data-lf-event="{own_task["id"]}"] .lf-msg-leaves'
     )
     expect(word).to_have_accessible_name("Still to do, Open On Codex")
-    item = page.locator(f".lf-fp-view .lf-fp-on-item[data-lf-key='{promise['id']}']")
+    item = page.locator(f".lf-fp-view .lf-fp-on-item[data-lf-key='{own_task['id']}']")
     word.focus()
     page.keyboard.press("Enter")
     expect(item).to_have_attribute("data-lf-open", "")
@@ -709,18 +709,18 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
 
     thread_model.post_reply(
         serve.page_dir,
-        {"parent": promised, "responds": promised},
+        {"parent": tasked, "responds": tasked},
         "rebuilding the banner",
         ephemeral=True,
         identity=codex,
     )
     told(page)
     head = page.locator(
-        f'.lf-margin-preview .lf-msg[data-lf-event="{promise["id"]}"] .lf-msg-head'
+        f'.lf-margin-preview .lf-msg[data-lf-event="{own_task["id"]}"] .lf-msg-head'
     )
     expect(head.locator(".lf-msg-leaves")).to_have_text("On it")
 
-    tasks_model.cmd_status(serve.page_dir, promise["id"], "done", "Rebuilt in v4")
+    tasks_model.cmd_status(serve.page_dir, own_task["id"], "done", "Rebuilt in v4")
     told(page)
     expect(head.locator(".lf-msg-leaves")).to_have_count(0)
 

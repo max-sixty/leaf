@@ -34,17 +34,11 @@ import {
   selectedBaseAtom,
 
 } from "../features/version.js";
+import { objectIds } from "../base/ids.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { addressableLabel } from "../readings/addressable-names.js";
-import {
-  Atom,
-  AtomRegistry,
-  Effect,
-  Equal,
-  Layer,
-  ListNavigation,
-} from "/vendor/effect-ui.js";
+import { Atom, Equal, ListNavigation } from "/vendor/effect-ui.js";
 
 
 import { sayRan } from "../dom/keyboard/key-scopes.js";
@@ -61,9 +55,7 @@ import { scrollBehavior } from "../dom/motion.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { Notifications } from "../transport/notifications.js";
 import {
-  beginWalk,
   CLICKABLE_PIPS_AT_MOST,
-  walkPosition,
 
 
 } from "../records/walk-position.js";
@@ -85,16 +77,12 @@ const currentChange = (list                   , origin                   ) =>
       ) ?? null)
     : null;
 
-// "Change 1 of 5 since v2", or "5 changes since v2" at rest (`position: 0`, `at: -1`)
-// before the first `h` step. The changes are the comparison's (`about`), which the
-// panel's field says while it stands, "5 changes since v2" (field-controller.ts,
-// `standing`), so the field says the walk's place alone. Using the active base as
-// `target` keeps the walk standing across Changes until the mode closes or
-// switches base.
 const changeQualifier = () => {
   const base = readAtom(comparisonBaseAtom);
   return base ? `since ${base.name}` : "";
 };
+// Each comparison owns fresh change objects, including for gaps at the same block.
+const changeId = objectIds();
 const changeMarks = (list                   )                         =>
   list.length <= CLICKABLE_PIPS_AT_MOST
     ? list.map((change) => ({
@@ -122,6 +110,7 @@ const position = (get          )                      => {
     noun: "Change",
     qualifier: `since ${base.name}`,
     marks: changeMarks(list),
+    destination: (i) => changeId(list[i] ),
   };
 };
 
@@ -130,10 +119,16 @@ const CHANGE_WALK = [
   { command: "change.previous", key: "Shift+h", title: "Previous change", dir: -1 },
 ]         ;
 const CHANGE_WALK_KEYS = CHANGE_WALK.map(({ key }) => key);
-const NEXT_CHANGE = Object.freeze({
-  action: "next-change",
-  command: "change.next",
-});
+// The field reads the open comparison when no walk applies. A detour such as
+// reading a thread replaces the pips only for the life of that walk. Loading the
+// comparison or returning to it shows the current change without taking a step.
+export const changeWalk = {
+  key: "change",
+  mode: "changes.exit",
+  read: position,
+  press: { action: "next-change", command: "change.next" },
+  jump: jumpToChange,
+}         ;
 
 function arriveAtChange(change        ) {
   // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
@@ -152,7 +147,7 @@ function step(dir      , targetIndex         ) {
   const target = targetIndex !== undefined ? list[targetIndex] : undefined;
   if (targetIndex !== undefined && !target) return;
   void stepWalk({
-    walk: "change",
+    walk: changeWalk.key,
     keys: CHANGE_WALK_KEYS,
     dir,
     ...(target !== undefined ? { target } : {}),
@@ -167,12 +162,11 @@ function step(dir      , targetIndex         ) {
     },
     arrive: arriveAtChange,
     position: {
+      read: changeWalk.read,
+      press: changeWalk.press,
+      jump: changeWalk.jump,
       noun: "Change",
-      read: position,
-      about: "comparison",
       qualifier: changeQualifier(),
-      press: NEXT_CHANGE,
-      jump: jumpToChange,
     },
   });
 }
@@ -190,7 +184,7 @@ const comparisonKeys = Atom.make((get)                      => {
       scope: "changes",
       stands: "page",
       title: "In Changes",
-      mode: { says: "Changes", exit: "changes.exit" },
+      mode: { says: "Changes", exit: changeWalk.mode },
       rows: [
         ...CHANGE_WALK.map(({ command, key, title }) => ({
           command,
@@ -201,7 +195,7 @@ const comparisonKeys = Atom.make((get)                      => {
           travels: true,
         })),
         {
-          command: "changes.exit",
+          command: changeWalk.mode,
           title: "hide changes",
           keys: ["Escape"],
           does: "runs",
@@ -211,38 +205,10 @@ const comparisonKeys = Atom.make((get)                      => {
   ];
 }).pipe(Atom.withEquality(Equal.equals));
 
-// Start the change walk at rest (`position: 0`, `at: -1`) when a comparison loads with
-// marked changes so clickable pips (and `Next change [h]` for > 1 change) stand right
-// away through the shared walk mechanism rather than mode-specific branches.
-export const changeWalkLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        registry.subscribe(
-          comparisonChangesAtom,
-          (changes) => {
-            const base = registry.get(comparisonBaseAtom);
-            if (changes.length && base && walkPosition()?.target !== base) {
-              beginWalk("change", position, {
-                about: "comparison",
-                press: NEXT_CHANGE,
-                jump: jumpToChange,
-              });
-            }
-          },
-          { immediate: true },
-        ),
-      ),
-      (stop) => Effect.sync(stop),
-    );
-  }),
-);
-
 export function createChangeWalk() {
   declareKeys(comparisonKeys, (row, _scope, binding) => {
     sayRan(row, binding);
-    if (row.command === "changes.exit") return void endComparison();
+    if (row.command === changeWalk.mode) return void endComparison();
     const dir = CHANGE_WALK.find(({ command }) => command === row.command)?.dir;
     if (dir === undefined) return;
     if (comparisonChanges(readAtom).length) step(dir);

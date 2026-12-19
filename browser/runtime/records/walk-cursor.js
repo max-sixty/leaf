@@ -24,6 +24,12 @@ import { ListNavigation } from "/vendor/effect-ui.js";
 
 
 
+// A repeat takes its origin from the pending arrival, but even a repeat to the
+// same stop needs its own arrival. The keydown supersedes the old focus intent.
+
+
+
+
 
 
 
@@ -39,7 +45,6 @@ import { ListNavigation } from "/vendor/effect-ui.js";
 
 
 export const IDLE                                  = Object.freeze({ tag: "idle" });
-
 
 
 
@@ -77,7 +82,7 @@ export function beginStep                     (
     target,
     stops,
     resolveSettled,
-    nextToken,
+    keys,
     trackLeft = () => false,
   }
 
@@ -93,97 +98,72 @@ export function beginStep                     (
 
    ,
 )                                                                         {
-  if (!stops.length || (target !== undefined && !stops.includes(target))) {
-    return {
-      state:
-        state.tag === "stepping" && state.chaining
-          ? { ...state, chaining: false }
-          : state,
-      outcome: { kind: "empty" },
-    };
-  }
-  const at = state.tag === "stepping" ? stops.indexOf(state.target) : -1;
-  if (state.tag === "stepping" && state.chaining && state.walk === walk && at >= 0) {
-    const next =
-      target !== undefined
-        ? target
-        : stops[ListNavigation.step(at, stops.length - 1, dir)] ;
-    if (next === state.target) {
-      return {
-        state,
-        outcome: { kind: "reuse", token: state.token, target: next },
-      };
-    }
-    const leftStops =
-      trackLeft(state.target) && !state.leftStops.includes(state.target)
-        ? [...state.leftStops, state.target]
-        : state.leftStops;
-    const token = nextToken();
-    return {
-      state: {
-        tag: "stepping",
-        token,
-        walk,
-        target: next,
-        chaining: true,
-        leftStops,
-        fallback: state.fallback,
-      },
-      outcome: { kind: "arrive", token, target: next },
-    };
+  const empty = () => ({
+    state:
+      state.tag === "stepping" && state.chaining
+        ? { ...state, chaining: false }
+        : state,
+    outcome: { kind: "empty" }         ,
+  });
+  if (!stops.length || (target !== undefined && !stops.includes(target)))
+    return empty();
+  const pending = state.tag === "stepping" && state.walk === walk ? state : null;
+  const at = pending?.chaining ? stops.indexOf(pending.arrival.target) : -1;
+  const {
+    current,
+    next: neighbour,
+    stay = true,
+  } = at >= 0
+    ? {
+        current: stops[at] ,
+        next: stops[ListNavigation.step(at, stops.length - 1, dir)] ,
+        stay: false,
+      }
+    : resolveSettled();
+  const next = target !== undefined ? target : neighbour;
+  if (next === null) return empty();
+  if (current !== null && next === current && stay) {
+    return { state: IDLE, outcome: { kind: "stay", target: next } };
   }
   const fallback =
     state.tag === "parked"
       ? state.parked
-      : state.tag === "stepping" && !state.chaining
+      : state.tag === "stepping" && (at >= 0 || !state.chaining)
         ? state.fallback
         : null;
-  const settled = resolveSettled();
-  const { current, stay = true } = settled;
-  const next = target !== undefined ? target : settled.next;
-  if (next === null) {
-    return {
-      state:
-        state.tag === "stepping" && state.chaining
-          ? { ...state, chaining: false }
-          : state,
-      outcome: { kind: "empty" },
-    };
-  }
-  if (current !== null && next === current && stay) {
-    return { state: IDLE, outcome: { kind: "stay", target: next } };
-  }
-  const priorLeft =
-    state.tag === "stepping" && state.walk === walk ? state.leftStops : [];
+  const priorLeft = pending?.leftStops ?? [];
   const leftStops =
-    current !== null && trackLeft(current) && !priorLeft.includes(current)
+    current !== null &&
+    current !== next &&
+    trackLeft(current) &&
+    !priorLeft.includes(current)
       ? [...priorLeft, current]
       : priorLeft;
-  const token = nextToken();
+  const arrival                = { kind: "arrive", target: next };
   return {
     state: {
       tag: "stepping",
-      token,
+      arrival,
       walk,
-      target: next,
+      keys,
       chaining: true,
       leftStops,
       fallback,
     },
-    outcome: { kind: "arrive", token, target: next },
+    outcome: arrival,
   };
 }
 
 export function settleStep                     (
   state                                 ,
-  token        ,
+  arrival               ,
   arrived         ,
 )
 
 
 
   {
-  if (state.tag !== "stepping" || state.token !== token) {
+  if (state.tag !== "stepping" || state.arrival !== arrival) {
     return { state, active: false, closeLeft: [] };
   }
   if (!arrived) {
@@ -193,7 +173,7 @@ export function settleStep                     (
       closeLeft: [],
     };
   }
-  const closeLeft = state.leftStops.filter((stop) => stop !== state.target);
+  const closeLeft = state.leftStops.filter((stop) => stop !== arrival.target);
   return { state: IDLE, active: true, closeLeft };
 }
 

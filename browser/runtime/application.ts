@@ -17,9 +17,9 @@ import { nextRender } from "./lib/frame-pass.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
-import { isTask, questionScope } from "./state/questions/source.js";
+import { isTask, questionScope } from "./state/work/source.js";
 import { answeredInWords } from "./records/questions/model.js";
-import { readWork } from "./records/questions/place.js";
+import { readWork } from "./records/work/place.js";
 import { createQuestionView, stampQuestionHere } from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
@@ -115,7 +115,7 @@ import {
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createOnListWalk, walkOnMeLayer } from "./panel/on-list-walk.js";
-import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
+import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
@@ -461,7 +461,7 @@ function createApplication({
     reaction: reactionView,
     read,
     openThread: openPageThread,
-    // Where a promise's word in a message's head leads: its task's row in On <agent>.
+    // Where an own task's word in a message's head leads: its row in On <agent>.
     showTask: (task: Parameters<typeof floatingPanel.showTask>[0]) =>
       floatingPanel.showTask(task),
   };
@@ -871,7 +871,6 @@ function createApplication({
     ),
     undo.layer,
     navigation.layer,
-    changeWalkLayer,
     walkOnMeLayer(() => onListWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),

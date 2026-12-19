@@ -1,7 +1,7 @@
 """What wakes a session for a page, and what the wake says.
 
 A session is woken for new input, or for what its closed turn left owed (`left_owed`):
-the updates it owes an answer that no start holds, due promises, and the running
+the updates it owes an answer that no start holds, due own tasks, and the running
 check of the items it left
 marked running. The second is a reminder, which nothing but the agent settles, so the
 watch that gives one records it on the page as it does (`record_reminder`): left to
@@ -56,11 +56,11 @@ from leaf.base.state import flocked
 from leaf.log.observation_log import note as record_observation
 from leaf.records.activity import (
     answers_left,
-    due_promises,
+    due_own_tasks,
     item_ids,
     marked_running,
     nudge_due,
-    promise_choices,
+    own_task_choices,
     running_check,
     unanswered,
 )
@@ -158,11 +158,11 @@ def wake_retry_at(claim: dict | None) -> float | None:
 class Left(NamedTuple):
     """What a closed turn left owed on a page and the agent has not been reminded of
     since it last moved: the updates no start holds (`activity.answers_left`), the
-    waiting promises nothing has in hand (`activity.due_promises`), and the items it marked
+    waiting own tasks nothing has in hand (`activity.due_own_tasks`), and the items it marked
     running that the running check hasn't asked about (`activity.marked_running`)."""
 
     updates: list[dict]
-    promises: list[dict]
+    own_tasks: list[dict]
     running: list[dict]
 
 
@@ -187,7 +187,7 @@ def left_owed(page: PageTransaction, work=None) -> Left | None:
 
     left = Left(
         [item for item in answers_left(state) if fresh(item_ids(item))],
-        [item for item in due_promises(state) if fresh(item_ids(item))],
+        [item for item in due_own_tasks(state) if fresh(item_ids(item))],
         [item for item in marked_running(state) if fresh(item["ids"])],
     )
     return left if any(left) else None
@@ -198,7 +198,7 @@ def record_reminder(page: PageTransaction, left: Left) -> None:
     names it is given (`delivery.reminded`)."""
     named = (
         {item["input"] for item in left.updates}
-        | {item["id"] for item in left.promises}
+        | {item["id"] for item in left.own_tasks}
         | {item["id"] for item in left.running}
     )
     record_pickup(
@@ -208,7 +208,7 @@ def record_reminder(page: PageTransaction, left: Left) -> None:
 
 def left_line(page: PageTransaction, left: Left) -> str:
     """What a wake says of what the session's turn left owed: each update with what
-    answers it and the user's words, and each promise with what the agent can do with
+    answers it and the user's words, and each own task with what the agent can do with
     it."""
     said = []
     if left.updates:
@@ -224,8 +224,8 @@ def left_line(page: PageTransaction, left: Left) -> str:
                 [event for event in page.events if event["id"] in inputs],
             )
         )
-    if left.promises:
-        said.append(f"{promise_choices(left.promises, page.page_dir)}.")
+    if left.own_tasks:
+        said.append(f"{own_task_choices(left.own_tasks, page.page_dir)}.")
     if left.running:
         now = datetime.now().astimezone()
         said.append(f"{running_check(left.running, page.page_dir, now)}.")
@@ -346,7 +346,7 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
     When `only_interrupted` is True, a turn already closed by Stop is left alone
     for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
     for what it left. An unwatched harness (Antigravity) is nudged for the updates it
-    owes an answer and due promises here too, as after its Stop (`hooks.py`), but not for the running
+    owes an answer and due own tasks here too, as after its Stop (`hooks.py`), but not for the running
     check, which its Stop gives: a turn closed with none, as a cancel closes one,
     leaves the next prompt to list the item rather than starting a turn for it.
     A due backoff whose pending work has since settled clears itself so server
@@ -363,8 +363,8 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
         left = left_owed(page, work)
-        if left and (left.updates or left.promises):
-            return wake_page(page, Left(left.updates, left.promises, []))
+        if left and (left.updates or left.own_tasks):
+            return wake_page(page, Left(left.updates, left.own_tasks, []))
         return _skip_wake(page, claim)
 
 

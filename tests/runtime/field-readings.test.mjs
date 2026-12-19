@@ -30,7 +30,6 @@ const facts = (over = {}) => ({
   selected: null,
   notice: null,
   goTo: null,
-  step: null,
   still: false,
   standing: () => [],
   destination: () => leafSays(over.thread ? "Reply…" : "Comment…"),
@@ -92,15 +91,13 @@ test("selected words name what a press on the field does, as at rest", () => {
   );
 });
 
-test("a walk's step takes the page field's words, and leaves a thread's Reply", () => {
-  const step = { step: "Thread 2 of 5" };
-  assert.equal(said(facts(step)), "Thread 2 of 5");
-  const thread = readField(facts({ ...step, thread: true }));
+test("a thread keeps Reply beside its turn and Go-to word", () => {
+  const thread = readField(facts({ thread: true }));
   assert.deepEqual(
     [thread.says, wordsText(thread.words), thread.end, thread.offers],
     ["turn", "", "Reply…", true],
   );
-  const goTo = readField(facts({ ...step, thread: true, goTo: "No visible threads" }));
+  const goTo = readField(facts({ thread: true, goTo: "No visible threads" }));
   assert.deepEqual([goTo.says, goTo.end], ["notice", "Reply…"]);
   const resolved = readField(
     facts({
@@ -145,16 +142,16 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
   assert.equal(said(facts({ keys: false })), "Running the browser suite");
 });
 
-test("a notice leads with nothing, a walk's step with where the user stands", () => {
+test("a notice leads with nothing, a Go-to word with where the user stands", () => {
   const behind = facts({ ...everything, error: null, writing: false });
   assert.equal(said({ ...behind, selected: null }), "Updated to v4");
-  const step = readField({
+  const goTo = readField({
     ...behind,
     selected: null,
     notice: null,
-    step: "1 of 3 waiting on me",
+    goTo: "Thread",
   });
-  assert.equal(wordsText(step.words), "v1 of 2 · 1 of 3 waiting on me");
+  assert.equal(wordsText(goTo.words), "v1 of 2 · Thread");
   assert.equal(said(behind), "v1 of 2 · “the queue fills”");
 });
 
@@ -242,14 +239,12 @@ test("a gesture's notice whose press can't run yet keeps the end and the error",
   );
 });
 
-test("a live walk's press stands at the page field's end past the step readout", () => {
+test("a live walk's press stands at the page field's end beside the status", () => {
   const walking = {
     walkPress: () => NEXT_MATCH,
     pagePress: () => NEXT_ON_ME,
     close: () => CLOSE,
   };
-  assert.equal(readField(facts({ ...walking, step: "Match 1 of 7" })).end, NEXT_MATCH);
-  // Past the step readout, the status claims the words while the live walk keeps the end.
   const afterStep = readField(facts(walking));
   assert.deepEqual([afterStep.says, afterStep.end], ["status", NEXT_MATCH]);
   // In Changes, stepping changes takes the end over Close; at rest Close holds.
@@ -283,11 +278,10 @@ test("a live walk's press stands at the page field's end past the step readout",
 
 test("the folded panel's peek says what passes, in the field's order", () => {
   const notice = { message: "Updated to v4", press: null, owned: false };
-  const moment = facts({ notice, goTo: "Thread", step: "Thread 2 of 5" });
+  const moment = facts({ notice, goTo: "Thread" });
   assert.equal(passingWords(moment), "Updated to v4");
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
-  assert.equal(passingWords({ ...moment, notice: null, goTo: null }), "Thread 2 of 5");
-  assert.equal(said({ ...moment, notice: null, goTo: null }), "Thread 2 of 5");
+  assert.equal(passingWords({ ...moment, notice: null, goTo: null }), null);
 });
 
 test("the guide lists the page field's readings in the order they claim it", () => {

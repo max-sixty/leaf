@@ -729,6 +729,7 @@ const PrimaryReaderMount = Mount.makeStream(
  *  Emits `Open` when Leaf asks to reveal a thread and `Threads` when the held collection
  *  updates; Leaf draws each part in the `ThreadPart` the widget's view draws for it.
  *  Echoing `token` in `ready` acknowledges the exact committed layout (even across
- *  deferred view transitions or empty/unchanged layouts). Advancing `release` explicitly
- *  releases held thread news. */
+ *  deferred view transitions or empty/unchanged layouts), which Leaf draws the parts in
+ *  before it counts the page as presented or a route lands. Advancing `release`
+ *  explicitly releases held thread news. */
 export const PrimaryReader = PrimaryReaderMount;

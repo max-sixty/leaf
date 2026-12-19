@@ -754,9 +754,12 @@ unrelated busy widgets and custom tasks included (`base/presentation.ts`,
         - A gesture's answer is read as its reading is applied, and its thread stays
           gestured until the frame that reading draws in (`application.ts`,
           `drawnAnswers`).
-        - The comment box's send, a widget's thread start, version continuity and the
-          state feed's recoveries wait for nothing: placement places in the task, and
-          each publication draws itself.
+        - A route waits on its own reading (`records/thread/destination.ts`): one to a
+          thread placement has yet to read, as the comment box's send and a widget's
+          thread start take in the task that started it, has it placed first, and one
+          to a thread a seat takes waits for the seat to draw it (`seatDraws`). Version
+          continuity has placement place the restored reply's thread, and the state
+          feed's recoveries wait for nothing, since each publication draws itself.
 
         It deleted `createDocumentPass` with its double microtask and its
         `Works around Effect:` entry, `documentStage`, `presentDocument` and

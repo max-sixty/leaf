@@ -279,7 +279,7 @@ have landed. "Completed items" below lists the PRs.
          `markHere` and `currentLocationIn`, the margin's leave-cluster refresh and
          `createCommentTarget`.
        - **D3. The field's Go-to and mode words, and the search's marks, as readings:
-         done (#PR).** The field reads Go-to's words as a reading
+         done (#10323).** The field reads Go-to's words as a reading
          (`panel/page-keys/go-to-sequence.ts`, `goToWords`), which the panel's seat gives
          way to (`transport/notifications.ts`, `Notifications.layer`), and the mode's
          words from the keyboard's reading (`modeSays`). The search's marks are a Layer

@@ -762,7 +762,11 @@ export function createSelectMode({
       setPageSearch(true);
       return;
     }
-    if (on) pickerMode.set({ shows: "hints", leaving: null });
+    // A closed picker shows its hints when it next stands, so a search it closed on
+    // shows nothing, its marks included, until an opening asks for search again.
+    pickerMode.set(
+      on ? { shows: "hints", leaving: null } : { ...pickerMode.peek(), shows: "hints" },
+    );
     searchPanel.present();
     if (on) {
       hints.arm((found) =>
@@ -921,19 +925,22 @@ export function createSelectMode({
   }
 
   // Starts a search for `query`, landing as `to` says, or nowhere without it, and takes
-  // its first slice.
+  // its first slice. Its readers, the marks among them, hear the search as that slice
+  // leaves it, so a mark standing on words the new search finds again stays.
   function find(
     query: string,
     to: { was: Match | null; index: number; show: boolean } | null,
   ): void {
-    searchRun++;
-    matchesIn = pageText();
-    matchesFor = query;
-    pending.set(query ? pageMatches(query) : null);
-    landing = query ? to : null;
-    matches.set([]);
-    activeMatch.set(-1);
-    findMore();
+    Atom.batch(() => {
+      searchRun++;
+      matchesIn = pageText();
+      matchesFor = query;
+      pending.set(query ? pageMatches(query) : null);
+      landing = query ? to : null;
+      matches.set([]);
+      activeMatch.set(-1);
+      findMore();
+    });
   }
 
   // The search again, standing where it stood, after the page changed under it.

@@ -128,11 +128,12 @@ have landed. "Completed items" below lists the PRs.
 
 - Outlet refusal is judged as the outlet's bar mounts (`StandBox`), after the home
   released the box, rather than in the seat's reading before.
-- Gate 2 weighs the command reference's `walked`, which `PlaceWalk` remembers
-  (`panel/page-keys/command-reference.ts`). Either the walk's position becomes state the
-  panel reads from the reference, which changes `records/walk-position.ts` for every
-  walk, or `PlaceWalk` takes the chosen command as its target and ↑ or ↓ pressed at an
-  end no longer says the place again.
+- Gate 2 weighs the command reference's `walked`, a count of ↑ and ↓ steps that tells
+  `PlaceWalk` a step was made (`panel/page-keys/command-reference.ts`), so a step at an
+  end, which leaves the chosen command where it was, says its place again. The walk
+  reads the chosen command's place as state (`referencePlace`). Either the count stays,
+  or `PlaceWalk` takes the chosen command as its target and ↑ or ↓ pressed at an end no
+  longer says the place again.
 - About's Show on page carries the element to show and the press's intent through a
   message, an event, a message of the root's and a Command's args (`elementRef`,
   `callbackRef`: `panel/page-inspection.ts`, `ReadyToShow`, `RequestedShow`;
@@ -277,17 +278,35 @@ have landed. "Completed items" below lists the PRs.
          press's repaint, `RepaintMarks`, `answerAll`'s repaints, the question view's
          `markHere` and `currentLocationIn`, the margin's leave-cluster refresh and
          `createCommentTarget`.
-       - **D3. The field's walk, Go-to and mode words as a reading.**
-         `statusContextAtom` derives from `walkPosition(get)`, every walk's reader
-         follows `get`, and PlaceWalk publishes its latest place as state, as WalkStop
-         does (`walked` stays for Gate 2); Notifications follows the reading's `goTo`,
-         deleting `setNoticeContext`. The page search's marks follow the published
-         search once `active` is state, deleting `paintSearchMatches`. Deletes
-         `paintStatusContext`, the walks' repaints and `items.mount()`.
+       - **D3. The field's walk and Go-to words, and the search's marks, as readings:
+         done (#PR).** The field's words are a reading
+         (`panel/page-keys/status-context.ts`, `statusContextAtom`) of where the walk
+         stands (`records/walk-position.ts`, `walkPosition`) and of Go-to's words
+         (`panel/page-keys/go-to-sequence.ts`, `goToWords`), and the mode's words are
+         the keyboard's (`modeSays`). The walk standing is state its steps and owners
+         write, and each walk's reader reads what it counts through `get`: the walk's
+         cursor (`records/current-target.ts`, `walkCursorHolds`), the command
+         reference's place (`panel/page-keys/command-reference.ts`, `PlaceWalk`), a
+         widget walk stop's place (`WalkStop`), and the search's matches, active match
+         and selection. A reader that reads null ends its walk through the one Layer
+         that follows the reading (`walkRetirement`). The panel's seat gives way to the
+         Go-to words its Layer is given (`transport/notifications.ts`,
+         `Notifications.layer`). The search's marks are a Layer that follows its
+         matches as each slice adds to them, the match it stands on and its opening
+         (`annotations/composing/select-mode.ts`, `searchMarks`), and the open search
+         finds its matches again as the page changes (`searchLayer`). It deleted
+         `paintStatusContext` with its store, the walk's `let` and the repaints its
+         start, end, a widget's moved place, the parked cursor and the command
+         reference's close asked for, the Go-to words' repaints in the hint session,
+         the search's repaints and `paintSearchMatches`, `setNoticeContext`, the field's
+         `modeStands` and the hint session's `offered`. `walked` stays for Gate 2.
        - **D4. The comment key's hint and the resting box as readings.** The box `c`
          enters is a reading of `commentDestination(get)`, and a host service follows
          the resting target and places the floating box. Deletes the remaining
-         `repaint()` calls, `repaintAsPageChanges`, `mountRepaint`, both lists and
+         `repaint()` calls, among them Go-to's and Select mode's as they arm and rest,
+         which move `c`'s binding; the atom pump (`items.mount()`,
+         `records/questions/view.ts`), which repaints as the work changes and on
+         `PRESENTATION`; `repaintAsPageChanges`, `mountRepaint`, both lists and
          `dom/repaint.ts`.
      - **C1. The chrome's controllers join the root's Layer.** `mountChrome` and the
        `.mount()` and `declare*` calls after it (`browser/leaf.ts`), most of which add

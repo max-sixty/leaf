@@ -114,7 +114,7 @@ import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
-import { createCommandHints } from "./readings/key-badges/command-hints.js";
+import { CommandHintsHost } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
@@ -706,8 +706,6 @@ function createApplication({
   // panel among it, which the panel's controller binds to (panel/panel-host.js).
   function mountChrome() {
     // The control the user sees for `control`: the margin's copy of one it presents.
-    const presentedControl = (control: Element) =>
-      overlay?.presentedControl(control) ?? control;
     items = createQuestionView({
       focusForNavigation,
       arrive: anchorTravel.arrive,
@@ -731,11 +729,6 @@ function createApplication({
       arrive: anchorTravel.arrive,
     });
     createChangeWalk();
-    const commandHints = createCommandHints({
-      presentedControl,
-      commentBadge: (get) =>
-        responseSurface?.commentBadge(get) ?? { box: null, seat: null },
-    });
     const commentTarget = createCommentTarget({
       currentLocationIn: items.currentLocationIn,
     });
@@ -839,10 +832,8 @@ function createApplication({
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
       responseSurface.letBoxRest,
-      // Key chips, once the chrome stands where the frame draws it.
-      goToSequence.paintGoToHints,
-      targets.paintSelectModeHints,
-      commandHints.paint,
+      // The page search's marks.
+      targets.paintSearchMatches,
     ];
     const offlineRepaintPainters = [
       () => publishInputHint(responseSurface.commentHint()),
@@ -916,6 +907,13 @@ function createApplication({
     walkOnMeLayer(() => onListWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),
+    // Where `c` goes and the control the user sees for a key's route, which the key
+    // chips measure (readings/key-badges/command-hints.js), once the chrome has made them.
+    Layer.succeed(CommandHintsHost, {
+      commentBadge: (get) =>
+        responseSurface?.commentBadge(get) ?? { box: null, seat: null },
+      presentedControl: (control) => overlay?.presentedControl(control) ?? control,
+    }),
     // The surfaces that give way to page modes, each by its own close
     // (dom/page-modes.js), once the chrome has made them.
     Layer.succeed(PageModeSurfaces, {

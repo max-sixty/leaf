@@ -670,6 +670,53 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     expect(chip).to_have_count(0)
 
 
+def test_a_chip_standing_for_a_stop_s_key_measures_nothing_more_at_rest(browser, serve):
+    """The key chips' layer measures once each draw of the page has committed, the draws
+    its own measurement causes included: the face it withholds and the chip it seats in
+    the face's place (readings/key-badges/command-hints.js, `PlaceChips`). The
+    measurement after those draws finds what the last one found, so it writes and draws
+    nothing, and a page at rest asks for no frame. A measurement whose draw set off
+    another would measure every face and chip once a frame for as long as the page
+    stood."""
+    url = serve(
+        leaf_page(
+            "a reply draft",
+            '<h1>A reply draft</h1><p id="said">The thread on this paragraph waits.</p>',
+        ),
+        anchored=[("said", "thread on this paragraph")],
+    )
+    page = open_page(browser, url)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    reply = card.locator("leaf-text")
+    key = card.locator(".lf-compose-field > .lf-compose-key")
+    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    page.keyboard.press("c")
+    write(reply, "Left unsent.")
+    page.keyboard.press("Escape")
+    page.locator("h1").click()
+    page.keyboard.press("t")
+    expect(key).to_have_text("c")
+    page.evaluate(
+        """key => {
+          const at = key.getBoundingClientRect();
+          const cover = document.createElement('div');
+          cover.style.cssText = `position: fixed; z-index: var(--lf-z-chrome-paint);
+            background: rgb(255, 0, 0); left: ${at.left - 4}px; top: ${at.top - 4}px;
+            width: ${at.width + 8}px; height: ${at.height + 8}px`;
+          document.querySelector('body > .lf-chrome').append(cover);
+        }""",
+        key.element_handle(),
+    )
+    layout_passes.say_pass(page)
+    expect(chip).to_have_text("c")
+    # Frames for the chip's draws and the measurements after them to land, then as many
+    # again, in each of which the page asks for nothing.
+    navigation_threads.unsettled_frames(page, 30)
+    assert navigation_threads.unsettled_frames(page, 60) == 0
+
+
 def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
     browser, serve
 ):

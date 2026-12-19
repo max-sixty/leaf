@@ -1,9 +1,9 @@
-/* Compiled from repaint.ts by build/typescript.mjs; edit that file. */ /* One frame for repainting the user's current location, contextual entry hints and key
-   chips. Boot supplies the ordered painters once every module has evaluated; callers
-   only invalidate the frame via `repaint()`. A document supplies the painters it has: a
-   live page paints current location, contextual hints and key chips; an interactive
-   export paints only its widgets' entry hints. No painter imports a feature's commands
-   or schedules the full presenter while drawing its own geometry.
+/* Compiled from repaint.ts by build/typescript.mjs; edit that file. */ /* One frame for repainting the user's current location, contextual entry hints and the
+   page search's marks. Boot supplies the ordered painters once every module has
+   evaluated; callers only invalidate the frame via `repaint()`. A document supplies the
+   painters it has: a live page paints current location, contextual hints and the search's
+   marks; an interactive export paints only its widgets' entry hints. No painter imports a
+   feature's commands or schedules the full presenter while drawing its own geometry.
 
    Pending work is cleared before the painters run. An invalidation raised by a painter
    therefore queues another repaint, which the rendering loop runs before this frame

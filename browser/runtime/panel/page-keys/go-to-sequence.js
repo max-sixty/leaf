@@ -99,9 +99,11 @@ import {
   AtomRegistry,
   Command,
   Component,
+  Context,
   Effect,
   Equal,
   Html,
+  Layer,
   Mount,
   Schema,
   UiAtom,
@@ -129,6 +131,10 @@ import {
   hintState,
   hintWalkRows,
 } from "../../readings/key-badges/hints.js";
+
+
+
+
 
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
@@ -222,12 +228,18 @@ const goToHints = hintState               ({
   id: "navigation.target",
   choose: { title: "go to target" },
 });
+/** The measuring of the go-to map's scene, which the sequence's session does
+ *  (`createGoToSequence`) and the application provides (`goToLayer`). */
+class GoToMeasure extends Context.Service                          ()(
+  "leaf/GoToMeasure",
+) {}
 /** The eye's copy of the go-to map, which the chrome draws (document-root.js). The live
  *  region and the Tab walk give the same map. */
 export const GoToHints = hintChips(
   "GoToHints",
   goToHints,
   "lf-ui lf-key-chips lf-go-to-hints",
+  GoToMeasure,
 );
 // Whether the sequence is armed, which its scope's `at` and its rows' `when` read
 // through `get`, so the keys follow it as it arms and rests.
@@ -549,32 +561,41 @@ class PressGoTo extends Command.Service           ()("leaf/PressGoTo", {
     binding: Schema.NullOr(Schema.String),
   },
 }) {}
-/** The sequence's Command, which the application provides. The sequence is the chrome's
- *  (`createGoToSequence`), which the application makes once the document's root has
- *  mounted, after the root's layers are built, so the Command asks for it at the press.
- *  A key a row holds while its input arrives, as `g V` before the saved reading, is no
- *  miss. */
+/** The sequence's Command and the measuring of its map's scene, which the application
+ *  provides. The sequence is the chrome's (`createGoToSequence`), which the application
+ *  makes once the document's root has mounted, after the root's layers are built, so
+ *  each asks for it as it runs, and the map's layer, which draws from the root's first
+ *  draw, measures nothing before the sequence stands. A key a row holds while its input
+ *  arrives, as `g V` before the saved reading, is no miss. */
 export const goToLayer = (
-  sequence                                                               ,
+  sequence
+
+               ,
 ) =>
-  PressGoTo.toLayer(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const say = yield* Notifications;
-      return ({ scope, command, binding }) =>
-        Effect.sync(() => {
-          const held = registry
-            .get(goToScopes)
-            .some(({ rows }) =>
-              rows.some(
-                ({ does, keys }) =>
-                  does === "pending" && binding !== null && keys.includes(binding),
-              ),
-            );
-          if (command === GO_TO_MISS && held) return;
-          sequence().pressRow(scope, command, binding, say);
-        });
+  Layer.mergeAll(
+    Layer.succeed(GoToMeasure, {
+      drawn: () => sequence()?.measureHints.drawn(),
+      moved: () => sequence()?.measureHints.moved(),
     }),
+    PressGoTo.toLayer(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const say = yield* Notifications;
+        return ({ scope, command, binding }) =>
+          Effect.sync(() => {
+            const held = registry
+              .get(goToScopes)
+              .some(({ rows }) =>
+                rows.some(
+                  ({ does, keys }) =>
+                    does === "pending" && binding !== null && keys.includes(binding),
+                ),
+              );
+            if (command === GO_TO_MISS && held) return;
+            sequence()?.pressRow(scope, command, binding, say);
+          });
+      }),
+    ),
   );
 const GoToKeysMessage = UiSchema.TaggedEnum({
   Pressed: {
@@ -1378,7 +1399,6 @@ export function createGoToSequence({
   // back to the node it moved moves no one, so it publishes nothing to rest it
   // (dom/focus.js, `onCurrentLocation`).
   function mountGoToSequence() {
-    hints.mount();
     onCurrentLocation(() => {
       if (armed.peek() && takesLetters(focused(readAtom))) setGoToSequence(false);
     });
@@ -1390,7 +1410,7 @@ export function createGoToSequence({
   return {
     goToStatus,
     setGoToSequence,
-    paintGoToHints: hints.paint,
+    measureHints: hints.measure,
     mountGoToSequence,
     pressRow,
   };

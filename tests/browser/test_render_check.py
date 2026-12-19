@@ -82,11 +82,14 @@ from browser.threads import open_panel_thread
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
+from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
+from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import readings as render_check_readings
 from leaf.pages.render_check import scheme as render_check_scheme
 from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.widget_quality import own_tags
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
@@ -97,9 +100,11 @@ from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     one_frame,
+    open_render_page,
     rendered,
     wait_until_ready,
 )
+from leaf.source.revision_artifact import read_revision
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
@@ -125,6 +130,46 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
     "}</style>",
     layout="workspace",
 )
+
+
+def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
+    browser, serve
+):
+    """A post the render check holds while it switches a page's controls
+    (`scheme.holding_presses`) is answered before the sweep ends, so taking the page's
+    routes away, the first step of closing it (`close_render_page`), sends nothing on
+    to the read-only preview server, whose refusal Chrome reports as a console error of
+    the check's own making."""
+    serve(leaf_page("Held post", "<p>Held</p>"))
+    revision = latest_revision(serve.page_dir)
+    assert revision is not None
+    snapshot = capture_page_snapshot(
+        serve.page_dir,
+        read_revision(serve.page_dir, revision).document,
+        revision,
+        url="/",
+    )
+    with preview_server(serve.page_dir, snapshot) as preview:
+        page = open_render_page(browser.unwatched)
+        page.goto(preview)
+        wait_until_ready(page, fixed_server=True)
+        render_check_scheme.answer_reports(page)
+        with render_check_scheme.holding_presses(page):
+            with page.expect_request("**/api/event"):
+                page.evaluate(_POST_ACTION)
+        page.unroute_all(behavior="ignoreErrors")
+        assert page.evaluate("() => window.heldAnswer") == 200
+        page.close()
+
+
+# An event post as a pressed tuning control sends one, its answer's status kept.
+_POST_ACTION = """() => {
+  window.heldAnswer = fetch("/api/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "action", widget: "tuner", verb: "tune" }),
+  }).then((response) => response.status);
+}"""
 
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):

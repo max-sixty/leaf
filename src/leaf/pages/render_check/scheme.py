@@ -1,6 +1,7 @@
 """Lifecycle and trusted inputs for the page the render check reads."""
 
 import re
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -14,6 +15,7 @@ from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     PageNotReady,
+    wait_for_probe,
 )
 
 # What a frame of another live Leaf page shows during a check (`stand_in_other_pages`).
@@ -116,29 +118,50 @@ def answer_presses(page) -> None:
     page go, so the reading answers dialogs itself; it declines every other one a press
     opens, such as a confirm, as Playwright would."""
 
-    def press(route):
-        event = route.request.post_data_json
-        if event is not None and event["kind"] == "error":
-            route.fallback()
-        else:
-            _refuse(route, event)
-
-    page.route("**/api/event", press)
+    page.route("**/api/event", _press)
     _keep_on_page(page)
 
 
-def hold_presses(page) -> None:
-    """Hold non-error event posts pending for a final read-only probe that toggles
+def _press(route) -> None:
+    """Refuse a press's event as `answer_presses` says, passing an error report on."""
+    event = route.request.post_data_json
+    if event is not None and event["kind"] == "error":
+        route.fallback()
+    else:
+        _refuse(route, event)
+
+
+@contextmanager
+def holding_presses(page):
+    """Hold non-error event posts pending while a final read-only probe toggles
     controls (`preview_shift_advice`), so widgets show their optimistic state without
-    depending on refusal-retention semantics while the page closes right afterwards."""
+    depending on refusal-retention semantics.
+
+    On the way out each held post, and every post after it, is refused as
+    `answer_presses` refuses a press, and the way out ends once the runtime has had
+    its answer to each, and to each attempt queued behind them (`sendsAcked`).
+    `close_render_page` takes the page's routes away before it closes the page, so a
+    post still held then, or sent after, would go on to the read-only server, whose
+    refusal Chrome reports as a console error if it lands before the page is gone."""
+    held = []
 
     def hold(route):
         event = route.request.post_data_json
         if event is not None and event["kind"] == "error":
             route.fallback()
+        else:
+            held.append(route)
 
     page.route("**/api/event", hold)
     _keep_on_page(page)
+    try:
+        yield
+    finally:
+        page.route("**/api/event", _press)
+        while held:
+            route = held.pop(0)
+            _refuse(route, route.request.post_data_json)
+    wait_for_probe(page, "sendsAcked")
 
 
 def _keep_on_page(page) -> None:

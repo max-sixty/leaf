@@ -133,7 +133,6 @@ export const touchControlsLayer = Layer.effectDiscard(
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         for (const withdraw of placed.values()) withdraw();
-        placed.clear();
       }),
     );
     yield* Atom.toStream(touchCommands).pipe(

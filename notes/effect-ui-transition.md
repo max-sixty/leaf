@@ -329,7 +329,7 @@ have landed. "Completed items" below lists the PRs.
        mounts. C1 deletes the setup after the draw. The controllers' build-time cycles
        stay as closures in `application.ts`, whose header names each with the fact a
        redesign would turn into state both read.
-       - **C1a. The floating panel's controller: done (#PR).** The application makes the
+       - **C1a. The floating panel's controller: done (#10364).** The application makes the
          chrome's controllers before the root draws, and the panel reaches its
          controller as a service the application provides (`panel/panel-host.ts`,
          `PanelController`, `panelControllerLayer`). The view draws the controller's

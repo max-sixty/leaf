@@ -355,7 +355,7 @@ def antigravity_endpoint() -> tuple[str, str]:
         except (urllib.error.URLError, OSError, ValueError):
             continue
         return endpoint
-    raise HarnessError("Antigravity launches need the Antigravity app running")
+    raise HarnessError("Antigravity sessions need the Antigravity app running")
 
 
 def antigravity_call(endpoint: tuple[str, str], method: str, payload: dict) -> dict:

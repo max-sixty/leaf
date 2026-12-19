@@ -59,7 +59,8 @@ OWN_SESSION = (
     "CODEX_THREAD_ID",
     "ANTIGRAVITY_CONVERSATION_ID",
 )
-# How long a terminal session gets to run its SessionEnd hooks and exit.
+# How long to wait for a terminal session to run its SessionEnd hooks and exit before
+# reporting that it is still exiting.
 EXIT_DEADLINE = 60
 
 
@@ -112,8 +113,9 @@ def end_claude_code(session: str, env: dict[str, str]) -> str:
     deadline = time.monotonic() + EXIT_DEADLINE
     while process_runs(pid):
         if time.monotonic() > deadline:
-            raise HarnessError(
-                f"the session's process {pid} still runs {EXIT_DEADLINE} s after SIGTERM"
+            return (
+                f"Asked its process to exit, and {EXIT_DEADLINE} s later it still runs its"
+                f" exit hooks; its row leaves Fleet once it exits, and {resume}."
             )
         time.sleep(0.2)
     return f"Ended its process; its terminal stays open, and {resume}."

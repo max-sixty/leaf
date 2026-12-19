@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from interact_support import running_http_server
+from interact_support import STATED_TIMEOUT, running_http_server
 
 from leaf.base import harness as harness_model
 from leaf.base.state import PLUGIN_ROOT
@@ -420,12 +420,12 @@ def end_held(bin_dir: Path, holder: dict, **env: str) -> tuple[int, dict]:
 
 
 def test_claude_code_removes_a_background_job_and_stops_a_terminal_session(
-    tmp_path: Path,
+    tmp_path: Path, spawn
 ) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     # A session in a terminal, whose terminal reaps its process as it exits.
-    terminal = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+    terminal = spawn([sys.executable, "-c", "import time; time.sleep(600)"])
     threading.Thread(target=terminal.wait, daemon=True).start()
     agents = [
         {"kind": "background", "id": "1a2b3c4d", "sessionId": "job"},
@@ -442,7 +442,7 @@ def test_claude_code_removes_a_background_job_and_stops_a_terminal_session(
     assert code == 0 and job["ended"].startswith("Removed the background job 1a2b3c4d")
     code, tty = end_held(bin_dir, {**held, "claim_session": "tty"})
     assert code == 0 and tty["ended"].startswith("Ended its process")
-    assert terminal.wait(timeout=5) == -signal.SIGTERM
+    assert terminal.wait(timeout=STATED_TIMEOUT) == -signal.SIGTERM
     listed = ["agents", "--json", "--all"]
     assert [run["argv"] for run in runs(bin_dir, "claude")] == [
         listed,

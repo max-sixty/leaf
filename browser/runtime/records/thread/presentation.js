@@ -1,31 +1,28 @@
 /* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* Thread presentation across widget outlets, the primary reader and the margin.
 
    This owner receives records and narrow view capabilities. It never reads delivery,
-   assembles protocol events, or imports state application. It reads the published fold
-   for every textual/geometry view. It is an epoch presenter: the publication claims its
-   region, and the pass paints it once Effect UI has drawn the widgets, so the provenance
-   words each widget's Seat draws are on the page before the thread's passages resolve.
-   Its presentation ticket commits the thread surfaces together with the primary reader's
-   preparation, and stands until the widgets of the messages that reader drew are
+   assembles protocol events, or imports state application. It is an epoch presenter of
+   the primary reader: the publication claims its region, and the pass paints the reader
+   once Effect UI has drawn the reading, then has placement place every anchor again,
+   since what the reader drew can hold an element an anchor names, and a claim of the
+   pass may come from a draw no reading carries, as a widget's draw of its data
+   (anchor-placement.js, `placeAgain`). Placement follows what it places itself. Its
+   presentation ticket stands until the widgets of the messages that reader drew are
    presented, which no surface's drawing waits for. Which outlet draws each thread is
-   state (outlets.js): the outlets the widgets offer and those the primary reader's view
-   draws, which the reading holds, so an outlet drawn or taken away claims the region.
-   The seats, the anchored comment box and the primary reader's parts commit together after every
-   required member is ready. The region's reading holds everything of Leaf's the paint
-   draws from (`readRegion`), so a change to any of it claims the region, and the paint,
-   before and after it waits for preparation, draws from that reading alone. When each
-   message was said its drawing follows itself (transcript.js, `SaidTime`). A caller that
-   must wait for a paint before it places a thread claims it through `present`, and so
-   does placement as it places a thread or the comment box again after a script
-   (anchor-placement.js, `changes`).
-   The pass paints no other owner's region: what it decides about a thread reaches the
-   margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
-   outlets.js `seatedThreadsAtom`), so a commit that moves one has the margin
-   repainted before the pass settles, and one that moves none leaves it drawn once.
+   state (outlets.js), and each outlet draws the threads placement seats in it
+   (inline.js). The region's reading holds everything of Leaf's the paint draws from
+   (`readRegion`), so a change to any of it claims the region, and the paint, before and
+   after it waits for preparation, draws from that reading alone. When each message was
+   said its drawing follows itself (transcript.js, `SaidTime`). A caller that must wait
+   for a paint before it places a thread claims it through `present`.
+   The pass paints no other owner's region: what placement decides about a thread
+   reaches the margin as readings the margin's paint follows (anchor-placement.js
+   `placedAt`, outlets.js `seatedThreadsAtom`), and the page's geometry hears each move
+   (anchor-placement.js, `placed`).
    A user in a thread the pass moves, and the reply they write there, go on where it
    stands, as the reading of where threads are drawn moves them, not this pass
    (records/thread/destination.js, `carry`). */
-import { Atom, Cause, Effect, Layer } from "/vendor/effect-ui.js";
+import { Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { threadCollectionAtom } from "./state.js";
 import {
@@ -34,21 +31,14 @@ import {
 
 } from "./primary-reader.js";
 import { declareOutletSide } from "./surfaces.js";
-import { outletsOf,                } from "./outlets.js";
+
 import { surfaceContext } from "./inline.js";
 import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
-import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
-import {
-  authoredScope,
-  pageDocument,
-  settlementsWith,
-} from "../../readings/passages.js";
+import { authoredScope, pageDocument } from "../../readings/passages.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { alike, draftAnchor, draftsAtom } from "../drafts.js";
-import { hearPlacements, placeThreads,                  } from "./anchor-placement.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { placeAgain } from "./anchor-placement.js";
 
 
 
@@ -93,12 +83,8 @@ const NO_PARTS                       = Object.freeze([]);
 export function createThreadPresentation({
   surfaceView,
   pageGeometry,
-  readDraft,
-  read,
   onPrimaryChange,
 }
-
-
 
 
 
@@ -108,81 +94,27 @@ export function createThreadPresentation({
   let primary                                                                      =
     null;
 
-  // The comment box's draft, and the box where it is open, each one value while its
-  // parts stand as they were.
-  const draftAtom = Atom.make((get) => {
-    const { open, anchor } = readDraft(get);
-    return { open, anchor };
-  }).pipe(Atom.withEquality(sameFields));
-  const composingAtom = Atom.make(surfaceView.composition.active).pipe(
-    Atom.withEquality(sameFields),
-  );
-  // Which threads, by their ids, and whether the comment box, are about a widget that
-  // offers outlets now (outlets.js), which placing them again can move into or out of
-  // an outlet.
-  const offeredAtom = Atom.make((get) => {
-    const offered = (section                           ) =>
-      section != null && outletsOf(get, section).size > 0;
-    const ids = new Set(
-      get(threadCollectionAtom)
-        .threads.filter((thread) => offered(thread.anchor?.element))
-        .map(({ id }) => id),
-    );
-    return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.element) });
-  });
-  // The saved comment drafts, each by its context and the words it is about, which
-  // placement places. A reply's or a rewrite's draft
-  // is about no place on the page, so one starting or ending, as a reply's first words
-  // do, moves nothing here.
-  const savedAtom = Atom.make((get) =>
-    get(draftsAtom).flatMap((draft) => {
-      const anchor = draftAnchor(draft);
-      if (!anchor || draft.part !== "comment") return [];
-      return [{ context: draft.context, anchor }];
-    }),
-  ).pipe(Atom.withEquality(alike));
   // The stage's reading, each field one value the paint draws from, so a reading that
   // leaves every one as it was claims nothing (`documentStage`). A publication claims
   // the region as it moves the threads and the page's phase, which the collection
-  // carries, the document shown and the settlements that take words off it, which
-  // placement reads, or a part of the surface context (inline.js, `surfaceContext`).
-  // Before the page has read the log, an epoch with no thread draws the same line about
-  // waiting, and repainting the margin and the anchors to say it again is work done
-  // ahead of the first paint the user is waiting on; such epochs leave the collection as
-  // it was, so they claim nothing. A thread the user starts in that window is drawn, and
-  // so is its removal, the refusal of the last send included. A caller that asks for the
-  // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The comment box's draft, the box where it is open and the saved comment drafts,
-  // which placement reads, claim the region as each moves. Of the page's words, placement reads its nodes, a
-  // script's change to which it places itself (`changes`, below), and the document
-  // presented, which moves only in a pass that presents the whole document and so claims
-  // every region already (`presentDocument`).
+  // carries, the document shown, whose descriptors say which widgets a message draws,
+  // or a part of the surface context (inline.js, `surfaceContext`). Before the page has
+  // read the log, an epoch with no thread draws the same line about waiting, and
+  // repainting the reader to say it again is work done ahead of the first paint the user
+  // is waiting on; such epochs leave the collection as it was, so they claim nothing. A
+  // thread the user starts in that window is drawn, and so is its removal, the refusal
+  // of the last send included. A caller that asks for the reading directly, through
+  // `present`, gets it: every phase owes a reading when asked.
   const readRegion = (get          ) => ({
     collection: get(threadCollectionAtom),
-    outlets: offeredOutlets(get),
     // The outlets the primary reader's view draws, which it draws parts of threads in,
     // and what its place holds of each thread (primary-reader.ts, `readerHoldsAtom`).
     parts: primary?.parts(get) ?? NO_PARTS,
     held: get(readerHoldsAtom),
     document: get(runtimeAtoms.document),
-    settled: settlementsWith(get),
     ...surfaceContext(get),
-    draft: get(draftAtom),
-    composing: get(composingAtom),
-    saved: get(savedAtom),
   });
 
-  // The outlets offered by the widgets the threads and the comment box are about, so an
-  // outlet a widget draws or takes away claims the region (outlets.js). Which of them
-  // draws a thread waits on placement, which the paint reads once it has placed.
-  function offeredOutlets(get          ) {
-    const sections = new Set        ();
-    for (const thread of get(threadCollectionAtom).threads)
-      if (thread.anchor?.element) sections.add(thread.anchor.element);
-    const composing = get(composingAtom)?.anchor.element;
-    if (composing) sections.add(composing);
-    return [...sections].flatMap((section) => [...outletsOf(get, section).values()]);
-  }
   const presenter = documentStage({
     region: "thread",
     reading: readRegion,
@@ -191,32 +123,22 @@ export function createThreadPresentation({
 
   const present = () => presenter.present();
   declareOutletSide(surfaceView.composition);
-  // Placement places again the threads, or the comment box's anchor, a script's change
-  // to the page moved, and tells which after the script; where an outlet is offered for
-  // one of them, the outlets are drawn again.
   // Authored content that says its layout changed (`lf-layout`) asks for a pass: its
-  // parts can move or be replaced without a publication, and a pass asks a widget that
-  // seats threads for its outlets again. That is the page, and a message's markup, whose
-  // authored document is its body (`authoredScope`) though it stands in the runtime's
-  // chrome. The chrome's own scaffolding holds no outlet, so a Threads card opening or
-  // closing asks for none.
+  // parts can move or be replaced without a publication, so a primary reader finds the
+  // outlets it draws in again, and placement then places what a box opened or closed
+  // shows or hides. That is the page, and a message's markup, whose authored document is
+  // its body (`authoredScope`) though it stands in the runtime's chrome. The chrome's own
+  // scaffolding holds no outlet, so a Threads card opening or closing asks for none.
   const asksForPass = (event       ) => {
     const target = event.target;
     if (!(target instanceof Node)) return;
     if (inChrome(target) && authoredScope(target) === pageDocument()) return;
     void present();
   };
-  const layer = Layer.mergeAll(
-    hearPlacements("thread presentation", ({ threads, pending }) => {
-      const offered = readAtom(offeredAtom);
-      if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
-        void present();
-    }),
-    Layer.effectDiscard(
-      Effect.acquireRelease(
-        Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
-        () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
-      ),
+  const layer = Layer.effectDiscard(
+    Effect.acquireRelease(
+      Effect.sync(() => document.addEventListener(LAYOUT, asksForPass)),
+      () => Effect.sync(() => document.removeEventListener(LAYOUT, asksForPass)),
     ),
   );
 
@@ -228,16 +150,10 @@ export function createThreadPresentation({
     current               ,
   )                               {
     const abort = new AbortController();
-    const { collection, draft, saved, agent, ready, gestured } = reading;
-    const { threads } = collection;
+    const { collection, agent, ready, gestured } = reading;
     const context = { agent, ready, gestured };
 
     return Effect.gen(function* () {
-      read.begin();
-      // Where each thread, the comment box's draft and the saved drafts stand on the
-      // page as it is now, which the seats are placed by.
-      const placeTargets = () => placeThreads({ threads, draft, saved });
-      placeTargets();
       const primaryCandidate = primary?.owner.isConnected
         ? primary.reader.prepare(
             context,
@@ -261,12 +177,10 @@ export function createThreadPresentation({
         : [];
 
       if (!current()) return;
-      // Preparation may materialize or retire targets without another publication;
-      // each outlet draws the threads placement seats in it (inline.js), and the comment
-      // box where its seat names it (annotations/composing/anchored-comment-box.js).
-      placeTargets();
+      // What the reader drew can hold an element an anchor names, and the page may have
+      // moved without a publication, as a widget drawing its data does.
+      placeAgain();
       pageGeometry.pageShifted();
-      read.present();
       yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
     }).pipe(
       Effect.onError((cause) =>
@@ -274,7 +188,6 @@ export function createThreadPresentation({
           abort.abort();
           if (Cause.hasInterruptsOnly(cause)) return;
           if (!current()) return;
-          read.abort();
           primary?.reader.cancel();
         }),
       ),

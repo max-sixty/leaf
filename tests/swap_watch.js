@@ -1,3 +1,5 @@
+// @ts-nocheck: in_page/watch_runtime.ts checks what it hands this watch, by name.
+//
 // Watches every page for a line of occupants that grows or shrinks as one occupant
 // gives way to another: the "Shared containers determine control dimensions" rule
 // (browser/AGENTS.md, "The page holds still under the user's aim"). The browser fixture installs it on every page a test
@@ -77,7 +79,7 @@
 // row in its delivery left the watch's observation undelivered: a loop error the page
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
-(() => {
+export function watchSwaps({ followReading }) {
   const { frame, listen } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
@@ -157,9 +159,7 @@
     )
       return;
     continuityAttached = true;
-    // What the watch reads of the runtime is held to its declarations
-    // (in_page/watch_runtime.ts).
-    void window.lfWatchRuntime.followReading((continuous) => {
+    void followReading((continuous) => {
       returning = !continuous;
       if (continuous) exempt("return");
     });
@@ -583,4 +583,4 @@
     await window.lfInputWork.dispatched();
     readPainted(takePainted());
   };
-})();
+}

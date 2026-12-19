@@ -322,7 +322,7 @@ function settlementsOf(root: ReturnType<typeof readApplication>) {
   return holders;
 }
 const settled = selectPart(settlementsOf);
-export const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
+const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words

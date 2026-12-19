@@ -142,48 +142,25 @@ from leaf_dev.panel_paint import ink_box
 
 ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
-SHIFT_WATCH_SOURCE = Path(__file__).with_name("shift_watch.js")
-WORDS_WATCH_SOURCE = Path(__file__).with_name("words_watch.js")
 INPUT_WORK_WATCH_SOURCE = Path(__file__).with_name("input_work_watch.js")
-SWAP_WATCH_SOURCE = Path(__file__).with_name("swap_watch.js")
 WATCH_PLATFORM_SOURCE = Path(__file__).with_name("watch_platform.js")
-# What the watches read of the runtime (in_page/watch_runtime.ts), compiled to a script.
-WATCH_RUNTIME_SOURCE = Path(__file__).parent / "in_page" / "watch_runtime.js"
+# The source of the function that reads a page's delivery ledger (in_page/traffic.ts).
+READ_TRAFFIC = (Path(__file__).parent / "in_page" / "traffic.js").read_text()
 
 
 @cache
-def shift_watch_source():
-    """Bind the sensor to the runtime's control, clipping, scroll-space and
-    skipped-content readings."""
-    source = (
-        'import { carriedBy, clippingAxes } from "./browser/runtime/lib/rect.js";\n'
-        'import { elementAxes, scrollAxes } from "./browser/runtime/dom/element-axes.js";\n'
-        'import { renderedParent, skipped } from "./browser/runtime/lib/shadow-tree.js";\n'
-        + WATCH_PLATFORM_SOURCE.read_text()
-        + "\nconst nativePerformance = window.lfWatchPlatform.performance;\n"
-        + "const nativeFrame = callback => window.lfWatchPlatform.frame(callback);\n"
-        + "const nativeTask = (callback, ...args) => window.lfWatchPlatform.later(callback, ...args);\n"
-        + SHIFT_WATCH_SOURCE.read_text()
-    )
+def watches_source(shifts: bool) -> str:
+    """The words and swap watches, and with `shifts` the shift watch, as one script with
+    the runtime code they carry (in_page/watch_runtime.ts)."""
     return subprocess.check_output(
         [
-            "node",
-            "--import",
-            "./tests/runtime/dom.mjs",
-            "--input-type=module",
-            "--eval",
-            (
-                'import { readFileSync } from "node:fs";'
-                'import { buildSync } from "esbuild";'
-                'import { WORKS, PRESSES, CARET_KEYS } from "./browser/runtime/dom/control-selectors.js";'
-                "const vocabulary = `const interactive=${JSON.stringify(WORKS)},"
-                "pressControls=${JSON.stringify(PRESSES)},caretKeys=${JSON.stringify(CARET_KEYS)};\n`;"
-                'const result = buildSync({stdin: {contents: vocabulary + readFileSync(0, "utf8"),'
-                'resolveDir: process.cwd()}, bundle: true, format: "iife", write: false});'
-                "process.stdout.write(result.outputFiles[0].text);"
-            ),
+            ROOT / "node_modules/.bin/esbuild",
+            "tests/in_page/watch_runtime.js",
+            "--bundle",
+            # Answers the served paths it imports the runtime by.
+            "--tsconfig=browser/types/tsconfig.paths.json",
+            f"--define:SURVEY_SHIFTS={json.dumps(shifts)}",
         ],
-        input=source,
         cwd=ROOT,
         text=True,
         timeout=STATED_TIMEOUT,
@@ -778,135 +755,65 @@ def post_event(page, url, **kwargs):
 # runtime already states its readiness for this user (`lfReadiness`); delivery is one
 # more fact it states rather than one the harness infers, and nothing is injected to
 # obtain it.
-class Traffic:
-    """One page's trips to the server, as the runtime counts them.
-
-    The runtime keeps the ledger (runtime/transport/traffic.js) and paints it on the root
-    element as `data-lf-traffic`; this reads it. `sends` counts attempts, so a retry is a
-    second send. `pending` is the outbox's own list of attempts with
-    no delivery outcome yet, so a failed request stays pending while the outbox retries
-    it, and a definitive refusal or a response naming the accepted attempt clears it.
-    That is delivery. `received` and `applied` count the states those answers and the
-    page's reads carried, as the page takes each in hand and finishes applying it.
+def _traffic(page):
+    """One reading of a page's, or a frame's, trips to the server as the runtime counts
+    them (runtime/transport/traffic.ts, which says what each count means), every field
+    taken from the same paint. in_page/traffic.ts holds the fields to the runtime's and
+    decides `answered` and `heardBack`.
 
     The count is the document's: a navigation starts it over with the page that carries
     it, and a page that has not booted reads as nothing sent."""
-
-    KEYS = ("sends", "acked", "asked", "heard", "received", "applied", "pending")
-
-    def __init__(self, page):
-        self.page = page
-
-    def _raw(self):
-        return self.page.evaluate(
-            "() => document.documentElement.dataset.lfTraffic ?? null"
-        )
-
-    @classmethod
-    def _parse(cls, raw):
-        counts = json.loads(raw) if raw else {"pending": []}
-        return SimpleNamespace(**{key: counts.get(key, 0) for key in cls.KEYS})
-
-    def read(self):
-        """The ledger as one reading, every field taken from the same paint."""
-        return self._parse(self._raw())
-
-    def __getattr__(self, name):
-        if name in self.KEYS:
-            return getattr(self.read(), name)
-        raise AttributeError(name)
-
-    @staticmethod
-    def describe(reading):
-        return (
-            f"sends={reading.sends} acked={reading.acked} "
-            f"pending={len(reading.pending)} asked={reading.asked} heard={reading.heard} "
-            f"received={reading.received} applied={reading.applied}"
-        )
-
-    def __str__(self):
-        return self.describe(self.read())
-
-
-def _traffic(page):
-    """The ledger reader `open_page` hung on this page when it made it."""
-    return page.lf_traffic
+    return SimpleNamespace(**page.evaluate(READ_TRAFFIC))
 
 
 def _until(page, fact, wanted):
     """Block until `fact` holds of the page's traffic.
 
     The runtime repaints the ledger at each edge it counts, so this waits on the paint
-    changing and asks the fact of each new reading — no polling interval to pick beyond
-    the frame the browser paints on, and nothing added to the page for it. One read per
-    round: the paint the fact was judged on is the one the wait watches for a change
-    from, and the failure names the last reading rather than taking another past the
-    deadline.
+    changing and asks the fact of each new reading, with no polling interval to pick
+    beyond the frame the browser paints on. One read per round: the paint the fact was
+    judged on is the one the wait watches for a change from, and the failure names the
+    last reading rather than taking another past the deadline.
 
     A wait that runs out names the caller's wanted fact and prints its starting and
     final readings. The deadline is fixed when the wait begins, so a page that repaints
     forever cannot keep a false fact alive."""
-    traffic = _traffic(page)
     began = None
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while True:
-        raw = traffic._raw()
-        reading = traffic._parse(raw)
+        reading = _traffic(page)
         if began is None:
-            began = traffic.describe(reading)
+            began = reading.words
         if fact(reading):
             return
         remaining = int((deadline - time.monotonic()) * 1000)
         if remaining <= 0:
             raise AssertionError(
                 f"the page never {wanted}: the wait began on {began} and gave up on "
-                f"{traffic.describe(reading)}"
+                f"{reading.words}"
             )
         try:
             page.wait_for_function(
-                "was => (document.documentElement.dataset.lfTraffic ?? null) !== was",
-                arg=raw,
+                f"was => {{ const read = {READ_TRAFFIC} return read().painted !== was; }}",
+                arg=reading.painted,
                 timeout=remaining,
             )
         except PlaywrightTimeout:
             continue
 
 
-# A browser trip is over when every post the page issued has ended, the outbox holds no
-# attempt without an outcome, and the page has applied every state an answer carried.
-# Each part misses what the others name. A gesture's request failure ends its post but
-# not its delivery, because the outbox keeps the same attempt and retries; `acked` alone
-# would return on that ambiguous edge. A post that skips the outbox — a bookkeeping
-# event such as `read` (host/delivery.js), the page's own `error` report, a media upload
-# (transport/server-client.js) — leaves `pending` empty while it is still on the wire; `pending`
-# alone returns before the server has it. And the page adopts the server's reading of a
-# gesture after its attempt leaves `pending`, once the frame painting the gesture has
-# drawn (host/state-application.js), so a read straight after delivery alone finds the
-# tab's own copy: a pending thread id, an Undo not yet offered. A test that holds
-# requests on a route must release every one, that report included.
-def answered(reading):
-    """Whether one ledger reading says what the page sent has all come back."""
-    return reading.acked == reading.sends and not reading.pending
-
-
-def heard_back(reading):
-    """Whether one ledger reading says what the page sent has all come back, and the
-    page has finished applying the state it brought."""
-    return answered(reading) and reading.applied == reading.received
-
-
 def round_trip(page):
     """Wait for what this page has sent to have come back to it, and for the page to
     have finished applying the server's reading the answers carried; a reading it
     failed to show is a browser problem the `browser` fixture reports."""
-    _until(page, heard_back, "heard back what it sent")
+    _until(page, lambda traffic: traffic.heardBack, "heard back what it sent")
 
 
 def delivered(page):
     """Wait for what this page has sent to have come back to it, but not for the page
     to apply what the answers carried: for a test that holds that application on
     purpose, behind a module, a timer or a frame it has yet to release."""
-    _until(page, answered, "heard back what it sent")
+    _until(page, lambda traffic: traffic.answered, "heard back what it sent")
 
 
 # A press or a click reaches the runtime inside the driver's call and posts behind it, so
@@ -1033,7 +940,7 @@ def holding(page, held, count, what):
         if time.monotonic() >= deadline:
             raise AssertionError(
                 f"the route never took {what}: {len(held)} of {count} "
-                f"dispatched into this process, on {_traffic(page)}"
+                f"dispatched into this process, on {_traffic(page).words}"
             )
         page.wait_for_timeout(20)
 
@@ -1957,15 +1864,14 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     """Every sensor `watched` installs, as the one init script it registers.
 
     One script keeps them in the order they rely on: write tracking first, then cause
-    tracking, then what the watches read of the runtime, which hands cause tracking
-    the runtime's queued work and private ports, before the words and swap
-    subscribers, then the shift watch, which installs after write_watch.js.
-    Playwright does not promise an order between separately registered scripts, and
-    each registration is a round trip to the browser for every page a test makes. Each sensor runs in a block of its own, so
-    one that throws still reaches the page's error collector and the rest install,
-    as they did as separate scripts. With `native_frames` the page takes the
-    browser's own animation frames back from Playwright's clock before cause tracking
-    wraps them, which needs the clock's script to run first (`clocked`).
+    tracking, then the watches that subscribe to it (`watches_source`), which first hand
+    it the runtime's queued work and private ports. Playwright does not promise an order
+    between separately registered scripts, and each registration is a round trip to the
+    browser for every page a test makes. Each script runs in a block of its own, so one
+    that throws still reaches the page's error collector and the rest install, as they
+    did as separate scripts. With `native_frames` the page takes the browser's own
+    animation frames back from Playwright's clock before cause tracking wraps them,
+    which needs the clock's script to run first (`clocked`).
 
     None installs in a document the browser draws itself for one image, video or
     audio file, as a press on a picture's original opens: no page script runs there
@@ -1974,16 +1880,8 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
         WRITE_WATCH_SOURCE.read_text(),
         WATCH_PLATFORM_SOURCE.read_text(),
         *(["window.lfWatchPlatform.nativeFrames();"] if native_frames else []),
-        *(
-            source.read_text()
-            for source in (
-                INPUT_WORK_WATCH_SOURCE,
-                WATCH_RUNTIME_SOURCE,
-                WORDS_WATCH_SOURCE,
-                SWAP_WATCH_SOURCE,
-            )
-        ),
-        *([shift_watch_source()] if shifts else []),
+        INPUT_WORK_WATCH_SOURCE.read_text(),
+        watches_source(shifts),
     ]
     return (
         "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n"
@@ -2713,9 +2611,9 @@ def open_page(
 ):
     """A page at a URL, with its document and log state applied before it is handed over.
 
-    The readings — the problem list, the traffic ledger, the interception arm — come
-    from the browser this asks for the page, so they are installed whether a test calls
-    this or opens a page itself (`readable`, `WatchedBrowser`).
+    The readings — the problem list and the interception arm — come from the browser this
+    asks for the page, so they are installed whether a test calls this or opens a page
+    itself (`readable`, `WatchedBrowser`).
 
     `pin` asks for the version the URL names rather than the newest, and is a keyword
     because the URL a handover carries already has a query holding the page's key: a
@@ -2995,10 +2893,9 @@ render_probes_model.bound_expectations()
 def readable(page, *, java_script_enabled=True, native_frames=False):
     """Install what the suite reads off a page, before the page navigates.
 
-    The three readings are the same for every scripted page: the delivery ledger the traffic
-    helpers consume, the arm that keeps a later route real (installed with the page's
-    first route, `_arm`), and the problem list the
-    browser fixture rejects at the end of the test. None of them can be installed
+    Both readings are the same for every scripted page: the arm that keeps a later route
+    real (installed with the page's first route, `_arm`), and the problem list the
+    browser fixture rejects at the end of the test. Neither can be installed
     afterwards — an init script has to precede the navigation it instruments, and a
     console entry from a page nobody was listening to is simply gone — so a page that
     reaches a test without them is a page whose errors that test does not check and
@@ -3023,8 +2920,6 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     page.lf_armed = False
     if getattr(page.context, "lf_routed", False):
         _arm(page)
-    if java_script_enabled:
-        page.lf_traffic = Traffic(page)
     watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)
     return page
 
@@ -3075,7 +2970,7 @@ def _emulable(browser, options):
 class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
-    `readable` installs the error collector, interception arm, and traffic reading.
+    `readable` installs the error collector and interception arm.
     `unwatched` exposes the underlying browser for product gates that deliberately
     open faulty pages and report those faults themselves. Ordinary clean-page
     journeys use the wrapped browser. Fixture policy lives in `tests/AGENTS.md`,

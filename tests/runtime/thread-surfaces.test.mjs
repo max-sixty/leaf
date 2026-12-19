@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { placeThreads } from "./boot.mjs";
 import {
   boxesOnScreen,
   mountSeat,
@@ -20,7 +20,6 @@ import {
   widgetOutletsAtom,
   seatedIn,
 } from "/runtime/records/thread/outlets.js";
-import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
@@ -82,9 +81,9 @@ function offeredOutlet(owner, { datum = null, hold = null } = {}) {
   return { outlet, offer, withdraw: () => offers([]) };
 }
 // Place `threads` and the comment box on `draft` as the page stands.
-const placeOnPage = (threads, draft = { open: false, anchor: null }) => {
+const placeOnPage = (threads, pending = null) => {
   setAnchoringReady(true);
-  placeThreads({ threads, draft, saved: [] });
+  placeThreads({ threads, pending, saved: [] });
 };
 
 test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {
@@ -98,7 +97,7 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
     placeOnPage([own]);
     assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
     const box = { anchor: { element: owner.id }, about: null };
-    placeOnPage([own], { open: true, anchor: box.anchor });
+    placeOnPage([own], box.anchor);
     assert.equal(anchoredCommentBoxOutlet(readAtom, box)?.hold, "Send & pause");
     assert.equal(
       anchoredCommentBoxOutlet(readAtom, { ...box, about: own.id }),

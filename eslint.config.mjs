@@ -316,13 +316,33 @@ const runtimeImportsBesides = (entries) =>
 // What a test's page code imports of the runtime, statically or by a literal
 // `import()`: the public entries, the library, the overlay's diagnostic adapter and the
 // client that speaks to the page's server; every other owner stays private.
-const inPageRuntime = runtimeImportsBesides([
+const inPageEntries = [
   ...diagnosticEntries,
   "effect-widget.js",
   "annotations/annotation-overlay/check-api.js",
   "transport/server-client.js",
-]);
+];
+const inPageRuntime = runtimeImportsBesides(inPageEntries);
 const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
+const inPageImports = (runtime) => ({
+  paths: [
+    {
+      name: "/leaf.js",
+      message: "Import Leaf capabilities from /runtime/widget-api.js.",
+    },
+  ],
+  patterns: [
+    {
+      regex: runtime,
+      message:
+        "A test's page code uses the public API, the library or a diagnostic adapter.",
+    },
+    {
+      regex: inPageRelativeRuntime,
+      message: "A test's page code imports the runtime by its served path.",
+    },
+  ],
+});
 // The one dynamic import in-page code makes: a module by its full address,
 // `new URL(path, base).href`, with the path spelled out, as the body of a
 // loader whose return type names the module (`(): Promise<typeof Checks> => …`), which
@@ -1375,28 +1395,6 @@ export default [
     languageOptions: { globals: globals.browser },
   },
   {
-    // render_harness.shift_watch_source binds these runtime readings around the sensor.
-    files: ["tests/shift_watch.js"],
-    languageOptions: {
-      globals: Object.fromEntries(
-        [
-          "interactive",
-          "pressControls",
-          "caretKeys",
-          "carriedBy",
-          "clippingAxes",
-          "renderedParent",
-          "skipped",
-          "elementAxes",
-          "scrollAxes",
-          "nativePerformance",
-          "nativeFrame",
-          "nativeTask",
-        ].map((name) => [name, "readonly"]),
-      ),
-    },
-  },
-  {
     files: ["**/*.{js,mjs,cjs}", "browser/**/*.ts", "packages/*/**/*.ts"],
     languageOptions: { ecmaVersion: "latest" },
     rules: publicRuntimeBoundary,
@@ -1551,27 +1549,24 @@ export default [
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe
       // does; every other owner stays private.
+      "no-restricted-imports": ["error", inPageImports(inPageRuntime)],
+    },
+  },
+  {
+    // The health watches run before the page's modules, so they carry a copy of each
+    // rule of the runtime's they apply, from its owner: an entry would carry the whole
+    // runtime.
+    files: ["tests/in_page/watch_runtime.ts"],
+    rules: {
       "no-restricted-imports": [
         "error",
-        {
-          paths: [
-            {
-              name: "/leaf.js",
-              message: "Import Leaf capabilities from /runtime/widget-api.js.",
-            },
-          ],
-          patterns: [
-            {
-              regex: inPageRuntime,
-              message:
-                "A test's page code uses the public API, the library or a diagnostic adapter.",
-            },
-            {
-              regex: inPageRelativeRuntime,
-              message: "A test's page code imports the runtime by its served path.",
-            },
-          ],
-        },
+        inPageImports(
+          runtimeImportsBesides([
+            ...inPageEntries,
+            "dom/control-selectors.js",
+            "dom/element-axes.js",
+          ]),
+        ),
       ],
     },
   },

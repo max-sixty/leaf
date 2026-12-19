@@ -394,19 +394,16 @@ function landLabelPress() {
 //
 // The browser's focus can move while the answer stays put: a label press, and a press
 // on what a tab panel holds, stand the user on a node the browser's focus has left or
-// not yet reached. So each write also moves `focusRead`, in one batch with the write,
-// and the reading of whether the browser shows focus on the user's node (`shown`)
-// follows it. The `focusin` of a node a label press passes through writes the answer
-// again, unchanged, for the same reading.
+// not yet reached. So a write that leaves the answer where it stood moves `focusRead`
+// instead, which the reading of whether the browser shows focus on the user's node
+// follows (`shown`). The `focusin` of a node a label press passes through writes the
+// answer again for that reading.
 const standing = createStateAtom<Element | null>(deepFocus());
 const focusRead = invalidation();
 function locationMoved() {
-  tell(() =>
-    Atom.batch(() => {
-      invalidate(focusRead);
-      standing.set(heldByLabel() ?? standingFor(deepFocus()));
-    }),
-  );
+  tell(() => {
+    if (!standing.set(heldByLabel() ?? standingFor(deepFocus()))) invalidate(focusRead);
+  });
 }
 export const focused = (get: AtomRead, tree: Node | null = null) => {
   const at = get(standing.atom);

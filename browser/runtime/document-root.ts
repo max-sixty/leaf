@@ -84,8 +84,15 @@ import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
-import { CaptureArea } from "./annotations/composing/capture-area.js";
-import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
+import {
+  CaptureArea,
+  captureAreaCommands,
+} from "./annotations/composing/capture-area.js";
+import {
+  MarginReactions,
+  marginReactionCommands,
+  RaisedReactions,
+} from "./annotations/reactions.js";
 import type { OpenThread } from "./host/leaf-services.js";
 import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -723,15 +730,32 @@ export const pageInputsLayer = Layer.mergeAll(
   keyCaretsLayer,
 );
 
+/** The Commands of the chrome's views that reach past the views, which the root
+ *  provides as the page shows, each taking what it acts through as it is built. */
+const chromeCommands = Layer.mergeAll(
+  reportAboutErrorLayer,
+  tellStatusLayer,
+  commandReferenceLayer,
+  marginReactionCommands,
+  captureAreaCommands,
+);
+
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`pageInputsLayer`, and the port of a
- *  live sample's `connection`), then removes what the body held as parsed (the source
- *  template, and where an early fault revealed it, the locked copy of the authored
- *  content and the notice of the fault), and reloads if the root fails. `authored` is
- *  what the document delivery wrote says of its `lang`, `dir` and title. */
-export async function mountDocument<A>(
+ *  complete context once with the root's own Layers (`pageInputsLayer`,
+ *  `chromeCommands`, and the port of a live sample's `connection`), then removes what
+ *  the body held as parsed (the source template, and where an early fault revealed it,
+ *  the locked copy of the authored content and the notice of the fault), and reloads if
+ *  the root fails. `rootLayer` supplies what `chromeCommands` need beyond the document's
+ *  registry, which its type derives from them, so a page whose application leaves one
+ *  out fails to type-check where it calls this, and what the root's views ask of the
+ *  application (`PressMapItem`, `OpenThread`, `RespondTo`). `authored` is what the
+ *  document delivery wrote says of its `lang`, `dir` and title. */
+export async function mountDocument(
   rootLayer: Layer.Layer<
-    Errors | PressMapItem | OpenThread | RespondTo | A,
+    | Exclude<Layer.Services<typeof chromeCommands>, AtomRegistry.AtomRegistry>
+    | PressMapItem
+    | OpenThread
+    | RespondTo,
     never,
     AtomRegistry.AtomRegistry
   >,
@@ -757,9 +781,7 @@ export async function mountDocument<A>(
     const docContext = openDocumentLayer(
       document,
       Layer.mergeAll(
-        reportAboutErrorLayer,
-        tellStatusLayer,
-        commandReferenceLayer,
+        chromeCommands,
         pageInputsLayer,
         hostedSampleLayer(connection?.port),
       ).pipe(Layer.provideMerge(rootLayer)),

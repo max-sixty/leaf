@@ -93,10 +93,11 @@ export const captureDocumentEntry = (doc          )                       => {
   return isEntryOpen(entry) ? entry : null;
 };
 
-/** Open `doc`'s single composition-root Scope with `layer` before mounting. */
-export function openDocumentLayer              (
+/** Open `doc`'s single composition-root Scope with `layer` before mounting. `layer` may
+ *  need only the document's registry, so whatever else it needs is a type error here. */
+export function openDocumentLayer   (
   doc          ,
-  layer                                                      ,
+  layer                                                  ,
   scope                 ,
   memoMap               ,
 )                                                 {

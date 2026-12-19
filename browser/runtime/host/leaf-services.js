@@ -4,8 +4,10 @@
    while `Seat` (`host/widget-seat.ts`) provides `leafServicesLayer` to each mounted
    widget, from the widget's identity: a service that acts on what the widget drew finds
    it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
-   a message drawn twice acts on its own copy. Stories substitute fake
-   implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
+   a message drawn twice acts on its own copy. The seat also provides the services of
+   the parts Leaf draws in a widget's view, which packages never name: a press of its
+   `ThreadMark` (`PressMark`). Stories substitute fake implementations (`X.toLayer(fn)`)
+   without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
 import { Command,               Effect, Layer, Schema } from "/vendor/effect-ui.js";
@@ -99,6 +101,12 @@ export class ComposeThread extends Command.Service               ()(
   "leaf/ComposeThread",
   { args: { datum: Schema.optional(Schema.String) } },
 ) {}
+
+/** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
+ *  resumes the put-away draft the mark owns, and where neither stands, opens the
+ *  comment box on the widget, as `ComposeThread` does. Leaf's own mark issues it, so
+ *  packages never name it. */
+export class PressMark extends Command.Service           ()("leaf/PressMark", {}) {}
 
 const ThreadActionPayload = Schema.Union([
   Schema.Struct({
@@ -278,9 +286,10 @@ const sharedServicesLayer = Layer.mergeAll(
   ),
 );
 
-/** Build a `Layer` providing Leaf's services for the widget `identity` names. A service
- *  that acts on what the widget drew finds it from the identity, in the widget's own
- *  drawing (readings/references.js, `drawnWidget`). */
+/** Build a `Layer` providing Leaf's services for the widget `identity` names, and the
+ *  press of the mark Leaf draws in it (`PressMark`). A service that acts on what the
+ *  widget drew finds it from the identity, in the widget's own drawing
+ *  (readings/references.js, `drawnWidget`). */
 export const leafServicesLayer = (
   identity                ,
 
@@ -296,6 +305,15 @@ export const leafServicesLayer = (
         return ({ datum }) =>
           Effect.sync(() => {
             threads.composeThread(identity, datum);
+          });
+      }),
+    ),
+    PressMark.toLayer(
+      Effect.gen(function* () {
+        const threads = yield* ThreadActions;
+        return () =>
+          Effect.sync(() => {
+            if (!threads.pressMark(identity.id)) threads.composeThread(identity);
           });
       }),
     ),

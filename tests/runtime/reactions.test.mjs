@@ -67,3 +67,54 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
     marginReactions.set(null);
   }
 });
+
+test("reactions the page took out from under them are put away with their box, and those a close marked go as it said", async (t) => {
+  const { Atom, Component, Layer } = await import("/vendor/effect-ui.js");
+  const { MarginReactions, MarginReactionsHost, marginReactionCommands } =
+    await import("/runtime/annotations/reactions.js");
+  const { mountChrome } = await import("/runtime/readings/effect-root.js");
+  const { settled } = await import("./keyboard-host.mjs");
+  const backs = [];
+  const View = Component.provide(
+    MarginReactions,
+    marginReactionCommands.pipe(
+      Layer.provide(
+        Layer.succeed(MarginReactionsHost, {
+          putAway: (back) => backs.push(back),
+          choices: () => [],
+        }),
+      ),
+    ),
+  );
+  // Their target has left the page, so the reading the chrome draws them from says
+  // they are leaving as the view first draws.
+  const target = document.createElement("p");
+  const leave = async (key, closing) => {
+    marginReactions.set({
+      key,
+      anchor: { element: "gone" },
+      target,
+      from: null,
+      closing,
+    });
+    const box = document.createElement("div");
+    document.body.append(box);
+    const view = mountChrome(View, box, Atom.make({ key, leaving: true }));
+    t.after(() => {
+      view.close();
+      box.remove();
+    });
+    await settled();
+  };
+  try {
+    await leave(1, null);
+    assert.deepEqual(backs, [false]);
+    assert.equal(marginReactions.peek(), null);
+
+    await leave(2, { back: false });
+    assert.deepEqual(backs, [false]);
+    assert.equal(marginReactions.peek(), null);
+  } finally {
+    marginReactions.set(null);
+  }
+});

@@ -35,7 +35,6 @@
 import {
   Atom,
   AtomRegistry,
-  Command,
   Component,
   Effect,
   Html,
@@ -53,7 +52,12 @@ import {
 import { countedKind, KINDS } from "./base/contribution-model.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
-import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
+import {
+  ComposeThread,
+  OpenThread,
+  PressMark,
+  ThreadAction,
+} from "./host/leaf-services.js";
 import {
   ThreadActions,
 
@@ -257,17 +261,7 @@ const WidgetCommentable = UiAtom.family(
 );
 const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
 const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
-const MarkMessage = UiSchema.TaggedEnum({ Pressed: {}, Compose: {} });
-const PressMark = Command.make(
-  "ThreadMark.press",
-  { args: { widget: Schema.String } },
-  ({ widget }) =>
-    Effect.sync(() =>
-      getService(ThreadActions).pressMark?.(widget)
-        ? Component.noop
-        : MarkMessage.Compose(),
-    ),
-);
+const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
 
 const ThreadMarkControl = Html.component({
   name: "leaf/ThreadMarkControl",
@@ -289,8 +283,7 @@ const ThreadMarkControl = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) => $.run(PressMark.make({ widget: $.props.widget })),
-    Compose: ($) => $.run(ComposeThread.make({})),
+    Pressed: ($) => $.run(PressMark.make()),
   },
   view: (h) => {
     if (!h.reads.commentable) return contents(h, []);

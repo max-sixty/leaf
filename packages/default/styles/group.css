@@ -1,25 +1,24 @@
-/* lf-group's corner mark toolbar (Undo beside Comment), anchored to the top-right corner
- * of a heading-led group's opening heading, which is padded clear of the shown marks on
- * screen. A mark bar is 20px (`.lf-mark-action`) inside a 1px hairline (`controls.css`;
- * `--lf-mark-size` is private). */
+/* lf-group's corner mark toolbar (Undo beside Comment), placed at fixed insets from the
+ * group's top-right corner, where a heading-led group's opening heading is padded clear
+ * of the shown marks on screen. A mark bar is 20px (`.lf-mark-action`) inside a 1px
+ * hairline (`controls.css`; `--lf-mark-size` is private).
+ *
+ * The bar takes fixed insets rather than anchoring to the heading because Chromium lays
+ * out every anchor-positioned box again when the root's `touch-action` changes, which
+ * each Draw mode and Capture area toggle does, at two boxes per group. The maintainer
+ * accepted what that costs: the bar sits half an inset low on a one-line heading, and
+ * rides up into any padding or rule above a group's heading. A group that a wide or
+ * available block breaks out of (`data-lf-reach`, browser/layouts.css) grows its box
+ * by padding, so its bar stands at that wider corner rather than the heading's. */
 lf-group {
   --lf-group-bar: 22px;
   position: relative;
-  anchor-scope: --lf-group-head;
-}
-lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
-  anchor-name: --lf-group-head;
 }
 .lf-group-controls {
   position: absolute;
-  position-anchor: --lf-group-head;
   z-index: 1;
-  inset-block-start: clamp(
-    anchor(start, 0px),
-    anchor(center, 0px) - var(--lf-group-bar) / 2,
-    anchor(start, 0px) + var(--lf-block-control-inset)
-  );
-  inset-inline-end: calc(anchor(end, 0px) + var(--lf-block-control-inset));
+  inset-block-start: var(--lf-block-control-inset);
+  inset-inline-end: var(--lf-block-control-inset);
 }
 @media screen {
   lf-group[id]:not(:has(> .lf-group-controls:empty))

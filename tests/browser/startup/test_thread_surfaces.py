@@ -532,9 +532,9 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     """Clicking `lf-group`'s always-visible top-right Comment button or `lf-shot`'s
     toolbar Comment button each open the anchored comment box anchored to the widget; long
     `lf-group` headings wrap clear of the corner button, compact headings expand so the
-    toolbar centers inside the heading and clears the next block (leaving tall headings,
-    `<hgroup>` margin collapse, and control-less groups untouched), and wide-reach groups
-    keep it at the reading-column edge."""
+    toolbar, at fixed insets from the group's corner, sits inside the heading and clears
+    the next block (leaving tall headings, `<hgroup>` margin collapse, and control-less
+    groups untouched), and wide-reach groups draw it at the corner of their wider box."""
     before, after = SHOT_SRC["before"], SHOT_SRC["after"]
     page = open_page(
         browser,
@@ -589,8 +589,8 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
 
     editor = page.locator(".lf-response-control")
 
-    # 1. lf-group's Comment button is visible at rest, stays inside the reading column
-    #    on wide-reach groups, wraps long headings clear of it, and opens on #ship-q.
+    # 1. lf-group's Comment button is visible at rest, stands at the corner of a
+    #    wide-reach group's box, wraps long headings clear of it, and opens on #ship-q.
     group_btn = page.locator("#ship-q > .lf-group-controls > .lf-group-comment")
     expect(group_btn).to_be_visible()
     expect(group_btn).to_have_css("opacity", "1")
@@ -603,14 +603,19 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
       const lines = [...range.getClientRects()].map((r) => ({
         left: r.left, right: r.right, top: r.top, bottom: r.bottom,
       }));
+      const inset = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--lf-block-control-inset"),
+      );
       return {
         reach: document.getElementById("ship-q").getAttribute("data-lf-reach"),
+        gRight: document.getElementById("ship-q").getBoundingClientRect().right - inset,
         h2Right: h2.getBoundingClientRect().right,
         btn: { left: b.left, right: b.right, top: b.top, bottom: b.bottom },
         lines,
       };
     }""")
-    assert geom["btn"]["right"] <= geom["h2Right"] + 1, geom
+    assert geom["reach"] == "wide", geom
+    assert geom["btn"]["right"] == pytest.approx(geom["gRight"], abs=1.5), geom
     for line in geom["lines"]:
         overlaps = (
             line["left"] < geom["btn"]["right"]
@@ -630,23 +635,19 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     }""")
     assert abs(after_hover["btnRight"] - geom["btn"]["right"]) <= 1, (after_hover, geom)
     assert abs(after_hover["btnTop"] - geom["btn"]["top"]) <= 1, (after_hover, geom)
-    # Available-width reach keeps the Comment mark at the opening heading's edge too.
+    # Available-width reach draws the Comment mark at its wider box's corner too.
     avail = page.evaluate("""() => {
       const g = document.getElementById("avail-q");
-      const h2 = g.querySelector("h2").getBoundingClientRect();
+      const inset = parseFloat(getComputedStyle(g).getPropertyValue("--lf-block-control-inset"));
       const b = g.querySelector(".lf-group-comment").getBoundingClientRect();
       return {
         reach: g.getAttribute("data-lf-reach"),
-        h2Right: h2.right,
+        gRight: g.getBoundingClientRect().right - inset,
         btnRight: b.right,
-        btnLeft: b.left,
-        h2Left: h2.left,
       };
     }""")
     assert avail["reach"] == "available", avail
-    assert (
-        avail["h2Left"] < avail["btnLeft"] and avail["btnRight"] <= avail["h2Right"] + 1
-    ), avail
+    assert avail["btnRight"] == pytest.approx(avail["gRight"], abs=1.5), avail
     group_btn.click()
     expect(editor).to_be_focused()
     assert composing_section() == "ship-q"
@@ -682,8 +683,8 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     assert "regression" in about["quote"], about
     editor.press("Escape")
 
-    # 4. Compact opening headings keep `.lf-group-controls` inside the heading box,
-    #    centered on single-line headings, and clear of the following paragraph without
+    # 4. Compact opening headings keep `.lf-group-controls`, at fixed insets from the
+    #    group's top-right corner, inside the heading box and clear of the following paragraph without
     #    stretching tall headings, breaking `<hgroup>` margin collapse, or sizing
     #    control-less groups.
     clearance = page.evaluate("""() => {
@@ -698,19 +699,24 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
         const p = h.nextElementSibling;
         const hr = h.getBoundingClientRect();
         const br = document.querySelector(`#${id} > .lf-group-controls`)?.getBoundingClientRect();
+        const gr = document.getElementById(id).getBoundingClientRect();
         return {
+          gTop: gr.top,
+          gRight: gr.right,
           hTop: hr.top,
           hBottom: hr.bottom,
           pTop: p.getBoundingClientRect().top,
           pLineRight: firstLine(p).right,
-          bar: br ? { top: br.top, bottom: br.bottom, left: br.left } : null,
+          bar: br ? { top: br.top, bottom: br.bottom, left: br.left, right: br.right } : null,
         };
       };
-      const hl = firstLine(document.querySelector("#compact-q > h2"));
+      const inset = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--lf-block-control-inset"),
+      );
       return {
+        inset,
         compact: read("compact-q"),
         compactHg: read("compact-hg"),
-        compactLineMid: (hl.top + hl.bottom) / 2,
         paddedHeight: rect("#padded-q > h2").height,
         emptyHg: {
           hasBar: document.querySelector("#empty-hg > .lf-group-controls") !== null,
@@ -730,10 +736,12 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
             key,
             item,
         )
-    bar_mid = (
-        clearance["compact"]["bar"]["top"] + clearance["compact"]["bar"]["bottom"]
-    ) / 2
-    assert abs(bar_mid - clearance["compactLineMid"]) <= 1.5, clearance
+        assert item["bar"]["top"] - item["gTop"] == pytest.approx(
+            clearance["inset"], abs=0.5
+        ), (key, item)
+        assert item["gRight"] - item["bar"]["right"] == pytest.approx(
+            clearance["inset"], abs=0.5
+        ), (key, item)
     # `box-sizing: border-box` keeps a padded/bordered compact heading at the same floor.
     compact_h = clearance["compact"]["hBottom"] - clearance["compact"]["hTop"]
     assert clearance["paddedHeight"] == pytest.approx(compact_h, abs=0.5), clearance

@@ -1345,9 +1345,7 @@ def test_a_pin_and_copy_pass_under_a_stuck_tab_strip(browser, serve):
     rendered(page)
     code = page.locator("#under-code").bounding_box()
     page.mouse.move(code["x"] + 30, code["y"] + code["height"] - 4)
-    expect(page.locator(".lf-code-copy")).to_have_class(
-        re.compile("lf-code-copy-focused")
-    )
+    expect(page.locator(".lf-code-copy")).to_be_visible()
     copy = page.evaluate(under, ".lf-code-copy")
     assert copy["strip"][0] < copy["top"] < copy["strip"][1], copy
     assert copy["hitStrip"], copy

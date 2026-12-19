@@ -1013,11 +1013,8 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
     );
     setAnchoringReady(true);
     const liveThreads = readThreads(readAtom).threads;
-    const readWith = ({
-      threads = liveThreads,
-      saved = [],
-      pending = null,
-    } = {}) => placeThreads({ threads, saved, pending });
+    const readWith = ({ threads = liveThreads, saved = [], pending = null } = {}) =>
+      placeThreads({ threads, saved, pending });
     const readArgs = {
       saved: [{ context: "draft-1", anchor: { element: "outer-p" } }],
       pending: { element: "inner-p" },

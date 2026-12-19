@@ -629,7 +629,9 @@ def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
     page.keyboard.press("m")
-    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    # The walk counts the next press from where this one arrives, and the panel's thread
+    # draws before the arrival's focus lands in it.
+    expect(page.locator("#tq-one-decision")).to_be_focused()
     page.keyboard.press("m")
     expect(page.locator("#tq-set-decision")).to_be_focused()
     done = page.locator("#tq-set .lf-done")

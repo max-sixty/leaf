@@ -119,8 +119,23 @@ lf-fleet {
     min-block-size: 1.625rem;
   }
 
-  .lf-fleet-search-wrap {
+  .lf-fleet-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
     padding: var(--lf-sp-2);
+  }
+
+  .lf-fleet-search-wrap {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .lf-fleet-new {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
   }
 
   .lf-fleet-search {
@@ -698,6 +713,77 @@ lf-fleet {
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;
+  }
+
+  /* The New session dialog: a sheet standing near the window's top, as Leaf's own
+   * dialogs do, its prompt first and the fields the agent may fill in under it. */
+  .lf-fleet-composer {
+    --lf-fleet-composer-top: max(10dvh, 12px);
+    position: fixed;
+    inset: var(--lf-fleet-composer-top) 0 auto;
+    inline-size: min(34rem, calc(100% - 24px));
+    max-block-size: calc(100dvh - var(--lf-fleet-composer-top) - 12px);
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 14px;
+    flex-direction: column;
+    gap: var(--lf-sp-3);
+    overflow: auto;
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
+    box-shadow: var(--lf-raise-2);
+    font: var(--lf-font-ui);
+  }
+
+  .lf-fleet-composer[open] {
+    display: flex;
+  }
+
+  .lf-fleet-composer::backdrop {
+    background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+  }
+
+  .lf-fleet-composer-title {
+    margin: 0;
+    padding-inline-end: 2rem;
+    font: var(--lf-font-title);
+  }
+
+  .lf-fleet-composer-close {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 10px;
+  }
+
+  .lf-fleet-composer-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: var(--lf-sp-2) var(--lf-sp-3);
+  }
+
+  .lf-fleet-composer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .lf-fleet-composer-field > span {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-composer-field > :is(input, select) {
+    inline-size: 100%;
+  }
+
+  .lf-fleet-composer-status {
+    margin: 0;
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+    font-style: italic;
   }
 }
 

@@ -52,6 +52,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 import pytest
 from click.testing import CliRunner
 from in_page import (
+    copy_outcomes,
     draft_drawing,
     focus,
     keyboard,
@@ -2588,6 +2589,15 @@ def allow_clipboard(context):
     if context.browser.browser_type.name == "chromium":
         context.grant_permissions(["clipboard-read", "clipboard-write"])
     return context
+
+
+def copied_text(control: Locator, press=None) -> str:
+    """Read after this press settles. Firefox can refuse a read already in flight
+    when the write lands, even one polling the clipboard for the new text."""
+    copy_outcomes.hear(control)
+    (press or control.click)()
+    copy_outcomes.count.wait(control.page)
+    return control.page.evaluate("navigator.clipboard.readText()")
 
 
 def let_window_focus_go(page):

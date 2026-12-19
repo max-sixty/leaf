@@ -1692,7 +1692,7 @@ const drawAimed = (
   node: SourceNode,
   changes: (node: SourceElement) => boolean,
   extraAttrs?: Record<string, string | undefined>,
-): never => {
+): ReturnType<typeof drawSource<Msg>> => {
   const holds = (item: SourceNode, isRoot: boolean): boolean => {
     if (
       typeof item === "string" ||
@@ -1706,7 +1706,7 @@ const drawAimed = (
     item: SourceNode,
     isRoot: boolean,
     attrs?: Record<string, string | undefined>,
-  ): never => {
+  ): ReturnType<typeof drawSource<Msg>> => {
     if (typeof item === "string") return drawSource(h, item);
     if (!holds(item, isRoot))
       return attrs ? drawSource(h, item, { attrs }) : drawSource(h, item);
@@ -1735,7 +1735,7 @@ const drawPreset = (
       "aria-label": preset.label,
     },
     children: [
-      ...(drawSource(h, preset.node.children) as unknown[]),
+      ...drawSource(h, preset.node.children),
       actionPress(
         h,
         "word",
@@ -2403,7 +2403,13 @@ export const Playground = Html.component({
                       actionsInDeck ? actionsFooter : null,
                     )
                 : null;
-            const renderedChildren: unknown[] = [];
+            const renderedChildren: (
+              | typeof controlsDeck
+              | typeof actionsFooter
+              | ReturnType<typeof drawSource<Msg>>
+              | ReturnType<typeof drawDirectChild>
+              | ReturnType<typeof drawOutput>
+            )[] = [];
             if (!rail && controlsDeck) renderedChildren.push(controlsDeck);
             for (const child of authoredNodes) {
               if (typeof child === "string") {

@@ -23,7 +23,10 @@ import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { drainReading, elementReading, PageWalk } from "/runtime/readings/passages.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import {
+  documentContextFor,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
 import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
@@ -1446,6 +1449,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   const scope = Scope.makeUnsafe();
   Effect.runSync(
     mountRoot(Component.provide(Copies, seatLayer), {}, main, { key: "copies" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
       Scope.provide(scope),
     ),
   );

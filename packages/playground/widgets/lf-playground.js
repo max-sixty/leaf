@@ -1692,7 +1692,7 @@ const drawAimed = (
   node            ,
   changes                                  ,
   extraAttrs                                     ,
-)        => {
+)                                     => {
   const holds = (item            , isRoot         )          => {
     if (
       typeof item === "string" ||
@@ -1706,7 +1706,7 @@ const drawAimed = (
     item            ,
     isRoot         ,
     attrs                                     ,
-  )        => {
+  )                                     => {
     if (typeof item === "string") return drawSource(h, item);
     if (!holds(item, isRoot))
       return attrs ? drawSource(h, item, { attrs }) : drawSource(h, item);
@@ -1735,7 +1735,7 @@ const drawPreset = (
       "aria-label": preset.label,
     },
     children: [
-      ...(drawSource(h, preset.node.children)             ),
+      ...drawSource(h, preset.node.children),
       actionPress(
         h,
         "word",
@@ -2403,7 +2403,13 @@ export const Playground = Html.component({
                       actionsInDeck ? actionsFooter : null,
                     )
                 : null;
-            const renderedChildren            = [];
+            const renderedChildren
+
+
+
+
+
+                = [];
             if (!rail && controlsDeck) renderedChildren.push(controlsDeck);
             for (const child of authoredNodes) {
               if (typeof child === "string") {

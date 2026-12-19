@@ -111,7 +111,11 @@ import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
+import {
+
+  drawNodes,
+  flushSubscription,
+} from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
@@ -746,15 +750,12 @@ const rootLayers = (port                         ) =>
 
 
 /** What a Feature's implementation among the application's Layers may leave to the tree
- *  the root draws: the services the document's context holds there, the Features the
- *  tree renders among them, as a seat holds seats, and the shared state the tree's
- *  providers host. Effect UI closes a Feature's requirements where its Layer is built
- *  and runs its implementation with the tree's services as well (effect-widget.js,
- *  `WidgetRequirements`), so these resolve as the implementation draws. */
-
-
-
-
+ *  the root draws: what the authored nodes it draws ask, the seats among them, as a seat
+ *  holds seats (`AuthoredRequirements`), and the shared state the tree's providers host.
+ *  Effect UI closes a Feature's requirements where its Layer is built and runs its
+ *  implementation with the tree's services as well (effect-widget.js,
+ *  `WidgetRequirements`), so these resolve as the implementation draws. Any other
+ *  service the application's Layers need, they provide one another as they build. */
 
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the

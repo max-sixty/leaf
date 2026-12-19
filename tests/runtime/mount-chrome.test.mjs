@@ -48,22 +48,15 @@ import {
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
-// The margin's chrome the document's root draws on a page whose annotations the overlay
-// presents (annotations/margin-chrome.js), which boot provides from the overlay; these
-// roots draw none.
-const NoMargin = Html.component({
-  name: "NoMargin",
-  props: Schema.Struct({}),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({ init: () => null, update: {}, view: (h) => h.span });
 // What the application supplies the chrome beyond the core services: the margin's
-// chrome, and what the reactions' and Capture area's Commands act through, which the
-// document's root provides (document-root.js, `mountDocument`); these roots use neither.
+// chrome, none here, as on a page that presents its own annotations
+// (annotations/margin-chrome.js), and what the reactions' and Capture area's Commands
+// act through, which the document's root provides (document-root.js, `mountDocument`);
+// these roots use neither.
 const withChrome = (layer) =>
   Layer.mergeAll(
     layer,
-    MarginChrome.toLayer(NoMargin),
+    noMarginChrome,
     Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
     Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
   );
@@ -73,7 +66,7 @@ const unframed = {
   connection: undefined,
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
-import { MarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
 import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";

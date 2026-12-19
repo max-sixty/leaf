@@ -610,7 +610,7 @@ type MountRequirements<D> =
 export type AuthoredRequirements =
   | SeatFeature
   | LeafIconFeature
-  | Component.Requirements<typeof AskingGroup | typeof ReadingRegions>
+  | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
   | MountRequirements<
       | typeof CodeBlock
       | typeof DeclaredShadow
@@ -627,16 +627,16 @@ export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: readonly SourceNode[],
 ): View.Children<Msg, AuthoredRequirements>;
-export function drawSource<Msg>(
+export function drawSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceElement,
-  overrides?: DrawOverrides,
-): View.Content<Msg, AuthoredRequirements>;
-export function drawSource<Msg>(
+  overrides?: DrawOverrides & { readonly children?: C },
+): View.Content<Msg, AuthoredRequirements | View.Requirements<C>>;
+export function drawSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceNode,
-  overrides?: DrawOverrides,
-): View.Content<Msg, AuthoredRequirements> | string;
+  overrides?: DrawOverrides & { readonly children?: C },
+): View.Content<Msg, AuthoredRequirements | View.Requirements<C>> | string;
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode | readonly SourceNode[],

@@ -90,7 +90,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE,               } from "./margin-carriers.js";
+import { ROOT_LANE, StandHome,               } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -162,8 +162,6 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
-
-
 
 
 
@@ -933,20 +931,6 @@ export function createMarginRail            (host                      ) {
         .children(direct, marker, cluster.folded ? [options, more] : [more, options]);
     },
   });
-
-  // A frame or carrier the rail draws, standing as its key's box for the layout, which
-  // writes where it stands (margin-carriers.js, `standHome`).
-  const StandHome = Mount.make(
-    "MarginRail.home",
-    { args: { key: Schema.String }, beforeCommit: true },
-    (box             , { key }) => {
-      const release = host.standHome(key, box);
-      return Effect.never.pipe(
-        Effect.ensuring(Effect.sync(release)),
-        Effect.as(Component.noop),
-      );
-    },
-  );
 
   // The rail has drawn the homes the layout last published, which ends the layout's pass.
   const Placed = Command.make("MarginRail.placed", { args: {} }, () =>

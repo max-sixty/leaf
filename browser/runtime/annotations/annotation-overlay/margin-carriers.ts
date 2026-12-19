@@ -46,6 +46,7 @@ import {
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { layoutPx } from "../../lib/keeps.js";
+import { standStyles } from "../../readings/target-paint-geometry.js";
 import { isText, renderedParent } from "../../lib/shadow-tree.js";
 
 import type { Box } from "../../base/box.js";
@@ -73,7 +74,7 @@ export type CarrierStand = {
    holding its rows, its carriers and its runs of header frames in document order. Each
    frame, run and carrier keeps its key from pass to pass, so the rail keeps its box. The
    rail draws the boxes; the layout writes where each stands, as it measures it each pass,
-   on the box the rail draws for its key (`standHome`), so a scroll that moves no row to
+   on the box the rail draws for its key (`StandHome`), so a scroll that moves no row to
    another home redraws nothing. */
 // Each home names its rows by `R`: the layout by their elements, the rail by their keys.
 export type CarrierHome<R = HTMLElement> = {
@@ -100,27 +101,11 @@ export type CarrierPaint = {
   reading: ReturnType<typeof anchorReading>;
 };
 
-// The style each frame and carrier stands at, as the last pass measured it, and the box
-// the rail draws for each, which takes it as the rail draws it and as each pass writes it.
-const homeStyles = new Map<string, Readonly<Record<string, string>>>();
-const homeBoxes = new Map<string, HTMLElement>();
-function writeHomeStyle(key: string) {
-  const box = homeBoxes.get(key);
-  const style = homeStyles.get(key);
-  if (box && style) Object.assign(box.style, style);
-}
-/** Stands `box` as the frame or carrier `key` names, until the release it returns. */
-export function standHome(key: string, box: HTMLElement) {
-  homeBoxes.set(key, box);
-  writeHomeStyle(key);
-  return () => {
-    if (homeBoxes.get(key) === box) homeBoxes.delete(key);
-  };
-}
-const setHomeStyle = (key: string, style: Readonly<Record<string, string>>) => {
-  homeStyles.set(key, style);
-  writeHomeStyle(key);
-};
+// The style each frame and carrier stands at, as the last pass measured it, written on
+// the box the rail draws for it (readings/target-paint-geometry.js, `standStyles`).
+const homeStyles = standStyles("MarginRail.home");
+/** A frame or carrier box the rail draws, standing as its key's. */
+export const StandHome = homeStyles.Stand;
 type RegionLevels = (Omit<CutLevel, "band"> & { band: Box | null })[];
 
 type CarriedTargetRead = {
@@ -200,7 +185,7 @@ const chains = new Map<string, readonly string[]>(); // a run's or lane's frames
 const frameChain = (key: string, levels: readonly CutLevel[]) =>
   levels.map((level, i) => {
     const frame = i === levels.length - 1 ? key : `${key}.${levels.length - 1 - i}`;
-    setHomeStyle(frame, cutFrameStyle(level));
+    homeStyles.set(frame, cutFrameStyle(level));
     return frame;
   });
 function cutRun(
@@ -572,7 +557,7 @@ function forgetUnused(
         held[axes] = held[axes].filter((carrier) => {
           if (used.has(carrier)) return true;
           carrierAxes.delete(carrier);
-          homeStyles.delete(carrier);
+          homeStyles.styles.delete(carrier);
           return false;
         });
       if (!held.xy.length && !held.y.length) byAnchor.delete(anchor);
@@ -592,7 +577,7 @@ function forgetUnused(
     }
 }
 function forgetChain(key: string) {
-  for (const frame of chains.get(key) ?? []) homeStyles.delete(frame);
+  for (const frame of chains.get(key) ?? []) homeStyles.styles.delete(frame);
   chains.delete(key);
 }
 
@@ -607,7 +592,7 @@ export function paintCarrier(carrierPaint: CarrierPaint) {
     nameAnchor(reading);
     delete reading.write;
   }
-  setHomeStyle(key, {
+  homeStyles.set(key, {
     positionAnchor: reading.name,
     top: from("top", carrierBox.top),
     left: carrierAxes.get(key) === "xy" ? from("left", carrierBox.left) : "0px",

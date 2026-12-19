@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Layer, Stream } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import {
@@ -20,6 +20,7 @@ import {
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
 import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
+import { PointerClaim } from "/runtime/annotations/composing/pointer-claim.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import { createPassageSelection } from "/runtime/annotations/composing/capture.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -37,10 +38,11 @@ function follow(read) {
 const { registry } = documentRuntime;
 const read = (atom) => registry.get(atom);
 
-// The keyboard as the document's root hosts it, for the length of the test: what each key
-// runs and what Escape closes, read as the listener reads them, and a key heard by it.
-async function keyboard(t, view = null) {
-  const reading = await hostKeyboard(t, view);
+// The keyboard as the document's root hosts it, for the length of the test, with `view`
+// and the services `layer` gives it: what each key runs and what Escape closes, read as
+// the listener reads them, and a key heard by it.
+async function keyboard(t, view, layer) {
+  const reading = await hostKeyboard(t, view, layer);
   return {
     runs: (key) =>
       reading()?.bindings.find(({ binding }) => binding === key)?.to.command ?? null,
@@ -165,7 +167,9 @@ test("Restore selection follows the first passage remembered", () => {
 test("Capture area's door and keys follow the capture under way and its area", async (t) => {
   pageScriptsRan.set(true);
   t.after(() => pageScriptsRan.set(false));
-  const keys = await keyboard(t, CaptureArea);
+  // The page's pointer claim, which hears no press here.
+  const pointer = Layer.succeed(PointerClaim, { area: Stream.empty });
+  const keys = await keyboard(t, CaptureArea, pointer);
   assert.deepEqual(
     [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
     [true, null, null],

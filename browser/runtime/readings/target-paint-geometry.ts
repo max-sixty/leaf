@@ -9,7 +9,8 @@
  * Each box stands in a set, in the planes of what carries its target (`paintHomes`); a
  * set keeps which of its targets stand near enough to be shown. A view draws its set's
  * stands, frames and boxes itself and has host code only measure and position them, as
- * the margin's rail draws its rows' homes. */
+ * the margin's rail draws its rows' homes; both write what they measure through one
+ * writer (`standStyles`). */
 
 import {
   anchorBox,
@@ -385,10 +386,10 @@ export type PaintHome = Readonly<{
  *  once and places it in its home, as the margin's rail places its rows
  *  (margin-rail.js), so a box moving between stands keeps its node. The set only
  *  measures and positions: it writes the style the last pass measured on each frame and
- *  box the view drew, by its key, as the view draws it (`Stand`, a Mount named after
- *  `name`, on each) and as each pass measures it, and never inserts, moves or removes a
- *  node. `node` answers the node the view drew for a key, for a pass that measures a box
- *  the view drew before it places it, as the key chips' passes do.
+ *  box the view drew, by its key, as the view draws it (`Stand`, on each) and as each
+ *  pass measures it (`standStyles`), and never inserts, moves or removes a node. `node`
+ *  answers the node the view drew for a key, for a pass that measures a box the view
+ *  drew before it places it, as the key chips' passes do.
  *
  *  `place(root, items)` takes every box of the set, in paint order, `root` being the
  *  element the view draws the stands in, each `{ node, target, rect }`, named by its key
@@ -412,16 +413,7 @@ export type PaintHome = Readonly<{
  *  stand holding none is left out. */
 export function paintHomes(name: string) {
   const homes = createStateAtom<readonly PaintHome[]>([], { equals: Equal.equals });
-  // The style of each frame and box, as the last pass measured it, by its key, and the
-  // node the view drew for each, which takes it as the view draws it and as each pass
-  // writes it.
-  let styles = new Map<string, Readonly<Record<string, string>>>();
-  const drawn = new Map<string, PaintNode>();
-  const write = (key: string) => {
-    const node = drawn.get(key);
-    const style = styles.get(key);
-    if (node && style) Object.assign(node.style, style);
-  };
+  const { styles, set, node, Stand } = standStyles(name);
   type Placed = {
     key: string;
     target: Element | null;
@@ -447,10 +439,8 @@ export function paintHomes(name: string) {
       anchor ? [anchorReading(anchor)] : [],
     );
     for (const reading of readings) nameAnchor(reading);
-    for (const { key, rect, stood, anchor, at, style } of coming) {
-      styles.set(key, { ...boxStyle(rect, stood, anchor, at), ...style });
-      write(key);
-    }
+    for (const { key, rect, stood, anchor, at, style } of coming)
+      set(key, { ...boxStyle(rect, stood, anchor, at), ...style });
     const held = Map.groupBy(shown, ({ stand }) => stand);
     homes.set(
       stands.flatMap((stand) => {
@@ -466,7 +456,7 @@ export function paintHomes(name: string) {
     clips: ClipCache = new Map(),
   ) {
     const read = readItems(items, root, near, clips);
-    styles = new Map();
+    styles.clear();
     const stood = new Map<string, Stood>();
     stands = [];
     boxes = [];
@@ -480,8 +470,7 @@ export function paintHomes(name: string) {
         stood.set(key, how);
         const frames = cuts.map((cut, i) => {
           const frame = `${key}#${i}`;
-          styles.set(frame, cutFrameStyle(cut));
-          write(frame);
+          set(frame, cutFrameStyle(cut));
           return frame;
         });
         stands.push({ key, plane, frames });
@@ -501,6 +490,25 @@ export function paintHomes(name: string) {
     return read.map(({ placed }) => placed);
   }
 
+  return { atom: homes.atom, place, node, Stand };
+}
+
+/** The one writer through which host code puts what it measures onto the nodes a view
+ *  draws, by key, for a set of paint (`paintHomes`) and for the margin's homes
+ *  (margin-carriers.js), so the view keeps every node and the host writes only styles.
+ *  `set` gives a key the style its pass measured and writes it on the key's node now, or
+ *  as the view draws it; `styles` holds each key's style until its pass takes the key
+ *  away. `Stand`, a Mount named after `name`, takes a frame or box the view draws as its
+ *  key's and writes its style before the draw commits, so a new box first shows where it
+ *  stands; `node` answers the node the view drew for a key. */
+export function standStyles(name: string) {
+  const styles = new Map<string, Readonly<Record<string, string>>>();
+  const drawn = new Map<string, PaintNode>();
+  const write = (key: string) => {
+    const node = drawn.get(key);
+    const style = styles.get(key);
+    if (node && style) Object.assign(node.style, style);
+  };
   // Stands `node` as the frame or box `key` names, until the release it returns.
   const stand = (key: string, node: PaintNode) => {
     drawn.set(key, node);
@@ -510,11 +518,14 @@ export function paintHomes(name: string) {
     };
   };
   return {
-    atom: homes.atom,
-    place,
+    styles,
+    set(key: string, style: Readonly<Record<string, string>>) {
+      styles.set(key, style);
+      write(key);
+    },
     node: (key: string) => drawn.get(key) ?? null,
-    /** A frame or box the view draws, standing as its key's, whose style the set writes
-     *  before the draw commits. */
+    // A Mount that runs before the commit may require no service, a Scope included, so
+    // `Stand` waits out its element's life rather than acquiring the node in a Scope.
     Stand: Mount.make(
       `${name}.stand`,
       { args: { key: Schema.String }, beforeCommit: true },

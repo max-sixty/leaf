@@ -35,7 +35,6 @@
  * its ink, so the layer is hidden from assistive technology. */
 import {
   Atom,
-  AtomRegistry,
   Component,
   Effect,
   Equal,
@@ -289,15 +288,13 @@ function standing({ box, target, frame, at }      ) {
 
 // The ink's placement: every mark stood over its frame in a rendering pass, again as the
 // marks change and as the page moves under them (`inkShifted`), which may leave every
-// mark as it was and move where its frame stands.
+// mark as it was and move where its frame stands, both of which `inkAtom` reads.
 const PlaceInk = Mount.make("DrawingInk.place", {}, (layer             ) =>
   Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
     let marks                  = [];
     let frame = 0;
     let observed = new Set         ();
     const sizes = sizeObserver(inkShifted);
-    const unfollow = registry.subscribe(inkMoved, () => marks.length && schedule());
     const place = () => {
       frame = 0;
       const items = marks.flatMap((mark) => {
@@ -320,23 +317,20 @@ const PlaceInk = Mount.make("DrawingInk.place", {}, (layer             ) =>
       for (const target of watched) if (!observed.has(target)) sizes.observe(target);
       observed = watched;
     };
-    const schedule = () => {
-      if (!frame) frame = nextRender(place);
-    };
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         cancelRender(frame);
         sizes.disconnect();
-        unfollow();
       }),
     );
     yield* Atom.toStream(inkAtom).pipe(
       Stream.runForEach((next) =>
         Effect.sync(() => {
           marks = next;
-          if (marks.length) return schedule();
-          cancelRender(frame);
-          place();
+          if (!marks.length) {
+            cancelRender(frame);
+            place();
+          } else if (!frame) frame = nextRender(place);
         }),
       ),
       Effect.forkScoped,

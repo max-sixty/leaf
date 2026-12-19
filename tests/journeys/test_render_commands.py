@@ -13,7 +13,6 @@ from browser.test_render_commands import (
     FILM_DECLARATION,
     FILM_PAGE,
     TOUCH_ONLY,
-    TOUCH_ONLY_MODULE,
     no_browser,
     restate,
     unnamed_browser,
@@ -1278,7 +1277,9 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
         leaf_page("Touch only", '<lf-touch-only id="touch-only"></lf-touch-only>'),
         packages=(),
         layer_registry={"lf-touch-only": TOUCH_ONLY},
-        layer_widgets={"lf-touch-only.js": TOUCH_ONLY_MODULE},
+        layer_widgets={
+            "lf-touch-only.js": (WIDGET_FIXTURES / "touch-refusing.js").read_text()
+        },
     )
     monkeypatch.setattr(
         render_command_model,

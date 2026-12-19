@@ -41,7 +41,12 @@
  * action as that draft's generation, which empties the dialog once the log takes it and
  * gives the words back if it refuses them. The verb asks for the agent's attention:
  * Fleet's agent starts the session and answers in a thread on the page
- * (`instructions/author.md`).
+ * (`instructions/author.md`). End session, beside Park in a row's popover, records
+ * the `end` action naming the row's page, which asks for the agent's attention the
+ * same way: Fleet's agent ends that session in its harness, or asks the user first
+ * where ending it would lose work. No confirmation precedes the press, since the
+ * agent's check stands between it and the end, ⌘Z takes the request back, and each
+ * harness keeps an ended session's conversation.
  *
  * Keys beyond the rail's `j`/`k` steps (which open the page): ArrowDown/ArrowUp on a
  * row move focus without opening it, ArrowUp from the first row returns to a filter
@@ -248,6 +253,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   ToggleSection: { section: CollapsibleSectionSchema },
   PopoverToggled: { pageKey: Schema.String, open: Schema.Boolean },
   TogglePark: { pageKey: Schema.String },
+  EndSession: { pageKey: Schema.String },
   ToggleSweep: {},
   StepSweep: { delta: Schema.Number },
   FocusPage: {},
@@ -1049,6 +1055,12 @@ function renderPopoverContent(
         .attr("disabled", exhibit ? "" : undefined)
         .on("click", FleetMessage.TogglePark({ pageKey: page.page_key }))
         .children(parked ? "Unpark" : "Park"),
+      h.button
+        .attrs(pressAttributes("word", "lf-fleet-pop-act"))
+        .attrs({ popovertarget: popId, popovertargetaction: "hide" })
+        .attr("disabled", exhibit ? "" : undefined)
+        .on("click", FleetMessage.EndSession({ pageKey: page.page_key }))
+        .children("End session"),
       page.url
         ? h.a
             .class("lf-fleet-pop-link")
@@ -1451,6 +1463,26 @@ const Fleet = Html.component({
       const { fields, record, focus } = parking(pages, $.props, $.model, page);
       const step = $.evolve(fields).run(record);
       return focus ? step.run(focus) : step;
+    },
+    EndSession: ($, { pageKey }) => {
+      const page = ($.reads.pages ?? NO_PAGES).find(
+        (entry) => entry.page_key === pageKey,
+      );
+      if (!page) return $.model;
+      return $.evolve({})
+        .run(
+          RecordAction.make({
+            verb: "end",
+            detail: { page_key: pageKey },
+            says: `Asked to end ${page.title}`,
+          }).pipe(Command.asNoop),
+        )
+        .run(
+          Announce.make({
+            words: `Asked to end ${page.title}. The answer arrives in Threads.`,
+            shown: true,
+          }),
+        );
     },
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });

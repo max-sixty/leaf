@@ -107,6 +107,19 @@
           "required": ["prompt"]
         },
         "attention": true
+      },
+      "end": {
+        "detail": {
+          "properties": {
+            "page_key": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["page_key"]
+        },
+        "unit": "page_key",
+        "attention": true
       }
     },
     "example": "<lf-fleet id=\"fleet\" source=\"fleet-order\"></lf-fleet>",

@@ -119,8 +119,8 @@ ANTIGRAVITY_MODEL = "pro"
 LOOPBACK_TIMEOUT = 30
 
 
-class LaunchError(Exception):
-    """A launch that didn't start, in words for the user."""
+class HarnessError(Exception):
+    """A step a harness didn't take, in words for the user."""
 
 
 def launch_environment(environ: dict[str, str]) -> dict[str, str]:
@@ -150,14 +150,14 @@ def run(argv: list[str], env: dict[str, str], cwd: Path | None = None):
             text=True,
         )
     except FileNotFoundError as error:
-        raise LaunchError(f"`{argv[0]}` is not installed on this machine") from error
+        raise HarnessError(f"`{argv[0]}` is not installed on this machine") from error
     except ValueError as error:
-        raise LaunchError(f"`{argv[0]}` can't take these words: {error}") from error
+        raise HarnessError(f"`{argv[0]}` can't take these words: {error}") from error
 
 
-def failure(step: str, result: subprocess.CompletedProcess) -> LaunchError:
+def failure(step: str, result: subprocess.CompletedProcess) -> HarnessError:
     detail = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
-    return LaunchError(f"{step} failed: {detail}")
+    return HarnessError(f"{step} failed: {detail}")
 
 
 def git(repo: Path, *args: str, env: dict[str, str]):
@@ -168,9 +168,9 @@ def worktree(repo: Path, branch: str, env: dict[str, str]) -> Path:
     """The worktree `branch` has in `repo`'s repository, made if it has none."""
     listed = git(repo, "worktree", "list", "--porcelain", env=env)
     if listed.returncode:
-        raise LaunchError(f"{repo} is not a git repository")
+        raise HarnessError(f"{repo} is not a git repository")
     if run(["git", "check-ref-format", "--branch", branch], env).returncode:
-        raise LaunchError(f"{branch!r} is not a valid branch name")
+        raise HarnessError(f"{branch!r} is not a valid branch name")
     exists = not git(
         repo, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}", env=env
     ).returncode
@@ -220,10 +220,13 @@ def start_claude_code(
     return found[1] if found else None
 
 
-class StagingServer:
-    """The Codex app's own App Server, run to stage a chat without starting a turn."""
+class CodexAppServer:
+    """The Codex app's own App Server, run for a few requests: staging a chat without
+    starting a turn, or archiving one (`end.py`)."""
 
     def __init__(self, cwd: Path, env: dict[str, str]):
+        if not CODEX_BINARY.is_file():
+            raise HarnessError(f"Codex sessions need the Codex app at {CODEX_APP}")
         self.process = subprocess.Popen(
             [str(CODEX_BINARY), "app-server"],
             cwd=cwd,
@@ -241,6 +244,17 @@ class StagingServer:
         self.input.write(json.dumps(message) + "\n")
         self.input.flush()
 
+    def initialize(self) -> None:
+        """The handshake each connection to an App Server opens with."""
+        self.request(
+            "initialize",
+            {
+                "clientInfo": {"name": "leaf_fleet", "version": "1"},
+                "capabilities": {"experimentalApi": True},
+            },
+        )
+        self.send({"method": "initialized"})
+
     def request(self, method: str, params: dict) -> dict:
         self.sequence += 1
         self.send({"id": self.sequence, "method": method, "params": params})
@@ -248,9 +262,10 @@ class StagingServer:
             message = json.loads(line)
             if message.get("id") == self.sequence:
                 if "error" in message:
-                    raise LaunchError(f"Codex {method} failed: {message['error']}")
+                    error = message["error"]["message"]
+                    raise HarnessError(f"Codex {method} failed: {error}")
                 return message["result"]
-        raise LaunchError(f"Codex's app server exited during {method}")
+        raise HarnessError(f"Codex's app server exited during {method}")
 
     def close(self) -> int:
         self.input.close()
@@ -260,18 +275,9 @@ class StagingServer:
 
 
 def start_codex(cwd: Path, prompt: str, model: str | None, env: dict[str, str]) -> str:
-    if not CODEX_BINARY.is_file():
-        raise LaunchError(f"Codex launches need the Codex app at {CODEX_APP}")
-    server = StagingServer(cwd, env)
+    server = CodexAppServer(cwd, env)
     try:
-        server.request(
-            "initialize",
-            {
-                "clientInfo": {"name": "leaf_fleet", "version": "1"},
-                "capabilities": {"experimentalApi": True},
-            },
-        )
-        server.send({"method": "initialized"})
+        server.initialize()
         # The app starts the chat's first turn on the model the chat saved.
         params = {
             "cwd": str(cwd),
@@ -303,7 +309,7 @@ def start_codex(cwd: Path, prompt: str, model: str | None, env: dict[str, str]) 
         # An error the staging raised says more than the exit it led to.
         status = server.close()
     if status:
-        raise LaunchError(f"Codex's app server exited with status {status}")
+        raise HarnessError(f"Codex's app server exited with status {status}")
     url = f"codex://threads/{thread['id']}"
     for step, argv in (
         (
@@ -323,7 +329,7 @@ def start_codex(cwd: Path, prompt: str, model: str | None, env: dict[str, str]) 
     ):
         result = run(argv, env, cwd)
         if result.returncode:
-            raise LaunchError(f"{failure(step, result)}; the chat is {url}")
+            raise HarnessError(f"{failure(step, result)}; the chat is {url}")
     return thread["id"]
 
 
@@ -349,7 +355,7 @@ def antigravity_endpoint() -> tuple[str, str]:
         except (urllib.error.URLError, OSError, ValueError):
             continue
         return endpoint
-    raise LaunchError("Antigravity launches need the Antigravity app running")
+    raise HarnessError("Antigravity launches need the Antigravity app running")
 
 
 def antigravity_call(endpoint: tuple[str, str], method: str, payload: dict) -> dict:
@@ -416,12 +422,14 @@ def start_antigravity(
     try:
         created = antigravity_call(endpoint, "CreateConversation", payload)
     except (urllib.error.URLError, OSError, ValueError) as error:
-        raise LaunchError(
+        raise HarnessError(
             f"Antigravity's CreateConversation failed: {error}"
         ) from error
     conversation = (created.get("conversation") or {}).get("id")
     if not conversation:
-        raise LaunchError(f"Antigravity created no conversation: {json.dumps(created)}")
+        raise HarnessError(
+            f"Antigravity created no conversation: {json.dumps(created)}"
+        )
     return conversation
 
 
@@ -430,28 +438,28 @@ def text_field(request: dict, name: str) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
-        raise LaunchError(f"`{name}` must be a string")
+        raise HarnessError(f"`{name}` must be a string")
     return value.strip() or None
 
 
 def launch_session(request: object) -> dict:
     if not isinstance(request, dict):
-        raise LaunchError("the request must be a JSON object")
+        raise HarnessError("the request must be a JSON object")
     harness = text_field(request, "harness")
     if harness not in HARNESSES:
-        raise LaunchError(f"`harness` must be one of {', '.join(HARNESSES)}")
+        raise HarnessError(f"`harness` must be one of {', '.join(HARNESSES)}")
     prompt = text_field(request, "prompt")
     repo = text_field(request, "repo")
     if not prompt or not repo:
-        raise LaunchError("`prompt` and `repo` are required")
+        raise HarnessError("`prompt` and `repo` are required")
     branch, model = text_field(request, "branch"), text_field(request, "model")
     env = launch_environment(dict(os.environ))
     try:
         cwd = Path(repo).expanduser().resolve()
     except (RuntimeError, ValueError, OSError) as error:
-        raise LaunchError(f"{repo!r} is not a path: {error}") from error
+        raise HarnessError(f"{repo!r} is not a path: {error}") from error
     if not cwd.is_dir():
-        raise LaunchError(f"{cwd} is not a directory")
+        raise HarnessError(f"{cwd} is not a directory")
     if branch:
         cwd = worktree(cwd, branch, env)
     start = {"claude-code": start_claude_code, "codex": start_codex}.get(
@@ -472,7 +480,7 @@ def main() -> int:
     else:
         try:
             result = launch_session(request)
-        except LaunchError as error:
+        except HarnessError as error:
             result = {"ok": False, "error": str(error)}
     harness = request.get("harness") if isinstance(request, dict) else None
     print(json.dumps({"ok": result["ok"], "harness": harness, **result}))

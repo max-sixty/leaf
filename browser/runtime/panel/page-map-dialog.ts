@@ -48,9 +48,10 @@
    them; the rows they reach are the ones the search shows, read from the groups rather
    than from the list as drawn, so nothing but the search hides a row. A
    finger opens the map on its first row rather than in the search, since focusing the
-   search raises a soft keyboard over the list the finger came to tap. A disclosure's
-   deferred child arrival yields to newer input while its revealed choices stay
-   available. */
+   search raises a soft keyboard over the list the finger came to tap. A focus a
+   contribution asks for an entry whose row the map stands, as a disclosure's press asks
+   for the first entry it reveals, lands once the draw that stands the row has committed
+   (`LandAsked`, features/contribution-controls.js), unless the user has acted since. */
 
 import {
   Atom,
@@ -70,7 +71,6 @@ import {
 import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
-import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -104,11 +104,12 @@ import {
   searchFieldView,
 } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
-import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import {
+  AskedControlFocus,
   contributionControl,
   contributionHostTag,
+  landAsked,
   entryAttributes,
   receiptAttributes,
   standContributionControl,
@@ -344,6 +345,8 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Dismissed: {},
   // The entries, or what their rows say, changed.
   Refreshed: {},
+  // A contribution asked for the user on an entry whose row the map stands.
+  Asked: {},
   // The dialog closed: by the map, or by the browser itself.
   Closed: {},
 });
@@ -468,8 +471,10 @@ export const pressMapItemLayer = ({
 
 /** Press a contributed row. A disclosure that owns another contributed control unfolds
  *  within the map: the first press can then reveal the exact second action without
- *  closing the only surface where a spilled contribution is reachable. Any other press
- *  runs the contribution as the map closes, handing the user back to `returnTo`. */
+ *  closing the only surface where a spilled contribution is reachable, and asks for the
+ *  user on the first entry it reveals, else on itself, which the map lands as its draw
+ *  shows it (`LandAsked`). Any other press runs the contribution as the map closes,
+ *  handing the user back to `returnTo`. */
 const PressMapControl = UiCommand.make(
   "PageMap.control",
   { args: { action: ActionSchema, returnTo: Schema.NullOr(ElementRefSchema) } },
@@ -477,29 +482,29 @@ const PressMapControl = UiCommand.make(
     Effect.gen(function* () {
       if (action.kind !== "control") return Component.noop;
       const { offered, record } = action;
+      const { registration } = offered.source();
       const control = contributionControl(offered.source(), record.key, "map");
       if (!control) return Component.noop;
       const relation = record.relation;
       if (relation?.kind === "entries") {
-        const refs = yield* Renderer.Refs;
-        const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-        const currentIntent = retainUserIntent({
-          available: () => Boolean(dialog?.open),
-        });
-        offered.source().registration.activate(record.key, { origin: control });
-        nextRender(() => {
-          if (!currentIntent()) return;
-          const revealed = relation.keys
-            .map((key) => offered.source().registration.control(key, "map", true))
-            .find((candidate) => candidate?.checkVisibility());
-          focusDestination(revealed ?? control, "move");
-        });
+        registration.activate(record.key, { origin: control });
+        const revealed = relation.keys.find((key) => registration.entry(key)?.visible);
+        registration.focus(revealed ?? record.key, "move", "map");
         return Component.noop;
       }
       yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
-      offered.source().registration.activate(record.key, { origin: control });
+      registration.activate(record.key, { origin: control });
       return Component.noop;
     }),
+);
+
+// Lands the focus a contribution asked for on the map's row for it, once the draw that
+// stands that row has committed (features/contribution-controls.js, `landAsked`).
+const LandAsked = UiCommand.make("PageMap.landAsked", { args: {} }, () =>
+  Effect.sync(() => {
+    landAsked("map");
+    return Component.noop;
+  }),
 );
 
 // Each row's Mount: the arrival of the receipt it shows, and a contributed row standing
@@ -850,6 +855,13 @@ export const PageMap = Html.component({
   reads: {
     sheet: { provider: PageMapSheet, onChange: () => PageMapMessage.Refreshed() },
     row: PageMapFocusedRow,
+    asked: {
+      provider: AskedControlFocus,
+      onChange: (asked) =>
+        asked?.stands.some(({ surface }) => surface === "map")
+          ? PageMapMessage.Asked()
+          : undefined,
+    },
   },
 }).make({
   subscriptions: () => [HoldPlace],
@@ -952,6 +964,7 @@ export const PageMap = Html.component({
         ? $.run(HtmlCommand.focus(SearchRef, noop))
         : $.model;
     },
+    Asked: ($) => ($.model.closing ? $.model : $.run(LandAsked.make({}))),
     // The dialog's `close`, which the map's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(PageMapEvents.RequestedClose()),

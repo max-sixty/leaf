@@ -10,7 +10,6 @@
 import { followKeys, invalidateKeys, type AtomRead } from "../base/state-atom.js";
 import {
   contributionControl,
-  contributionContains,
   contributionHasCurrentLocation,
   forgetContributionControls,
   requestControlFocus,
@@ -49,13 +48,11 @@ export type ContributionSource = {
   registration: ContributionRegistration;
 };
 type ContributionRegistration = {
-  entry: (key: string) => OwnedEntry | null;
   control: (
     key: string,
     surface?: ContributionSurface | null,
     visible?: boolean,
   ) => Element | null;
-  contains: (node: Node | null) => boolean;
   hasCurrentLocation: () => boolean;
   activate: (key: string, context?: ActivationRequest) => boolean;
   activateReading: (id: string) => boolean;
@@ -151,13 +148,7 @@ export function registerContribution({
     visible: boolean = false,
   ) => contributionControl(offered, entryKey, surface, visible);
   const registration: ContributionRegistration = Object.freeze({
-    entry(entryKey) {
-      return entry(text(entryKey));
-    },
     control,
-    contains(node) {
-      return contributionContains(offered, node);
-    },
     hasCurrentLocation() {
       return contributionHasCurrentLocation(offered);
     },

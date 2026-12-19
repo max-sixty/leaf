@@ -56,7 +56,7 @@ export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
 // The margin's own registration, which a widget reaches through `Contribute`
 // (effect-widget.js) and the suite calls directly, with every option it takes.
-export { registerContribution } from "./features/contributions.js";
+export { contributionEntries, registerContribution } from "./features/contributions.js";
 export { NOTICE_MS } from "./transport/notifications.js";
 import { Notifications,                           } from "./transport/notifications.js";
 import { Errors,                    } from "./transport/errors.js";

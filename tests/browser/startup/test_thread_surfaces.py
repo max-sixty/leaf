@@ -9,7 +9,7 @@ from in_page import (
     startup_thread_surfaces,
     thread_reading,
 )
-from interact_support import append_carried_log_record, wait_for
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS
@@ -128,65 +128,6 @@ def _open_seat_page(browser, serve):
         },
         "example": '<lf-test-surface id="surface-example"></lf-test-surface>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ThreadCards } from '/runtime/threads.js';
-
-const Message = UiSchema.TaggedEnum({
-  SetSeated: { seated: Schema.Boolean },
-});
-
-const SurfaceControl = Mount.makeStream(
-  'TestSurfaceControl',
-  { args: {} },
-  (node) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        const host = node.closest('lf-test-surface');
-        if (!host) return;
-        Object.defineProperty(host, 'seated', {
-          configurable: true,
-          set(seated) {
-            Queue.offerUnsafe(queue, Message.SetSeated({ seated: Boolean(seated) }));
-          },
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.seated; }));
-      }),
-    ),
-);
-
-const TestSurface = Html.component({
-  name: 'TestSurface',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ seated: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ seated: true }),
-  update: {
-    SetSeated: ($, { seated }) => ({ seated }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(SurfaceControl({}))
-      .children(
-        ['first', 'second'].map((key) =>
-          h.section
-            .key(key)
-            .attrs(datumMarks(key, null))
-            .children(
-              h.p.key('words').children(`${h.props.id ?? ''} ${key} datum`),
-              model.seated
-                ? ThreadCards(h, { key: `cards-${key}`, props: { datum: key, class: 'test-outlet' } })
-                : null,
-            ),
-        ),
-      ))),
-});
-
-export default defineWidget('lf-test-surface', TestSurface);
-"""
     roots = [f"{index:032x}" for index in range(1, 4)]
     page = open_page(
         browser,
@@ -199,7 +140,11 @@ export default defineWidget('lf-test-surface', TestSurface);
                     '<lf-test-surface id="healthy"></lf-test-surface>',
                 ),
                 layer_registry={"lf-test-surface": entry},
-                layer_widgets={"lf-test-surface.js": module},
+                layer_widgets={
+                    "lf-test-surface.js": (
+                        WIDGET_FIXTURES / "thread-surface.js"
+                    ).read_text()
+                },
                 events=[
                     {
                         "id": root,
@@ -409,62 +354,6 @@ def test_a_thread_surface_without_an_id_reports_its_failure(browser, serve):
         "attributes": {"properties": {}},
         "example": '<lf-test-card id="card-example">A card.</lf-test-card>',
     }
-    module = """
-import { Atom, Html, Schema, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ComposeThread, ThreadCards, readThreads } from '/runtime/threads.js';
-import { actionPress, offerAttributes } from '/runtime/lib/controls.js';
-
-const CardCommentable = UiAtom.family(
-  Atom.family((id) =>
-    Atom.make((get) => (id ? Boolean(readThreads(get, id).commentable) : false)),
-  ),
-  { name: 'TestCard.commentable' },
-);
-
-const Message = UiSchema.TaggedEnum({
-  PressedComment: {},
-});
-
-const TestCard = Html.component({
-  name: 'TestCard',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({}),
-  message: Message,
-  reads: {
-    commentable: {
-      provider: CardCommentable,
-      select: (_model, props) => props.id ?? '',
-    },
-  },
-}).make({
-  init: () => ({}),
-  update: {
-    PressedComment: ($) => $.run(ComposeThread.make({})),
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).children(
-      drawAuthored(h, h.props.children ?? []),
-      h.div
-        .key('threads')
-        .attrs(offerAttributes('div', 'lf-test-threads'))
-        .children(ThreadCards(h, { key: 'cards', props: {} })),
-      actionPress(
-        h,
-        'symbol',
-        'lf-test-comment',
-        undefined,
-        { key: 'comment', action: 'comment' },
-        (press) =>
-          press
-            .attr('hidden', h.reads.commentable ? undefined : '')
-            .on('click', Message.PressedComment()),
-      ),
-    ))),
-});
-
-export default defineWidget('lf-test-card', TestCard);
-"""
     page = open_page(
         browser,
         serve(
@@ -475,7 +364,9 @@ export default defineWidget('lf-test-card', TestCard);
                 "<lf-test-card>A card without one.</lf-test-card>",
             ),
             layer_registry={"lf-test-card": entry},
-            layer_widgets={"lf-test-card.js": module},
+            layer_widgets={
+                "lf-test-card.js": (WIDGET_FIXTURES / "commentable-card.js").read_text()
+            },
         ),
     )
     said = (
@@ -511,51 +402,6 @@ def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
         "content": "empty",
         "example": '<lf-test-seat id="seat-example"></lf-test-seat>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ThreadCards } from '/runtime/threads.js';
-
-const Message = UiSchema.TaggedEnum({
-  SetSeated: { seated: Schema.Boolean },
-});
-
-const SeatControl = Mount.makeStream('test/SeatControl', { args: {} }, (node) =>
-  Stream.callback((queue) =>
-    Effect.gen(function* () {
-      const host = node.closest('lf-test-seat');
-      if (!host) return;
-      Object.defineProperty(host, 'seated', {
-        configurable: true,
-        set(seated) {
-          Queue.offerUnsafe(queue, Message.SetSeated({ seated: Boolean(seated) }));
-        },
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.seated; }));
-    }),
-  ),
-);
-
-const Seat = Html.component({
-  name: 'Seat',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ seated: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ seated: false }),
-  update: {
-    SetSeated: ($, { seated }) => ({ seated }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .key('outlet')
-      .class('test-outlet')
-      .onMount(SeatControl({}))
-      .children(model.seated ? ThreadCards(h, { key: 'cards', props: {} }) : null))),
-});
-
-export default defineWidget('lf-test-seat', Seat);
-"""
     page = open_page(
         browser,
         live_url(
@@ -565,7 +411,11 @@ export default defineWidget('lf-test-seat', Seat);
                     '<h1 id="title">Seats</h1><lf-test-seat id="seat"></lf-test-seat>',
                 ),
                 layer_registry={"lf-test-seat": entry},
-                layer_widgets={"lf-test-seat.js": module},
+                layer_widgets={
+                    "lf-test-seat.js": (
+                        WIDGET_FIXTURES / "late-thread-seat.js"
+                    ).read_text()
+                },
                 events=[
                     {
                         "id": f"{1:032x}",
@@ -611,64 +461,6 @@ def test_moving_a_datum_seat_keeps_the_active_anchored_comment_box_focus_and_car
         },
         "example": '<lf-test-seat id="seat"></lf-test-seat>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ComposeThread, ThreadCards } from '/runtime/threads.js';
-
-const Message = UiSchema.TaggedEnum({
-  SetSide: { side: Schema.NullOr(Schema.Literals(['a', 'b'])) },
-  Compose: {},
-});
-
-const MoveSeatControl = Mount.makeStream('MoveSeatControl', { args: {} }, (node) =>
-  Stream.callback((queue) =>
-    Effect.gen(function* () {
-      const host = node.closest('lf-test-seat');
-      if (!host) return;
-      Object.defineProperty(host, 'side', {
-        configurable: true,
-        set(side) {
-          Queue.offerUnsafe(queue, Message.SetSide({ side }));
-        },
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.side; }));
-    }),
-  ),
-);
-
-const MoveSeat = Html.component({
-  name: 'MoveSeat',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ side: Schema.NullOr(Schema.Literals(['a', 'b'])) }),
-  message: Message,
-}).make({
-  init: () => ({ side: 'a' }),
-  update: {
-    SetSide: ($, { side }) => ({ side }),
-    Compose: ($) => $.run(ComposeThread.make({ datum: 'row' })),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.section
-      .attrs(datumMarks('row', null))
-      .style({ display: 'block', height: '360px', overflow: 'auto' })
-      .onMount(MoveSeatControl({}))
-      .children(
-        h.p.key('label').children('Source row'),
-        h.button.key('open').class('open-compose').on('click', Message.Compose()).children('Comment'),
-        ...(['a', 'b']).map((name) =>
-          h.div
-            .key(`seat-${name}`)
-            .attr('data-seat', name)
-            .children(
-              model.side === name ? ThreadCards(h, { key: `cards-${name}`, props: { datum: 'row' } }) : null,
-            ),
-        ),
-      ))),
-});
-
-export default defineWidget('lf-test-seat', MoveSeat);
-"""
     page = open_page(
         browser,
         serve(
@@ -677,7 +469,11 @@ export default defineWidget('lf-test-seat', MoveSeat);
                 '<h1>Seat handoff</h1><lf-test-seat id="seat"></lf-test-seat>',
             ),
             layer_registry={"lf-test-seat": entry},
-            layer_widgets={"lf-test-seat.js": module},
+            layer_widgets={
+                "lf-test-seat.js": (
+                    WIDGET_FIXTURES / "moving-thread-seat.js"
+                ).read_text()
+            },
             events=[
                 {
                     "id": f"{1:032x}",

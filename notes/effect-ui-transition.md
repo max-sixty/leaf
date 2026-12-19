@@ -218,12 +218,18 @@ have landed. "Completed items" below lists the PRs.
        requirements (`contents`, `drawRoot`, `drawNodes`, `drawSource`, `withKeys`,
        `BlockControls`, `clockWords`, `tooltip` and the panel's and packages' views),
        and the chrome's and the authored drawer's branches on the page's mode.
-     - **E. Reveal and travel land on what the reveal drew.** `reveal` waits for
-       whole-app presentation once a widget-drawn `<details>` toggles
-       (`dom/widget-elements.ts`, `presentedAfterDraw`), so travel into a widget waits on
-       unrelated busy widgets and tasks; it waits on the revealed widgets' own regions,
-       and travel's `afterDraw` on `ready` (`features/anchor-travel.ts`,
-       `scrollToElement`, `scrollToRange`) goes with it.
+     - **E. Reveal and travel land on what the reveal drew: done (#10307).** A reveal's
+       `ready` waits on what it opened and nothing else on the page
+       (`dom/widget-elements.ts`, `reveal`): a widget-drawn `<details>`'s `toggle`, a
+       widget's view Leaf showed until the holder draws it (`records/views.ts`,
+       `Views.reveal`, waited on from the `reveals` stream its widget follows inside the
+       tree, as a switch's restore is, `drawing`), then the regions of the widgets
+       holding the target (`whenWidgetsPresented`). Travel lands as `ready` settles
+       (`features/anchor-travel.ts`), so it lands while an unrelated widget or
+       `pending-task` is still busy. It deleted `presentedAfterDraw`, the last ordinary
+       interaction that waited on whole-app presentation, and travel's two `afterDraw`
+       hops. A widget with no `id` is waited on only for its draw, since no reveal can
+       name its seat's region.
      - **F. The panel's head-press hold: done (#10308).** A press on the thread view's
        head line other than Expand, which refits the view at its new width, holds the
        view's height as it comes, as every hold of the view does:

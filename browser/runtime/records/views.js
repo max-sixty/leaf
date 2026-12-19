@@ -17,7 +17,9 @@
    sets going, since such a widget draws the member its `activeView` names.
 
    Travel to a place inside a hidden member asks `Views.reveal`: Leaf shows the member
-   and publishes it to the holder's widget (`reveals`). */
+   and publishes it to the holder's widget (`reveals`), and the reveal waits for the
+   holder's draw of the member, the same wait the restore takes (`drawing`), from the
+   stream the widget follows, inside its tree. */
 import {
   Atom,
   AtomRegistry,
@@ -188,8 +190,62 @@ export const viewsLayer = Layer.effect(
     const registry = yield* AtomRegistry.AtomRegistry;
     // The document's scope, which owns each wait for a widget to draw a member.
     const owner = yield* Scope.Scope;
-    const hub = yield* PubSub.unbounded                                      ();
+    // Each reveal travel asks for, with the end of its wait for the holder's draw.
+    const hub = yield* PubSub.unbounded
+
+
+
+      ();
     yield* Effect.addFinalizer(() => PubSub.shutdown(hub));
+    // How many widgets follow each holder's reveals (`reveals`). Only a follower can wait
+    // for the holder's draw of a member, since `Renderer.onFlush` reaches the widget's
+    // tree only from inside it, so a reveal waits for that draw only where a widget
+    // follows the holder. Where none does yet, as while the holder's widget loads, the
+    // reveal waits on the holder's region instead (dom/widget-elements.js, `reveal`).
+    // Nothing else says whether a widget follows: the hub doesn't say who subscribes, a
+    // widget with no `id` has no region a reveal can name, and a loaded widget that
+    // follows no reveals has already presented its region.
+    const following = new WeakMap                 ();
+    // The reveal each holder's followers were last told of, and its wait for their draw.
+    const revealing = new WeakMap                                                    ();
+
+    // Waits for the holder's draw of `member`: a flush of the widget's tree that shows
+    // it, or that ends the wait without it, as the holder keeps another member or
+    // `member` leaves the document. A holder with no id keeps nothing, so its wait ends
+    // once `member` is drawn. In that flush it calls `shown` where `member` shows, then
+    // resolves `drawn`. Run from inside the widget's tree, in a Command, Mount or stream
+    // of the widget's own, as `Renderer.onFlush` needs; the wait belongs to the
+    // document, beside the widget's own work, which goes on, and its scope ends the
+    // flush's registration.
+    const drawing = (
+      holder         ,
+      member         ,
+      drawn                            ,
+      shown             = () => {},
+    ) => {
+      // A member already drawn, as by a holder Leaf shows members of, needs no wait.
+      if (member.isConnected && !member.hasAttribute("hidden")) {
+        shown();
+        drawn.resolve();
+        return Effect.void;
+      }
+      return Effect.scoped(
+        Effect.gen(function* () {
+          yield* Renderer.onFlush({
+            after: () => {
+              const superseded =
+                (holder.id !== "" &&
+                  registry.get(lastShownAtom(holder.id)) !== memberIdOf(member)) ||
+                !member.isConnected;
+              if (!superseded && member.hasAttribute("hidden")) return;
+              if (!superseded) shown();
+              drawn.resolve();
+            },
+          });
+          yield* Effect.promise(() => drawn.promise);
+        }),
+      ).pipe(Effect.forkIn(owner, { startImmediately: true }), Effect.asVoid);
+    };
 
     const keep = (holder         , member                ) => {
       // A widget draws its members' `hidden` itself.
@@ -263,36 +319,11 @@ export const viewsLayer = Layer.effect(
           }
           // The widget draws `member` in a flush of its tree that this write sets
           // going, as its `activeView` changes: the place in it is restored once that
-          // flush commits. The wait belongs to the document, beside the widget's
-          // Command, which goes on, so what it does next, such as focusing a tab, comes
-          // before the restore; its scope ends the flush's registration.
-          // A later switch before that flush supersedes this one: once the holder no
-          // longer keeps `member`, the wait ends without restoring. A holder with no
-          // id keeps nothing, so its wait ends once `member` is drawn.
+          // flush commits, after what the widget's Command does next, such as focusing
+          // a tab. A later switch before that flush supersedes this one, and the wait
+          // ends without restoring.
           const restored = Promise.withResolvers      ();
-          let waiting = true;
-          const stands = () =>
-            !holder.id || registry.get(lastShownAtom(holder.id)) === memberIdOf(member);
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* Renderer.onFlush({
-                after: () => {
-                  if (!waiting) return;
-                  const superseded = !stands();
-                  if (
-                    !superseded &&
-                    member.hasAttribute("hidden") &&
-                    member.isConnected
-                  )
-                    return;
-                  waiting = false;
-                  if (!superseded) restore();
-                  restored.resolve();
-                },
-              });
-              yield* Effect.promise(() => restored.promise);
-            }),
-          ).pipe(Effect.forkIn(owner, { startImmediately: true }));
+          yield* drawing(holder, member, restored, restore);
           begin(holder, member, switching, false, restored.promise);
         }),
       reveal: (holder, member) => {
@@ -300,18 +331,41 @@ export const viewsLayer = Layer.effect(
           viewMembers(holder).find(
             (each) => each !== member && !each.hasAttribute("hidden"),
           ) ?? null;
-        if (!from && !member.hasAttribute("hidden")) return;
+        if (!from && !member.hasAttribute("hidden")) return Promise.resolve();
         const switching = plan(holder, member, from);
         // A reveal of the member the holder already keeps, which its widget hasn't
-        // drawn yet while another still shows, as one link's travel asks twice.
-        if (from && !switching.changes) return;
+        // drawn yet while another still shows, as one link's travel asks twice for its
+        // destination and its focus, waits for the draw the first asked for.
+        if (from && !switching.changes) {
+          const asked = revealing.get(holder);
+          return asked?.member === member ? asked.drawn : Promise.resolve();
+        }
         begin(holder, member, switching, true);
-        PubSub.publishUnsafe(hub, { holder, member });
+        const drawn = Promise.withResolvers      ();
+        PubSub.publishUnsafe(hub, { holder, member, drawn });
+        if (!following.get(holder)) return Promise.resolve();
+        revealing.set(holder, { member, drawn: drawn.promise });
+        return drawn.promise;
       },
       reveals: (holder) =>
-        Stream.fromPubSub(hub).pipe(
-          Stream.filter((revealed) => revealed.holder === holder),
-          Stream.map(({ member }) => member),
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const revealed = yield* PubSub.subscribe(hub);
+            yield* Effect.acquireRelease(
+              Effect.sync(() =>
+                following.set(holder, (following.get(holder) ?? 0) + 1),
+              ),
+              () =>
+                Effect.sync(() =>
+                  following.set(holder, (following.get(holder) ?? 1) - 1),
+                ),
+            );
+            return Stream.fromSubscription(revealed).pipe(
+              Stream.filter((reveal) => reveal.holder === holder),
+              Stream.tap(({ member, drawn }) => drawing(holder, member, drawn)),
+              Stream.map(({ member }) => member),
+            );
+          }),
         ),
     });
   }),

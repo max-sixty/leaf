@@ -1438,9 +1438,9 @@ def test_a_second_toggle_before_the_next_frame_holds(browser, serve):
         }), {once: true});
         summary.click();
       };
-      summary.click();
-      requestAnimationFrame(again);
+      summary.addEventListener('click', () => requestAnimationFrame(again), {once: true});
     }""")
+    details.locator("summary").click()
     page.wait_for_function("() => window.secondToggle !== undefined")
     # The second `toggle` reports the press's own change rather than one a write of
     # `open` merged away.

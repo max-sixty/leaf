@@ -1,11 +1,11 @@
 /* Compiled from glide.ts by build/typescript.mjs; edit that file. */ /* `GlideRows`: the rows of `<lf-fleet>`'s rail sliding to where a settle puts them.
  *
- * When the reader looks away from the rail, rows held above their bands move down to
- * their page's own (`settleRailDemotions`), and each row or band head whose place
- * changed glides from where it stood, as a board's cards do (`motion`, over the theme's
- * `--lf-motion-mark`), so the eye can follow the move. The Model counts each such
- * settle (`glide`); any other change to the rail's order redraws at once, since the
- * user made it or it arrived while they read.
+ * When the reader leaves the rail or looks away from it, the rows held there while they
+ * were in it move to their places (`syncRailOrder`), and each row or band head whose
+ * place changed glides from where it stood, as a board's cards do (`motion`, over the
+ * theme's `--lf-motion-mark`), so the eye can follow the move. The Model counts each
+ * such release (`glide`); any other change to the rail's order redraws at once, since
+ * the user made it or it arrived while they read.
  *
  * A glide needs where each row stood before the draw that moves it. Effect UI's form
  * for that, `Renderer.onFlush`, hears every write to the page, so the Mount keeps each

@@ -69,7 +69,7 @@ from leaf_website import SITE_MANIFEST
 SITE = ROOT / ".tmp" / "site"
 # The site build, run from ROOT (`leaf_dev.commands.site.build`).
 BUILD_SITE = [sys.executable, "-m", "leaf_dev", "site", "build"]
-SCRIPT = Path(__file__).with_suffix(".js")
+SCRIPT = Path(__file__).parent / "in_page" / "website.js"
 
 
 def asset_site(out: Path) -> Path:

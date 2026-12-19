@@ -4,16 +4,15 @@ and restoring a remembered selection."""
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from in_page import diff_holds, focus, navigation_reading_place, reading_regions
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
 from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
-from render_cases_widgets import HOLD_DIFF_RENDER
 from render_harness import (
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     leaf_page,
     open_page,
     panel_control,
@@ -55,37 +54,13 @@ def test_restoring_a_reading_start_paints_its_continuation_before_the_frame(
             )
         ),
     )
-    page.evaluate("""async () => {
-      const api = await window.__lfCheckApi();
-      const host = document.querySelector('#reading');
-      window.reading = {api, host, region: api.readingRegionFor(host)};
-    }""")
-    expect(page.locator("#reading")).to_have_attribute("data-lf-more-below", "")
-    page.evaluate("""() => {
-      const p = window.reading;
-      p.place = p.api.capturePlace(p.region);
-      p.host.scrollTop = p.host.scrollHeight;
-    }""")
-    expect(page.locator("#reading")).not_to_have_attribute("data-lf-more-below", "")
+    reading = page.locator("#reading")
+    expect(reading).to_have_attribute("data-lf-more-below", "")
+    navigation_reading_place.scroll_away_from(reading)
+    expect(reading).not_to_have_attribute("data-lf-more-below", "")
     # A resize restoration happens after this frame's native scroll delivery.
     # Read in its microtask checkpoint: waiting for a frame hides the stale cue.
-    restored = page.evaluate("""() => new Promise(resolve => {
-      const p = window.reading;
-      let started = false;
-      const observer = new ResizeObserver(() => {
-        if (!started) {
-          requestAnimationFrame(() => {started = true; p.host.style.height = '220px'});
-          return;
-        }
-        p.api.restorePlace(p.place, p.region);
-        queueMicrotask(() => {
-          observer.disconnect();
-          resolve({top:p.host.scrollTop,
-            more:p.host.hasAttribute('data-lf-more-below')});
-        });
-      });
-      observer.observe(p.host);
-    })""")
+    restored = navigation_reading_place.restore_as_the_box_resizes(page)
     assert restored == {"top": 0, "more": True}
 
 
@@ -103,32 +78,18 @@ def test_a_dialog_popover_exposes_its_reading_region_only_while_open(browser, se
             )
         ),
     )
-    reading = """async () => {
-      const api = await window.__lfCheckApi();
-      const body = document.getElementById('pop-list');
-      return {
-        behavior: api.regionScrollBehavior(body),
-        scroller: api.effectiveScroller(body) === body ? 'body' : 'page',
-        listed: api.unconcealedReadingRegions().some((r) => r.body === body),
-      };
-    }"""
-    assert page.evaluate(reading) == {
-        "behavior": "flow",
-        "scroller": "page",
-        "listed": False,
-    }
+    body = page.locator("#pop-list")
+
+    def reading():
+        read = reading_regions.reading_of(body)
+        return {key: read[key] for key in ("behavior", "scroller", "listed")}
+
+    closed = {"behavior": "flow", "scroller": "page", "listed": False}
+    assert reading() == closed
     page.evaluate("() => document.getElementById('pop').showPopover()")
-    assert page.evaluate(reading) == {
-        "behavior": "bounded",
-        "scroller": "body",
-        "listed": True,
-    }
+    assert reading() == {"behavior": "bounded", "scroller": "own", "listed": True}
     page.evaluate("() => document.getElementById('pop').hidePopover()")
-    assert page.evaluate(reading) == {
-        "behavior": "flow",
-        "scroller": "page",
-        "listed": False,
-    }
+    assert reading() == closed
 
 
 # Authored controls distinguish resuming Tab at the reading from restarting at the top.
@@ -623,98 +584,8 @@ ITEMS_LAYER = {
     },
 }
 ITEMS_WIDGETS = {
-    "lf-items.js": """
-import { Command, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, WidgetReveal, drawRoot } from '/runtime/effect-widget.js';
-
-const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
-const ItemsMsg = UiSchema.TaggedEnum({
-  Asked: { id: Schema.Number, key: Schema.String },
-  Show: { item: Schema.String, shown: Schema.NullOr(Shown) },
-});
-
-// An item other than the one drawn arrives a moment after it is asked for.
-const Fetch = Command.make(
-  'test/FetchItem',
-  { args: { item: Schema.String, shown: Shown } },
-  ({ item, shown }) =>
-    Effect.as(
-      Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50))),
-      ItemsMsg.Show({ item, shown }),
-    ),
-);
-
-const Items = Html.component({
-  name: 'Items',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ item: Schema.String, shown: Schema.NullOr(Shown) }),
-  message: ItemsMsg,
-  reads: {
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? ItemsMsg.Asked(trip) : undefined),
-      report: (model) => model.shown,
-    },
-  },
-}).make({
-  init: () => ({ item: 'a', shown: null }),
-  update: {
-    Asked: ($, { id, key }) => {
-      const [item] = key.split('/');
-      if (!['a', 'b'].includes(item)) return $.evolve({ shown: () => ({ id, at: null }) });
-      const shown = { id, at: key };
-      return item === $.model.item
-        ? $.evolve({ shown: () => shown })
-        : $.run(Fetch.make({ item, shown }));
-    },
-    Show: ($, { item, shown }) => $.evolve({ item, shown: () => shown }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).children(
-      ...['a', 'b'].map((item) =>
-        h.button
-          .key(`show-${item}`)
-          .attr('data-show', item)
-          .on('click', ItemsMsg.Show({ item, shown: null }))
-          .children(`Item ${item}`),
-      ),
-      ...[1, 2, 3, 4].map((part) =>
-        h.p
-          .key(`${model.item}-${part}`)
-          .attr('data-item', model.item)
-          .attr('data-part', String(part))
-          .attr('data-lf-address', `${model.item}/${part}`)
-          .style({ minHeight: '400px' })
-          .children(`Item ${model.item}, part ${part}.`),
-      ),
-    ))),
-});
-
-export default defineWidget('lf-items', Items);
-""",
-    "lf-item-link.js": """
-import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
-import { defineWidget, Navigate, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-const Message = UiSchema.TaggedEnum({Clicked: {}});
-const ItemLink = Html.component({
-  name: 'ItemLink',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({}),
-  message: Message,
-}).make({
-  init: () => ({}),
-  update: {
-    Clicked: ($) => $.run(
-      Navigate.make({
-        to: {datum: $.props.attrs?.key ?? '', reference: 'for', success: '', missing: '', focus: true},
-      }).pipe(Command.map(() => Component.noop)),
-    ),
-  },
-  view: (h) => drawRoot(h, (root) => root.children(h.button.on('click', Message.Clicked()).children(`Open ${h.props.attrs?.key ?? ''}`))),
-});
-export default defineWidget('lf-item-link', ItemLink);
-""",
+    "lf-items.js": (WIDGET_FIXTURES / "reveal-items.js").read_text(),
+    "lf-item-link.js": (WIDGET_FIXTURES / "item-link.js").read_text(),
 }
 
 
@@ -863,20 +734,7 @@ def test_a_rename_waiting_on_a_navigation_names_only_its_own_entry(browser, serv
     renames only the entry it was asked on: once a newer navigation has moved the user
     to another entry, it is dropped rather than overwriting that entry's address."""
     page = open_page(browser, serve(leaf_page("Renames", "<h1>Renames</h1>")))
-    page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          navigation.addEventListener('navigate', (event) => {
-            if (event.destination.url.endsWith('#slow'))
-              event.intercept({handler: () => new Promise(() => {})});
-          });
-          const slow = navigation.navigate('#slow');
-          api.replaceEntry(new URL('#renamed', location.href));
-          await navigation.navigate('#other').committed;
-          await slow.finished.catch(() => {});
-          await new Promise((resolve) => setTimeout(resolve));
-        }"""
-    )
+    navigation_reading_place.rename_during_navigation(page)
     assert page.url.endswith("#other")
 
 
@@ -886,19 +744,7 @@ def test_a_revision_s_reload_during_a_navigation_carries_its_mark(browser, serve
     mark rather than a rename that waited and was dropped when the user moved on."""
     page = open_page(browser, serve(leaf_page("Reloads", "<h1>Reloads</h1>")))
     with page.expect_request(lambda request: request.is_navigation_request()) as reload:
-        page.evaluate(
-            """async () => {
-              const {reloadAt} = await import('/runtime/records/history.js');
-              navigation.addEventListener('navigate', (event) => {
-                if (event.navigationType === 'push')
-                  event.intercept({handler: () => new Promise(() => {})});
-              });
-              navigation.navigate('#slow').finished.catch(() => {});
-              const url = new URL(location.href);
-              url.searchParams.set('_leaf-revision', '2');
-              setTimeout(() => reloadAt(url));
-            }"""
-        )
+        navigation_reading_place.reload_during_navigation(page, "2")
     assert "_leaf-revision=2" in reload.value.url
 
 
@@ -1074,14 +920,10 @@ def test_a_reading_finds_words_drawn_outside_their_blocks_box(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    reading = """async () => {
-      const rp = await window.__lfCheckApi();
-      return rp.readingBlock()?.id ?? null;
-    }"""
-    assert page.evaluate(reading) is None
+    assert navigation_reading_place.block_read(page) is None
     resized(page, 700, 600)
     rendered(page)
-    assert page.evaluate(reading) == "carrier"
+    assert navigation_reading_place.block_read(page) == "carrier"
 
 
 def test_a_reading_made_as_a_jump_lands_reads_the_words_it_brought(browser, serve):
@@ -1099,16 +941,9 @@ def test_a_reading_made_as_a_jump_lands_reads_the_words_it_brought(browser, serv
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    page.evaluate("async () => (await window.__lfCheckApi()).readingBlock()")
+    navigation_reading_place.block_read(page)
     rendered(page)
-    landed = page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          const target = document.getElementById("p250");
-          scrollTo({ top: target.getBoundingClientRect().top + scrollY, behavior: "instant" });
-          return { block: api.readingBlock()?.id, quote: api.capturePlace()?.quote };
-        }"""
-    )
+    landed = navigation_reading_place.jump_then_read(page.locator("#p250"))
     assert landed["block"] == "p250"
     assert landed["quote"].startswith("Paragraph 250 ")
 
@@ -1130,7 +965,6 @@ def test_a_reading_after_a_restyle_reads_the_layout_it_made(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    reading = "async () => (await window.__lfCheckApi()).readingBlock()?.id"
     page.evaluate(
         """() => {
           const target = document.getElementById("p150");
@@ -1138,12 +972,12 @@ def test_a_reading_after_a_restyle_reads_the_layout_it_made(browser, serve):
         }"""
     )
     rendered(page)
-    assert page.evaluate(reading) == "p150"
+    assert navigation_reading_place.block_read(page) == "p150"
     page.evaluate(
         "() => { document.getElementById('p10').style.marginTop = '2000px'; }"
     )
     rendered(page)
-    assert page.evaluate(reading) == "p150"
+    assert navigation_reading_place.block_read(page) == "p150"
 
 
 def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, serve):
@@ -1165,9 +999,7 @@ def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, se
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    on_screen = """async () => [...(await window.__lfCheckApi()).blocksOnScreen()]
-      .map(([block]) => block.id)"""
-    assert "toc0" in page.evaluate(on_screen)
+    assert "toc0" in navigation_reading_place.blocks_on_screen_read(page)
     page.evaluate(
         """() => {
           const target = document.getElementById("p200");
@@ -1175,7 +1007,7 @@ def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, se
         }"""
     )
     rendered(page)
-    assert {"toc0", "p200"} <= set(page.evaluate(on_screen))
+    assert {"toc0", "p200"} <= set(navigation_reading_place.blocks_on_screen_read(page))
 
 
 def test_a_reading_after_a_scroll_reads_a_sticky_box_anywhere_its_block_lets_it_move(
@@ -1203,25 +1035,19 @@ def test_a_reading_after_a_scroll_reads_a_sticky_box_anywhere_its_block_lets_it_
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    page_reading = """async () => [...(await window.__lfCheckApi()).blocksOnScreen()]
-      .map(([block]) => block.id)"""
-    assert "wrapped" in page.evaluate(page_reading)
+    assert "wrapped" in navigation_reading_place.blocks_on_screen_read(page)
     page.evaluate("() => scrollTo({ top: 1000, behavior: 'instant' })")
     rendered(page)
-    assert "wrapped" in page.evaluate(page_reading)
-    pane_reading = """async () => {
-      const api = await window.__lfCheckApi();
-      const region = api.readingRegions().find((each) => each.body.id === "pane");
-      return [...api.blocksOnScreen(region)].map(([block]) => block.id);
-    }"""
+    assert "wrapped" in navigation_reading_place.blocks_on_screen_read(page)
+    pane = page.locator("#pane")
     page.evaluate(
         """() => document.getElementById("pane").scrollIntoView({ behavior: "instant" })"""
     )
     rendered(page)
-    assert "heading" in page.evaluate(pane_reading)
+    assert "heading" in navigation_reading_place.blocks_on_screen_read(pane)
     page.evaluate("() => { document.getElementById('pane').scrollTop = 1500; }")
     rendered(page)
-    assert "heading" in page.evaluate(pane_reading)
+    assert "heading" in navigation_reading_place.blocks_on_screen_read(pane)
 
 
 def test_a_reading_finds_words_placed_against_a_box_outside_the_pane_holding_them(
@@ -1241,9 +1067,7 @@ def test_a_reading_finds_words_placed_against_a_box_outside_the_pane_holding_the
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    on_screen = """async () => [...(await window.__lfCheckApi()).blocksOnScreen()]
-      .map(([block]) => block.id)"""
-    assert page.evaluate(on_screen) == ["placed"]
+    assert navigation_reading_place.blocks_on_screen_read(page) == ["placed"]
 
 
 def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
@@ -1264,11 +1088,7 @@ def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    reading = """async () => {
-      const api = await window.__lfCheckApi();
-      return { block: api.readingBlock()?.id, quote: api.capturePlace()?.quote };
-    }"""
-    assert page.evaluate(reading)["block"] == "first"
+    assert navigation_reading_place.place_read(page)["block"] == "first"
     page.evaluate(
         """() => {
           const box = document.getElementById("skipper");
@@ -1279,23 +1099,10 @@ def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
         "document.getElementById('target').checkVisibility({contentVisibilityAuto: true})"
     )
     rendered(page)
-    assert page.evaluate(reading) == {
+    assert navigation_reading_place.place_read(page) == {
         "block": "target",
         "quote": "Words the browser draws once a scroll brings them near.",
     }
-
-
-# Brings line `line` of the text document `#log` to the top of its box's landing band,
-# and says whether the browser draws the document's first line.
-LINE_AT_TOP = """(line) => {
-  const pre = document.querySelector('#log pre');
-  const row = pre.querySelectorAll('.lf-text-document-run > div')[line];
-  return window.__lfCheckApi().then((api) => {
-    pre.scrollTop += row.getBoundingClientRect().top - api.landingBand(pre).top;
-    return pre.querySelector('.lf-text-document-run > div')
-      .checkVisibility({contentVisibilityAuto: true});
-  });
-}"""
 
 
 def test_a_place_in_a_long_document_names_the_line_at_its_top(browser, serve):
@@ -1317,19 +1124,19 @@ def test_a_place_in_a_long_document_names_the_line_at_its_top(browser, serve):
     page = open_page(browser, url)
     resized(page, 1280, 900)
     rendered(page)
-    place = """async () => {
-      const api = await window.__lfCheckApi();
-      return api.capturePlace(api.readingRegionFor(document.querySelector('#log pre')))
-        ?.quote;
-    }"""
+    pre = page.locator("#log pre")
     for line in (300, 512, 700, 1000, 1280):
         # Twice: the first scroll draws the runs it reaches, which may size them anew.
-        page.evaluate(LINE_AT_TOP, line)
+        navigation_reading_place.line_to_top(pre, line)
         scroll_settled(page, "#log pre")
-        assert not page.evaluate(LINE_AT_TOP, line), "the first line is drawn"
+        assert not navigation_reading_place.line_to_top(pre, line), (
+            "the first line is drawn"
+        )
         scroll_settled(page, "#log pre")
         rendered(page)
-        assert page.evaluate(place).startswith(f"Line {line:04d} "), line
+        assert navigation_reading_place.place_read(pre)["quote"].startswith(
+            f"Line {line:04d} "
+        ), line
 
 
 def test_a_reading_after_a_disclosure_opens_reads_what_it_shows(browser, serve):
@@ -1346,12 +1153,10 @@ def test_a_reading_after_a_disclosure_opens_reads_what_it_shows(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    on_screen = """async () => [...(await window.__lfCheckApi()).blocksOnScreen()]
-      .map(([block]) => block.id)"""
-    assert "held" not in page.evaluate(on_screen)
+    assert "held" not in navigation_reading_place.blocks_on_screen_read(page)
     page.evaluate("() => { document.getElementById('fold').open = true; }")
     rendered(page)
-    assert "held" in page.evaluate(on_screen)
+    assert "held" in navigation_reading_place.blocks_on_screen_read(page)
 
 
 def test_a_reading_after_a_widget_says_its_layout_changed_reads_it_anew(browser, serve):
@@ -1374,23 +1179,13 @@ def test_a_reading_after_a_widget_says_its_layout_changed_reads_it_anew(browser,
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    reading = "async () => (await window.__lfCheckApi()).readingBlock()?.id"
-    assert page.evaluate(reading) == "standing"
-    page.evaluate(
-        """async () => {
-          const area = document.getElementById("area");
-          document.getElementById("incoming").style.transform = "translateY(-1700px)";
-          area.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
-        }"""
+    assert navigation_reading_place.block_read(page) == "standing"
+    navigation_reading_place.relayout(page.locator("#incoming"), "translateY(-1700px)")
+    assert navigation_reading_place.block_read(page) == "incoming"
+    later = page.locator("#later")
+    assert "later" in navigation_reading_place.relayout_then_read(
+        later, "translateY(-2300px)"
     )
-    assert page.evaluate(reading) == "incoming"
-    on_screen = """async () => {
-      const area = document.getElementById("area");
-      document.getElementById("later").style.transform = "translateY(-2300px)";
-      area.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
-      return [...(await window.__lfCheckApi()).blocksOnScreen()].map(([block]) => block.id);
-    }"""
-    assert "later" in page.evaluate(on_screen)
 
 
 def test_a_reading_in_a_scaled_pane_follows_its_scroll(browser, serve):
@@ -1411,15 +1206,11 @@ def test_a_reading_in_a_scaled_pane_follows_its_scroll(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    reading = """async () => {
-      const api = await window.__lfCheckApi();
-      const region = api.readingRegions().find((each) => each.body.id === "pane");
-      return api.readingBlock(region)?.id;
-    }"""
-    assert page.evaluate(reading) == "p0"
+    pane = page.locator("#pane")
+    assert navigation_reading_place.block_read(pane) == "p0"
     page.evaluate("() => { document.getElementById('pane').scrollTop = 900; }")
     rendered(page)
-    assert page.evaluate(reading) == "p9"
+    assert navigation_reading_place.block_read(pane) == "p9"
 
 
 @pytest.mark.parametrize("separated", [False, True])
@@ -1461,20 +1252,18 @@ def test_reading_landmarks_use_drawn_segments_in_mixed_blocks(
     if separated:
         page.evaluate("scrollTo({top:500, behavior:'instant'})")
         scroll_settled(page)
-    reading = """async () => {
-      const owner = await window.__lfCheckApi();
-      return {blocks: [...owner.blocksOnScreen()].map(([block]) => block.id),
-        place: owner.capturePlace(), top: document.querySelector('#visible').getBoundingClientRect().top};
-    }"""
-    initial = page.evaluate(reading)
-    assert "mixed" not in initial["blocks"]
-    assert initial["place"].get("quote") == (
+
+    def visible_top():
+        return page.locator("#visible").bounding_box()["y"]
+
+    assert "mixed" not in navigation_reading_place.blocks_on_screen_read(page)
+    assert navigation_reading_place.place_read(page)["quote"] == (
         None if separated else "Reading before the mixed paragraph begins."
     )
     page.locator("#visible").click()
     scroll_settled(page)
-    chosen = page.evaluate(reading)
-    assert chosen["place"]["quote"] == visible
+    assert navigation_reading_place.place_read(page)["quote"] == visible
+    chosen_top = visible_top()
     chosen_scroll = page.evaluate("scrollY")
     page.keyboard.press("t")
     expect(
@@ -1483,9 +1272,8 @@ def test_reading_landmarks_use_drawn_segments_in_mixed_blocks(
     scroll_settled(page)
     page.go_back()
     page.wait_for_function("top => Math.abs(scrollY-top) <= 2", arg=chosen_scroll)
-    returned = page.evaluate(reading)
-    assert returned["place"]["quote"] == visible
-    assert returned["top"] == pytest.approx(chosen["top"], abs=2)
+    assert navigation_reading_place.place_read(page)["quote"] == visible
+    assert visible_top() == pytest.approx(chosen_top, abs=2)
 
 
 def test_reading_place_names_a_projected_datum(browser, serve, subtests):
@@ -1539,10 +1327,8 @@ def test_reading_place_names_a_projected_datum(browser, serve, subtests):
           window.scrollBy(0, record.getBoundingClientRect().top - 80);
         }""")
         scroll_settled(page)
-        place = page.evaluate(
-            """async () => (await window.__lfCheckApi()).capturePlace()"""
-        )
-        assert place.get("datum") == "record", place
+        place = navigation_reading_place.note_place(page)
+        assert place["datum"] == "record", place
         assert place["quote"].startswith(record)
 
     with subtests.test(case="a row among repeated words"):
@@ -1554,30 +1340,21 @@ def test_reading_place_names_a_projected_datum(browser, serve, subtests):
           window.scrollBy(0, document.querySelector('#row-40').getBoundingClientRect().top - 100);
         }""")
         scroll_settled(page)
-        reading = page.evaluate("""async () => {
-          const api = await window.__lfCheckApi();
-          const place = api.capturePlace();
-          return {place, top: document.getElementById(place.datum)?.getBoundingClientRect().top};
-        }""")
-        assert reading["place"].get("datum"), reading
-        assert reading["place"]["quote"].startswith("The same words")
-        assert reading["top"] is not None
+        place = navigation_reading_place.note_place(page)
+        assert place["datum"], place
+        assert place["quote"].startswith("The same words")
+        assert place["datumTop"] is not None
         # A serialized checkpoint has no live node to disguise a lost datum identity.
         page.evaluate("""() => {
           document.querySelector('#row-0').style.height = '400px';
           window.scrollTo({top: 0, behavior: 'instant'});
         }""")
         scroll_settled(page)
-        page.evaluate(
-            """async place => {
-          (await window.__lfCheckApi()).restorePlace(place);
-        }""",
-            reading["place"],
-        )
+        navigation_reading_place.restore_noted_place(page)
         scroll_settled(page)
-        assert page.locator(f"#{reading['place']['datum']}").bounding_box()[
-            "y"
-        ] == pytest.approx(reading["top"], abs=2)
+        assert page.locator(f"#{place['datum']}").bounding_box()["y"] == pytest.approx(
+            place["datumTop"], abs=2
+        )
 
 
 def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subtests):
@@ -1606,29 +1383,8 @@ def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subte
     )
     for conceal, quote in cases:
         with subtests.test(conceal=conceal, quote=quote):
-            result = page.evaluate(
-                """async ({identity, words, conceal, quote}) => {
-              const {restorePlace, landingBand, shownBox} = await window.__lfCheckApi();
-              const section = document.getElementById(identity);
-              const place = {element: section.id, elementTop: 0};
-              if (quote) Object.assign(place, {quote: words, quoteTop: 0});
-              restorePlace(place);
-              const range = document.createRange();
-              range.selectNodeContents(section.firstElementChild);
-              const visible = quote ? range.getBoundingClientRect().top : shownBox(section).top;
-              const band = landingBand(document.scrollingElement).top;
-              section.style[conceal] = conceal === 'display' ? 'none' : 'hidden';
-              scrollTo({top:800, behavior:'instant'});
-              const before = scrollY;
-              restorePlace(place);
-              return {visible, band, before, after:scrollY};
-            }""",
-                {
-                    "identity": f"landmark-{conceal}-{quote:d}",
-                    "words": words,
-                    "conceal": conceal,
-                    "quote": quote,
-                },
+            result = navigation_reading_place.restore_concealed(
+                page.locator(f"#landmark-{conceal}-{quote:d}"), words, conceal, quote
             )
             assert result["visible"] == pytest.approx(result["band"], abs=2)
             assert result["before"] == result["after"]
@@ -1834,22 +1590,10 @@ ALIGN_CURRENT_PAGE = leaf_page(
 )
 
 
-def _expect_aligned(
-    page, target, scroller="document.scrollingElement", *, exact_margin=True
-):
-    """The item's opening clears its reading area's pinned furniture."""
-    page.evaluate("async () => { window.__lfAlignApi = await window.__lfCheckApi(); }")
-    page.wait_for_function(
-        """({target, scroller, exact_margin}) => {
-          const {landingBand, shownBox} = window.__lfAlignApi;
-          const item = document.querySelector(target), box = eval(scroller);
-          const offset = shownBox(item).top - landingBand(box).top;
-          const margin = parseFloat(getComputedStyle(item).scrollMarginTop) || 0;
-          return exact_margin ? Math.abs(offset - margin) < 2
-            : offset > -2 && offset < margin + 2;
-        }""",
-        arg={"target": target, "scroller": scroller, "exact_margin": exact_margin},
-    )
+def _expect_aligned(page, target, scroller=None, *, exact_margin=True):
+    """The item's opening clears its reading area's pinned furniture: the landing band
+    of the box `scroller` names, or the page's."""
+    navigation_reading_place.aligned.wait(page, target, scroller, exact_margin)
 
 
 def test_align_current_item_keeps_question_control_heading_selection_and_history(
@@ -1933,7 +1677,7 @@ def test_align_current_item_uses_bounded_reading_region_and_preserves_horizontal
     root_y = page.evaluate("scrollY")
     page.keyboard.press("g")
     page.keyboard.press("z")
-    _expect_aligned(page, "#nested-heading", "document.querySelector('#inspection')")
+    _expect_aligned(page, "#nested-heading", "#inspection")
     assert page.locator("#inspection").evaluate("box => box.scrollLeft") == 90
     assert page.evaluate("scrollY") == root_y
     expect(page.locator("#nested-heading")).to_be_focused()
@@ -1942,10 +1686,10 @@ def test_align_current_item_uses_bounded_reading_region_and_preserves_horizontal
     page.mouse.click(point["x"], point["y"])
     page.keyboard.press("g")
     page.keyboard.press("z")
-    _expect_aligned(page, "#nested-reading", "document.querySelector('#inspection')")
+    _expect_aligned(page, "#nested-reading", "#inspection")
 
 
-# The leaf's menu lists Align under Navigate where no keyboard reaches its keys.
+# The Leaf menu lists Align under Navigate where no keyboard reaches its keys.
 ALIGN_ROW = "command:reading.align.top"
 
 
@@ -1994,7 +1738,7 @@ def test_align_current_item_from_the_menu_on_touch_reserves_z(browser, serve):
 def test_the_menu_keeps_its_place_when_a_revision_shortens_the_words_it_held(
     browser, serve
 ):
-    """The leaf's menu holds the reader's caret while it is open, and a live revision can
+    """The Leaf menu holds the reader's caret while it is open, and a live revision can
     shorten the very text node that caret stands in meanwhile. A place-keeping command
     then hands back what is left of that place and acts, rather than throwing on an
     offset past the node's new length. The menu lists Align under Navigate where no
@@ -2007,6 +1751,9 @@ def test_the_menu_keeps_its_place_when_a_revision_shortens_the_words_it_held(
     )
     context = browser.new_context(has_touch=True)
     page = open_page(browser, live_url(serve(source)), context=context)
+    # The words stand below the window as the page opens, and a press there reaches
+    # Firefox nowhere: bring them into view first, as the reader's scroll does.
+    page.locator("#remembered").scroll_into_view_if_needed()
     point = word_point(page.locator("#remembered"), "keeps")
     page.mouse.click(point["x"], point["y"])
     held = page.evaluate(
@@ -2153,90 +1900,30 @@ def test_a_nearest_landing_asks_whether_its_box_is_already_shown(
     page.set_viewport_size({"width": 1280, "height": 900})
 
     with subtests.test(case="a fixed box"):
-        assert (
-            page.evaluate("""async () => {
-              const {scrollIntoView} = await window.__lfWidgetApi();
-              scrollTo({top: 100, behavior: 'instant'});
-              const fixed = document.querySelector('#fixed');
-              scrollIntoView(fixed, {block: 'nearest', behavior: 'instant'});
-              return scrollY;
-            }""")
-            == 100
-        )
+        assert navigation_reading_place.land_fixed(page) == 100
 
     with subtests.test(case="a fixed box a transformed box holds"):
-        reading = page.evaluate("""async () => {
-          const {landingBand, seenRect} = await window.__lfCheckApi();
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          scrollTo({top: 0, behavior: 'instant'});
-          const carried = document.querySelector('#carried');
-          const before = carried.getBoundingClientRect().top;
-          scrollIntoView(carried, {block: 'nearest', behavior: 'instant'});
-          const box = carried.getBoundingClientRect();
-          return {before, bottom: box.bottom, y: scrollY, seen: Boolean(seenRect(carried, new Map())),
-                  band: landingBand(document.scrollingElement).bottom};
-        }""")
+        reading = navigation_reading_place.land_carried(page)
         assert reading["before"] > 900, reading
         assert reading["y"] > 0, reading
         assert reading["seen"], reading
         assert reading["bottom"] <= reading["band"] + 1, reading
 
     with subtests.test(case="what the window shows"):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown, fitsWhole, landingBand} = await window.__lfCheckApi();
-          const {scrollIntoView, shownWindow} = await window.__lfWidgetApi();
-          const partly = (node) => {
-            const top = node.getBoundingClientRect().top - (shownWindow().bottom - 30);
-            scrollBy({top, behavior: 'instant'});
-            return [fitsWhole(node), alreadyShown(node)];
-          };
-          const tall = document.querySelector('#tall');
-          const readings = [partly(document.querySelector('#box')), partly(tall)];
-          scrollIntoView(tall, {block: 'nearest', behavior: 'instant'});
-          return {readings, landed: alreadyShown(tall),
-                  top: tall.getBoundingClientRect().top,
-                  band: landingBand(document.scrollingElement).top};
-        }""")
+        reading = navigation_reading_place.land_partly_shown(page)
         assert reading["readings"] == [[True, False], [False, False]], reading
         assert reading["landed"], reading
         assert reading["top"] == pytest.approx(reading["band"], abs=1), reading
 
     with subtests.test(case="a box whole in a pane below the window"):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown, landingBand} = await window.__lfCheckApi();
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          const pane = document.querySelector('#pane');
-          const box = document.querySelector('#whole');
-          scrollBy({top: pane.getBoundingClientRect().top - (innerHeight - 200),
-                    behavior: 'instant'});
-          const before = {shown: alreadyShown(box), bottom: box.getBoundingClientRect().bottom};
-          scrollIntoView(box, {block: 'nearest', behavior: 'instant'});
-          return {before, after: alreadyShown(box), bottom: box.getBoundingClientRect().bottom,
-                  band: landingBand(document.scrollingElement).bottom};
-        }""")
+        reading = navigation_reading_place.land_whole_in_pane(page)
         assert reading["before"]["bottom"] > reading["band"], reading
         assert reading["before"]["shown"] is False, reading
         assert reading["bottom"] <= reading["band"] + 1, reading
         assert reading["after"] is True, reading
 
     with subtests.test(case="a box longer than its pane"):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown, landingBand, seenRect} = await window.__lfCheckApi();
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          const pane = document.querySelector('#short-pane');
-          const box = document.querySelector('#long');
-          const band = landingBand(document.scrollingElement).top;
-          scrollBy({top: pane.getBoundingClientRect().top - (band - 100), behavior: 'instant'});
-          const seenHeight = () => {
-            const seen = seenRect(box, new Map());
-            return seen ? Math.round(seen.bottom - seen.top) : 0;
-          };
-          const before = {shown: alreadyShown(box), seen: seenHeight(),
-                          top: Math.round(box.getBoundingClientRect().top)};
-          scrollIntoView(box, {block: 'nearest', behavior: 'instant'});
-          return {before, pane: pane.scrollTop, seen: seenHeight(),
-                  top: Math.round(box.getBoundingClientRect().top), after: alreadyShown(box)};
-        }""")
+        reading = navigation_reading_place.land_longer_than_pane(page)
         assert reading["before"]["seen"] == 150, reading
         assert reading["before"]["shown"] is False, reading
         assert reading["pane"] == 100, reading
@@ -2245,18 +1932,7 @@ def test_a_nearest_landing_asks_whether_its_box_is_already_shown(
         assert reading["after"] is True, reading
 
     with subtests.test(case="a ring's room past a side no scroll reaches"):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown} = await window.__lfCheckApi();
-          const edge = document.querySelector('#edge');
-          const root = document.documentElement;
-          scrollBy({top: edge.getBoundingClientRect().top - 300, behavior: 'instant'});
-          edge.style.left = `${root.clientWidth - 4 - edge.getBoundingClientRect().right}px`;
-          edge.focus();
-          return {gap: root.clientWidth - edge.getBoundingClientRect().right,
-                  room: parseFloat(getComputedStyle(edge).scrollMarginRight),
-                  across: root.scrollWidth - root.clientWidth,
-                  shown: alreadyShown(edge)};
-        }""")
+        reading = navigation_reading_place.ring_at_unreachable_edge(page)
         assert reading["gap"] == pytest.approx(4, abs=0.5), reading
         assert reading["room"] > reading["gap"], reading
         assert reading["across"] == 0, reading
@@ -2265,49 +1941,13 @@ def test_a_nearest_landing_asks_whether_its_box_is_already_shown(
     with subtests.test(
         case="a ring's room past a fixed box on a page that scrolls across"
     ):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown} = await window.__lfCheckApi();
-          const pinned = document.querySelector('#pinned');
-          const root = document.documentElement;
-          const wide = document.createElement('div');
-          wide.style.cssText = 'width:calc(100vw + 200px);height:1px';
-          document.body.append(wide);
-          pinned.focus();
-          const reading = {gap: root.clientWidth - pinned.getBoundingClientRect().right,
-                           across: root.scrollWidth - root.clientWidth,
-                           shown: alreadyShown(pinned)};
-          pinned.blur();
-          wide.remove();
-          return reading;
-        }""")
+        reading = navigation_reading_place.ring_past_fixed_box(page)
         assert reading["gap"] == pytest.approx(4, abs=0.5), reading
         assert reading["across"] > 0, reading
         assert reading["shown"] is True, reading
 
     with subtests.test(case="a negative margin, beside the panel"):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown, landingBand, seenRect} = await window.__lfCheckApi();
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          const band = landingBand(document.documentElement);
-          const stuck = document.createElement('button');
-          stuck.textContent = 'Stuck';
-          stuck.style.cssText = 'position:absolute;left:20px;width:80px;height:30px;' +
-            'margin:0;scroll-margin-top:-12px';
-          document.body.append(stuck);
-          stuck.style.top = `${scrollY + band.bottom + 2 - 30}px`;
-          stuck.focus({preventScroll: true});
-          const box = stuck.getBoundingClientRect();
-          const seen = seenRect(stuck, new Map());
-          const margin = parseFloat(getComputedStyle(stuck).scrollMarginTop);
-          const y = scrollY;
-          const shown = alreadyShown(stuck);
-          scrollIntoView(stuck, {block: 'nearest', behavior: 'instant'});
-          const moved = scrollY - y;
-          stuck.remove();
-          return {margin, band: band.bottom, vh: innerHeight, bottom: box.bottom,
-                  whole: Boolean(seen) && seen.top <= box.top && seen.bottom >= box.bottom,
-                  shown, moved};
-        }""")
+        reading = navigation_reading_place.land_beside_the_panel(page)
         assert reading["margin"] < 0, reading
         assert reading["band"] < reading["vh"], reading
         assert reading["bottom"] > reading["band"], reading
@@ -2316,22 +1956,7 @@ def test_a_nearest_landing_asks_whether_its_box_is_already_shown(
         assert reading["moved"] == 0, reading
 
     with subtests.test(case="a ring's room a clipping group hides"):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown, landingBand} = await window.__lfCheckApi();
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          const group = document.querySelector('#group');
-          const row = document.querySelector('#row');
-          row.focus({preventScroll: true});
-          const band = landingBand(document.scrollingElement);
-          scrollBy({top: group.getBoundingClientRect().top - (band.top + 4),
-                    behavior: 'instant'});
-          const y = scrollY;
-          const shown = alreadyShown(row);
-          scrollIntoView(row, {block: 'nearest', behavior: 'instant'});
-          return {room: parseFloat(getComputedStyle(row).scrollMarginTop),
-                  gap: group.getBoundingClientRect().top - band.top,
-                  shown, moved: scrollY - y};
-        }""")
+        reading = navigation_reading_place.land_in_clipping_group(page)
         assert reading["room"] > 4, reading
         assert reading["shown"] is True, reading
         assert reading["moved"] == 0, reading
@@ -2339,20 +1964,7 @@ def test_a_nearest_landing_asks_whether_its_box_is_already_shown(
     with subtests.test(
         case="a ring's room past a mirrored pane's edge it scrolls toward"
     ):
-        reading = page.evaluate("""async () => {
-          const {alreadyShown} = await window.__lfCheckApi();
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          const pane = document.querySelector('#mirror');
-          const button = document.querySelector('#mirrored');
-          scrollBy({top: pane.getBoundingClientRect().top - 300, behavior: 'instant'});
-          button.focus({preventScroll: true});
-          const gap = () =>
-            button.getBoundingClientRect().left - pane.getBoundingClientRect().left;
-          const before = {gap: gap(), shown: alreadyShown(button)};
-          scrollIntoView(button, {block: 'nearest', behavior: 'instant'});
-          return {before, gap: gap(), scrolled: pane.scrollLeft, shown: alreadyShown(button),
-                  room: parseFloat(getComputedStyle(button).scrollMarginRight)};
-        }""")
+        reading = navigation_reading_place.land_in_mirrored_pane(page)
         assert reading["before"]["gap"] == pytest.approx(4, abs=0.5), reading
         assert reading["before"]["shown"] is False, reading
         assert reading["scrolled"] > 0, reading
@@ -2421,20 +2033,9 @@ def test_end_landing_reveals_a_tall_items_closing_edge_through_outer_scrollers(
         '<div style="height:1000px"></div>',
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate("""async () => {
-      const {scrollIntoView} = await window.__lfWidgetApi();
-      const {landingBand} = await window.__lfCheckApi();
-      const target = document.querySelector('#tall-ending');
-      const inner = document.querySelector('#inner-reading');
-      const outer = document.querySelector('#outer-reading');
-      scrollIntoView(target, {block:'end', behavior:'instant'});
-      return {
-        ending: target.getBoundingClientRect().bottom,
-        height: target.getBoundingClientRect().height,
-        bands: [inner, outer, document.scrollingElement].map(landingBand),
-        offsets: [inner.scrollTop, outer.scrollTop],
-      };
-    }""")
+    reading = navigation_reading_place.land_end(
+        page.locator("#tall-ending"), ["#inner-reading", "#outer-reading"]
+    )
     assert reading["height"] > 2 * 300, (
         "the destination must span its outer reading band"
     )
@@ -2476,38 +2077,13 @@ def test_vertical_landing_crosses_a_quarter_turn_without_changing_horizontal_rea
     )
     page = open_page(browser, serve(source))
     page.emulate_media(reduced_motion="reduce")
-    before = page.evaluate("""async () => {
-      const {scrollAxes} = await window.__lfCheckApi();
-      const {scrollersOf} = await window.__lfCheckApi();
-      const target = document.querySelector('#quarter-target');
-      const boxes = [...scrollersOf(target)].filter(box => box !== document.scrollingElement);
-      for (const box of boxes) box.scrollLeft = 13;
-      target.focus({preventScroll:true});
-      return {top:target.getBoundingClientRect().top, height:innerHeight,
-        axes:boxes.map(box => scrollAxes(box).y.y),
-        offsets:boxes.map(box => [box.scrollLeft, box.scrollTop]),
-        history:[history.length, navigation.currentEntry.key, location.href]};
-    }""")
+    target = page.locator("#quarter-target")
+    before = navigation_reading_place.scroll_across_and_focus(target)
     assert before["top"] > before["height"]
     assert before["axes"] == ([0] if quarter_turn == "owning" else [1, 0])
     assert all(left > 0 for left, _ in before["offsets"])
-    page.evaluate(
-        """async (block) => {
-          const {scrollIntoView} = await window.__lfWidgetApi();
-          const target = document.querySelector('#quarter-target');
-          scrollIntoView(target, {block, behavior: 'instant'});
-        }""",
-        alignment,
-    )
-    after = page.evaluate("""async () => {
-      const {landingBand} = await window.__lfCheckApi();
-      const {scrollersOf} = await window.__lfCheckApi();
-      const target = document.querySelector('#quarter-target');
-      return {rect:target.getBoundingClientRect().toJSON(), band:landingBand(document.scrollingElement),
-        offsets:[...scrollersOf(target)].filter(box => box !== document.scrollingElement)
-          .map(box => [box.scrollLeft, box.scrollTop]),
-        history:[history.length, navigation.currentEntry.key, location.href]};
-    }""")
+    navigation_reading_place.land_by(target, alignment)
+    after = navigation_reading_place.landing_read(target)
     assert after["rect"]["top"] >= after["band"]["top"] - 1
     extent = (
         after["rect"]["top"] + 1 if alignment == "start" else after["rect"]["bottom"]
@@ -2697,7 +2273,8 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     write(editor, "Words about the violet subject")
     page.keyboard.press("Escape")
     page.locator("#away").scroll_into_view_if_needed()
-    # Nothing is on the user, so the leaf opens Threads, where the put-away draft waits.
+    # Nothing is on the user, so the Leaf icon opens Threads, where the put-away draft
+    # waits.
     page.locator(".lf-fp-leaf").tap()
     panel_settled(page, view="threads")
     page.keyboard.press("g")
@@ -2779,7 +2356,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection
     # travel needs after the new closed file has been presented.
-    page.evaluate(HOLD_DIFF_RENDER, None)
+    diff_holds.hold_diffs(page, None)
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2798,14 +2375,14 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     before = page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
     page.keyboard.press("g")
     page.keyboard.press("v")
-    page.wait_for_function("window.__leafDiffHeld.length > 0")
+    diff_holds.holds.wait(page, None)
     assert (
         page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
         == before
     )
     if cancel:
         page.keyboard.press("Escape")
-    page.evaluate("window.__leafReleaseDiffs()")
+    diff_holds.release_diffs(page)
     expect(line).to_contain_text("violet")
     if not cancel:
         # The page's field wears `c` once the key has let go of the line scrolled away.
@@ -2964,7 +2541,8 @@ def test_closing_a_surface_leaves_the_next_tab_where_the_user_is_reading(
     sequential focus navigation starting point, so the next Tab began at the top of the
     document. Authored controls before and after the reading distinguish restarting at
     the top from carrying on where the user was. Each case starts from there:
-    `RELEASE_FOCUS` puts the starting point back at the top, where a new page has it."""
+    `focus.release_focus` puts the starting point back at the top, where a new page has
+    it."""
     page = open_page(browser, serve(READING_CONTROLS_PAGE))
     threads = page.locator(panel_view("threads"))
     reference = page.locator(".lf-command-reference")
@@ -3005,7 +2583,7 @@ def test_closing_a_surface_leaves_the_next_tab_where_the_user_is_reading(
         ("page map by its Close", close_page_map_by_its_close),
     ):
         with subtests.test(surface=surface):
-            page.evaluate(RELEASE_FOCUS)
+            focus.release_focus(page)
             page.evaluate("() => document.getElementById('p40').scrollIntoView()")
             page_at_rest(page)
             before = page.evaluate("() => document.scrollingElement.scrollTop")
@@ -3121,21 +2699,14 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
         }""",
         [first, last],
     )
-    page.evaluate(
-        "async () => { window.__lfPageRange = (await window.__lfCheckApi()).pageRange; }"
-    )
     # The words selected, as the page's own reading of the selection finds them.
-    selected = (
-        "() => getSelection().rangeCount"
-        " ? window.__lfPageRange(getSelection())?.toString() : null"
-    )
-    words = page.evaluate(selected)
+    words = navigation_reading_place.selected_words(page)
     assert words and words.startswith("reach") and words.endswith("files")
     page.keyboard.press("m")
     expect(page.locator("#ask")).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()
-    page.wait_for_function(f"() => ({selected})() === {words!r}")
+    navigation_reading_place.selects.wait(page, words)
 
 
 @pytest.mark.parametrize("how", ["push", "replace"])
@@ -3147,14 +2718,22 @@ def test_a_visit_whose_address_drops_its_fragment_doesnt_land_on_it_later(
     url = serve(
         leaf_page(
             "Late landing",
-            '<h1 id="top">Late landing</h1><div style="height:2600px"></div>'
+            '<h1 id="top">Late landing</h1><lf-arrival-hold id="hold"></lf-arrival-hold>'
+            '<div style="height:2600px"></div>'
             '<p id="target">The fragment target.</p><div style="height:1600px"></div>',
-        ).replace(
-            "</head>",
-            "<script type=\"module\">import {afterPresentation} from '/runtime/widget-api.js';"
-            "afterPresentation(() => new Promise((done) => (window.__arrived = done)));"
-            "</script></head>",
-        )
+        ),
+        # A widget whose deferred work lands only once the test lets it.
+        layer_registry={
+            "lf-arrival-hold": {
+                "description": "A widget whose deferred work waits for the page.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "empty",
+                "example": '<lf-arrival-hold id="example"></lf-arrival-hold>',
+            }
+        },
+        layer_widgets={
+            "lf-arrival-hold.js": (WIDGET_FIXTURES / "arrival-hold.js").read_text()
+        },
     )
     page = browser.new_page()
     page.goto(f"{url}#target")
@@ -3185,14 +2764,7 @@ def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(serve, br
 """,
             ),
             layer_registry=ITEMS_LAYER,
-            layer_widgets={
-                **ITEMS_WIDGETS,
-                "lf-items.js": ITEMS_WIDGETS["lf-items.js"].replace(
-                    "new Promise((resolve) => setTimeout(resolve, 50))",
-                    "new Promise((resolve) => window.__holdReveal"
-                    " ? (window.__reveals ??= []).push(resolve) : setTimeout(resolve, 50))",
-                ),
-            },
+            layer_widgets=ITEMS_WIDGETS,
         )
     )
     page = open_page(browser, url)
@@ -3228,35 +2800,5 @@ def test_a_box_put_back_keeps_the_reader_s_first_scroll(browser, serve):
             )
         ),
     )
-    after = page.evaluate(
-        """async () => {
-          const { holdUserPlace } = await import('/runtime/readings/user-place.js');
-          const { registerReadingRegion } =
-            await import('/runtime/readings/reading-regions.js');
-          const box = document.createElement('div');
-          box.style.cssText = 'height: 90px; width: 150px; overflow: auto';
-          box.innerHTML =
-            '<p style="height: 1000px; margin: 0"><button>Reader</button></p>';
-          document.querySelector('section').append(box);
-          const scrolled = (top) => {
-            const ended = new Promise(resolve =>
-              box.addEventListener('scrollend', resolve, { once: true }));
-            box.scrollTop = top;
-            return ended;
-          };
-          await scrolled(200);
-          box.remove();
-          await Promise.resolve();
-          box.firstChild.style.height = '1500px';
-          document.querySelector('aside').append(box);
-          box.querySelector('button').focus({ preventScroll: true });
-          const stop = registerReadingRegion({ id: 'returned-box', body: box, host: box });
-          const release = holdUserPlace();
-          await scrolled(260);
-          release();
-          const top = box.scrollTop;
-          stop();
-          return top;
-        }"""
-    )
+    after = navigation_reading_place.put_box_back(page)
     assert after == 260

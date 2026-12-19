@@ -50,9 +50,8 @@
 
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
-   (dom/keyboard/AGENTS.md, "Page grammar"); the reading that empties the list says it
-   unasked (host/semantic-news.js). The user asked for both, taking the
-   words over a flash of the panel's colour for now.
+   (dom/keyboard/AGENTS.md, "Page grammar"); the reading that empties the list announces it
+   to the live region and confirms on the Leaf icon (host/semantic-news.js).
 
    The walk opens what answers each item it reaches: a thread opens, and a widget's
    controls stand at its place. Everything on the user's list is answered there, by
@@ -572,10 +571,10 @@ export function createOnListWalk({
     });
     return { list, marks, records, placeNames: questionPlaceNames(records) };
   }
-  // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
-  // read once where the walk reads it (`readAtom`).
-  // Each stays alive once read, so a press of `m`, or a move of focus the walk hears,
-  // reads them again only once something they read moves.
+  // The walk's stops in On Me's order, and in page order whatever On Me's grouping, which
+  // a press reads and the walk's reading follows. Each stays alive once read, so a press
+  // of `m`, or a move of focus the walk hears, reads them again only once something they
+  // read moves.
   const stopsAtom = Atom.make((get) =>
     stopsAmong(
       get,
@@ -595,18 +594,18 @@ export function createOnListWalk({
   // The stops of a walk within `region`: every On Me stop whose item `region`
   // holds (`readWork(get, region).user`), in page order whatever On Me's grouping,
   // as the region is read on the page.
-  function stopsWithin(region         ) {
-    const held = new Set(readWork(readAtom, region).user.map((item) => item.id));
+  function stopsWithin(region         , get          ) {
+    const held = new Set(readWork(get, region).user.map((item) => item.id));
     return stopsAmong(
-      readAtom,
+      get,
       inWalkOrder(
-        readAtom(onListsAtom).on_user.filter((item) => held.has(item.id)),
-        seatsWith(readAtom),
+        get(onListsAtom).on_user.filter((item) => held.has(item.id)),
+        seatsWith(get),
       ),
     );
   }
-  const stopsOf = (region                            ) =>
-    region ? stopsWithin(region) : readAtom(stopsAtom);
+  const stopsOf = (region                            , get           = readAtom) =>
+    region ? stopsWithin(region, get) : get(stopsAtom);
 
   // The item the user is on, if any: the thread holding them, else the question that
   // thread asks them (`questionAsked`, records/current-target.js), else the innermost of the
@@ -747,15 +746,15 @@ export function createOnListWalk({
   // Where the walk stands in the list, named by the list since it counts every kind.
   // The item the user stands on is in front of them and shows what it is, so the
   // position names neither it nor its kind, as an On Me card names no kind.
-  function position(region                )                      {
-    const stops = stopsOf(region);
+  function position(region                , get          )                      {
+    const stops = stopsOf(region, get);
     if (!stops.list.length) return null;
-    const origin = currentLocationOrigin();
-    const current = currentLocationStop(stops, origin);
+    const origin = currentLocationOrigin(get);
+    const current = currentLocationStop(stops, origin, get);
     const onQuestion =
-      Boolean(origin && questionIn(readAtom, origin.node)) &&
+      Boolean(origin && questionIn(get, origin.node)) &&
       (!region || Boolean(origin?.place && under(origin.place, region)));
-    if (!current && !onQuestion && !walkCursorHolds("on-list")) return null;
+    if (!current && !onQuestion && !walkCursorHolds("on-list", get)) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -763,14 +762,17 @@ export function createOnListWalk({
       target: current?.key ?? null,
       position: index + 1,
       total: stops.list.length,
-      qualifier: qualifier(region, stops.list),
+      qualifier: qualifier(region, stops.list, get),
       marks: stops.marks,
     };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
-  const qualifier = (region                , list                       ) =>
-    region && list.length < stopsOf(null).list.length ? WITHIN : QUALIFIER;
+  const qualifier = (
+    region                ,
+    list                       ,
+    get           = readAtom,
+  ) => (region && list.length < stopsOf(null, get).list.length ? WITHIN : QUALIFIER);
 
   // Resolves whether it arrived.
   function walk(
@@ -803,7 +805,7 @@ export function createOnListWalk({
       arrive: arriveAt,
       position: {
         noun: null,
-        read: () => position(region),
+        read: (get) => position(region, get),
         qualifier: qualifier(region, list),
         press: region === null ? NEXT_ON_ME : null,
         jump: (index) => walk(1, region, undefined, null, index),
@@ -827,10 +829,10 @@ export function createOnListWalk({
       if (!arrived) return false;
       // Begin the walk only where the user landed on this question's own waiting stop,
       // and clear any prior walk otherwise so a position another stop declared ends here.
-      const landedOnOwn = position(null)?.target === key;
+      const landedOnOwn = position(null, readAtom)?.target === key;
       const said =
         (landedOnOwn
-          ? beginWalk("on-list", () => position(null), {
+          ? beginWalk("on-list", (get) => position(null, get), {
               press: NEXT_ON_ME,
               jump: (index) => walk(1, null, undefined, null, index),
             })
@@ -890,7 +892,7 @@ export function createOnListWalk({
       return walk(1, within, here);
     const last = wentTo;
     if (last) {
-      const { list } = stopsWithin(within);
+      const { list } = stopsWithin(within, readAtom);
       const kept = last.key ? list.find((stop) => stop.key === last.key) : null;
       if (kept) {
         const at = kept.place && under(kept.place, within) ? kept.place : within;

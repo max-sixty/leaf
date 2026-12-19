@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import overload
 
+from leaf_dev.arms import price_usage
+
 
 def now() -> str:
     """The time a live driver stamps on each record as `received_at`."""
@@ -90,9 +92,9 @@ def observed_sum(values: Iterable[int | float | None]) -> int | float | None:
 def token_counts(trace: list[dict]) -> dict[str, int | None]:
     """Count observed completed turns, preserving unknown counters independently.
 
-    Claude Code and Antigravity report cache input separately; Codex includes it in
-    input_tokens. Optional cache subdivisions add to a reported input counter, never
-    stand in for one, and stay None when a harness does not report them separately.
+    Harnesses emit non-overlapping `input_tokens`, `cache_read_input_tokens`, and
+    `cache_creation_input_tokens`. Optional cache subdivisions add to a reported
+    input counter, never stand in for one, and stay None when not reported.
     A missing result or missing usage cannot establish zero consumption.
     """
     usage = [
@@ -103,8 +105,8 @@ def token_counts(trace: list[dict]) -> dict[str, int | None]:
             observed_sum(
                 [
                     counts.get("input_tokens"),
-                    counts.get("cache_creation_input_tokens", 0),
-                    counts.get("cache_read_input_tokens", 0),
+                    counts.get("cache_creation_input_tokens") or 0,
+                    counts.get("cache_read_input_tokens") or 0,
                 ]
             )
             for counts in usage
@@ -139,14 +141,20 @@ def token_usage(
 
 
 def trace_summary(trace: list[dict]) -> dict:
-    """Native completion and observed accounting, with unknown values left unknown."""
+    """Native completion and observed accounting, with unknown values left unknown.
+
+    Takes `total_cost_usd` when the harness reports it (Claude Code), and otherwise
+    sums `price_usage` across closing `result` records.
+    """
     done = trace_result(trace)
     ended = [r for r in trace if r.get("type") == "result"]
     cost = done.get("total_cost_usd")
+    if cost is None:
+        cost = observed_sum(price_usage(r.get("usage"), r.get("model")) for r in ended)
     return {
         "completed": completed(trace),
         "turns": sum(r.get("num_turns", 0) for r in ended),
-        "cost_usd": round(cost, 3) if cost is not None else None,
+        "cost_usd": round(cost, 6) if cost is not None else None,
         "minutes": round(sum(r["duration_ms"] for r in ended) / 60000, 1)
         if ended and all("duration_ms" in r for r in ended)
         else None,
@@ -155,18 +163,22 @@ def trace_summary(trace: list[dict]) -> dict:
     }
 
 
-def resumed(summaries: list[dict]) -> list[dict]:
+def resumed(traces: list[list[dict]]) -> list[dict]:
     """The summaries of one session's successive phases, each costing only its own work.
 
-    Claude Code's `total_cost_usd` covers the whole session, so a phase resumed with
-    `--resume` reports its predecessors' cost too; its own is the difference. A Codex
-    turn reports no cost, which stays unknown."""
-    before = 0
+    Claude Code's `total_cost_usd` is cumulative across turns of a session, so a phase
+    carrying it reports its predecessors' cost too and its own is the difference.
+    Codex and Antigravity record per-turn incremental usage, so their priced phase
+    costs are already per-phase and are kept as computed.
+    """
+    before = 0.0
     phases = []
-    for summary in summaries:
-        cost = summary["cost_usd"]
-        phases.append(
-            {**summary, "cost_usd": None if cost is None else round(cost - before, 3)}
-        )
-        before = cost if cost is not None else before
+    for trace in traces:
+        summary = trace_summary(trace)
+        cumulative = trace_result(trace).get("total_cost_usd")
+        if cumulative is not None:
+            delta = max(0.0, round(cumulative - before, 6))
+            summary = {**summary, "cost_usd": delta}
+            before = max(before, cumulative)
+        phases.append(summary)
     return phases

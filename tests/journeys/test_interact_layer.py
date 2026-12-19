@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 import weakref
 from pathlib import Path
 
@@ -20,21 +21,26 @@ from interact_support import (
     PLUGIN_ROOT,
     ROOT,
     STATED_TIMEOUT,
+    TOKEN,
+    WIDGET_FIXTURES,
     add_test_widget,
     check,
     fetch,
     install_payload,
     leaf,
+    refused_on,
     stamp_version,
     vendored_at_another_protocol,
 )
 from model.test_interact_layer import PLAIN_PAGE, layer_files, layer_files_of_revision
+from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import files as interact_files
 from leaf.base import page_memory
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages import packages as packages_model
 from leaf.records.revisioning import activate_source
 from leaf.source import layer as layer_model
@@ -43,7 +49,7 @@ from leaf.source.layer import selected_layer
 from leaf.source.registry import storage as registry_storage
 from leaf.source.registry.contract import stamp_grammars
 from leaf.source.registry.storage import layer_record
-from leaf.source.vocabulary import load_registry
+from leaf.source.vocabulary import load_registry, page_layer
 
 
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
@@ -320,6 +326,115 @@ def test_package_install_replaces_a_name_without_changing_held_readers(
     assert (
         current / "overrides.css"
     ).read_text() == "lf-installed { color: purple; }\n"
+
+
+def test_a_package_installed_under_a_running_server_reloads_its_tabs(
+    tmp_path, monkeypatch
+):
+    """`package install` points a name a served page selects at a new snapshot, and
+    the server already running reads the page in it from then on (`layer-registry.md`,
+    "Layer identity"). Every reading a tab compares, the answer's `Leaf-Layer`, the
+    state's layer, the registry its probe reads and the document it reloads into,
+    names one new identity, so the page's open tabs reload onto the new bytes; and
+    the server admits and projects the user's actions in the new package's
+    declarations, so a verb it renamed is the one a reloaded tab can send, and an
+    action taken in the old name stands in history only. A name Leaf ships counts its
+    bytes once the user installs over it, and an install of the same bytes leaves the
+    identity, and the tabs, alone."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "ui"
+    assert leaf("package", "init", source, "--widget", "lf-signal").exit_code == 0
+    registry = json.loads((source / "registry.json").read_text())
+    module = (source / "widgets" / "lf-signal.js").read_text()
+
+    def declare(verb):
+        """The starter widget, its one verb named `verb`."""
+        registry["lf-signal"]["verbs"] = {
+            verb: registry["lf-signal"]["verbs"].pop(
+                next(iter(registry["lf-signal"]["verbs"]))
+            )
+        }
+        (source / "registry.json").write_text(json.dumps(registry))
+        (source / "widgets" / "lf-signal.js").write_text(module.replace("choose", verb))
+        assert leaf("package", "install", source).exit_code == 0
+
+    page = tmp_path / "page"
+    assert leaf("page", "init", "--package", "ui", page).exit_code == 0
+    (page / "index.html").write_text(leaf_page("Installed", "<p>Words.</p>"))
+    assert activate_source(page).error is None
+
+    with hosting_model.TemporaryPageServer(page, token=TOKEN) as server:
+
+        def read(path):
+            with urllib.request.urlopen(f"{server.origin}{path}?t={TOKEN}") as answer:
+                return answer.headers["Leaf-Layer"], answer.read().decode()
+
+        def identity():
+            """The one identity every reading a tab compares names."""
+            state_layer, state = read("/api/state")
+            probe_layer, served = read("/registry.json")
+            document = re.search(r'data-lf-layer="([^"]+)"', read("/")[1])
+            assert document is not None
+            readings = {
+                state_layer,
+                json.loads(state)["layer"]["identity"],
+                probe_layer,
+                json.loads(served)["$layer"]["identity"],
+                document[1],
+            }
+            assert len(readings) == 1, readings
+            return readings.pop()
+
+        presses = iter(range(100))
+
+        def act(verb):
+            """The server's answer to the user pressing `lf-signal` with `verb`, in
+            a press of its own."""
+            return fetch(
+                f"{server.origin}/api/event",
+                data=json.dumps(
+                    {
+                        "kind": "action",
+                        "widget": "signal",
+                        "verb": verb,
+                        "detail": {"value": "yes"},
+                        "revision": 2,
+                        "attempt": f"press-{next(presses):011}",
+                    }
+                ).encode(),
+            )
+
+        def in_force():
+            """The verbs of the actions the page's projection holds in force."""
+            state = json.loads(read("/api/state")[1])
+            entries = state["browser"]["views"]["2"]["document"]["projection"]
+            return [
+                entry["event"]["verb"]
+                for entry in entries["entries"]
+                if entry["in_force"]
+            ]
+
+        bundled = identity()
+        declare("first")
+        installed = identity()
+        assert installed != bundled
+        assert leaf("package", "install", source).exit_code == 0
+        assert identity() == installed
+
+        (page / "index.html").write_text(
+            leaf_page("Installed", '<p>Words.</p><lf-signal id="signal"></lf-signal>')
+        )
+        assert activate_source(page).revision == 2
+        assert act("first")[0] == 200
+        assert in_force() == ["first"]
+
+        declare("second")
+        assert identity() not in (installed, bundled)
+        assert in_force() == []
+        status, refused = act("first")
+        assert status == 400 and refused_on(refused).code == "undeclared-verb"
+        assert act("second")[0] == 200
+        assert in_force() == ["second"]
 
 
 def test_package_writers_only_wait_for_contract_destinations_they_share(
@@ -728,7 +843,7 @@ def test_a_revision_reads_its_package_copy_after_the_selection_moves_on(
     """A saved version keeps the package it was written with: dropping the package
     from the selection leaves its copy for the revisions that name it, and an edit to
     the package reaches them at a new address, never under one a browser cached, and
-    as a new generation, which an open document reloads on."""
+    in a new layer identity, which an open document reloads on."""
     from leaf.source.revision_artifact import read_artifact
     from leaf.source.runtime_selection import execution_identity
 
@@ -742,16 +857,12 @@ def test_a_revision_reads_its_package_copy_after_the_selection_moves_on(
     (page / "index.html").write_text(PLAIN_PAGE)
     assert activate_source(page).error is None
     first = execution_identity(read_artifact(page, 1))
-    layer_5 = registry_storage.layer_record(page)
-    assert layer_5 is not None
-    generation = layer_5["generation"]
+    identity = page_layer(page, 1)["identity"]
 
     (custom / "widgets" / "helper.js").write_text("export const value = 2;\n")
     assert CliRunner().invoke(cli_model.cli, init).exit_code == 0
     assert execution_identity(read_artifact(page, 1)) != first
-    layer_6 = registry_storage.layer_record(page)
-    assert layer_6 is not None
-    assert layer_6["generation"] != generation
+    assert page_layer(page, 1)["identity"] != identity
 
     cleared = CliRunner().invoke(
         cli_model.cli, ["page", "init", "--no-packages", str(page)]
@@ -777,16 +888,12 @@ def test_package_instructions_do_not_change_a_revisions_browser_address(
     (page / "index.html").write_text(PLAIN_PAGE)
     assert activate_source(page).error is None
     artifact = read_artifact(page, 1)
-    record = json.loads(artifact.manifest)["layer"]
-    first_layer = layer_model.selected_layer(record, page)
     first = executing(artifact)
 
     (custom / "instructions" / "author.md").write_text("Revised instructions.\n")
     assert CliRunner().invoke(cli_model.cli, init).exit_code == 0
-    second_layer = layer_model.selected_layer(record, page)
     second = executing(artifact)
 
-    assert second_layer.fingerprint != first_layer.fingerprint
     assert second.package_copies != first.package_copies
     assert second.resources == first.resources
     assert second.identity == first.identity
@@ -889,8 +996,8 @@ def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
     tmp_path, monkeypatch
 ):
     """Pages that select the same packages read one layer vocabulary, held for the
-    process (`layer._held`). The vocabulary a page's revision is read in names the
-    page's generation, so it is the page's reading, kept in the page's memory
+    process (`layer._held`). The vocabulary a page's revision is read in is the
+    page's reading, kept in the page's memory
     (`revision_artifact._Revisions`): the page's revisions that declare the same share
     one, a vocabulary composed over a replaced layer replaces the one before it, and
     the shared layer keeps none of them once their pages' memories go."""
@@ -962,14 +1069,7 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     add_test_widget(package, "lf-callout")
     widgets = package / "widgets"
     widgets.mkdir()
-    callout_module = (
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        'const View = Html.component({ name: "lf-callout", props: Schema.Struct(widgetProps), '
-        "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
-        'export default defineWidget("lf-callout", View);\n'
-    )
+    callout_module = (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
     (widgets / "lf-calout.js").write_text(callout_module)
 
     for args in (

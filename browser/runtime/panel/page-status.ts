@@ -5,21 +5,36 @@
  * paints the tab's icon in its tone and announces a change after the first status
  * reading. Provisional interface readiness gives a status without establishing that
  * announcement baseline; saved state or a failed read does.
+ *
+ * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
+ * status has told the user in its Model and tells each change through a Command; it
+ * draws the mark the tab's tone is read off, whose Mount loads the icon and paints the
+ * tab.
  */
-import { Atom, Effect, Equal, HttpClient } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Html,
+  HttpClient,
+  Mount,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
-import { el } from "../lib/elements.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
-import { chromeRoot } from "../base/chrome.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { type AtomRead } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
-import { UPGRADE } from "../readings/presentation.js";
+import { upgradedAtom } from "../readings/presentation.js";
 import { onListsAtom } from "../state/on-list-api.js";
-import { Errors, type ErrorsService } from "../transport/errors.js";
+import { Errors } from "../transport/errors.js";
+import { ServerClient } from "../transport/server-client.js";
 
 // ---------- status ----------
 // Upgrade opens new comments before the buffered saved reading is applied.
@@ -33,16 +48,15 @@ const LOADING = Object.freeze({
   adds: LOADING_LINE,
 });
 
-// Before any answer the status says nothing until upgrade has opened the page, and then
-// that saved state is loading.
-const upgraded = createStateAtom(false);
+// Before any answer the status says nothing until upgrade has opened the page
+// (`upgradedAtom`), and then that saved state is loading.
 // The status with its words (`statusModel`), or null before there is one to say. It is
 // derived where it is read, so a presentation of it says the same words in the same tone
 // and follows the same inputs, including `upgraded` when the page opens, and the clock
 // only as far as the ages it says.
 function computeStatus(get: AtomRead) {
   const answer = get(reachAtom);
-  if (answer.reach === "waiting" && !get(upgraded.atom)) return null;
+  if (answer.reach === "waiting" && !get(upgradedAtom)) return null;
   const status =
     answer.reach === "waiting"
       ? LOADING
@@ -58,7 +72,7 @@ export const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make(
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of
 // them; the tab strip is the whole of what the browser shows about a page nobody has
 // open, so the state that decides whether to go there belongs in it. The tone is taken
-// off the leaf mark the chrome draws (`.lf-dot`, chrome.css) rather than mapped from kind
+// off the Leaf icon's mark (`.lf-dot`, chrome.css) rather than mapped from kind
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
@@ -71,11 +85,6 @@ const tabLink = Object.assign(document.createElement("link"), {
 });
 tabLink.dataset.lfRuntime = "";
 document.head.append(tabLink);
-// The mark the tone is read off, which shows nothing.
-const toneProbe = el("span", "lf-dot");
-toneProbe.hidden = true;
-toneProbe.setAttribute("aria-hidden", "true");
-let iconMark: Element | null = null;
 const iconUrls = new Map<string, string>();
 // The mark with one colour written over it. A style element appended last outranks the
 // file's own rules, the dark-scheme block included, since a media query carries no
@@ -97,85 +106,131 @@ function iconUrl(mark: Element, color: string) {
   }
   return url;
 }
-export const loadIcon = Effect.gen(function* () {
-  const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
-  const svg = yield* client
-    .get(runtimeResource("/icon.svg"))
-    .pipe(Effect.flatMap((response) => response.text));
-  iconMark = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
-  paintTab();
-});
-// Called from two places, because the fetch above can land after the first poll has
-// already judged the page.
-let tone = "";
-function paintTab() {
-  if (!iconMark || !toneProbe.isConnected) return;
-  keeps(toneProbe, "data-lf-tone", tone || null);
-  // Written only on change: an unchanged poll must not hand the browser its icon again
-  // every two seconds.
-  keeps(
-    tabLink,
-    "href",
-    iconUrl(iconMark, getComputedStyle(toneProbe).backgroundColor),
-  );
-}
+// Loads the icon once and paints the tab in the colour the mark it stands on wears for
+// each tone the view draws on it. A tone drawn before the icon arrives is painted as it
+// does. The href is written only on change: an unchanged poll must not hand the browser
+// its icon again every two seconds.
+const PaintTab = Mount.make(
+  "PageStatus.tab",
+  { args: { tone: Schema.String } },
+  (mark: HTMLElement, _first, changes) =>
+    Effect.gen(function* () {
+      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+      const svg = yield* client
+        .get(runtimeResource("/icon.svg"))
+        .pipe(Effect.flatMap((response) => response.text));
+      const icon = new DOMParser().parseFromString(
+        svg,
+        "image/svg+xml",
+      ).documentElement;
+      yield* Stream.runForEach(changes, () =>
+        Effect.sync(() =>
+          keeps(tabLink, "href", iconUrl(icon, getComputedStyle(mark).backgroundColor)),
+        ),
+      ).pipe(Effect.forkScoped);
+      return Component.noop;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          (yield* ServerClient).reportPageError(error, "tab icon failed to load");
+          return Component.noop;
+        }),
+      ),
+    ),
+);
 
-// Announcements report the explanation when the page kind changes or current work
-// begins waiting for user input or approval, not on every observed work step or poll.
-let saidKind: string | undefined;
-let saidActionableWork: string | null | undefined;
-let saidTone: string | undefined;
-// A refused key, or a reading the page could not apply, is an error the user should see
-// wherever they are (transport/errors.js), held while the status says it, since it asks the user to
-// act. An unreachable server is not: the page reconnects on its own, so the status
-// reports it in its own face, and a change the user sends meanwhile holds its own error
-// (host/delivery.js). The status announces a change of kind in its own words already.
-let holdBlocked: ReturnType<ErrorsService["holdingError"]> | null = null;
-function paintStatus(current: StatusEntry | null) {
-  (holdBlocked ??= getService(Errors).holdingError({ announce: false }))(
+// What the status has told the user: the page's kind, the work it said waits on them and
+// the agent's tone, each as it last told them, or null before the first saved reading.
+const Told = Schema.Struct({
+  kind: Schema.NullOr(Schema.String),
+  work: Schema.NullOr(Schema.String),
+  tone: Schema.NullOr(Schema.String),
+});
+type Told = typeof Told.Type;
+
+/** What one reading of the status tells: the error it holds, the words it announces and
+ *  whether the Leaf icon answers the agent picking up work. */
+class TellStatus extends Command.Service<TellStatus>()("PageStatus.tell", {
+  args: {
+    blocked: Schema.NullOr(Schema.String),
+    announce: Schema.NullOr(Schema.String),
+    pickUp: Schema.Boolean,
+  },
+}) {}
+/** The status's Command, which the document's root provides. A refused key, or a
+ *  reading the page could not apply, is an error the user should see wherever they are
+ *  (transport/errors.js), held while the status says it, since it asks the user to act.
+ *  An unreachable server is not: the page reconnects on its own, so the status reports
+ *  it in its own face, and a change the user sends meanwhile holds its own error
+ *  (host/delivery.js). The status announces a change of kind in its own words already. */
+export const tellStatusLayer = TellStatus.toLayer(
+  Effect.gen(function* () {
+    const hold = (yield* Errors).holdingError({ announce: false });
+    const say = yield* Notifications;
+    return ({ blocked, announce, pickUp }) =>
+      Effect.sync(() => {
+        hold(blocked);
+        if (announce !== null) say.announce(announce);
+        if (pickUp) say.gesture("pickup");
+      });
+  }),
+);
+
+// What the status tells as it reads `current`, having told `told`. Announcements report
+// the explanation when the page kind changes or current work begins waiting for user
+// input or approval, not on every observed work step or poll.
+function tell(told: Told, current: StatusEntry | null) {
+  const blocked =
     current && ["refused", "broken"].includes(current.status.kind)
       ? current.status.summary
-      : null,
-  );
-  if (!current) return;
-  const { status, model } = current;
-  const { kind } = status;
-  const actionableWork = "actionableWork" in status ? status.actionableWork : null;
-  tone = model.tone;
-  paintTab();
+      : null;
   // Interface readiness precedes the first saved reading. It gives a usable status, but
   // only a state or failed read establishes the announcement baseline.
-  if (kind === "loading") return;
+  if (!current || current.status.kind === "loading")
+    return { told, args: { blocked, announce: null, pickUp: false } };
+  const { status, model } = current;
+  const { kind } = status;
+  const { tone } = model;
+  const work = "actionableWork" in status ? (status.actionableWork ?? null) : null;
   const changed =
-    saidKind !== undefined &&
-    (saidKind !== kind ||
-      (actionableWork !== null && actionableWork !== saidActionableWork));
-  // The tone turning to working after the first reading is a moment the panel's leaf
+    told.kind !== null && (told.kind !== kind || (work !== null && work !== told.work));
+  // The tone turning to working after the first reading is a moment the Leaf icon
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,
   // so the tone it shows is passed over: work the page reconnects to isn't picked up.
-  const pickedUp = saidTone !== undefined && tone === "working" && saidTone !== tone;
-  saidKind = kind;
-  saidActionableWork = actionableWork;
-  if (tone !== "blocked") saidTone = tone;
-  if (changed) getService(Notifications).announce(model.explanation);
-  if (pickedUp) getService(Notifications).gesture("pickup");
+  const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;
+  return {
+    told: { kind, work, tone: tone === "blocked" ? told.tone : tone },
+    args: { blocked, announce: changed ? model.explanation : null, pickUp },
+  };
 }
 
-/** Start the page status. */
-export function mountPageStatus() {
-  chromeRoot.append(toneProbe);
-  documentRuntime.registry.subscribe(
-    statusEntryAtom,
-    (current) => paintStatus(current),
-    {
-      immediate: true,
+const Entry = UiAtom.share(statusEntryAtom, { name: "PageStatus.entry" });
+const Message = UiSchema.TaggedEnum({ Read: {} });
+/** The page status, which the chrome draws on a live page (document-root.js): the mark
+ *  the tab's tone is read off, which shows nothing, and what the status tells as it
+ *  changes. The chrome stands before the page upgrades and its first reading is applied
+ *  (leaf.ts), so the status it starts from says nothing, and every reading it tells is a
+ *  change. */
+export const PageStatus = Html.component({
+  name: "PageStatus",
+  model: Told,
+  message: Message,
+  reads: { entry: { provider: Entry, onChange: () => Message.Read() } },
+}).make({
+  init: () => ({ kind: null, work: null, tone: null }),
+  update: {
+    Read: ($) => {
+      const { told, args } = tell($.model, $.reads.entry);
+      return $.evolve(told).run(TellStatus.make(args));
     },
-  );
-  document.addEventListener(
-    UPGRADE,
-    () => {
-      upgraded.set(true);
-    },
-    { once: true },
-  );
-}
+  },
+  view: (h) => {
+    const tone = h.reads.entry?.model.tone ?? "";
+    return h.span
+      .class("lf-dot")
+      .attr("hidden", "")
+      .attr("aria-hidden", "true")
+      .attr("data-lf-tone", tone || undefined)
+      .onMount(PaintTab({ tone }));
+  },
+});

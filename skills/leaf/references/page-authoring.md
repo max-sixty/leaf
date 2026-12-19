@@ -126,7 +126,7 @@ unescaped, or in a `<pre>` with `&`, then `<` and `>`, escaped; use `<pre>` wher
 text contains `</script>` or inside a thread reply. One newline right after either
 opening tag is dropped. Put unbreakable technical identifiers — filenames, paths, symbol
 or test names, commands, and flags — in `<code>` so they break cleanly inside narrow
-boxes and table cells.
+prose, flex, and grid boxes (the `table` entry in the page reference covers cells).
 
 For formulas use `<code class="language-math">`, inside `<pre id="…">` for
 display math. For source use `<pre><code class="language-…">` with a name from
@@ -137,8 +137,8 @@ Wrap wide fixed-width media or custom blocks (such as a wide SVG drawing, image,
 or timeline) in `.lf-scroll` for keyboard-accessible horizontal scrolling. Native
 `<table>` and `<pre>` blocks need no wrapper: in the column or a flow container
 (`page-layout.md`, "Document flow"), they widen up to `wide` (`page-layout.md`, "Bounds
-and widths"), and editorial prose (`reading` or `.reading-prose`) scrolls tables sideways
-past that.
+and widths"); past that, a themed page scrolls them sideways (`table` in the
+page reference).
 
 ## Stable anchors
 

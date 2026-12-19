@@ -6,14 +6,18 @@ import re
 import pytest
 from browser.test_render_application_boundary import (
     PAGE_MODULE,
-    THREAD_READER,
     THREAD_READER_DECLARATION,
     activation_page,
     arrived,
     long_thread,
 )
 from browser.threads import open_panel_thread
-from interact_support import append_carried_log_record, append_command
+from in_page import render_application_boundary, widget_preparation
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_V1,
@@ -24,7 +28,6 @@ from render_cases_interaction import (
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
     PANEL,
-    before_landing_frame,
     consume_browser_errors,
     expect_open_threads,
     holding,
@@ -194,35 +197,18 @@ def test_primary_arrival_records_a_return_place_only_when_travelling(
         # contextual card travels into the viewport and changes placement plane.
         slow_cpu(page, 6)
     if back_before_frame:
-        before_landing_frame(
-            page,
-            """() => {
-              window.backRequestedAt = scrollY;
-              queueMicrotask(() => history.back());
-            }""",
-        )
+        render_application_boundary.back_before_landing(page)
     entries = page.evaluate("history.length")
-    assert page.evaluate(
-        """async ({travel, primary}) => {
-          const api = await window.__lfThreadsApi();
-          const { getService, ThreadActions, readAtom } = await window.__lfCheckApi();
-          const {open: openThread} = getService(ThreadActions).threadActions;
-          const thread = api.readThreads(readAtom).threads.find(thread => thread.id === (primary ? 'opening' : 'anchored'));
-          window.returnTripDestination = await openThread(thread.key, {part:'reply', travel});
-          return Boolean(returnTripDestination);
-        }""",
-        {"travel": travel, "primary": primary},
+    render_application_boundary.open_reply(
+        page, "opening" if primary else "anchored", travel
     )
+    assert render_application_boundary.reply_opened(page)
     if not back_before_frame:
-        assert page.evaluate("""() => {
-          let active = document.activeElement;
-          while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-          return active === returnTripDestination;
-        }""")
+        assert render_application_boundary.reply_focused(page)
     assert page.evaluate("history.length") == entries + int(travel)
     if travel:
         if back_before_frame:
-            assert page.evaluate("backRequestedAt") == source_top
+            assert render_application_boundary.back_requested_at(page) == source_top
         else:
             # Back is ordinary input as soon as arrival returns, during smooth placement.
             page.wait_for_function("top => scrollY !== top", arg=source_top)
@@ -331,33 +317,10 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
             )
         ),
     )
-    page.evaluate(
-        """async () => {
-          const presentation = await window.__lfCheckApi();
-          const held = () => {
-            let release, reject;
-            const promise = new Promise((resolve, fail) => {
-              release = resolve;
-              reject = fail;
-            });
-            return {promise, release, reject};
-          };
-          window.pagePreparation = held();
-          window.threadPreparation = held();
-          window.__heldLocalPresentations = new Map([
-            ['thread-local', threadPreparation.promise],
-          ]);
-          // Said from inside the widget, the work is its preparation.
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          const pageLocal = document.querySelector('#page-local');
-          (pageLocal.shadowRoot ?? pageLocal.querySelector('button') ?? pageLocal)
-            .dispatchEvent(new PendingTaskEvent(pagePreparation.promise));
-          window.whenLeafPresented = presentation.whenApplicationPresented;
-          window.whenLeafRegionsPresented =
-            presentation.whenApplicationRegionsPresented;
-          window.readLeafPresentation = presentation.readApplicationPresentation;
-        }"""
-    )
+    # The thread's widget says its preparation as it mounts; the page's is said from
+    # inside it now.
+    widget_preparation.prepare_on_mount(page, "thread-local", "thread")
+    widget_preparation.prepare(page.locator("#page-local button"), "page")
 
     long_thread(serve.page_dir, "thread-widget-question", "Show the thread widget.")
     # The panel's thread view is the reader that draws the reply's widget.
@@ -384,50 +347,27 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
             "detail": {"value": "chosen"},
         },
     )
-    page.wait_for_function(
-        """() => {
-          const pending = readLeafPresentation().pending;
-          return document.querySelector('.lf-floating-panel #thread-local') &&
-            pending.includes('thread') &&
-            pending.some(name => name === 'widget:thread-local:render' || name.startsWith('widget:thread-local:render:')) &&
-            pending.some(name => name.startsWith('widget:page-local:render'));
-        }""",
-    )
-    page.evaluate(
-        "threadReady = false; allReady = false; "
-        "whenLeafRegionsPresented(['thread'], () => true)"
-        ".then(() => { threadReady = true; }); "
-        "whenLeafPresented().then(() => { allReady = true; }); true"
-    )
-    assert page.evaluate("threadReady") is False
-    page.evaluate("threadPreparation.release('thread')")
-    page.wait_for_function("threadReady")
+    expect(page.locator(".lf-floating-panel #thread-local")).to_have_count(1)
+    thread_local = "widget:thread-local:render"
+    widget_preparation.drawings_pending.wait(page, "thread-local")
+    assert widget_preparation.drawings_pending(page, "page-local")
+    widget_preparation.watch_presented(page, thread_local)
+    widget_preparation.watch_presented(page, None)
+    assert widget_preparation.presented_since(page, thread_local) is False
+    widget_preparation.finish(page, "thread")
+    widget_preparation.presented_since.wait(page, thread_local)
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "1")
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_attribute(
         "data-rendered-choice", "chosen"
     )
-    assert page.evaluate("allReady") is False
-    assert any(
-        region.startswith("widget:page-local:render")
-        for region in page.evaluate("readLeafPresentation().pending")
-    )
-    page.evaluate("pagePreparation.release('page')")
-    page.wait_for_function("allReady")
+    assert widget_preparation.presented_since(page, None) is False
+    assert widget_preparation.drawings_pending(page, "page-local")
+    widget_preparation.finish(page, "page")
+    widget_preparation.presented_since.wait(page, None)
 
     # A descendant owns its own fail-soft result. Its failure reports once and settles,
     # while the parent list, count, and narrowing keep the same candidate reading.
-    page.evaluate(
-        """() => {
-          window.failedThreadPreparation = (() => {
-            let reject;
-            const promise = new Promise((_resolve, fail) => { reject = fail; });
-            return {promise, reject};
-          })();
-          window.__heldLocalPresentations.set(
-            'thread-failing', failedThreadPreparation.promise
-          );
-        }"""
-    )
+    widget_preparation.prepare_on_mount(page, "thread-failing", "failing")
     long_thread(
         serve.page_dir, "failing-widget-question", "Show another thread widget."
     )
@@ -443,21 +383,13 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
             '<lf-local id="thread-failing" choice="idle"></lf-local>',
         },
     )
-    page.wait_for_function(
-        """() => document.querySelector('.lf-floating-panel #thread-failing') &&
-          readLeafPresentation().pending.includes('thread') &&
-          readLeafPresentation().pending.some(
-            name => name === 'widget:thread-failing:render' || name.startsWith('widget:thread-failing:render:')
-          )""",
-    )
+    expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
+    thread_failing = "widget:thread-failing:render"
+    widget_preparation.drawings_pending.wait(page, "thread-failing")
     expect_open_threads(page, 2)
-    page.evaluate(
-        "threadReady = false; "
-        "whenLeafRegionsPresented(['thread'], () => true)"
-        ".then(() => { threadReady = true; }); "
-        "failedThreadPreparation.reject(new Error('thread descendant failure')); true"
-    )
-    page.wait_for_function("threadReady")
+    widget_preparation.watch_presented(page, thread_failing)
+    widget_preparation.fail(page, "failing", "thread descendant failure")
+    widget_preparation.presented_since.wait(page, thread_failing)
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
     expect_open_threads(page, 2)
     reported_browser_errors(
@@ -477,7 +409,11 @@ def test_packages_and_panel_share_threads_through_gestures_and_authored_content(
             '<h1>Shared Threads</h1><lf-thread-reader id="reader"></lf-thread-reader>',
         ),
         layer_registry={"lf-thread-reader": THREAD_READER_DECLARATION},
-        layer_widgets={"lf-thread-reader.js": THREAD_READER},
+        layer_widgets={
+            "lf-thread-reader.js": (
+                WIDGET_FIXTURES / "package-thread-reader.js"
+            ).read_text()
+        },
     )
     for event in [
         {

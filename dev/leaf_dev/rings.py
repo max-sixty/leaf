@@ -1,16 +1,16 @@
 """Every focus ring a page draws, and what cuts or covers it: the reading the ring tests
 and `leaf-dev stills` share, so a ring a change newly cuts reads the same in both.
 
-`rings_drawn` asks the page which boxes paint the ring (`focus_rings.js`,
+`rings_drawn` asks the page which boxes paint the ring (`in_page/focus_rings.ts`,
 `ringCandidates`), asks Chromium's DevTools protocol which rule drew each, and then
 measures each ring against the clips around it and the boxes in front of it
 (`ringsDrawn`), confirming covers against a screenshot. It reads Chromium only, as
-the protocol does. `ring_faults` puts a reading's faults in a failure's words.
+the protocol does, so a test reading it in Firefox is skipped there (`devtools`).
+`ring_faults` puts a reading's faults in a failure's words.
 """
 
 import io
 import re
-from pathlib import Path
 from typing import cast
 from weakref import WeakKeyDictionary
 
@@ -18,25 +18,8 @@ import tinycss2
 from PIL import Image
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import CHECK_API, page_function, screenshot
-
-HERE = Path(__file__).parent
-CONTROL_NAME = (HERE / "control_name.js").read_text()
-FOCUS_RINGS = (HERE / "focus_rings.js").read_text()
-# What to call a control in a failure message (`control_name.js`).
-NAMED = page_function(CONTROL_NAME, "named")
-
-
-def ring_script(function: str) -> str:
-    """A page function calling `focus_rings.js`'s `function`, as `page_function` makes
-    one, for a reading a test makes of focus beside the rings: `newStop`, `seenStop`."""
-    return page_function(FOCUS_RINGS, function, helpers=CONTROL_NAME)
-
-
-RING_CANDIDATES = ring_script("ringCandidates")
-# `ringsDrawn` measures against the page's own check API, as its runtime has it.
-RINGS_DRAWN = f"async (rectangles) => ({ring_script('ringsDrawn')})(rectangles, await {CHECK_API})"
-
+from leaf_dev.browser import devtools, screenshot
+from leaf_dev.in_page import focus_rings
 
 # Which focus ring a box wears is which rule drew it, and the browser says so: the
 # DevTools protocol's matched styles for a node already resolve nesting, `@scope`,
@@ -58,9 +41,9 @@ RINGS_DRAWN = f"async (rectangles) => ({ring_script('ringsDrawn')})(rectangles, 
 # for an outline, `--lf-focus-shadow` for the band cast as a shadow, or the mark a box
 # draws round itself (`--lf-band-ink`, element-marks.css), which is the Tier 1 ring when
 # 2px wide: the proxy ring, a comment's focus state, or a focused box wearing a mark.
-# Subordinate 1.5px bracketed Tier 2 reference marks are excluded (`isReferenceMark`, focus_rings.js). A contour
-# written out as `2px solid var(--lf-accent)`, such as an element mark's pointer feedback,
-# paints the same pixels and is not one.
+# Subordinate 1.5px bracketed Tier 2 reference marks are excluded (`isReferenceMark`,
+# in_page/focus_rings.ts). A contour written out as `2px solid var(--lf-accent)`, such
+# as an element mark's pointer feedback, paints the same pixels and is not one.
 RING_CARRIERS = {
     "outline": ("outline", "outline-style"),
     "box-shadow": ("box-shadow",),
@@ -75,7 +58,7 @@ _ring_sessions = WeakKeyDictionary()
 def _ring_session(page):
     cdp = _ring_sessions.get(page)
     if cdp is None:
-        cdp = _ring_sessions[page] = page.context.new_cdp_session(page)
+        cdp = _ring_sessions[page] = devtools(page)
         cdp.send("DOM.enable")
         cdp.send("CSS.enable")
     return cdp
@@ -127,8 +110,8 @@ def _winning_declaration(matches, carrier):
 
 
 def _read_ring_boxes(page, wants, *, geometry=False):
-    """For each box the last probe stashed (`stash`, focus_rings.js), the selector of
-    the rule that drew its ring with the ring's token, or "" where none did.
+    """For each box the last probe stashed (`stash`, in_page/focus_rings.ts), the
+    selector of the rule that drew its ring with the ring's token, or "" where none did.
 
     `wants` holds one `(pseudo, carrier)` pair per box: the pseudo-element the ring is
     on, if any, and whether it is an outline or a box shadow. With `geometry`, also
@@ -215,7 +198,7 @@ def rings_drawn(page):
     between them, such as the projected focus mark after a focus move, has no styles
     left to read."""
     rendered(page)
-    candidates = page.evaluate(RING_CANDIDATES)
+    candidates = focus_rings.ring_candidates(page)
     if not candidates:
         return []
     rules, rectangles = _read_ring_boxes(
@@ -223,7 +206,7 @@ def rings_drawn(page):
         [(seen["pseudo"], seen["carrier"]) for seen in candidates],
         geometry=True,
     )
-    answers = page.evaluate(RINGS_DRAWN, rectangles)
+    answers = focus_rings.rings_drawn(page, rectangles)
     _read_ring_pixels(page, answers)
     drawn = []
     for seen, rule in zip(answers, rules, strict=True):
@@ -248,9 +231,9 @@ RUN_INK = 90
 
 def _read_ring_pixels(page, answers):
     """Add to each ring's `covers` the runs its colour is missing from in a screenshot,
-    at the samples `ringsDrawn` (focus_rings.js) found nothing in front of that takes
-    hits. Confirm candidate covers at their sampled pixel too: an outline is not a
-    hit surface, so hit testing alone can mistake a box beneath it for a cover.
+    at the samples `ringsDrawn` (in_page/focus_rings.ts) found nothing in front of that
+    takes hits. Confirm candidate covers at their sampled pixel too: an outline is not
+    a hit surface, so hit testing alone can mistake a box beneath it for a cover.
     Drop the samples, ink and rectangle from each answer.
 
     The screenshot is taken a round trip after the reading, so a caller reads a page at

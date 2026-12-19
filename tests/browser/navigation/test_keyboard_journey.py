@@ -4,6 +4,7 @@ thread itself, and the command reference opened from it."""
 import re
 
 import pytest
+from in_page import commands_ran, leaf_commands, navigation_keyboard_journey
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -12,13 +13,11 @@ from render_harness import (
     back_gesture,
     command_reference_rows,
     consume_browser_errors,
-    issue,
     leaf_page,
     open_page,
     panel_field,
     panel_settled,
     sending,
-    wait_for_check_api,
     with_deck_keys,
     write,
 )
@@ -27,6 +26,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -65,21 +65,6 @@ def journey(
     return page, view, roots
 
 
-def ran(page):
-    """Record each command the page says it ran from here on."""
-    page.evaluate(
-        """() => {
-          window.ran = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.ran.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
-
-
-def commands(page):
-    return page.evaluate("() => window.ran.splice(0)")
-
-
 def resolutions(serve):
     return [
         (event["kind"], event["thread"])
@@ -96,30 +81,30 @@ def test_a_reply_leaves_for_its_thread_whose_keys_then_run(request, serve, engin
     page, view, _ = journey(request, serve, engine)
     field = panel_field(page)
     resolve = page.locator(".lf-fp-head .lf-resolve")
-    ran(page)
+    commands_ran.record(page)
     # Resolve names its own presses and the key that resolves the thread from here.
     expect(resolve).to_have_attribute("aria-keyshortcuts", "Enter Space r")
 
     page.keyboard.press("Enter")
     expect(field).to_be_focused()
-    assert commands(page) == [["thread.primary", "Enter"]]
+    assert commands_ran.said(page) == [["thread.primary", "Enter"]]
     expect(resolve).to_have_attribute("aria-keyshortcuts", "Enter Space")
     page.keyboard.type("r is for rollback, g?")
     expect(field).to_have_js_property("value", "r is for rollback, g?")
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
     page.keyboard.press("Escape")
     expect(view).to_be_focused()
     expect(resolve).to_have_attribute("aria-keyshortcuts", "Enter Space r")
     expect(field).to_have_js_property("value", "r is for rollback, g?")
     panel_settled(page, view="thread")
-    assert commands(page) == [["text.leave", "Escape"]]
+    assert commands_ran.said(page) == [["text.leave", "Escape"]]
 
     # The page's, through the thread: `t` walks to the next thread and back.
     page.keyboard.press("t")
     expect(view).to_have_count(0)
     page.keyboard.press("Shift+t")
     expect(view).to_be_focused()
-    assert commands(page) == [
+    assert commands_ran.said(page) == [
         ["thread.next", "t"],
         ["thread.previous", "Shift+t"],
     ]
@@ -127,7 +112,7 @@ def test_a_reply_leaves_for_its_thread_whose_keys_then_run(request, serve, engin
     # The panel's own step, once nothing nearer has one.
     with sending(page, "the resolve"):
         page.keyboard.press("r")
-    assert commands(page)[0] == ["thread.resolution.resolve", "r"]
+    assert commands_ran.said(page)[0] == ["thread.resolution.resolve", "r"]
     assert [kind for kind, _ in resolutions(serve)] == ["resolve"]
 
 
@@ -136,10 +121,10 @@ def test_the_panel_takes_the_escape_the_thread_leaves(request, serve, engine):
     """On the thread, Escape is the panel's: it puts the view away and leaves the user on
     the page."""
     page, _, _ = journey(request, serve, engine)
-    ran(page)
+    commands_ran.record(page)
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
-    assert commands(page) == [["panel.view.close", "Escape"]]
+    assert commands_ran.said(page) == [["panel.view.close", "Escape"]]
 
 
 @ENGINES
@@ -175,17 +160,13 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
 
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    issue(
-        page,
-        "ThreadAction",
-        {"action": {"kind": "resolve", "thread": roots[0], "resolved": True}},
-    )
+    leaf_commands.resolve_thread(page, roots[0], True)
     expect(page.locator(".lf-fp-head .lf-reopen")).to_have_count(1)
-    ran(page)
+    commands_ran.record(page)
     resolve.click()
     expect(reference).to_contain_text("That command is no longer available")
     expect(resolve).to_have_count(0)
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
     page.keyboard.press("Escape")
     expect(reference).to_have_count(0)
 
@@ -330,26 +311,26 @@ def test_held_repeated_unavailable_and_page_handled_keys(request, serve, engine)
     browser and reaches no outer command; and a key a page's listener on the focused
     element already answered runs nothing of Leaf's."""
     page, view, _ = journey(request, serve, engine)
-    ran(page)
+    commands_ran.record(page)
     send = """([key, repeat, shiftKey = false]) => !document.activeElement.dispatchEvent(
       new KeyboardEvent('keydown',
         {key, repeat, shiftKey, bubbles: true, composed: true, cancelable: true}))"""
 
     # `.` folds the panel once; its repeats are Leaf's and do nothing.
     assert page.evaluate(send, [".", True]) is True
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
     # `t` walks on each repeat.
     first = view.get_attribute("data-lf-thread")
     assert page.evaluate(send, ["t", True]) is True
     expect(page.locator(".lf-fp-view")).not_to_have_attribute("data-lf-thread", first)
-    assert commands(page) == [["thread.next", "t"]]
+    assert commands_ran.said(page) == [["thread.next", "t"]]
     page.keyboard.press("Shift+t")
     expect(view).to_be_focused()
-    commands(page)
+    commands_ran.said(page)
 
     # Reopen's key on an open thread: no command answers it, and the browser keeps it.
     assert page.evaluate(send, ["r", False, True]) is False
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
 
     # A key the thread's own element heard first and prevented.
     page.evaluate(
@@ -358,7 +339,7 @@ def test_held_repeated_unavailable_and_page_handled_keys(request, serve, engine)
         }, {once: true})"""
     )
     page.keyboard.press("r")
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
     assert resolutions(serve) == []
 
 
@@ -412,7 +393,7 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     )
     if not watchers:
         page.evaluate(POPUP)
-    ran(page)
+    commands_ran.record(page)
     strip = page.locator("#tabs-0")
     tabs = strip.get_by_role("tab")
     tabs.first.click()
@@ -420,7 +401,7 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     expect(tabs.nth(1)).to_be_focused()
     expect(strip.locator("#p0-1")).to_be_visible()
     page.keyboard.press("t")
-    assert commands(page) == [["tab.next", "ArrowRight"], ["thread.next", "t"]]
+    assert commands_ran.said(page) == [["tab.next", "ArrowRight"], ["thread.next", "t"]]
     # The strip names the keys that run there, and another names none.
     expect(strip.get_by_role("tablist")).to_have_attribute(
         "aria-keyshortcuts", "ArrowLeft ArrowRight Home End"
@@ -437,7 +418,7 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     page.keyboard.press("Escape")
     expect(tabs.nth(1)).not_to_be_focused()
     # A close request names no key: it may come from Escape or the back gesture.
-    assert commands(page) == [["navigation.page", None]]
+    assert commands_ran.said(page) == [["navigation.page", None]]
 
 
 @ENGINES
@@ -451,12 +432,12 @@ def test_a_widget_in_the_thread_s_message_answers_there(request, serve, engine):
         answer='<lf-tabs id="said">\n<lf-tab id="said-a" label="Cost">A replica.</lf-tab>'
         '\n<lf-tab id="said-b" label="Gain">Revocation.</lf-tab>\n</lf-tabs>',
     )
-    ran(page)
+    commands_ran.record(page)
     tabs = view.get_by_role("tab")
     tabs.first.click()
     page.keyboard.press("ArrowRight")
     expect(tabs.nth(1)).to_be_focused()
-    assert commands(page) == [["tab.next", "ArrowRight"]]
+    assert commands_ran.said(page) == [["tab.next", "ArrowRight"]]
     page.keyboard.press("?")
     sections = page.locator(f"{REFERENCE} h3")
     expect(sections.first).to_have_text("On a tab")
@@ -477,9 +458,9 @@ def test_p_on_the_panel_s_thread_shows_it_on_the_page(request, serve, engine):
     """`p` presses the Show on page the panel draws on its thread's head, from the
     panel's own reading of that head, and the thread then shows on the page."""
     page, _, _ = journey(request, serve, engine)
-    ran(page)
+    commands_ran.record(page)
     page.keyboard.press("p")
-    assert commands(page) == [["thread.move", "p"]]
+    assert commands_ran.said(page) == [["thread.move", "p"]]
     expect(page.locator(".lf-margin-preview")).to_be_visible()
 
 
@@ -496,10 +477,10 @@ def test_a_question_s_digits_answer_it_from_its_thread(request, serve, engine):
         '<lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option>'
         "</lf-options></lf-group>",
     )
-    ran(page)
+    commands_ran.record(page)
     page.keyboard.press("2")
     expect(view.locator("#later")).to_have_attribute("selected", "")
-    assert [binding for _, binding in commands(page)] == ["2"]
+    assert [binding for _, binding in commands_ran.said(page)] == ["2"]
 
 
 def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
@@ -510,7 +491,7 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     def moved(count):
         page = open_page(browser, serve(tab_strips(count)))
         page.locator("#tabs-3").get_by_role("tab").first.click()
-        session = page.context.new_cdp_session(page)
+        session = devtools(page)
         session.send("Profiler.enable")
         session.send(
             "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
@@ -542,17 +523,6 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     assert "document-root.js:view" not in many
 
 
-def lists(page, prefix):
-    """Whether `?` would list a command whose id starts with `prefix` from where the user
-    is now."""
-    return wait_for_check_api(
-        page,
-        """(api, prefix) => api.keyReading(api.readAtom).reading.commands
-          .some(({at}) => at.command.startsWith(prefix))""",
-        prefix,
-    )
-
-
 def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp_path):
     """On a row of a file tree, `?` lists the press a row answers and the tree's arrows;
     in its search, where a letter typed on a row takes the user, it lists neither."""
@@ -569,24 +539,13 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
     page = open_page(browser, live_url(url))
     tree = page.locator("lf-file-tree")
     tree.get_by_role("treeitem", name="values.yaml").focus()
-    lists(page, "files.open")
-    lists(page, "files.walk")
+    navigation_keyboard_journey.lists.wait(page, "files.open")
+    navigation_keyboard_journey.lists.wait(page, "files.walk")
     # The browser and Trees answer them, so `?` lists them for their keys alone.
-    assert page.evaluate(
-        """async () => {
-          const {keyReading, readAtom} = await window.__lfCheckApi();
-          return keyReading(readAtom).reading.commands
-            .filter(({at}) => at.command.startsWith('files.'))
-            .map(({runs}) => runs);
-        }"""
-    ) == [False, False]
+    assert navigation_keyboard_journey.picks_run(page, "files.") == [False, False]
     page.keyboard.press("v")
     expect(tree.locator("input")).to_be_focused()
-    wait_for_check_api(
-        page,
-        """(api) => !api.keyReading(api.readAtom).reading.commands
-          .some(({at}) => at.command.startsWith('files.'))""",
-    )
+    navigation_keyboard_journey.lists_none.wait(page, "files.")
 
 
 @ENGINES
@@ -599,7 +558,7 @@ def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener(
     no listener of the page's hears a key Leaf ran there, neither the one on `body` nor a
     slide deck's on the document, which would act on the key whether or not Leaf had."""
     page, view, _ = journey(request, serve, engine, source=with_deck_keys(INLINE_PAGE))
-    ran(page)
+    commands_ran.record(page)
     page.evaluate(
         """() => {
           window.deckHeard = [];
@@ -613,14 +572,14 @@ def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener(
     first = view.get_attribute("data-lf-thread")
     page.keyboard.press("t")
     expect(page.locator(".lf-fp-view")).not_to_have_attribute("data-lf-thread", first)
-    assert commands(page) == [["thread.next", "t"]]
+    assert commands_ran.said(page) == [["thread.next", "t"]]
     assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [[], []]
 
     page.evaluate("() => document.activeElement.blur()")
     page.keyboard.press("t")
     rendered(page)
     assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [["t"], ["t"]]
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
 
 
 ESCAPE_PAGE = leaf_page(
@@ -644,7 +603,7 @@ STANDING = """() => ({
 
 def escape_page(request, serve, engine):
     page = open_page(request.getfixturevalue(engine), serve(ESCAPE_PAGE))
-    ran(page)
+    commands_ran.record(page)
     return page
 
 
@@ -679,7 +638,7 @@ def test_escape_closes_the_panel_before_letting_go_of_a_page_control(
     assert (was["panel"], was["on"]) == (None, "control")
     was = escape(page, was)
     assert (was["panel"], was["on"]) == (None, "page")
-    assert [command for command, _ in commands(page)] == [
+    assert [command for command, _ in commands_ran.said(page)] == [
         "navigation.go-to.open",
         "navigation.panel.threads",
         "panel.view.close",
@@ -711,7 +670,7 @@ def test_escape_in_a_page_search_box_takes_one_step_a_press(request, serve, engi
             )
         was = escape(page, was)
         assert (was["on"], was["words"]) == ("page", "")
-    assert commands(page) == [["navigation.release", None]]
+    assert commands_ran.said(page) == [["navigation.release", None]]
 
 
 @ENGINES
@@ -771,7 +730,7 @@ def test_a_page_popup_closes_before_leaf_lets_go_of_its_control(request, serve, 
     page.keyboard.press("Escape")
     page.wait_for_function("() => window.popup === false")
     assert page.evaluate(STANDING)["on"] == "control"
-    assert commands(page) == []
+    assert commands_ran.said(page) == []
     was = escape(page, page.evaluate(STANDING))
     assert was["on"] == "page"
-    assert commands(page) == [["navigation.release", None]]
+    assert commands_ran.said(page) == [["navigation.release", None]]

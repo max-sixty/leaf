@@ -5,7 +5,7 @@ and exact owning message locate thread sources without depending on a live rende
 A widget source owns identity; the group the author declares round it contributes
 only prompt words and arrival (`question_sources.widget_groups`). A widget that asks
 asks one question, identified by the widget's id.
-The inventory is complete even when a work queue hides a resolved thread or an
+The inventory is complete even when an On list hides a resolved thread or an
 older prompt.
 
 On the page, the user answers a question only through its source: a widget
@@ -66,7 +66,6 @@ from leaf.base.standing import ended, event_reference, is_open, on
 from leaf.log.events import (
     unanswered_agent_turn,
     updates_to_answer,
-    widget_messages,
 )
 from leaf.log.projection import (
     AuthoredOrders,
@@ -470,11 +469,10 @@ def thread_question_readings(
         events=events,
     )
     records = reducer.inventory(set())
-    message_by_widget = widget_messages(reading.structure)
     for record in records:
         source = record["source"]["id"]
         record["thread"] = reading.thread_by_widget[source]
-        record["message"] = message_by_widget[source]
+        record["message"] = reading.structure.message_by_widget[source]
     # A question keeps the id and words of its first message, and stands on its
     # newest, which the user's next message answers.
     first: dict[str, str] = {}

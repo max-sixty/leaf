@@ -281,7 +281,7 @@ test("a live walk's press stands at the page field's end past the step readout",
   assert.equal(readField(facts({ ...walking, thread: true })).end, "Reply…");
 });
 
-test("the folded leaf's peek says what passes, in the field's order", () => {
+test("the folded panel's peek says what passes, in the field's order", () => {
   const notice = { message: "Updated to v4", press: null, owned: false };
   const moment = facts({ notice, goTo: "Thread", step: "Thread 2 of 5" });
   assert.equal(passingWords(moment), "Updated to v4");

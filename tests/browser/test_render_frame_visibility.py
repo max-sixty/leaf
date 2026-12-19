@@ -2,13 +2,9 @@
 (runtime/base/frame-visibility.js), whatever its own styles do, and places focus only once
 the user enters it (runtime/dom/focus-targets.js, `canPlaceFocus`)."""
 
+from in_page import frame_visibility
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
-
-VISIBLE = """async () => {
-  const module = await window.__lfCheckApi();
-  window.frameIsVisible = () => module.frameVisibility().visible;
-}"""
 
 
 def test_a_window_sample_scrolled_past_its_first_screen_stays_visible(browser, serve):
@@ -43,27 +39,26 @@ def test_a_window_sample_scrolled_past_its_first_screen_stays_visible(browser, s
     expect(sample.locator(".lf-sample-status")).to_have_text("")
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
-    child.evaluate(VISIBLE)
     child.evaluate("""() => {
       window.rootLeft = false;
       new IntersectionObserver(([entry]) => {
         window.rootLeft = entry.intersectionRect.height === 0;
       }, { threshold: [0, Number.EPSILON] }).observe(document.documentElement);
     }""")
-    child.wait_for_function("frameIsVisible()")
+    frame_visibility.visible_is.wait(child, True)
 
     box = frame.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.wheel(0, 2 * box["height"])
     child.wait_for_function("rootLeft")
-    assert child.evaluate("frameIsVisible()")
+    assert frame_visibility.visible_is(child, True)
 
     # Control: the containing page scrolling the frame off screen hides the sample.
     page.mouse.move(box["x"] / 2, box["y"] / 2)
     page.mouse.wheel(0, box["y"] + box["height"] + 100)
     # Chrome stops running animation frames in a cross-origin frame off screen, so
     # the wait polls on a timer.
-    child.wait_for_function("!frameIsVisible()", polling=100)
+    frame_visibility.visible_is.wait(child, False, polling=100)
 
 
 def test_a_same_origin_frame_reads_hidden_and_settled_off_screen(browser, serve):
@@ -99,32 +94,23 @@ def test_a_same_origin_frame_reads_hidden_and_settled_off_screen(browser, serve)
     inner = outer.element_handle().content_frame().locator("iframe")
     embedded = inner.element_handle().content_frame()
     embedded.wait_for_function("() => document.body?.hasAttribute('data-lf-presented')")
-    embedded.evaluate(VISIBLE)
-    embedded.wait_for_function("frameIsVisible()")
+    frame_visibility.visible_is.wait(embedded, True)
 
     page.locator("#pane").evaluate("pane => pane.scrollTop = 1000")
-    embedded.wait_for_function("!frameIsVisible()", polling=100)
+    frame_visibility.visible_is.wait(embedded, False, polling=100)
     page.locator("#pane").evaluate("pane => pane.scrollTop = 0")
-    embedded.wait_for_function("frameIsVisible()")
+    frame_visibility.visible_is.wait(embedded, True)
 
-    embedded.evaluate("""async () => {
-      const module = await window.__lfCheckApi();
-      window.lastHeard = null;
-      module.onFrameVisibility(({ visible }) => (window.lastHeard = visible));
-    }""")
+    frame_visibility.hear(embedded)
     outer.evaluate("frame => frame.style.visibility = 'hidden'")
-    embedded.wait_for_function("lastHeard === false")
-    assert not embedded.evaluate("frameIsVisible()")
+    frame_visibility.last_heard_is.wait(embedded, False)
+    assert frame_visibility.visible_is(embedded, False)
     outer.evaluate("frame => frame.style.visibility = ''")
-    embedded.wait_for_function("lastHeard === true")
+    frame_visibility.last_heard_is.wait(embedded, True)
 
     inner.evaluate("frame => frame.style.contentVisibility = 'hidden'")
     # A resize asks the runtime for a rendering update the hidden frame never gets.
-    assert embedded.evaluate("""() => {
-      dispatchEvent(new Event('resize'));
-      const state = document.querySelector('script[data-lf-entry]').lfRenderingState();
-      return state.updatesSettled && state.preparationsSettled;
-    }""")
+    assert frame_visibility.settled_through_resize(embedded)
 
 
 def test_a_framed_page_moves_nobody_until_the_user_enters_it(browser, serve):

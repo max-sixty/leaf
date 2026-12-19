@@ -7,7 +7,9 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import render_pages
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     declare_on_page,
     element_declaration,
@@ -1056,15 +1058,7 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     quiet = screenshot()
     # Exercise the generic contribution trace with a real public registration;
     # the screenshot's own endpoint actions live in its native control rail.
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      registerContribution({key: 'review-capture',
-        target: document.querySelector('#rn-console-shot'),
-        read: () => ({entries: [{key: 'review', glyph: 'R',
-          label: 'Review capture'}]}), activate: () => {},
-      });
-    }""")
+    render_pages.offer_review(shot, "Review capture")
     margins_laid_out(page)
     toggle = page.get_by_role("button", name="Review capture", exact=True)
     toggle.hover()
@@ -2964,10 +2958,9 @@ def test_a_box_that_shows_less_than_it_holds_says_so(browser, serve):
     expect(flow).to_have_attribute("data-lf-more-before", "")
     expect(flow).not_to_have_attribute("data-lf-more-after", "")
 
-    page.evaluate("""() => {
-        document.documentElement.style.direction = 'rtl';
-        document.dispatchEvent(new Event('lf-layout'));
-    }""")
+    # The page turns right to left, which Leaf hears as a scroller's ancestor's style
+    # changes (dom/reach.ts, `watchAncestorStyles`).
+    page.evaluate("() => { document.documentElement.style.direction = 'rtl'; }")
     expect(flow).not_to_have_attribute("data-lf-more-before", "")
     expect(flow).to_have_attribute("data-lf-more-after", "")
     flow.evaluate("el => { el.scrollLeft = -(el.scrollWidth - el.clientWidth); }")
@@ -3585,18 +3578,16 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
       return scroller.scrollHeight - scroller.clientHeight;
     }"""
     page.get_by_role("tab", name="Queue").click()
+    assert render_pages.layout_box_id(page) == "queue-box"
     work = page.evaluate(
-        """async () => {
-          const {layoutBox} = await window.__lfCheckApi();
+        """() => {
           const work = document.getElementById('queue-box').getBoundingClientRect();
           const main = document.querySelector('main').getBoundingClientRect();
           return {width: Math.round(work.width), top: Math.round(work.top),
                   bottom: Math.round(work.bottom),
-                  mainBottom: Math.round(main.bottom), window: innerHeight,
-                  box: layoutBox().id};
+                  mainBottom: Math.round(main.bottom), window: innerHeight};
         }"""
     )
-    assert work["box"] == "queue-box", work
     assert work["width"] == in_part["width"], work
     assert work["top"] == round(view_box["y"]), work
     assert work["bottom"] == work["mainBottom"] == work["window"], work
@@ -3620,13 +3611,21 @@ def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, ser
 def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     """The URL `server run` prints is the page root carrying the key, so every handover
     reads the latest version there while keeping the live address, and the key leaves
-    the address bar on arrival. Three things only a real browser can say have to hold:
-    the arrival sets the cookie used by the page's relative polling requests, the tab
-    is left on the bare address, and a reload of that bare address is admitted. The
-    link is followed from another site, as it is from a chat or an issue, since a
-    `SameSite=Strict` cookie is withheld from requests another site starts: one
-    withheld from the reload would land the user on a refusal."""
-    url = serve(INLINE_PAGE)
+    the address bar on arrival. The user's arrival runs the page once and leaves one
+    history entry at the bare address. The cookie admits both the page's relative
+    polling requests and a reload of that bare address. Follow the link from another
+    site, as from a chat or an issue, since a browser can withhold a Strict cookie
+    from a reload of a page another site opened."""
+    url = serve(
+        leaf_page(
+            "Handover",
+            "<h1>Handover</h1>",
+            head=(
+                "<script>sessionStorage.runs = Number(sessionStorage.runs || 0) + 1"
+                "</script>"
+            ),
+        )
+    )
     bare = url.rsplit("/versions/", 1)[0] + "/"
     handover = f"{bare}?t={TOKEN}"
 
@@ -3634,22 +3633,28 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.route(
         "https://elsewhere.test/",
         lambda route: route.fulfill(
-            content_type="text/html", body=f'<a href="{handover}">the page</a>'
+            content_type="text/html",
+            body=f'<!doctype html><a href="{handover}">the page</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
     page.click("a")
     page.wait_for_url(bare)
     wait_until_ready(page)
+    assert TOKEN not in page.evaluate("document.referrer")
+    assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     # The poll is the page's own fetch, relative and query-less: it answers only if the
     # cookie rode along.
     assert page.evaluate("() => fetch('/api/state').then(r => r.status)") == 200
 
-    page.reload()
+    reloaded = page.reload()
+    assert reloaded and reloaded.status == 200
     wait_until_ready(page)
     expect(page).to_have_url(bare)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url("https://elsewhere.test/")
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
@@ -3693,35 +3698,25 @@ def test_document_reading_survives_width_reflow(browser, serve, local_region):
     page = open_page(browser, serve(leaf_page("Reading through reflow", body)))
     if local_region:
         # The local box is the region the reading has to keep apart from the page's.
-        assert (
-            page.evaluate(
-                """async () => (await window.__lfCheckApi())
-                  .readingRegion('lf-region:local-pane:body')?.body.id"""
-            )
-            == "local-region"
-        )
+        assert render_pages.region_body(page.locator("#local-pane")) == "local-region"
     resized(page, 1440, 900)
     page.get_by_role("link", name="Read phase 3", exact=True).click()
     page.keyboard.press("Escape")
     page.mouse.wheel(0, 160)
     scroll_settled(page)
-    reading = """async () => {
-      const {capturePlace} = await window.__lfCheckApi();
-      return capturePlace();
-    }"""
     if local_region == "bounded":
         page.get_by_role("button", name="Local control", exact=True).click()
         page.keyboard.press("Escape")
-    before = page.evaluate(reading)
+    before = render_pages.place(page)
     assert before["quote"]
     for width in (390, 1440):
         resized(page, width, 900)
-        after = page.evaluate(reading)
+        after = render_pages.place(page)
         assert after["quote"] == before["quote"]
         # Wrapping changes the line's height and its location within the passage.
         # Native anchoring keeps the reading, and a round trip restores its location.
         if width == 1440:
-            assert after["quoteTop"] == pytest.approx(before["quoteTop"], abs=1)
+            assert after["top"] == pytest.approx(before["top"], abs=1)
 
 
 @pytest.mark.parametrize("bad_write", ["restatement", "other-cycle", "priority-cycle"])
@@ -3754,17 +3749,6 @@ def test_the_write_gate_rejects_unchanged_authored_style_writes(
     assert failures[0].values["node"][0].startswith("body"), failures
 
 
-# The type of a word press Leaf builds by role, as a widget builds one
-# (`offerAction`), which the page's own controls are held to.
-LEAF_PRESS_TYPE = """async () => {
-  const {offerAction} = await import("/runtime/lib/controls.js");
-  const press = document.querySelector('main').appendChild(
-    offerAction('word', '', 'Leaf'));
-  const s = getComputedStyle(press);
-  return [s.fontFamily, s.fontSize];
-}"""
-
-
 def test_a_control_the_page_writes_takes_leaf_type_and_yields_to_page_css(
     browser, serve
 ):
@@ -3789,7 +3773,7 @@ def test_a_control_the_page_writes_takes_leaf_type_and_yields_to_page_css(
     face = (
         "el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize]; }"
     )
-    leaf = page.evaluate(LEAF_PRESS_TYPE)
+    leaf = render_pages.leaf_press_type(page)
     assert page.locator("#bare").evaluate(face) == leaf
     assert page.locator("#bare-field").evaluate(face) == leaf
     assert page.locator("#dressed").evaluate(face) == ["Georgia", "20px"]
@@ -3814,57 +3798,16 @@ def test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rule
             ),
             layer_registry={"lf-own-controls": declaration},
             layer_widgets={
-                "lf-own-controls.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(`@layer lf-base {
-  @layer library { .library { font: 18px Georgia; } }
-  .own { font: 20px Georgia; }
-}`);
-
-const StageControls = Mount.make(
-  'test/OwnControlsStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-own-controls');
-      if (!host) return Component.noop;
-      const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
-      root.adoptedStyleSheets = [sheet];
-      shadowStage(host, ['bare', 'own', 'library'].map((name) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = name;
-        button.textContent = name;
-        return button;
-      }));
-      return Component.noop;
-    }),
-);
-
-const OwnControls = Html.component({
-  name: 'OwnControls',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageControls({})))),
-});
-
-export default defineWidget('lf-own-controls', OwnControls);
-"""
+                "lf-own-controls.js": (
+                    WIDGET_FIXTURES / "own-controls-stage.js"
+                ).read_text()
             },
         ),
     )
     face = (
         "el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize]; }"
     )
-    leaf = page.evaluate(LEAF_PRESS_TYPE)
+    leaf = render_pages.leaf_press_type(page)
     own = page.locator("#own")
     assert own.locator("button.bare").evaluate(face) == leaf
     assert own.locator("button.own").evaluate(face) == ["Georgia", "20px"]
@@ -3938,12 +3881,7 @@ def test_a_reply_notice_survives_a_failed_state_and_keeps_its_agent(browser, ser
                 "text": "this one does",
             },
         )
-    assert (
-        page.evaluate(
-            "async () => (await window.__lfCheckApi()).readApplication().authoritative.agent"
-        )
-        == "Claude"
-    )
+    assert render_pages.agent_name(page) == "Claude"
     page.lf_errors.remove(console_finding(fault.value))
 
     view = open_panel_thread(page, root["id"])

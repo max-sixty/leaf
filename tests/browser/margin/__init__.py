@@ -2,6 +2,7 @@
 modules share."""
 
 import pytest
+from in_page import margin_card
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
@@ -18,7 +19,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 
 COMMENT_ON_QUESTION = {
     "kind": "comment",
@@ -392,23 +393,31 @@ def send_anchored_comment(page, text):
 
 
 # Where a card and its reply stand: the card's edges, the first turn's top, the reply's
-# edges and scroll (its first line stands at its top only while it is unscrolled), the
-# visible action's top, and the window's head and foot the card stops at.
-CARD_AND_REPLY = """async () => {
+# edges and scroll (its first line stands at its top only while it is unscrolled), and
+# the visible action's top.
+_CARD_AND_REPLY = """() => {
   const card = document.querySelector('.lf-margin-preview');
   const box = card.getBoundingClientRect();
   const editor = card.querySelector('leaf-text');
   const reply = editor.getBoundingClientRect();
-  const geometry = await window.__lfWidgetApi();
   return {cardTop: box.top, cardBottom: box.bottom,
           turn: card.querySelector('.lf-msg').getBoundingClientRect().top,
           editorTop: reply.top, editorBottom: reply.bottom, scrolled: editor.scrollTop,
           send: card.querySelector('.lf-thread-reply .lf-compose-field > button:not([hidden])')
             .getBoundingClientRect().top,
-          placement: card.dataset.lfThreadPlacement,
-          head: geometry.shownWindow({gap: 8, across: box}).top,
-          foot: geometry.shownWindow({gap: 8, across: box}).bottom};
+          placement: card.dataset.lfThreadPlacement};
 }"""
+
+
+def card_and_reply(page):
+    """Where the open card and its reply stand (`_CARD_AND_REPLY`), with the window's
+    head and foot the card stops at beside it (`margin_card.room_beside`)."""
+    room = margin_card.room_beside(page.locator(".lf-margin-preview"))
+    return {
+        **page.evaluate(_CARD_AND_REPLY),
+        "head": room["top"],
+        "foot": room["bottom"],
+    }
 
 
 def drafting_in_a_short_card(browser, serve, width, height):
@@ -469,7 +478,7 @@ PANE_PIN_PAGE = leaf_page(
 
 def _focused_editor_caret(page):
     """Read the real caret inside the control's closed root, through Chrome's DOM."""
-    session = page.context.new_cdp_session(page)
+    session = devtools(page)
     try:
         focused = session.send(
             "Runtime.evaluate", {"expression": "document.activeElement"}

@@ -2,11 +2,11 @@
 how the user reaches it."""
 
 import pytest
+from in_page import focus, margin_rail
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url
 from render_harness import (
-    RELEASE_FOCUS,
     expect_open_threads,
     leaf_page,
     margins_laid_out,
@@ -27,6 +27,7 @@ from browser.margin import (
 )
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -128,10 +129,7 @@ def test_a_page_s_own_body_and_column_units_keep_its_cards(browser, serve):
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     for width, expected in ((641, True), (640, False)):
         resized(page, width, 900)
-        assert (
-            page.evaluate("async () => (await window.__lfCheckApi()).windowHoldsCard()")
-            is expected
-        ), width
+        assert margin_rail.holds_card(page) is expected, width
 
 
 def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
@@ -148,10 +146,7 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     )
     page = open_page(browser, serve(source), context=context)
     expect(page.locator(".lf-margin-entry")).to_have_count(0)
-    prospective = page.evaluate("""async () => {
-      const owner = await window.__lfOverlayApi();
-      return owner.marginSpot(document.querySelector('#subject'));
-    }""")
+    prospective = margin_rail.spot(page, "subject")
     assert prospective["right"] - prospective["left"] == pytest.approx(55)
     expect(page.locator(".lf-margin-entry")).to_have_count(0)
     page.locator("#subject").click(modifiers=["Alt"])
@@ -169,39 +164,20 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     assert actual["entry"] == 44
     assert actual["left"] == pytest.approx(prospective["left"])
     assert actual["right"] == pytest.approx(prospective["right"])
-    reused = page.evaluate("""async () => {
-      const owner = await window.__lfOverlayApi();
-      const observer = new MutationObserver(() => {});
-      observer.observe(document.body, {childList:true, subtree:true});
-      const spot = owner.marginSpot(document.querySelector('#next-subject'));
-      const writes = observer.takeRecords().length;
-      observer.disconnect();
-      return {spot, writes};
-    }""")
-    assert reused["spot"]["right"] - reused["spot"]["left"] == pytest.approx(55)
+    reused = margin_rail.spot(page, "next-subject")
+    assert reused["right"] - reused["left"] == pytest.approx(55)
     assert reused["writes"] == 0, "An existing rail should need no measuring DOM writes"
 
     # Opening peer actions leaves one direct entry beside an options group. That
     # wider row cannot supply the allocation of a new single-entry comment row.
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      registerContribution({key: 'rail-details', target: document.querySelector('#subject'),
-        read: () => ({entries: [{
-          key: 'details', icon: 'comment', label: 'Rail details',
-          behavior: 'disclosure', rank: 'reading'
-        }]}), activate: () => {}});
-    }""")
+    margin_rail.offer_details(page)
     entry.focus()
     expect(
         entry.locator("xpath=ancestor::*[@data-lf-margin-for][1]").locator(
             ":scope > .lf-margin-options"
         )
     ).to_be_visible()
-    expanded = page.evaluate("""async () => {
-      const owner = await window.__lfOverlayApi();
-      return owner.marginSpot(document.querySelector('#next-subject'));
-    }""")
+    expanded = margin_rail.spot(page, "next-subject")
     assert expanded["right"] - expanded["left"] == pytest.approx(55)
 
 
@@ -388,8 +364,7 @@ main {
     margins_laid_out(page)
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="card"]')
     expect(row).to_have_attribute("data-lf-place", "rail")
-    reading = page.evaluate("""async () => {
-      const overlay = await window.__lfOverlayApi();
+    reading = page.evaluate("""() => {
       const card = document.getElementById('card');
       const cardBox = card.getBoundingClientRect();
       const mainBox = document.querySelector('main').getBoundingClientRect();
@@ -401,7 +376,6 @@ main {
         card: { left: cardBox.left, right: cardBox.right },
         mainRight: mainBox.right,
         row: { left: rowBox.left, right: rowBox.right },
-        spot: overlay.marginSpot(document.getElementById('p')),
         hang,
         shellRight: document.body.getBoundingClientRect().right,
       };
@@ -409,7 +383,8 @@ main {
     assert reading["mainRight"] - reading["card"]["right"] == pytest.approx(26, abs=0.5)
     expected_left = reading["card"]["right"] + reading["hang"]
     assert reading["row"]["left"] == pytest.approx(expected_left, abs=0.5), reading
-    assert reading["spot"]["left"] == pytest.approx(expected_left, abs=0.5), reading
+    spot = margin_rail.spot(page, "p")
+    assert spot["left"] == pytest.approx(expected_left, abs=0.5), (spot, reading)
     assert reading["row"]["right"] <= reading["shellRight"] + 0.5, reading
 
 
@@ -533,7 +508,8 @@ def test_tab_enters_the_rail_at_the_row_the_window_shows(request, serve, engine)
     # and Tab moves on from it rather than from what the reader sees
     # (panel/page-keys/controller.js).
     body = (
-        f'<h1>Rail way in</h1>{near}{gap}<p id="far">The far finding.</p>{gap}'
+        f"<h1>Rail way in</h1>{near}{gap}"
+        f'<p id="far" style="position: sticky; top: 0">The far finding.</p>{gap}'
         '<button id="last" style="position: fixed; top: 1rem; left: 1rem">Last</button>'
     )
     page = open_page(
@@ -648,6 +624,12 @@ def test_tab_enters_the_rail_at_the_row_the_window_shows(request, serve, engine)
     assert far - last_near > 3 * window, "the gap no longer outruns the window"
     scroll_to(far - window - 200)
     assert tab_in() == "far"
+    # The sticky paragraph's marker rides in a fixed box anchored to it. Tab can
+    # focus the marker without bringing it into view.
+    scroll_settled(page)
+    rendered(page)
+    box = page.locator('[data-lf-margin-for="far"] .lf-margin-marker').bounding_box()
+    assert box and 0 <= box["y"] <= window - box["height"], box
     scroll_to(last_near + 200)
     assert tab_in() == "row-11"
 
@@ -800,11 +782,7 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
             else:
                 page.mouse.move(20, 20)
             before = pin.bounding_box()
-            page.evaluate("""async()=>{
-              const {registerContribution}=await window.__lfCheckApi();
-              window.railActivated=false;
-              window.newRail=registerContribution({key:'new-rail',target:document.querySelector('#rail-target'),read:()=>({entries:[{key:'activate',glyph:'R',label:'Activate rail'}]}),activate:()=>{window.railActivated=true;}});
-            }""")
+            margin_rail.offer_activation(page, "rail")
             try:
                 margins_laid_out(page)
                 expect(rail).to_have_attribute("data-lf-place", "rail")
@@ -826,11 +804,11 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
                 page.keyboard.press("Escape")
                 page.keyboard.press("Escape")
                 rail.get_by_role("button", name="Activate rail", exact=True).click()
-                assert page.evaluate("()=>window.railActivated")
+                assert contributions.presses(page, "rail") == ["activate"]
             finally:
-                page.evaluate("()=>window.newRail.unregister()")
+                contributions.withdraw(page, "rail")
                 put_card_away(page)
-                page.evaluate(RELEASE_FOCUS)
+                focus.release_focus(page)
                 margins_laid_out(page)
 
 
@@ -844,11 +822,7 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
     page = open_page(
         browser, serve(leaf_page("Held rail and new pin", body)), context=context
     )
-    page.evaluate("""async()=>{
-      const {registerContribution}=await window.__lfCheckApi();
-      window.registerPlacementControl=id=>registerContribution({key:id,target:document.getElementById(id+'-target'),read:()=>({entries:[{key:'activate',glyph:'R',label:'Activate '+id}]}),activate:()=>{window.placementActivated=id;}});
-      window.registerPlacementControl('rail');
-    }""")
+    margin_rail.offer_activation(page, "rail")
     margins_laid_out(page)
     rail = page.locator('[data-lf-margin-for="rail-target"]')
     expect(rail).to_have_attribute("data-lf-place", "rail")
@@ -861,7 +835,7 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
             else:
                 page.mouse.move(20, 20)
             before = rail.bounding_box()
-            page.evaluate("()=>{window.newPin=window.registerPlacementControl('pin')}")
+            margin_rail.offer_activation(page, "pin")
             try:
                 margins_laid_out(page)
                 expect(pin).to_have_attribute("data-lf-place", "pin")
@@ -876,11 +850,12 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
                     and a["y"] < b["y"] + b["height"]
                     and b["y"] < a["y"] + a["height"]
                 )
+                pressed = len(contributions.presses(page, "rail"))
                 control.press("Enter")
-                assert page.evaluate("()=>window.placementActivated") == "rail"
+                assert len(contributions.presses(page, "rail")) == pressed + 1
                 pin.get_by_role("button", name="Activate pin", exact=True).click()
-                assert page.evaluate("()=>window.placementActivated") == "pin"
+                assert contributions.presses(page, "pin") == ["activate"]
             finally:
-                page.evaluate("()=>window.newPin.unregister()")
-                page.evaluate(RELEASE_FOCUS)
+                contributions.withdraw(page, "pin")
+                focus.release_focus(page)
                 margins_laid_out(page)

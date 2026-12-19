@@ -9,11 +9,12 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from browser_sources import browser_function
+from in_page import aims, render_check, thread_reading, widget_preparation
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
+    WIDGET_FIXTURES,
     add_test_widget,
     element_declaration,
     running_http_server,
@@ -31,7 +32,6 @@ from render_cases_layout import (
     CODE_FAULT_PAGE,
     CUSTOM_WIDGET_PAGE,
     HIDDEN_SCROLLERS,
-    IDENTIFIERS_IN_CODE_PAGE,
     RESIZE_LOOP_EVENT,
     WIDE_TABLE_PAGE,
     arrival_findings,
@@ -48,7 +48,6 @@ from render_cases_widgets import (
 from render_harness import (
     EXAMPLE_PACKAGES,
     LONG_PAGE,
-    OPEN_THREAD_COUNT,
     TOKEN,
     _traffic,
     _until,
@@ -83,11 +82,14 @@ from browser.threads import open_panel_thread
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
+from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
+from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import readings as render_check_readings
 from leaf.pages.render_check import scheme as render_check_scheme
 from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.widget_quality import own_tags
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
@@ -97,11 +99,13 @@ from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
-    asked_again,
     one_frame,
+    open_render_page,
     rendered,
     wait_until_ready,
 )
+from leaf.source.revision_artifact import read_revision
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
 
@@ -128,61 +132,85 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 )
 
 
+def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
+    browser, serve
+):
+    """A post the render check holds while it switches a page's controls
+    (`scheme.holding_presses`) is answered before the sweep ends, so taking the page's
+    routes away, the first step of closing it (`close_render_page`), sends nothing on
+    to the read-only preview server, whose refusal Chrome reports as a console error of
+    the check's own making."""
+    serve(leaf_page("Held post", "<p>Held</p>"))
+    revision = latest_revision(serve.page_dir)
+    assert revision is not None
+    snapshot = capture_page_snapshot(
+        serve.page_dir,
+        read_revision(serve.page_dir, revision).document,
+        revision,
+        url="/",
+    )
+    with preview_server(serve.page_dir, snapshot) as preview:
+        page = open_render_page(browser.unwatched)
+        page.goto(preview)
+        wait_until_ready(page, fixed_server=True)
+        render_check_scheme.answer_reports(page)
+        with render_check_scheme.holding_presses(page):
+            with page.expect_request("**/api/event"):
+                page.evaluate(_POST_ACTION)
+            # The request event comes before Playwright hands the route to the hold,
+            # so one round trip to the driver lets the hold take the post, as the
+            # sweep's own probes do between presses.
+            page.evaluate("() => 0")
+        page.unroute_all(behavior="ignoreErrors")
+        assert page.evaluate("() => window.heldAnswer") == 200
+
+
+# An event post as a pressed tuning control sends one, its answer's status kept.
+_POST_ACTION = """() => {
+  window.heldAnswer = fetch("/api/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "action", widget: "tuner", verb: "tune" }),
+  }).then((response) => response.status);
+}"""
+
+
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
-    """Advice names each `<form method="dialog">` or authored `button[aria-pressed]` bar
-    whose controls shift its bar, resize the pressed control in either direction, or move
-    sibling candidate controls when toggled (including a toggle that scrolls its own pane
-    under the control), permits downward growth below controls, stage buttons inside a
-    custom preview, and scroll-anchored growth that keeps the control still on screen,
-    skips `<form method="dialog">` inside `<dialog>` and buttons drawn by a registered
-    widget's own view, and stays quiet for CSS Grid-stacked states."""
+    """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
+    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or stage toggles inside a tuning host) whose controls shift its bar, resize the
+    pressed control in either direction, move sibling candidate radios, or move sibling
+    controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
+    inside the bar's own wrapper, blocks that both resize and translate, and controls
+    rebuilt with `replaceChildren()`), reports the moved axis in its guidance, permits
+    downward growth below previews in ordinary sections (`browser/AGENTS.md`, "Controls
+    stay where the user aims") and scroll-anchored growth, skips controls inside
+    `<dialog>`, `visibility: hidden` panels, ordinary submission `<form>`s, and unrelated
+    registered widget views, and stays quiet for CSS Grid-stacked states and fixed-height
+    playground stages."""
     findings = []
     widget_clicked = []
     posted_events = []
-    widget_source = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
+    subscribe_clicked = []
+    hidden_clicked = []
 
-const ToggleWidget = Html.component({
-  name: 'ToggleWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Boolean,
-  message: Schema.TaggedStruct('Flip', {}),
-}).make({
-  init: () => false,
-  update: {
-    Flip: ($) => {
-      window.__widgetToggleClicked = true;
-      return $.set(!$.model);
-    },
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.button
-        .attr('type', 'button')
-        .attr('id', 'widget-view-toggle')
-        .attr('aria-pressed', String(h.model))
-        .on('click', { _tag: 'Flip' })
-        .children(h.model ? 'On' : 'Widget view toggle'),
-    ))),
-});
+    def check_page(page, registry):
+        def record_post(request):
+            if request.method == "POST" and request.url.endswith("/api/event"):
+                payload = request.post_data_json or {}
+                posted_events.append((payload.get("widget"), payload.get("verb")))
 
-export default defineWidget('lf-widget-toggle', ToggleWidget);
-"""
-
-    def check_page(page, _):
-        page.on(
-            "request",
-            lambda r: (
-                posted_events.append(r.url)
-                if r.method == "POST" and r.url.endswith("/api/event")
-                else None
-            ),
+        page.on("request", record_post)
+        findings.extend(
+            render_check_readings.preview_shift_advice(page, registry=registry)
         )
-        findings.extend(render_check_readings.preview_shift_advice(page))
         widget_clicked.append(
             page.evaluate("() => Boolean(window.__widgetToggleClicked)")
         )
+        subscribe_clicked.append(
+            page.evaluate("() => Boolean(window.__subscribeClicked)")
+        )
+        hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
     _, _, completed = render_check_model._render_page(
         browser,
@@ -285,12 +313,17 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     <label><input type="checkbox" id="show-more"> Show more rows</label>
   </form>
   <div id="filter-rows" style="block-size: 40px"></div>
+  <p id="filter-prose">Explanatory note below the preview in the same section.</p>
 </section>
 <section id="after-filter"><p>Content below filter.</p></section>
 <section id="stacked-section">
   <form method="dialog" id="stacked-form">
     <label id="stack-compact"><input type="radio" name="stack-state" value="compact" checked> Compact</label>
     <label id="stack-tall"><input type="radio" name="stack-state" value="tall"> Tall</label>
+    <fieldset id="hidden-stack-fs" class="hidden-panel">
+      <label><input type="radio" name="hidden-opt" value="a" checked> Hidden A</label>
+      <label><input type="radio" name="hidden-opt" value="b"> Hidden B</label>
+    </fieldset>
   </form>
   <article id="stack-cand-1">
     <label id="stack-cand-1-label"><input type="radio" name="stack-design" value="1" checked> Stacked 1</label>
@@ -302,6 +335,127 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
   <article id="stack-cand-2">
     <label id="stack-cand-2-label"><input type="radio" name="stack-design" value="2"> Stacked 2</label>
   </article>
+</section>
+<section id="playground-shift-section">
+  <lf-group id="shifting-pg-group" label="Pick a policy">
+    <lf-playground id="shifting-pg" submit-label="Use policy">
+      <aside id="shifting-aside">
+        <fieldset>
+          <legend>Policy</legend>
+          <label id="pg-short"><input type="radio" name="policy" value="short" checked> Short</label>
+          <label id="pg-long"><input type="radio" name="policy" value="long"> Long</label>
+        </fieldset>
+      </aside>
+      <div id="pg-rows">
+        <div id="pg-summary" style="block-size: 30px">Summary</div>
+        <div id="pg-row-1" style="block-size: 32px">Row 1</div>
+      </div>
+      <lf-playground-output>Apply <output for="policy"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+  <lf-group id="preset-pg-group" label="Pick a preset">
+    <lf-playground id="preset-pg" submit-label="Use preset">
+      <aside id="preset-aside">
+        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
+      </aside>
+      <lf-playground-preset id="preset-base" label="Base">
+        <lf-playground-setting for="scale" value="1"></lf-playground-setting>
+      </lf-playground-preset>
+      <lf-playground-preset id="preset-tall" label="Tall">
+        <lf-playground-setting for="scale" value="3"></lf-playground-setting>
+      </lf-playground-preset>
+      <div id="preset-stage">
+        <div id="preset-summary" style="block-size: 20px">Base summary</div>
+        <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
+      </div>
+      <lf-playground-output>Use scale <output for="scale"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+  <lf-group id="steady-pg-group" label="Pick a steady mode">
+    <lf-playground id="steady-pg" submit-label="Use steady">
+      <aside id="steady-aside">
+        <fieldset>
+          <legend>Mode</legend>
+          <label id="steady-a"><input type="radio" name="mode" value="a" checked> A</label>
+          <label id="steady-b"><input type="radio" name="mode" value="b"> B</label>
+        </fieldset>
+      </aside>
+      <div id="steady-stage">
+        <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
+        <div id="steady-row" style="block-size: 32px">Steady row</div>
+      </div>
+      <lf-playground-output>Apply <output for="mode"></output>.</lf-playground-output>
+    </lf-playground>
+  </lf-group>
+</section>
+<section id="ordinary-prose-section">
+  <button id="ordinary-prose-toggle" aria-pressed="false">Show notes</button>
+  <div id="ordinary-prose-spacer" style="block-size: 20px"></div>
+  <p id="ordinary-prose">Downstream prose in the same section may move.</p>
+</section>
+<section id="ordinary-next-section">
+  <label><input type="radio" name="other-sec-radio" value="1" checked> Unrelated radio</label>
+</section>
+<section id="untyped-btn-section">
+  <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
+</section>
+<section id="tuning-edge-section">
+  <lf-playground id="wrapped-pg" explore>
+    <div id="wrapped-shell">
+      <fieldset id="wrapped-fs">
+        <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
+        <label><input type="radio" name="wrapped-mode" value="b"> B</label>
+      </fieldset>
+      <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
+    </div>
+  </lf-playground>
+  <lf-playground id="rebuild-pg" explore>
+    <div id="rebuild-bar">
+      <label><input type="checkbox" id="rebuild-first"> First</label>
+      <label><input type="checkbox" id="rebuild-second"> Second</label>
+    </div>
+    <div id="rebuild-spacer" style="block-size: 20px"></div>
+    <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
+  </lf-playground>
+  <lf-playground id="split-cards-pg" explore>
+    <div id="split-cards">
+      <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
+      <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
+    </div>
+    <div id="split-spacer" style="block-size: 20px"></div>
+    <div id="split-card-stage" style="block-size: 30px">Split stage</div>
+  </lf-playground>
+  <lf-playground id="subscribe-pg" explore>
+    <form id="subscribe-form" action="/subscribe">
+      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
+    </form>
+    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
+  </lf-playground>
+  <lf-playground id="collision-pg" explore>
+    <div id="idless-btn-group" role="group">
+      <button type="button" aria-pressed="true">One</button>
+      <button type="button" aria-pressed="false">Two</button>
+      <button type="button" aria-pressed="false">Three</button>
+    </div>
+    <div id="idless-btn-spacer" style="block-size: 20px"></div>
+    <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
+  </lf-playground>
+  <section id="same-name-cb-section">
+    <form method="dialog" id="same-name-cbs">
+      <label><input type="checkbox" name="flag"> Flag 1</label>
+      <label><input type="checkbox" name="flag"> Flag 2</label>
+    </form>
+    <div id="same-name-cb-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="same-name-cand" value="1" checked> Candidate</label>
+  </section>
+  <section id="valueless-radio-section">
+    <form method="dialog" id="valueless-radios">
+      <label><input type="radio" name="noval" checked> Choice 1</label>
+      <label><input type="radio" name="noval"> Choice 2</label>
+    </form>
+    <div id="valueless-radio-spacer" style="block-size: 20px"></div>
+    <label><input type="radio" name="valueless-cand" value="1" checked> Candidate</label>
+  </section>
 </section>
 <dialog open id="modal-box">
   <form method="dialog" id="modal-form">
@@ -379,6 +533,87 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     document.getElementById("stack-p-compact").classList.toggle("hidden-panel", tall);
     document.getElementById("stack-p-tall").classList.toggle("hidden-panel", !tall);
   });
+  document.getElementById("shifting-aside").addEventListener("change", (event) => {
+    const long = event.target.value === "long";
+    const summary = document.createElement("div");
+    summary.id = "pg-summary";
+    summary.style.blockSize = long ? "90px" : "30px";
+    summary.textContent = "Summary";
+    const row = document.createElement("div");
+    row.id = "pg-row-1";
+    row.style.blockSize = "32px";
+    row.textContent = long ? "Row 1 (long)" : "Row 1";
+    document.getElementById("pg-rows").replaceChildren(summary, row);
+  });
+  const presetPg = document.getElementById("preset-pg");
+  const syncPresetStage = () => {
+    const tall = presetPg.getAttribute("data-lf-playground-field-scale") === "3";
+    document.getElementById("preset-summary").style.blockSize = tall ? "75px" : "20px";
+  };
+  new MutationObserver(syncPresetStage).observe(presetPg, {
+    attributes: true,
+    attributeFilter: ["data-lf-playground-field-scale"],
+  });
+  document.getElementById("wrapped-fs").addEventListener("change", (event) => {
+    const out = document.getElementById("wrapped-out");
+    const moved = event.target.value === "b";
+    out.style.blockSize = moved ? "60px" : "30px";
+    out.style.marginTop = moved ? "60px" : "0px";
+    out.style.marginLeft = moved ? "80px" : "0px";
+  });
+  const bindRebuild = () => {
+    const first = document.getElementById("rebuild-first");
+    const second = document.getElementById("rebuild-second");
+    first.addEventListener("change", () => {
+      const checked = first.checked;
+      const bar = document.getElementById("rebuild-bar");
+      bar.innerHTML =
+        `<label><input type="checkbox" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
+        `<label><input type="checkbox" id="rebuild-second"> Second</label>`;
+      bindRebuild();
+    });
+    second.addEventListener("change", () => {
+      document.getElementById("rebuild-spacer").style.blockSize = second.checked
+        ? "110px"
+        : "20px";
+    });
+  };
+  bindRebuild();
+  document.getElementById("split-cards").addEventListener("change", (event) => {
+    document.getElementById("split-spacer").style.blockSize =
+      event.target.value === "b" ? "65px" : "20px";
+  });
+  document.getElementById("ordinary-prose-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("ordinary-prose-spacer").style.blockSize = next ? "80px" : "20px";
+  });
+  document.getElementById("untyped-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.textContent = next ? "Stop" : "Compare states";
+  });
+  document.getElementById("subscribe-cb").addEventListener("change", () => {
+    window.__subscribeClicked = true;
+  });
+  document.getElementById("hidden-stack-fs").addEventListener("change", () => {
+    window.__hiddenClicked = true;
+  });
+  document.querySelectorAll("#idless-btn-group button").forEach((btn, idx, all) => {
+    btn.addEventListener("click", () => {
+      all.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      document.getElementById("idless-btn-spacer").style.blockSize =
+        idx === 2 ? "110px" : "20px";
+    });
+  });
+  document.querySelectorAll("#same-name-cbs input")[1].addEventListener("change", (e) => {
+    document.getElementById("same-name-cb-spacer").style.blockSize = e.target.checked
+      ? "110px"
+      : "20px";
+  });
+  document.querySelectorAll("#valueless-radios input")[1].addEventListener("change", () => {
+    document.getElementById("valueless-radio-spacer").style.blockSize = "110px";
+  });
 </script>
 """,
                 head="<style>"
@@ -392,7 +627,11 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
             layer_registry={
                 "lf-widget-toggle": element_declaration("lf-widget-toggle")
             },
-            layer_widgets={"lf-widget-toggle.js": widget_source},
+            layer_widgets={
+                "lf-widget-toggle.js": (
+                    WIDGET_FIXTURES / "registered-view-toggle.js"
+                ).read_text()
+            },
         ),
         {"width": 1200, "height": 900},
         3_000,
@@ -401,7 +640,15 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     )
     assert completed, findings
     assert widget_clicked == [False]
-    assert posted_events == [], posted_events
+    assert subscribe_clicked == [False]
+    assert hidden_clicked == [False]
+    # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
+    # registered widget views never post or get clicked.
+    assert set(posted_events) <= {
+        ("shifting-pg", "tune"),
+        ("preset-pg", "tune"),
+        ("steady-pg", "tune"),
+    }, posted_events
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
@@ -413,7 +660,56 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
         "<form id=grow-btn-form>",
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
+        "<aside id=shifting-aside>",
+        "<header> in <lf-playground id=preset-pg>",
+        "<fieldset id=wrapped-fs>",
+        "<lf-playground id=rebuild-pg>",
+        "<lf-playground id=split-cards-pg>",
+        "<div id=untyped-bar>",
+        "<div id=idless-btn-group>",
+        "<form id=same-name-cbs>",
+        "<form id=valueless-radios>",
     }, findings
+
+    pg_shift = by_form["<aside id=shifting-aside>"]
+    assert pg_shift.severity == "advice"
+    assert pg_shift.values["moved"] == "<div id=pg-row-1>"
+    assert pg_shift.values["px"] == 60
+    assert pg_shift.values["direction"] == "down"
+    assert pg_shift.values["in_bar"] is False
+    assert "culprit" not in pg_shift.values
+
+    preset_shift = by_form["<header> in <lf-playground id=preset-pg>"]
+    assert preset_shift.severity == "advice"
+    assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
+    assert preset_shift.values["px"] == 55
+    assert preset_shift.values["direction"] == "down"
+    assert preset_shift.values["in_bar"] is False
+
+    wrapped_shift = by_form["<fieldset id=wrapped-fs>"]
+    assert wrapped_shift.severity == "advice"
+    assert wrapped_shift.values["moved"] == "<div id=wrapped-out>"
+    assert wrapped_shift.values["px"] == 80
+    assert wrapped_shift.values["direction"] == "right"
+    assert "hold the preview's width across states" in str(wrapped_shift)
+
+    rebuild_shift = by_form["<lf-playground id=rebuild-pg>"]
+    assert rebuild_shift.values["moved"] == "<div id=rebuild-stage>"
+    assert rebuild_shift.values["px"] == 90
+    assert rebuild_shift.values["direction"] == "down"
+
+    split_shift = by_form["<lf-playground id=split-cards-pg>"]
+    assert split_shift.values["moved"] == "<div id=split-card-stage>"
+    assert split_shift.values["px"] == 45
+
+    untyped_shift = by_form["<div id=untyped-bar>"]
+    assert untyped_shift.values["direction"] == "narrower"
+    assert untyped_shift.values["in_bar"] is True
+    assert untyped_shift.values["px"] >= 20
+
+    assert by_form["<div id=idless-btn-group>"].values["px"] == 90
+    assert by_form["<form id=same-name-cbs>"].values["px"] == 90
+    assert by_form["<form id=valueless-radios>"].values["px"] == 90
 
     jump = by_form["<form id=jumping-form>"]
     assert jump.severity == "advice"
@@ -481,29 +777,31 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
     assert nested.values["in_bar"] is True
 
 
-# A module that draws an attribute of its own on its element.
-MOOD_WIDGET = """
-import {{ Html, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawAuthored, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-
-const MoodWidget = Html.component({{
-  name: 'MoodWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .attr('mood', 'calm')
-        .attr('translate', 'no')
-        .children(drawAuthored(h, h.props.children ?? []))),
-}});
-
-export default defineWidget('{tag}', MoodWidget);
-"""
+def test_preview_switch_exception_is_reported_through_render_revision(browser, serve):
+    """Running preview-shift last via `after` still collects page exceptions thrown
+    by a preview switch's handler in `render_revision`."""
+    source = leaf_page(
+        "Throwing preview switch",
+        """
+<section id="throw-sec">
+  <form method="dialog" id="throw-form">
+    <label><input type="checkbox" id="throw-cb"> Crash preview</label>
+  </form>
+  <div id="throw-stage">Stage</div>
+</section>
+<script type="module">
+  document.getElementById("throw-cb").addEventListener("change", () => {
+    throw new Error("preview switch boom");
+  });
+</script>
+""",
+    )
+    reading = render_check_model.render_revision(browser.unwatched, serve(source))
+    assert any(
+        f.code in ("page-exception", "console-error")
+        and "preview switch boom" in str(f)
+        for f in reading.failures
+    ), reading.failures
 
 
 def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
@@ -527,7 +825,10 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
                 ),
             ),
             layer_registry=boxes,
-            layer_widgets={f"{tag}.js": MOOD_WIDGET.format(tag=tag) for tag in boxes},
+            layer_widgets={
+                f"{tag}.js": (WIDGET_FIXTURES / "mood-writer.js").read_text()
+                for tag in boxes
+            },
         ),
         served_timeout_ms=3000,
     )
@@ -603,52 +904,24 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
     )
     page = open_page(browser, serve(source, packages=()))
 
-    def read():
-        return page.evaluate(
-            """async () => {
-              const {readViewChecks} = await import('/probes/view.js');
-              const before = {
-                html: document.documentElement.outerHTML,
-                focus: document.activeElement,
-                selection: getSelection().toString(),
-                scroll: [document.scrollingElement.scrollLeft,
-                         document.scrollingElement.scrollTop],
-              };
-              const observer = new MutationObserver(() => {});
-              observer.observe(document, {subtree:true, childList:true,
-                                          attributes:true, characterData:true});
-              const reading = readViewChecks([]);
-              const mutations = observer.takeRecords().length;
-              observer.disconnect();
-              return {reading, unchanged:
-                mutations === 0 &&
-                before.html === document.documentElement.outerHTML &&
-                before.focus === document.activeElement &&
-                before.selection === getSelection().toString() &&
-                before.scroll[0] === document.scrollingElement.scrollLeft &&
-                before.scroll[1] === document.scrollingElement.scrollTop};
-            }"""
-        )
-
-    desktop = read()
+    desktop = render_check.view_reading(page)
     page.set_viewport_size({"width": 600, "height": 900})
     rendered(page)
-    narrow = read()
+    narrow = render_check.view_reading(page)
 
     assert desktop["unchanged"] and narrow["unchanged"]
-    for result in (desktop, narrow):
-        reading = result["reading"]
-        (arrangement,) = reading["layout"]["arrangement"]
+    for reading in (desktop, narrow):
+        (arrangement,) = reading["arrangements"]
         assert arrangement["at"] == "<div id=arrangement>"
         assert arrangement["rows"] == "2"
         assert page.locator(arrangement["path"]).get_attribute("id") == "arrangement"
-        assert reading["checks"]["horizontal_overflow_px"] == 0
-        assert reading["checks"]["overflowing_regions"] == []
-        assert reading["checks"]["shrunk_labels"]["threshold_px"] == 10
-    (drawing,) = desktop["reading"]["checks"]["shrunk_labels"]["drawings"]
+        assert reading["overflow"] == 0
+        assert reading["overflowingRegions"] == []
+        assert reading["threshold"] == 10
+    (drawing,) = desktop["drawings"]
     assert drawing["at"] == "<svg> in <figure id=squeezed>"
     assert drawing["labels"] == 3
-    small = narrow["reading"]["checks"]["shrunk_labels"]["drawings"]
+    small = narrow["drawings"]
     assert {drawing["at"] for drawing in small} == {
         "<svg> in <figure id=squeezed>",
         "<svg> in <figure id=large>",
@@ -657,9 +930,9 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
 
     page.get_by_text("Later", exact=True).click()
     rendered(page)
-    opened = read()
+    opened = render_check.view_reading(page)
     assert opened["unchanged"]
-    arrangement, later = opened["reading"]["layout"]["arrangement"]
+    arrangement, later = opened["arrangements"]
     assert arrangement["at"] == "<div id=arrangement>"
     assert later["at"] == "<div id=later-arrangement>"
     assert later["rows"] == "2"
@@ -684,39 +957,7 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
         f'<div id="away" style="content-visibility: auto; margin-top: 4000px">{held}</div>',
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate(
-        """async () => {
-          const {readViewChecks} = await import('/probes/view.js');
-          const {drawnElements} = await import('/runtime/lib/shadow-tree.js');
-          const boxes = ['folded', 'shut', 'away'].map(id => document.getElementById(id));
-          const skipped = boxes.every(box =>
-            !box.querySelector('p').checkVisibility({contentVisibilityAuto: true}));
-          const asked = new Set();
-          const watch = (owner, name, subject) => {
-            const original = owner[name];
-            owner[name] = function (...args) {
-              asked.add(subject(this, args));
-              return original.apply(this, args);
-            };
-            return () => { owner[name] = original; };
-          };
-          const restores = [
-            ...['checkVisibility', 'getBoundingClientRect', 'getClientRects'].map(name =>
-              watch(Element.prototype, name, (self) => self)),
-            watch(window, 'getComputedStyle', (_, [element]) => element),
-          ];
-          let inside, flat;
-          try {
-            readViewChecks([]);
-            inside = boxes.flatMap(box =>
-              [...box.querySelectorAll(':scope > * *')].some(el => asked.has(el)) ? [box.id] : []);
-            asked.clear();
-            drawnElements(document.body);
-            flat = [...document.getElementById('flat').children].filter(el => asked.has(el)).length;
-          } finally { restores.forEach(restore => restore()); }
-          return {skipped, inside, flat};
-        }"""
-    )
+    reading = render_check.asked_of_skipped(page, ["folded", "shut", "away"], "flat")
     assert reading["skipped"], "a box drew what it holds, so the reading proves nothing"
     assert reading["inside"] == [], reading
     assert reading["flat"] == 1, reading
@@ -753,12 +994,12 @@ def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
         ".checkVisibility({contentVisibilityAuto: true}) && document.querySelector("
         "'#boxless svg').checkVisibility({contentVisibilityAuto: true})"
     ), "a drawing is not drawn, so the reading proves nothing"
-    reading = render_probes_model.evaluate_probe(page, "readViewChecks", [])
-    assert {
-        drawing["words"] for drawing in reading["checks"]["shrunk_labels"]["drawings"]
-    } == {"Auto label", "Summary label", "Contents label"}, reading["checks"][
-        "shrunk_labels"
-    ]
+    drawings = render_check.view_reading(page)["drawings"]
+    assert {drawing["words"] for drawing in drawings} == {
+        "Auto label",
+        "Summary label",
+        "Contents label",
+    }, drawings
 
 
 @pytest.fixture
@@ -824,25 +1065,19 @@ def test_an_unanswered_entry_fails_the_render_check(
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
-    """An authored message cannot establish an HTTP failure by imitating Chrome."""
+    """An authored message cannot establish an HTTP failure by imitating Chrome: it
+    stays a console error, at the script that said it."""
     page = browser.new_page()
     text = (
         "Failed to load resource: the server responded with a status of 404 (Not Found)"
     )
-    page.evaluate("text => console.error(text)", text)
+    page.evaluate(
+        f"console.error({json.dumps(text)})\n//# sourceURL=http://page/author.js"
+    )
     [problem] = reported_browser_errors(page, text)
     assert problem.code == "console-error"
-    assert problem.values == {"text": text, "url": ""}
-    assert problem.said == text
-    page.evaluate(
-        "console.error('ordinary failure')\n//# sourceURL=http://page/author.js"
-    )
-    [problem] = reported_browser_errors(page, "ordinary failure")
-    assert problem.values == {
-        "text": "ordinary failure",
-        "url": "http://page/author.js",
-    }
-    assert problem.said == "ordinary failure — http://page/author.js"
+    assert problem.values == {"text": text, "url": "http://page/author.js"}
+    assert problem.said == f"{text} — http://page/author.js"
 
 
 def test_a_module_import_a_navigation_cuts_off_is_no_problem(firefox_browser, serve):
@@ -881,18 +1116,8 @@ def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, se
     )
     assert completed is False
     [failure] = failures
-    assert failure.code == "probe-failed"
-    assert {
-        "code": "console-error",
-        "severity": "error",
-        "values": {
-            "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
-            # The gate asks for the document startup recovery would not replace.
-            "url": asked_again(refused),
-        },
-    } in failure.values["console"], failure
-
-    assert "401 (Unauthorized)" in str(failure)
+    assert failure.unread
+    assert "HTTP 401" in str(failure), failure
 
 
 RECURSIVE_ROWS_PAGE = leaf_page(
@@ -956,7 +1181,6 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
     The pure coordinator tests cover ticket supersession. This browser case protects
     its integration with captured widgets, native removal, and the readiness facade.
     """
-    readiness = "() => document.querySelector('script[data-lf-entry]').lfReadiness()"
     page = open_page(
         browser,
         serve(
@@ -966,26 +1190,23 @@ def test_readiness_reopens_on_widget_preparation_and_retires_removed_work(
             )
         ),
     )
-    assert page.evaluate(readiness) is None
-    page.evaluate(
-        """async () => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          window.probeOlderSettled = false;
-          const work = new Promise(resolve => { window.releaseProbeOlder = resolve; });
-          window.probeOlder = work.then(() => { probeOlderSettled = true; });
-          // Said from inside the widget, the work is its preparation.
-          document.querySelector('#readiness lf-new')
-            .dispatchEvent(new PendingTaskEvent(work));
-        }"""
-    )
+
+    def readiness():
+        # The first stage the page has yet to state, as the render check reads it.
+        return page.evaluate(
+            render_probes_model.OUTSTANDING, {"held": None, "through": None}
+        )
+
+    assert readiness() == "ready"
+    # Said from inside the widget, the work is its preparation.
+    widget_preparation.prepare(page.locator("#readiness lf-new"), "older")
     assert page.locator("body").get_attribute("data-lf-presented") == "1"
-    assert page.evaluate(readiness) == "presented"
+    assert readiness() == "presented"
     page.locator("#readiness").evaluate("node => node.remove()")
     wait_until_ready(page)
-    assert page.evaluate("() => probeOlderSettled") is False
-    page.evaluate("() => releaseProbeOlder()")
-    page.evaluate("() => probeOlder")
-    assert page.evaluate(readiness) != "presented"
+    assert widget_preparation.settled(page, "older") is False
+    widget_preparation.finish(page, "older")
+    assert readiness() != "presented"
 
 
 def test_an_async_reading_probe_leaves_the_page_unread_instead_of_awaited(
@@ -1033,14 +1254,14 @@ def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser)
     context.route(
         "http://issue-top.local/**",
         lambda route: route.fulfill(
-            body='<iframe src="http://issue-other.local/frame"></iframe>',
+            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
             content_type="text/html",
         ),
     )
     context.route(
         "http://issue-other.local/**",
         lambda route: route.fulfill(
-            body="<iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
+            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
             content_type="text/html",
         ),
     )
@@ -1087,18 +1308,7 @@ def test_a_rendering_turn_ends_after_its_intersection_observer_deliveries(
     `rendered` read the page before those callbacks ran."""
     page = open_page(browser, serve(LONG_PAGE))
     rendered(page)
-    marked_first = page.evaluate(
-        """() => new Promise(resolve => {
-          const driver = globalThis.__leafRenderDriver;
-          const turn = driver.requestFrame();
-          const observer = new IntersectionObserver(() => {
-            observer.disconnect();
-            resolve(driver.framePresented(turn));
-          });
-          observer.observe(document.body);
-        })"""
-    )
-    assert marked_first is False
+    assert render_check.turn_presented_at_observer(page) is False
 
 
 def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch):
@@ -1196,13 +1406,14 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
     def start_transition(page):
         page.add_init_script(
             # The paragraph arrives when the runtime mounts the authored tree, after
-            # the document has parsed, so the transition starts once it stands.
+            # the document has parsed, so the transition starts once it stands: its
+            # resting colour is read, then changed before the page presents.
             """new MutationObserver((_, observer) => {
               const target = document.querySelector("#arrival");
               if (!target) return;
               observer.disconnect();
               getComputedStyle(target).color;
-              requestAnimationFrame(() => target.classList.add("lf-arrived"));
+              target.classList.add("lf-arrived");
             }).observe(document, { childList: true, subtree: true });"""
         )
 
@@ -1242,36 +1453,7 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
                 }
             },
             layer_widgets={
-                "lf-staged.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const Stage = Mount.make(
-  'test/GateStaged',
-  { args: {} },
-  (host) =>
-    Effect.sync(() => {
-      shadowStage(host, [...host.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const Staged = Html.component({
-  name: 'GateStaged',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(Stage({})).children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget('lf-staged', Staged);
-"""
+                "lf-staged.js": (WIDGET_FIXTURES / "shadow-staged.js").read_text()
             },
         ),
         wait_until="load",
@@ -1351,8 +1533,6 @@ def test_page_navigation_reports_a_recurring_resize_notice(browser, serve):
     ]
 
 
-# A widget with a recorded value, whose drawing throws once its state is set again as
-# an equal copy, as the render check's replay sets it (render-probes/replay.js).
 REPLAY_THROWS = {
     "lf-replay-throws": {
         "description": "A widget that throws when its state is set again.",
@@ -1371,28 +1551,6 @@ REPLAY_THROWS = {
         },
     }
 }
-REPLAY_THROWS_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-let first;
-function replayProjection(state) {
-  if (first === undefined) first = state;
-  else if (state !== first) throw new TypeError("replay rejected");
-  return String(state?.state?.value ?? "none");
-}
-
-const ReplayThrows = Html.component({
-  name: "ReplayThrows",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.output.children(replayProjection(h.props.state)))),
-});
-
-export default defineWidget("lf-replay-throws", ReplayThrows);"""
 
 
 def test_replay_findings_keep_the_throw_site(browser, serve):
@@ -1406,7 +1564,11 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
                 '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
             ),
             layer_registry=REPLAY_THROWS,
-            layer_widgets={"lf-replay-throws.js": REPLAY_THROWS_MODULE},
+            layer_widgets={
+                "lf-replay-throws.js": (
+                    WIDGET_FIXTURES / "replay-throws.js"
+                ).read_text()
+            },
         ),
     )
     expect(page.locator("#w")).to_have_attribute("data-lf-rendered", "")
@@ -1461,17 +1623,13 @@ flowchart TD
     )
     expect(page.locator("#life svg")).to_contain_text("Preparing order")
     expect(page.locator("#exchange svg")).to_contain_text("Order handshake")
-    assert set(
-        page.locator("#life").evaluate("e => e.lfParts.read().map(part => part.id)")
-    ) == {
+    assert set(render_check.declared_parts(page.locator("#life"))) == {
         "node:A",
         "node:B",
         "node:Fetch",
         "node:Build",
     }
-    assert page.locator("#exchange").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#exchange")) == [
         "node:User",
         "node:Server",
     ]
@@ -1513,9 +1671,7 @@ flowchart TD
         assert all(p["contrast"] >= 4.5 for p in paint), (scheme, paint)
         assert svg.evaluate("e => e === document.querySelector('#exchange svg')")
 
-    assert page.locator("#identities").evaluate(
-        "e => e.lfParts.read().map(part => part.id)"
-    ) == [
+    assert render_check.declared_parts(page.locator("#identities")) == [
         "node:123",
         "node:%CE%A9",
     ]
@@ -1540,24 +1696,8 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
     """A callout whose module writes an attribute its declaration doesn't name, which
     the gate reads only once the page has replayed its state (`undeclared-attr`)."""
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
-    module.write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Callout = Html.component({\n"
-        '  name: "CalloutMood",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.attr("mood", "unsettled").children(drawAuthored(h, h.props.children ?? [])),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
+    (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
+        (WIDGET_FIXTURES / "mood-writer.js").read_text()
     )
 
 
@@ -1826,7 +1966,7 @@ def test_the_state_wait_covers_a_status_that_moves_neither_log_nor_data(browser,
     try:
         held = render_check_scheme.served(page, url, "/api/state").json()
         wait_until_ready(page, held, through="state")
-        # The leaf names the agent's status.
+        # The Leaf icon names the agent's status.
         assert "awaits" in page.locator(".lf-fp-leaf").get_attribute("aria-label")
     finally:
         leases_model.release_lease(lease)
@@ -1930,11 +2070,11 @@ def test_rest_runs_its_timer_callbacks_before_reading(browser, serve):
     page = still_page(browser, serve(leaf_page("Rest clock", "<p>Reading</p>")))
     page.evaluate(
         """work => {
-            Object.defineProperty(window, 'lfRest', {
+            Object.defineProperty(window, 'lfWrites', {
                 configurable: true,
-                set(rest) {
-                    Object.defineProperty(window, 'lfRest', {
-                        value: rest, writable: true, configurable: true
+                set(writes) {
+                    Object.defineProperty(window, 'lfWrites', {
+                        value: writes, writable: true, configurable: true
                     });
                     setTimeout(() => {
                         let total = 0;
@@ -1959,37 +2099,16 @@ def test_rest_waits_for_contained_arrival_before_arming(browser, serve):
     page = still_page(browser, serve(source))
     child = page.frames[1]
     wait_until_ready(child)
-    child.evaluate(
-        """async () => {
-            const {afterPresentation} = await window.__lfWidgetApi();
-            const entry = document.querySelector('script[data-lf-entry]');
-            afterPresentation(() => new Promise(resolve => {
-                entry.releaseArrival = () => {
-                    document.body.setAttribute('data-arrived', 'yes');
-                    resolve();
-                };
-            }));
-        }"""
-    )
+    render_check.defer_arrival(child)
 
     page.clock.run_for(1100)
     assert (
-        child.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-        )
+        child.evaluate(render_probes_model.OUTSTANDING, {"held": None, "through": None})
         == "arrived"
     )
-    child.evaluate(
-        """() => {
-            const entry = document.querySelector('script[data-lf-entry]');
-            const readiness = entry.lfReadiness;
-            entry.lfReadiness = (...args) => {
-                entry.lfReadiness = readiness;
-                queueMicrotask(entry.releaseArrival);
-                return readiness(...args);
-            };
-        }"""
-    )
+    # The arrival lands once a wait asks the sample's readiness, so it lands before rest
+    # arms only where rest waits on the sample.
+    render_check.arrive_on_readiness_read(child)
     assert at_rest(page) == []
     assert child.locator("body").get_attribute("data-arrived") == "yes"
 
@@ -2244,27 +2363,9 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
-    return bool(page.evaluate(OPEN_THREAD_COUNT))
+    return bool(thread_reading.open_thread_count(page))
 
 
-# Where the focus stands in a thread, by the runtime's own selectors
-# (records/thread/selectors.js): "reply" in that thread's reply field, "card" elsewhere in it,
-# or null outside every thread or where the user sees none of the focused node. Seeing
-# it takes both what the browser draws, which `checkVisibility` reads through every
-# ancestor's display, visibility and opacity, and where it is drawn, which `seenRect`
-# (dom/geometry.js) holds to the viewport, every clip and the chrome, as
-# readings/anchor-resolution.js composes the two for a passage.
-IN_THREAD = """async () => {
-  const {THREAD, SAY_BOX} = await window.__lfCheckApi();
-  const {focused, readAtom} = await window.__lfCheckApi();
-  const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-  const {seenRect} = await window.__lfCheckApi();
-  const at = focused(readAtom);
-  const thread = at && closestAcross(at, THREAD);
-  const drawn = at?.checkVisibility({opacityProperty: true, visibilityProperty: true});
-  if (!thread || !drawn || !seenRect(at, new Map())) return null;
-  return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? 'reply' : 'card';
-}"""
 SURFACES = {
     "anchored comment box": (["c"], None),
     "select mode": (["s"], None),
@@ -2281,7 +2382,7 @@ SURFACES = {
 }
 # A surface whose keys change the page even where it fails to open, as `t` announces
 # its walk, is open only where this reading finds it.
-SHOWN = {"thread card": lambda page: page.evaluate(IN_THREAD) is not None}
+SHOWN = {"thread card": lambda page: render_check.focus_in_thread(page) is not None}
 UNWIND = 3
 # Round trips after the first that a leak reading takes, since the first may build what
 # the surface keeps for next time: three, so a count that climbs on each of them is a
@@ -2401,24 +2502,9 @@ def resize_findings(page, path):
     def at_width(width):
         resized(page, width, 900)
         rendered(page)
-        page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const boxes = new Set([document.scrollingElement, ...readingRegions().map(region => region.body)]);
-            for (const box of boxes) box.scrollTo({left: 0, top: 0, behavior: 'instant'});
-        }"""
-        )
+        render_check.scroll_to_start(page)
         rendered(page)
-        positions = page.evaluate(
-            """async () => {
-            const {readingRegions} = await window.__lfCheckApi();
-            const position = box => [box.scrollLeft, box.scrollTop];
-            return Object.fromEntries([
-                ['$page', position(document.scrollingElement)],
-                ...readingRegions().map(region => [region.id, position(region.body)]),
-            ]);
-        }"""
-        )
+        positions = render_check.scroll_positions(page)
         return [
             *reader_state(page),
             "scroll positions: " + json.dumps(positions, sort_keys=True),
@@ -2452,25 +2538,13 @@ def untouched_resize_findings(page):
     own, since every other journey scrolls the page it reads."""
     assert page.viewport_size["width"] == RESIZE_PATH[0]
     rendered(page)
-    landmark = page.evaluate_handle(
-        "async () => { const api = await window.__lfCheckApi();"
-        " return api.placeNode(api.capturePlace()); }"
-    )
-    if not landmark.evaluate("node => Boolean(node)"):
+    if not render_check.note_place(page):
         return []
     resized(page, RESIZE_PATH[-1], 900)
     rendered(page)
-    shown = landmark.evaluate(
-        """node => {
-        const range = document.createRange();
-        range.selectNode(node);
-        const {top, bottom} = range.getBoundingClientRect();
-        return bottom > 0 && top < innerHeight;
-    }"""
-    )
-    if shown:
+    if render_check.place_shown(page):
         return []
-    said = landmark.evaluate("node => node.textContent.trim().slice(0, 60)")
+    said = render_check.place_words(page)
     scrolled = page.evaluate("() => document.scrollingElement.scrollTop")
     return [
         (
@@ -2531,14 +2605,7 @@ def into_the_page(page):
     for _ in range(12):
         page.keyboard.press("Tab")
         rendered(page)
-        if page.evaluate("""async () => {
-            const {focused, keyReading, readAtom} = await window.__lfCheckApi();
-            const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
-            const at = focused(readAtom);
-            if (!at || !closestAcross(at, 'main')) return false;
-            return (keyReading(readAtom)?.reading.bindings ?? []).some(
-              ({binding, to}) => binding === 'c' && to.command === 'comment.create');
-        }"""):
+        if render_check.comments_on_item_here(page):
             return True
     return False
 
@@ -2555,7 +2622,9 @@ TYPED_BOXES = {
 }
 # A box another box's keys could reach instead, as `c` outside a thread opens the page's
 # comment, is reached only where this reading finds the focus in it.
-IN_BOX = {"thread card reply": lambda page: page.evaluate(IN_THREAD) == "reply"}
+IN_BOX = {
+    "thread card reply": lambda page: render_check.focus_in_thread(page) == "reply"
+}
 
 
 def typed_box_findings(page):
@@ -3128,9 +3197,6 @@ def aim_selectors():
     return " ".join(tinycss2.serialize(rules[0].prelude).split())
 
 
-AIM_BOXES = browser_function("aims.js", "flooredAims")
-
-
 # Everything an injected control still draws once the medium has taken the press away.
 # `cursor` first, the hand being the plainest promise a page makes; the rest is the dress
 # a control wears — a chip ground, a pill's corner, a border, a link's underline, a
@@ -3299,8 +3365,8 @@ def _short_aims(page, *, every_tab):
 
     def read(roots, where):
         nonlocal seen
-        measured = roots.evaluate_all(
-            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        measured = aims.floored_aims.all(
+            roots, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
         )
         assert measured["floor"] == 44, f"a finger asked for {measured['floor']}px"
         seen += measured["seen"]
@@ -3345,7 +3411,7 @@ def _short_aims(page, *, every_tab):
 @contextmanager
 def under_a_finger(page):
     """Show the page to a coarse pointer, as the aim floor's own rules read it."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     try:
         assert page.evaluate("() => matchMedia('(pointer: coarse)').matches"), (
@@ -3678,7 +3744,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
             "Wide calls",
             '<h1 id="t">Call change</h1>'
             '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
-            '<lf-diff id="patch" source="patch-data" overflow="scroll"></lf-diff>',
+            '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),
     )
@@ -3719,7 +3785,9 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         assert reading["clear"] >= 15, measured
 
 
-def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
+def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(
+    chromium_browser, serve
+):
     """The page's main region can itself own the horizontal track."""
     source = leaf_page(
         "Scrolling main",
@@ -3730,7 +3798,7 @@ def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(browser, serve):
         '<main style="display: flex; box-sizing: content-box; width: 240px; '
         'max-width: none; overflow: auto; padding: 0; border: 0">',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("main").evaluate("box => box.scrollWidth > box.clientWidth")
     findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
     assert len(findings) == 1, findings
@@ -3763,7 +3831,9 @@ def test_scrollbar_clearance_accepts_room_allocated_to_a_classic_track(
     assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
 
 
-def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, serve):
+def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(
+    chromium_browser, serve
+):
     """SVG has no offsetHeight; its viewport clips ink without erasing it from the
     reading. Empty space inside that viewport can clear the track just like padding."""
     source = leaf_page(
@@ -3778,7 +3848,7 @@ def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(browser, s
           #drawing svg { display:block; max-width:none; }
         </style>""",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(chromium_browser, serve(source))
     assert page.locator("#drawing").evaluate(
         "box => box.scrollWidth > box.clientWidth && box.offsetHeight === box.clientHeight"
     ), "the positive control needs horizontal overflow without a classic track"
@@ -4739,26 +4809,14 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
 ):
     monkeypatch.chdir(tmp_path)
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
+    # A callout that labels itself from a helper module of the same project, which it
+    # imports by relative path.
     widgets = tmp_path / ".leaf" / "widgets"
-    (widgets / "callout-label.js").write_text(
-        'export const label = "project-owned helper";\n'
-    )
-    module = widgets / "lf-callout.js"
-    source = module.read_text()
-    runtime_import = 'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";'
-    assert source.count(runtime_import) == 1
-    source = source.replace(
-        runtime_import,
-        runtime_import + '\nimport { label } from "./callout-label.js";',
-    )
-    starter = "view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),"
-    assert source.count(starter) == 1
-    module.write_text(
-        source.replace(
-            starter,
-            'view: (h) => drawRoot(h, (root) => root.attr("data-helper", label).children(drawAuthored(h, h.props.children ?? []))),',
-        )
-    )
+    for module, fixture in [
+        ("lf-callout.js", "helper-label-callout.js"),
+        ("helper-label.js", "helper-label.js"),
+    ]:
+        (widgets / module).write_text((WIDGET_FIXTURES / fixture).read_text())
 
     url = serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     page = open_page(browser, url)
@@ -4850,7 +4908,7 @@ def test_a_code_frame_trims_the_note_on_its_last_line(browser, serve):
 
 
 def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
-    browser, serve, tmp_path, monkeypatch
+    chromium_browser, serve, tmp_path, monkeypatch
 ):
     """An author's scrolling strip needs room for the overlay bar just as code does.
 
@@ -4866,31 +4924,7 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
     entries["lf-callout"]["shadow"] = True
     registry_path.write_text(json.dumps(entries, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
-        'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'const StageSpan = Mount.make("test/ClearanceCallout", { args: { text: Schema.String } }, (host, initial) =>\n'
-        "  Effect.sync(() => {\n"
-        "    const content = document.createElement('span');\n"
-        "    content.textContent = initial.text;\n"
-        "    shadowStage(host, [content]);\n"
-        "    return Component.noop;\n"
-        "  }),\n"
-        ");\n"
-        "const Callout = Html.component({\n"
-        '  name: "ClearanceCallout",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
+        (WIDGET_FIXTURES / "shadow-text-callout.js").read_text()
     )
     wide = "sideways words " * 30
     source = leaf_page(
@@ -4921,7 +4955,9 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
           #shadow lf-callout { display: inline; padding: 0; border: 0; margin: 0; }
         </style>""",
     )
-    page = open_page(browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf")))
+    page = open_page(
+        chromium_browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
+    )
     page.evaluate(
         """() => {
           const raw = document.getElementById('raw-words');
@@ -5146,119 +5182,212 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     assert after["left"] >= 0 and after["right"] <= after["window"] + 0.5, after
 
 
-def test_an_identifier_in_a_cell_breaks_rather_than_holding_its_column(browser, serve):
-    """The theme's second case, reached by a table that would otherwise fall through
-    to the third: a column of test names beside a column of prose. A name is one word
-    to the line breaker, and unbreakable it holds its column at most of the measure,
-    squeezes the prose to a few words a line, and scrolls the table sideways for the
-    rest. In <code> it breaks inside its cell where it
-    must, and the table fits. The names are longer than any share of the measure a
-    column gets, so a name that did not break is a name that fitted by luck rather
-    than by the rule, and the test says so."""
-    page = open_page(browser, serve(IDENTIFIERS_IN_CODE_PAGE))
-    measured = page.locator("#held").evaluate(
-        """(t) => {
-        const range = document.createRange(), lines = (code) => {
-            range.selectNodeContents(code.firstChild);
-            return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
-        };
-        return { scrolls: t.scrollWidth - t.clientWidth,
-                 broke: [...t.querySelectorAll('td code')].some(c => lines(c) > 1) };
-    }"""
-    )
-    assert measured["scrolls"] == 0, measured
-    assert measured["broke"], "every name fitted whole, so the rule was never asked"
-    assert root_overflow(page) == 0
-    for width in range(520, 601, 4):
-        resized(page, width, 720)
-        scrolls = page.locator("#held").evaluate("(t) => t.scrollWidth - t.clientWidth")
-        assert scrolls == 0, (width, scrolls)
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_row_headings_name_stays_on_one_line(engine, request, serve):
-    """The other side of the rule above: an option table, a column of short names beside
-    a column of sentences. With every name breakable anywhere, the table's automatic
-    layout would give the name column almost nothing past one character, so
-    `--output-dir` would stand as `--output-` over `dir` on the full measure and every
-    name take two or three lines in a 420px window. A row heading keeps its name whole,
-    and the table still fits. A name wider than a third of the column breaks inside a
-    box that third wide, and the sentence beside it keeps the rest. A name in another
-    column is the table's to break until the page keeps its cells on one line. It
-    holds in every engine: a rule using a feature Firefox lacks would leave the names
-    broken there."""
-    rows = (
-        ("--plugin", "lf-options", "Loads the named plugin before the run starts, so"),
-        ("--dry-run", "lf-ask", "Reports what the run would change without writing,"),
-        ("--output-dir", "lf-options", "Writes every generated file under this folder"),
+def test_inline_code_in_a_table_keeps_its_words_whole_beside_prose(
+    engine, request, serve
+):
+    """Inline `<code>` keeps `overflow-wrap: anywhere` in prose, tooltips, and flex/grid
+    items, while table cells are excluded (`inline-face.css`) so automatic table layout
+    measures code headers, multi-child row headings, and code data cells by their words
+    instead of collapsing them to one letter per line beside a prose column. Holds across
+    both themes and all three engines."""
+    prose = (
+        "Full-width bottom dock squeezes diff to 551 px (cuts lines 15-19, checks below "
+        "fold); 16 px outer overflow when the footer pin pushes past 800 px; floating "
+        "arrow covers decision header across every run in the comparison."
     )
-    body = "".join(
-        f'<tr><th scope="row"><code>{name}</code></th><td><code>{by}</code></td>'
-        f"<td>{does} {does.lower()} {does.lower()}</td></tr>"
-        for name, by, does in rows
+    body = (
+        '<p>Outside tables <code id="outside">very_long_identifier_name</code> keeps anywhere.</p>'
+        '<table id="campaign"><thead><tr>'
+        '<th>Leaf seed</th><th><code id="h-decisive">decisive</code></th>'
+        '<th><code id="h-careful">careful</code></th><th>Recurring defects</th>'
+        "</tr></thead><tbody>"
+        '<tr><th scope="row"><code id="r-seed">t-b0</code> '
+        '(<code id="r-sample">sample-onxb6ql_</code>)</th>'
+        '<td><code id="c-score">Hc</code></td><td><code>Hc</code></td>'
+        f"<td>{prose}</td></tr></tbody></table>"
+        '<table id="options"><thead><tr>'
+        "<th>Option</th><th>By</th><th>What it does</th></tr></thead><tbody>"
+        '<tr><th scope="row"><code>plugin</code></th><td><code id="c-widget">lf-options</code></td>'
+        f"<td>{prose}</td></tr>"
+        '<tr><th scope="row"><code>output</code></th><td><code>lf-ask</code></td>'
+        f"<td>{prose}</td></tr></tbody></table>"
+        '<table id="long-sticky"><thead><tr>'
+        "<th>Test</th><th>Status</th><th>Notes</th></tr></thead><tbody>"
+        '<tr><th scope="row" id="sticky-long-th">'
+        "<code>test_every_table_the_theme_sets_honestly_passes_the_gate_and_more_0</code></th>"
+        f'<td id="sticky-long-val">ok</td><td>{prose}</td></tr></tbody></table>'
     )
-    head = (
-        "<thead><tr><th>Option</th><th>Read by</th><th>What it does</th></tr></thead>"
-    )
-    page = open_page(
-        request.getfixturevalue(engine),
-        serve(
-            leaf_page(
-                "Options",
-                f'<h1>Options</h1><table id="options">{head}<tbody>{body}</tbody></table>'
-                f'<table id="kept">{head}<tbody>{body}</tbody></table>'
-                '<table id="tests"><tbody><tr><th scope="row">'
-                "<code>test_a_long_name_beside_a_sentence_keeps_a_third</code></th>"
-                f"<td>{rows[0][2]} {rows[1][2].lower()} {rows[2][2].lower()}</td>"
-                "</tr></tbody></table>",
-                head="<style>#kept td:nth-child(2) { white-space: nowrap; }</style>",
-            )
-        ),
-    )
-    lines = """(c) => { const range = document.createRange();
+    lines = """(c) => {
+        const range = document.createRange();
         range.selectNodeContents(c.firstChild);
         return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
     }"""
-    long_name = page.locator("#tests code")
-    third = (
-        page.evaluate(
-            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-col'))"
+    min_fragment = """(c, floor) => {
+        const range = document.createRange();
+        range.selectNodeContents(c.firstChild);
+        return [...range.getClientRects()].every((r) => r.width >= floor);
+    }"""
+    for packages, reading in ((("ui",), False), ((), True)):
+        page = open_page(
+            request.getfixturevalue(engine),
+            serve(
+                leaf_page("Table code", f"<h1>Table code</h1>{body}"),
+                packages=packages,
+                reading=reading,
+            ),
         )
-        / 3
-    )
-    assert long_name.evaluate(lines) > 1
-    assert long_name.evaluate("(c) => c.getBoundingClientRect().width") <= third + 1
-    assert (
-        page.locator("#options td code").first.evaluate(
-            "(c) => getComputedStyle(c).display"
+        assert (
+            page.locator("#outside").evaluate("(c) => getComputedStyle(c).overflowWrap")
+            == "anywhere"
         )
-        == "inline"
-    )
-    for width in (1600, 800, 420):
-        resized(page, width, 900)
-        for table, cells in (
-            ("#options", "th[scope=row]"),
-            ("#kept", "th[scope=row], td"),
-        ):
-            measured = page.locator(table).evaluate(
-                """(t, cells) => {
-                const range = document.createRange();
-                return { scrolls: t.scrollWidth - t.clientWidth,
-                         lines: [...t.querySelectorAll(cells)].flatMap((cell) =>
-                             [...cell.querySelectorAll(':scope > code')].map((c) => {
-                                 range.selectNodeContents(c.firstChild);
-                                 return new Set([...range.getClientRects()]
-                                     .map((r) => Math.round(r.top))).size;
-                             })) };
-            }""",
-                cells,
-            )
-            names = 3 if table == "#options" else 6
-            assert measured == {"scrolls": 0, "lines": [1] * names}, (
+        for width in (1280, 780):
+            resized(page, width, 900)
+            for cid in ("#h-decisive", "#h-careful", "#r-seed", "#c-score"):
+                assert page.locator(cid).evaluate(lines) == 1, (packages, width, cid)
+            assert page.locator("#r-sample").evaluate(min_fragment, 30), (
+                packages,
                 width,
-                table,
-                measured,
+                "sample-onxb6ql_ shredded mid-token",
             )
+            assert page.locator("#c-widget").evaluate(min_fragment, 15), (
+                packages,
+                width,
+                "lf-options shredded mid-word",
+            )
+            opt_lines = page.locator("#options th[scope=row] > code").evaluate_all(
+                """(els) => els.map((c) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(c.firstChild);
+                    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+                })"""
+            )
+            assert opt_lines == [1, 1], (packages, width, opt_lines)
+        resized(page, 390, 844)
+        sticky_read = page.evaluate(
+            """() => {
+                const t = document.querySelector('#long-sticky');
+                t.scrollLeft = t.scrollWidth;
+                const tr = t.getBoundingClientRect();
+                const th = document.querySelector('#sticky-long-th').getBoundingClientRect();
+                const td = document.querySelector('#sticky-long-val').getBoundingClientRect();
+                return {
+                    clientW: t.clientWidth,
+                    thW: Math.round(th.width),
+                    thRight: Math.round(th.right - tr.left),
+                    tdLeft: Math.round(td.left - tr.left),
+                };
+            }"""
+        )
+        assert sticky_read["thW"] < sticky_read["clientW"] / 2, (packages, sticky_read)
+        assert sticky_read["tdLeft"] >= sticky_read["thRight"] - 1, (
+            packages,
+            sticky_read,
+        )
+
+
+def test_ui_tables_scroll_inside_themselves_in_column_flow_cards_and_workspaces(
+    browser, serve
+):
+    """In the `ui` theme, every table scrolls sideways inside its own box (`display: block`)
+    with a sticky caption and sticky leading row-name column — across column flow,
+    contained cards (`<div>`), and `layout-workspace` — so wide tables and long unbroken
+    `<code>` identifiers never widen the page. A page stretching a table to `width: 100%`
+    can opt into native `display: table` in its own CSS."""
+    cols = "".join(f"<th>Col {i}</th>" for i in range(1, 8))
+    cells = "".join(f"<td>value_{i}_data</td>" for i in range(1, 8))
+    col_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI tables",
+                "<h1>UI tables</h1>"
+                '<section id="flow-sec"><table id="flow-tbl">'
+                '<caption id="flow-cap">Service latency across regions</caption>'
+                f"<thead><tr><th>Service</th>{cols}</tr></thead>"
+                f'<tbody><tr><th scope="row" id="flow-row">checkout-api</th>{cells}</tr></tbody>'
+                "</table></section>"
+                '<div id="card-box" style="max-width:360px"><table id="card-tbl">'
+                "<tbody><tr>"
+                "<td><code>test_every_table_the_theme_sets_honestly_passes_the_gate_and_more</code></td>"
+                "<td>Short note explaining what the card checks across viewports.</td>"
+                "</tr></tbody></table></div>"
+                '<div id="full-box"><table id="full-tbl" style="display:table;width:100%">'
+                "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
+                "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    for width in (390, 1280):
+        resized(col_page, width, 844)
+        card_read = col_page.evaluate(
+            """() => {
+                const card = document.querySelector('#card-tbl');
+                const box = document.querySelector('#card-box');
+                return {
+                    display: getComputedStyle(card).display,
+                    scrolls: card.scrollWidth > card.clientWidth,
+                    fitsBox: card.getBoundingClientRect().width <= box.getBoundingClientRect().width + 1,
+                };
+            }"""
+        )
+        assert root_overflow(col_page) == 0, width
+        assert card_read == {"display": "block", "scrolls": True, "fitsBox": True}, (
+            width,
+            card_read,
+        )
+    resized(col_page, 390, 844)
+    col_read = col_page.evaluate(
+        """() => {
+            const flow = document.querySelector('#flow-tbl');
+            const cap = document.querySelector('#flow-cap');
+            const row = document.querySelector('#flow-row');
+            const full = document.querySelector('#full-tbl');
+            const fullBody = full.querySelector('tbody');
+            const fullBox = document.querySelector('#full-box');
+            flow.scrollLeft = flow.scrollWidth - flow.clientWidth;
+            return {
+                flowDisplay: getComputedStyle(flow).display,
+                flowScrolls: flow.scrollWidth > flow.clientWidth,
+                capVisibleAfterScroll:
+                    cap.getBoundingClientRect().left >= flow.getBoundingClientRect().left - 1,
+                rowPosition: getComputedStyle(row).position,
+                fullDisplay: getComputedStyle(full).display,
+                fullFillsBox:
+                    Math.abs(fullBody.getBoundingClientRect().width - fullBox.getBoundingClientRect().width) <= 2,
+            };
+        }"""
+    )
+    assert col_read == {
+        "flowDisplay": "block",
+        "flowScrolls": True,
+        "capVisibleAfterScroll": True,
+        "rowPosition": "sticky",
+        "fullDisplay": "table",
+        "fullFillsBox": True,
+    }, col_read
+
+    ws_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI workspace",
+                "<header><h1>Workspace</h1></header>"
+                '<div><table id="ws-tbl">'
+                "<thead><tr><th>Check</th><th>Status</th></tr></thead>"
+                "<tbody><tr><td>smoke</td><td>passed</td></tr></tbody></table></div>",
+                layout="workspace",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    assert (
+        ws_page.locator("#ws-tbl").evaluate("(t) => getComputedStyle(t).display")
+        == "block"
+    )
 
 
 def test_the_render_check_measures_sideways_room_at_the_root_scrollport(browser, serve):

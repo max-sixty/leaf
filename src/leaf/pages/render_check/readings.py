@@ -18,9 +18,10 @@ from leaf.log.projection import (
     retirement_holders,
     retirement_outcomes,
 )
-from leaf.pages.render_check.scheme import unready_finding
+from leaf.pages.render_check.scheme import holding_presses, unready_finding
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
+    element_declarations,
     is_element_name,
     retirement_slots,
 )
@@ -529,28 +530,37 @@ def shrunk_label_advice(readings) -> list[Finding]:
     )
 
 
-def preview_shift_advice(page) -> list[Finding]:
-    """Advice naming each page-local control group (`<form method="dialog">` or authored
-    `button[aria-pressed]` bar) whose controls shift their bar, resize the pressed
-    control, or move sibling candidate controls when toggled at the desktop viewport
+def preview_shift_advice(page, *, registry: dict | None = None) -> list[Finding]:
+    """Advice naming each preview or tuning control bar whose controls shift their bar,
+    resize the pressed control, move sibling candidate radios, or move sibling controls
+    or stage blocks inside a tuning host when switched at the desktop viewport
     (`render-probes/preview-shift.js`).
 
-    Run last in the desktop sweep, because toggling controls can mutate page-local
-    state that no control alone can restore."""
-    plan = evaluate_probe(page, "previewShiftPlan")
-    if not plan:
-        return []
-    found = []
-    for form_index, entry in enumerate(plan):
-        worst = None
-        for action_index in range(entry["count"]):
-            evaluate_probe(page, "previewShiftApply", form_index, action_index)
+    Holds non-error widget event posts pending during the sweep (`scheme.holding_presses`)
+    so widgets show optimistic state without relying on refusal retention, and runs last
+    after all read-only readings because switching controls mutates page-local state."""
+    tuning_tags = sorted(
+        tag
+        for tag, decl in element_declarations(registry or {}).items()
+        if any(
+            isinstance(spec, dict) and spec.get("unsent")
+            for spec in (decl.get("verbs") or {}).values()
+        )
+    )
+    evaluate_probe(page, "previewShiftStart", tuning_tags)
+    worst_by_bar: dict[str, dict] = {}
+    with holding_presses(page):
+        while evaluate_probe(page, "previewShiftNext"):
             rendered(page)
-            shift = evaluate_probe(
-                page, "previewShiftMeasure", form_index, action_index
-            )
-            if shift and (worst is None or shift["px"] > worst["px"]):
-                worst = shift
-        if worst is not None:
-            found.append(Finding("preview-shift", entry["at"], worst))
-    return found
+            result = evaluate_probe(page, "previewShiftMeasure")
+            if not result:
+                continue
+            bar_at = result["at"]
+            shift = result["shift"]
+            prev = worst_by_bar.get(bar_at)
+            if prev is None or shift["px"] > prev["px"]:
+                worst_by_bar[bar_at] = shift
+    return [
+        Finding("preview-shift", bar_at, shift)
+        for bar_at, shift in worst_by_bar.items()
+    ]

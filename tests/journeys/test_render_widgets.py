@@ -8,6 +8,7 @@ import pytest
 import turbohtml
 from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
+from in_page import focus, reading_regions, render_widgets
 from interact_support import (
     _start,
     record_claim,
@@ -24,8 +25,9 @@ from render_cases_layout import (
 from render_cases_navigation import actions
 from render_harness import (
     BOARD_PAGE,
-    RELEASE_FOCUS,
     CutOff,
+    allow_clipboard,
+    copied_text,
     held_frames,
     holding,
     leaf_page,
@@ -309,13 +311,8 @@ def test_an_ordinary_two_part_question_retains_document_flow(browser, serve):
         )
         != "0px"
     )
-    assert item.evaluate(
-        """async node => {
-          const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
-          return leaf.regionScrollBehavior(node) === 'flow'
-            && leaf.scrollerFor(node) === document.scrollingElement;
-        }"""
-    )
+    read = reading_regions.reading_of(item)
+    assert (read["behavior"], read["scroller"]) == ("flow", "page"), read
     page.close()
 
     held = source.replace("<h1>Session-store follow-ups</h1>\n", "").replace(
@@ -862,7 +859,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     assert lens_after["y"] > lens_before["y"] + nav_box["height"] * 0.08
 
     page.mouse.move(1200, 700)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")
     expect(start).to_be_focused()
     expect(labels).to_have_css("opacity", "1")
@@ -870,7 +867,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
     expect(start).to_have_css("outline-width", "2px")
     expect(start).to_have_css("outline-offset", "-2px")
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     resized(page, 700, 900)
     toc.locator("summary").click()
     expect(labels).to_have_css("opacity", "1")
@@ -948,7 +945,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
 def test_built_code_comparison_drives_both_candidates(browser, serve):
     """Candidate measurements follow rendered readers through sizing and edits."""
     source = named_source("code-comparison")
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#code-comparison-playground")
     candidate_a = page.locator('[data-candidate="A"]')
@@ -958,18 +955,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
 
     def measurements_match_readers():
         rendered(page)
-        readings = page.locator("#code-reader-comparison .code-candidate").evaluate_all("""candidates =>
-          candidates.map(candidate => {
-            const pre = candidate.querySelector('lf-code .lf-code-source');
-            return {
-              actual: candidate.querySelector('.code-measurement').textContent,
-              expected: `${Math.round(pre.getBoundingClientRect().height)}px tall · ${pre.scrollWidth}px source width`
-            };
-          })""")
-        assert len(readings) == 2, readings
-        assert all(reading["actual"] == reading["expected"] for reading in readings), (
-            readings
-        )
+        candidates = page.locator("#code-reader-comparison .code-candidate")
+        expected = candidates.evaluate_all("""candidates => candidates.map(candidate => {
+          const pre = candidate.querySelector("lf-code .lf-code-source");
+          const height = Math.round(pre.getBoundingClientRect().height);
+          return `${height}px tall · ${pre.scrollWidth}px source width`;
+        })""")
+        assert len(expected) == 2
+        expect(candidates.locator(".code-measurement")).to_have_text(expected)
 
     measurements_match_readers()
     initial_viewport = page.viewport_size
@@ -1038,8 +1031,8 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     expect(instruction).to_contain_text("comfortable reading density")
     expect(instruction).to_contain_text("wrap long lines")
     playground.get_by_role("button", name="Show instruction").click()
-    playground.get_by_role("button", name="Copy instruction").click()
-    assert page.evaluate("navigator.clipboard.readText()") == instruction.inner_text()
+    copy = playground.get_by_role("button", name="Copy instruction")
+    assert copied_text(copy) == instruction.inner_text()
     with sending(page, "the code reader treatment"):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
@@ -1265,7 +1258,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
 def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     browser, serve
 ):
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
     playground = page.locator("#card-playground")
     expect(playground.get_by_role("button", name="Dense")).to_be_visible()
@@ -1294,8 +1287,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     pane.scroll_into_view_if_needed()
     pane.get_by_role("button", name="Show instruction").click()
     pane.hover()
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == (
+    assert copied_text(copy) == (
         "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
@@ -1306,8 +1298,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     pane.get_by_role("button", name="Show instruction").press("Enter")
     page.keyboard.press("Tab")
     expect(copy).to_be_focused()
-    copy.press("Enter")
-    assert "12px radius" in page.evaluate("navigator.clipboard.readText()")
+    assert "12px radius" in copied_text(copy, lambda: copy.press("Enter"))
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
     aside_box = playground.locator(".lf-playground-controls > aside").bounding_box()
@@ -1398,11 +1389,12 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     )
     assert started.exit_code == 0, started.output
     told(page)
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"] .lf-margin-marker')
-    ).to_have_attribute(
-        "aria-description", re.compile("creating deployment-notification")
-    )
+    # The workspace leaves no rail, so the playground's activity row, a status-only
+    # row, is withheld rather than pinned over the configuration; the Leaf icon
+    # says what the agent is doing.
+    leaf = page.locator(".lf-fp-leaf")
+    creating = re.compile("creating deployment-notification")
+    expect(leaf).to_have_attribute("aria-label", creating)
 
     artifact = serve.page_dir / "deployment-notification.html"
     first_artifact = """<!doctype html>
@@ -1469,9 +1461,7 @@ body { font-family: system-ui, sans-serif; }
     )
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"]')
-    ).to_have_count(1)
+    expect(leaf).to_have_attribute("aria-label", creating)
     settled = CliRunner().invoke(
         cli_model.cli,
         ["task", "status", str(serve.page_dir), logged_action["id"], "done"],
@@ -1485,9 +1475,7 @@ body { font-family: system-ui, sans-serif; }
     expect(source_widget.locator("code")).to_contain_text(
         "<title>Checkout needs attention</title>"
     )
-    expect(
-        page.locator('[data-lf-margin-for="notification-playground"]')
-    ).to_have_count(0)
+    expect(leaf).not_to_have_attribute("aria-label", creating)
 
     configuration = page.locator("#notification-configuration")
     expect(configuration).to_have_attribute("open", "")
@@ -1586,7 +1574,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     browser, serve
 ):
     source = named_source("data-explorer")
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#release-query-playground")
     rows = page.locator(".query-row")
@@ -1659,9 +1647,8 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     instruction = page.locator("#release-query-instruction")
     expect(instruction).to_contain_text("risk above 80 and region is europe")
     playground.get_by_role("button", name="Show instruction").click()
-    playground.get_by_role("button", name="Copy instruction").click()
-    copied = page.evaluate("navigator.clipboard.readText()")
-    assert copied == instruction.inner_text()
+    copy = playground.get_by_role("button", name="Copy instruction")
+    assert copied_text(copy) == instruction.inner_text()
 
     page.reload()
     wait_until_ready(page)
@@ -1802,9 +1789,14 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
         if (event.source !== parent || !event.ports.length || event.lfHeld) return;
         event.stopImmediatePropagation();
         setTimeout(() => {
-          const held = new MessageEvent('message', {
-            data: event.data, source: event.source, ports: [...event.ports],
-          });
+          let held = event;
+          // Firefox refuses a cross-origin source in a constructed event, and delivers
+          // the stopped one again, which Chromium keeps stopped for every listener.
+          try {
+            held = new MessageEvent('message', {
+              data: event.data, source: event.source, ports: [...event.ports],
+            });
+          } catch {}
           held.lfHeld = true;
           window.dispatchEvent(held);
         }, 200);
@@ -1923,34 +1915,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     assert values()["width"] == 4
     child.wait_for_function(back_in_sample)
     # Hold the child command until focus has moved to the parent's text field.
-    page.locator("script[data-lf-entry]").evaluate(
-        """entry => {
-          const port = entry.lfDocumentPort;
-          const post = port.postMessage;
-          port.postMessage = function (message, ...rest) {
-            if (message.method !== "restore-current-location")
-              return post.call(this, message, ...rest);
-            port.postMessage = post;
-            window.releaseRestore = () => {
-              const answered = ({data}) => {
-                if (data.type !== undefined || data.id !== message.id) return;
-                port.removeEventListener("message", answered);
-                window.restoreReply = data;
-              };
-              port.addEventListener("message", answered);
-              post.call(port, message, ...rest);
-            };
-          };
-        }"""
-    )
+    render_widgets.hold_restore(page)
     page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    page.wait_for_function("() => typeof window.releaseRestore === 'function'")
+    render_widgets.holds_restore.wait(page)
     note = page.get_by_role("textbox", name="Note")
     note.focus()
     expect(note).to_be_focused()
-    page.evaluate("window.releaseRestore()")
-    page.wait_for_function("() => window.restoreReply !== undefined")
-    assert page.evaluate("window.restoreReply.result") is False
+    render_widgets.release_restore(page)
+    render_widgets.restore_reply.wait(page)
+    assert render_widgets.restore_reply(page) == {"result": False}
     expect(note).to_be_focused()
     child_button.focus()
     playground.locator(".lf-playground-reset").click()

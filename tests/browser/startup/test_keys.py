@@ -3,11 +3,11 @@
 import re
 
 import pytest
+from in_page import startup_keys
 from playwright.sync_api import expect
 from render_cases_navigation import JOURNEY_V1
 from render_harness import (
     PANEL,
-    TEST_KEYS,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -166,12 +166,7 @@ def test_a_failed_first_read_stays_unpresented_across_the_retry_clock(browser, s
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile("^Latest changes not shown — reload")
     )
-    assert (
-        page.evaluate(
-            "async () => (await window.__lfCheckApi()).readApplication().phase"
-        )
-        == "waiting"
-    )
+    assert startup_keys.application_phase(page) == "waiting"
     gate["open"] = True
     for route in held:
         route.continue_()
@@ -257,13 +252,7 @@ def test_the_help_overlay_answers_to_one_owner(browser, serve):
         '<lf-draft id="draft-second"><pre>A second editable draft.</pre></lf-draft></main>',
     )
     page = open_page(browser, serve(html))
-    page.evaluate(TEST_KEYS)
-    page.evaluate(
-        """() => window.__lfKeys(document.body, { title: 'On a draft', rows: [{
-          command: 'test.project-widget', keys: ['F2'], does: 'browser',
-          title: 'a project widget using the same heading',
-        }] })"""
-    )
+    startup_keys.declare_under_draft_heading(page.locator("body"))
     # On a draft, where both declarations stand.
     page.locator("lf-draft").first.get_by_role("button", name="Edit").focus()
     page.keyboard.press("?")

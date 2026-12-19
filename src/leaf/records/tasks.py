@@ -67,8 +67,8 @@ Any agent session can change the status of any open own task, whoever opened or 
 started it: a start shows who is at work, and gives no right over the task's lifecycle.
 The user decided this. Letting only the session that last started an own task end it would make another session start it first, a step that protects nothing.
 
-Admission (`task_error`) accepts a `task` on a thread, the page, any element, or a
-widget the newest revision declares (`work.widget_seat_error`). It accepts a `start` on
+Admission (`work.task_error`) accepts a `task` on a thread, the page, any element, or a
+widget the newest revision declares. It accepts a `start` on
 an open own task or an update's open task, and a `task_status` on an open own task or
 with `state="done"` on a press on a page widget. `TaskReading` reads each own task from
 the admitted log. `work_state` serves each standing as `activity` reads it. `commands.tasks`
@@ -85,11 +85,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
-from leaf.base.findings import Finding
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, event_reference, is_open, on
-from leaf.log.events import unshown, withdrawn_ids
-from leaf.log.thread_context import thread_ids, thread_names
+from leaf.log.thread_context import thread_names
 from leaf.source.passages import collapse
 
 # What `task create` takes for the page as a whole; any other id names a widget or an
@@ -264,10 +262,6 @@ class TaskReading:
     events: list
 
     @cached_property
-    def withdrawn(self) -> set:
-        return withdrawn_ids(self.events)
-
-    @cached_property
     def starts(self) -> dict:
         return item_starts(self.events)
 
@@ -330,87 +324,3 @@ class TaskReading:
     @property
     def open_own_tasks(self) -> list[dict]:
         return [task for task in self.own_tasks if is_open(task)]
-
-
-def _gates_error(gates: list[str] | None, items) -> Finding | None:
-    """Every id in `gates` must name a widget question on the page or in a thread."""
-    if not gates:
-        return None
-    widgets = {item["id"] for item in items() if item["source"]["kind"] == "widget"}
-    for target in gates:
-        if target not in widgets:
-            return Finding("unknown-gate-target", values={"target": target})
-    return None
-
-
-def task_error(
-    event: dict,
-    log: TaskReading,
-    *,
-    seat_error,
-    element_error,
-    open_updates: set[str],
-    page_batches: dict[str, str],
-    items,
-) -> Finding | None:
-    """Why the append door refuses an own task, start, or status change, or None.
-
-    An own task stands on an admitted thread, widget, page element or page, and any `gates`
-    on it, on `task_status`, or on a reply opening one must name widget questions
-    (`widget:<id>`). Replies can also open work on their own thread (`own_task_reading`). A
-    start names an open own task or an update's open task (`open_updates`). `task_status`
-    names an open own task, or — with `state == "done"` — a settleable press on a page
-    widget (`page_batches`); naming a question or any other update is refused with how
-    that item settles.
-    """
-    kind = event["kind"]
-    if kind == "reply":
-        return _gates_error((event.get("task") or {}).get("gates"), items)
-    if kind == "task":
-        subject = event["subject"]
-        if subject["kind"] == "thread":
-            if subject["id"] not in thread_ids(log.events) or subject["id"] in unshown(
-                log.events, log.withdrawn
-            ):
-                return Finding("missing-thread", values={"thread": subject["id"]})
-        elif subject["kind"] == "widget":
-            if error := seat_error(subject["id"]):
-                return error
-        elif subject["kind"] == "element":
-            if error := element_error(subject["id"]):
-                return error
-        return _gates_error(event.get("gates"), items)
-    identity = event["item"]
-    named = {"task": identity}
-    own_task = next((each for each in log.own_tasks if each["id"] == identity), None)
-    if own_task is not None and not is_open(own_task):
-        return Finding("ended-task", values={**named, "state": own_task["outcome"]})
-    if kind == "start":
-        if own_task is not None or identity in open_updates:
-            return None
-        return Finding("unowed-start", values={"item": identity})
-    target = event["state"]
-    if own_task is None:
-        if (settle_id := page_batches.get(identity)) is not None:
-            if target == "done" and settle_id == identity:
-                return None
-            return Finding(
-                "update-status", values={"item": identity, "settle": settle_id}
-            )
-        if identity in open_updates:
-            return Finding("update-status", values={"item": identity})
-        if any(
-            logged["id"] == identity
-            and logged["kind"] == "action"
-            and logged.get("author") == "user"
-            for logged in log.events
-        ):
-            return Finding("unowed-update", values={"item": identity})
-        item = next((item for item in items() if identity == item["id"]), None)
-        if item is not None:
-            return Finding(
-                "question-end",
-                values={**named, "message": item["message"]},
-            )
-        return Finding("unknown-task", values=named)
-    return _gates_error(event.get("gates"), items)

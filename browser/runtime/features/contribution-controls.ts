@@ -2,52 +2,63 @@
    keeps the control each surface presents for each entry, so a producer updates one
    registration whichever surface shows it.
 
-   Each surface draws its own control for an entry as a view, faces included
-   (`entryFace`, `contributionHostTag`): the margin's rail, the Page Map and the seat
-   beside a widget in a thread message (features/inline-contributions.js). One Mount on
-   each control runs its life here (`standContributionControl`): the surface writes its
-   host attributes, and the control stands as that surface's control for its entry while
-   it is drawn. A lookup with no surface named takes the margin's, then the Page Map's,
-   then the inline seat's.
+   Each surface draws its own control for an entry as a view: the margin's rail, the
+   Page Map and the seat beside a widget in a thread message
+   (features/inline-contributions.js). The view draws the control's element
+   (`contributionHostTag`), its face (`entryFace`) and every attribute it wears: the
+   entry's identity, role, state and relations, and the receipt the surface shows on it
+   (`entryAttributes`, `receiptAttributes`), with the question its contribution's source
+   asks among its key scopes. One Mount on each control keeps what a view can't draw:
+   the control stands as that surface's control for its entry while it is drawn
+   (`standContributionControl`), a margin or inline control answers presses and the
+   margin's focus with its entry (`recordEntry`), and its receipt's arrival plays in
+   step on every control carrying it (`syncAgentArrival`). The arrival's mark and delay,
+   which only a clock can set, are the one thing this module writes on a control. A
+   lookup with no surface named takes the margin's, then the Page Map's, then the inline
+   seat's.
 
    Where the user goes when a contribution's controls change is one decision
-   (`owedPlace`), read as a control stops standing, as one comes to stand, and by a
-   surface about to put back a user its draw dropped (`contributionTakesUserFrom`):
-   - A focus asked for an entry (`requestControlFocus`) outranks everything else. It
-     lands on the control a surface stands for the entry: the one standing once the
-     script that asked has run, or else the next one a surface draws, while the user has
-     done nothing since.
+   (`owedPlace`), read as a control stops standing and by a surface about to put back a
+   user its draw dropped (`contributionTakesUserFrom`):
+   - A focus asked for an entry (`requestControlFocus`) outranks everything else.
    - Else a user standing on an entry's control when its target moves, between the page
      and a Thread or to another place on the page, follows the entry there: the control
-     that goes hands them to the one standing for the entry, and the one that comes takes
-     a user the other dropped, whichever draws first.
+     that goes asks for the entry's focus, as a return, wherever its target now is.
    - Else the surface puts a user its draw dropped back itself, as a margin row does.
-   Each surface puts the user on its controls its own way (`placeOnSurface`), as the
-   margin reveals the pin a hidden annotation layer hides.
+   An asked focus is state, one for the page, so a later ask replaces an earlier one. It
+   stands until a surface lands it, or until the user acts or focus moves elsewhere, and
+   its reading (`askedFocus`) names the surfaces standing a control for its entry, so it
+   changes as one comes to stand. Each surface's view reads it beside what its own draw
+   shows: where that draw shows the asked control, the view's update issues the
+   surface's Command, which runs once that draw has committed and lands the user its own
+   way through `landAsked`, as the margin reveals the pin a hidden annotation layer
+   hides. Which control the ask lands on is decided there, the same for every surface:
+   the one a surface shows for the entry, in the lookup order, else one its surface has
+   yet to place.
 
-   A control a widget that asks the user contributes stands for the widget's question, so
-   it carries the question's name among its key scopes (state/work/source.ts,
-   `questionScope`), and the question's digits answer it there as on the widget. */
+   A control a widget that asks the user contributes stands for the widget's question:
+   the contribution's reading names the question (features/contributions.js,
+   `question`), each surface draws its name among the control's key scopes, and the
+   question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
-import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
-import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
-import { drawn } from "../dom/focus-targets.js";
+import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
-import { afterScript } from "../base/rendering.js";
 import { inChrome } from "../base/ui-marks.js";
-import { readAtom } from "../base/state-atom.js";
-import { nativeFocusTarget } from "../dom/focus-targets.js";
+import {
+  createStateAtom,
+  followKeys,
+  invalidateKeys,
+  readAtom,
+} from "../base/state-atom.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
-import { declarationFor } from "../state/registry.js";
-import { questionScope } from "../state/work/source.js";
 import { wordsText } from "../base/voice.js";
 import type { ContributionEntry, OwnedEntry } from "../base/contribution-model.js";
 import type {
@@ -57,11 +68,13 @@ import type {
 } from "./contributions.js";
 import type { Workflow } from "../../types/domain.js";
 import {
+  Atom,
   Component,
   Effect,
   Mount,
   Schema,
   Stream,
+  UiAtom,
   type Html,
   type Renderer,
 } from "/vendor/effect-ui.js";
@@ -71,24 +84,6 @@ import { actionClass } from "../lib/control-faces.js";
 type Entry = ContributionEntry;
 type PresentedEntry = Entry & { owner?: string };
 type Surface = ContributionSurface;
-type HostOptions = {
-  accessibleLabel?: string | null;
-  relatedControlIds?: readonly string[];
-  writesRelation?: boolean;
-  writesSeat?: boolean;
-};
-type AgentDescription = {
-  description: string | null;
-  stage: ReturnType<typeof progressFace>;
-  word: ReturnType<typeof workflowWord>;
-  detail: string | null;
-};
-// The question a contribution's source asks, where it is a widget that declares it asks
-// (`awaits`): the scope of that widget's question, `widget:<id>`.
-const askedBy = (source: Element | null) =>
-  source?.id && declarationFor(source)?.awaits
-    ? questionScope(`widget:${source.id}`)
-    : null;
 
 // The control each surface stands for each entry of each contribution, while it does.
 const presented: WeakMap<
@@ -101,6 +96,12 @@ const records = new WeakMap<Element, PresentedEntry>();
  *  other entry a button, whichever surface draws it. */
 export const contributionHostTag = (record: Pick<Entry, "behavior">) =>
   record.behavior === "status" ? "span" : "button";
+
+/** Has `control`, which a view draws for `record`, answer for it to presses and the
+ *  margin's focus (`contributionEntryRecord`), from the Mount on it (header). */
+export const recordEntry = (control: Element, record: PresentedEntry) => {
+  records.set(control, record);
+};
 
 export function contributionEntryRecord(control: Element) {
   const record = records.get(control);
@@ -118,7 +119,6 @@ export function contributionEntrySource(control: Element) {
 // The window lasts while a published workflow holds the claim: the first paint after
 // the workflows change drops each claim none of them holds, so the page keeps arrivals
 // only for unsettled updates, and a claim that comes back arrives anew.
-const agentWorkflowDescriptions = new WeakMap<Element, AgentDescription>();
 const claimArrivals = new Map<string, number>();
 const controlArrivals = new WeakMap<Element, string>();
 
@@ -135,21 +135,15 @@ function dropSettledClaims() {
   for (const claim of claimArrivals.keys())
     if (!held.has(claim)) claimArrivals.delete(claim);
 }
-function agentWorkflowDescription(control: Element) {
-  let reading = agentWorkflowDescriptions.get(control);
-  if (!reading) {
-    reading = {
-      description: control.getAttribute("aria-description"),
-      stage: null,
-      word: null,
-      detail: null,
-    };
-    agentWorkflowDescriptions.set(control, reading);
-  }
-  return reading;
-}
 
-function syncAgentArrival(control: Element, receipt: Workflow | null | undefined) {
+/** Plays the arrival of the work `receipt` stands for on `control`, from the Mount on
+ *  it, in step with every other control carrying the same claim (above): a control
+ *  drawn partway through the arrival takes it up from there, and one drawn after it
+ *  ends plays none. */
+export function syncAgentArrival(
+  control: Element,
+  receipt: Workflow | null | undefined,
+) {
   dropSettledClaims();
   if (!receipt || progressFace(receipt) !== "working") {
     control.removeAttribute("data-lf-agent-arrival");
@@ -175,148 +169,133 @@ function syncAgentArrival(control: Element, receipt: Workflow | null | undefined
   );
 }
 
-function paintAgentDescription(control: Element) {
-  const reading = agentWorkflowDescriptions.get(control);
-  const work = reading?.stage ? [reading.word?.text, reading.detail] : [];
-  keeps(
-    control,
-    "aria-description",
-    [reading?.description, ...work].filter(Boolean).join(" · ") || null,
-  );
-  // A margin entry wears the browser's own tooltip, which says its label, unless its face
-  // is that, as a reaction's emoji is, then its context line and what its contributor and
-  // its receipt say beyond them.
-  const record = records.get(control);
-  if (!record || !control.matches(".lf-margin-entry")) return;
-  const label = record.glyph === record.label ? null : record.label;
-  const context = record.context ? wordsText(record.context) : null;
-  const parts = [...new Set([label, context, record.title, ...work])];
-  keeps(
-    control,
-    "title",
-    parts
-      .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
-      .join(" · ") || null,
-  );
-}
+// What a receipt says on a control while the agent is at work on it or a turn has
+// taken it in (`progressFace`): its workflow's word and the line the agent last wrote
+// on it. It says nothing in any other standing, where the face paints none.
+const receiptWork = (receipt: Workflow | null | undefined, agent: string) =>
+  receipt && progressFace(receipt)
+    ? [workflowWord(receipt, agent)?.text ?? null, receipt.detail]
+    : [];
 
-function syncAgentDescriptionBase(control: Element, description: string | null) {
-  Object.assign(agentWorkflowDescription(control), { description });
-  paintAgentDescription(control);
-}
-
-function syncContributionAgentWorkflow(
-  control: Element,
-  receipt: Workflow | null | undefined,
-) {
-  const paintedStage = progressFace(receipt);
-  syncAgentArrival(control, receipt);
-  const reading = agentWorkflowDescription(control);
-  keeps(control, "data-lf-agent-workflow", paintedStage || null);
-  Object.assign(
-    reading,
-    receipt && paintedStage
-      ? {
-          stage: paintedStage,
-          word: workflowWord(receipt, readAtom(agentAtom)),
-          detail: receipt.detail,
-        }
-      : { stage: null, word: null, detail: null },
-  );
-  paintAgentDescription(control);
-}
-
-// Whose word a reading is waiting on. Projection state like agent workflow, and written
-// the same way: the projection decides it, both surfaces paint the same attribute, and a
-// carrier that stops waiting loses it rather than keeping a stale colour. Only the
-// user's turn is named, because that is the one a page has to point at; a thread with
-// the agent already says so through pickup and work.
-function syncContributionTurn(control: Element, awaitsUser: boolean) {
-  keeps(control, "data-lf-turn", awaitsUser ? "user" : null);
-}
-
-export function presentContributionHost(
-  control: Element,
-  record: PresentedEntry,
-  {
-    accessibleLabel = null,
-    relatedControlIds = [],
-    writesRelation = true,
-    writesSeat = true,
-  }: HostOptions = {},
-) {
-  if (control instanceof HTMLButtonElement && record.behavior === "status")
-    throw new TypeError("A status margin entry needs a stable span host");
-  records.set(control, record);
-  keeps(control, "data-lf-margin-entry-key", record.key);
-  keeps(control, "data-lf-margin-entry-owner", record.owner || null);
-  keeps(control, "data-lf-behavior", record.behavior);
-  keeps(control, "data-lf-tone", record.tone);
-  keeps(control, "data-lf-rank", record.rank);
-  keeps(control, "data-lf-state", record.state);
-  keeps(control, "data-lf-offer", record.behavior === "status" ? "" : "button");
-  keeps(control, "aria-pressed", record.pressed);
-  keeps(control, "aria-busy", record.state === "busy" ? "true" : null);
-  const relation = record.relation;
-  if (writesRelation) {
-    keeps(
-      control,
-      "aria-expanded",
-      record.behavior === "disclosure" ? (relation?.expanded ?? false) : null,
-    );
-    keeps(
-      control,
-      "aria-controls",
-      relation?.kind === "element"
-        ? relation.id
-        : relation?.kind === "entries" && relatedControlIds.length
-          ? relatedControlIds.join(" ")
-          : null,
-    );
-    keeps(control, "aria-haspopup", relation?.popup || null);
-  }
-  if (control instanceof HTMLButtonElement) {
-    const wasStatus = control.getAttribute("role") === "status";
-    control.removeAttribute("role");
-    if (writesSeat && wasStatus) control.removeAttribute("tabindex");
-    if (control.type !== "button") control.type = "button";
-    // A pending action can be the user's retained place even while it refuses a
-    // second activation. Native disabled buttons cannot hold that place; the immutable
-    // record and registration enforce refusal while aria exposes it to the user.
-    if (control.disabled) control.disabled = false;
-    keeps(control, "aria-disabled", record.disabled);
-  } else if (record.behavior === "status") {
-    keeps(control, "role", "status");
-    control.removeAttribute("aria-disabled");
-    if (writesSeat) keeps(control, "tabindex", -1);
-  } else {
-    keeps(control, "role", "button");
-    keeps(control, "aria-disabled", record.disabled);
-    if (writesSeat) {
-      const target = nativeFocusTarget(control);
-      if (target.tabIndex < 0) target.tabIndex = 0;
-    }
-  }
-  keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
-  // The keys that answer its question with it where the user is now, as its face wears
-  // the first (`entryFace`).
-  keeps(control, "aria-keyshortcuts", ariaKeys(record.keys) ?? null);
-  syncAgentDescriptionBase(control, record.description || null);
-}
-
-// A control's receipts are seat state, not entry semantics: the seat that shows a
-// control paints what its projection chose, on every pass, so a control keeps no
-// receipt from the seat or the projection it last stood in. A control a view draws
-// takes the host's and the receipts' writers from the Mount on it, which also stands
-// it on its surface (`standContributionControl`).
-export function presentContributionReceipts(
-  control: Element,
+// A receipt's marks on a control from its words (`receiptWork`), which its description
+// says after what the control's own entry says of itself (`description`).
+const receiptMarks = (
   receipt: Workflow | null | undefined,
   awaitsUser: boolean,
-) {
-  syncContributionAgentWorkflow(control, receipt);
-  syncContributionTurn(control, awaitsUser);
-}
+  description: string | null,
+  work: readonly (string | null)[],
+) => ({
+  "data-lf-agent-workflow": progressFace(receipt) ?? undefined,
+  "data-lf-turn": awaitsUser ? "user" : undefined,
+  "aria-description": [description, ...work].filter(Boolean).join(" · ") || undefined,
+});
+
+/** What a control says of the receipt its surface shows on it, as a view draws it:
+ *  the face of the agent's progress on it (`data-lf-agent-workflow`), whose turn it is
+ *  where that is the user's (`data-lf-turn`), and the receipt's word and line as its
+ *  description. A receipt is the surface's to show, not the entry's, so a control keeps
+ *  none from a surface it stood on before. */
+export const receiptAttributes = (
+  receipt: Workflow | null | undefined,
+  { awaitsUser = false, agent = "" }: { awaitsUser?: boolean; agent?: string } = {},
+) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
+
+// The browser's own tooltip on an entry's control (`entryAttributes`, `titled`).
+const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) => {
+  const parts = [
+    ...new Set([
+      record.glyph === record.label ? null : record.label,
+      record.context ? wordsText(record.context) : null,
+      record.title,
+      ...work,
+    ]),
+  ];
+  return (
+    parts
+      .filter((part) => part && !parts.some((p) => p !== part && p?.includes(part)))
+      .join(" · ") || undefined
+  );
+};
+
+/** What an entry's control says beyond its face, as the view that draws it puts it on
+ *  the control (`h.attrs`), on every surface (header):
+ *  - the entry it stands for and its role: its key and owner, behavior, tone, rank and
+ *    state, its offer, whether it is pressed or busy, and whether it presses at all.
+ *    A span (`element`) that presses takes the role of a button, and a status that of
+ *    a status, out of the Tab order where the surface seats it (`seat`); a surface that
+ *    seats its own stops, as the rail's roving does its markers, says `seat: false`;
+ *  - its accessible name (`label`, else the entry's) and the keys that answer its
+ *    question with it where the user is now (`aria-keyshortcuts`), as its face wears
+ *    the first;
+ *  - what it opens (`relation`): a disclosure says whether it stands open, and it names
+ *    the element it controls, or the controls of the entries it relates to that the
+ *    surface draws (`related`, their ids). A surface that says what its own controls
+ *    open says `relation: false`;
+ *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
+ *    the entry's own `description` first;
+ *  - the browser's own tooltip (`titled`), where no Leaf tooltip names it: its label,
+ *    unless its face is that, as a reaction's emoji is, then its context line and what
+ *    its contributor and its receipt say beyond them. */
+export const entryAttributes = (
+  record: PresentedEntry,
+  {
+    element = contributionHostTag(record),
+    label = null,
+    related = [],
+    relation = true,
+    seat = true,
+    titled = true,
+    receipt = null,
+    awaitsUser = false,
+    agent = "",
+  }: {
+    element?: "span" | "button";
+    label?: string | null;
+    related?: readonly string[];
+    relation?: boolean;
+    seat?: boolean;
+    titled?: boolean;
+    receipt?: Workflow | null | undefined;
+    awaitsUser?: boolean;
+    agent?: string;
+  } = {},
+): Record<string, string | undefined> => {
+  const status = record.behavior === "status";
+  const opens = record.relation;
+  const work = receiptWork(receipt, agent);
+  return {
+    "data-lf-margin-entry-key": record.key,
+    "data-lf-margin-entry-owner": record.owner || undefined,
+    "data-lf-behavior": record.behavior,
+    "data-lf-tone": record.tone,
+    "data-lf-rank": record.rank,
+    "data-lf-state": record.state,
+    "data-lf-offer": status ? "" : "button",
+    "aria-pressed": record.pressed === null ? undefined : String(record.pressed),
+    "aria-busy": record.state === "busy" ? "true" : undefined,
+    // A pending action can be the user's retained place even while it refuses a second
+    // activation. A native disabled button cannot hold that place, so the immutable
+    // record and registration refuse the press while aria says so to the user.
+    "aria-disabled": status ? undefined : String(record.disabled),
+    role: element === "button" ? undefined : status ? "status" : "button",
+    tabindex: element === "button" || !seat ? undefined : status ? "-1" : "0",
+    "aria-label": label ?? record.accessibleLabel,
+    "aria-keyshortcuts": ariaKeys(record.keys),
+    ...(relation && {
+      "aria-expanded":
+        record.behavior === "disclosure" ? String(opens?.expanded ?? false) : undefined,
+      "aria-controls":
+        opens?.kind === "element"
+          ? opens.id
+          : opens?.kind === "entries" && related.length
+            ? related.join(" ")
+            : undefined,
+      "aria-haspopup": opens?.popup || undefined,
+    }),
+    ...receiptMarks(receipt, awaitsUser, record.description, work),
+    title: titled ? entryTitle(record, work) : undefined,
+  };
+};
 
 /** An entry's face as a view draws it: its icon, or its glyph where it has none, then
  *  its badges in one row on its top edge where it has any (`.lf-badges`, controls.css):
@@ -324,9 +303,9 @@ export function presentContributionReceipts(
  *  empty where none does or where the page shows no keys (`showsKeys`), as a widget's
  *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
- *  for a draft the user put away when nothing is unread, as the leaf's does; and its
+ *  for a draft the user put away when nothing is unread, as the Leaf icon's does; and its
  *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
- *  (`presentContributionHost`) for a keyboard someone attaches. Every surface draws its
+ *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
  *  contributed controls' faces so (header). */
 export const entryFace = <Msg>(
   h: Html.H<Msg>,
@@ -371,19 +350,15 @@ export const entryFace = <Msg>(
   ];
 };
 
-// How a surface puts the user on its controls where `focusDestination` alone would
-// not: the margin's way reveals the pin a hidden annotation layer hides
-// (margin-projection.ts, `placeOnSurface`).
 type Cause = Parameters<typeof focusDestination>[1];
-type Place = (control: Element, cause: Cause) => unknown;
-const surfacePlaces = new Map<Surface, Place>();
-export const placeOnSurface = (surface: Surface, place: Place) => {
-  surfacePlaces.set(surface, place);
-};
+/** How a surface puts the user on one of its controls (`landAsked`): the margin's way
+ *  reveals the pin a hidden annotation layer hides, and `focusDestination` is every
+ *  other surface's. */
+export type PlaceControl = (control: Element, cause: Cause) => unknown;
 // The surface and entry each control stood for, and where the entry's target stood as it
-// was drawn, kept after it goes, so the control a surface draws next for that entry takes
-// a user it dropped. Whether the control stands for the entry now is its surface's slot
-// in `presented` (`standing`).
+// was drawn, kept after it goes, so a control that goes tells whether its user follows
+// the entry. Whether the control stands for the entry now is its surface's slot in
+// `presented` (`standing`).
 type Stood = {
   surface: Surface;
   offered: ContributionSource;
@@ -409,68 +384,112 @@ const targetMoved = ({ offered, at }: Stood) => {
   const now = targetPlace(offered);
   return now.target !== at.target || now.inThread !== at.inThread;
 };
-/** Put the user on a control a surface presents, as its surface does. */
-function focusContributionControl(control: Element, cause: Cause) {
-  const surface = stoodFor.get(control)?.surface;
-  const place = surface && surfacePlaces.get(surface);
-  if (place) place(control, cause);
-  else focusDestination(control, cause);
-}
-// A hold's stand-in that hands its user on to `control`, its surface's way, answering
-// whether they stand on it (dom/focus-holds.js, `holdFocus`).
-const handOn = (control: Element | null) => () => {
-  if (!control) return null;
-  focusContributionControl(control, "return");
-  return renderedUnder(focused(readAtom), control);
+
+// The surfaces in the order a lookup with none named takes them (header).
+const SURFACES: readonly Surface[] = ["margin", "map", "inline"];
+
+// The focus asked for an entry's control (header): the contribution and the entry's key,
+// what moves the user there, the surface it names, if any, and the gesture it belongs
+// to, which the user's next act ends.
+type Ask = {
+  readonly offered: ContributionSource;
+  readonly key: string;
+  readonly cause: Cause;
+  readonly surface: Surface | null;
+  readonly intent: UserIntent;
+};
+const asked = createStateAtom<Ask | null>(null);
+// The ask, while the user has done nothing since it was made.
+const pendingAsk = () => {
+  const ask = asked.peek();
+  return ask?.intent() ? ask : null;
 };
 
-// A focus asked for an entry's control, held until a surface stands it (header).
-const requests = new WeakMap<
-  ContributionSource,
-  { key: string; cause: Cause; surface: Surface | null; intent: UserIntent }
->();
-// The focus asked for `offered`'s entry, while the user has done nothing since it was
-// asked; one the user has moved on from is dropped.
-function pendingRequest(offered: ContributionSource) {
-  if (requests.get(offered)?.intent() === false) requests.delete(offered);
-  return requests.get(offered) ?? null;
-}
-/** Put the user on `offered`'s control for `key`, on `surface` or any, once one stands. */
+// What `askedFocus` follows the asked entry's controls by: it moves as a surface comes to
+// stand, or stops standing, a control for that entry.
+const ASKED_STANDS = "contribution-controls/asked-stands";
+const restand = (offered: ContributionSource, key: string) => {
+  const ask = asked.peek();
+  if (ask?.offered === offered && ask.key === key) invalidateKeys([ASKED_STANDS]);
+};
+
+/** The focus asked for an entry's control, while it stands (header): the ask, whose
+ *  identity tells one from the next, and the controls the surfaces stand for its entry,
+ *  in the lookup order. */
+export type AskedFocus = {
+  readonly ask: Pick<Ask, "offered" | "key">;
+  readonly stands: readonly { readonly surface: Surface; readonly control: Element }[];
+};
+const sameAsked = (a: AskedFocus | null, b: AskedFocus | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.ask === b.ask &&
+    a.stands.length === b.stands.length &&
+    a.stands.every((stand, index) => stand.control === b.stands[index]?.control));
+/** The asked focus as a surface reads it (`AskedFocus`), changing as the ask does and as a
+ *  surface comes to stand a control for its entry. */
+export const askedFocus = Atom.make((get): AskedFocus | null => {
+  const ask = get(asked.atom);
+  if (!ask) return null;
+  followKeys(get, [ASKED_STANDS]);
+  const stands = SURFACES.flatMap((surface) => {
+    const control = contributionControl(ask.offered, ask.key, surface);
+    return control ? [{ surface, control }] : [];
+  });
+  return { ask, stands };
+}).pipe(Atom.withEquality(sameAsked));
+export const AskedControlFocus = UiAtom.share(askedFocus, {
+  name: "ContributionControls.asked",
+});
+
+/** Ask for the user on `offered`'s control for `key`, on `surface` or any (header). A
+ *  later ask replaces this one. */
 export function requestControlFocus(
   offered: ContributionSource,
   key: string,
   cause: Cause,
   surface: Surface | null = null,
 ) {
-  requests.set(offered, { key, cause, surface, intent: retainUserIntent() });
-  afterScript(() => landRequestedFocus(offered));
-}
-function landRequestedFocus(offered: ContributionSource) {
-  const request = pendingRequest(offered);
-  if (!request) return;
-  // A shown control first; else one its surface has yet to place, which the surface's
-  // own way puts up (`placeOnSurface`).
-  const control =
-    contributionControl(offered, request.key, request.surface, true) ??
-    contributionControl(offered, request.key, request.surface);
-  if (!control) return;
-  // A control focus can't reach yet, as an option behind More, keeps the request for
-  // the draw that shows it.
-  focusContributionControl(control, request.cause);
-  if (renderedUnder(focused(readAtom), control)) requests.delete(offered);
+  asked.set(
+    Object.freeze({ offered, key, cause, surface, intent: retainUserIntent() }),
+  );
 }
 
-// The contributions whose user a control that went is handing on, until the hand-off
-// has run (`untrackContributionControl`).
-const handing = new WeakSet<ContributionSource>();
+/** Lands the asked focus (header) on `surface`'s control for the asked entry, the
+ *  surface's way (`place`), where that control is the one the ask lands on: the one a
+ *  surface shows for the entry, in the lookup order, else one its surface has yet to
+ *  place, which its way puts up. A surface's Command runs it once the draw that shows the
+ *  control has committed. The ask stands until the user is on the control, so a control
+ *  focus can't reach yet, as one a closed group hides, takes them once a draw shows it;
+ *  an ask the user has acted since is dropped. */
+export function landAsked(
+  surface: Surface,
+  place: PlaceControl = (control, cause) => focusDestination(control, cause),
+) {
+  const ask = asked.peek();
+  if (!ask) return;
+  if (!ask.intent()) {
+    asked.set(null);
+    return;
+  }
+  const { offered, key } = ask;
+  const control =
+    contributionControl(offered, key, ask.surface, true) ??
+    contributionControl(offered, key, ask.surface);
+  if (!control || stoodFor.get(control)?.surface !== surface) return;
+  place(control, ask.cause);
+  if (asked.peek() === ask && renderedUnder(focused(readAtom), control))
+    asked.set(null);
+}
 
 /** Who places a user that a control standing for `stood`'s entry dropped (header): the
  *  focus asked for its contribution (`"request"`), which outranks the rest; else, where
  *  the entry's target has moved since the control was drawn, the control standing for
- *  the same entry now (`"follow"`); else nobody here, and the control's surface puts its
- *  own user back. */
+ *  the same entry where it is now (`"follow"`); else nobody here, and the control's
+ *  surface puts its own user back. */
 function owedPlace(stood: Stood): "request" | "follow" | null {
-  if (pendingRequest(stood.offered)) return "request";
+  if (pendingAsk()?.offered === stood.offered) return "request";
   return targetMoved(stood) ? "follow" : null;
 }
 
@@ -480,7 +499,6 @@ function trackContributionControl(
   key: string,
   control: Element,
 ) {
-  keeps(control, KEY_SCOPE, askedBy(offered.source()));
   stoodFor.set(control, { surface, offered, key, at: targetPlace(offered) });
   let surfaces = presented.get(offered);
   if (!surfaces) {
@@ -492,29 +510,14 @@ function trackContributionControl(
     controls = new Map();
     surfaces.set(surface, controls);
   }
-  // A focus asked for the entry tries again each time a surface draws its control.
-  if (pendingRequest(offered)?.key === key)
-    afterScript(() => landRequestedFocus(offered));
   if (controls.get(key) === control) return;
   controls.set(key, control);
-  // A user another control for this entry dropped, who follows the entry, lands here
-  // once the surface that drew this one has placed it.
-  const held = holdCurrentLocation();
-  const was = held && stoodFor.get(held.node);
-  if (
-    held &&
-    held.node !== control &&
-    !drawn(held.node) &&
-    was?.offered === offered &&
-    was.key === key &&
-    owedPlace(was) === "follow"
-  )
-    afterScript(() => held.restore(handOn(control)));
+  restand(offered, key);
 }
 
 // Takes `control` off what `surface` presents of `offered` under `key`, where it still
-// stands there; a user on it who follows the entry goes to the control standing for it
-// where its target now is.
+// stands there. A user on it, or dropped from it (`holdFocus`, read and never restored),
+// who follows the entry is asked onto the entry's control wherever its target now is.
 function untrackContributionControl(
   offered: ContributionSource,
   surface: Surface,
@@ -525,15 +528,9 @@ function untrackContributionControl(
   if (controls?.get(key) !== control) return;
   const stood = stoodFor.get(control);
   controls.delete(key);
-  keeps(control, KEY_SCOPE, null);
-  if (!stood || owedPlace(stood) !== "follow") return;
-  const restore = holdFocus(control);
-  if (!restore) return;
-  handing.add(offered);
-  afterScript(() => {
-    handing.delete(offered);
-    restore(() => handOn(contributionControl(offered, key))());
-  });
+  restand(offered, key);
+  if (stood && owedPlace(stood) === "follow" && holdFocus(control))
+    requestControlFocus(offered, key, "return");
 }
 
 /** What a control's Mount takes a contribution's offer, entry or receipt as: the value
@@ -543,10 +540,10 @@ export const ContributionValue = Schema.declare(
 );
 
 /** The life of a control a surface's view draws for an entry, run by the Mount on the
- *  control from its draws' args (`changes`): `present` writes what the surface writes on
- *  the control and names the entry it stands for, if any, and the control stands as the
- *  surface's control for that entry until a draw names another or the view stops
- *  drawing it. */
+ *  control from its draws' args (`changes`): `present` keeps what the Mount keeps for
+ *  the surface (header) and names the entry the control stands for, if any, and the
+ *  control stands as the surface's control for that entry until a draw names another
+ *  or the view stops drawing it. */
 export const standContributionControl = <A>(
   surface: Surface,
   control: Element,
@@ -571,10 +568,10 @@ export const standContributionControl = <A>(
 };
 
 // The Mount on a contributed control a surface's view draws (`contributedControl`): the
-// contribution owner's host attributes and the receipt the surface shows on it, before
-// the draw commits so a landing in that draw finds them, and the control standing as
-// the surface's for its entry while it is drawn.
-const PresentControl = Mount.make(
+// entry the control answers for, the arrival of the receipt the surface shows on it,
+// and the control standing as the surface's for its entry while it is drawn, before the
+// draw commits so a landing in that draw finds it standing.
+const StandControl = Mount.make(
   "ContributedControl",
   {
     args: {
@@ -584,35 +581,28 @@ const PresentControl = Mount.make(
       offer: ContributionValue,
       record: ContributionValue,
       receipt: Schema.NullOr(ContributionValue),
-      related: Schema.Array(Schema.String),
     },
     beforeCommit: true,
   },
   (control: HTMLElement, first, changes) =>
     standContributionControl(first.surface, control, changes, (args) => {
       const record = args.record as OwnedEntry;
-      presentContributionHost(control, record, { relatedControlIds: args.related });
-      presentContributionReceipts(control, args.receipt as Workflow | null, false);
+      recordEntry(control, record);
+      syncAgentArrival(control, args.receipt as Workflow | null);
       return { offered: (args.offer as ContributionOffer).source(), key: record.key };
     }),
 );
 
-/** A press's marks without its offer, which the contribution owner writes on an
- *  entry's control with the rest of its host attributes (`presentContributionHost`). */
-export const withoutOffer = ({
-  "data-lf-offer": _offer,
-  ...marks
-}: Record<string, string>) => marks;
-
 /** A contributed control as a surface's view draws it, keyed by `id` among the
  *  surface's controls: a status, which nothing presses, a span, and any other entry a
  *  button the surface hears pressed (`pressed`) and finds by `ref`, each wearing the
- *  entry's role, its face (`entryFace`) and the receipt the surface shows for it, and
- *  standing as the surface's control for the entry while it is drawn. A disclosure among
- *  the contribution's entries names the elements of those it relates to that the
- *  surface draws (`related`, an entry's element id, or null where the surface doesn't
- *  draw it). The surface adds the rest of what it puts on the control (`attrs`, and a
- *  `focusin` it hears). */
+ *  entry's face (`entryFace`) and what it says of the entry and of the receipt the
+ *  surface shows for it (`entryAttributes`, in the words `agent` names the agent by),
+ *  with its contribution's question among its key scopes, and standing as the surface's
+ *  control for the entry while it is drawn. A disclosure among the contribution's
+ *  entries names the elements of those it relates to that the surface draws (`related`,
+ *  an entry's element id, or null where the surface doesn't draw it). The surface adds
+ *  the rest of what it puts on the control (`attrs`, and a `focusin` it hears). */
 export function contributedControl<Msg>(
   h: Html.H<Msg>,
   {
@@ -620,6 +610,7 @@ export function contributedControl<Msg>(
     offer,
     record,
     receipt,
+    agent,
     id,
     attrs,
     related,
@@ -631,6 +622,7 @@ export function contributedControl<Msg>(
     offer: ContributionOffer;
     record: OwnedEntry;
     receipt: Workflow | null;
+    agent: string;
     id: string;
     attrs: Readonly<Record<string, string | undefined>>;
     related: (entry: { owner: string; key: string }) => string | null;
@@ -639,50 +631,49 @@ export function contributedControl<Msg>(
     focusin?: Msg | undefined;
   },
 ) {
-  const present = PresentControl({
-    surface,
-    offer,
-    record,
-    receipt,
-    related:
-      record.relation?.kind === "entries"
-        ? record.relation.keys.flatMap(
-            (key) => related({ owner: record.owner, key }) ?? [],
-          )
-        : [],
-  });
+  const stand = StandControl({ surface, offer, record, receipt });
+  const marks = {
+    ...entryAttributes(record, {
+      related:
+        record.relation?.kind === "entries"
+          ? record.relation.keys.flatMap(
+              (key) => related({ owner: record.owner, key }) ?? [],
+            )
+          : [],
+      receipt,
+      agent,
+    }),
+    [KEY_SCOPE]: offer.question ?? undefined,
+    ...attrs,
+  };
   const face = entryFace(h, record);
   if (contributionHostTag(record) === "span") {
     const span = h.span
       .key(id)
-      .attrs(
-        withoutOffer(offerAttributes("span", actionClass("entry", "lf-margin-entry"))),
-      )
-      .attrs(attrs);
+      .attrs(offerAttributes("span", actionClass("entry", "lf-margin-entry")))
+      .attrs(marks);
     return (focusin === undefined ? span : span.on("focusin", focusin))
-      .onMount(present)
+      .onMount(stand)
       .children(face);
   }
   const button = h.button
     .key(id)
     .ref(ref)
-    .attrs(withoutOffer(pressAttributes("entry", "lf-margin-entry")))
-    .attrs(attrs);
+    .attrs(pressAttributes("entry", "lf-margin-entry"))
+    .attrs(marks);
   return (focusin === undefined ? button : button.on("focusin", focusin))
     .on("click", pressed)
-    .onMount(present)
+    .onMount(stand)
     .children(face);
 }
 
 /** Whether the user the change dropped from `node`, a contributed control, is placed by
- *  its contribution: a focus asked for it, or the control that went handing them on
- *  (`owedPlace`). A surface that would put such a user on something of its own leaves
- *  them to it. */
+ *  its contribution: by a focus asked for it, which the control that went asks for a
+ *  user who follows its entry (`owedPlace`). A surface that would put such a user on
+ *  something of its own leaves them to it. */
 export function contributionTakesUserFrom(node: Element | null) {
   const stood = node && stoodFor.get(node);
-  return Boolean(
-    stood && (owedPlace(stood) === "request" || handing.has(stood.offered)),
-  );
+  return Boolean(stood && owedPlace(stood) === "request");
 }
 
 export function contributionControl(
@@ -692,8 +683,7 @@ export function contributionControl(
   visible: boolean = false,
 ) {
   const surfaces = presented.get(offered);
-  const names: readonly Surface[] = surface ? [surface] : ["margin", "map", "inline"];
-  for (const name of names) {
+  for (const name of surface ? [surface] : SURFACES) {
     const control = surfaces?.get(name)?.get(entryKey);
     if (control?.isConnected && (!visible || control.checkVisibility())) return control;
   }
@@ -711,18 +701,15 @@ const presentedControls = (offered: ContributionSource) =>
     ...controls.values(),
   ]);
 
-export function contributionContains(offered: ContributionSource, node: Node | null) {
-  return presentedControls(offered).some((control) => renderedUnder(node, control));
-}
-
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered: ContributionSource) =>
   presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
 
-/** Lets go of every control a contribution that leaves stood for. */
+/** Lets go of every control a contribution that leaves stood for, and of a focus asked
+ *  for one. */
 export function forgetContributionControls(offered: ContributionSource) {
-  for (const control of presentedControls(offered)) keeps(control, KEY_SCOPE, null);
   presented.delete(offered);
+  if (asked.peek()?.offered === offered) asked.set(null);
 }
 
 /** Activate the entry a control stands for, as a press on it does. Where the user goes

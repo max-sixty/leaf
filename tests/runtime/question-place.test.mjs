@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { placeThreads } from "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { questionPlace, readWork, subjectPlace } from "/runtime/records/work/place.js";
-import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
   placedThread,
   readThreads,
   savedDraftPlace,
 } from "/runtime/records/thread/placement.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -508,10 +507,10 @@ test("a region of the Source holds a message's widget where the widget seating i
       ),
     ],
   );
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   placeThreads({
     threads: readAtom(threadsAtom).collection.threads,
-    draft: { open: false, anchor: null },
+    pending: null,
     saved: [],
   });
   const held = (region) =>
@@ -1008,21 +1007,13 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
       (get) => pendingPlacement(get)?.place ?? null,
       seenPending,
     );
-    setAnchoringReady(true);
+    pageScriptsRan.set(true);
     const liveThreads = readThreads(readAtom).threads;
-    const readWith = ({
-      threads = liveThreads,
-      saved = [],
-      draft = { open: false, anchor: null, about: null, drawing: null },
-    } = {}) => placeThreads({ threads, saved, draft });
+    const readWith = ({ threads = liveThreads, saved = [], pending = null } = {}) =>
+      placeThreads({ threads, saved, pending });
     const readArgs = {
       saved: [{ context: "draft-1", anchor: { element: "outer-p" } }],
-      draft: {
-        open: true,
-        anchor: { element: "inner-p" },
-        about: null,
-        drawing: null,
-      },
+      pending: { element: "inner-p" },
     };
     readWith(readArgs);
     // Re-reading unchanged placements ticks neither thread, draft, nor pending readers.
@@ -1031,12 +1022,7 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
     // saved-draft subscribers.
     readWith({
       ...readArgs,
-      draft: {
-        open: true,
-        anchor: { element: "outer-p" },
-        about: null,
-        drawing: null,
-      },
+      pending: { element: "outer-p" },
     });
     stop();
     stopDraft();
@@ -1128,9 +1114,9 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
     placeThreads({
       threads: [],
       saved: [],
-      draft: { open: false, anchor: null, about: null, drawing: null },
+      pending: null,
     });
-    setAnchoringReady(false);
+    pageScriptsRan.set(false);
     document.body.replaceChildren();
   }
 });

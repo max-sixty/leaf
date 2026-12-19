@@ -2,8 +2,10 @@
 and tallies."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import leaf_commands, navigation_on_panel, revealing
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -11,11 +13,12 @@ from render_cases_layout import token_colour
 from render_harness import (
     PANEL,
     PREVIEW,
+    clocked,
+    expect_on_me,
     expect_panel_says,
     expect_questions_answered,
     field_press,
     holding,
-    issue,
     leaf_page,
     open_page,
     panel_settled,
@@ -35,23 +38,6 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-# What waits on the user, as On Me counts it (state/on-list-api.js, `onUserCountAtom`):
-# On Me's own reading, since a gesture's next step can stand in the marks' place.
-ON_ME = """async () => {
-  const {readApplication} = await window.__lfCheckApi();
-  window.__lfOnMe = () => {
-    const lists = readApplication().effective.on_lists;
-    return lists.phase === "ready" ? lists.on_user.length : null;
-  };
-}"""
-
-
-def expect_on_me(page, count):
-    """Wait until On Me counts `count` questions waiting on the user."""
-    page.evaluate(ON_ME)
-    page.wait_for_function("count => window.__lfOnMe() === count", arg=count)
 
 
 QUEUE_PAGE = leaf_page(
@@ -95,9 +81,7 @@ def test_m_keeps_its_position_at_a_chrome_stop_without_a_page_target(browser, se
         "id => document.activeElement.closest('[data-lf-thread]')?.dataset.lfThread === id",
         comment["id"],
     )
-    position = walk_position(page)
-    assert position is not None
-    assert position["text"] == "1 of 1 waiting on me"
+    assert walk_position(page) == "1 of 1 waiting on me"
 
 
 MOVED_SECTIONS = (
@@ -164,13 +148,6 @@ def test_m_walks_questions_in_the_order_a_live_revision_moved_them_to(browser, s
 
 
 MOVED_PASSAGE = "<p>The first paragraph has words.</p>"
-CONVERSATIONS = """async () => {
-  const {conversationsAbout} = await import('/runtime/records/thread/placement.js');
-  const {readAtom} = await import('/runtime/base/state-atom.js');
-  return ['h-a', 'h-b'].map(
-    (id) => conversationsAbout(readAtom, document.getElementById(id))?.threads ?? 0,
-  );
-}"""
 
 
 def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
@@ -200,8 +177,8 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
         },
     )
     page = open_page(browser, live_url(url))
-    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[0] === 1)")
-    assert page.evaluate(CONVERSATIONS) == [1, 0]
+    headings = ["h-a", "h-b"]
+    navigation_on_panel.conversations_are.wait(page, headings, [1, 0])
 
     (serve.page_dir / "index.html").write_text(
         leaf_page("Moved passage", alpha.format("") + beta.format(MOVED_PASSAGE))
@@ -210,8 +187,7 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
     page.wait_for_function(
         "() => document.getElementById('sec-b').textContent.includes('first paragraph')"
     )
-    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[1] === 1)")
-    assert page.evaluate(CONVERSATIONS) == [0, 1]
+    navigation_on_panel.conversations_are.wait(page, headings, [0, 1])
 
     # The same element moved back by a script, as a widget may move it.
     page.evaluate(
@@ -219,32 +195,16 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
         "[...document.querySelectorAll('#sec-b p')]"
         ".find((p) => p.textContent.includes('first paragraph')))"
     )
-    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[0] === 1)")
-    assert page.evaluate(CONVERSATIONS) == [1, 0]
-
-
-RENAMED_PLACE = """async () => {
-  const {partOver} = await import('/runtime/records/thread/placement.js');
-  const {addressableLabelWith} = await import('/runtime/readings/addressable-names.js');
-  const {documentOutline, pageDocument} = await import('/runtime/readings/passages.js');
-  const {readAtom} = await import('/runtime/base/state-atom.js');
-  const words = document.querySelector('#sec-a p');
-  const part = partOver(readAtom, words);
-  return {
-    part: part && addressableLabelWith(readAtom, part),
-    outline: documentOutline(pageDocument()).outline.map((h) => h.textContent),
-    toc: [...document.querySelectorAll('#toc a')].map((a) => a.textContent.trim()),
-  };
-}"""
+    navigation_on_panel.conversations_are.wait(page, headings, [1, 0])
 
 
 def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_named(
     browser, serve
 ):
-    """The outline, the page's contents and the place a thread on the section's words
-    stands in each name the section by its heading's words, so a live revision that
-    rewords the heading, which the root writes into the heading's own text, renames the
-    section in each of them."""
+    """The page's contents and the place a thread on the section's words stands in each
+    name the section by its heading's words, so a live revision that rewords the
+    heading, which the root writes into the heading's own text, renames the section in
+    each of them."""
     section = (
         '<section id="sec-a"><h2 id="h-a">{}</h2>'
         "<p>The first paragraph has words.</p></section>"
@@ -264,12 +224,10 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
         },
     )
     page = open_page(browser, live_url(url))
-    page.wait_for_function(f"({RENAMED_PLACE})().then((r) => r.part === 'Alpha')")
-    assert page.evaluate(RENAMED_PLACE) == {
-        "part": "Alpha",
-        "outline": ["Alpha", "Beta"],
-        "toc": ["Top", "Alpha", "Beta"],
-    }
+    words = "#sec-a p"
+    contents = page.locator("#toc a")
+    navigation_on_panel.part_is.wait(page, words, "Alpha")
+    expect(contents).to_have_text(["Top", "Alpha", "Beta"])
     page.evaluate("window.heldHeading = document.getElementById('h-a')")
 
     (serve.page_dir / "index.html").write_text(
@@ -278,19 +236,15 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
         )
     )
     told(page)
-    page.wait_for_function(f"({RENAMED_PLACE})().then((r) => r.part === 'Alpha twice')")
-    assert page.evaluate(RENAMED_PLACE) == {
-        "part": "Alpha twice",
-        "outline": ["Alpha twice", "Beta"],
-        "toc": ["Top", "Alpha twice", "Beta"],
-    }
+    navigation_on_panel.part_is.wait(page, words, "Alpha twice")
+    expect(contents).to_have_text(["Top", "Alpha twice", "Beta"])
     assert page.evaluate("window.heldHeading === document.getElementById('h-a')")
 
 
 def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
     """`m` stops, in page order, at a thread whose question waits on the user as well
     as at an open question, and passes a thread waiting on the agent; `t` still walks both
-    threads. The panel's leaf counts what waits on the user. A reply the user
+    threads. The Leaf icon counts what waits on the user. A reply the user
     sends takes its thread off that count and out of the walk once the server has read
     the reply."""
     url = serve(QUEUE_PAGE)
@@ -417,18 +371,6 @@ UNDER_PANEL_PAGE = leaf_page(
     '<p id="tail">The notes go out with the build.</p>',
 )
 
-# How much of an element the user sees, as the runtime reads it (dom/geometry.js,
-# `seenRect`), the open view taken away from what it stands over.
-SEEN_SHARE = """async (selector) => {
-  const {seenRect} = await window.__lfCheckApi();
-  const node = document.querySelector(selector);
-  const box = node.getBoundingClientRect();
-  const seen = seenRect(node, new Map());
-  return seen
-    ? ((seen.right - seen.left) * (seen.bottom - seen.top)) / (box.width * box.height)
-    : 0;
-}"""
-
 
 def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     browser, serve
@@ -436,10 +378,10 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     """While anything waits on the user, the panel field's end offers Next On Me with
     `m`, and still does once an answer leaves one item there, the send leaving the user
     on the thread, where `m` walks. With the caret back in the card's reply box, where
-    `m` is a letter typed, Next On Me stays clickable as a pointer control without its
-    key badge. On the one item waiting, where `m` would leave the user where they are,
-    the end offers Next thread instead, back to the one open thread, and the same holds
-    once nothing is On Me; once no thread stands open, it returns to Comment…"""
+    `m` is a letter typed, Next On Me clears until Escape returns focus to the card. On
+    the one item waiting, where `m` would leave the user where they are, and once nothing
+    waits On Me, the resting field end offers no external press (returning to Comment…
+    rather than falling through to Next thread)."""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir
     asked = append_carried_log_record(
@@ -494,43 +436,26 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
     expect(press.locator("kbd")).to_have_text("m")
     page.keyboard.press("c")
     expect(box).to_be_focused()
+    # While typing in a card's reply box on focused desktop, `m` is a letter typed, so
+    # Next On Me clears; Escape returns focus to the thread card and restores Next On Me [m].
+    expect(press).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
-    expect(press.locator("kbd")).to_have_count(0)
-    # Clicking Next On Me even while focus sits inside a card's reply box still walks On Me,
-    # to the one item waiting, where only the thread walk would take the user elsewhere,
-    # which the end offers once the pointer leaves the panel it holds still.
+    expect(press.locator("kbd")).to_have_text("m")
     press.click()
     expect(page.locator("#channel-ask")).to_be_focused()
+    # On the sole remaining On Me item, `m` stays put and idle rest does not fall through
+    # to Next thread.
     page.mouse.move(0, 0)
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    expect(press.locator("kbd")).to_have_text("t")
+    expect(press).to_have_count(0)
 
     with sending(page, "the pick"):
         page.locator("#beta").click()
     expect_on_me(page, 0)
     round_trip(page)
-    # With On Me empty and an open thread remaining, the field end falls through to Next thread.
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    expect(press.locator("kbd")).to_have_text("t")
-    press.click()
-    expect(thread).to_be_focused()
-    # On the one open thread, where `t` would leave the user, the end offers nothing.
-    page.mouse.move(0, 0)
-    expect(press).to_have_count(0)
-    page.locator("h1").click()
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
-    # Once the last open thread resolves, the resting field end returns to Comment… [c].
-    append_carried_log_record(
-        d,
-        {
-            "kind": "resolve",
-            "author": "agent",
-            "agent": "Agent",
-            "thread": asked["id"],
-            "revision": 1,
-        },
-    )
-    told(page)
+    # With On Me empty and an open thread remaining, idle rest stays on Comment… [c]
+    # rather than offering Next thread.
     page.locator("h1").click()
     expect(press).to_have_count(0)
 
@@ -566,7 +491,7 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
     def lands_whole(selector):
         expect(page.locator(selector)).to_be_focused()
         scroll_settled(page)
-        assert page.evaluate(SEEN_SHARE, selector) > 0.99
+        assert navigation_on_panel.seen_share(page.locator(selector)) > 0.99
 
     for at in (1, 2, 3):
         page.keyboard.press("m")
@@ -641,7 +566,7 @@ def test_travel_reads_the_landing_through_every_region_it_scrolls(browser, serve
     expect(page.locator("#bound-ask")).to_be_focused()
     panel_settled(page, open=False)
     scroll_settled(page)
-    assert page.evaluate(SEEN_SHARE, "#bound-ask") > 0.99
+    assert navigation_on_panel.seen_share(page.locator("#bound-ask")) > 0.99
 
 
 def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
@@ -665,12 +590,12 @@ def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     panel_settled(page, open=False)
     scroll_settled(page)
-    assert page.evaluate(SEEN_SHARE, "#tail") > 0.99
+    assert navigation_on_panel.seen_share(page.locator("#tail")) > 0.99
 
 
 def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):
-    """`o` presses the leaf, which names it, so with a question waiting it opens On Me
-    with the question's card under the user, and a second `o` puts the view away,
+    """`o` presses the Leaf icon, which names it, so with a question waiting it opens
+    On Me with the question's card under the user, and a second `o` puts the view away,
     leaving the user on the page rather than on nothing. ← and → turn the view's tabs
     round from either end, landing on each list as a key opening it lands, or, from the
     tab strip, on the tab, stepping from the tab focus stands on. A tab the view
@@ -964,26 +889,15 @@ def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, se
         },
     )
     page = open_page(browser, url)
-    page.evaluate(
-        """() => {
-          const held = new Promise(resolve => { window.releaseThreadReveal = resolve; });
-          held.then(() => { window.threadRevealSettled = true; });
-          // Revealing the thread's passage waits for its update, which the test holds.
-          const passage = document.querySelector('#cadence');
-          passage.hidden = 'until-found';
-          passage.addEventListener('beforematch', () => {
-            passage.updateComplete = held;
-            window.threadRevealStarted = true;
-          }, {once: true});
-        }"""
-    )
+    # Revealing the thread's passage waits for its update, which the test holds.
+    revealing.hold_reveal_of(page.locator("#cadence"))
 
     page.keyboard.press("m")
-    page.wait_for_function("window.threadRevealStarted === true")
+    revealing.reveal_started.wait(page)
     page.locator(".lf-fp-leaf").focus()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
-    page.evaluate("releaseThreadReveal()")
-    page.wait_for_function("window.threadRevealSettled === true")
+    revealing.release_reveal(page)
+    revealing.reveal_settled.wait(page)
     rendered(page)
 
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
@@ -1022,7 +936,7 @@ def test_going_to_a_question_by_name_says_its_place_in_on_me(browser, serve):
     )
 
     def open_question(id_):
-        issue(page, "Navigate", {"to": {"work": id_}})
+        leaf_commands.go_to_work(page, id_)
 
     page.keyboard.press("m")
     expect(page.locator("#ask-1")).to_be_focused()
@@ -1111,7 +1025,7 @@ def test_on_me_says_when_a_revision_removes_its_last_question(browser, serve):
     )
 
 
-# The motion the panel's leaf plays, named by the turn it reaches first
+# The motion the Leaf icon plays, named by the turn it reaches first
 # (panel/box-motion-controller.ts, `MOTIONS`).
 LEAF_MOTIONS = {
     "rotate(-12deg) scale(1.15)": "nod",
@@ -1124,7 +1038,7 @@ LEAF_MOTIONS = {
 
 
 def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
-    """The panel's leaf nods at each step of `m`, a second over the one item waiting
+    """The Leaf icon nods at each step of `m`, a second over the one item waiting
     included, though nothing else moves, twirls when the user's answer empties On Me,
     and nods at `m` over the empty list, once each, however often the field leaves a
     notice's words and comes back to them."""
@@ -1135,8 +1049,7 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         '<lf-option id="first">First</lf-option>'
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     )
-    page = open_page(browser, serve(source))
-    # The sequence of motions the leaf's mark starts, each by the turn it reaches first.
+    page = open_page(clocked(browser, native_frames=True), serve(source))
     page.evaluate(
         """() => {
           window.__lfLeaf = [];
@@ -1161,12 +1074,37 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
 
     page.keyboard.press("Tab")
     expect(page.locator("#only .lf-pick").first).to_be_focused()
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("1")
+    holding(page, held, 1, "the option answer")
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.unroute("**/api/event")
+    for route in held:
+        route.continue_()
     round_trip(page)
-    expect_panel_says(page, "Nothing waiting on me")
+    # Emptying On Me signals on the Leaf icon (green check-pulse + twirl)
+    # rather than floating a peek pill or queueing a passing notice in the row.
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
+    expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
     assert gestures(3) == ["nod", "nod", "twirl"]
+    page.clock.run_for(1200)
+    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
+    expect(page.locator(".lf-fp-badge")).to_be_hidden()
+    # Advance past the answering-step hold (`NOTICE_MS = 4000`) so any queued
+    # background "Nothing waiting on me" notice would have surfaced in the row.
+    page.clock.run_for(4000)
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "data-lf-says", "notice"
+    )
+    expect_panel_says(page, "Nothing waiting on me", says=False)
+    page.clock.resume()
 
     page.keyboard.press("m")
+    expect_panel_says(page, "Nothing waiting on me")
     assert gestures(4) == ["nod", "nod", "twirl", "nod"]
 
     # The field says the selected words, then the notice's again once they go.
@@ -1178,6 +1116,64 @@ def test_the_leaf_answers_each_moment_with_its_gesture(browser, serve):
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
     )
     assert gestures(4) == ["nod", "nod", "twirl", "nod"]
+
+
+def test_emptying_on_me_pulses_seated_leaf_without_peek_and_clears_on_undo(
+    browser, serve
+):
+    """On a page with a seated `<lf-leaf-icon>`, answering the last waiting item
+    shows the brief green check-pulse on the Leaf icon without opening `.lf-fp-peek`,
+    and undoing removes the cleared check immediately so it never sits beside the
+    count."""
+    source = leaf_page(
+        "Seated Leaf icon",
+        '<header><lf-leaf-icon id="seat"></lf-leaf-icon></header>'
+        '<lf-group id="only-decision" label="Pick one">'
+        '<h2 id="only-decision-h">Pick one</h2>'
+        '<lf-options id="only" closed>'
+        '<lf-option id="first">First</lf-option>'
+        '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
+    )
+    page = open_page(clocked(browser, native_frames=True), serve(source))
+    leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]")
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("1")
+    page.evaluate(
+        """() => {
+          window.__lfSpoken = [];
+          const live = document.querySelector('.lf-live');
+          new MutationObserver(() => {
+            const text = live.textContent.trim();
+            if (text) window.__lfSpoken.push(text);
+          }).observe(live, { childList: true, subtree: true });
+        }"""
+    )
+
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
+    page.locator("#first").click()
+    holding(page, held, 1, "the option answer")
+    rendered(page)
+    # Freeze the timer before the server answer lands so a slow host cannot expire the 1.2 s dwell before Undo runs.
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.unroute("**/api/event")
+    for route in held:
+        route.continue_()
+    round_trip(page)
+    expect(page.locator(".lf-fp-peek")).to_be_hidden()
+    expect(leaf).to_have_attribute("data-lf-cleared", "")
+    expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("")
+    page.clock.run_for(100)
+    page.wait_for_function("() => window.__lfSpoken.includes('Nothing waiting on me')")
+
+    # Undoing before the 1200 ms dwell expires brings the count back immediately and drops
+    # the cleared check so it never sits beside the count.
+    expect(leaf).to_have_attribute("data-lf-cleared", "")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(leaf.locator(".lf-fp-badge")).to_have_text("1")
+    expect(leaf).not_to_have_attribute("data-lf-cleared", "")
+    expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_have_count(0)
+    page.clock.resume()
 
 
 def test_m_lands_what_it_reaches_above_the_open_on_me_view(browser, serve):

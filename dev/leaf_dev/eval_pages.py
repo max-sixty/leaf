@@ -50,7 +50,7 @@ HIDE_SESSION_CHROME_SCRIPT = (
     "  const sheet = new CSSStyleSheet();\n"
     "  sheet.replaceSync(\n"
     '    "html[data-lf-live] :is("\n'
-    '    + ".lf-floating-panel, lf-panel-trigger, "\n'
+    '    + ".lf-floating-panel, lf-leaf-icon, "\n'
     '    + ".lf-margin-projection, .lf-margin-preview, "\n'
     '    + ".lf-anchored-comment-box, .lf-writing-beacon, "\n'
     '    + ".lf-margin-bars, .lf-drawings, "\n'
@@ -474,6 +474,14 @@ Task and criterion:
                     "error": "Live judge returned no structured verdict."
                 }
             tokens = token_usage([summary], include_total=True)
-            return response | {"output": output, "tokenUsage": tokens}
+            return response | {
+                "output": output,
+                **(
+                    {"cost": summary["cost_usd"]}
+                    if summary["cost_usd"] is not None
+                    else {}
+                ),
+                **({"tokenUsage": tokens} if tokens else {}),
+            }
     except Exception as error:
         return {"error": str(error), "metadata": {"evidence": str(evidence)}}

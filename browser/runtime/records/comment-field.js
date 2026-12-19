@@ -119,7 +119,14 @@ import { leaveBox } from "./thread/landing.js";
 import { errorOver, Errors, errorsAtom } from "../transport/errors.js";
 
 import { Notifications, NOTICE_PRESS } from "../transport/notifications.js";
-import { BoxHint, CompositionFrame, HintWordsSchema, NEW_LINE } from "./field-frame.js";
+import {
+  BoxHint,
+  CompositionFrame,
+  HintWordsSchema,
+  NEW_LINE,
+  frameScopeOf,
+} from "./field-frame.js";
+import { lentFace } from "../readings/key-badges/command-hints.js";
 
 
 
@@ -141,11 +148,13 @@ const BoxPlace = Schema.Struct({
   hint: Schema.String,
 });
 
-// The box `c` enters from where the user is, and the keys that make it, which the page
-// publishes as its repaint reads them (annotations/composing/surface.js, `commentHint`).
+// The box `c` enters from where the user is, and the keys that make it, as of the last
+// frame, which one owner publishes (annotations/composing/surface.js,
+// `showWhereCommentGoes`).
 const enteredBox = createStateAtom                                               (null);
 /** The box the comment key enters from where the user is, and its keys, which that
- *  box's placeholder says while the user isn't in it. */
+ *  box's placeholder says while the user isn't in it: what shows where `c` goes
+ *  publishes them (annotations/composing/surface.js, `showWhereCommentGoes`). */
 export const publishInputHint = (
   hint                                                = null,
 ) => {
@@ -182,6 +191,7 @@ const errorAt = Atom.family((draft        ) =>
   Atom.make((get) => errorOver(get, draft)?.message ?? null),
 );
 const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
+const LentFaces = UiAtom.family(lentFace, { name: "CommentField.lent" });
 
 // Whether the box's own state stops a send now: a picture still uploading in its
 // session, or an error standing over its words, which a send only lifts (`sending`).
@@ -720,7 +730,7 @@ const AttachEditor = Mount.makeStream(
             );
             editor.addEventListener("focus", () => readBoxPlace(editor), options);
             editor.addEventListener(
-              "lf-before-edit",
+              "lf-before-edit"                                 ,
               () => {
                 readBoxPlace(editor);
                 send(FieldMessage.CameBack());
@@ -1105,6 +1115,8 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
+    // The key its frame is lent to wear at its corner (readings/key-badges/command-hints.js).
+    lent: { provider: LentFaces, select: (model) => frameScopeOf(model.scope) },
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1246,14 +1258,10 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // Trial (pointer-control field end): external actions (!press.hint) remain clickable
-    // controls on touch and while focus sits elsewhere, showing their key cap only when
-    // keys are advertised; duplicate mode exits (press.hint, i.e. Close [esc]) stay
-    // quiet shortcut hints gated on live keys.
-    const showKeys = Boolean(press && advertises && press.keys.length);
+    // Shared field-end rule (panel/field-readings.ts, `end`).
     const rest =
-      press && (showKeys || !press.hint)
-        ? { ...press, keys: showKeys ? press.keys : [] }
+      press && press.keys.length && (!press.hint || advertises)
+        ? { ...press, keys: advertises ? press.keys : [] }
         : null;
     const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
     const startPips = resting && props.pips ? props.pips : null;
@@ -1401,6 +1409,7 @@ const CommentFieldNoDeps = Html.component({
               box: boxKeys(props, scope, h.reads.atStart),
               leaves: Boolean(props.inThread),
             },
+            lent: h.reads.lent,
             focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,
           },
           onEmit: {

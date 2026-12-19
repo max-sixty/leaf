@@ -19,7 +19,7 @@ column, a section holding a table wider than the column, a chart of dots, a choi
 widget in a decision group under its heading and lede, and the paragraphs at the
 page's top and foot. Add a case for a shape someone meets: a line in `CASES`, and a
 block in `fixture()` and `SUBJECTS` if its subject isn't there yet. A quote is the
-first run of its words in its block's text (`browser.QUOTE_RANGE`).
+first run of its words in its block's text (`quotes.ts`, `quoteRange`).
 
 A page matters to placement only through its Layout, which sets the room around the
 words, so the page's content is the same on every layout and `LAYOUTS` holds each
@@ -88,7 +88,6 @@ from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory
 from leaf_dev.browser import (
-    QUOTE_RANGE,
     WINDOWS,
     Window,
     engine_option,
@@ -97,6 +96,7 @@ from leaf_dev.browser import (
     scroll_settled,
     settle,
 )
+from leaf_dev.in_page import card_placement
 from leaf_dev.page_css import KEPT_IN_VIEW
 from leaf_dev.serving import PageClient, served_page
 from leaf_dev.states import OPEN_THREAD, State, open_card
@@ -572,93 +572,10 @@ def log_lines(case: Case) -> list[dict]:
     ]
 
 
-# Where the reader aims: the case's block, and a range over its quoted words.
-AIM = f"""([subject, quote]) => {{
-  const block = document.getElementById(subject);
-  if (!quote) return {{block, range: null}};
-  const range = ({QUOTE_RANGE})(block, quote);
-  if (!range) throw new Error(`“${{quote}}” is not in #${{subject}}`);
-  return {{block, range}};
-}}"""
-
-# What the tab shows once the surface the selector names, the card or the comment box,
-# has opened, read with Leaf's own modules: what Leaf resolves the thread to, the
-# element where it names one and else the block, or before Send the block and words the
-# reader aimed at, and the rectangles of its quoted words, the surface, and the
-# placement boundary and measure the surface stands by.
-READ = (
-    """async ([selector, aim]) => {
-  const box = (r) => r && {left: Math.round(r.left), top: Math.round(r.top),
-    right: Math.round(r.right), bottom: Math.round(r.bottom)};
-  const script = document.querySelector('script[data-lf-entry]');
-  const entry = new URL(script.dataset.lfEntry, location.href);
-  const runtime = (path) => import(new URL(`runtime/${path}`, entry));
-  const [api, {readAtom}, anchors, placement] = await Promise.all([runtime('threads.js'),
-    runtime('widget-api.js'), runtime('readings/anchor-resolution.js'),
-    runtime('annotations/annotation-overlay/comment-placement.js')]);
-  const [thread] = api.readThreads(readAtom).threads;
-  const target = thread && anchors.resolveAnchor(thread.anchor);
-  const aimed = target ? null : ("""
-    + AIM
-    + """)(aim);
-  const quote = target ? (target.segments ?? []).flatMap((segment) => {
-    const range = document.createRange();
-    range.setStart(segment.node, segment.start);
-    range.setEnd(segment.node, segment.end);
-    return [...range.getClientRects()].map(box);
-  }) : [...(aimed.range?.getClientRects() ?? [])].map(box);
-  const surface = document.querySelector(selector);
-  const panel = document.querySelector('.lf-fp-opened');
-  const shown = (node) => node && node.checkVisibility() ? node : null;
-  // The surface's width with nothing narrowing it: as wide as its words and rows
-  // need to stand on one line each.
-  const natural = (surface) => {
-    const style = surface.style, saved = [style.width, style.minWidth, style.maxWidth];
-    [style.width, style.minWidth, style.maxWidth] = ['max-content', '0px', 'none'];
-    const width = surface.getBoundingClientRect().width;
-    [style.width, style.minWidth, style.maxWidth] = saved;
-    return Math.round(width);
-  };
-  return {
-    window: [innerWidth, innerHeight],
-    scrollY: Math.round(scrollY),
-    measure: placement.cardMeasure(),
-    gap: placement.COMMENT_GAP,
-    boundary: box(placement.commentBoundary()),
-    surface: box(shown(surface)?.getBoundingClientRect()),
-    natural: shown(surface) && natural(surface),
-    // A card at the width it starts at, the least width or the box's Send opened it
-    // from, declares it (`data-lf-widens`) until a message it shows stands tall enough
-    // to widen it.
-    least: shown(surface)?.hasAttribute('data-lf-widens') ? placement.cardMinimum() : null,
-    // The card's side, or the side in the box's placement (`right-start`).
-    side: shown(surface) && (surface.getAttribute('data-lf-thread-placement') ??
-      {right: 'right', left: 'left', bottom: 'below', top: 'above'}[
-        surface.getAttribute('data-lf-placement')?.split('-')[0]] ?? null),
-    // The inline edge the surface stands by, which it widens away from (floating.js,
-    // `held`).
-    held: shown(surface) && (script.lfFloatingSelections()
-      .find((selection) => selection.floating === surface)?.edges.left ?? null),
-    panel: box(shown(panel)?.getBoundingClientRect()),
-    block: box((target ? target.element ?? target.place : aimed.block)
-      .getBoundingClientRect()),
-    quote,
-  };
-}"""
-)
-
-
 def centre(page: Page, case: Case) -> None:
     """Scroll the case's quoted words, or its block, to the window's middle, or the
     block's top to the window's top where the block is taller than the window."""
-    page.evaluate(
-        f"""(args) => {{
-          const {{block, range}} = ({AIM})(args);
-          const r = (range ?? block).getBoundingClientRect();
-          scrollBy(0, r.top - Math.max(0, (innerHeight - r.height) / 2));
-        }}""",
-        [case.subject, case.quote],
-    )
+    card_placement.centre(page, case.subject, case.quote)
     scroll_settled(page)
     settle(page)
 
@@ -692,11 +609,7 @@ def by_marker(page: Page, case: Case, window: Window, boxes: list) -> float:
 
 def by_tap(page: Page, case: Case, window: Window, boxes: list) -> float:
     before = page.evaluate("scrollY")
-    first = page.evaluate(
-        f"(args) => {{ const {{block, range}} = ({AIM})(args);"
-        " return (range ?? block).getClientRects()[0].toJSON(); }",
-        [case.subject, case.quote],
-    )
+    first = card_placement.first_rect(page, case.subject, case.quote)
     at = (first["left"] + 4, first["top"] + first["height"] / 2)
     if window.touch:
         page.touchscreen.tap(*at)
@@ -709,15 +622,8 @@ def by_tap(page: Page, case: Case, window: Window, boxes: list) -> float:
 def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
     """The reader selects the quoted words and presses `c`, or ⌥-clicks the whole
     block, carries the box by its grip where the case says, and types."""
-    aim = [case.subject, case.quote]
     if case.quote:
-        page.evaluate(
-            f"""(args) => {{
-              getSelection().removeAllRanges();
-              getSelection().addRange(({AIM})(args).range);
-            }}""",
-            aim,
-        )
+        card_placement.select_quote(page, case.subject, case.quote)
         page.keyboard.press("c")
     else:
         page.locator(f"#{case.subject}").click(
@@ -740,7 +646,9 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
             page.keyboard.insert_text(typed)
         page.mouse.move(0, 0)
         settle(page)
-        reading = page.evaluate(READ, [".lf-anchored-comment-box", aim])
+        reading = card_placement.read(
+            page, ".lf-anchored-comment-box", case.subject, case.quote
+        )
         boxes.append({"stage": stage, "reading": reading, "image": screenshot(page)})
     before = page.evaluate("scrollY")
     page.keyboard.press("ControlOrMeta+Enter")
@@ -1174,8 +1082,8 @@ def placements(names, engine, base) -> None:
 
                 def read(arm, visit, key=key, case=case):
                     visit.doing = "read"
-                    visit.reading["placement"] = visit.page.evaluate(
-                        READ, [".lf-margin-preview", [case.subject, case.quote]]
+                    visit.reading["placement"] = card_placement.read(
+                        visit.page, ".lf-margin-preview", case.subject, case.quote
                     )
                     shot = scratch / f"{key}-{arm}.png"
                     shot.write_bytes(screenshot(visit.page))

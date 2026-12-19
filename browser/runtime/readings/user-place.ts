@@ -31,16 +31,15 @@
      standing for it takes its place: the paragraph's top, or the words read where
      the paragraph began above the window (`holdPlace`, which a module takes around
      such a change, as dial.js does).
-   A reading draws partly in the document pass its applier waits on
-   (host/state-application.js), which takes the hold around that pass, and partly in
-   Effect UI's flushes, which go on after it: a thread's card draws the reading,
-   decides what to show of it and draws again (records/thread/card.js). So the
-   document root also holds the user's place around each of its own Effect UI flushes
-   from a reading's adoption until the frame pass's `nextRender` callback closes the
-   window (`ReadingPlace`): the flush reads the place before it writes and keeps it
-   once it has committed. A callback registered after that one in the same frame pass,
-   and a renderer of its own, such as the margin card's chrome root, draws outside the
-   hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
+   A reading draws in Effect UI's flushes: a thread's card draws the reading, decides
+   what to show of it and draws again (records/thread/card.js). So the document root
+   holds the user's place around each of its own Effect UI flushes from a reading's
+   adoption until the frame pass's `nextRender` callback closes the window
+   (`ReadingPlace`): the flush reads the place before it writes and keeps it once it
+   has committed. A callback registered after that one in the same frame pass draws
+   outside the hold, and a renderer of its own takes the hold around its own drawing,
+   as a package's reader does around its paint of a reading from outside the tab, whose
+   parts draw in roots of their own (threads.js, `PrimaryReader`). The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
    arriving, takes no hold, and nor does a revision's. A scroll or focus that a
    change chooses inside the window stands, as a card landing the user on a message
@@ -126,7 +125,6 @@ import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
-import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one: a thread where its reply box
@@ -214,10 +212,7 @@ const outOfSight: Atom.Atom<Element | null> = Atom.make((get) => {
     get.addFinalizer(
       whenChanges(
         () => focusPlace() === node,
-        (seen) => {
-          Atom.batch(() => get.setSelf(seen ? null : node));
-          repaint();
-        },
+        (seen) => Atom.batch(() => get.setSelf(seen ? null : node)),
         [node],
       ),
     );
@@ -382,9 +377,10 @@ export function holdPlace(
 }
 
 // The user's place across a change that arrives from outside the tab, a reading the
-// server took with the agent's news in it, taken once where that reading is applied and
-// kept once the page shows it, every renderer and the data its widgets read included
-// (host/state-application.js), or across a change a surface makes with no reading behind it,
+// server took with the agent's news in it, taken once as that reading changes what a
+// renderer outside the document's root draws, and kept once that renderer has drawn it,
+// as a package's reader does (threads.js, `PrimaryReader`; the root itself keeps it with
+// `ReadingPlace`), or across a change a surface makes with no reading behind it,
 // as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
 // entry a widget's own work added, around that draw (panel/page-map-dialog.js,
 // `HoldPlace`). The place is what the
@@ -408,7 +404,7 @@ export function holdPlace(
 // kept; a place the change left still keeps the scroller it rides in, so a later one
 // there, below news that joined between them, moves nothing. An action joining above a
 // place inside the window, past the first box anchoring holds, would push it down. Read
-// after the whole presentation, a box Leaf positions, as Send in its editor or a diff
+// once the change has drawn, a box Leaf positions, as Send in its editor or a diff
 // line's Comment, stands where its own layout put it, and is kept like any other. A
 // control the change replaced, or one focus left, has nothing to keep.
 //
@@ -430,9 +426,9 @@ export function holdPlace(
 // place can't take all of a move, as on a page shorter than its window, it moves by the
 // rest.
 //
-// A limit: the keep waits for the whole presentation, so a presenter whose paint
-// resolves frames after the reading arrived, as a diff waiting on a syntax grammar's
-// download does, lets the frames between show the move before the keep puts it back,
+// A limit: a package reader's keep waits for its whole paint, the widgets of the
+// messages it drew included, so a widget whose drawing resolves frames after the
+// reading arrived lets the frames between show the move before the keep puts it back,
 // and a scroll the user's own act chooses in them, as typing keeps its caret in view,
 // ends the keep.
 // The box a named control stands for, where it names a place: shown, riding in a

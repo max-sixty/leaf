@@ -6,7 +6,12 @@ import re
 import pytest
 from browser.projection.test_widget_actions import thread_head
 from browser.threads import open_panel_thread
-from interact_support import append_carried_log_record, append_command, trial_family
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+    trial_family,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import TWO_HOLDER_PAGE
 from render_cases_navigation import painted
@@ -112,28 +117,7 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
     decide["detail"]["required"].append("decision")
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
-        """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Trial = Html.component({
-  name: "lf-trial",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const decision = h.props.state?.decide?.detail?.decision ?? "open";
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .attr("data-decision", decision)
-      .children(drawAuthored(h, h.props.children ?? []))));
-  },
-});
-
-export default defineWidget("lf-trial", Trial);
-"""
+        (WIDGET_FIXTURES / "decision-trial.js").read_text()
     )
     page_html = TWO_HOLDER_PAGE.replace(
         '<lf-trial id="th-cache">', '<lf-trial id="th-cache" decision="open">'

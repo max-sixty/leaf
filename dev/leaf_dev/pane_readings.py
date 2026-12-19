@@ -29,64 +29,11 @@ import json
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf_dev.browser import WINDOWS, Window, headless_shell, load, tab
+from leaf_dev.in_page import pane_regions
 
-READINGS = """async () => {
-  const { readingRegions, readingRegionFor, shownRegionBounds, regionScrollBehavior } =
-    await import("/runtime/check-api.js");
-  const workspaces = [...document.querySelectorAll(".layout-workspace")].filter(
-    (box) => box.checkVisibility(),
-  );
-  if (!workspaces.length) return { workspace: false, regions: [] };
-  const label = (host) =>
-    host.getAttribute("label") ||
-    host.getAttribute("aria-label") ||
-    host.querySelector("h1, h2, h3, h4, summary")?.textContent.trim().slice(0, 60) ||
-    host.id ||
-    host.localName;
-  const regions = readingRegions()
-    .filter((region) => workspaces.some((box) => box.contains(region.host)))
-    .flatMap((region) => {
-      const bounds = shownRegionBounds(region);
-      if (!bounds || bounds.right - bounds.left < 1 || bounds.bottom - bounds.top < 1)
-        return [];
-      const { body } = region;
-      const bounded = regionScrollBehavior(region) === "bounded";
-      return [{
-        id: region.id,
-        label: label(region.host),
-        inside: readingRegionFor(region.host.parentNode)?.id ?? null,
-        box: [
-          bounds.left,
-          bounds.top,
-          bounds.right - bounds.left,
-          bounds.bottom - bounds.top,
-        ].map(Math.round),
-        scroll: bounded ? "own" : "carried",
-        screens: bounded
-          ? Math.round((body.scrollHeight / body.clientHeight) * 10) / 10
-          : null,
-      }];
-    });
-  return {
-    workspace: true,
-    window: [innerWidth, innerHeight],
-    page_scrolls: document.scrollingElement.scrollHeight > innerHeight + 1,
-    regions,
-  };
-}"""
 # Enough presses to cross the chrome and every pane of a dense workspace; a walk
 # that returns to its first stop has seen every stop.
 TABS = 150
-FOCUSED = """async () => {
-  const { readingRegionFor } = await import("/runtime/check-api.js");
-  let el = document.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  if (!el || el === document.body) return { region: null, wrapped: false };
-  const stops = (globalThis.__lfTabStops ??= []);
-  const wrapped = stops.length > 1 && stops[0] === el;
-  stops.push(el);
-  return { region: readingRegionFor(el)?.id ?? null, wrapped };
-}"""
 
 
 def tab_reach(view, regions: list[dict]) -> None:
@@ -97,7 +44,7 @@ def tab_reach(view, regions: list[dict]) -> None:
     reached: dict[str, int] = {}
     for press in range(1, TABS + 1):
         view.keyboard.press("Tab")
-        focused = view.evaluate(FOCUSED)
+        focused = pane_regions.focused_region(view)
         if focused["wrapped"]:
             break
         region = focused["region"]
@@ -119,7 +66,7 @@ def read(url: str, widths: dict) -> dict:
             with tab(browser, Window(viewport, WINDOWS[name].touch)) as view:
                 try:
                     load(view, url)
-                    reading = view.evaluate(READINGS)
+                    reading = pane_regions.regions(view)
                     if reading["workspace"]:
                         tab_reach(view, reading["regions"])
                     readings[name] = reading

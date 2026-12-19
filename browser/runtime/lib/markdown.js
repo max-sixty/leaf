@@ -60,16 +60,17 @@ import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 
 
 
-// `message` picks the reading. A message keeps each line break its writer typed, and
-// reads neither a line's leading spaces as code nor a `---` under a line as a heading's
-// underline, since a person typing a message rarely means either; a fence is a
+// `message` picks the reading. A message keeps the line breaks and spaces its writer
+// typed, and reads neither a line's leading spaces as code nor a `---` under a line as a
+// heading's underline, since a person typing a message rarely means either. A fence is a
 // message's one way to write code, and the words on its opening line are that code's
 // first line, unless one word names the language of the code below (`fence_words`). A
-// Markdown file reads as CommonMark and GitHub
-// render a file: a soft line break is a space, since a file's lines wrap for its editor
-// rather than its reader, four spaces after a blank line open code, and a line of `=`
-// or `-` underlines a heading. A Markdown body (records/page-markdown.js,
-// `markdownSource`), such as a draft, reads as a file.
+// message's line also says by its own start which block it opens or stands in
+// (`line_start`).
+// A Markdown file reads as CommonMark and GitHub render a file: a soft line break is a
+// space, since a file's lines wrap for its editor rather than its reader, four spaces
+// after a blank line open code, and a line of `=` or `-` underlines a heading. A Markdown
+// body (records/page-markdown.js, `markdownSource`), such as a draft, reads as a file.
 export const renderMarkdown = (
   text        ,
   links               ,
@@ -855,6 +856,9 @@ const linksOf = (env         )                            =>
 export const LEAF =
   /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
 
+/** A list's marker, before a space or alone on its line, or a heading's `#` alone. */
+const MARK = /^(?:(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)|#{1,6}$)/;
+
 // Each code span between a text's closing `$` and the next text's opening one, before
 // text joining, while an escaped `\$` is still a token of its own.
 function inlineFormulas(state           ) {
@@ -898,6 +902,49 @@ export function makeMarkdown(message         , html          = false) {
   }).use(taskLists, { enabled: false });
   if (message) {
     markdown.disable(["lheading", "code"]);
+    // A message reads each line by how it starts, where CommonMark surprises a person
+    // typing one, whose draft is drawn key by key:
+    // - A list's marker or a heading's `#` is words until a space follows it. CommonMark
+    //   reads one alone on its line as an empty item or heading, so the first key of
+    //   `*word*` or `+1` would draw a bullet. With its space, a bullet or a first
+    //   number can start a list right below prose even while the item is empty.
+    // - A list's marker straight after an item's is words. CommonMark opens a list in the
+    //   item, so `- *word*` would pass through a bullet in a bullet, and a marker typed
+    //   again after the one Shift+Enter wrote would leave it there. A list in an item
+    //   starts on a line of its own.
+    // - A line with neither the `>` of the quote above nor the item's indent leaves them.
+    //   CommonMark reads it on into their last paragraph, so a reply typed under a quote
+    //   would join the quote.
+    // Words are the paragraph rule's, the last of them. `alt` has the rule asked whether a
+    // line ends the paragraph, list or quote above it.
+    const paragraph = markdown.block.ruler.getRules("").at(-1);
+    if (!paragraph) throw new Error("leaf: markdown-it has no paragraph rule");
+    markdown.block.ruler.before(
+      "list",
+      "line_start",
+      (state, line, end, silent) => {
+        const [from, tab] = [state.bMarks[line] , state.tShift[line] ];
+        const words = state.src.slice(from + tab, state.eMarks[line]);
+        const [mark] = MARK.exec(words) ?? [];
+        const lone = mark === words;
+        if (silent)
+          return (
+            (state.parentType === "paragraph" &&
+              mark !== undefined &&
+              !lone &&
+              state.skipSpaces(from + tab + mark.length) === state.eMarks[line] &&
+              (mark.length === 1 || Number(mark.slice(0, -1)) === 1)) ||
+            state.parentType === "blockquote" ||
+            (state.parentType === "list" && lone) ||
+            state.sCount[line]  < state.blkIndent
+          );
+        const inItem = /\S/.test(state.src.slice(from, from + tab));
+        return (
+          mark !== undefined && (lone || inItem) && paragraph(state, line, end, silent)
+        );
+      },
+      { alt: ["paragraph", "list", "blockquote"] },
+    );
     // CommonMark takes all of a fence's opening line as its info string and shows none
     // of it, so a person who typed or pasted code after the marks lost those words. Only
     // one word over code below it stays a language. Rejected: a label on the box for
@@ -914,6 +961,25 @@ export function makeMarkdown(message         , html          = false) {
       }
     });
   }
+  // A message's own paragraphs show the spaces their lines start with, as they show
+  // those among the words (rendered.css, `.lf-msg-text > p`): a first line's, which
+  // markdown-it trims, come back below (`blank_lines`), and a later line's here, where
+  // its own rule is the same but for skipping them. In a list item or a quote those
+  // spaces place the line in its container, and in a message holding HTML they lay out
+  // its tags, so neither shows them.
+  const indents = message && !html;
+  if (indents)
+    markdown.inline.ruler.at("newline", (state, silent) => {
+      if (state.src[state.pos] !== "\n") return false;
+      if (!silent) {
+        const words = state.pending.replace(/ +$/, "");
+        const hard = state.pending.length - words.length > 1;
+        state.pending = words;
+        state.push(hard ? "hardbreak" : "softbreak", "br", 0);
+      }
+      state.pos++;
+      return true;
+    });
   // A file's inline formula is GitHub's: a code span with a `$` against each of its
   // backticks, as in $`x^2`$. It draws as the page writes a formula, a code span in
   // the math language (readings/formulas.js), without the dollars. An escaped `\$`
@@ -961,7 +1027,12 @@ export function makeMarkdown(message         , html          = false) {
       if (!LEAF.test(token.type)) return;
       const underline = token.type === "heading_open" && /^[=-]$/.test(token.markup);
       drawn = Math.max(drawn, end - Number(underline));
-      if (token.type === "paragraph_open") paragraphEnd = end;
+      if (token.type !== "paragraph_open") return;
+      paragraphEnd = end;
+      const words = tokens[at + 1];
+      if (indents && token.level === 0 && words)
+        words.content =
+          (/^[ \t]*/.exec(parserItem(lines, start))?.[0] ?? "") + words.content;
     });
     let trail = lines.length - drawn;
     const bare = !parserItem(lines, lines.length - 1).replace(/^[\s>]*/, "");

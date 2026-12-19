@@ -3,6 +3,7 @@ it once the glide ends, however that layout changes during the glide, and a late
 landing takes the glide over."""
 
 import pytest
+from in_page import glides
 from render_harness import held_frames, leaf_page, open_page, scroll_settled
 
 FILLER = "".join(
@@ -29,17 +30,6 @@ PAGE = leaf_page(
 {FILLER}
 """,
 )
-
-# The press lands a destination smoothly, as a widget brings what it shows into view,
-# and changes boxes' heights in the same task, as a list the press redraws changes.
-PRESS = """async ([to, block, changes]) => {
-  const { scrollIntoView } = await window.__lfWidgetApi();
-  document.getElementById('press').addEventListener('click', () => {
-    scrollIntoView(document.getElementById(to), { block, behavior: 'smooth' });
-    for (const [id, height] of changes)
-      document.getElementById(id).style.height = `${height}px`;
-  });
-}"""
 
 
 @pytest.mark.parametrize(
@@ -70,22 +60,16 @@ def test_a_landing_s_glide_lands_its_destination_where_layout_moves_it(
     move the page."""
     page = open_page(request.getfixturevalue(engine), serve(PAGE))
     page.set_viewport_size({"width": 1000, "height": 700})
-    page.evaluate(PRESS, [to, block, changes])
+    # The press lands the destination smoothly, as a widget brings what it shows into
+    # view, and changes boxes' heights in the same task, as a list it redraws changes.
+    glides.land_on_press(page.locator("#press"), [[to, block]], changes)
     page.locator("#start").scroll_into_view_if_needed()
     scroll_settled(page)
     with held_frames(page) as step:
         page.locator("#press").click()
         step(12)
     scroll_settled(page)
-    landed = page.evaluate(
-        """async ([to, block]) => {
-          const { scrollIntoView } = await window.__lfWidgetApi();
-          const at = scrollY;
-          scrollIntoView(document.getElementById(to), { block, behavior: 'instant' });
-          return { at, still: scrollY };
-        }""",
-        [to, block],
-    )
+    landed = glides.instant_landing(page.locator(f"#{to}"), block)
     assert landed["still"] == landed["at"], landed
 
 
@@ -124,34 +108,20 @@ def test_a_second_landing_takes_the_glide_the_first_set_off(request, serve, engi
     first landing aimed, or where the glide stood."""
     page = open_page(request.getfixturevalue(engine), serve(SECOND))
     page.set_viewport_size({"width": 1000, "height": 700})
-    page.evaluate(
-        """async () => {
-          const { scrollIntoView } = await window.__lfWidgetApi();
-          const first = document.getElementById('first');
-          scrollTo(0, first.getBoundingClientRect().top + scrollY - 300);
-          document.getElementById('press').addEventListener('click', () => {
-            scrollIntoView(first, { block: 'start', behavior: 'smooth' });
-            scrollIntoView(document.getElementById('second'),
-              { block: 'nearest', behavior: 'smooth' });
-            document.getElementById('above').style.height = '1210px';
-            document.getElementById('over-second').style.height = '810px';
-          });
-        }"""
+    page.locator("#first").evaluate(
+        "first => scrollTo(0, first.getBoundingClientRect().top + scrollY - 300)"
+    )
+    glides.land_on_press(
+        page.locator("#press"),
+        [["first", "start"], ["second", "nearest"]],
+        [["above", 1210], ["over-second", 810]],
     )
     scroll_settled(page)
     with held_frames(page) as step:
         page.locator("#press").click()
         step(12)
     scroll_settled(page)
-    landed = page.evaluate(
-        """async () => {
-          const { scrollIntoView } = await window.__lfWidgetApi();
-          const at = scrollY;
-          scrollIntoView(document.getElementById('second'),
-            { block: 'nearest', behavior: 'instant' });
-          return { at, still: scrollY };
-        }"""
-    )
+    landed = glides.instant_landing(page.locator("#second"), "nearest")
     assert landed["still"] == landed["at"], landed
 
 
@@ -175,33 +145,7 @@ def test_a_card_s_room_made_past_a_landing_holds_as_layout_moves_its_subject(
     `makeRoom`), or the heading is briefly not drawn."""
     page = open_page(request.getfixturevalue(engine), serve(PAGE))
     page.set_viewport_size({"width": 1000, "height": 700})
-    page.evaluate(
-        """async ([grown, style]) => {
-          const { scrollIntoView } = await window.__lfWidgetApi();
-          const { makeRoom, subjectGap } = await window.__lfOverlayApi();
-          const subject = document.getElementById('down');
-          const room = { left: 8, top: 8, right: 8, bottom: 8 };
-          window.boundary = () => ({ top: 0, bottom: innerHeight, height: innerHeight });
-          window.left = () => {
-            const { bottom } = subject.getBoundingClientRect();
-            return boundary().bottom - bottom - subjectGap(room, 'bottom') - 420;
-          };
-          document.getElementById('press').addEventListener('click', () => {
-            scrollIntoView(subject, { block: 'center', behavior: 'smooth' });
-            const read = () => {
-              const clear = subject.getBoundingClientRect();
-              return subject.checkVisibility()
-                ? { clear, extent: clear, room, element: subject }
-                : null;
-            };
-            makeRoom('bottom', read, 420, boundary(), document.scrollingElement);
-            document.getElementById(grown).style.cssText += style;
-            if (style === 'display: none')
-              document.getElementById('below').style.height = '190px';
-          });
-        }""",
-        [grown, style],
-    )
+    glides.room_on_press(page.locator("#press"), "down", grown, style)
     page.locator("#start").scroll_into_view_if_needed()
     scroll_settled(page)
     with held_frames(page) as step:
@@ -210,4 +154,4 @@ def test_a_card_s_room_made_past_a_landing_holds_as_layout_moves_its_subject(
         page.evaluate("document.getElementById('down').style.display = ''")
         step(9)
     scroll_settled(page)
-    assert page.evaluate("left()") == pytest.approx(0, abs=1)
+    assert glides.room_left(page.locator("#down")) == pytest.approx(0, abs=1)

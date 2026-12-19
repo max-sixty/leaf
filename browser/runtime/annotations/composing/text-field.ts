@@ -472,6 +472,10 @@ class Draft {
 export type LeafTextElement = LeafText;
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
+/** The event with which a field says it is about to take an edit of its own, from the
+ *  field, bubbling and composed. */
+export const BEFORE_EDIT = "lf-before-edit" satisfies keyof DocumentEventMap;
+
 class LeafText extends HTMLElement {
   // The field's one model. Until the field has first built an editor it is a Draft;
   // building the editor hands it to the view that edits it from then on (`#build`),
@@ -504,7 +508,9 @@ class LeafText extends HTMLElement {
   // Whether the last Return typed in the empty line's place held Shift: a textarea's
   // Return and Shift+Return are both a line break to `beforeinput` (`#typeAtRest`).
   #shiftedReturn = false;
-  #nativeInput = false;
+  // Whether the transactions being dispatched carry an edit whose bracket a DOM
+  // `beforeinput` already opened (`#hooks`' `typed`).
+  #bracketed = false;
   #root;
   // The field's custom states, held: WebKit lets the set go, and `states` then reads as
   // a new, empty set while the host still matches the old one's states
@@ -516,19 +522,14 @@ class LeafText extends HTMLElement {
   #end = document.createElement("slot");
   #frame = document.createElement("div");
   #readOnly = false;
+  // Scrolls in the delivery itself, which comes before the frame paints: a measure asked
+  // of the editor here runs in the next frame, and a box closing over the field would
+  // draw one frame with the caret's row cut off.
   #sizes = sizeObserver(() => {
     const content = this.#content;
-    if (content.kind === "view" && content.view.hasFocus)
-      content.view.requestMeasure({
-        key: this,
-        read: () =>
-          this.#rowTravel(
-            content.module,
-            content.view,
-            content.view.state.selection.main.head,
-          ),
-        write: (travel) => moveScrollerBy(this, travel),
-      });
+    if (content.kind !== "view" || !content.view.hasFocus) return;
+    const { module, view } = content;
+    moveScrollerBy(this, this.#rowTravel(module, view, view.state.selection.main.head));
   });
 
   // How far the host scrolls to show the row holding `pos` whole, its leading as well
@@ -648,7 +649,11 @@ class LeafText extends HTMLElement {
       if (overlapsAcross(rect, square)) reading.corner = true;
       if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
     };
-    for (const line of view.contentDOM.children) {
+    // A quote's or a list item's box holds its lines and is as wide as the field, so the
+    // lines are read wherever they stand.
+    for (const line of view.contentDOM.querySelectorAll(
+      ".cm-line, .lf-md-formula-block",
+    )) {
       const block = line.getBoundingClientRect();
       if (block.bottom <= top || block.top >= box.bottom) continue;
       const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;
@@ -727,9 +732,17 @@ class LeafText extends HTMLElement {
     this.addEventListener("scroll", () => this.#measureOverflow(), {
       passive: true,
     });
-    this.#root.addEventListener("beforeinput", () => this.#beforeEdit(), {
-      capture: true,
-    });
+    // DOM input changes the words before CodeMirror reads them, so its bracket opens
+    // at `beforeinput`. Under EditContext the editor changes the words itself, and a
+    // `beforeinput` may or may not come first (Chromium 160 sends one), so the
+    // editor's transactions open the bracket, as they do for commands.
+    this.#root.addEventListener(
+      "beforeinput",
+      () => {
+        if (!this.#view?.contentDOM.editContext) this.#beforeEdit();
+      },
+      { capture: true },
+    );
     // The content node's own input events would reach the host too, retargeted, and
     // announce every edit twice. The host's is the one the page hears.
     for (const type of ["input", "beforeinput"])
@@ -813,12 +826,12 @@ class LeafText extends HTMLElement {
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),
-      typed: (native, insert) => {
-        this.#nativeInput = native;
+      typed: (insert) => {
+        this.#bracketed = !this.#view?.contentDOM.editContext;
         try {
           insert();
         } finally {
-          this.#nativeInput = false;
+          this.#bracketed = false;
         }
       },
     };
@@ -951,7 +964,7 @@ class LeafText extends HTMLElement {
       // directly and silently; an owner's `record` changes no words.
       dispatchTransactions: (transactions, view) => {
         const edited = transactions.some((tr) => tr.docChanged);
-        if (edited && !this.#nativeInput) this.#beforeEdit();
+        if (edited && !this.#bracketed) this.#beforeEdit();
         const before = view.state.selection;
         view.update(transactions);
         if (!edited && !view.state.selection.eq(before)) fieldMoved(this);
@@ -990,7 +1003,7 @@ class LeafText extends HTMLElement {
   }
 
   #beforeEdit() {
-    this.#emit("lf-before-edit");
+    this.#emit(BEFORE_EDIT);
   }
 
   // A field put back anywhere in the task that took it out keeps its editor, as one an

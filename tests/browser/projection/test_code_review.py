@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from click.testing import CliRunner
+from in_page import anchors, projection_code_review
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -25,7 +26,6 @@ from render_harness import (
     selection_field,
     sending,
     suggestion_control,
-    ticked,
     told,
     write,
 )
@@ -37,7 +37,10 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import scroll_settled
+from leaf_dev.browser import (
+    scroll_settled,
+    ticked,
+)
 from leaf_dev.example_data import patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -521,14 +524,11 @@ def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
     )
 
     def placed(key):
-        return page.locator("#patch").evaluate(
-            """(diff, anchor) => window.__lfCheckApi().then(({ resolveAnchor }) => {
-              const at = resolveAnchor({ element: diff.id, ...anchor });
-              return at && { status: at.status, on: at.element === diff
-                ? "diff" : at.element.dataset.lfDatum };
-            })""",
-            {"datum": key, **seen},
-        )
+        at = anchors.resolved(page, {"element": "patch", "datum": key, **seen})
+        return at and {
+            "status": at["status"],
+            "on": "diff" if at["element"] == "patch" else at["datum"],
+        }
 
     line = '["app.py","new",9]'
     expect(page.locator(f"#patch [data-lf-datum='{line}']")).to_have_count(0)
@@ -577,19 +577,16 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
         ),
     )
     page = open_page(browser, url)
-    diff = page.locator("#patch")
 
     # The datum a comment on `key` stands on, as Leaf resolves it: the row drawn for it,
     # or the one the diff's data says stands in for it, the line's own row under another
     # key and else its file's head, or none where no file of the data holds the key
     # (lf-diff.js, `standIn`).
     def resolved(key):
-        return diff.evaluate(
-            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
-                ?.element?.dataset.lfDatum ?? null)""",
-            key,
+        at = anchors.resolved(
+            page, {"element": "patch", "datum": json.dumps(key, separators=(",", ":"))}
         )
+        return at and at["datum"]
 
     head = '["app.py","file"]'
     assert resolved(["app.py", "new", 5]) == head
@@ -808,15 +805,17 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         )
         expect(page.locator(".lf-response-control")).to_be_focused()
         page.keyboard.press("Escape")
+
     # Source navigation never replaces the projection's destination identity.
-    assert (
-        page.locator("#patch").evaluate(
-            """diff => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ element: diff.id, datum: '["b.py","old",2]' })
-                .element.textContent.trim())"""
+    def stands_on(key):
+        """Where a comment on `key` stands (`anchors.resolved`)."""
+        at = anchors.resolved(
+            page, {"element": "patch", "datum": json.dumps(key, separators=(",", ":"))}
         )
-        == "removed_a()"
-    )
+        assert at, key
+        return at
+
+    assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
 
     # The parser and manifest producer admit repeated preimages even though a real
     # Git comparison ordinarily has only one rename per source. Such navigation has
@@ -860,21 +859,8 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     expect(page.locator(".lf-live")).to_have_text(
         "a.py:2 is not present in the exact patch"
     )
-    assert page.locator("#patch").evaluate(
-        """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-          resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
-            .element === diff)""",
-        ["a.py", "source", "old", 2],
-    )
-    assert (
-        page.locator("#patch").evaluate(
-            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
-                .element.textContent.trim())""",
-            ["c.py", "old", 2],
-        )
-        == "removed_b()"
-    )
+    assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
+    assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
 
     # Copies share a preimage without owning its identity. A modified original and
     # two destinations cannot silently redirect an old-source link to the first copy.
@@ -901,21 +887,8 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         expect(page.locator(".lf-live")).to_have_text(
             "a.py:2 is not present in the exact patch"
         )
-        assert page.locator("#patch").evaluate(
-            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-          resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
-            .element === diff)""",
-            ["a.py", "source", "old", 2],
-        )
-        assert (
-            page.locator("#patch").evaluate(
-                """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
-                .element.textContent.trim())""",
-                ["b.py", "old", 2],
-            )
-            == "removed_a()"
-        )
+        assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
+        assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
         expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
             "§ b.py · file"
@@ -1196,14 +1169,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
         dict(third_work, line=61, children=[dict(unfocused, line=10)]),
     )
     told(page)
-    assert (
-        page.evaluate(
-            """anchor => window.__lfCheckApi()
-              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
-            anchor,
-        )
-        == "fallback"
-    )
+    assert anchors.resolved(page, anchor)["status"] == "fallback"
 
     # Removing one duplicate must not transfer its comment to the surviving call,
     # even when that survivor becomes occurrence zero in the next capture.
@@ -1244,14 +1210,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
         for event in events_model.read_events(serve.page_dir)
         if event.get("id") == removed
     ]
-    assert (
-        page.evaluate(
-            """anchor => window.__lfCheckApi()
-              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
-            anchor,
-        )
-        == "fallback"
-    )
+    assert anchors.resolved(page, anchor)["status"] == "fallback"
 
 
 @pytest.mark.parametrize("quote_anchor", [True, False], ids=["passage", "whole-datum"])
@@ -1371,13 +1330,8 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     # document scrolls inside its box, so the card may open over that box or under it.
     # Under it, the card stands a mark's room and a gap clear (`place-clear`).
     reopened = card.bounding_box()
-    clear = page.evaluate(
-        """async () => {
-          const {COMMENT_GAP, markRoom, subjectGap} = await window.__lfOverlayApi();
-          const datum = document.querySelector('#source [data-lf-datum]');
-          const box = datum.getBoundingClientRect();
-          return subjectGap(markRoom(datum, box, COMMENT_GAP), 'bottom');
-        }"""
+    clear = projection_code_review.room_below(
+        page.locator("#source [data-lf-datum]").first
     )
     assert datum["x"] < reopened["x"] + reopened["width"]
     assert reopened["x"] < datum["x"] + datum["width"]

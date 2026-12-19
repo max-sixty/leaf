@@ -53,4 +53,3 @@ export type Arrive = (
   resolve: () => Arrival | null | undefined,
   options: ArrivalOptions,
 ) => Promise<boolean>;
-export {};

@@ -5,7 +5,8 @@ import base64
 import json
 
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, record_claim
+from in_page import thread_reading
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, record_claim
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -17,6 +18,8 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import patch_value
 from render_harness import (
+    PASTE_PNG,
+    allow_clipboard,
     leaf_page,
     open_page,
     open_threads,
@@ -37,7 +40,11 @@ from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, mouse_press
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    mouse_press,
+)
+from leaf_dev.in_page import threads_in_panel
 
 # The open thread's reply, the editor standing in the panel's field, and the thread's
 # held news, which the panel stands among its view's controls.
@@ -58,15 +65,8 @@ def thread_row(page, key):
     there; a row the standing list holds in its place is drawn already. Its
     `.lf-row-end` says the thread's state. `key` may be the thread's id: a thread this
     tab started is keyed by the attempt that sent it (state/thread/model.js, `threadKey`)."""
-    key, resolved = page.evaluate(
-        """async (id) => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          const thread = readThreads(readAtom).threads.find((t) => t.id === id || t.key === id);
-          return [thread?.key ?? id, Boolean(thread?.resolved)];
-        }""",
-        key,
-    )
+    held = thread_reading.thread_row(page, key)
+    key, resolved = (held["key"], held["resolved"]) if held else (key, False)
     open_threads(page)
     row = page.locator(f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{key}"]')
     if resolved and not row.count():
@@ -78,7 +78,7 @@ def open_panel_thread(page, thread_id, *, touch=False):
     """Open the thread `thread_id` in the panel the way a reader finds it, and return its
     view, standing open: Threads, then its row, among the open threads or under
     Resolved. A thread about a passage opens there for a reader who chose the panel
-    for threads (`choose_threads_in_panel`), so the tab makes that choice for one; a
+    for threads (`threads_in_panel.choose`), so the tab makes that choice for one; a
     thread about the whole page opens there by itself. A thread already open there is left
     as it stands. A row is keyed by the thread's key, which for a thread this tab
     started is the attempt that sent it (state/thread/model.js, `threadKey`), so the page's
@@ -90,28 +90,13 @@ def open_panel_thread(page, thread_id, *, touch=False):
     # A thread the server's reading brings can arrive after the send's answer: the page
     # adopts that reading in a task after the frame the gesture owed (`applyState`), so
     # the trip being over doesn't mean the page holds it yet.
-    page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          window.__lfReadThreads = () => readThreads(readAtom);
-        }"""
-    )
     try:
-        found = page.wait_for_function(
-            """(id) => {
-              const thread = window.__lfReadThreads().threads.find((t) => t.id === id);
-              return thread
-                ? [thread.key, Boolean(thread.resolved), Boolean(thread.anchor)]
-                : null;
-            }""",
-            arg=thread_id,
-        )
+        row = thread_reading.thread_row.wait(page, thread_id).json_value()
     except PlaywrightTimeout:
         raise AssertionError(f"the page holds no thread {thread_id}") from None
-    key, resolved, anchored = found.json_value()
-    if anchored:
-        choose_threads_in_panel(page)
+    key, resolved = row["key"], row["resolved"]
+    if row["anchored"]:
+        threads_in_panel.choose(page)
     press = (lambda control: control.tap()) if touch else mouse_press
     open_threads(page, press)
     row = page.locator(f'.lf-fp-thread[data-lf-key="{key}"]')
@@ -199,16 +184,7 @@ def paste_image(field, pixels, *, count=1):
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(
-        """(box, {encoded, count}) => {
-              const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-              const transfer = new DataTransfer();
-              for (let index = 0; index < count; index += 1)
-                transfer.items.add(new File([bytes], `rendering-${index}.png`, {type: 'image/png'}));
-              box.dispatchEvent(new ClipboardEvent('paste', {
-                bubbles: true, cancelable: true, clipboardData: transfer,
-              }));
-            }""",
-        {"encoded": base64.b64encode(pixels).decode(), "count": count},
+        PASTE_PNG, {"encoded": base64.b64encode(pixels).decode(), "count": count}
     )
 
 
@@ -249,9 +225,13 @@ def long_diff_thread(serve, lead=""):
     return url, root
 
 
+# A widget that renders its own tag as one word into its declared shadow tree.
+SHADOW_WORD_MODULE = (WIDGET_FIXTURES / "shadow-word.js").read_text()
+
+
 def _shadow_tree_widget(tag):
-    """A declaration and module for a widget that renders one word into a declared
-    shadow tree."""
+    """A declaration and module for a widget that renders one word, its tag, into a
+    declared shadow tree."""
     declaration = {
         "description": "A project-supplied tree.",
         "attributes": {
@@ -262,39 +242,7 @@ def _shadow_tree_widget(tag):
         "shadow": True,
         "example": f'<{tag} id="example"></{tag}>',
     }
-    module = f"""
-import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-import {{ shadowStage }} from '/runtime/widget-api.js';
-
-const StageWord = Mount.make(
-  'test/ShadowTreeWidget:{tag}',
-  {{ args: {{}} }},
-  (node) =>
-    Effect.sync(() => {{
-      const host = node.closest('{tag}');
-      if (!host || host.shadowRoot) return Component.noop;
-      const word = document.createElement('span');
-      word.textContent = '{tag}';
-      shadowStage(host, [word]);
-      return Component.noop;
-    }}),
-);
-
-const ShadowTreeWidget = Html.component({{
-  name: 'ShadowTreeWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageWord({{}})))),
-}});
-
-export default defineWidget('{tag}', ShadowTreeWidget);
-"""
-    return declaration, module
+    return declaration, SHADOW_WORD_MODULE
 
 
 PAGE_CHANGE = (
@@ -521,10 +469,9 @@ def seated_page(serve, kind):
 def paste(page, text):
     """Paste `text` into the focused box through the clipboard, as a user's paste
     arrives: one edit, which CodeMirror scrolls its caret into view for."""
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.evaluate("text => navigator.clipboard.writeText(text)", text)
     page.keyboard.press("ControlOrMeta+v")
-    rendered(page)
 
 
 def to_window_foot(page, locator, gap):
@@ -541,6 +488,7 @@ def to_window_foot(page, locator, gap):
 def clear_of_the_panel(page, locator):
     """Whether the node is wholly in the window and clear of the floating panel, which
     stands over the window's foot across the columns it spans."""
+    rendered(page)
     return page.evaluate(
         """([node, card]) => {
           const box = node.getBoundingClientRect();
@@ -672,44 +620,7 @@ CAPTURE_PAGE = leaf_page(
 def capture_page(browser, serve, *, touch=False):
     """A scrolled passage with real SVG paint inside a declared shadow widget."""
     declaration, _ = _shadow_tree_widget("lf-capture-art")
-    module = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageArt = Mount.make(
-  'test/CaptureArtStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-capture-art');
-      if (!host || host.shadowRoot) return Component.noop;
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('width', '160');
-      svg.setAttribute('height', '100');
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('width', '160');
-      rect.setAttribute('height', '100');
-      rect.setAttribute('fill', 'rgb(30,80,240)');
-      svg.append(rect);
-      shadowStage(host, [svg]);
-      return Component.noop;
-    }),
-);
-
-const CaptureArt = Html.component({
-  name: 'CaptureArt',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageArt({})))),
-});
-
-export default defineWidget('lf-capture-art', CaptureArt);
-"""
+    module = (WIDGET_FIXTURES / "capture-art.js").read_text()
     context = browser.new_context(
         viewport={"width": 390 if touch else 1200, "height": 844 if touch else 900},
         has_touch=touch,
@@ -727,12 +638,18 @@ export default defineWidget('lf-capture-art', CaptureArt);
     )
     page.locator("#capture-target").scroll_into_view_if_needed()
     scroll_settled(page)
+    # Firefox scrolls to fractions of a pixel, and at a scale of 2 it then paints a
+    # fixed layer, as the capture area is, off the page by up to that fraction. At a
+    # whole pixel, as Chromium always stands, a crop at the area's box reads the
+    # pixels the area shows.
+    page.evaluate("scrollTo(0, Math.round(scrollY))")
+    scroll_settled(page)
     assert page.evaluate("scrollY") > 0
     return page
 
 
 def open_capture_area(page, *, touch=False):
-    """Enter the screenshot tool through its ordinary page-control route: the leaf's
+    """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
     the menu to its one row, which a press on the page would otherwise land on."""

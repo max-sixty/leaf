@@ -5,6 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus, margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, live_url
@@ -16,7 +17,6 @@ from render_cases_widgets import (
 )
 from render_harness import (
     BOARD_PAGE,
-    RELEASE_FOCUS,
     expect_preview_words,
     leaf_page,
     margins_laid_out,
@@ -42,6 +42,7 @@ from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -75,38 +76,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const tones = ['neutral', 'positive', 'negative'];
-          let currentState = 'idle';
-          let stage = null;
-          const registrations = tones.map((tone, index) =>
-            registerContribution({
-              key: `tone-${tone}`, target: document.querySelector(`#${tone}-target`),
-              read: () => ({entries: [{
-                key: tone, icon: 'check', label: tone, tone, state: currentState,
-                disabled: currentState === 'busy', workflowReceipt: stage ? {
-                  id: `tone-${index}`,
-                  subject: {kind: 'widget', id: `${tone}-target`},
-                  state: stage === 'working' ? 'running' : 'waiting',
-                  reason: null,
-                  taken_in: true,
-                } : null
-              }]}), activate: () => {}
-            })
-          );
-          window.setToneState = state => {
-            currentState = state;
-            registrations.forEach(registration => registration.update());
-          };
-          window.setToneReceiptPhase = next => {
-            stage = next;
-            registrations.forEach(registration => registration.update());
-          };
-        }"""
-    )
+    margin_status.contribute_tones(page)
     buttons = [
         page.get_by_role("button", name=tone, exact=True)
         for tone in ("neutral", "positive", "negative")
@@ -136,12 +106,12 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
         with subtests.test(scheme=scheme):
             page.emulate_media(color_scheme=scheme)
             page.mouse.move(0, 0)
-            page.evaluate(RELEASE_FOCUS)
+            focus.release_focus(page)
             # What a case that failed partway can leave standing for the next.
-            page.evaluate("() => window.setToneReceiptPhase(null)")
+            margin_status.set_tone_receipt_stage(page, None)
             buttons[0].evaluate("button => { delete button.dataset.lfAgentWorkflow; }")
             for state in ("idle", "engaged", "busy", "failed"):
-                page.evaluate("state => window.setToneState(state)", state)
+                margin_status.set_tone_state(page, state)
                 for button in buttons:
                     expect(button).to_have_attribute("data-lf-state", state)
                     expect(button).to_have_css(
@@ -156,16 +126,16 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                 assert all(reading["animation"] == animation for reading in readings)
                 assert_icon_only(readings)
 
-            page.evaluate("() => window.setToneState('busy')")
+            margin_status.set_tone_state(page, "busy")
             buttons[0].evaluate(
                 "button => { button.dataset.lfAgentWorkflow = 'working'; }"
             )
             expect(buttons[0]).to_have_css("opacity", "0.5")
             buttons[0].evaluate("button => { delete button.dataset.lfAgentWorkflow; }")
 
-            page.evaluate("() => window.setToneState('idle')")
+            margin_status.set_tone_state(page, "idle")
             ordinary = [button.evaluate(read) for button in buttons]
-            page.evaluate("() => window.setToneReceiptPhase('delivered')")
+            margin_status.set_tone_receipt_stage(page, "delivered")
             picked_up = [button.evaluate(read) for button in buttons]
             assert [reading["shell"] for reading in picked_up] == [
                 reading["shell"] for reading in ordinary
@@ -175,7 +145,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                 ordinary[1]["icon"],
                 ordinary[2]["icon"],
             ]
-            page.evaluate("() => window.setToneReceiptPhase('working')")
+            margin_status.set_tone_receipt_stage(page, "working")
             working = [button.evaluate(read) for button in buttons]
             assert [reading["shell"] for reading in working] == [
                 reading["shell"] for reading in ordinary
@@ -185,14 +155,14 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                 ordinary[1]["icon"],
                 ordinary[2]["icon"],
             ]
-            page.evaluate("() => window.setToneReceiptPhase(null)")
+            margin_status.set_tone_receipt_stage(page, None)
 
             hovered = []
             focused = []
             for button in buttons:
                 # Focus left on the entry above rests the comment box in the rail,
                 # over this one (floating-response.js), so let it go first.
-                page.evaluate(RELEASE_FOCUS)
+                focus.release_focus(page)
                 button.hover()
                 hovered.append(button.evaluate(read))
                 page.mouse.move(0, 0)
@@ -396,24 +366,7 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
     page.keyboard.press("Escape")
     # Two contributed actions fold the Thread control behind More. The visible
     # primary must retain the workflow, and its own accessible description survives it.
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      let cancelReceipt = null;
-      window.agentContribution = registerContribution({
-        key: 'carrier-probe', target: document.querySelector('#bracket'),
-        read: () => ({entries: [
-          {key: 'edit', icon: 'edit', label: 'Edit',
-            description: 'Edit the proposed bracket', behavior: 'disclosure'},
-          {key: 'cancel', icon: 'cross', label: 'Cancel',
-            rank: 'secondary', workflowReceipt: cancelReceipt},
-        ]}), activate: () => {}
-      });
-      window.setAgentCancelReceipt = receipt => {
-        cancelReceipt = receipt;
-        window.agentContribution.update();
-      };
-    }""")
+    margin_status.contribute_carrier(page)
     carrier = cluster.get_by_role("button", name="Edit", exact=True)
     expect(carrier).to_be_visible()
     expect(carrier).to_have_attribute("data-lf-agent-workflow", "working")
@@ -426,21 +379,13 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
         "moving the same work claim to another semantic carrier replayed its arrival"
     )
     # A secondary entry can publish the same canonical workflow receipt.
-    page.evaluate("""async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const receipt = readApplication().effective.workflows.find(
-        item => item.state === 'running'
-      );
-      window.setAgentCancelReceipt(receipt);
-    }""")
+    margin_status.carry_running_receipt_on_cancel(page)
     cluster.locator(":scope > .lf-margin-more").click()
     proxy = cluster.locator('[data-lf-margin-entry-key="cancel"]')
     expect(proxy).to_be_visible()
     expect(proxy).to_have_attribute("aria-description", f"On it · {detail}")
     assert workflow_text_mutations(proxy) == []
-    page.evaluate("""async () => {
-      window.agentContribution.unregister();
-    }""")
+    margin_status.withdraw_carrier(page)
     expect(marker).to_be_visible()
     resized(page, 390, 760)
     working_thread = open_panel_thread(page, roots[0]["id"])
@@ -500,28 +445,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
     expect(seat.locator(":scope > .lf-margin-marker")).to_have_attribute(
         "data-lf-agent-workflow", "working"
     )
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      const {readApplication} = await window.__lfCheckApi();
-      const ownReceipt = readApplication().effective.workflows.find(
-        item => item.state === 'waiting' && item.taken_in
-      );
-      let approving = false;
-      const contribution = registerContribution({
-        key: 'receipt-probe', target: document.querySelector('#bracket'),
-        read: () => ({entries: [
-          ...(approving ? [{key: 'approve', icon: 'check',
-            label: 'Approve', rank: 'complete'}] : []),
-          {key: 'edit', icon: 'edit', label: 'Edit',
-            workflowReceipt: ownReceipt},
-        ]}), activate: () => {}
-      });
-      window.offerApproval = () => {
-        approving = true;
-        contribution.update();
-      };
-    }""")
+    margin_status.contribute_receipt_probe(page)
 
     def receipts():
         seated = {
@@ -550,7 +474,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
         "data-lf-agent-workflow", "working"
     )
     assert receipts() == (carrying, carrying)
-    page.evaluate("window.offerApproval()")
+    margin_status.offer_approval(page)
     expect(seat.locator('[data-lf-margin-entry-key="approve"]')).to_have_count(1)
     displaced = {"approve": "working", "edit": "delivered"}
     assert receipts() == (displaced, displaced)
@@ -571,7 +495,7 @@ def _margin_entry_paint(control):
 def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     browser, serve, scheme
 ):
-    """Across the margin, Threads, the leaf and a thread's replies, an unread dot
+    """Across the margin, Threads, the Leaf icon and a thread's replies, an unread dot
     wears the user's green (`--lf-ok`) when what is unread waits on the user, and the
     accent blue (`--lf-accent`) for other unread replies; ephemeral progress wears none."""
     source = leaf_page(
@@ -668,7 +592,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     expect(fyi_marker.locator(".lf-unread-dot")).to_have_css("background-color", blue)
     expect(working_marker.locator(".lf-unread-dot")).to_have_count(0)
 
-    # Folded leaf: green while an unread On Me thread exists.
+    # The folded panel's Leaf icon: green while an unread On Me thread exists.
     leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
     expect(leaf_dot).to_have_css("background-color", green)
 
@@ -703,7 +627,8 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
     # Once the On Me thread's messages are read without answering it, its dot goes while
-    # its turn stays, and the leaf dot drops back to blue for the remaining FYI unread thread.
+    # its turn stays, and the Leaf icon's dot drops back to blue for the remaining FYI
+    # unread thread.
     append_carried_log_record(
         serve.page_dir,
         {
@@ -722,7 +647,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
 
     # A second, unread non-On-Me thread on the same target as the already-read On Me
     # thread leaves the margin entry's turn green while its unread dot stays blue,
-    # matching the leaf.
+    # matching the Leaf icon.
     append_carried_log_record(
         serve.page_dir,
         {
@@ -847,7 +772,18 @@ def test_unit_claim_arrivals_share_one_window_with_the_open_page_map(browser, se
     The visible Page Map joins those same arrivals; reopening it later or repainting
     the two units cannot restart either pulse.
     """
-    page = open_page(browser, live_url(serve(BOARD_PAGE)))
+    # Keep the board inside the column so its cards' On it entries sit in the right rail
+    # beside the Page Map arrivals rather than being omitted off-rail.
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                BOARD_PAGE.replace(
+                    '<lf-board id="sprint">', '<div><lf-board id="sprint">'
+                ).replace("</lf-board>", "</lf-board></div>")
+            )
+        ),
+    )
     resized(page, 1440, 900)
     # A receipt-only move owes no agent work. First reorder a card and open a task on
     # the board, so the two later moves change work already in hand and are delivered.
@@ -997,18 +933,8 @@ def test_status_hover_trace_uses_a_registered_visual_surface(browser, serve):
     )
     page = open_page(browser, url)
     resized(page, 1280, 720)
-    page.evaluate(
-        """async () => {
-              const {registerContribution} =
-                await window.__lfCheckApi();
-          registerContribution({
-            key: 'shape-status', target: document.querySelector('#outer'),
-            read: () => ({entries: [{
-              key: 'shape-status', icon: 'pickup', label: 'Delivered', behavior: 'status'
-            }]}), activate: () => {}
-          });
-        }"""
-    )
+    margin_status.contribute_shape_status(page)
+    contributions.drawn.wait(page, ["outer"])
     margins_laid_out(page)
 
     status = page.locator('[data-lf-margin-entry-key="shape-status"]')

@@ -627,7 +627,7 @@ def open_news(page: Page, thread: str) -> None:
 def shown_reply(page: Page, answer: dict) -> dict | None:
     """When the page first showed the user `answer`, and by which sign, as the page
     itself recorded it however the journey was occupied then
-    (`leaf_dev/website.js`), or None where it has not."""
+    (`leaf_dev/in_page/website.ts`), or None where it has not."""
     return page.evaluate(
         "window.__leafVerifier.replyShownAt",
         {"thread": answer["parent"], "id": answer["id"]},
@@ -1041,7 +1041,7 @@ class Terminal:
         )
         presence, state = activity(page)
         require(
-            presence == "here" and state in {"waiting", "done"},
+            presence == "here" and state in {"waiting", "idle"},
             f"escape: the page reads {presence} and {state}, not here and idle, "
             "after Escape",
         )

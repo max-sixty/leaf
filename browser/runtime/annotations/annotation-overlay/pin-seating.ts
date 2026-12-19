@@ -22,10 +22,15 @@ import {
   clippedContents,
   clippedRect,
   drawsText,
+  footerInset,
+  headerInset,
   inWindow,
+  markerReach,
   scrolledBox,
   shownParts,
   shownWindow,
+  sticks,
+  stickyHolder,
 } from "../../dom/geometry.js";
 import {
   eachRenderedChild,
@@ -54,6 +59,8 @@ type PinSeatingRead = {
   row: HTMLElement;
   place: "pin" | "rail";
   target: Element;
+  anchor: Element;
+  extent: Box;
   point: Element | null;
   words: DOMRect[] | null;
   shownWords: Box[];
@@ -154,6 +161,25 @@ const paints = (node: Element, style: CSSStyleDeclaration) =>
     const drawn = getComputedStyle(node, pseudo);
     return !["none", "normal"].includes(drawn.content) && draws(drawn);
   });
+
+// Symmetric vertical corner inset for a framed, padded box (such as an `lf-group` card or
+// bordered inline note) so its pin clears the top border just as `pinInset` clears the
+// right border. Unframed boxes and boxes too short to absorb the inset stay flush at top.
+function framedTopInset(
+  node: Element,
+  extentHeight: number,
+  pinHeight: number,
+  pinInset: number,
+  markerMarginTop: number,
+) {
+  const style = getComputedStyle(node);
+  const padTop = parseFloat(style.paddingTop) || 0;
+  const borderTop = parseFloat(style.borderTopWidth) || 0;
+  if (!padTop || !paints(node, style)) return 0;
+  const inset = Math.min(pinInset, borderTop + padTop);
+  const shift = Math.max(0, inset - markerMarginTop);
+  return extentHeight >= pinHeight + 2 * shift ? shift : 0;
+}
 
 // What a shadow host draws: the rendered tree beneath it, through its shadow trees and
 // whatever their slots are assigned, forwarded slots included. Each control, and each
@@ -332,6 +358,25 @@ function coverIn(
   const words: Box[] = [];
   let drawnWords = 0;
   const meets = (box: Box) => box.bottom > band.top && box.top < band.bottom;
+  // Record an outside list-item `::marker` bullet (•, ◦, 1.) as cover/words so pins
+  // seated beside or left of a list item keep off its bullet.
+  const readListMarker = (node: Element, box: Box, style: CSSStyleDeclaration) => {
+    if (!style.display.includes("list-item") || !node.checkVisibility()) return;
+    const { left, right } = markerReach(node);
+    if (!left && !right) return;
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+    const top = box.top;
+    const bottom = Math.min(box.bottom, top + lineHeight);
+    if (bottom <= band.top || top >= band.bottom) return;
+    const rect = left
+      ? { left: box.left - left, right: box.left, top, bottom }
+      : { left: box.right, right: box.right + right, top, bottom };
+    const shown = clippedRect(rect, node, bands, stop);
+    if (!shown) return;
+    cover.push(shown);
+    words.push(shown);
+    drawnWords += 1;
+  };
   // What `node` draws inside it: nothing where it skips its children, bare text
   // included, which has no element to ask `skipped` of; and of a closed disclosure only
   // its summary, since reading the rest would force its skipped content's layout.
@@ -358,6 +403,19 @@ function coverIn(
       words.push(shown);
       if ((drawn ??= drawsText(holder))) drawnWords += 1;
     }
+  };
+  // Whether `node` has no visible in-flow element sibling before it inside `holder`.
+  const opensHolder = (node: Element, holder: Element) => {
+    for (
+      let prev = node.previousElementSibling;
+      prev;
+      prev = prev.previousElementSibling
+    ) {
+      const ps = getComputedStyle(prev);
+      if (/^(fixed|absolute)$/.test(ps.position) || ps.display === "none") continue;
+      if (prev.checkVisibility() && renderedUnder(prev, holder)) return false;
+    }
+    return true;
   };
   const visit = (parent: Element, held: () => Iterable<Node>) => {
     for (const child of children(parent, held, band)) {
@@ -428,20 +486,64 @@ function coverIn(
       }
       if (node instanceof SVGElement) continue;
       const style = getComputedStyle(node);
+      if (
+        !holds &&
+        node !== target &&
+        style.position === "sticky" &&
+        (style.top !== "auto" || style.bottom !== "auto")
+      ) {
+        // A vertically sticky neighbour moves independently of `target` as their scroller
+        // scrolls, so never read its viewport-dependent box (stuck or unstuck). A
+        // top-sticky bar or heading opening a shared holder above `target` (such as
+        // `lf-deck`'s bar or a sticky section heading) contributes its scroll-invariant
+        // natural flow slot at the holder's top.
+        if (!renderedUnder(node, target)) {
+          if (node.checkVisibility() && style.top !== "auto") {
+            const holder = stickyHolder(node, stop);
+            if (
+              holder &&
+              renderedUnder(target, holder) &&
+              Boolean(
+                node.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING,
+              ) &&
+              opensHolder(node, holder)
+            ) {
+              const hBox = holder.getBoundingClientRect();
+              const hStyle = getComputedStyle(holder);
+              const flowTop =
+                hBox.top +
+                (parseFloat(hStyle.borderTopWidth) || 0) +
+                (parseFloat(hStyle.paddingTop) || 0);
+              const flowRect = {
+                left: box.left,
+                right: box.right,
+                top: flowTop,
+                bottom: flowTop + box.height,
+              };
+              if (meets(flowRect)) {
+                const shown = clippedRect(flowRect, holder, bands, stop);
+                if (shown) cover.push(shown);
+              }
+            }
+          }
+          continue;
+        }
+        // A sticky descendant currently stuck in its scroller has detached from its flow
+        // slot inside `target`: skip it while stuck so scrolling doesn't re-seat the pin.
+        if (sticks(node, style)) continue;
+      }
+      if (!boxless) readListMarker(node, box, style);
       const read = drawnWords + controls.length;
       visitInside(node, style);
       // A box that draws round no words or controls is what it draws, as a meter's
-      // track is. A painted sticky bar other than the target is kept clear whole, as
-      // a pin by what it heads passes under it (margin-carriers.js).
-      // TODO(2026-12-17): stopgap broader than its cause. What cuts the pin is the
-      // header a card declares (`--lf-top`), and seating outside declared headers is
-      // the exact rule, but those cuts move with scroll. Settle this in the review of
-      // margin-marker placement as a whole (#9906).
+      // track is. A painted box outside the target that does not hold it is a neighbour's
+      // surface (a sibling card, toolbar or header bar) and is kept clear whole so the
+      // target's pin neither reads as the neighbour's nor stands under it.
       if (
         !boxless &&
         !holds &&
-        (drawnWords + controls.length === read ||
-          (style.position === "sticky" && node !== target)) &&
+        node !== target &&
+        (drawnWords + controls.length === read || !renderedUnder(node, target)) &&
         paints(node, style) &&
         node.checkVisibility()
       ) {
@@ -577,6 +679,17 @@ export function pinSeating(
     const { target, point, words, row, preformatted } = read;
     const height = entry.rect.bottom - entry.rect.top;
     const width = entry.rect.right - entry.rect.left;
+    // The face's transparent reach already separates the ink from its target.
+    // Seat the entire reach, and point the face toward the words.
+    const firstEntry = row.querySelector(".lf-margin-entry:not([hidden])");
+    const entryStyle = firstEntry ? getComputedStyle(firstEntry) : null;
+    const inset = entryStyle ? parseFloat(entryStyle.marginLeft) || 0 : 0;
+    const marginTop = entryStyle ? parseFloat(entryStyle.marginTop) || 0 : 0;
+    const topInset = (node: Element, box: Box) =>
+      framedTopInset(node, box.bottom - box.top, height, pinInset, marginTop);
+    const frameShift =
+      !preformatted && !point && !words ? topInset(read.anchor, read.extent) : 0;
+    if (frameShift) entry.rect = shifted(entry.rect, 0, frameShift);
     // A pin on preformatted lines stands at the right edge of what shows of their block
     // (`preformattedBlock`), kept there by `seatRow`: a passage's level with what shows
     // of its first line still in view (`wordsShown`), inside the block, and the block's
@@ -599,7 +712,7 @@ export function pinSeating(
     const across = (count: number, style: CSSStyleDeclaration) =>
       count * height +
       (count - 1) * parseFloat(style.columnGap) +
-      parseFloat(style.paddingRight);
+      Math.max(0, parseFloat(style.paddingRight) - inset);
     const wide = dimensions ? across(2, dimensions.style) : width;
     // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
     // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
@@ -609,14 +722,15 @@ export function pinSeating(
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
     const blockParts = read.block ? partsOf(read.block.node) : [];
+    const blockTopInset = read.block ? topInset(read.block.node, read.block.box) : 0;
     const block = read.block &&
       blockParts.length > 0 && {
         parts: blockParts,
         home: {
           left: read.block.box.right - pinInset - width,
           right: read.block.box.right - pinInset,
-          top: read.block.box.top,
-          bottom: read.block.box.top + height,
+          top: read.block.box.top + blockTopInset,
+          bottom: read.block.box.top + blockTopInset + height,
         },
       };
     const stop = read.scroller;
@@ -667,10 +781,6 @@ export function pinSeating(
         getComputedStyle(target).display.startsWith("inline"));
     const near = (seat: Box) =>
       seat.top >= partsTop - reach && seat.bottom <= partsBottom + reach;
-    // The face's transparent reach already separates the ink from its target.
-    // Seat the entire reach, and point the face toward the words.
-    const marker = row.querySelector(".lf-margin-marker:not([hidden])");
-    const inset = marker ? parseFloat(getComputedStyle(marker).marginLeft) : 0;
     // A pin stands a focus ring's room (`--lf-focus-ring-room`) off its target, so the
     // ring of a control flush with the target's edge shows whole beside it.
     const gap = Math.max(0, ringRoom - inset);
@@ -682,6 +792,12 @@ export function pinSeating(
           : // A pin in a pane is seated inside all it scrolls through, so its seat is
             // the same at every scroll.
             scrolledBox(stop as HTMLElement);
+    // Declared sticky headers and footers over `target` (`--lf-top` / `--lf-bottom`)
+    // reserve the top and foot of `within` (a pane's scrolled box, or the window when the
+    // document does not scroll) so a pin seated above the first item or below the last
+    // stays clear of them.
+    const headCut = still ? 0 : headerInset(target, stop);
+    const footCut = still ? 0 : footerInset(target, stop);
     // A board or table can clip the target across without owning its reading region.
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
@@ -690,8 +806,11 @@ export function pinSeating(
     const bounds = {
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
-      top: Math.max(within.top, clipped?.top ?? -Infinity),
-      bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
+      top: Math.max(within.top + headCut, clipped?.top ?? -Infinity),
+      bottom: Math.min(
+        (within.bottom ?? Infinity) - footCut,
+        clipped?.bottom ?? Infinity,
+      ),
     };
     const seatsAt = (size: number) => {
       const space = { size, gap, inset, bounds };
@@ -728,6 +847,7 @@ export function pinSeating(
       },
       folded: standsFolded(row),
       bounds,
+      ...(marginTop ? { inset: marginTop } : {}),
     };
   }
 }

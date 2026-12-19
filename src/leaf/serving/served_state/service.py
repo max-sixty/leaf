@@ -22,7 +22,7 @@ from leaf.base.files import (
     stamped_version,
     stamped_versions,
 )
-from leaf.base.rows import compact_activity
+from leaf.base.page_listings import compact_activity
 from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
@@ -36,6 +36,7 @@ from leaf.serving.served_state.document import browser_document
 from leaf.serving.served_state.thread import thread_counts, unread_open_threads
 from leaf.source import page_inputs
 from leaf.source.data import read_data
+from leaf.source.layer import running_leaf
 from leaf.source.passages import collapse
 from leaf.source.reading import SourceReading
 from leaf.source.revision_artifact import (
@@ -45,12 +46,14 @@ from leaf.source.revision_artifact import (
     read_revision,
     revision_written,
 )
+from leaf.source.runtime_selection import executing
+from leaf.source.vocabulary import page_layer
 
 
 class PageSource(Protocol):
     """What a page server reads about its page."""
 
-    # Whether the page takes writes: file saves, user views, events and media.
+    # Whether the page takes writes: file saves, reader snapshots, events and media.
     @property
     def writable(self) -> bool: ...
     # Each revision's immutable file name, in revision order.
@@ -64,6 +67,12 @@ class PageSource(Protocol):
     def active_revision(self) -> int | None: ...
     def artifact(self, revision: int) -> RevisionArtifact: ...
     def revision(self, revision: int) -> SourceReading: ...
+
+    def layer(self, revision: int | None) -> dict:
+        """The `$layer` a document of `revision` is delivered with, or the page's own
+        before it has a revision, as this server composes it for the answer at hand
+        (`vocabulary.page_layer`)."""
+
     def events(self) -> list[dict]: ...
     def stamped_versions(self, events: list[dict]) -> set[int]: ...
 
@@ -103,9 +112,8 @@ class LivePage:
     writable = True
     data_resources: Mapping[str, Resource] = MappingProxyType({})
 
-    def __init__(self, page_dir: Path, layer_identity: dict | None = None) -> None:
+    def __init__(self, page_dir: Path) -> None:
         self.page_dir = page_dir
-        self.layer_identity = layer_identity
 
     @property
     def revision_names(self) -> dict[int, str]:
@@ -119,6 +127,9 @@ class LivePage:
 
     def revision(self, revision: int) -> SourceReading:
         return read_revision(self.page_dir, revision)
+
+    def layer(self, revision: int | None) -> dict:
+        return page_layer(self.page_dir, revision)
 
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
@@ -141,7 +152,10 @@ class LivePage:
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         with PageTransaction(self.page_dir) as page:
             artifact = read_artifact(self.page_dir, revision)
-            return artifact, page.events, read_data(self.page_dir, artifact.registry)
+            # The data read in the vocabulary the sample's child runs
+            # (`samples.Samples.create`).
+            registry = executing(artifact).registry
+            return artifact, page.events, read_data(self.page_dir, registry)
 
     def drafts(self) -> dict:
         return read_drafts(self.page_dir)
@@ -178,9 +192,7 @@ class LivePage:
             # order `PageEndpoint.page_state` explains.
             activation = activate_source(self.page_dir, transaction=page)
             reading = page_inputs.unleased_page_reading(self.page_dir)
-            context = read_page(
-                self.page_dir, page.events, layer_identity=self.layer_identity
-            )
+            context = read_page(self.page_dir, page.events)
             # Valid saves activate live immediately; a failing save keeps the last
             # valid revision live and surfaces `source_error` only once handed over
             # (`activity.source_handed_over`), the same boundary `HandoverPass` waits
@@ -204,9 +216,10 @@ class LivePage:
 
 
 def _on_user_items(view: dict) -> list[dict]:
-    """On Me's rows in the served `view`, in On Me's order (`rows.ROW` owns the
-    item shape). A row in a thread takes its thread's title (null while untitled),
-    as the panel's card heads it (`onListItemProps` in `panel/on-list-controller.js`),
+    """On Me's rows in the served `view`, in On Me's order
+    (`PageListing.on_user_items` in `state.schema.json`). A row in a thread takes its
+    thread's title (null while untitled), as the panel's card heads it
+    (`onListItemProps` in `panel/on-list-controller.js`),
     never the Markdown it was asked in; any other row takes its record's prompt. Each
     names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
@@ -231,11 +244,15 @@ def _on_user_items(view: dict) -> list[dict]:
 def _unread_threads(threads: list[dict]) -> list[dict]:
     """Open threads holding words the user hasn't read (`unread_open_threads`),
     each carrying its id and collapsed title when titled, so neighbors can
-    deep-link into `?thread=<id>` without carrying message bodies."""
+    deep-link into `?thread=<id>` without carrying message bodies, and the id of
+    its newest message the user hasn't read (`last_unread`). A message arriving
+    brings a new one, and reading the thread's earlier messages first keeps it, so
+    a neighbor can tell new words from the user reading words already there."""
     return [
         {
             "id": thread["id"],
             "title": collapse(thread["title"]) if thread["title"] else None,
+            "last_unread": [*thread["unread"]][-1],
         }
         for thread in unread_open_threads(threads)
     ]
@@ -272,20 +289,29 @@ class PageStateService:
                 view_revision=view_revision,
                 include_history=True,
             ).state
+            # The layer the shown revision runs under, or the page's before a
+            # revision exists, and the Leaf that composes it to serve the page.
+            shown = (
+                None
+                if context.active is None
+                else view_revision
+                if view_revision is not None
+                else context.active["revision"]
+            )
             state = {
-                "layer": served_page.served_layer_identity(context, view_revision),
+                "layer": {**self.source.layer(shown), "producer": running_leaf()},
                 **served,
             }
         state["reading"] = self.source.state_reading(reading, state)
         return state
 
-    def activity_row(self) -> tuple[dict, str, dict]:
+    def page_listing(self) -> tuple[dict, str, dict]:
         """Compact delivery output of the same transaction and fold as the page's status.
 
         The reading and live facts name the inputs the publisher keeps, so a
         concurrent writer invalidates this publication on its next look. The answers
-        owed and reply bodies stay in the page's projection; the row carries their counts,
-        never their copies.
+        owed and reply bodies stay in the page's projection; the listing carries their
+        counts, never their copies.
         The user's lists are the active view's, as the floating panel counts them:
         its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),
         and its open unread thread headers (`_unread_threads`), which neighbors
@@ -309,7 +335,7 @@ class PageStateService:
                 else ""
             )
             on_me = view if self.preview is None else None
-            row = {
+            listing = {
                 "title": title or self.page_dir.name,
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
@@ -319,7 +345,7 @@ class PageStateService:
                 "unread_threads": _unread_threads(threads),
             }
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}
-        return row, reading, live
+        return listing, reading, live
 
     def page_comparison(self, revision: int, through_seq: int) -> dict:
         """The `/api/view` answer: what a comparison with `revision` folds, its

@@ -163,7 +163,7 @@ export function threadLanding(
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
  *  resolved element once tracked (falling back to `elementOf` for detached quotes without
- *  re-resolving), or `resolveAnchor` + `elementOf` before `placeThreads` has
+ *  re-resolving), or `resolveAnchor` + `elementOf` before placement has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   get          ,

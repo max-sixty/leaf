@@ -5,18 +5,21 @@ Leaf website."""
 import re
 
 import pytest
+from in_page import sample_loads
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
+    copied_text,
     hold_routes,
     holding,
     http_error_console,
-    is_problem,
     leaf_page,
     open_page,
     panel_control,
     panel_field,
+    said,
     watched,
 )
 
@@ -59,10 +62,14 @@ window.authoredModuleRan = true;
         )
         == "blocked"
     )
-    errors = consume_browser_errors(page, 'MIME type of "application/json"')
-    assert any(
-        is_problem(error, 'MIME type of "application/json"') for error in errors
-    ), errors
+
+    # The refusal names the data's type, in each engine's words: Chromium's "MIME type
+    # of "application/json"", Firefox's "disallowed MIME type (“application/json”)".
+    def refused_as_data(problem):
+        line = said(problem) or ""
+        return "MIME type" in line and "application/json" in line
+
+    consume_browser_errors(page, refused_as_data)
     page.locator("body").evaluate(
         """(body, url) => {
               const frame = document.createElement('iframe');
@@ -94,9 +101,10 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
             website_publication={"agent": "Leaf guide"},
         )
     )
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     page = context.new_page()
     watched(page)
@@ -123,14 +131,12 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
     expect(about.get_by_label("Session reference", exact=True)).to_have_text(
         "239383829012"
     )
-    about.get_by_role("button", name="Copy Session reference", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text === '239383829012')"
-    )
+    copy = about.get_by_role("button", name="Copy Session reference", exact=True)
+    assert copied_text(copy) == "239383829012"
 
 
 def about_this_page(page):
-    """Open About this page from the leaf's menu and return the dialog; it alone shows
+    """Open About this page from the Leaf menu and return the dialog; it alone shows
     the session reference (panel/page-about.js, the `about` group)."""
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
@@ -245,9 +251,12 @@ def held_sample_page(
 
 
 def readiness(frame):
-    return frame.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfReadiness(null)"
+    """The first stage of readiness the page has yet to state, as the render check reads
+    it (`render_probes.OUTSTANDING`), or None once it is ready."""
+    stage = frame.evaluate(
+        render_probes_model.OUTSTANDING, {"held": None, "through": None}
     )
+    return None if stage == "ready" else stage
 
 
 def live_sample(sample_id, attributes="", content="<p>Practice</p>"):
@@ -277,14 +286,10 @@ def test_a_sample_the_reader_would_see_arrive_holds_presentation(browser, serve)
     page, release = held_sample_page(
         browser, serve, "<h1>Containing page</h1>" + live_sample("practice")
     )
-    page.evaluate("""() => {
-        document.querySelector('#practice').addEventListener('lf-sample-ready', () => {
-            window.presentedAtSampleReady = document.body.hasAttribute('data-lf-presented');
-        }, {once: true});
-    }""")
+    sample_loads.hear(page)
     release()
     wait_until_ready(page)
-    assert page.evaluate("presentedAtSampleReady") is False
+    assert sample_loads.presented_at_first_ready(page) is False
 
 
 # A sample document's registry, which its upgrade reads after the document loads.
@@ -473,25 +478,3 @@ def test_a_narrow_window_samples_status_keeps_its_row_as_it_arrives_or_fails(
     expect(status.locator("details")).to_have_attribute("open", "")
     assert not summary.evaluate(clipped)
     assert page.evaluate(places) == before
-
-
-# Hold each command the page sends a sample's document over the private port the
-# host publishes on the entry script (host/sample.js, `connect`), so the document's own
-# arrival lands before any answer: `heldCommands` sends them on.
-HOLD_COMMANDS = """entry => {
-  window.heldCommands = [];
-  const binding = Object.getOwnPropertyDescriptor(
-    HTMLScriptElement.prototype, 'lfDocumentPort');
-  Object.defineProperty(entry, 'lfDocumentPort', {
-    configurable: true,
-    get() { return binding.get.call(this); },
-    set(port) {
-      binding.set.call(this, port);
-      const post = port.postMessage;
-      port.postMessage = function (message, ...rest) {
-        if (message?.method === undefined) return post.call(this, message, ...rest);
-        heldCommands.push(() => post.call(this, message, ...rest));
-      };
-    },
-  });
-}"""

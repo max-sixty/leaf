@@ -363,8 +363,9 @@ def _preview_shift(at: str, v: dict) -> str:
             f"{head}; place controls above the preview or hold the preview's"
             " height across states (page-margins-and-layers.md, Space for changing text)"
         )
+    axis = "width" if v["direction"] in ("left", "right") else "height"
     return (
-        f"{head}; hold the preview's height across states"
+        f"{head}; hold the preview's {axis} across states"
         " (page-margins-and-layers.md, Space for changing text)"
     )
 
@@ -2314,7 +2315,8 @@ _TEXT = {
         _ADMITS, lambda at, v: f"unknown thread {v['thread']!r}"
     ),
     "summary-endpoints": _refuses(
-        _ADMITS, lambda at, v: "summary endpoints must name spoken turns in one thread"
+        _ADMITS,
+        lambda at, v: "summary endpoints must name spoken messages in one thread",
     ),
     "summary-order": _refuses(
         _ADMITS,
@@ -2354,7 +2356,7 @@ _TEXT = {
             f" {', '.join(v['undoable'])})"
         ),
     ),
-    # A task, a start and an ending (`tasks.task_error`, `work.widget_seat_error`).
+    # A task, a start and an ending (`work.task_error`).
     "not-a-widget": _refuses(
         _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
     ),

@@ -353,7 +353,8 @@ leaf-composition-field,
    they reach it (`:state(key-corner-taken)`, text-field.js). Where no corner reads the
    words, with a pointer that can't hover or in a field whose Send stands elsewhere,
    the key stands down, and the hints hang a chip on the box's corner instead
-   (readings/key-badges/command-hints.js). */
+   (readings/key-badges/command-hints.js); where something stands over it, it is
+   withheld (`data-lf-withheld`) and a chip takes its place. */
 .lf-compose-field > .lf-compose-key {
   z-index: 1;
   position-anchor: --lf-compose-action;
@@ -375,7 +376,8 @@ leaf-composition-field,
 .lf-compose-field > leaf-text {
   --lf-field-key-corner: calc(var(--lf-field-corner) + var(--lf-key-badge-size));
 }
-.lf-compose-field > leaf-text:state(key-corner-taken) ~ .lf-compose-key {
+.lf-compose-field > leaf-text:state(key-corner-taken) ~ .lf-compose-key,
+.lf-compose-field > .lf-compose-key[data-lf-withheld] {
   opacity: 0;
 }
 .lf-compose-field:not(:has(> .lf-compose-submit)) > .lf-compose-key {
@@ -987,9 +989,9 @@ leaf-text.lf-response-control {
 .lf-anchored-comment-box-draft[data-lf-open] leaf-text.lf-response-control {
   display: grid;
 }
-/* The target-only control and its open anchored comment box are the bar's two presentations.
+/* The target-only control and its open anchored comment box are its two presentations.
    Both are local mechanical state; the stylesheet also reads them in widget seats.
-   Either shows only on screen: paper has no press to answer with, so a bar open in a
+   Either shows only on screen: paper has no press to answer with, so a box open in a
    widget's seat prints as nothing, as the chrome holding a floating one does. */
 .lf-anchored-comment-box {
   display: none;

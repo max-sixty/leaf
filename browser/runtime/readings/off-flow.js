@@ -116,7 +116,7 @@ export function declareOffFlowSurface(
   surfaces.set(surface, reading);
   const listening = new AbortController();
   surface.addEventListener(
-    "lf-before-edit",
+    "lf-before-edit"                                 ,
     (event) => {
       if (isElement(event.target)) follow(reading, event.target, scrollBehavior());
     },

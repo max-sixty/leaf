@@ -1,4 +1,4 @@
-/* A run's cases, one shown at a time: the fixture for threads seated on a datum
+/* Compiled from lf-test-review.ts by build/typescript.mjs; edit that file. */ /* A run's cases, one shown at a time: the fixture for threads seated on a datum
  * that keeps its identity across new values. A case not shown is
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
  * browser's find open it, hiding the case it leaves before the handler returns.
@@ -41,17 +41,20 @@ const ShowTarget = Mount.makeStream(
 const CaseVisibility = Mount.makeStream(
   "TestReviewCaseVisibility",
   { args: { id: Schema.String, active: Schema.Boolean } },
-  (article, initial, changes) =>
-    Stream.callback((queue) =>
+  (article             , initial, changes) =>
+    Stream.callback        ((queue) =>
       Effect.gen(function* () {
         keepsHidden(article, initial.active ? false : "until-found");
         yield* Effect.acquireRelease(
           Effect.sync(() => {
-            /** @param {Event} event */
-            const onMatch = (event) => {
+            const onMatch = (event       ) => {
               if (event.target !== article) return;
               for (const sibling of article.parentElement?.children ?? []) {
-                if (sibling !== article && sibling.classList.contains("test-case"))
+                if (
+                  sibling instanceof HTMLElement &&
+                  sibling !== article &&
+                  sibling.classList.contains("test-case")
+                )
                   keepsHidden(sibling, "until-found");
               }
               keepsHidden(article, false);
@@ -75,11 +78,14 @@ const Message = UiSchema.TaggedEnum({
   ShowCase: { id: Schema.String },
 });
 
+// The run the test serves: its cases in order.
+
+
 const TestReview = Html.component({
   name: "TestReview",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading()),
+    value: Schema.optional(InputReading     ()),
   }),
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.String),

@@ -247,7 +247,7 @@ def test_a_composed_vocabulary_carries_each_verbs_writer_and_definition(page_dir
         ("{broken", "registry-json", ""),
         ("[]", "registry-not-object", ""),
         ('{"lf-local": null}', "declaration-not-object", ""),
-        ('{"$layer": {"generation": "authored"}}', "page-layer", ""),
+        ('{"$layer": {"identity": "authored"}}', "page-layer", ""),
         (
             json.dumps(
                 {
@@ -540,10 +540,6 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
     second = vocabulary_model.read_page_registry(page)
 
     assert second is not first
-    assert (
-        second.registry["$layer"]["generation"]
-        != first.registry["$layer"]["generation"]
-    )
 
 
 def _inspected_modules(page):

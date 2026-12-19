@@ -1,4 +1,4 @@
-// <lf-verdict>: a ship-or-hold decision using Leaf's single-tree Effect UI contract.
+/* Compiled from lf-verdict.ts by build/typescript.mjs; edit that file. */ // <lf-verdict>: a ship-or-hold decision using Leaf's single-tree Effect UI contract.
 //
 // `Seat` passes `state` as the decision's reading moves and `notes`, a line for each
 // choice, as the source its `source` names delivers. A press records `decide` via
@@ -16,7 +16,7 @@ import {
 const CHOICES = [
   ["ship", "Ship"],
   ["hold", "Hold"],
-];
+]         ;
 
 const Message = UiSchema.TaggedEnum({
   Chose: { value: Schema.String, label: Schema.String },
@@ -26,7 +26,7 @@ const Verdict = Html.component({
   name: "FixtureVerdict",
   props: Schema.Struct({
     ...widgetProps,
-    notes: Schema.optional(InputReading()),
+    notes: Schema.optional(InputReading                                  ()),
   }),
   model: Schema.Struct({}),
   message: Message,
@@ -55,8 +55,8 @@ const Verdict = Html.component({
             .attr("type", "button")
             .attr("value", value)
             .attr("data-lf-part", `choice:${value}`)
-            .attr("aria-pressed", String(decide?.value === value))
-            .attr("aria-disabled", String(!decide?.available))
+            .attr("aria-pressed", decide?.value === value ? "true" : "false")
+            .attr("aria-disabled", decide?.available ? "false" : "true")
             .attr("title", notes?.[value] ?? undefined)
             .on("click", Message.Chose({ value, label }))
             .children(label),

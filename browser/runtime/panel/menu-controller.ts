@@ -4,9 +4,8 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
-import { shortcutOf } from "./page-keys/touch-controls.js";
+import { pressesOf } from "./page-keys/touch-controls.js";
 import {
   versionPicker,
   versionsAtom,
@@ -99,9 +98,13 @@ export function createMenuController({
     (!entry.copies || (!get(stateAtom).copyRefused && canCopy()));
 
   // A page control as a menuView row (`panel/menu-view.ts`): a copy shortcut becomes a
-  // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
-  // and whether pressing it opens a view over the menu.
-  function menuControlRow(entry: PageControlEntry): MenuRowItem {
+  // declarative `CopyMenuRow`; any other control carries its value, its keys and whether
+  // pressing it opens a view over the menu. Its keys are those that run it from where
+  // focus stands now, read as a field's end reads them (`pressesOf`): the keys of the
+  // command it shows keys for (`keysOf`) where those run, else its own command's. So
+  // while the user types in the menu's search, which keeps every letter and ⌘-letter for
+  // its own editing, no row shows a key.
+  function menuControlRow(entry: PageControlEntry, get: AtomRead): MenuRowItem {
     if (entry.copies)
       return {
         kind: "copy",
@@ -112,17 +115,16 @@ export function createMenuController({
         disabled: entry.disabled,
         title: entry.title || entry.value || null,
       };
+    const borrowed = entry.keysOf ? pressesOf(get, entry.keysOf) : [];
     const steps =
-      entry.shortcut.length || !entry.command
-        ? entry.shortcut
-        : shortcutOf(readAtom, entry.command);
+      borrowed.length || !entry.command ? borrowed : pressesOf(get, entry.command);
     return {
       kind: "control",
       key: entry.key,
       row: entry.key,
       label: entry.label,
       value: entry.value ?? "",
-      shortcut: steps.length && advertisesKeys(readAtom) ? [...steps] : [],
+      shortcut: steps.length && advertisesKeys(get) ? [...steps] : [],
       command: entry.command,
       urgent: Boolean(entry.urgent),
       disabled: entry.disabled,
@@ -131,16 +133,11 @@ export function createMenuController({
   }
 
   // A seated row whose item left offer while the menu stayed open stays disabled in its
-  // seat (`menuSeats`).
+  // seat (`menuSeats`), with no key, since no key runs it.
   function disableMenuRow(row: MenuRowItem): MenuRowItem {
     if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
     if (row.kind === "group" || row.kind === "copy") return { ...row, disabled: true };
-    if (row.kind === "control")
-      return {
-        ...row,
-        disabled: true,
-        shortcut: advertisesKeys(readAtom) ? row.shortcut : [],
-      };
+    if (row.kind === "control") return { ...row, disabled: true, shortcut: [] };
     return row;
   }
 
@@ -156,10 +153,12 @@ export function createMenuController({
     all: readonly PageControlEntry[],
     get: AtomRead,
   ): MenuRowItem[] {
-    // Versions leads the page's rows, followed by the rest in rank order.
+    // Comment on the page leads, then Versions, followed by the rest in rank order.
+    const lead = (key: string) =>
+      key === "command:comment.page" ? 0 : key === "versions" ? 1 : 2;
     const page = all
       .filter((entry) => entry.group === "page" && listed(entry, get))
-      .sort((a, b) => (a.key === "versions" ? 0 : 1) - (b.key === "versions" ? 0 : 1));
+      .sort((a, b) => lead(a.key) - lead(b.key));
     const keyboard = all.find((entry) => entry.key === "keyboard");
     const fold = all.find((entry) => entry.key === `command:${FOLD}`);
     const groups = GROUPS.filter((group) =>
@@ -178,7 +177,7 @@ export function createMenuController({
             },
           ]
         : []),
-      ...page.map(menuControlRow),
+      ...page.map((entry) => menuControlRow(entry, get)),
       ...groups.map((group) => ({
         kind: "group" as const,
         key: `group:${group.name}`,
@@ -188,8 +187,8 @@ export function createMenuController({
         disabled: false,
       })),
       { kind: "rule", key: "rule" },
-      ...(keyboard ? [menuControlRow(keyboard)] : []),
-      ...(fold ? [menuControlRow(fold)] : []),
+      ...(keyboard ? [menuControlRow(keyboard, get)] : []),
+      ...(fold ? [menuControlRow(fold, get)] : []),
     ];
   }
 
@@ -207,7 +206,6 @@ export function createMenuController({
   // The menu: the On view's first tab, either its state over seated rows or what its
   // search finds while the field holds words (`panel/menu-view.ts`).
   function menuProps(get: AtomRead = readAtom): MenuViewProps {
-    get(documentHoldsKeysAtom);
     const seated = get(menuSeatsAtom);
     const words = get(stateAtom).query.trim();
     const all = readPageControls(get, { includeGroup: true });
@@ -256,7 +254,7 @@ export function createMenuController({
           value: "",
           disabled: false,
         })),
-        ...reached.map(menuControlRow),
+        ...reached.map((entry) => menuControlRow(entry, get)),
         ...named.map((thread) => ({
           kind: "thread" as const,
           key: `thread:${thread.key}`,
@@ -303,12 +301,11 @@ export function createMenuController({
   }
 
   function groupProps(group: string, get: AtomRead = readAtom): MenuViewProps {
-    get(documentHoldsKeysAtom);
     return {
       status: null,
       rows: readPageControls(get, { includeGroup: true })
         .filter((entry) => entry.group === group && listed(entry, get))
-        .map(menuControlRow),
+        .map((entry) => menuControlRow(entry, get)),
       searchQuery: null,
       observeFeedback,
     };

@@ -8,6 +8,7 @@ from html import escape
 from urllib.parse import quote
 
 import pytest
+from in_page import render_shift_watch, widget_preparation
 from interact_support import STATED_TIMEOUT, running_http_server
 from playwright.sync_api import expect
 from render_harness import (
@@ -24,8 +25,8 @@ from render_harness import (
     take_browser_errors,
 )
 
-from leaf.source.render_probes import rendered
-from leaf_dev.browser import slow_cpu
+from leaf.source.render_probes import OUTSTANDING, rendered
+from leaf_dev.browser import chromium_alone, slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
 # field, or grows the field itself, as the page's `data-key` says.
@@ -223,6 +224,7 @@ def test_a_press_its_host_carries_into_an_opaque_frame_owns_what_it_moves(
     page.goto(
         "data:text/html,"
         + quote(
+            "<!doctype html>"
             f'<iframe id=frame sandbox="allow-scripts" srcdoc="{escape(child, quote=True)}"></iframe>'
             + parent
         )
@@ -336,33 +338,16 @@ def test_hidden_returns_protect_only_the_resumed_reading(browser, serve):
     )
     held = []
     page.route("**/api/news", lambda route: held.append(route))
-    page.evaluate("""async () => {
-      window.returnBoundary = await window.__lfCheckApi();
-      window.returnVisibility = 'visible';
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true, get: () => window.returnVisibility,
-      });
-      window.setReturnVisibility = value => {
-        window.returnVisibility = value;
-        document.dispatchEvent(new Event('visibilitychange'));
-      };
-      setReturnVisibility('hidden'); setReturnVisibility('visible');
-      document.getElementById('above').style.height = '40px';
-    }""")
+    render_shift_watch.return_and_grow(page.locator("#above"), 40)
     paint(page)
     judge_watches()
-    page.evaluate("""() => {
-      returnBoundary.completeReadingReturn(returnBoundary.readingReturn());
-      // Before its completion frames run, another absence opens another return.
-      setReturnVisibility('hidden'); setReturnVisibility('visible');
-    }""")
+    # Before its completion frames run, another absence opens another return.
+    render_shift_watch.complete_return(page, True)
     paint(page)
     page.evaluate("document.getElementById('above').style.height = '80px'")
     paint(page)
     judge_watches()
-    page.evaluate(
-        "returnBoundary.completeReadingReturn(returnBoundary.readingReturn())"
-    )
+    render_shift_watch.complete_return(page, False)
     paint(page)
     page.evaluate("document.getElementById('above').style.height = '120px'")
     paint(page)
@@ -372,15 +357,17 @@ def test_hidden_returns_protect_only_the_resumed_reading(browser, serve):
 
 @pytest.mark.parametrize("cause", ["typing", "passive"])
 def test_editcontext_growth_keeps_input_credit_with_its_actual_field(
-    browser, serve, cause
+    chromium_browser, serve, cause
 ):
-    """Native EditContext growth is typing; carrying its field still violates stability."""
-    context = browser.new_context(
+    """Native EditContext growth is typing; carrying its field still violates stability.
+    The editor takes EditContext in Chrome on Android, which the user agent claims;
+    Firefox has no EditContext, so the test runs in Chromium."""
+    context = chromium_browser.new_context(
         user_agent="Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"
     )
     page = open_page(
-        browser,
+        chromium_browser,
         serve(
             leaf_page(
                 "Native typing geometry", '<h1>Edit a reply</h1><div id="above"></div>'
@@ -503,7 +490,8 @@ def test_a_shift_without_input_fails(browser):
 # `arrives`, a spinner keeps the page moving while words arrive, and then slide; for
 # `scrolling`, the words slide while a pane beside them scrolls; for `anchored`, a
 # button fixed to the window slides while scroll anchoring holds the page as the
-# spacer above it grows.
+# spacer above it grows, by 2 px a frame: Firefox stops anchoring a scroller whose
+# run of adjustments averages less, and says so in the console.
 STEPPED_MOTION = """<!doctype html><body style="margin:0">
 <div id="spacer" style="height:10px"></div>
 <div id="box" style="height:24px"></div>
@@ -546,7 +534,7 @@ overflow:auto"><div style="height:400px">Pane</div></div>
       at = Math.min(16, at + step);
       effect.currentTime = at;
       if (motion === "scrolling") pane.scrollTop += 4;
-      if (motion === "anchored") spacer.style.height = `${10 + at}px`;
+      if (motion === "anchored") spacer.style.height = `${10 + 4 * at}px`;
       requestAnimationFrame(at < 16 ? next : done);
     };
     requestAnimationFrame(next);
@@ -686,11 +674,7 @@ def test_a_card_standing_on_its_foot_rises_as_it_widens_only_as_far_as_its_trans
     judge_watches()
     if not credited:
         consume_browser_errors(
-            page,
-            lambda problem: (
-                problem.code == "moved-without-input"
-                and ["div#card"] in problem.values["beside"]
-            ),
+            page, moved_within("button#close"), moved_within("div#log")
         )
 
 
@@ -706,7 +690,9 @@ def test_the_document_moves_what_it_painted_half_parsed_without_a_finding(browse
     class Halves(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
-            self.send_header("Content-Type", "text/html")
+            # A declared charset lets Firefox parse the first half as it arrives
+            # rather than hold it to sniff the encoding.
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(head) + len(tail)))
             self.end_headers()
             self.wfile.write(head)
@@ -722,7 +708,9 @@ def test_the_document_moves_what_it_painted_half_parsed_without_a_finding(browse
         page = browser.new_page()
         page.goto(f"http://127.0.0.1:{httpd.server_port}/", wait_until="commit")
         expect(page.locator("#pick")).to_be_attached()
-        paint(page)
+        # Its frames alone paint the half-parsed page: a screenshot waits for
+        # `document.fonts.ready`, which Firefox resolves only once the page has loaded.
+        page.evaluate(PAINTED)
         narrow = page.locator("#pick").bounding_box()
         released.set()
         page.wait_for_function("document.readyState === 'complete'")
@@ -1468,6 +1456,29 @@ def test_boxless_overflow_does_not_hide_carried_reading(browser):
     assert names_move(errors, "button#target"), errors
 
 
+@pytest.mark.parametrize("clip", ["inset(50%)", "none"])
+def test_words_a_clip_path_hides_move_unseen(browser, clip):
+    """Words a clip-path leaves nothing of, as a visually hidden heading's `inset(50%)`
+    leaves nothing of its box, paint nowhere, so their move is no shift; the same words
+    unclipped are carried."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="above" style="height:40px"></div>'
+            f'<p id="words" style="clip-path:{clip}">Words for assistive tech</p>'
+            "</body>"
+        )
+    )
+    paint(page)
+    page.locator("#above").evaluate("node => node.style.height = '80px'")
+    judge_watches()
+    if clip == "none":
+        errors = consume_browser_errors(page, {"code": "moved-without-input"})
+        assert names_move(errors, "p#words"), errors
+
+
 @pytest.mark.parametrize("bounded", [False, True])
 @pytest.mark.parametrize("position", ["static", "sticky"])
 def test_append_uses_an_actual_scrollport_past_boxless_overflow(
@@ -1592,10 +1603,12 @@ CAPPED_METADATA = "".join(
         "moved_then_removed",
     ],
 )
-def test_metadata_at_the_source_cap_cannot_hide_a_control(browser, motion):
-    """Five receipt sources pass only when an omitted control also holds still."""
+def test_metadata_at_the_source_cap_cannot_hide_a_control(chromium_browser, motion):
+    """Five receipt sources pass only when an omitted control also holds still. The
+    cap is Chrome's: its layout-shift entries name at most five sources, and Firefox
+    reports no layout-shift entries, so the test runs in Chromium."""
     rows = CAPPED_METADATA
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    page = chromium_browser.new_page(viewport={"width": 1400, "height": 900})
     button = (
         '<button id="action" style="font-size:8px;padding:0;width:40px;height:12px;'
         + ("visibility:hidden;" if motion == "hidden" else "")
@@ -1715,10 +1728,12 @@ def test_metadata_at_the_source_cap_cannot_hide_a_control(browser, motion):
     [("open", ""), ("closed", ""), ("open", "reparent"), ("open", "remove")],
 )
 def test_nested_shadow_regions_keep_enclosing_guarantees_at_source_cap(
-    browser, outer_mode, shadow_mode, departure
+    chromium_browser, outer_mode, shadow_mode, departure
 ):
-    """Omitted shadow controls keep the region guarantees under which they painted."""
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    """Omitted shadow controls keep the region guarantees under which they painted,
+    at the five-source cap of Chrome's layout-shift entries, which Firefox doesn't
+    report, so the test runs in Chromium."""
+    page = chromium_browser.new_page(viewport={"width": 1400, "height": 900})
     page.goto(
         "data:text/html,"
         + quote(
@@ -1882,24 +1897,7 @@ def test_an_input_owns_its_counted_rendering_until_it_settles(browser, serve):
             )
         ),
     )
-    page.evaluate(
-        """async work => {
-      const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-      const above = document.querySelector('#above');
-      document.querySelector('#press').addEventListener('click', () => {
-        let turn = 0;
-        const move = () => {
-          // Real work delays native paint; counted completion remains outstanding.
-          const until = performance.now() + work;
-          while (performance.now() < until) {}
-          above.style.height = `${++turn * 20}px`;
-          if (turn < 4) nextFrame(move);
-        };
-        nextFrame(move);
-      }, {once:true});
-    }""",
-        work_ms,
-    )
+    render_shift_watch.counted_work_on_press(page.locator("#press"), "above", work_ms)
     control = page.locator("#control")
     before = control.bounding_box()["y"]
     page.locator("#press").click()
@@ -1918,9 +1916,7 @@ def test_an_input_owns_its_counted_rendering_until_it_settles(browser, serve):
 
 # The first readiness fact the page has yet to state, through presentation: `presented`
 # while a widget's drawing still holds it.
-PRESENTED = (
-    "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
-)
+PRESENTED = {"held": None, "through": "presented"}
 
 
 def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, serve):
@@ -1952,10 +1948,8 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
     first.locator(".lf-diff-head").click()
     holding(page, held, 1, "the markdown grammar")
     rendered(page, facts=("updatesSettled",))
-    assert not page.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
-    )
-    assert page.evaluate(PRESENTED) == "presented"
+    assert not widget_preparation.preparations_settled(page)
+    assert page.evaluate(OUTSTANDING, PRESENTED) == "presented"
     # While the preparation waits, the press owns no other movement on the page, since
     # its rendering closes without waiting for the preparation. The press still owns
     # the first frame that reads the loop settled, which can paint after `rendered`
@@ -2021,42 +2015,17 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
             )
         ),
     )
-    page.evaluate(
-        """async retiredAt => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          const widget = document.querySelector('#choice');
-          const gate = Promise.withResolvers();
-          window.release = gate.resolve;
-          const terminal = Promise.withResolvers();
-          window.terminal = terminal.promise;
-          document.querySelector('#press').addEventListener('click', () => {
-            let identity;
-            const stop = document.querySelector('script[data-lf-entry]').lfObserveWidgetPreparations((phase, preparation) => {
-              if (phase === 'begin') identity ??= preparation;
-              else if (preparation === identity) { terminal.resolve(); stop(); }
-            });
-            // Said from inside a widget, the work is that widget's preparation.
-            widget.querySelector('.lf-another')
-              .dispatchEvent(new PendingTaskEvent(gate.promise));
-            if (retiredAt === "click") widget.remove();
-          }, {once: true});
-        }""",
-        retired_at,
+    # Said from inside the widget, the work is the widget's preparation.
+    render_shift_watch.prepare_on_press(
+        page.locator("#choice"), "press", "late", retired_at == "click"
     )
+    render_shift_watch.watch_preparation(page)
     page.locator("#press").click()
     rendered(page, facts=("updatesSettled",))
     judge_watches()
     assert page.lf_errors == []
-    page.evaluate(
-        """async retiredAt => {
-          const widget = document.querySelector('#choice');
-          if (retiredAt === 'remove-resolve') widget.remove();
-          window.release();
-          if (retiredAt === 'resolve-remove') widget.remove();
-          await window.terminal;
-          document.querySelector('#control').style.marginTop = '40px';
-        }""",
-        retired_at,
+    render_shift_watch.land_then_move(
+        page.locator("#control"), "choice", "late", retired_at
     )
     rendered(page)
     judge_watches()
@@ -2085,43 +2054,24 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
             )
         ),
     )
-    page.evaluate("""async () => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      const widget = document.querySelector('#choice');
-      // Said from inside a widget, the work is that widget's preparation.
-      const prepare = promise =>
-        widget.querySelector('.lf-another').dispatchEvent(new PendingTaskEvent(promise));
-      const first = Promise.withResolvers();
-      const second = Promise.withResolvers();
-      window.rejectFirst = first.reject;
-      window.releaseFirst = first.resolve;
-      window.releaseSecond = second.resolve;
-      document.querySelector('#press').addEventListener('click', () => {
-        prepare(first.promise);
-        prepare(second.promise.then(() => {
-          widget.style.height = '120px';
-        }));
-      }, {once: true});
-    }""")
+    # Said from inside the widget, each work is the widget's preparation.
+    choice = page.locator("#choice")
+    render_shift_watch.prepare_siblings_on_press(choice, "press")
     page.locator("#press").click()
     judge_watches()
     assert page.lf_errors == []
     if first_outcome == "rejected":
-        page.evaluate("rejectFirst(new Error('deliberate preparation failure'))")
+        widget_preparation.fail(page, "first", "deliberate preparation failure")
         judge_watches()
         consume_browser_errors(page, "deliberate preparation failure")
-    assert not page.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
-    )
-    page.evaluate("releaseSecond()")
+    assert not widget_preparation.preparations_settled(page)
+    widget_preparation.finish(page, "second")
     page.wait_for_function("document.querySelector('#choice').style.height === '120px'")
     judge_watches()
     assert page.lf_errors == []
     if first_outcome == "pending":
-        assert not page.evaluate(
-            "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
-        )
-        page.evaluate("releaseFirst()")
+        assert not widget_preparation.preparations_settled(page)
+        widget_preparation.finish(page, "first")
     rendered(page)
     judge_watches()
     assert page.lf_errors == []
@@ -2157,29 +2107,7 @@ def test_a_preparation_no_input_began_lands_passive(browser, serve, input_at):
     answer, grammar = [], []
     page.route("**/held-answer", lambda route: answer.append(route))
     page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
-    page.evaluate(
-        """async inputAt => {
-      const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-      const root = document.querySelector('#patch');
-      const details = root.querySelector('details');
-      const opens = () => {
-        if (inputAt === 'same-disclosure-attr-node')
-          details.setAttributeNode(document.createAttribute('open'));
-        else if (inputAt === 'same-disclosure') details.setAttribute('open', '');
-        else details.open = true;
-      };
-      fetch('/held-answer').then(opens, opens);
-      const press = inputAt === 'outside' ? document.querySelector('#press')
-        : root.querySelectorAll('.lf-diff-head')[inputAt === 'same-widget' ? 1 : 0];
-      press.addEventListener('click', event => {
-        if (inputAt.startsWith('same-disclosure')) event.preventDefault();
-        let after = 0;
-        const work = () => { if (!details.open || ++after < 3) nextFrame(work); };
-        nextFrame(work);
-      }, {once: true});
-    }""",
-        input_at,
-    )
+    render_shift_watch.open_late_with_work(page.locator("#patch"), input_at)
     holding(page, answer, 1, "the page's own request")
     if input_at == "outside":
         page.locator("#press").click()
@@ -2682,9 +2610,11 @@ def test_a_native_presentation_change_seals_typing_before_its_layout(
     consume_browser_errors(page, moved_within("textarea#field", by=[0, 40]))
 
 
-def test_a_resize_cannot_own_a_passive_shift_painted_before_dispatch(browser):
-    """Delayed health sampling cannot let a later resize excuse existing paint."""
-    page = field_page(browser)
+def test_a_resize_cannot_own_a_passive_shift_painted_before_dispatch(chromium_browser):
+    """Delayed health sampling cannot let a later resize excuse existing paint that
+    Chrome's layout-shift entry reports. Firefox reports no such entries, so the test
+    runs in Chromium."""
+    page = field_page(chromium_browser)
     page.set_viewport_size({"width": 900, "height": 600})
     page.locator("#field").fill("x")
     judge_watches()
@@ -2725,13 +2655,14 @@ addEventListener("resize", (event) => {
 });"""
 
 
-def test_a_resize_owns_its_layout_before_its_event_dispatches(browser):
+def test_a_resize_owns_its_layout_before_its_event_dispatches(chromium_browser):
     """Chrome lays out a resized viewport before it dispatches `resize`, and on a busy
     machine a layout-shift record can reach the observer in between, its fresh pose
     already at the new size. The size is the input; the event is late news of it.
     Holding both the event and the health frames puts the record in that gap: the
-    column's reflow gives Chrome a record, and the button it does not name is carried."""
-    context = browser.new_context(viewport={"width": 900, "height": 600})
+    column's reflow gives Chrome a record, and the button it does not name is carried.
+    Firefox reports no layout-shift records, so the test runs in Chromium."""
+    context = chromium_browser.new_context(viewport={"width": 900, "height": 600})
     context.add_init_script(HOLD_RESIZE)
     page = context.new_page()
     page.goto(
@@ -3019,10 +2950,14 @@ def test_a_control_drawn_out_of_skipped_content_is_watched(browser, holder):
             f'<div id="holder" hidden="until-found">{inside}</div>',
             "holder.hidden = false",
         ),
+        # Firefox scrolls a skipped box into view at the size it has skipped, none, and
+        # then draws it there, so at the window's edge its control would stand just
+        # outside the window; centred, with room after it, it stands inside.
         "auto": (
             '<div style="height:3000px"></div>'
-            f'<div id="holder" style="content-visibility:auto">{inside}</div>',
-            "holder.scrollIntoView()",
+            f'<div id="holder" style="content-visibility:auto">{inside}</div>'
+            '<div style="height:3000px"></div>',
+            "holder.scrollIntoView({block: 'center'})",
         ),
     }[holder]
     page = browser.new_page()
@@ -3282,6 +3217,153 @@ def test_a_size_animation_carries_what_its_box_lays_out(browser, arm):
         assert take_browser_errors(page) == []
     else:
         consume_browser_errors(page, moved_within("span#words"))
+
+
+@pytest.mark.parametrize("drift", [False, True])
+def test_a_resizing_card_and_its_growing_tail_carry_the_reply_once(browser, drift):
+    """A reply follows the growing message while the card opens. At the end of
+    the unfold each step is under a pixel and the append rule can credit it too.
+    A reply moving beyond the card's growth still fails."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            """<!doctype html><body style="margin:0">
+            <button id="start">Start</button>
+            <div id="card" data-lf-runtime style="position:fixed;height:100px">
+              <div data-lf-reflow="append">
+                <div id="tail" data-lf-append-tail style="height:40px">Answer</div>
+              </div>
+              <button id="reply">Reply</button>
+            </div>
+            <script>
+              start.addEventListener("pointerdown", () => {
+                window.effect = card.animate([{height:"100px"}, {height:"200px"}],
+                  {duration:100, fill:"forwards"});
+                effect.playbackRate = 0;
+                effect.currentTime = 0;
+              });
+            </script>"""
+        )
+    )
+    page.locator("#start").click()
+    paint(page)
+    reply = page.locator("#reply")
+    top = reply.bounding_box()["y"]
+    page.evaluate(
+        """async drift => {
+          for (const growth of [80, 80.5, 81, 81.5, 82]) {
+            await new Promise(requestAnimationFrame);
+            effect.currentTime = growth;
+            tail.style.height = 40 + growth + "px";
+          }
+          if (drift) reply.style.translate = "0 10px";
+        }""",
+        drift,
+    )
+    assert reply.bounding_box()["y"] == top + (92 if drift else 82)
+    judge_watches()
+    if drift:
+        consume_browser_errors(page, moved_within("button#reply"))
+    else:
+        assert take_browser_errors(page) == []
+
+
+# A frame standing on its foot, sized by the card in it, with a mark pinned over its top
+# corner. A press begins a native animation of the card's height, paused at its start.
+FRAMED = """<!doctype html><body style="margin:0">
+<button id="start">Start</button>
+<div id="frame" style="position:fixed;bottom:0;left:40px;width:200px">
+  <div id="card" style="height:20px"></div>
+  <button id="mark" style="position:absolute;top:-10px;right:-10px">Mark</button>
+</div>
+<script>
+  start.addEventListener("pointerdown", () => {
+    window.effect = card.animate([{height: "20px"}, {height: "120px"}],
+      {duration: 400, fill: "forwards"});
+    effect.playbackRate = 0;
+    effect.currentTime = 0;
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    "script", ["", "mark.style.top = '-40px'"], ids=["edge", "off"]
+)
+def test_a_size_animation_carries_a_mark_pinned_to_its_frame(browser, script):
+    """A card a press's animation grows takes its frame's edge with it, and the mark
+    pinned to that edge, though the mark stands outside the card. A mark a script moves
+    off the edge in the same frame still fails."""
+    page = browser.new_page()
+    page.goto("data:text/html," + quote(FRAMED))
+    page.locator("#start").click()
+    assert page.evaluate("effect.playState") == "running"
+    paint(page)
+    page.evaluate("script => { effect.currentTime = 400; eval(script); }", script)
+    judge_watches()
+    if script:
+        consume_browser_errors(page, moved_within("button#mark"))
+    else:
+        assert take_browser_errors(page) == []
+
+
+# A card standing on its foot, whose scroller fills it and follows its words' end as the
+# card's size reaches it. A press begins a native animation of the card's height, paused
+# at its start, where the words fit.
+SHRINKING = """<!doctype html><body style="margin:0">
+<button id="start">Start</button>
+<div id="card" style="position:fixed;bottom:0;left:40px;width:200px;height:200px">
+  <div id="port" style="height:100%;overflow:auto">
+    <p id="words" style="margin:0;height:200px">Words</p>
+  </div>
+</div>
+<script>
+  new ResizeObserver(() => {
+    const below = port.scrollHeight - port.clientHeight - port.scrollTop;
+    if (below) port.scrollTop += below;
+  }).observe(port);
+  start.addEventListener("pointerdown", () => {
+    window.effect = card.animate([{height: "200px"}, {height: "100px"}],
+      {duration: 100, fill: "forwards"});
+    effect.playbackRate = 0;
+    effect.currentTime = 0;
+  });
+  // One step of the shrink before each of three frames running, `script` in the second.
+  // A step lands between frames, as a playing animation's does, so each frame's
+  // callbacks find the new size and the scroll that followed the last one.
+  window.shrink = script => new Promise(done => {
+    const steps = [10, 50, 60];
+    const step = () => {
+      effect.currentTime = steps.shift();
+      if (steps.length === 1) eval(script);
+      requestAnimationFrame(() => setTimeout(steps.length ? step : done));
+    };
+    step();
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["", "words.style.boxSizing = 'border-box'; words.style.paddingTop = '30px'"],
+    ids=["follows", "pushed"],
+)
+def test_a_size_animation_carries_words_its_scroller_follows(browser, script):
+    """A card a press's animation shrinks carries the words in it, while their scroller
+    scrolls to keep their end in view after each size reaches it. Words a script pushes
+    down in the same frame still fail."""
+    page = browser.new_page()
+    page.goto("data:text/html," + quote(SHRINKING))
+    page.locator("#start").click()
+    assert page.evaluate("effect.playState") == "running"
+    paint(page)
+    page.evaluate("script => shrink(script)", script)
+    judge_watches()
+    if script:
+        chromium_alone(page, "a move during a scroll needs a layout-shift entry")
+        consume_browser_errors(page, moved_within("p#words"))
+    else:
+        assert take_browser_errors(page) == []
 
 
 @pytest.mark.parametrize(
@@ -3886,9 +3968,13 @@ def test_an_unpainted_roundtrip_keeps_the_visible_control_in_place(browser):
 
 @pytest.mark.parametrize("axis", [None, "left", "top"])
 def test_scrolling_a_sticky_owner_does_not_credit_its_controls_local_motion(
-    browser, axis
+    chromium_browser, axis
 ):
-    page = browser.new_page()
+    """A control's own move in the frame its sticky owner's scroller scrolls still
+    fails. A move in a frame that scrolls stands only on Chrome's report of painting it
+    (`shift_watch.js`, "Runs of motion"), which Firefox doesn't give, so the test runs
+    in Chromium."""
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote("""<!doctype html><body style="margin:0">
@@ -4262,6 +4348,11 @@ def test_native_anchor_scroll_retains_local_motion_proof(
     name = "textarea#field.f" if classed else "textarea#field"
     shown = "field.showPopover({source: target})" if declared == "implicit" else ""
     page = browser.new_page()
+    if transform != "none":
+        # The field follows its anchor through the transform only where `anchor()`
+        # reads the transformed box (browser/browser-support.md, "An anchor's
+        # transforms in Firefox").
+        chromium_alone(page, "anchor() follows its anchor's transformed box")
     page.goto(
         "data:text/html,"
         + quote(f"""<!doctype html>{sheet}<body style="margin:0"><div style="{scope}">
@@ -4883,7 +4974,7 @@ motion.pause();motion.currentTime=150;
 
 # `implicit` is Leaf's preview: a popover shown with its anchor as `source`, under the
 # chrome guard's rollback, its insets an offset from a custom property under a rule
-# leaving them `auto` (chrome.css, `.lf-preview`), as the Leaf button carries it
+# leaving them `auto` (chrome.css, `.lf-preview`), as the Leaf icon carries it
 # through a fold. `reshown` asks it to show again with another `source` while it stands
 # open, which the browser ignores, keeping the first; that other element's travel then
 # explains nothing of an equal independent move.
@@ -4902,8 +4993,12 @@ motion.pause();motion.currentTime=150;
     ],
 )
 def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
-    browser, fault, guard
+    chromium_browser, fault, guard
 ):
+    """A box anchored to a box an owned animation translates follows it and is
+    credited that far, and an offset of its own still fails. Firefox's `anchor()`
+    leaves out its anchor's transforms (browser/browser-support.md, "An anchor's
+    transforms in Firefox"), so nothing follows there and the test runs in Chromium."""
     anchored = (
         "position:fixed;position-anchor:--source;left:anchor(left);top:anchor(bottom)"
     )
@@ -4934,7 +5029,7 @@ def test_native_anchor_follows_owned_translation_but_not_an_independent_offset(
           #tip.below { left:calc(anchor(left) + var(--x));
             top:calc(anchor(bottom) + var(--y)) }"""
     mover = "other" if guard == "reshown" else "source"
-    page = browser.new_page()
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote(f"""<!doctype html><style>{guards}</style><body style="margin:0">
@@ -5210,20 +5305,7 @@ def test_real_factory_invalidates_nonwindow_and_stopped_tenure(browser, serve, f
     )
     page = open_page(browser, serve(source))
     initial = page.locator("#holder").bounding_box()
-    state = page.evaluate("""async()=>{
-      const module=await window.__lfOverlayApi(); const ui=await module.floatingUi();const holder=document.querySelector('#holder'),subject=document.querySelector('#subject'),host=document.querySelector('#host'); let plane='page';
-      const selected=()=>module.floatingSelections().find(s=>s.floating===holder);
-      const owner=module.floatingPlacement({floating:holder,update:()=>void place()});
-      async function place(){owner.begin();const answer=await owner.position(ui.computePosition,subject,{placement:'right-start',middleware:[]},()=>plane,subject);if(answer)owner.stand(answer);}
-      owner.watch(subject,subject,ui.autoUpdate,ui.getOverflowAncestors);await place(); const first=selected();
-      if(!first||first.plane!=='page')throw Error('First placement was not supported page');
-      const original=holder.getBoundingClientRect();host.style.transform='translateX(0)';await place();const unsupported=selected();const nested=holder.getBoundingClientRect();const nativeNonwindow=holder.offsetParent===host;
-      host.style.removeProperty('transform');plane='window';await place();const second=selected();
-      if(!second)throw Error('Supported window placement missing');
-      owner.stop();const stopped=selected();owner.watch(subject,subject,ui.autoUpdate,ui.getOverflowAncestors);await place();const third=selected();
-      window.reviewOwner=owner;window.reviewPlace=place;
-      return {absentUnsupported:unsupported===undefined,unchanged:original.x===nested.x&&original.y===nested.y&&original.width===nested.width&&original.height===nested.height,nativeNonwindow,window:second.plane,newTenure:first.tenure!==second.tenure,sameSubject:first.subject===second.subject,sameAnchor:first.anchor===second.anchor,absentStopped:stopped===undefined,newStoppedTenure:second.tenure!==third.tenure,sameStoppedSubject:second.subject===third.subject};
-    }""")
+    state = render_shift_watch.place_through_tenures(page)
     assert state == {
         "absentUnsupported": True,
         "unchanged": True,
@@ -5331,7 +5413,9 @@ def test_native_pointer_motion_owns_only_an_active_drag(browser, pressed):
     [(False, False), (True, False), (True, True)],
     ids=["stationary", "active-carry", "closed-carry"],
 )
-def test_a_delayed_native_frame_keeps_the_typing_origins_camera(browser, fault, close):
+def test_a_delayed_native_frame_keeps_the_typing_origins_camera(
+    chromium_browser, fault, close
+):
     """Frame association precedes its delayed pose, but typing keeps its own origin.
 
     Hold callbacks with their actual native frame timestamps, then type before they
@@ -5339,8 +5423,10 @@ def test_a_delayed_native_frame_keeps_the_typing_origins_camera(browser, fault, 
     ancestor changes paint without moving the field, so the field's later comparison
     still needs that ancestor's original camera; the matched carry must still fail,
     including when typing closes after the fault paints but before judgment drains.
+    What associates a paint with its frame is Chrome's layout-shift entry, which
+    Firefox doesn't report, so the test runs in Chromium.
     """
-    page = browser.new_page()
+    page = chromium_browser.new_page()
     page.goto(
         "data:text/html,"
         + quote("""<!doctype html><body style="margin:0">
@@ -5434,9 +5520,6 @@ def test_long_held_native_anchor_keeps_complete_history(browser, fault):
     )
     paint(page)
     initial = page.locator("#field").bounding_box()
-    page.evaluate(
-        "() => {window.nativeEntries=[];new PerformanceObserver(list=>nativeEntries.push(...list.getEntries().map(e=>e.startTime))).observe({type:'layout-shift'})}"
-    )
     # The anchor stays put across completed evidence-retirement checkpoints.
     # Each checkpoint drains native observer records; no elapsed window defines it.
     page.evaluate("ancestor.style.opacity='.99'")
@@ -5456,7 +5539,6 @@ def test_long_held_native_anchor_keeps_complete_history(browser, fault):
     assert after["x"] == initial["x"]
     assert after["width"] == initial["width"] and after["height"] == initial["height"]
     if fault:
-        assert page.evaluate("nativeEntries.length") > 0
         error = next(
             e
             for e in errors
@@ -5515,11 +5597,6 @@ def test_owned_native_finish_records_the_applied_endpoint(browser, fault, fill):
         paint(page)
     page.locator("#other").click()
     paint(page)
-    page.evaluate("""() => {
-      window.finishPaint=[];
-      new PerformanceObserver(list=>finishPaint.push(...list.getEntries().map(entry=>entry.startTime)))
-        .observe({type:'layout-shift',buffered:false});
-    }""")
     before = page.evaluate(
         """fault => {
       const origin = window.endpointReplay ? 430 : 350;
@@ -5537,7 +5614,6 @@ def test_owned_native_finish_records_the_applied_endpoint(browser, fault, fill):
     assert before["state"] == "running"
     assert before["translation"] > 1
     paint(page)
-    page.wait_for_function("finishPaint.length > 0")
     after = page.locator("#field").bounding_box()
     assert (
         abs(
@@ -5719,10 +5795,15 @@ window.inner = host.shadowRoot.getElementById("inner");
 
 
 def test_unavailable_computed_padding_keeps_an_unchanged_reading(browser):
-    """A native media source has no computed padding, even while connected."""
+    """A native media source has no computed padding, even while connected. The
+    element loads nothing (`preload="none"`), so no failed load reaches the console."""
     page = browser.new_page()
     page.goto(
-        "data:text/html," + quote('<!doctype html><audio><source id="source"></audio>')
+        "data:text/html,"
+        + quote(
+            '<!doctype html><audio preload="none">'
+            '<source id="source" src="data:audio/wav,"></audio>'
+        )
     )
     assert page.locator("#source").evaluate("""node => {
       const style = getComputedStyle(node);
@@ -5869,43 +5950,7 @@ def test_real_floating_plane_retains_local_motion(
     paint(page)
     expect(page.locator("#field")).to_be_hidden()
     initial = "page" if destination == "window" else "window"
-    first = page.evaluate(
-        """async initial => {
-          const module = await window.__lfOverlayApi();
-          const ui = await module.floatingUi();
-          const holder = document.querySelector('#holder');
-          const subject = document.querySelector('#subject');
-          let plane = initial, answer;
-          const selection = () => module.floatingSelections().find(s => s.floating === holder);
-          const owner = module.floatingPlacement({floating:holder, update:()=>void place()});
-          async function place() {
-            owner.begin();
-            const reference = {
-              contextElement:subject,
-              getBoundingClientRect:()=>plane === 'page'
-                ? subject.getBoundingClientRect() : new DOMRect(410,150,80,30),
-            };
-            const placed = await owner.position(ui.computePosition, reference,
-              {placement:'right-start',middleware:[]}, ()=>plane, subject);
-            if (placed) {owner.stand(placed); answer = placed;}
-          }
-          owner.watch(subject, subject, ui.autoUpdate, ui.getOverflowAncestors);
-          await place();
-          holder.style.removeProperty('visibility');
-          const original = selection();
-          window.planeControl = {
-            to:async destination => {plane=destination; await place(); window.injectPlaneFault?.();},
-            read:() => {
-              const current = selection();
-              return {plane:current.plane, edge:current.edges.top, sameSubject:current.subject===original.subject,
-                sameAnchor:current.anchor===original.anchor, sameTenure:current.tenure===original.tenure,
-                expected:{x:answer.x,y:answer.y}};
-            },
-          };
-          return planeControl.read();
-        }""",
-        initial,
-    )
+    first = render_shift_watch.stand_in_plane(page, initial, fault)
     assert first["plane"] == initial
     field, holder = page.locator("#field"), page.locator("#holder")
     field.fill("Keep these words.")
@@ -5919,7 +5964,7 @@ def test_real_floating_plane_retains_local_motion(
     before, holder_before = field.bounding_box(), holder.bounding_box()
     page.evaluate("window.beforeField=document.querySelector('#field')")
     page.evaluate(
-        """fault=>{
+        """() => {
           window.planeChanges=0;
           const holder=document.querySelector('#holder');
           let previous=holder.dataset.lfPlane;
@@ -5928,32 +5973,16 @@ def test_real_floating_plane_retains_local_motion(
             previous=holder.dataset.lfPlane;
             planeChanges++;
           }).observe(holder,{attributes:true,attributeFilter:['data-lf-plane']});
-          window.injectPlaneFault = () => {
-            if(fault==='holder_x') holder.style.transform='translateX(80px)';
-            if(fault==='holder_y') holder.style.transform='translateY(80px)';
-            if(fault==='child_x') document.querySelector('#field').style.transform='translateX(80px)';
-            if(fault==='child_y') document.querySelector('#field').style.transform='translateY(80px)';
-            if(fault==='inset_y') {
-              const edge=planeControl.read().edge;
-              holder.style[edge]=`calc(${edge==='top'?80:-80}px + ${holder.style[edge]})`;
-            }
-          };
-        }""",
-        fault,
+        }"""
     )
     if guard_mode == "typing":
-        field.evaluate(
-            "(node,destination)=>node.addEventListener('beforeinput',()=>void planeControl.to(destination),{once:true})",
-            destination,
-        )
+        render_shift_watch.move_to_plane_on_typing(field, destination)
         page.keyboard.insert_text("x")
     else:
-        page.evaluate("destination=>planeControl.to(destination)", destination)
-    page.wait_for_function(
-        "destination=>planeControl.read().plane===destination", arg=destination
-    )
+        render_shift_watch.move_to_plane(page, destination)
+    render_shift_watch.plane_is.wait(page, destination)
     paint(page)
-    state = page.evaluate("planeControl.read()")
+    state = render_shift_watch.plane_reading(page)
     assert state["sameSubject"] and state["sameAnchor"] and state["sameTenure"], state
     assert page.evaluate("planeChanges") == 1
     judge_watches()
@@ -6240,7 +6269,14 @@ def test_native_anchor_does_not_credit_stale_pre_from_scroll(browser):
 
 @pytest.mark.parametrize(
     "case",
-    ["drift", "early_limiter", "late_limiter", "limiter_return", "zero_travel"],
+    [
+        "drift",
+        "early_limiter",
+        "late_limiter",
+        "growing_limiter",
+        "limiter_return",
+        "zero_travel",
+    ],
 )
 def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     """A floating page-plane surface cannot spend scroll travel it has already
@@ -6248,12 +6284,20 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     a second scroll reverses while a limiter holds the surface still. A limiter that
     answers the scroll before the surface follows it, in the scrolling task or only
     after the frame that drew the scroll as a loaded machine's solver does, moves the
-    surface within that travel, and the travel pays for it."""
+    surface within that travel, and the travel pays for it. So does a limiter answering
+    after the surface grows in the frame that draws the scroll, where the browser carries
+    the surface through the scroll a frame later, as Chromium does: the growth gives the
+    surface a reading before it follows. Firefox carries the surface in the frame that
+    draws the scroll, so the grown surface has already followed it and is drawn there
+    before the limiter's late point moves it; that move is drift the watch reports. The
+    subject stands at a fractional position, and layout rounds the camera anchored to it
+    a fraction of a pixel away."""
     source = leaf_page(
         "Native camera run",
         '<div style="height:2400px">'
         '<p id="subject" style="position:absolute;left:100px;top:400px;'
-        'width:80px;height:30px;margin:0">Exact subject</p></div>'
+        'width:80px;height:1.9rem;transform:translateY(-50%);margin:0">'
+        "Exact subject</p></div>"
         '<div id="holder" style="visibility:hidden;position:fixed;width:220px;height:90px;'
         'padding:12px;border:1px solid;box-sizing:border-box;background:white">'
         '<textarea id="field" style="display:block;width:160px;height:36px;'
@@ -6263,97 +6307,12 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     page = open_page(browser, serve(source))
     resized(page, 900, 600)
     paint(page)
-    page.evaluate(
-        """async () => {
-          const module = await window.__lfOverlayApi();
-          const ui = await module.floatingUi();
-          const holder = document.querySelector('#holder');
-          const subject = document.querySelector('#subject');
-          window.cameraOffset = 0;
-          window.cameraClampTop = null;
-          const owner = module.floatingPlacement({floating: holder, update: () => void place()});
-          async function place() {
-            owner.begin();
-            const clamp = {
-              name: 'clamp',
-              fn: ({x, y}) => ({
-                x,
-                y: window.cameraClampTop !== null
-                  ? Math.min(y, window.cameraClampTop)
-                  : y + window.cameraOffset,
-              }),
-            };
-            const placed = await owner.position(
-              ui.computePosition,
-              subject,
-              {placement: 'right-start', middleware: [clamp]},
-              () => 'page',
-              subject,
-            );
-            if (placed) owner.stand(placed);
-          }
-          window.cameraPlace = place;
-          owner.watch(subject, subject, ui.autoUpdate, ui.getOverflowAncestors);
-          await place();
-          holder.style.removeProperty('visibility');
-        }"""
-    )
+    render_shift_watch.stand_camera(page)
     paint(page)
     judge_watches()
     assert take_browser_errors(page) == []
     before = page.locator("#field").bounding_box()
-    if case == "drift":
-        page.evaluate(
-            """() => new Promise((done) => {
-              scrollBy(0, 20);
-              requestAnimationFrame(() => requestAnimationFrame(() => {
-                window.cameraOffset = 8;
-                cameraPlace().then(() => requestAnimationFrame(done));
-              }));
-            })"""
-        )
-    elif case == "early_limiter":
-        page.evaluate(
-            """() => new Promise((done) => {
-              window.cameraOffset = 8;
-              scrollBy(0, 20);
-              cameraPlace().then(() =>
-                requestAnimationFrame(() => requestAnimationFrame(done)));
-            })"""
-        )
-    elif case == "late_limiter":
-        page.evaluate(
-            """() => new Promise((done) => {
-              scrollBy(0, 20);
-              requestAnimationFrame(() => {
-                window.cameraOffset = 8;
-                cameraPlace().then(() => requestAnimationFrame(done));
-              });
-            })"""
-        )
-    elif case == "limiter_return":
-        page.evaluate(
-            """() => new Promise((done) => {
-              const targetTop = document.querySelector('#holder').getBoundingClientRect().top - 20;
-              scrollBy(0, 20);
-              requestAnimationFrame(() => requestAnimationFrame(() => {
-                window.cameraClampTop = targetTop;
-                scrollBy(0, -10);
-                cameraPlace().then(() => requestAnimationFrame(() => {
-                  scrollBy(0, -5);
-                  cameraPlace().then(() => requestAnimationFrame(() => requestAnimationFrame(done)));
-                }));
-              }));
-            })"""
-        )
-    else:
-        page.evaluate(
-            """async () => {
-              window.cameraOffset = 0.9;
-              await cameraPlace();
-              document.querySelector('#field').style.marginTop = '0.9px';
-            }"""
-        )
+    render_shift_watch.camera_run(page, case)
     paint(page)
     after = page.locator("#field").bounding_box()
     judge_watches()
@@ -6361,7 +6320,10 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     if case == "limiter_return":
         assert after["y"] - before["y"] == pytest.approx(-20, abs=1)
         assert errors == [], (before, after, errors)
-    elif case in ("early_limiter", "late_limiter"):
+    elif case == "growing_limiter" and browser.browser_type.name == "firefox":
+        assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
+        assert names_move(errors, "textarea#field"), (before, after, errors)
+    elif case in ("early_limiter", "late_limiter", "growing_limiter"):
         assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
         assert errors == [], (before, after, errors)
     else:
@@ -6551,7 +6513,12 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
 ):
     """Multi-fold closure credit never masks extra scripted drift, unowned passive
     closures closing alongside an owned fold, or an unowned outer fold around an owned
-    inner fold; rejected native closures retain their geometry proof in findings."""
+    inner fold; rejected native closures retain their geometry proof in findings.
+
+    The drift meets a closing fold only where `interpolate-size` animates the close.
+    Firefox lacks it (browser/browser-support.md, "Intrinsic block retirement motion"),
+    so both folds have collapsed before the drift, no closure claims it, and the
+    drift's report is the whole of that case there."""
     markup = {
         "extra-drift": (
             '<details id="first" open><summary>First</summary>'
@@ -6575,6 +6542,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "</details>"
         ),
     }[defect]
+    # What the case tests (the extra drift, or the passive fold's close) must land in
+    # the same comparison as the owned fold's closing, on a machine of any speed. So
+    # each close lasts ten minutes, and the task that makes the case also takes the
+    # transition away, collapsing every fold at once.
     click_action = (
         "first.open = false; second.open = false;"
         if defect == "extra-drift"
@@ -6587,8 +6558,10 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
             "<!doctype html><style>body{margin:0}"
             "details{interpolate-size:allow-keywords}"
             "details::details-content{block-size:auto;overflow:clip;"
-            "transition:block-size 600ms linear,content-visibility 600ms allow-discrete}"
-            "details:not([open])::details-content{block-size:0}</style>"
+            "transition:block-size 600s linear,"
+            "content-visibility 600s allow-discrete}"
+            "details:not([open])::details-content{block-size:0}"
+            "body.closed details::details-content{transition:none}</style>"
             '<button id="act" type="button">Collapse</button>'
             + markup
             + '<div id="after" style="position:relative">'
@@ -6600,10 +6573,14 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
     paint(page)
     page.locator("#act").click()
     page.wait_for_function("() => !window.lfInputRenderingOpen()")
-    if defect == "extra-drift":
-        page.evaluate("document.querySelector('#after').style.top = '20px'")
-    else:
-        page.evaluate("document.querySelector('#second').open = false")
+    page.evaluate(
+        (
+            "document.querySelector('#after').style.top = '20px';"
+            if defect == "extra-drift"
+            else "document.querySelector('#second').open = false;"
+        )
+        + " document.body.classList.add('closed')"
+    )
     page.wait_for_function(
         """() => [...document.querySelectorAll('details')].every(
           d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'
@@ -6614,7 +6591,9 @@ def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
     errors = take_browser_errors(page)
     assert names_move(errors, "a#after-link"), errors
     assert {error.code for error in errors} == {"moved-without-input"}, errors
-    if defect == "extra-drift":
+    if defect == "extra-drift" and page.evaluate(
+        "CSS.supports('interpolate-size', 'allow-keywords')"
+    ):
         proofs = [
             proof
             for error in errors

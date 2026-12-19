@@ -1,14 +1,15 @@
 /* A playground keeps its authored stage and `<form method="dialog">` unwrapped as direct
  * children of `<lf-playground>`:
- * - `<form method="dialog">` holds local Preview/Scene controls (excluded from submit and
- *   Reset, forwarded to `<lf-sample>`) in a detached neutral Preview bar.
+ * - `<form method="dialog">` holds local scene controls (excluded from submit and Reset,
+ *   forwarded to `<lf-sample>`) in a detached neutral Scene bar.
  * - `.lf-playground-controls` wraps `<lf-playground-preset>` buttons, `<aside>` shared
- *   Choice controls, and (when `<aside>` or `controls="rail"` is present) actions into
+ *   choices, and (when `<aside>` or `controls="rail"` is present) actions into
  *   one sticky `inline-size` container placed in row 1 by default or column 2 at
  *   `>= 44rem` with `controls="rail"`.
  * - Everything else is the unwrapped stage, with no `overflow: clip` pane wrapper.
  * - Leaf adds `<footer class="lf-playground-actions">` unless `explore` is set or a child
- *   widget reports `actions: true` through `PlaygroundShare`. */
+ *   widget reports `actions: true` through `PlaygroundShare`. An `explore` playground
+ *   sends nothing, so its `<aside>` carries no Choices label. */
 lf-playground {
   --lf-block-frame: 1;
   --lf-playground-top: var(--lf-top);
@@ -41,8 +42,7 @@ lf-playground > :where(:not(form.lf-playground-form)) {
   min-inline-size: 0;
 }
 
-/* Neutral Preview/Scene bar (`<form method="dialog">`), shared by top bar and rail
- * layouts. */
+/* Neutral Scene bar (`<form method="dialog">`), shared by top bar and rail layouts. */
 lf-playground > form[method="dialog" i] {
   grid-row: 2;
   display: flex;
@@ -66,7 +66,7 @@ lf-playground:not([controls="rail"]) > aside::before {
 }
 
 lf-playground > form[method="dialog" i]::before {
-  content: "Preview";
+  content: "Scene";
   flex: none;
   inline-size: 100%;
   color: var(--lf-muted);
@@ -127,12 +127,25 @@ lf-playground > .lf-playground-controls {
   & > footer.lf-playground-actions {
     grid-column: 1 / -1;
     grid-row: 3;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
     padding: 10px var(--lf-playground-pad, 16px);
-    justify-content: flex-start;
-  }
 
-  & > footer.lf-playground-actions > .lf-playground-submit {
-    margin-inline-start: auto;
+    & > .lf-playground-submit {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      inline-size: 100%;
+      margin-inline-start: 0;
+    }
+
+    & > .lf-playground-revert {
+      justify-self: start;
+    }
+
+    & > .lf-playground-unavailable {
+      grid-column: 1 / -1;
+      text-align: start;
+    }
   }
 
   @container lf-playground-controls (width >= 34rem) {
@@ -147,11 +160,20 @@ lf-playground > .lf-playground-controls {
       grid-column: 1;
     }
 
+    &:not(:has(> aside)) > footer.lf-playground-actions {
+      display: flex;
+      justify-content: flex-start;
+
+      & > .lf-playground-submit {
+        inline-size: auto;
+        margin-inline-start: auto;
+      }
+    }
+
     &:has(> aside) > footer.lf-playground-actions {
       grid-column: 2;
       grid-row: 2;
       align-self: stretch;
-      display: grid;
       grid-template-columns: 1fr auto auto;
       align-content: center;
       justify-content: end;
@@ -161,9 +183,7 @@ lf-playground > .lf-playground-controls {
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-submit {
-      grid-column: 1 / -1;
-      grid-row: 1;
-      margin-inline-start: 0;
+      inline-size: auto;
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-reset {
@@ -176,15 +196,14 @@ lf-playground > .lf-playground-controls {
       grid-row: 2;
     }
 
-    &:has(> aside) > footer.lf-playground-actions > .lf-playground-edited {
-      grid-column: 1 / -1;
-      inline-size: 0;
-      min-inline-size: 100%;
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-revert {
+      grid-column: 1;
+      grid-row: 2;
     }
 
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-unavailable {
-      grid-column: 1 / -1;
       max-inline-size: 16rem;
+      text-align: end;
     }
   }
 }
@@ -235,7 +254,7 @@ lf-playground:not([controls="rail"]) {
   row-gap: var(--lf-sp-3);
 
   /* Frame top-bar playgrounds inside one outer shell whenever Leaf draws top controls
-   * or a Preview bar; stage-only card grids without top controls stay frameless. */
+   * or a Scene bar; stage-only card grids without top controls stay frameless. */
   &:has(> .lf-playground-controls, > form[method="dialog" i], > aside) {
     --lf-ground: var(--lf-field);
     --lf-playground-pad: var(--lf-sp-3);
@@ -287,9 +306,9 @@ lf-playground:not([controls="rail"]) {
     background-repeat: no-repeat;
   }
 
-  & > .lf-playground-controls > aside::before,
-  & > aside::before {
-    content: "Choice";
+  &:not([explore]) > .lf-playground-controls > aside::before,
+  &:not([explore]) > aside::before {
+    content: "Choices";
     flex: none;
     inline-size: 100%;
     color: var(--lf-accent);
@@ -325,7 +344,7 @@ lf-playground:not([controls="rail"]) {
 
 /* Moves `.lf-playground-controls` into a sticky right column at `>= 44rem` (matching
  * `layouts.css`'s enclosing container). Below `44rem`, the 1-column grid uses
- * `row-gap` so adjacent parts (controls, Preview bar, stage, output) stay separated
+ * `row-gap` so adjacent parts (controls, Scene bar, stage, output) stay separated
  * in any order and a missing deck leaves no top margin; at `>= 44rem`, it swaps
  * to margins so `span 100` creates no phantom gaps across empty tracks. */
 lf-playground[controls="rail"] {
@@ -431,7 +450,7 @@ lf-playground[controls="rail"] {
       --lf-holds-height: 0;
     }
 
-    /* Single-stage workspace: controls and Preview take `auto` rows above the bounded
+    /* Single-stage workspace: controls and Scene take `auto` rows above the bounded
      * stage track (keeping `max(12rem, 50dvh)` floor so dense top bars never collapse
      * `contain: size` to 0 px). */
     lf-playground:has(> [data-lf-scroll="preview"]) {
@@ -509,12 +528,13 @@ lf-playground[controls="rail"] {
   & :where(output) {
     color: var(--lf-muted);
     font: var(--lf-font-code);
+    font-variant-numeric: tabular-nums;
   }
 }
 
 /* Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` take kernel
  * radio capsules via `--lf-radio-group: 1` (idioms.css, `@layer lf-idioms`); this
- * scope adds only the neutral Preview selection ink, standalone `button[aria-pressed]`
+ * scope adds only the neutral Scene selection ink, standalone `button[aria-pressed]`
  * toggles, `<small>` option tooltips, and preset-aim highlights. */
 @scope (
   lf-playground > aside,
@@ -606,7 +626,7 @@ lf-playground[controls="rail"] {
     border-color: var(--lf-rule);
     background: light-dark(var(--lf-card), var(--lf-chip));
   }
-  /* Neutral selected ink for local Preview controls (`<form method="dialog">`); both
+  /* Neutral selected ink for local Scene controls (`<form method="dialog">`); both
    * radio groups and standalone `button[aria-pressed]` toggles keep the raised thumb. */
   :where(
     form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
@@ -640,10 +660,11 @@ lf-playground[controls="rail"] {
     }
   }
   @media (hover: hover) {
-    :where(:scope button[aria-pressed="false"]):hover {
+    :where(:scope button[aria-pressed="false"]:enabled):hover {
       color: var(--lf-ink);
-      text-decoration-line: underline;
-      text-underline-offset: var(--lf-link-underline-offset);
+    }
+    :where(:scope button[aria-pressed="false"]:enabled):hover::before {
+      background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
     }
   }
   :scope fieldset > label:has(> input[type="radio"][data-lf-playground-aimed]) {
@@ -708,30 +729,6 @@ lf-playground[controls="rail"] {
       margin: 0;
     }
   }
-  lf-playground > .lf-playground-controls > footer.lf-playground-actions {
-    display: grid;
-    grid-template-columns: auto auto 1fr;
-
-    & > .lf-playground-submit {
-      grid-column: 1 / -1;
-      grid-row: 1;
-      inline-size: 100%;
-      margin-inline-start: 0;
-    }
-
-    & > .lf-playground-edited {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      flex-direction: column;
-      align-items: flex-start;
-      text-align: start;
-    }
-
-    & > .lf-playground-unavailable {
-      grid-column: 1 / -1;
-      text-align: start;
-    }
-  }
 }
 
 /* ---------- Presets, outputs, actions, and popover ---------- */
@@ -788,19 +785,11 @@ lf-playground-output output {
         var(--lf-reach-room)
     )
     var(--lf-sp-2);
-}
 
-.lf-playground-edited {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: var(--lf-sp-1) var(--lf-sp-2);
-  padding-block: calc(2 * var(--lf-reach-room));
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-  text-align: end;
+  & > .lf-playground-revert {
+    font: var(--lf-font-small);
+    --lf-line: var(--lf-icon-action-face);
+  }
 }
 
 .lf-playground-unavailable {

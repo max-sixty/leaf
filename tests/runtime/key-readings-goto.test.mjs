@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
   PickerKeys,
   createSelectMode,
@@ -29,11 +29,11 @@ test("Select mode's way out says where it goes as search opens over the hints", 
     t,
     PickerKeys,
     pickerLayer(() => picker).pipe(
-      Layer.provide(Notifications.layer),
+      Layer.provide(Notifications.layer(() => false)),
       Layer.provide(documentRuntime.layer),
     ),
   );
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const control = () => document.createElement("button");
   picker = createSelectMode({
     commentOnTarget: () => {},
@@ -44,7 +44,7 @@ test("Select mode's way out says where it goes as search opens over the hints", 
   });
   t.after(async () => {
     picker.closeSelectMode();
-    setAnchoringReady(false);
+    pageScriptsRan.set(false);
   });
   await settled();
   // What Escape does next, as the reading names it.

@@ -5,10 +5,10 @@ from html import escape
 from itertools import pairwise
 
 import pytest
+from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_harness import (
-    before_landing_frame,
     consume_browser_errors,
     holding,
     leaf_page,
@@ -163,20 +163,10 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
     datum = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
     expect(datum).to_be_in_viewport()
     page.locator("h1").click()
-    before_landing_frame(
-        page,
-        """window.__lfCheckApi().then((check) => () => {
-          queueMicrotask(async () => {
-            window.datumArrived = await check.getService(check.PageNavigation).navigateToDatum(
-              { id: 'files', tag: 'lf-file-tree', scope: { kind: 'page' } },
-              'for',
-              '["app.py","new",1]');
-          });
-        })""",
-    )
+    render_diff_controls.go_to_datum_before_landing(page, '["app.py","new",1]')
     page.keyboard.press("t")
-    page.wait_for_function("window.datumArrived !== undefined")
-    assert page.evaluate("datumArrived")
+    arrival = render_diff_controls.datum_arrival.wait(page)
+    assert arrival.json_value() == "arrived"
     scroll_settled(page)
     expect(datum).to_be_focused()
     box = datum.bounding_box()
@@ -256,7 +246,16 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
 
     # An explicit URL fragment for another file still overrides the tab's kept active
     # file on reload, opening a file that booted `hidden="until-found"`.
-    page.evaluate('() => history.replaceState(null, "", \'#patch:["app.py","file"]\')')
+    # Redirect the reload itself. replaceState starts a same-document trip to
+    # the other file, so the outgoing page can pick it before the reload.
+    document = page.url.split("#")[0]
+    page.route(
+        document,
+        lambda route: route.fulfill(
+            status=302, headers={"Location": document + '#patch:["app.py","file"]'}
+        ),
+        times=1,
+    )
     page.reload()
     wait_until_ready(page)
     expect(first).to_be_visible()
@@ -435,9 +434,9 @@ diff --git a/other.md b/other.md
     holding(page, held, 1, "the lazy Markdown grammar")
     try:
         one_frame(page)
-        assert not page.evaluate(
-            "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
-        ), "registered source preparation must keep rendering pending"
+        assert not widget_preparation.preparations_settled(page), (
+            "registered source preparation must keep rendering pending"
+        )
     finally:
         held[0].continue_()
     rendered(page)
@@ -482,18 +481,13 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     assert diff.evaluate(paints) == page_paint
 
     expect(press).to_have_accessible_name("Expand all files")
-    diff.evaluate(
-        """node => {
-          node.layouts = 0;
-          node.addEventListener('lf-layout', () => node.layouts++);
-        }"""
-    )
+    render_diff_controls.count_layouts(diff)
     press.click()
     for index in range(3):
         expect(folds.nth(index)).to_have_attribute("open", "")
     rendered(page)
-    # One press asks for one thread pass, however many files it opens.
-    assert diff.evaluate("node => node.layouts") == 1
+    # One press says the layout changed once, however many files it opens.
+    assert render_diff_controls.layouts_said(page) == 1
     expect(folds.locator("[data-line]")).to_have_count(6)
     expect(press).to_have_accessible_name("Collapse all files")
 
@@ -883,7 +877,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
         leaf_page(
             "Live patch review",
             f'<h1>Review</h1><details id="review" open><summary>Patch review</summary>'
-            f'<lf-diff id="patch" overflow="scroll"><pre>{escape(patch)}</pre></lf-diff></details>',
+            f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff></details>',
             head="<style>main { width: 492px; max-width: calc(100% - 48px); padding: 0; }</style>",
         )
     )
@@ -975,7 +969,10 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     page = open_page(browser, url)
     tree = page.locator("#project-files")
-    assert tree.bounding_box()["height"] == 280, "flow keeps the authored height"
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert tree.bounding_box()["height"] == pytest.approx(280, abs=0.01), (
+        "flow keeps the authored height"
+    )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
     expect(row).to_be_visible()
     row.click()
@@ -1441,9 +1438,9 @@ def test_a_second_toggle_before_the_next_frame_holds(browser, serve):
         }), {once: true});
         summary.click();
       };
-      summary.click();
-      requestAnimationFrame(again);
+      summary.addEventListener('click', () => requestAnimationFrame(again), {once: true});
     }""")
+    details.locator("summary").click()
     page.wait_for_function("() => window.secondToggle !== undefined")
     # The second `toggle` reports the press's own change rather than one a write of
     # `open` merged away.

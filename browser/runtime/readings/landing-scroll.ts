@@ -113,7 +113,6 @@
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { onUserInput } from "../dom/user-inputs.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import { ringBox } from "../dom/focus-box.js";
 import {
@@ -864,35 +863,25 @@ function landsStill(target: LandingTarget, block: ScrollLogicalPosition) {
 export const keepInBand = (where: Destination) =>
   scrollIntoReadingBand(where, "nearest", "instant", { held: true });
 
-// A Tab's arrival (see the header), read once the browser's own reveal has moved: at
-// the next render, or at the user's next key where that comes first. The key's readers
-// then find the page as the same keys typed slowly leave it: a control Tab reached
-// under the floating panel, which this landing brings above it, is where the user is
-// (user-place.js, `focusPlace`), so Enter pressed before the frame follows it rather
-// than letting go of it.
-// The arrival hears the user's inputs only while it waits. A pointer press aims where
-// things are drawn, so only a key lands it early.
-let arrival: { node: Element; render: number; stop: () => void } | null = null;
-function landArrival(node: Element) {
-  if (arrival?.node === node) {
-    cancelRender(arrival.render);
-    arrival.stop();
-    arrival = null;
-  }
-  if (deepFocus() !== node) return;
-  scrollIntoView(node, { block: "nearest" });
+// A Tab's arrival (see the header) lands once the browser's own reveal has moved: at
+// the next render, or at the user's next key if that comes first. The let-go
+// (panel/page-keys/controller.js) lands a waiting arrival before it reads where the
+// user is, so a key pressed before the frame finds the page as it stands after the
+// frame. A control Tab reached under the floating panel is brought
+// above it and is where the user is (user-place.js, `focusPlace`), so a Tab or Enter
+// pressed before the frame acts from the control rather than letting go of it. A
+// pointer press aims where things are drawn, so only a key lands an arrival early.
+let arrival: { node: Element; render: number } | null = null;
+/** Land the Tab's arrival that still waits for its render, if one does. */
+export function landArrival() {
+  if (!arrival) return;
+  const { node, render } = arrival;
+  arrival = null;
+  cancelRender(render);
+  if (deepFocus() === node) scrollIntoView(node, { block: "nearest" });
 }
 onCurrentLocation((node: Element | null, cause: string | null) => {
   if (cause !== "step" || !node) return;
-  if (arrival) {
-    cancelRender(arrival.render);
-    arrival.stop();
-  }
-  arrival = {
-    node,
-    render: nextRender(() => landArrival(node)),
-    stop: onUserInput((event) => {
-      if (event.type === "keydown") landArrival(node);
-    }),
-  };
+  if (arrival) cancelRender(arrival.render);
+  arrival = { node, render: nextRender(landArrival) };
 });

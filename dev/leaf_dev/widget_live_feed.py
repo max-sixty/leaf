@@ -10,66 +10,33 @@ Verifies on a disposable live copy in headless Chromium that:
 """
 
 import re
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from playwright.sync_api import Page
 
 from leaf.source.layer import package_files
 from leaf.source.package_lint import local_package_dirs
 from leaf.source.registry.contract import read_registry_declarations
 from leaf.source.render_probes import rendered
-from leaf_dev import ROOT
-from leaf_dev.browser import headless_shell, load, settle, tab
-from leaf_dev.serving import ServedPage, live_copies
+from leaf_dev.serving import ServedPage
+from leaf_dev.widget_operate import Verdict, grade_widget
 
 _CONTAINER_QUERY = re.compile(r"@container\b", re.IGNORECASE)
 
-_INSPECT_FEED_JS = """(el) => {
-  const roots = el.shadowRoot ? [el.shadowRoot, el] : [el];
-  const ages = [];
-  for (const root of roots) {
-    for (const age of root.querySelectorAll("lf-age")) {
-      ages.push({
-        datetime: age.getAttribute("datetime") || "",
-        text: (age.shadowRoot?.textContent || "").trim(),
-      });
-    }
-  }
-  const candidates = [el];
-  for (const root of roots) {
-    for (const node of root.querySelectorAll("*")) {
-      candidates.push(node);
-    }
-  }
-  let scroller = null;
-  for (const node of candidates) {
-    const cs = getComputedStyle(node);
-    const scrollsY = cs.overflowY === "auto" || cs.overflowY === "scroll";
-    if (scrollsY && node.scrollHeight > node.clientHeight + 4) {
-      scroller = {
+_SCROLLER_JS = """nodes => {
+  for (const node of nodes) {
+    const { overflowY } = getComputedStyle(node);
+    if (["auto", "scroll"].includes(overflowY) && node.scrollHeight > node.clientHeight + 4)
+      return {
         tag: node.tagName.toLowerCase(),
         scrollTop: node.scrollTop,
         clientHeight: node.clientHeight,
         scrollHeight: node.scrollHeight,
-        overflowY: cs.overflowY,
+        overflowY,
       };
-      break;
-    }
   }
-  return {
-    dataBound: el.getAttribute("data-bound"),
-    ages,
-    scroller,
-  };
+  return null;
 }"""
-
-
-def _result(passed: bool, reason: str, **details) -> dict:
-    return {
-        "pass": passed,
-        "score": float(passed),
-        "reason": reason,
-        "metadata": {"widget_live_feed": details},
-    }
 
 
 def _package_declaration(page: Path) -> tuple[bool, bool, bool]:
@@ -91,91 +58,62 @@ def _package_declaration(page: Path) -> tuple[bool, bool, bool]:
     return declared, bound_end, container_query
 
 
-def _operate(
-    served: ServedPage,
-    declared: bool,
-    declared_bound_end: bool,
-    uses_container_query: bool,
-) -> dict:
-    pageerrors: list[str] = []
-    with headless_shell() as browser, tab(browser) as view:
-        view.on("pageerror", lambda error: pageerrors.append(str(error)))
-        load(view, served.address)
-        settle(view)
-        rendered(view)
+def _operate(view: Page, served: ServedPage) -> Verdict:
+    rendered(view)
 
-        feeds = view.locator("lf-event-feed")
-        if feeds.count() == 0:
-            return _result(False, "no <lf-event-feed> element on page")
-        info = feeds.first.evaluate(_INSPECT_FEED_JS)
+    feed = view.locator("lf-event-feed").first
+    if not feed.count():
+        return False, "no <lf-event-feed> element on page", {}
 
-        problems: list[str] = []
-        if not declared:
-            problems.append("no local package declares <lf-event-feed>")
-        if not declared_bound_end and info["dataBound"] != "end":
-            problems.append(
-                '<lf-event-feed> neither declares `"bound": "end"` in registry.json '
-                'nor sets `data-bound="end"`'
-            )
-        if not uses_container_query:
-            problems.append(
-                "local package CSS has no `@container` rule for container-width adaptation"
-            )
-        valid_ages = [a for a in info["ages"] if a["datetime"] and a["text"]]
-        if len(valid_ages) < 5:
-            problems.append(
-                f"expected at least 5 rendered `<lf-age datetime=…>` elements with relative text, found {len(valid_ages)}"
-            )
-        scroller = info["scroller"]
-        if scroller is None:
-            problems.append(
-                "no overflowing scrolling container (`overflow-y: auto|scroll` with `scrollHeight > clientHeight`) found inside <lf-event-feed>"
-            )
-        else:
-            gap = scroller["scrollHeight"] - (
-                scroller["scrollTop"] + scroller["clientHeight"]
-            )
-            if scroller["scrollTop"] <= 0 or gap > 32:
-                problems.append(
-                    f"feed did not open at the bottom (scrollTop={scroller['scrollTop']}, "
-                    f"clientHeight={scroller['clientHeight']}, scrollHeight={scroller['scrollHeight']})"
-                )
-        if pageerrors:
-            problems.append(f"page errors: {'; '.join(pageerrors)}")
-
-        passed = not problems
-        return _result(
-            passed,
-            "; ".join(problems)
-            or f"<lf-event-feed> opened at bottom with {len(valid_ages)} live <lf-age> timestamps and @container styling",
-            declared=declared,
-            declared_bound_end=declared_bound_end,
-            uses_container_query=uses_container_query,
-            age_count=len(valid_ages),
-            scroller=scroller,
-            pageerrors=pageerrors,
+    declared, declared_bound_end, uses_container_query = _package_declaration(
+        served.directory
+    )
+    problems: list[str] = []
+    if not declared:
+        problems.append("no local package declares <lf-event-feed>")
+    if not declared_bound_end and feed.get_attribute("data-bound") != "end":
+        problems.append(
+            '<lf-event-feed> neither declares `"bound": "end"` in registry.json '
+            'nor sets `data-bound="end"`'
         )
+    if not uses_container_query:
+        problems.append(
+            "local package CSS has no `@container` rule for container-width adaptation"
+        )
+    age_count = feed.locator("lf-age").evaluate_all("""ages => ages.filter(
+        age => age.getAttribute("datetime") && age.shadowRoot?.textContent.trim()
+    ).length""")
+    if age_count < 5:
+        problems.append(
+            f"expected at least 5 rendered `<lf-age datetime=…>` elements with relative text, found {age_count}"
+        )
+    scroller = feed.locator(":scope, *").evaluate_all(_SCROLLER_JS)
+    if scroller is None:
+        problems.append(
+            "no overflowing scrolling container (`overflow-y: auto|scroll` with `scrollHeight > clientHeight`) found inside <lf-event-feed>"
+        )
+    else:
+        gap = scroller["scrollHeight"] - (
+            scroller["scrollTop"] + scroller["clientHeight"]
+        )
+        if scroller["scrollTop"] <= 0 or gap > 32:
+            problems.append(
+                f"feed did not open at the bottom (scrollTop={scroller['scrollTop']}, "
+                f"clientHeight={scroller['clientHeight']}, scrollHeight={scroller['scrollHeight']})"
+            )
+    return (
+        not problems,
+        "; ".join(problems)
+        or f"<lf-event-feed> opened at bottom with {age_count} live <lf-age> timestamps and @container styling",
+        {
+            "declared": declared,
+            "declared_bound_end": declared_bound_end,
+            "uses_container_query": uses_container_query,
+            "age_count": age_count,
+            "scroller": scroller,
+        },
+    )
 
 
 def get_assert(output: str, context: dict) -> dict:
-    response = context["providerResponse"]
-    if response.get("error"):
-        return {"pass": False, "score": 0.0, "reason": f"unscored: {response['error']}"}
-    metadata = response["metadata"]
-    page = Path(metadata["work"]) / "page"
-    if not (page / "index.html").is_file() or not (page / "events.jsonl").is_file():
-        return _result(False, f"no initialized page at {page}")
-    declared, declared_bound_end, uses_container_query = _package_declaration(page)
-    payload = Path(metadata["payload"]) if metadata.get("payload") else ROOT
-    try:
-        with live_copies([page], payload, plain=False) as (served,):
-            with ThreadPoolExecutor(1) as pool:
-                return pool.submit(
-                    _operate,
-                    served,
-                    declared,
-                    declared_bound_end,
-                    uses_container_query,
-                ).result()
-    except Exception as error:
-        return _result(False, f"could not inspect <lf-event-feed>: {error}")
+    return grade_widget(context, "widget_live_feed", _operate)

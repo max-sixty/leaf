@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from in_page import render_aim, shown_window
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -13,12 +14,10 @@ from render_cases_interaction import (
     live_url,
 )
 from render_cases_layout import (
-    AIM_CURSOR,
     AIM_POINT,
     AIMED,
     DRAFT_MARK,
     FOCUS_IN_PAGE,
-    PAGE_MARKUP,
     aim_targets,
 )
 from render_cases_widgets import (
@@ -40,7 +39,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.rings import NAMED
+from leaf_dev.in_page import control_name
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -77,13 +76,7 @@ def test_typing_moves_the_comment_box_and_leaves_the_page_still(
     field = open_compact_comment(page)
     bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") == placement
-    window = page.evaluate(
-        """async () => {
-          const {top, bottom} = (await window.__lfWidgetApi())
-            .shownWindow({gap: 8});
-          return {top, bottom, scroll: scrollY};
-        }"""
-    )
+    window = {**shown_window.bounds(page, 8), "scroll": page.evaluate("scrollY")}
     start = bar.bounding_box()
     lines = [f"Line {n} of a comment that keeps growing" for n in range(22)]
     for line in lines:
@@ -193,17 +186,17 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             )
         )
         reached_paths.update(target_paths - {"suggestion control"})
-        label = target.evaluate(NAMED)
-        before = page.evaluate(PAGE_MARKUP)
+        label = control_name.named(target)
+        before = render_aim.page_markup(page)
         page.mouse.move(*point)
-        resting = page.evaluate(AIM_CURSOR, point)["cursor"]
+        resting = render_aim.cursor_at(page, *point)["cursor"]
         page.keyboard.down("Alt")
         promised = page.evaluate(AIMED)
         # The cursor is the other half of the same promise, and it is derived from the
         # same value the outline is: the hand where a press takes something, the arrow
         # where it takes nothing. A control keeps its own cursor whether or not the key
         # is down, or shows the armed arrow where it states none.
-        armed = page.evaluate(AIM_CURSOR, point)
+        armed = render_aim.cursor_at(page, *point)
         expected = (
             {resting, "default"}
             if armed["control"]
@@ -272,7 +265,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             page.evaluate("() => document.activeElement.blur()")
             rendered(page)
             aimed += 1
-        assert page.evaluate(PAGE_MARKUP) == before, (
+        assert render_aim.page_markup(page) == before, (
             f"⌥-clicking {label} in {case_name} changed the page, so a press the aim "
             "had taken reached a widget as well"
         )
@@ -361,10 +354,10 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         "model": {"Job", "Runner"},
         "trend": set(),
     }
-    assert page.locator("lf-diagram").evaluate_all("""diagrams =>
-      Object.fromEntries(diagrams.map(diagram => [diagram.id,
-        diagram.lfParts.read().map(part => part.id).sort()]))
-    """) == {
+    parts = render_aim.part_marks.all(page.locator("lf-diagram"))
+    assert {
+        diagram: sorted(part[0] for part in held) for diagram, held in parts.items()
+    } == {
         diagram: sorted(f"node:{name}" for name in parts)
         for diagram, parts in expected_parts.items()
     }
@@ -467,7 +460,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
 
     # v2 rebuilds the SVG around an inserted state. The thread follows the authored
     # token to the replacement box rather than retaining a detached renderer node: its
-    # margin entry, pointed at, traces the new box.
+    # margin entry, pointed at, marks the new box.
     state.evaluate("el => { window.lfOldQueued = el; }")
     stamp_page(serve.page_dir, TYPED_PARTS_V2, "one state earlier")
     told(page)
@@ -477,7 +470,8 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     queued.locator(".lf-margin-marker").hover()
     expect(
         page.locator(
-            '#life g[data-id="Queued"][data-lf-traced], #life g[data-id="Queued"] [data-lf-traced]'
+            '#life g[data-id="Queued"][data-lf-mark~="hover"], '
+            '#life g[data-id="Queued"] [data-lf-mark~="hover"]'
         )
     ).to_have_count(1)
     page.mouse.move(0, 0)
@@ -564,27 +558,27 @@ def test_resume_reveals_an_open_draft_when_its_existing_subject_hides(browser, s
         (
             "disclosure",
             "#detail-word",
-            "document.getElementById('disclosure').open=false",
+            lambda page: page.evaluate(
+                "document.getElementById('disclosure').open=false"
+            ),
         ),
         (
             "inactive-tab",
             "#tab-word",
-            """async () => {
-              const {reveal} = await window.__lfCheckApi();
-              const {retainUserIntent} = await window.__lfWidgetApi();
-              reveal(document.getElementById('other-view'), retainUserIntent());
-            }""",
+            lambda page: render_aim.reveal_view(page.locator("#other-view")),
         ),
         (
             "offscreen",
             "#offscreen-word",
-            "scrollTo(0,document.documentElement.scrollHeight)",
+            lambda page: page.evaluate(
+                "scrollTo(0,document.documentElement.scrollHeight)"
+            ),
         ),
     )
     results = []
     for name, target, hide in cases:
         page, words = _open_attachment_draft(browser, url, target)
-        page.evaluate(hide)
+        hide(page)
         rendered(page)
         expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
         page.keyboard.press("Escape")

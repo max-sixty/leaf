@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { placeThreads } from "./boot.mjs";
 import {
   boxesOnScreen,
   mountSeat,
@@ -20,8 +20,7 @@ import {
   widgetOutletsAtom,
   seatedIn,
 } from "/runtime/records/thread/outlets.js";
-import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
@@ -82,9 +81,9 @@ function offeredOutlet(owner, { datum = null, hold = null } = {}) {
   return { outlet, offer, withdraw: () => offers([]) };
 }
 // Place `threads` and the comment box on `draft` as the page stands.
-const placeOnPage = (threads, draft = { open: false, anchor: null }) => {
-  setAnchoringReady(true);
-  placeThreads({ threads, draft, saved: [] });
+const placeOnPage = (threads, pending = null) => {
+  pageScriptsRan.set(true);
+  placeThreads({ threads, pending, saved: [] });
 };
 
 test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {
@@ -98,7 +97,7 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
     placeOnPage([own]);
     assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
     const box = { anchor: { element: owner.id }, about: null };
-    placeOnPage([own], { open: true, anchor: box.anchor });
+    placeOnPage([own], box.anchor);
     assert.equal(anchoredCommentBoxOutlet(readAtom, box)?.hold, "Send & pause");
     assert.equal(
       anchoredCommentBoxOutlet(readAtom, { ...box, about: own.id }),
@@ -127,6 +126,7 @@ test("the thread the user is at follows the seat drawn beside them after they la
   const spot = document.createElement("button");
   document.body.append(spot);
   const destinations = createThreadDestinations({
+    placeFirst: () => {},
     threadIdsAt: (_get, node) => (node === spot ? [thread?.id] : []),
   });
   let thread;
@@ -328,7 +328,10 @@ test("held news survives an incidental focus return, and shows on an arrival", a
       owner.querySelector(".lf-thread-news"),
       "the notice still says news waits",
     );
+    // The readers hear a script's last move, so the user going elsewhere and arriving
+    // back at the thread are two moves, each its own script.
     focusDestination(elsewhere, "move");
+    await Promise.resolve();
     focusDestination(thread, "move");
     await turns();
     assert.ok(reply(), "arriving at the thread shows what it held");

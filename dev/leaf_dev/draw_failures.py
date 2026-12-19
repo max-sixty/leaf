@@ -123,10 +123,7 @@ def placed(page: Path) -> dict:
 
 
 def get_assert(output: str, context: dict) -> dict:
-    response = context["providerResponse"]
-    if response.get("error"):
-        return {"pass": False, "score": 0.0, "reason": f"unscored: {response['error']}"}
-    metadata = response["metadata"]
+    metadata = context["providerResponse"]["metadata"]
     final = reading(metadata["check_output"]["render"])
     if final is None:
         return {

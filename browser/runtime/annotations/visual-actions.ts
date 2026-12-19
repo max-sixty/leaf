@@ -197,7 +197,7 @@ const SeatsShare = UiAtom.share(
 
 // A proxy carries the target it stands for (`lfAnchor`), as the view draws it.
 type Proxy = Element & { lfAnchor?: Anchor };
-const anchorOf = (control: Element) => (control as Proxy).lfAnchor ?? null;
+export const anchorOf = (control: Element) => (control as Proxy).lfAnchor ?? null;
 
 // What a node in a group stands for: the part its proxy responds to, or the picture.
 function standsFor(node: Element) {
@@ -220,7 +220,7 @@ const NameGroup = relatedNote("VisualActions.name", seatElements, { standsFor })
 
 /** Comment on what a proxy stands for, which the application provides
  *  (`visualActionsLayer`). */
-export class RespondTo extends Command.Service<RespondTo>()("VisualActions.respond", {
+class RespondTo extends Command.Service<RespondTo>()("VisualActions.respond", {
   args: { anchor: TargetAnchor },
 }) {}
 export const visualActionsLayer = (

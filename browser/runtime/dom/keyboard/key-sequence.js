@@ -1,8 +1,6 @@
 /* Compiled from key-sequence.ts by build/typescript.mjs; edit that file. */ /* This module owns how a binding is drawn: which leading steps of a sequence match
  * presses the active interaction has accepted, and the immutable key-sequence reading
- * every keyboard surface draws its keys from — with `KeySequence` in Effect UI views and
- * `paintKeySequence` / `keySequenceElement` in plain DOM. */
-import { keeps, keepsText } from "../../lib/keeps.js";
+ * every keyboard surface draws its keys from, with `KeySequence`. */
 
 
 // A step holds the keys that take it, several where a row's bindings are alternatives,
@@ -76,43 +74,3 @@ export const KeySequence =    (h           , model                  ) =>
         ),
       ),
     );
-
-/** Paint `model` into a plain-DOM `span.lf-binding-sequence` in place, writing only
- *  changed attributes and keycap text (`keeps`/`keepsText`). */
-export function paintKeySequence(
-  group             ,
-  model                  ,
-  extraClass         ,
-)              {
-  keeps(
-    group,
-    "class",
-    extraClass ? `lf-binding-sequence ${extraClass}` : "lf-binding-sequence",
-  );
-  keeps(group, "role", "group");
-  keeps(group, "aria-label", model.label);
-  let index = 0;
-  for (const step of model.steps) {
-    for (let alt = 0; alt < step.keys.length; alt++) {
-      let kbd = group.children[index];
-      if (!kbd) {
-        kbd = document.createElement("kbd");
-        kbd.className = "lf-key-badge";
-        kbd.setAttribute("aria-hidden", "true");
-        group.append(kbd);
-      }
-      keeps(kbd, "data-lf-sequence-step-state", step.state);
-      keeps(kbd, "data-lf-key-or", alt > 0 ? "" : null);
-      keepsText(kbd, step.keys[alt] );
-      index += 1;
-    }
-  }
-  while (group.children.length > index) group.lastElementChild?.remove();
-  return group;
-}
-
-/** Create a plain-DOM `span.lf-binding-sequence` for `model`. */
-export const keySequenceElement = (
-  model                  ,
-  extraClass         ,
-)              => paintKeySequence(document.createElement("span"), model, extraClass);

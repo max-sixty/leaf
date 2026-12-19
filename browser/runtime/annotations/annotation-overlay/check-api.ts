@@ -8,6 +8,7 @@ export {
   COMMENT_GAP,
   subjectGap,
   cardMinimum,
+  cardMeasure,
   makeRoom,
 } from "./comment-placement.js";
 export { markRoom } from "../../readings/mark-room.js";

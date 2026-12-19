@@ -168,8 +168,8 @@ timings, holds a merge on a timing, or investigates one.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-is a page's only version: the build refuses any change to a logged event's schema until
-it moves, and bump it also when a logged value takes a new meaning
+decides which Leaf can read a page: the build refuses any change to a logged event's
+schema until it moves, and bump it also when a logged value takes a new meaning
 (`src/leaf/layer-registry.md`, "Page protocol", which also says how each record Leaf
 keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
 public package APIs—keep the number.
@@ -223,9 +223,10 @@ standard library, in prototypes too. Leaf's own code holds product-specific beha
 and the integration of its dependencies, and implements a mechanism itself only when
 no existing one meets a concrete requirement. In the browser, use the platform's
 layout, cascade and focus model first (`browser/AGENTS.md`, "The browser answers
-first"). A control's look starts from the UI library Leaf ships, themed through its
-tokens; draw Leaf's own only where that fails a requirement such as legibility. Build
-browser dependencies in Leaf's build pipeline and ship the built assets.
+first"). A control's look starts from an established UI library's design, drawn in
+Leaf's tokens; design Leaf's own only where that fails a requirement such as
+legibility. Build browser dependencies in Leaf's build pipeline and ship the built
+assets.
 
 ## Repository map
 
@@ -269,10 +270,12 @@ contract and product decisions (with what the maintainer approved and what alter
 cost) in its module header, cross-module boundaries in `src/leaf/*.md`, and history or
 measurements in commit messages. Other files neither repeat this file's rules nor send
 their reader back to them, though they may point to a detail it holds. A call the
-maintainer makes that will come up again goes into the guidance its next case will
-read, in the change that carries it out; a note in one agent's memory reaches no other
-agent. Text in the tree says what holds now, never how it came to be, and points to
-code lists rather than copying them into prose.
+maintainer makes that will come up again goes into the guidance its next case will read,
+in the change that carries it out; a note in one agent's memory reaches no other agent.
+How they like their own pages ships as a default, unless it suits only them
+(`.claude/skills/developing-leaf/references/instruction-changes.md`, "Tell a fault, a
+default and one user's preference apart"). Text in the tree says what holds now, never
+how it came to be, and points to code lists rather than copying them into prose.
 
 In shipped text and agent instructions, a review reports these defects:
 

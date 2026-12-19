@@ -13,6 +13,7 @@ from browser.controls.test_previews import (
     _reads,
 )
 from browser.threads import open_panel_thread
+from in_page import controls_previews
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -278,15 +279,14 @@ def test_a_message_s_parts_follow_its_accepted_edit(browser, serve):
     )
     page = open_page(browser, url)
     view = open_panel_thread(page, thread)
-    part = """async () => {
-      const {partOver} = await import('/runtime/records/thread/placement.js');
-      const {readAtom} = await import('/runtime/base/state-atom.js');
-      const words = [...document.querySelectorAll('.lf-msg-body p')]
-        .find((p) => p.textContent.includes('Words after the heading'));
-      return partOver(readAtom, words)?.textContent.trim() ?? null;
-    }"""
+
+    def part():
+        return controls_previews.part_over_words(
+            page, "body", "Words after the heading"
+        )
+
     expect(view.locator("h2")).to_have_text("Original heading")
-    assert page.evaluate(part) == "Original heading"
+    assert part() == "Original heading"
     view.locator(".lf-msg-text").dblclick()
     expect(view.locator(".lf-msg-editor leaf-text")).to_be_focused()
     page.keyboard.press("ControlOrMeta+a")
@@ -299,7 +299,7 @@ def test_a_message_s_parts_follow_its_accepted_edit(browser, serve):
     expect(view.locator(".lf-edited")).to_have_text("edited")
     told(page)
     expect(view.locator("h3")).to_have_text("Changed heading")
-    assert page.evaluate(part) == "Changed heading"
+    assert part() == "Changed heading"
 
 
 def test_a_control_previews_its_word_and_every_key_that_presses_it(browser, serve):

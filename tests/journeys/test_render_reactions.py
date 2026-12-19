@@ -4,13 +4,13 @@ import re
 
 import pytest
 from browser.test_render_reactions import hint_code, painted
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_layout import MARK
 from render_cases_navigation import (
     TARGETS_PAGE,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     open_page,
     sending,
 )
@@ -55,6 +55,6 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
         and not ring["brackets"]
     ), ring
     assert shown["projected"] == 1, shown
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     expect(page.locator("[data-lf-mark]")).to_have_count(0)
     assert painted(page, ["prose"])["washed"] == ""

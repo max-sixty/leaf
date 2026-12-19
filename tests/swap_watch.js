@@ -1,3 +1,5 @@
+// @ts-nocheck: in_page/watch_runtime.ts checks what it hands this watch, by name.
+//
 // Watches every page for a line of occupants that grows or shrinks as one occupant
 // gives way to another: the "Shared containers determine control dimensions" rule
 // (browser/AGENTS.md, "The page holds still under the user's aim"). The browser fixture installs it on every page a test
@@ -77,8 +79,8 @@
 // row in its delivery left the watch's observation undelivered: a loop error the page
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
-(() => {
-  const { frame, listen } = window.lfWatchPlatform;
+export function watchSwaps({ followReading }) {
+  const { frame, listen, onDocument } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
   const appeared = new WeakMap();
@@ -153,41 +155,28 @@
       continuityAttached ||
       !document.body?.hasAttribute("data-lf-presented") ||
       // A test page may stamp presentation without a runtime to import from.
-      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry ||
-      typeof window.__lfCheckApi !== "function"
+      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry
     )
       return;
     continuityAttached = true;
-    // A navigation can cut this import off. The harness reports an import the browser
-    // could not complete from its failed load (`render_harness.py`,
-    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
-    void window.__lfCheckApi().then(
-      ({ watchReadingContinuity, readingIsContinuous }) => {
-        const update = (continuous) => {
-          returning = !continuous;
-          if (continuous) exempt("return");
-        };
-        if (!readingIsContinuous()) update(false);
-        watchReadingContinuity(update);
-      },
-      () => {},
-    );
+    void followReading((continuous) => {
+      returning = !continuous;
+      if (continuous) exempt("return");
+    });
   };
   let presented = false;
+  const watchDocument = () => {
+    for (const element of elementsOf(document.documentElement)) watchArrival(element);
+  };
   const presentation = new MutationObserver(() => {
     if (!document.body?.hasAttribute("data-lf-presented")) return;
     connectContinuity();
     presentation.disconnect();
     presented = true;
     exempt("presentation");
-    frame(() => {
-      for (const element of elementsOf(document.documentElement)) watchArrival(element);
-    });
+    frame(watchDocument);
   });
-  presentation.observe(document, {
-    subtree: true,
-    attributeFilter: ["data-lf-presented"],
-  });
+
   const judged = () =>
     exemptions.size === 0 &&
     !returning &&
@@ -563,7 +552,6 @@
     "input",
   ])
     listen(window, type, notice, true);
-  document.fonts.addEventListener("loadingdone", notice);
   const changes = new MutationObserver((records) =>
     take(records, window.lfInputWork.current()),
   );
@@ -573,7 +561,16 @@
     attributes: true,
     characterData: true,
   };
-  changes.observe(document, options);
+  onDocument((doc) => {
+    presentation.observe(doc, {
+      subtree: true,
+      attributeFilter: ["data-lf-presented"],
+    });
+    doc.fonts.addEventListener("loadingdone", notice);
+    changes.observe(doc, options);
+    // A frame can already have parsed its first row when its document arrives.
+    if (doc.documentElement) watchDocument();
+  });
   // Records belong to the input whose callback made them: read them at each of its
   // checkpoints, before the observer would deliver them without it.
   window.lfInputWork.subscribe((from) => take(changes.takeRecords(), from));
@@ -592,4 +589,4 @@
     await window.lfInputWork.dispatched();
     readPainted(takePainted());
   };
-})();
+}

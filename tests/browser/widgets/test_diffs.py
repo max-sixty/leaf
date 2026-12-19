@@ -6,20 +6,21 @@ import json
 import re
 
 import pytest
+from in_page import anchors, diff_holds, widget_trips
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
 from render_cases_widgets import (
     DIFF_CLIPPING,
-    DIFF_LANDING,
     DIFF_PRESS,
     DIFF_ROW_FILL,
     DIFF_ROW_PLACEMENT,
-    HOLD_DIFF_RENDER,
     LONG_LINE_DIFF_PAGE,
     MANIFEST_DIFF_PAGE,
     MULTI_HUNK_PATCH,
     PANE_DIFF_PAGE,
+    diff_landing,
 )
 from render_harness import (
     consume_browser_errors,
@@ -159,7 +160,7 @@ FIRST_PAINT_PAGE = leaf_page(
     # Prose wraps at the drawing's column: words, runs of spaces, and words longer
     # than the column by every count up to a few columns, so a column more or less
     # than the drawing's changes some row's lines at either width.
-    + '<lf-diff id="prose"><pre>'
+    + '<lf-diff id="prose" overflow="wrap"><pre>'
     + _patch_file(
         "docs/guide.md",
         1,
@@ -185,7 +186,7 @@ FIRST_PAINT_PAGE = leaf_page(
     + '<lf-diff id="file-view" view="file" collapsed><pre>'
     + _patch_file("docs/first.md", 1, ["The first file remains readable. " * 12])
     + "diff --git a/later.txt b/later.txt\nold mode 100644\nnew mode 100755\n"
-    + '</pre></lf-diff><lf-diff id="relative-font" style="--lf-code-size:1em"><pre>'
+    + '</pre></lf-diff><lf-diff id="relative-font" overflow="wrap" style="--lf-code-size:1em"><pre>'
     + _patch_file(
         "docs/font.md", 1, ["A wrapped row uses its inherited code font. " * 12]
     )
@@ -262,13 +263,12 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
     expect(file_view).not_to_have_attribute("open", "")
 
 
-def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):
-    """A code file's long lines draw whole and wrap inside the diff above 34rem, and the
-    rows after a line's first hang two characters past the line's own indent, as an
-    lf-code block's do. At 34rem and narrower, default diffs scroll sideways, drop the
-    hover-opener reserve, and omit the hover `+` badge so it stays clear of the line
-    numbers (wrapping again in print). `overflow="scroll"` scrolls at every width;
-    `overflow="wrap"` keeps wrapping when narrow."""
+def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
+    """On screen, a code file's long lines stay intact and scroll sideways by default at
+    every width, and print wraps them with hanging indent. `overflow="wrap"` wraps long
+    lines inside the diff at every width, with continuation rows hanging two characters
+    past the line's own indent. At 34rem and narrower, diffs drop the hover-opener
+    reserve and omit the hover `+` badge so it stays clear of the line numbers."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
     line = "    " + "A changed line should stay within the reader's width. " * 20
 
@@ -287,7 +287,6 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
                     f'<lf-diff id="{name}"{attribute}><pre>{patch(path)}</pre></lf-diff>'
                     for name, path, attribute in (
                         ("code", "src/app.py", ""),
-                        ("scroll", "src/app.py", ' overflow="scroll"'),
                         ("wrap", "src/app.py", ' overflow="wrap"'),
                     )
                 ),
@@ -296,21 +295,20 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
     )
     resized(page, 800, 900)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 3"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
     )
     added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
       diff => diff.querySelector('[data-line][data-line-type="change-addition"]')
         .textContent)""")
-    assert added == [line] * 3, [len(text) for text in added]
+    assert added == [line] * 2, [len(text) for text in added]
     modes = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('lf-diff')].map(diff => {
         const code = diff.querySelector('code[data-code]');
         return [diff.id, code.scrollWidth > code.clientWidth + 1];
       })
     )""")
-    assert modes == {"code": False, "scroll": True, "wrap": False}, modes
-    # Each row's first painted glyph, in characters from the line's first.
-    rows = page.locator('#code [data-line][data-line-type="change-addition"]').evaluate("""(line) => {
+    assert modes == {"code": True, "wrap": False}, modes
+    hanging_rows = """(line) => {
       const range = document.createRange();
       range.selectNodeContents(line);
       const starts = new Map();
@@ -326,14 +324,23 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
       const ch = glyph.getBoundingClientRect().width;
       const lefts = [...starts].sort(([a], [b]) => a - b).map(([, left]) => left);
       return lefts.map((left) => Math.round((left - lefts[0]) / ch));
-    }""")
+    }"""
     # The line's four leading spaces are text, so its first row starts at the code's
     # edge, and the rows after it six characters in.
+    rows = page.locator('#wrap [data-line][data-line-type="change-addition"]').evaluate(
+        hanging_rows
+    )
     assert rows[0] == 0 and len(rows) > 1, rows
     assert set(rows[1:]) == {6}, rows
-    for medium in ("screen", "print"):
+    for medium, diff_id in (("screen", "wrap"), ("print", "code"), ("print", "wrap")):
         page.emulate_media(media=medium)
-        alignment = page.locator("#code .lf-diff-line-comment").evaluate_all(
+        if medium == "print" and diff_id == "code":
+            print_rows = page.locator(
+                '#code [data-line][data-line-type="change-addition"]'
+            ).evaluate(hanging_rows)
+            assert print_rows[0] == 0 and len(print_rows) > 1, print_rows
+            assert set(print_rows[1:]) == {6}, print_rows
+        alignment = page.locator(f"#{diff_id} .lf-diff-line-comment").evaluate_all(
             """buttons => buttons.map(button => {
               const source = button.nextElementSibling;
               // The number's ink: its cells' text, not their line-high boxes.
@@ -351,11 +358,15 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
                 hit: button.getBoundingClientRect().height, height: row.height};
             })"""
         )
-        assert max(row["height"] for row in alignment) > 38, alignment
+        assert max(row["height"] for row in alignment) > 38, (
+            medium,
+            diff_id,
+            alignment,
+        )
         assert all(
             row["top"] < 1 and row["gap"] >= 2 and row["hit"] == row["height"]
             for row in alignment
-        ), (medium, alignment)
+        ), (medium, diff_id, alignment)
     page.emulate_media(media="screen")
     code_line = page.locator('lf-diff#code [data-lf-datum=\'["src/app.py","new",1]\']')
     code_line.hover()
@@ -373,7 +384,7 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
           })
         )"""
     )
-    assert narrow == {"code": True, "scroll": True, "wrap": False}, narrow
+    assert narrow == {"code": True, "wrap": False}, narrow
     assert opener.bounding_box()["width"] < wide_gutter
     assert opener.evaluate("el => getComputedStyle(el, '::before').content") == "none"
     page.emulate_media(media="print")
@@ -988,8 +999,8 @@ def two_diff_page(serve):
     page."""
     return serve(
         LONG_LINE_DIFF_PAGE.replace(
-            '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>',
-            '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>'
+            '<lf-diff id="patch" source="review-patch"></lf-diff>',
+            '<lf-diff id="patch" source="review-patch"></lf-diff>'
             '<lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
         )
     )
@@ -1179,33 +1190,7 @@ def test_a_diff_whose_text_cannot_be_read_shows_no_rows_as_current_and_draws_as_
             }
         },
         layer_widgets={
-            "lf-note-source.js": """
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { WidgetOutput, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
-const text = (lines, extra) => ({ name: 'notes.md', text: lines, ...extra });
-const NoteSource = Html.component({
-  name: 'NoteSource',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ text: Schema.Unknown }),
-  message: Msg,
-  reads: {
-    output: { provider: WidgetOutput, optional: true, report: (m) => ({ text: m.text }) },
-  },
-}).make({
-  init: () => ({ text: text('one\\ntwo\\n') }),
-  update: {
-    Broke: () => ({ text: text('one\\n', { unreadable: () => {} }) }),
-    Mended: () => ({ text: text('one\\ntwo\\n') }),
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.button.class('break').on('click', Msg.Broke()).children('Break'),
-      h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
-    ))),
-});
-export default defineWidget('lf-note-source', NoteSource);
-"""
+            "lf-note-source.js": (WIDGET_FIXTURES / "breakable-note.js").read_text()
         },
     )
     page_data_model.cmd_data_set(
@@ -1283,14 +1268,14 @@ def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     page = open_page(browser, url)
     heads = page.locator("lf-diff summary")
     expect(heads).to_have_count(2)
-    page.evaluate(HOLD_DIFF_RENDER, ["a.py"])
+    diff_holds.hold_diffs(page, ["a.py"])
     heads.first.focus()
     page.keyboard.press("]")
-    page.wait_for_function("window.__leafDiffHeld.length > 0")
+    diff_holds.holds.wait(page, None)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py"))
     told(page)
     expect(heads).to_have_count(1)
-    page.evaluate("window.__leafReleaseDiffs()")
+    diff_holds.release_diffs(page)
     rendered(page)
     page.evaluate("""() => {
         const title = document.getElementById('t');
@@ -1682,12 +1667,12 @@ def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser,
     )
     # Hold the newer revision's drawing of the open file, and open the closed one
     # while it is held.
-    page.evaluate(HOLD_DIFF_RENDER, None)
+    diff_holds.hold_diffs(page, None)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", value("latest"))
-    page.wait_for_function("window.__leafDiffHeld.some(({ name }) => name === 'a.py')")
+    diff_holds.holds.wait(page, "a.py")
     b.click()
-    page.wait_for_function("window.__leafDiffHeld.some(({ name }) => name === 'b.py')")
-    page.evaluate("window.__leafReleaseDiffs()")
+    diff_holds.holds.wait(page, "b.py")
+    diff_holds.release_diffs(page)
     expect(page.locator('lf-diff [data-lf-datum=\'["b.py","new",1]\']')).to_have_text(
         "latest"
     )
@@ -1865,7 +1850,7 @@ def test_a_diff_keeps_the_file_named_while_its_hunks_go_past_and_lands_below_tha
         "() => parseFloat(getComputedStyle(document.documentElement)"
         ".getPropertyValue('--lf-top'))"
     )
-    in_flow = page.evaluate(DIFF_LANDING)
+    in_flow = diff_landing(page)
     assert in_flow["headTop"] > slot, (
         f"the header already meets the slot before anything scrolled: {in_flow}"
     )
@@ -1877,7 +1862,7 @@ def test_a_diff_keeps_the_file_named_while_its_hunks_go_past_and_lands_below_tha
             window.scrollBy(0, 200);
         }"""
     )
-    pinned = page.evaluate(DIFF_LANDING)
+    pinned = diff_landing(page)
     assert pinned["headTop"] == slot, f"the file's name is not at the slot: {pinned}"
     # The press drawn onto that line came with it. It stands outside the disclosure, so
     # nothing about the summary pinning moves it; placed against the file's top it stayed
@@ -1918,12 +1903,12 @@ def test_a_diff_keeps_the_file_named_while_its_hunks_go_past_and_lands_below_tha
     hear_walks(page)
     page.locator("lf-diff").evaluate("node => { node.tabIndex = -1; node.focus(); }")
     page.keyboard.press("]")
-    first = page.evaluate(DIFF_LANDING)
+    first = diff_landing(page)
     assert first["line"] == "1", f"the first hunk of the first file: {first}"
     expect_walk_says(page, "Hunk 1 of 3")
 
     page.keyboard.press("]")
-    landed = page.evaluate(DIFF_LANDING)
+    landed = diff_landing(page)
     expect_walk_says(page, "Hunk 2 of 3")
     assert landed["line"] == "40", (
         f"the next hunk starts at new line 40, which its @@ header says: {landed}"
@@ -2097,7 +2082,7 @@ def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     assert pane["scrolls"], f"the patch fits its pane, so nothing can pin: {pane}"
 
     page.evaluate("() => { document.querySelector('lf-diff').scrollTop = 200; }")
-    pinned = page.evaluate(DIFF_LANDING)
+    pinned = diff_landing(page)
     assert pinned["headTop"] == pane["top"], (
         f"the file's name is not at the top of the pane that scrolls it: {pinned}, {pane}"
     )
@@ -2107,7 +2092,7 @@ def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     page.keyboard.press("]")
     page.keyboard.press("]")
     expect_walk_says(page, "Hunk 2 of 3")
-    landed = page.evaluate(DIFF_LANDING)
+    landed = diff_landing(page)
     assert landed["line"] == "40", landed
     assert landed["headTop"] == pane["top"], (
         f"the header is not pinned where the landing was measured against: {landed}"
@@ -2202,7 +2187,7 @@ def test_horizontal_wheel_reaches_the_diff_reader(
         "<h1>Review</h1>"
         + "".join(
             f'<div id="reader-{host}" class="reader">'
-            f'<lf-diff id="patch-{host}" overflow="scroll"><pre>{patch}</pre></lf-diff></div>'
+            f'<lf-diff id="patch-{host}"><pre>{patch}</pre></lf-diff></div>'
             for host in hosts
         ),
         head="<style>.reader { width: 500px; overflow: auto; }"
@@ -2306,7 +2291,7 @@ def test_a_backward_hunk_step_from_the_diff_itself_opens_one_file_and_lands_in_i
             return at && at.dataset.line !== undefined;
         }"""
     )
-    landed = page.evaluate(DIFF_LANDING)
+    landed = diff_landing(page)
     assert landed["line"] == "200", f"the last file's last hunk starts at 200: {landed}"
     assert landed["path"] == "app/routes.py", landed
     opened = page.evaluate(
@@ -2474,24 +2459,14 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     }
     for row in placement:
         assert abs(row["width"] - row["reader"]) < 2, row
-    captured = note.evaluate("""async note => {
-      const range = document.createRange();
-      range.selectNodeContents(note);
-      return (await window.__lfCheckApi()).anchorForRange(range);
-    }""")
+    captured = anchors.contents_reading(note)
     assert (captured["element"], captured["quote"]) == (
         "new-note",
         "Explain the new line.",
     )
     # A selection of the note and an agent's quote of it both land on its prose.
-    for landed in (captured, anchor):
-        assert page.evaluate(
-            """async anchor => {
-          const resolved = (await window.__lfCheckApi()).resolveAnchor(anchor);
-          return resolved?.exact === true;
-        }""",
-            landed,
-        )
+    assert captured["exact"]
+    assert anchors.resolved(page, anchor)["exact"]
     # A replacement that takes the note's line away moves the note to its file's foot,
     # where it says which line it was written against. It draws again there.
     page_data_model.cmd_data_set(
@@ -2544,22 +2519,14 @@ def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
     page = open_page(browser, url)
     expect(page.locator("#patch [data-separator]").first).to_be_attached()
     # Each trip to a line hidden in a gap waits on the line, which stands as the diff
-    # answers with it.
-    assert page.evaluate(
-        """async () => {
-          const { askWidget } = await window.__lfCheckApi();
-          const diff = document.querySelector('#patch');
-          const revealed = [];
-          for (const key of ['["app.py","both",2,2]', '["app.py","both",40,40]']) {
-            const at = await askWidget({ id: 'patch', scope: { kind: 'page' } }, key);
-            revealed.push([at, Boolean(diff.querySelector(`[data-lf-datum='${key}']`))]);
-          }
-          return revealed;
-        }"""
-    ) == [
-        ['["app.py","both",2,2]', True],
-        ['["app.py","both",40,40]', True],
-    ]
+    # answers with it, and the second keeps what the first drew.
+    keys = ['["app.py","both",2,2]', '["app.py","both",40,40]']
+    for index, key in enumerate(keys):
+        asked = keys[: index + 1]
+        assert widget_trips.ask_drawing(page, "patch", key, asked) == {
+            "answered": key,
+            "drawn": asked,
+        }
 
 
 def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
@@ -2776,17 +2743,14 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
             "collapsed-note",
         ),
     ):
-        page.evaluate(HOLD_DIFF_RENDER, [path])
+        diff_holds.hold_diffs(page, [path])
         page.locator(f"#{link_id}").click()
-        page.wait_for_function(
-            "(path) => window.__leafDiffHeld.some(({ name }) => name === path)",
-            arg=path,
-        )
+        diff_holds.holds.wait(page, path)
         # While Pierre is held, the note has not prematurely landed at line 1.
         assert page.evaluate(
             "(noteId) => document.activeElement?.id !== noteId", note_id
         ), (link_id, "travel landed prematurely before Pierre rendered")
-        page.evaluate("window.__leafReleaseDiffs()")
+        diff_holds.release_diffs(page)
         line_48 = page.locator(f'#{diff_id} [data-lf-datum=\'["{path}","new",48]\']')
         expect(line_48).to_be_visible()
         rendered(page)

@@ -29,9 +29,6 @@ export default {
     "browser/leaf.js",
     "browser/runtime/{widget-api,effect-widget,threads}.js",
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery}.js",
-    // The suite's windows into a page, whose members Python names
-    // (`__lfCheckApi()`, `__lfOverlayApi()`).
-    "browser/runtime/{,annotations/annotation-overlay/}check-api.js",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
     // The render check's probes, which Python calls by name, and the script an export
@@ -40,7 +37,10 @@ export default {
     "src/leaf/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
-    "tests/{page_scripts,fixtures}/**/*.js",
+    "tests/fixtures/**/*.js",
+    // The in-page modules, whose exports Python calls by name
+    // (dev/leaf_dev/in_page/__init__.py).
+    "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",

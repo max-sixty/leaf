@@ -86,8 +86,8 @@ import {
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
-import { afterDraw } from "../readings/effect-root.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import {
   targetElement,
@@ -235,8 +235,9 @@ function placeScroll(
   }
 }
 
-// Synchronous when the target is already revealed; defers to `afterDraw` when an async
-// seated view (such as `<lf-tabs>`) must commit its visibility change first.
+// Synchronous when the target is already revealed; once what the reveal opened has
+// drawn where it opened something that draws after it (dom/widget-elements.js, `reveal`),
+// as an `<lf-tabs>` draws the panel it shows.
 export function scrollToElement(
   element: Element | null,
   behavior: ScrollBehavior = scrollBehavior(),
@@ -249,7 +250,7 @@ export function scrollToElement(
     if (intent() && element.isConnected)
       placeScroll({ at: element, behavior, block }, replacedView);
   };
-  if (pending) void ready.then(() => afterDraw(land));
+  if (pending) void ready.then(land);
   else land();
   return ready;
 }
@@ -271,7 +272,7 @@ export function scrollToRange(
     if (intent() && placeHolder(where))
       placeScroll({ at: where, behavior }, replacedView);
   };
-  if (pending) void ready.then(() => afterDraw(land));
+  if (pending) void ready.then(land);
   else land();
   return ready;
 }
@@ -288,13 +289,11 @@ export function scrollToPassage(
 }
 
 type TravelOptions = {
-  refreshThread: () => unknown;
   focusForNavigation: typeof focusDestination;
   threadFocusTarget: ReturnType<typeof createThreadDestinations>["threadFocusTarget"];
   clearFor: (destination: Arrival, landed: DOMRect | null) => unknown;
 };
 export function createAnchorTravel({
-  refreshThread,
   focusForNavigation,
   threadFocusTarget,
   clearFor,
@@ -705,8 +704,8 @@ export function createAnchorTravel({
   }
 
   // Has the widget holding a thread's target draw the part its anchor names, and
-  // resolves whether the travel may still land once the thread pass has placed the
-  // thread again. A visual settles on its part, including cancelling a pending
+  // resolves whether the travel may still land once placement has placed the thread
+  // again where the widget drew it (records/thread/anchor-placement.js, `placeAgain`). A visual settles on its part, including cancelling a pending
   // replacement of an already visible destination; a lazy datum may load. A thread on
   // earlier data asks its widget too. The thread stays on the place the widget's data
   // says stands in for that datum (`standIn`), and the widget opens what holds it, as a
@@ -718,7 +717,7 @@ export function createAnchorTravel({
     const drawn = source && revealAnchor(source, anchor, mayArrive);
     if (drawn) await drawn;
     if (!mayArrive() || elementOf(anchor) !== source) return false;
-    await refreshThread();
+    placeAgain();
     return mayArrive();
   }
 
@@ -795,10 +794,6 @@ export function createAnchorTravel({
       });
     if (!(await drawThread(id, mayArrive))) return false;
 
-    // The marks, the placement and the widget outlet this arrival lands in are all
-    // written by the thread pass. Wait for it: a claim is synchronous but its
-    // paint is not, so reading the destination in this turn would find the page as the
-    // press left it.
     // A route naming no part of the thread lands on the place it is about, where the
     // page shows that place but no view of the thread (records/thread/destination.js,
     // `reader: "page"`), and on a part of a drawing where the drawing names for it
@@ -828,7 +823,9 @@ export function createAnchorTravel({
             if (!invocation.opened) return false;
             await invocation.opened.presented;
           } else if (presented) await presented;
-          if (mayArrive()) await refreshThread();
+          // What the card's opening showed, as a tab or disclosure it opened, can hold
+          // the place the arrival lands on.
+          if (mayArrive()) placeAgain();
         },
       },
     );

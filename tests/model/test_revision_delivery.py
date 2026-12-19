@@ -488,6 +488,28 @@ def test_media_has_one_address_wherever_a_page_names_it(tmp_path):
     assert delivered.count(PAGE_ROOT + media) == 7
 
 
+def test_a_media_source_without_an_address_is_left_out():
+    """A delivery that has no address for a recording, as an export's readable
+    fallback, leaves out each `source` naming it: a source left without its URL is a
+    failed candidate Firefox reports. The media element and its other content stay."""
+    media = "/media/0123456789abcdef.mp3"
+    source = PAGE.replace(
+        "</main>",
+        f'<audio controls><source src="{media}" type="audio/mpeg">'
+        "<p>No audio</p></audio>"
+        f'<picture><source srcset="{media}"><img src="{media}" alt="Shot"></picture>'
+        "</main>",
+    )
+    tree = SourceDocument(rebase_document(source, lambda _path: None)).tree
+    audio = tree.find("audio")
+    assert audio and audio.find("p") and audio.find("source") is None
+    assert tree.find("source") is None
+    image = tree.find("img")
+    assert image and "src" not in image.attrs and image.attrs["alt"] == "Shot"
+    served = SourceDocument(rebase_document(source, ADDRESS)).tree.find("source")
+    assert served and served.attrs["src"] == PAGE_ROOT + media
+
+
 def test_a_declared_shadow_root_is_delivered_open():
     """Leaf reads and draws inside a declared shadow root only where it is open, so
     delivery opens one its author wrote closed, and addresses what it holds as it does
@@ -594,16 +616,20 @@ def test_executable_identity_follows_head_and_body_patch_boundaries(tmp_path):
 
 def test_two_leaf_versions_capture_one_source_as_the_same_revision(tmp_path):
     """A server keeps the Leaf it started with while the agent's commands run a newer
-    one, and each composes its own vocabulary over the page's selection. The capture
-    names only what the page owns, so the source is one revision under either and
-    an open tab keeps its document; the page's own declarations still replace it."""
-    layer = {"generation": "g1", "packages": []}
+    one, and each composes its own vocabulary, and its own layer identity, over the
+    page's selection. The capture names only what the page owns, so the source is
+    one revision under either and an open tab keeps its document; the page's own
+    declarations still replace it."""
 
-    def capture(description):
-        registry = {"$layer": layer, "lf-note": {"description": description}}
+    def capture(description, identity="serving"):
+        registry = {
+            "$layer": {"packages": [], "identity": identity},
+            "lf-note": {"description": description},
+        }
         return capture_artifact(tmp_path, SourceDocument(PAGE), registry)
 
-    serving, newer = capture("A note."), capture("A note, reworded.")
+    serving = capture("A note.")
+    newer = capture("A note, reworded.", identity="newer")
     assert newer.digest == serving.digest
 
     (tmp_path / "page").mkdir()
@@ -862,9 +888,7 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
         "</head><body><main><h1>Width</h1></main></body></html>"
     )
     doc = SourceDocument(html)
-    artifact = capture_artifact(
-        tmp_path, doc, {"$layer": {"generation": "g", "packages": []}}
-    )
+    artifact = capture_artifact(tmp_path, doc, {"$layer": {"packages": []}})
     assert "/runtime/lib/text-width.js" in artifact.entries
     assert "/runtime/lib/text-width.js" not in artifact.resources
 
@@ -987,7 +1011,7 @@ def test_plain_text_widget_body_stays_inert_and_keeps_executable_digest_stable(
 
     page_dir = tmp_path / "page"
     page_dir.mkdir()
-    registry = {"lf-code": {"content": "data"}, "$layer": {"generation": "test"}}
+    registry = {"lf-code": {"content": "data"}, "$layer": {"packages": []}}
 
     def capture(body_markup: str):
         html = (

@@ -32,8 +32,6 @@ const {
   watchScrollEnds,
   watchScrolls,
 } = await import("/runtime/dom/arrivals.js");
-const { Clock, ServerClock } = await import("/runtime/state/clock.js");
-const { getService } = await import("/runtime/base/document-context.js");
 const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
 
 // A second observer acknowledges delivery of the same mutation batch as arrivals, in
@@ -543,57 +541,6 @@ test("a frame refuses to paint after removal even before departure delivery", as
   await renderFrame();
   assert.equal(paints, 0);
   stop();
-});
-
-test("a clock render reports its failure once and recovers on the next reading", async (t) => {
-  const { ServerClient } = await import("/runtime/transport/server-client.js");
-  const { reportCarried } = getService(ServerClient);
-  const { tickClock } = getService(ServerClock);
-  const { documentStage, whenApplicationPresented } =
-    await import("/runtime/state/semantic-state.js");
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
-  t.mock.timers.enable({ apis: ["Date"] });
-  // Flush Node's nextTick ExperimentalWarning for MockTimers before capturing console.error.
-  await settle();
-  let clock = 0;
-  const owner = document.createElement("section");
-  owner.id = "clocked";
-  document.body.append(owner);
-  const region = documentStage({
-    region: "clocked",
-    reading: (get) => {
-      get(Clock.atom);
-      return { tick: clock };
-    },
-    paint: ({ tick }) => {
-      if (tick === 1) throw new Error("clock refused");
-      owner.textContent = `Ready at ${tick}`;
-    },
-  });
-  const reports = [];
-  const consoleError = console.error;
-  console.error = (line) => reports.push(line.split("\n")[0]);
-  try {
-    await region.present();
-    await whenApplicationPresented();
-    assert.equal(owner.textContent, "Ready at 0");
-    clock = 1;
-    t.mock.timers.tick(1000);
-    await tickClock(reportCarried);
-    await settle();
-    assert.equal(reports.length, 1, JSON.stringify(reports));
-    assert.match(reports[0], /clock refused/);
-    clock = 2;
-    t.mock.timers.tick(1000);
-    await tickClock(reportCarried);
-    await whenApplicationPresented();
-    assert.equal(owner.textContent, "Ready at 2");
-    assert.equal(reports.length, 1);
-  } finally {
-    console.error = consoleError;
-    region.disconnect();
-    owner.remove();
-  }
 });
 
 test("a scroll a script holds ends once, after its release, and stays the script's until the box moves on", async () => {

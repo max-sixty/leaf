@@ -5,7 +5,8 @@ import json
 import re
 
 import pytest
-from interact_support import append_carried_log_record, wait_for
+from in_page import anchors, widget_trips, widgets_code_and_documents
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
@@ -13,6 +14,8 @@ from render_cases_widgets import LONG_LINE_DIFF_PAGE
 from render_harness import (
     ROOT,
     WORDS_RECTS,
+    allow_clipboard,
+    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -31,7 +34,8 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -79,20 +83,18 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     preview = document.get_by_role("tab", name="Preview", exact=True)
     source = document.get_by_role("tab", name="Source", exact=True)
     expect(preview).to_have_attribute("aria-selected", "true")
-    strip_read = """async el => {
+    strip_read = """el => {
       const strip = el.querySelector('.lf-tabstrip');
       const style = getComputedStyle(strip);
       const selected = strip.querySelector('.lf-tab-btn[aria-selected="true"] > .lf-tab-name');
       const underline = strip.querySelector('.lf-tab-selection').getBoundingClientRect();
       const name = selected.getBoundingClientRect();
-      const {aimTargetAt} = await window.__lfCheckApi();
       return {
         topRadius: [style.borderTopLeftRadius, style.borderTopRightRadius],
         underlineWidth: underline.width,
         underlineLeft: underline.left,
         nameWidth: name.width,
         nameLeft: name.left,
-        aimSection: aimTargetAt(strip)?.anchor.element ?? null,
       };
     }"""
     preview_strip = document.evaluate(strip_read)
@@ -103,7 +105,11 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     assert preview_strip["underlineLeft"] == pytest.approx(
         preview_strip["nameLeft"], abs=1
     ), preview_strip
-    assert preview_strip["aimSection"] == "document", preview_strip
+    # A comment aimed at the strip is about the document it switches.
+    assert (
+        widgets_code_and_documents.aimed_section(document.locator(".lf-tabstrip"))
+        == "document"
+    )
     expect(document.get_by_role("heading", name="A rendered document")).to_be_visible()
     expect(document.get_by_role("link", name="the details")).to_have_attribute(
         "href", "https://example.com/details"
@@ -1196,7 +1202,7 @@ def test_enter_on_a_text_document_copies_its_words(browser, serve):
     text = "first = 1\nsecond = 2\n"
     page_data_model.cmd_data_set(serve.page_dir, "doc-text", text)
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     listing = page.locator("#doc pre")
     listing.focus()
     expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
@@ -1563,12 +1569,8 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     )
     page_data_model.cmd_data_set(serve.page_dir, "html-text", updated)
     holding(page, held, 1, "the HTML preview's stylesheet")
-    assert (
-        page.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness()"
-        )
-        is not None
-    )
+    unready = {"held": None, "through": None}
+    assert page.evaluate(OUTSTANDING, unready) != "ready"
     # A rerun publishes a new receipt without changing its value revision, even
     # while the frame's stylesheet is loading. The reading keeps that load pending.
     page_data_model.cmd_data_set(serve.page_dir, "html-text", updated)
@@ -1576,23 +1578,8 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     assert answer.ok
     snapshot = answer.json()["data"]["sources"]["html-text"]
     revision = snapshot["revision"]
-    # `wait_for_function` takes an async predicate's promise as its answer, so the
-    # reading is installed first and waited on synchronously.
-    page.evaluate(
-        """async () => {
-          window.__lfReadApplication = (await window.__lfCheckApi()).readApplication;
-        }"""
-    )
-    page.wait_for_function(
-        "run => window.__lfReadApplication().data.sources['html-text'].run === run",
-        arg=snapshot["run"],
-    )
-    assert (
-        page.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness()"
-        )
-        is not None
-    )
+    widgets_code_and_documents.holds_run.wait(page, "html-text", snapshot["run"])
+    assert page.evaluate(OUTSTANDING, unready) != "ready"
     # Acceptance precedes asynchronous syntax rendering. Wait for the displayed
     # snapshot's commit while the preview's resource load remains held.
     expect(document.locator("pre")).to_have_attribute(
@@ -1613,15 +1600,11 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     }""")
     select(page, *ends)
     assert "Updated document" in page.evaluate("getSelection().toString()")
-    captured = page.evaluate("""async () => {
-      const {selectionAnchor} = await window.__lfCheckApi();
-      const {readApplication} = await window.__lfCheckApi();
-      return {anchor: selectionAnchor(getSelection()),
-              revision: readApplication().data.sources['html-text'].revision};
-    }""")
-    assert captured["anchor"]["source_revision"] == captured["revision"] == revision
-    assert captured["anchor"]["source"] == "html-text"
-    assert captured["anchor"]["datum"] == "source"
+    captured = anchors.selected_passage(page)
+    read = widgets_code_and_documents.source_reading(page, "html-text")
+    assert captured["revision"] == read["revision"] == revision
+    assert captured["source"] == "html-text"
+    assert captured["datum"] == "source"
     page.keyboard.press("c")
     anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(anchored_comment_box).to_be_focused()
@@ -1664,7 +1647,7 @@ def test_a_text_document_refresh_keeps_selection_in_unchanged_text(browser, serv
         'label="LIST.md" preview="markdown"></lf-text-document>'
     )
     source = LONG_LINE_DIFF_PAGE.replace(
-        '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>', tags
+        '<lf-diff id="patch" source="review-patch"></lf-diff>', tags
     )
     url = serve(source)
     for name in SELECTED_TEXTS:
@@ -1967,7 +1950,7 @@ def drawn_numbers(page, document):
     """The number each drawn row of the text document `document` shows, as
     [(line, text)], read off Chromium's layout tree, since script can't read the text a
     counter draws. A row the browser skips draws no number and is left out."""
-    snapshot = page.context.new_cdp_session(page).send(
+    snapshot = devtools(page).send(
         "DOMSnapshot.captureSnapshot", {"computedStyles": []}
     )
     strings = snapshot["strings"]
@@ -2128,13 +2111,9 @@ only
 
     # The row a trip to a key lands on, as `Navigate` asks it: the first holding a line
     # the key names, a run of elided lines included.
-    addressed = """async (key) => {
-      const { askWidget } = await window.__lfCheckApi();
-      return askWidget({ id: 'walk', scope: { kind: 'page' } }, key);
-    }"""
-    assert page.evaluate(addressed, "1507-1550") == "1507"
-    assert page.evaluate(addressed, "1520") == "1508-1549"
-    assert page.evaluate(addressed, "3") is None
+    assert widget_trips.ask(page, "walk", "1507-1550") == "1507"
+    assert widget_trips.ask(page, "walk", "1520") == "1508-1549"
+    assert widget_trips.ask(page, "walk", "3") is None
 
     # The user drags from the excerpt's first word to its last.
     ends = page.locator("#walk .lf-code-source").evaluate(
@@ -2164,11 +2143,7 @@ only
         "        start -= 1;"
     )
     assert page.evaluate("getSelection().toString()") == excerpt
-    quote = page.evaluate("""async () => {
-      const {selectionAnchor} = await window.__lfCheckApi();
-      return selectionAnchor(getSelection())?.quote;
-    }""")
-    assert quote == " ".join(excerpt.split())
+    assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2227,16 +2202,10 @@ def test_a_code_note_can_start_end_or_stand_inside_a_comment_quote(
         expect(anchored_comment_box_quote).to_be_hidden()
 
     # A quote supplied without surrounding context still finds the visible line once.
-    assert page.evaluate(
-        """async quote => {
-          const {resolveAnchor} = await window.__lfCheckApi();
-          const resolved = resolveAnchor({section: 'code', quote});
-          return resolved?.exact && resolved.kind === 'passage'
-            && resolved.segments.every(({node}) =>
-              node.parentElement.closest('.lf-code-line[data-lf-line="1"]'));
-        }""",
-        first,
+    lines = widgets_code_and_documents.passage_lines(
+        page, {"element": "code", "quote": first}
     )
+    assert lines and set(lines) == {"1"}, lines
 
 
 def test_a_code_line_longer_than_its_block_wraps_under_its_own_indent(browser, serve):
@@ -2359,11 +2328,12 @@ second line</pre></lf-text-document>
 """,
         ),
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 760},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 760},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     page = open_page(browser, url, context=context)
     bar = page.locator("#walk .lf-code-bar")
@@ -2423,19 +2393,19 @@ def bracket(temp):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
 
-    def copies(selector, expected):
-        page.locator(selector).focus()
-        page.keyboard.press("Enter")
-        wait_for(
-            lambda: page.evaluate("navigator.clipboard.readText()").strip(),
-            lambda text: text == expected,
-            failure=f"Enter on {selector} never copied {expected!r}",
-        )
-
-    copies("#hint pre", "bracket(-1)")
-    copies("#walk .lf-code-source", 'def bracket(temp):\n    return "steel"')
+    page.locator("#hint pre").focus()
+    inner = page.locator(".lf-chrome .lf-code-copy")
+    assert (
+        copied_text(inner, lambda: page.keyboard.press("Enter")).strip()
+        == "bracket(-1)"
+    )
+    page.locator("#walk .lf-code-source").focus()
+    outer = page.locator("#walk .lf-code-bar").get_by_role("button", name="Copy code")
+    assert copied_text(outer, lambda: page.keyboard.press("Enter")).strip() == (
+        'def bracket(temp):\n    return "steel"'
+    )
 
 
 def test_a_reader_hides_a_blocks_notes_to_read_its_code_whole(browser, serve):
@@ -2500,10 +2470,9 @@ print("no notes")
     page.keyboard.press("n")
     expect(note).to_be_hidden()
     # Copy, the toolbar's last mark, copies the code without the note's words.
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#walk .lf-code-source").hover()
-    bar.get_by_role("button", name="Copy").click()
-    assert page.evaluate("navigator.clipboard.readText()") == (
+    assert copied_text(bar.get_by_role("button", name="Copy")) == (
         'def bracket(temp):\n    if temp < 0:\n        return "steel"\n    return "cedar"'
     )
     page.reload()

@@ -2,6 +2,7 @@
 focus and session, and the revision a draft aims at."""
 
 import pytest
+from in_page import drafts_revisions, tab_drafts, widget_preparation
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
@@ -24,9 +25,7 @@ from render_harness import (
     sending,
     stamp_page,
     stored_draft_text,
-    ticked,
     told,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -40,7 +39,10 @@ from browser.drafts import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import (
+    text_field,
+    ticked,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -425,16 +427,10 @@ def test_executable_revision_preserves_non_editor_thread_current_location(
 ):
     page = editing_reply_page(browser, serve)
     page.keyboard.press("Escape")
-    captured = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing()"
-    )
-    assert captured is None
+    assert tab_drafts.focused_draft(page) is None
     replace_editing_document(page, serve)
     expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
-    assert (
-        page.evaluate("async()=> (await window.__lfCheckApi()).captureDraftEditing()")
-        is None
-    )
+    assert tab_drafts.focused_draft(page) is None
 
 
 @pytest.mark.parametrize("reader", ["panel", "card"])
@@ -533,9 +529,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     told(page)
     expect(editor).to_be_focused()
     before = editing_read(editor)
-    context = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing().context"
-    )
+    context = tab_drafts.focused_draft(page)["context"]
     replace_editing_document(page, serve)
     expect(editor).to_be_focused()
     assert editing_read(editor) == before
@@ -603,24 +597,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
 
     # The interface event can precede the editor's paint. Observe until that editor
     # exists so the mechanical caret failure is installed before landing.
-    page.evaluate(
-        """() => document.addEventListener('lf-page-interface', () => {
-          const install = () => {
-            const editor = document.querySelector('#draft-root leaf-text');
-            if (!editor) return false;
-            editor.setSelectionRange = () => {
-              window.__mechanicalCaretFailure = true;
-              throw new Error('mechanical caret fixture failed');
-            };
-            return true;
-          };
-          if (install()) return;
-          const observer = new MutationObserver(() => {
-            if (install()) observer.disconnect();
-          });
-          observer.observe(document.body, { childList: true, subtree: true });
-        }, { once: true })"""
-    )
+    drafts_revisions.fail_caret_on_interface(page)
     before_reading = page.locator("body").get_attribute("data-lf-reading")
     page.route("**/api/state**", hold_later_readings)
     # The revision keeps the editor the user writes in, so nothing holds it back: the
@@ -664,17 +641,14 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
         assert first_reading != before_reading
         later_readings.remove(first)
         first.fulfill(response=answer)
-    page.wait_for_function(
-        "document.querySelector('meta[name=lf-revision][data-lf-runtime]')?.content==='2'"
-        " && window.__mechanicalCaretFailure"
-    )
+    drafts_revisions.caret_failed_at.wait(page, 2)
     expect(editor).to_have_js_property("value", before["value"])
     expect(page.locator("body")).to_have_attribute("data-lf-reading", first_reading)
-    wait_for_check_api(page, "api => api.applicationPresented()")
+    widget_preparation.application_presented.wait(page)
     errors = consume_browser_errors(page, "mechanical caret fixture failed")
     assert len(errors) == 1, errors
     assert "Revision continuity failed" in errors[0].values["text"], errors
-    wait_for_check_api(page, "api => api.readApplication().document.revision === 2")
+    drafts_revisions.reads_revision.wait(page, 2)
     reported = [
         event
         for event in events_model.read_events(serve.page_dir)

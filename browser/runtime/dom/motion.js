@@ -6,7 +6,7 @@
 //
 // Code that measures layout once a change has drawn—such as `holdUserPlace`
 // (readings/user-place.js), `fit` (records/thread/answers.js), and
-// `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
+// `landSend` (records/thread/reply-landing.js)—reads a new node in the frame that
 // inserts it. If an arrival animation starts `block-size` or `height` from zero before
 // those readers run, they measure the collapsed height, and the place they hold or the
 // answer they scroll to shifts as the node grows. Arrival motion keeps final size
@@ -40,11 +40,6 @@ const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set           ();
 export const reducedMotion = () => preference.matches;
 export const scrollBehavior = () => (motionPlays() ? "smooth" : "instant");
-export function onMotionPreferenceChange(listener                            ) {
-  const changed = (event                     ) => listener(event.matches);
-  preference.addEventListener("change", changed);
-  return () => preference.removeEventListener("change", changed);
-}
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
@@ -102,6 +97,10 @@ export function playMotion(
     ...(pseudoElement ? { pseudoElement } : {}),
   });
   active.add(played);
+  // It fills before its start too: Chrome can resolve an animation's start time a
+  // fraction of a millisecond after the frame that first draws it, and without that fill
+  // the frame would draw the element at its destination, the next one back at the first
+  // keyframe.
   // Hold the last frame until the caller's direct `finished.then(cleanup)` has made
   // that frame true in DOM/CSS, then release the effect. The extra microtask is the
   // ordering: our reaction was registered first, so cancelling in it would expose the
@@ -181,7 +180,8 @@ const COLLAPSED_BLOCK           = {
 // height it was read with. Firefox cannot animate `display` either, so the slot is
 // drawn by an inline `display` that the effect's end or cancellation removes, whether
 // the retirement rule hides it already or only once the settlement paints; that rule
-// then hides it again.
+// then hides it again. A block a hidden ancestor keeps from drawing has no height to
+// read, so its fold plays unseen from `auto`, as the native one does.
 export function foldBlock(el             ) {
   if (!motionPlays()) return null;
   const ms = motionTime("--lf-motion-fold", el);
@@ -197,9 +197,10 @@ export function foldBlock(el             ) {
   el.style.display = drawn === "none" ? "block" : drawn;
   const release = () => el.style.setProperty("display", prior);
   played.finished.then(release, release);
-  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize));
+  const size = parseFloat(getComputedStyle(el).blockSize);
   const effect = played.effect;
-  if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
+  if (size >= 0 && effect instanceof KeyframeEffect)
+    effect.setKeyframes(frames(`${size}px`));
   return played;
 }
 
@@ -245,25 +246,21 @@ export function unfoldBlock(
   return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
 }
 
-/** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in
- *  `active` for reduced motion. It fills backwards: Chrome can resolve an animation's
- *  start time a fraction of a millisecond after the frame that first draws it, and an
- *  animation without fill applies no effect before its start, so that frame would draw
- *  the element at its destination and the next one back at the first keyframe. */
+/** A `playMotion` whose owner restores its box's resting state as it ends. `onEnd` runs
+ *  once the animation finishes or is cancelled. A finished one still holds its last
+ *  frame then, so nothing lays the element out at rest while the state `onEnd` clears
+ *  still stands. */
 export function tweenMotion(
   el         ,
   keyframes                                       ,
   { duration, easing }                                      ,
   onEnd                            ,
 )                   {
-  if (!motionPlays() || duration <= 0) return null;
-  const anim = el.animate(keyframes, { duration, easing, fill: "backwards" });
-  active.add(anim);
-  const done = () => {
-    active.delete(anim);
-    onEnd?.(anim);
-  };
-  anim.finished.then(done, done);
+  const anim = duration > 0 ? playMotion(el, keyframes, { duration, easing }) : null;
+  if (anim && onEnd) {
+    const done = () => onEnd(anim);
+    anim.finished.then(done, done);
+  }
   return anim;
 }
 
@@ -296,10 +293,7 @@ export function createHeightTransition(
   const clear = () => {
     const anim = current;
     current = null;
-    if (anim) {
-      active.delete(anim);
-      anim.cancel();
-    }
+    anim?.cancel();
     if (target !== null) {
       target = null;
       onTarget?.(null);
@@ -333,7 +327,6 @@ export function createHeightTransition(
       if (current) {
         const prev = current;
         current = null;
-        active.delete(prev);
         prev.cancel();
       }
       const to = elementBorderFrame(el).height;

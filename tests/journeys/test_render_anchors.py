@@ -14,7 +14,8 @@ from browser.test_render_anchors import (
     DRAWN_PARTS_PAGE,
 )
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, record_claim, wait_for
+from in_page import focus, page_words, render_anchors
+from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -27,11 +28,12 @@ from render_cases_navigation import (
 from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
-    RELEASE_FOCUS,
     WORDS_RANGE,
+    allow_clipboard,
     command_reference_rows,
     compare_with,
     consume_browser_errors,
+    copied_text,
     expect_panel_offers,
     expect_panel_says,
     expect_preview_words,
@@ -59,8 +61,9 @@ from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import read_page_registry
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import layout_passes, threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -103,168 +106,20 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     # box, and its drawing replaces the source a sweep that started first had counted.
     rendered(page)
     wait_until_ready(page)
-    result = page.evaluate(
-        """async () => {
-        const {pageRange} = await window.__lfCheckApi();
-        const {TEXT_BLOCK} = await window.__lfCheckApi();
-        const {anchorForRange, resolveAnchor} =
-            await window.__lfCheckApi();
-        const {nextRender} = await window.__lfLibImport('frame-pass.js');
-        const {renderingState} = await window.__lfCheckApi();
-        const tick = () => new Promise(r => setTimeout(r, 0));
-        const rendered = async () => {
-            let timer;
-            const deadline = new Promise((_, reject) => {
-                timer = setTimeout(() => reject(
-                    new Error('Selection rendering did not settle')), 10000);
-            });
-            try {
-                await Promise.race([deadline, (async () => {
-                    await tick();
-                    await new Promise(resolve => nextRender(resolve));
-                    while (!Object.values(renderingState()).every(Boolean)) await tick();
-                })()]);
-            } finally {
-                clearTimeout(timer);
-            }
-        };
-        // The anchored comment box's field joins the page at its first open.
-        const commentField = () => document.querySelector('.lf-response-control');
-        const commentOffered = () => commentField()?.checkVisibility({visibilityProperty: true});
-        const speaks = el => {
-            const near = el.closest('.lf-ui, [data-lf-said]');
-            return !near || near.matches('[data-lf-said]');
-        };
-        // Native passage blocks come from the runtime. The composite roots are
-        // representative widgets whose direct prose otherwise has no native block;
-        // data-lf-said is the runtime's marker for generated words the page still says.
-        const compositeSelector = 'lf-option,lf-sample';
-        const blocks = [...document.querySelectorAll(
-            `${TEXT_BLOCK},${compositeSelector},[data-lf-said]`)]
-          .filter(b => speaks(b) && b.checkVisibility()
-                    && b.textContent.trim().length > 12);
-        const shape = block => {
-            const style = getComputedStyle(block);
-            const widgets = [];
-            for (let el = block.parentElement; el; el = el.parentElement)
-                if (el.localName.includes('-')) widgets.push(el.localName);
-            return [block.localName, block.hasAttribute('data-lf-said'),
-                    style.textTransform, style.whiteSpace, ...widgets].join(' ');
-        };
-        // Each block reaching into the next — a drag rarely stops tidily on a
-        // boundary, and spanning two blocks is where the joins show. A pair crosses
-        // both blocks' own words too, so a shape some pair resolved exactly needs no
-        // drag of its own. A shape whose every pair crosses a fence (a tab, an option,
-        // generated words) resolves no pair exactly, so it gets one drag across
-        // itself alone: otherwise nothing would check its mark.
-        const pairs = new Map();
-        blocks.forEach((block, i) => {
-            const next = blocks[i + 1];
-            if (!next) return;
-            const join = `${shape(block)} | ${shape(next)}`;
-            if (!pairs.has(join)) pairs.set(join, [block, next]);
-        });
-        const missed = [], skipped = [], astray = [], nonexact = [];
-        let attempted = 0, detached = 0, fallback = 0;
-        // Whether the drag's mark was checked: true once it resolved as one passage.
-        const drag = async (start, end) => {
-            attempted++;
-            // A mouse selection starts in page words and ends with the native
-            // pointer/mouse release pair; selectionchange alone does not snap.
-            const pointer = {bubbles: true, composed: true, isPrimary: true,
-                             pointerType: 'mouse', button: 0};
-            start.dispatchEvent(new PointerEvent('pointerdown', pointer));
-            let range = document.createRange();
-            range.setStart(start, 0);
-            range.setEnd(end, end.childNodes.length);
-            const sel = getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
-            end.dispatchEvent(new PointerEvent('pointerup', pointer));
-            end.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
-            await rendered();
-            // Mouse release snaps the native selection to word and sentence edges.
-            // The mark must match the selection the reader now sees.
-            range = pageRange(sel);
-            // Counted, not shrugged off: a selection the field declines to offer is
-            // a passage silently outside this sweep, and the sweep is the coverage.
-            if (!commentOffered()) {
-                skipped.push(range.toString().replace(/\\s+/g, ' ').trim().slice(0, 70));
-                return false;
-            }
-            const anchor = anchorForRange(range);
-            const resolved = resolveAnchor(anchor);
-            // A cross-cell selection remains a real native selection and a writable
-            // comment. It must not acquire an exact semantic highlight by ignoring
-            // the reading's fences. Generated wordless faces and
-            // identified data can also retain an element fallback.
-            if (!resolved?.exact || resolved.kind !== 'passage') {
-                nonexact.push(anchor);
-                if (anchor.detached) detached++;
-                else fallback++;
-                if (range.collapsed || !range.toString().trim())
-                    missed.push('unusable native selection: ' + range.toString().slice(0, 70));
-                sel.removeAllRanges();
-                await rendered();
-                return false;
-            }
-            const painted = CSS.highlights.get('lf-pending');
-            // The captured quote, read off the node whether or not the user can
-            // see it: the anchored comment box shows it only where the page has no mark to give,
-            // which is the very case this loop is counting.
-            const quoted = document.getElementById('lf-anchored-comment-box-quote').textContent;
-            if (!painted || ![...painted].map(r => r.toString()).join('').trim())
-                missed.push(quoted.slice(0, 70));
-            // Inside what was selected, not merely somewhere: a matcher that finds
-            // the right words in the wrong place paints, and paints a lie.
-            //
-            // A mark can now land inside a widget's shadow tree (`shadow`), and two
-            // ranges in different trees cannot be compared at all — comparing them
-            // throws rather than answering. So the question crosses the way the
-            // runtime's own does: the tree renders where its host stands, so a mark
-            // inside one is inside the selection exactly when the host is.
-            else if ([...painted].some(p => {
-                    const root = range.commonAncestorContainer.getRootNode();
-                    if (p.startContainer.getRootNode() === root)
-                        return p.compareBoundaryPoints(Range.START_TO_START, range) < 0
-                            || p.compareBoundaryPoints(Range.END_TO_END, range) > 0;
-                    let n = p.startContainer;
-                    while (n && n.getRootNode() !== root) n = n.getRootNode().host;
-                    return !n || !range.intersectsNode(n);
-                }))
-                astray.push(quoted.slice(0, 70));
-            // The next drag reads the Comment field's state afresh only once this
-            // selection's anchored comment box has closed; the rest of the page's rendering
-            // settles before that drag is read.
-            sel.removeAllRanges();
-            for (let i = 0; commentOffered() && i < 1000; i++) await tick();
-            if (commentOffered())
-                missed.push('Comment stayed open once the selection cleared');
-            return true;
-        };
-        const checked = new Set();
-        for (const [start, end] of pairs.values())
-            if (await drag(start, end)) checked.add(shape(start)).add(shape(end));
-        const alone = new Map();
-        for (const block of blocks)
-            if (!checked.has(shape(block)) && !alone.has(shape(block)))
-                alone.set(shape(block), block);
-        for (const block of alone.values()) await drag(block, block);
-        return {attempted, detached, fallback, missed, skipped, astray, nonexact};
-    }"""
-    )
+    result = render_anchors.drag_each_join(page)
     # Refusing a highlight needs evidence independent of browser resolution. A
     # regression that detaches prose the file's reading says once must fail this sweep.
     passages = passages_model.page_passages(
         structure_model.SourceDocument((serve.page_dir / "index.html").read_text()),
         read_page_registry(serve.page_dir).registry,
     )
-    for anchor in result["nonexact"]:
+    for passage in result["nonexact"]:
+        assert passage["quote"], passage
         found = anchor_capture_model.copies(
-            passages, anchor["quote"], anchor.get("element")
+            passages, passage["quote"], passage["element"]
         )
         assert len(found) != 1, (
-            f"{source.stem}: browser detached a passage the file says once: {anchor}"
+            f"{source.stem}: browser detached a passage the file says once: {passage}"
         )
     assert result["attempted"] > 0, f"{source.stem}: the passage sweep found nothing"
     assert result["missed"] == [], (
@@ -329,7 +184,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
 
     url = live_url(serve(document()))
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(
         page.locator("#draft .lf-draft-tools > :last-child")
@@ -384,7 +239,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         drawn_by_widget = pre_selector.startswith("#numbered")
         pre.scroll_into_view_if_needed()
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         face = control.locator("..") if drawn_by_widget else control
         if drawn_by_widget:
             expect(face).to_have_css("opacity", "0")
@@ -517,28 +372,21 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     wait_for_revision(page, 5)
     copy("#plain", document_controls, plain)
 
-    touch_context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        has_touch=True,
-        is_mobile=True,
-        permissions=["clipboard-read", "clipboard-write"],
+    touch_context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+        )
     )
     touch = open_page(browser, url, context=touch_context)
     # A finger shows no intent before it lands, so the corner control stays hidden, and
     # out of a press's way, until a tap stands the user on the block: the touch form of
     # hover.
     touch_control = touch.locator(".lf-chrome .lf-code-copy")
-    touch_button = touch_control
     rendered(touch)
     expect(touch_control).to_have_count(0)
     expect(touch.locator("#plain")).to_have_css("padding-top", "20px")
-
-    def copied(expected):
-        wait_for(
-            lambda: touch.evaluate("navigator.clipboard.readText()"),
-            lambda text: text == expected,
-            failure="the clipboard never held the copied text",
-        )
 
     touch_pre = touch.locator("#plain")
     frame = touch_pre.bounding_box()
@@ -555,7 +403,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     )
     expect(touch_control).to_have_css("opacity", "1")
     rendered(touch)
-    expect(touch_button).to_have_accessible_name("Copy code")
+    expect(touch_control).to_have_accessible_name("Copy code")
     assert touch.evaluate("navigator.clipboard.readText()") == "cleared"
     touch.locator("#title").tap()
     expect(touch_control).to_have_count(0)
@@ -566,23 +414,22 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(touch_control).to_have_css("opacity", "1")
     # The face follows the block's line, and its reach meets a finger's floor: a tap
     # inside that floor but beside the face still presses Copy.
-    face = touch_button.bounding_box()
+    face = touch_control.bounding_box()
     floor = touch.evaluate(
         "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-aim-floor'))"
     )
     assert face
-    touch.touchscreen.tap(
-        face["x"] + face["width"] / 2, face["y"] + face["height"] / 2 + floor / 2 - 2
-    )
+    x = face["x"] + face["width"] / 2
+    y = face["y"] + face["height"] / 2 + floor / 2 - 2
+    assert copied_text(touch_control, lambda: touch.touchscreen.tap(x, y)) == plain
     expect_panel_says(touch, "Code copied")
-    copied(plain)
     assert touch_pre.bounding_box() == frame
     touch.locator("#title").tap()
     expect(touch_control).to_have_count(0)
 
     # The source owns a finger's horizontal swipe. Focus must not cancel the native
     # scroll.
-    cdp = touch_context.new_cdp_session(touch)
+    cdp = devtools(touch)
     assert frame
     x, y = frame["x"] + frame["width"] - 60, frame["y"] + 20
     cdp.send(
@@ -654,8 +501,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     suffix_uncovered()
     touch_pre.tap(position={"x": 20, "y": 20})
     expect(touch_pre).to_be_focused()
-    touch.keyboard.press("Enter")
-    copied(fitting)
+    assert copied_text(touch_control, lambda: touch.keyboard.press("Enter")) == fitting
     expect(touch_pre).to_be_focused()
     expect(touch_pre).to_have_attribute("tabindex", "0")
     assert touch_pre.bounding_box() == frame
@@ -671,8 +517,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(numbered_pre).to_be_focused()
     expect(numbered_bar).to_have_css("opacity", "1")
     touch.evaluate("navigator.clipboard.writeText('cleared')")
-    numbered_control.tap()
-    copied(widget)
+    assert copied_text(numbered_control, numbered_control.tap) == widget
     touch.locator("#title").tap()
     expect(numbered_pre).to_have_attribute("tabindex", "0")
     expect(numbered_bar).to_have_css("opacity", "0")
@@ -840,21 +685,27 @@ diff --git a/README.md b/README.md
     ).to_be_visible()
     input_.focus()
     write(input_, "Review the whole added line.")
+
+    def expect_selection():
+        expect(input_).to_be_focused()
+        expect(input_).to_have_js_property("selectionStart", 7)
+        expect(input_).to_have_js_property("selectionEnd", 16)
+
     input_.evaluate("input => input.setSelectionRange(7, 16)")
-    page.evaluate(
-        """() => {
-          document.querySelector('#patch').dispatchEvent(
-            new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-        }"""
-    )
-    expect(input_).to_be_focused()
-    assert input_.evaluate("input => [input.selectionStart, input.selectionEnd]") == [
-        7,
-        16,
-    ]
-    # Folding the file away removes the inline outlet and withholds its seated
-    # editor. The native draft and its words return when the file opens again.
-    details.evaluate("element => { element.open = false; }")
+    layout_passes.layout_changed(page.locator("#patch"))
+    expect_selection()
+
+    # Give the page a key to fold the file without moving focus to the summary
+    # as a pointer press would. The fold can blur the editor before the outlet
+    # goes. When the file opens again the user is still editing the same words.
+    summary.evaluate("""summary => {
+      document.addEventListener('keydown', event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        summary.click();
+      }, {capture: true, once: true});
+    }""")
+    page.keyboard.press("F9")
     expect(anchored_comment_box_outlet).to_have_count(0)
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-response-control")).to_have_js_property(
@@ -864,10 +715,8 @@ diff --git a/README.md b/README.md
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
     ).to_be_visible()
-    expect(
-        anchored_comment_box_outlet.locator(".lf-response-control")
-    ).to_have_js_property("value", "Review the whole added line.")
-    expect(anchored_comment_box_outlet.locator(".lf-response-control")).to_be_focused()
+    expect(input_).to_have_js_property("value", "Review the whole added line.")
+    expect_selection()
     with sending(page, "the comment returned to from the draft"):
         page.keyboard.press("ControlOrMeta+Enter")
     inline = page.locator("lf-diff .lf-diff-thread-outlet")
@@ -1109,7 +958,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     # passages again: opening the panel's view chose the panel for them.
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     page.keyboard.press("t")
     expect(thread).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
@@ -1321,7 +1170,9 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         "executed": False,
     }
 
-    result = page.evaluate("""async () => {
+    rename = "old-name.js → new-name.js"
+    rename_said = (rename in page_words.says(page), rename in page_words.named(page))
+    result = page.evaluate("""() => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
       const drawing = host.querySelector(':scope > [data-lf-gen]');
@@ -1329,7 +1180,6 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
-      const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.hasAttribute('data-lf-rendered'),
         error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
@@ -1348,8 +1198,6 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         lines: [...(drawing?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
-        saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
-        namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),
       };
     }""")
     assert result == {
@@ -1368,9 +1216,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         "bomFrom": "\ufeffold.js",
         "bomTo": "\ufeffnew.js",
         "lines": ["const value = 1;", "const value = 2;"],
-        "saysRename": True,
-        "namedRename": False,
     }
+    # The rename's words are said, as the change counts are, and named nowhere as the
+    # author's words.
+    assert rename_said == (True, False), rename_said
 
     result = page.evaluate("""() => {
       const host = document.querySelector('#final-empty-context-diff');
@@ -1881,12 +1730,10 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
     ]
 
 
-def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
-    browser, serve
-):
+def test_ui_and_unthemed_pages_scope_tables_and_code_highlighting(browser, serve):
     """Unthemed pages keep native tables, author-coloured code and comments without
     Leaf's code or prose faces. The `ui` theme applies the shared flow face (compact
-    headings, proportional `.lf-lede`, ruled native `display: table` tables, and
+    headings, proportional `.lf-lede`, ruled scrolling `display: block` tables, and
     `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
     plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
     Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
@@ -1963,9 +1810,12 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             '<h1 id="ui-h1">UI theme</h1>'
             '<p id="ui-lede" class="lf-lede">Summary</p>'
             '<h2 id="ui-h2">Section</h2>'
-            '<table id="ui-table" style="width:100%">'
+            '<table id="ui-table">'
             "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
             "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table>"
+            '<div><table id="ui-contained-table">'
+            "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+            "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table></div>"
             '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
             '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
             '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
@@ -1996,6 +1846,7 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             proseH2Size: parseFloat(cs('#prose-h2').fontSize),
             ledeSize: parseFloat(cs('#ui-lede').fontSize),
             tableDisplay: tbl.display,
+            containedTableDisplay: cs('#ui-contained-table').display,
             tableCollapse: tbl.borderCollapse,
             thAlign: cs('#ui-table th').textAlign,
             tdBorderStyle: cs('#ui-table td').borderBottomStyle,
@@ -2012,7 +1863,8 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     )
     assert ui_styles["proseH2Size"] == ui_styles["h2Size"], ui_styles
     assert ui_styles["ledeSize"] < ui_styles["h1Size"], ui_styles
-    assert ui_styles["tableDisplay"] == "table", ui_styles
+    assert ui_styles["tableDisplay"] == "block", ui_styles
+    assert ui_styles["containedTableDisplay"] == "block", ui_styles
     assert ui_styles["tableCollapse"] == "collapse", ui_styles
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles

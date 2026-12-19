@@ -5,6 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_READING,
@@ -16,7 +17,6 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     expect_panel_says,
     holding,
     is_problem,
@@ -33,7 +33,6 @@ from render_harness import (
     select_words,
     sending,
     take_browser_errors,
-    ticked,
     told,
     wait_for_revision,
     write,
@@ -43,6 +42,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -133,7 +133,7 @@ def test_the_live_page_adopts_a_revision_and_stamps_it_without_replacing_main(
     page.locator("#live-reading").evaluate(
         "el => { el.tabIndex = -1; el.focus({preventScroll: true}); }"
     )
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     assert page.evaluate("document.activeElement === document.body")
 
     page.evaluate("window.__leafMain = document.querySelector('main')")
@@ -292,7 +292,9 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("Keep these words")
     expect(general).to_have_js_property("value", "Keep these words")
 
-    with page.expect_navigation():
+    # The reload renames the entry first, a navigation of its own; the new document's
+    # load is what ends the reload.
+    with page.expect_event("load"):
         page.keyboard.press("Escape")
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != first_document
@@ -311,7 +313,7 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("note")
     expect(note).to_have_value("Author note")
 
-    with page.expect_navigation():
+    with page.expect_event("load"):
         page.locator("#done").click()
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != second_document
@@ -450,7 +452,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
     throw, and the beat carries the clock, the deferred corrections, and this retry, so a
     refusal stopped all three and reported a page failure on the way out of a document
     nobody had complained about. A re-vendor rewrites the whole page directory, so the
-    registry the page probes names the new generation as well; that is what tells the
+    registry the page probes answers in the new layer as well; that is what tells the
     page a reload has a different document to land on.
     """
     first = leaf_page(
@@ -479,7 +481,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
 
     # The page probes its own source before reloading, because only a source that has
     # moved has another document to give. A re-vendor moves the whole page directory, so
-    # that one probe answers for the new generation; the document it brings back is the
+    # that one probe answers for the new layer; the document it brings back is the
     # re-vendored page, which this fixture leaves as the directory it really is.
     probes = []
 

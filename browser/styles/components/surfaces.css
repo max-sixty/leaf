@@ -251,9 +251,9 @@ a[data-lf-external]::after,
  * for "there is nothing left to do here", and it is stated with the hand it withdraws so
  * the two cannot come apart. Rejected: a spent press keeping the full-strength border
  * of a live one and differing only in ink, which greyscale drops and a user scanning a
- * column of eight of them never sees. The pair is Web Awesome's, half
- * the opacity and the not-allowed hand, which Leaf's presses, fields and choices take
- * from the library (controls.css), so an offered control says it as theirs do.
+ * column of eight of them never sees. The pair is Web Awesome's design, half the
+ * opacity and the not-allowed hand, which Leaf's presses, fields and choices wear
+ * (controls.css), so an offered control says it as theirs do.
  *
  * The ring is the layer's floor (below), which every box holding visible focus wears,
  * an offer or not.
@@ -390,7 +390,7 @@ button.lf-inline-action,
    (`--lf-reach-room` for a line-tall control) where something else takes presses, and
    both reaches between two such controls (`--lf-wrap-row-gap` in tokens.css for
    wrapped rows of buttons). The aim
-   sweeps (tests/page_scripts/aims.js) scroll each control into view and press its
+   sweeps (tests/in_page/aims.ts) scroll each control into view and press its
    reach's ends to find one cut short or lying over another control. Sideways these
    controls are floor-wide boxes, so a place keeps room by the box's width, not the
    face's. A native field, picker or range can draw no box, so it stands at the line;
@@ -422,13 +422,13 @@ button.lf-inline-action,
 :where(button.lf-inline-action)::after,
 :where(button.lf-mark-action)::after,
 :where(button.lf-answer)::after,
-:where(.lf-margin-marker)::after {
+:where(.lf-margin-entry)::after {
   content: "";
   position: absolute;
   inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
 }
-/* Only a compact touch marker paints inside a larger target (annotation-theme.css). */
-.lf-margin-marker::after {
+/* Only a compact touch pin entry paints inside a larger target (annotation-theme.css). */
+.lf-margin-entry::after {
   content: none;
 }
 /* A native summary retains its list marker and centers its content within the
@@ -654,9 +654,6 @@ summary {
   );
   background-color: var(--lf-msg-ground);
 }
-.lf-msg {
-  margin: var(--lf-msg-gap) 0 0;
-}
 .lf-thread-transcript > :nth-child(1 of .lf-msg, .lf-thread-checkpoint) {
   margin-top: 0;
 }
@@ -815,6 +812,9 @@ summary {
 .lf-msg-head > .lf-primary-news {
   position: relative;
 }
+/* A message keeps no room outside its own box. A transcript spaces its turns (above),
+   and whatever draws messages as parts spaces those, as On Me's card
+   (floating-panel.css) and a package's reader do. */
 .lf-primary-part {
   position: relative;
   border-radius: var(--lf-r);
@@ -972,9 +972,6 @@ summary {
    wrap as a message's do, so the whole step shows however narrow the surface. Its
    arrival, its departure and a new step that replaces its words are held when they
    would move what the reader sees (held-news.js). */
-.lf-thread-working {
-  margin-top: var(--lf-msg-gap);
-}
 .lf-thread-working-words {
   margin-top: var(--lf-msg-body-gap);
   inline-size: fit-content;
@@ -1138,7 +1135,7 @@ summary {
   min-height: max(var(--lf-msg-head-height), var(--lf-aim-floor));
   font: var(--lf-font-small);
 }
-/* A thread's jumps to the start and end of its messages (thread-card.js, `#jumps`)
+/* A thread's jumps to the start and end of its messages (thread-view.js, `jump`)
    stand over them in the column of the thread's symbol presses, as Close's. They stick
    in the box scrolling the thread, a gap inside its edges, and take no room of their
    own. Each fades in where its container's rules show it, while messages stand past

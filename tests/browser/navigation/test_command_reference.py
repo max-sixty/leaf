@@ -4,13 +4,13 @@ keyboard layer."""
 import re
 
 import pytest
+from in_page import keyboard, navigation_command_reference
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
-    TEST_KEYS,
     command_reference_rows,
     consume_browser_errors,
     leaf_page,
@@ -146,24 +146,20 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     leaves Tab to the browser, which walks the reference and its own interface, while
     Escape closes and restores the opener."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const control = document.createElement('button');
           control.id = 'projected-only-command';
           control.textContent = 'Projected command';
           document.querySelector('main').append(control);
-          window.__lfKeys(control, {title: 'On a projected-only control', rows: [{
-            command: 'test.projected-only',
-            keys: ['Mod+Alt+0'],
-            title: 'Exercise the control scope',
-            run: () => {},
-          }]});
         }"""
     )
+    navigation_command_reference.give_projected_only(
+        page.locator("#projected-only-command")
+    )
     panel_control(page, "keyboard").click()
-    # The leaf's menu goes away as its row opens the reference, so the leaf is the door
-    # the reference returns to.
+    # The Leaf menu goes away as its row opens the reference, so the Leaf icon is the
+    # door the reference returns to.
     opener = page.locator(".lf-fp-leaf")
     help_el = page.locator(".lf-command-reference")
     close = page.get_by_role("button", name="Close the command reference")
@@ -171,8 +167,8 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_be_focused()
-    # The editor's native focus is inside the shared control's shadow tree. Closing
-    # directly from it must return to the same Help door as closing from a result.
+    # Closing directly from the search field must return to the same Help door as
+    # closing from a result.
     page.keyboard.press("Escape")
     expect(help_el).to_be_hidden()
     expect(opener).to_be_focused()
@@ -188,10 +184,12 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
         expect(help_el.locator(f'[data-lf-command="{command}"]')).to_have_count(0)
 
     # Tab is the browser's in the modal: it walks the reference and out to the browser's
-    # own interface on its way round, never onto the page beneath.
+    # own interface on its way round, never onto the page beneath. Where it comes back in
+    # is the browser's too, Close in Chromium and the search in Firefox, so the walk goes
+    # both ways round.
     seen = set()
-    for _ in range(6):
-        page.keyboard.press("Tab")
+    for key in ["Tab"] * 6 + ["Shift+Tab"] * 6:
+        page.keyboard.press(key)
         active = page.evaluate(
             """() => {
               const e = document.activeElement;
@@ -450,27 +448,17 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     owner no longer offers it.
     """
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const control = document.createElement('button');
           control.id = 'changing-command-scope';
           control.textContent = 'Changing command scope';
           document.querySelector('main').append(control);
-          window.phase = (phase) => window.__lfKeys(control, {
-            title: 'Changing commands',
-            rows: ['first', 'second'].map((one) => ({
-              command: `test.changing.${one}`,
-              keys: ['F8'],
-              title: `Run the ${one} changing command`,
-              does: one === phase ? 'runs' : 'unavailable',
-              run: () => { control.dataset.ran = one; },
-            })),
-          });
-          window.phase('first');
-          control.focus();
         }"""
     )
+    control = page.locator("#changing-command-scope")
+    navigation_command_reference.offer_changing(control, "first")
+    control.focus()
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     first = reference.locator(
@@ -482,7 +470,7 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     expect(first).to_be_visible()
     expect(second).to_have_count(0)
 
-    page.evaluate("() => window.phase('second')")
+    navigation_command_reference.offer_changing(control, "second")
     first.click()
     expect(reference).to_be_visible()
     expect(reference.locator(".lf-command-reference-meta")).to_have_text(
@@ -490,9 +478,7 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     )
     expect(first).to_have_count(0)
     expect(second).to_be_visible()
-    expect(page.locator("#changing-command-scope")).not_to_have_attribute(
-        "data-ran", re.compile(r".+")
-    )
+    expect(control).not_to_have_attribute("data-ran", re.compile(r".+"))
 
 
 def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, serve):
@@ -700,7 +686,7 @@ def test_the_reference_reads_the_same_way_twice(browser, serve):
 
 
 def test_the_reference_lists_each_of_the_panel_s_keys_once(browser, serve):
-    """Read once for the leaf's menu and once for the open view, the floating panel's
+    """Read once for the Leaf menu and once for the open view, the floating panel's
     section would list ↑ ↓ Home End twice under the same words. Opened on a row of the
     open view's list, one walk over that list lists each walk key once, beside the ← →
     that turn the panel's tabs."""
@@ -871,31 +857,24 @@ def test_the_reference_lists_only_what_works_where_it_opened(browser, serve):
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
 
 
-# Two scopes, one inside the other: the inner control takes `x` and `z` from the outer
-# scope's rows, and declares nothing live under the title they share, while the outer
-# scope's `F8` still works. `window.ran` records what each press ran.
-NESTED_SCOPES = """() => {
-  const outer = document.createElement('div');
-  outer.id = 'outer';
-  const inner = document.createElement('button');
-  inner.id = 'inner';
-  inner.textContent = 'Inner';
-  outer.append(inner);
-  document.querySelector('main').append(outer);
-  window.ran = [];
-  const ran = (what) => () => { window.ran.push(what); };
-  window.__lfKeys(outer, { title: 'In the outer box', rows: [
-    { command: 'test.outer', keys: ['x', 'y'], title: 'Run outer', run: ran('outer') },
-    { command: 'test.outer.note', keys: ['z'], title: 'Outer note', does: 'browser' },
-    { command: 'test.shared', keys: ['F8'], title: 'Run shared', run: ran('shared') },
-  ] });
-  window.__lfKeys(inner, { title: 'In the outer box', rows: [
-    { command: 'test.inner', keys: ['x', 'z'], title: 'Run inner', run: ran('inner') },
-    { command: 'test.shared', keys: ['F9'], title: 'Run shared', does: 'unavailable',
-      run: ran('dead shared') },
-  ] });
-  inner.focus();
-}"""
+def nest_scopes(page):
+    """Two scopes, one inside the other: the inner control takes `x` and `z` from the
+    outer scope's rows, and declares nothing live under the title they share, while the
+    outer scope's `F8` still works. The user stands on the inner control."""
+    page.evaluate(
+        """() => {
+          const outer = document.createElement('div');
+          outer.id = 'outer';
+          const inner = document.createElement('button');
+          inner.id = 'inner';
+          inner.textContent = 'Inner';
+          outer.append(inner);
+          document.querySelector('main').append(outer);
+          inner.focus();
+        }"""
+    )
+    navigation_command_reference.give_outer_box(page.locator("#outer"))
+    navigation_command_reference.give_inner_control(page.locator("#inner"))
 
 
 def _listed(page):
@@ -916,11 +895,15 @@ def test_the_reference_lists_each_key_where_its_press_lands(browser, serve):
     the same command that is dead leaves the outer one's `F8`. A section's heading
     stands where its first listed row does."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
-    page.evaluate(NESTED_SCOPES)
+    nest_scopes(page)
     for key in ("x", "y", "z", "F8"):
         page.keyboard.press(key)
-    assert page.evaluate("() => window.ran") == ["inner", "outer", "inner", "shared"]
+    assert navigation_command_reference.ran(page) == [
+        "inner",
+        "outer",
+        "inner",
+        "shared",
+    ]
 
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
@@ -935,7 +918,7 @@ def test_the_reference_lists_each_key_where_its_press_lands(browser, serve):
     )
     assert headings[0] == "In the outer box", headings
     page.get_by_role("option", name=re.compile(r"^Run shared\b")).click()
-    assert page.evaluate("() => window.ran") == [
+    assert navigation_command_reference.ran(page) == [
         "inner",
         "outer",
         "inner",
@@ -950,10 +933,10 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
     on whatever shares its id where focus lands instead: the reference opens again and
     says so."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
       const outer = document.createElement('div');
+      outer.id = 'outer-act';
       outer.tabIndex = -1;
       const words = document.createElement('p');
       words.textContent = 'Words beside the control, where a landing can stand.';
@@ -962,20 +945,14 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
       inner.textContent = 'Inner';
       outer.append(words, inner);
       document.querySelector('main').prepend(outer);
-      window.ran = [];
-      window.__lfKeys(outer, { title: 'In the box', rows: [
-        { command: 'test.act', keys: ['F7'], title: 'Run outer act',
-          run: () => window.ran.push('outer') },
-      ] });
-      window.__lfKeys(inner, { title: 'On the control', rows: [
-        { command: 'test.act', keys: ['F7'], title: 'Run inner act',
-          run: () => window.ran.push('inner') },
-      ] });
       inner.focus();
     }"""
     )
+    inner = page.locator("#inner-act")
+    navigation_command_reference.give_act(page.locator("#outer-act"), "outer")
+    navigation_command_reference.give_act(inner, "inner")
     page.keyboard.press("F7")
-    assert page.evaluate("() => window.ran") == ["inner"]
+    assert navigation_command_reference.ran(page) == ["inner"]
     reference = page.locator(".lf-command-reference")
     meta = reference.locator(".lf-command-reference-meta")
 
@@ -983,30 +960,22 @@ def test_a_picked_command_runs_only_on_the_target_it_was_listed_for(browser, ser
     # of the same id would answer F7 there now, and the pick doesn't run it.
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    page.evaluate("() => window.__lfKeys(document.getElementById('inner-act'), null)")
+    keyboard.give_keys(inner, None)
     page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
     expect(meta).to_have_text("That command is no longer available")
-    assert page.evaluate("() => window.ran") == ["inner"]
+    assert navigation_command_reference.ran(page) == ["inner"]
     page.keyboard.press("Escape")
     expect(reference).to_be_hidden()
 
     # The control goes while the reference stands.
-    page.evaluate(
-        """() => {
-          const inner = document.getElementById('inner-act');
-          window.__lfKeys(inner, { title: 'On the control', rows: [
-            { command: 'test.act', keys: ['F7'], title: 'Run inner act',
-              run: () => window.ran.push('inner') },
-          ] });
-          inner.focus();
-        }"""
-    )
+    navigation_command_reference.give_act(inner, "inner")
+    inner.focus()
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    page.evaluate("() => document.getElementById('inner-act').remove()")
+    inner.evaluate("inner => inner.remove()")
     page.get_by_role("option", name=re.compile(r"^Run inner act\b")).click()
     expect(meta).to_have_text("That command is no longer available")
-    assert page.evaluate("() => window.ran") == ["inner"]
+    assert navigation_command_reference.ran(page) == ["inner"]
 
 
 def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
@@ -1014,8 +983,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
     reference from where the user stood before stepping into the panel, so both find
     the command of the control the user was on."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
-    page.evaluate(NESTED_SCOPES)
+    nest_scopes(page)
     reference = page.locator(".lf-command-reference")
     panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
     expect(reference.locator('[data-lf-command="test.inner"]')).to_have_count(1)
@@ -1108,31 +1076,26 @@ def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
     the body's still stands, and a control that declares its command afresh while the
     reference stands runs it, as its key would."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const inner = document.createElement('button');
           inner.id = 'inner-shared';
           inner.textContent = 'Inner';
           document.querySelector('main').prepend(inner);
-          window.ran = [];
-          const declaration = { title: 'Shared', rows: [
-            { command: 'test.shared-act', keys: ['F8'], title: 'Act here',
-              run: () => window.ran.push(document.activeElement.id || 'BODY') },
-          ] };
-          window.__lfKeys(document.body, declaration);
-          window.__lfKeys(inner, declaration);
           inner.focus();
         }"""
     )
+    inner = page.locator("#inner-shared")
+    for owner in (page.locator("body"), inner):
+        navigation_command_reference.give_shared_act(owner)
     reference = page.locator(".lf-command-reference")
     meta = reference.locator(".lf-command-reference-meta")
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    page.evaluate("() => document.getElementById('inner-shared').remove()")
+    inner.evaluate("inner => inner.remove()")
     page.get_by_role("option", name=re.compile(r"^Act here\b")).click()
     expect(meta).to_have_text("That command is no longer available")
-    assert page.evaluate("() => window.ran") == []
+    assert navigation_command_reference.ran(page) == []
     page.keyboard.press("Escape")
     expect(reference).to_be_hidden()
 
@@ -1142,20 +1105,17 @@ def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(
           button.id = 'republished';
           button.textContent = 'Republished';
           document.querySelector('main').prepend(button);
-          window.declare = () => window.__lfKeys(button, { title: 'Again', rows: [
-            { command: 'test.again', keys: ['F7'], title: 'Act again',
-              run: () => window.ran.push('again') },
-          ] });
-          window.declare();
-          button.focus();
         }"""
     )
+    republished = page.locator("#republished")
+    navigation_command_reference.give_act_again(republished)
+    republished.focus()
     page.keyboard.press("?")
     expect(reference).to_be_visible()
-    page.evaluate("() => window.declare()")
+    navigation_command_reference.give_act_again(republished)
     page.get_by_role("option", name=re.compile(r"^Act again\b")).click()
     expect(reference).to_be_hidden()
-    assert page.evaluate("() => window.ran") == ["again"]
+    assert navigation_command_reference.ran(page) == ["again"]
 
 
 def test_holding_enter_on_the_menu_row_opens_the_reference_and_runs_nothing(
@@ -1224,7 +1184,6 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
 <label>Note <input id="note" type="text" /></label>""",
     )
     page = open_page(browser, serve(html))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const outer = document.createElement('div');
@@ -1234,24 +1193,13 @@ def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
           inner.textContent = 'Inner';
           outer.append(inner);
           document.querySelector('main').append(outer);
-          window.ran = [];
-          window.__lfKeys(outer, { title: 'Outer box', rows: [
-            { command: 'test.arrows', keys: ['ArrowLeft', 'ArrowRight'], label: '← →',
-              title: 'Move along', does: 'browser' },
-            { command: 'test.seven', keys: ['F7'], title: 'Seven',
-              run: () => window.ran.push('F7') },
-            { command: 'test.eight', keys: ['F8'], title: 'Eight',
-              does: 'unavailable', run: () => window.ran.push('F8') },
-          ] });
-          window.__lfKeys(inner, { title: 'Inner control', rows: [
-            { command: 'test.left', keys: ['ArrowLeft'], title: 'Inner left',
-              run: () => window.ran.push('left') },
-          ] });
           inner.focus();
         }"""
     )
+    navigation_command_reference.give_outer_keycaps(page.locator("#arrows-outer"))
+    navigation_command_reference.give_inner_left(page.locator("#arrows-inner"))
     page.keyboard.press("F7")
-    assert page.evaluate("() => window.ran") == ["F7"]
+    assert navigation_command_reference.ran(page) == ["F7"]
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
@@ -1279,21 +1227,16 @@ def test_a_label_shows_only_where_every_key_it_names_works(browser, serve):
     """A row whose label names keys the quick shortcuts preference turns off shows the
     keys left to it, there and on opening again."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const button = document.createElement('button');
           button.id = 'labelled';
           button.textContent = 'Labelled';
           document.querySelector('main').prepend(button);
-          window.ran = [];
-          window.__lfKeys(button, { title: 'Labelled', rows: [
-            { command: 'test.labelled', keys: ['z', 'F9'], label: 'z / F9',
-              title: 'Labelled act', run: () => window.ran.push('labelled') },
-          ] });
           button.focus();
         }"""
     )
+    navigation_command_reference.give_labelled(page.locator("#labelled"))
     reference = page.locator(".lf-command-reference")
     keys = reference.locator('[role=option][data-lf-command="test.labelled"] kbd')
     page.keyboard.press("?")
@@ -1329,7 +1272,6 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
     """In a dialog the page opened, Escape is the browser's, which closes it; a row
     that names that press is listed beside the commands that work there."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const dialog = document.createElement('dialog');
@@ -1338,14 +1280,11 @@ def test_a_key_leaf_leaves_to_the_browser_is_listed_where_it_works(browser, serv
           button.textContent = 'Inside';
           dialog.append(button);
           document.querySelector('main').append(dialog);
-          window.__lfKeys(dialog, { title: 'In the external dialog', rows: [
-            { command: 'test.dismiss', keys: ['Escape'], title: 'Dismiss external dialog',
-              does: 'browser' },
-          ] });
           dialog.showModal();
           button.focus();
         }"""
     )
+    navigation_command_reference.give_browser_escape(page.locator("#external"))
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
@@ -1441,29 +1380,22 @@ def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve)
     same control, lists the command the reference runs, the control's, with no F8: F8
     runs the box's."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
     page.evaluate(
         """() => {
           const box = document.createElement('div');
+          box.id = 'press-box';
           const button = document.createElement('button');
           button.id = 'pressed';
           button.textContent = 'Pressed';
-          window.ran = [];
           box.append(button);
           document.querySelector('main').prepend(box);
-          window.__lfKeys(box, { title: 'Outer box', rows: [
-            { command: 'test.press', keys: ['F8'], title: 'Press it',
-              run: () => window.ran.push('outer') },
-          ] });
-          window.__lfKeys(button, { title: 'On the control', rows: [
-            { command: 'test.press', keys: [], title: 'Press it',
-              run: () => window.ran.push('inner') },
-          ] });
           button.focus();
         }"""
     )
+    navigation_command_reference.give_press(page.locator("#press-box"), "outer")
+    navigation_command_reference.give_press(page.locator("#pressed"), "inner")
     page.keyboard.press("F8")
-    assert page.evaluate("() => window.ran") == ["outer"]
+    assert navigation_command_reference.ran(page) == ["outer"]
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     row = reference.locator('[role=option][data-lf-command="test.press"]')
@@ -1471,7 +1403,7 @@ def test_a_row_shows_no_key_whose_press_runs_another_declaration(browser, serve)
     expect(row.locator("kbd")).to_have_count(0)
     row.click()
     expect(reference).to_be_hidden()
-    assert page.evaluate("() => window.ran") == ["outer", "inner"]
+    assert navigation_command_reference.ran(page) == ["outer", "inner"]
 
 
 def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(
@@ -1510,37 +1442,25 @@ def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, ser
     meant for the command it showed runs nothing. The words typed into its search,
     which the user didn't put away, are where the next `?` starts."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
-    page.evaluate(
-        """() => {
-          const button = document.createElement('button');
-          button.id = 'pushed';
-          button.textContent = 'Pushed';
-          document.querySelector('main').prepend(button);
-          window.ran = [];
-          window.__lfKeys(button, { title: 'Pushed', rows: [
-            { command: 'test.pushed', keys: ['F7'], title: 'Pushed act',
-              run: () => window.ran.push('pushed') },
-          ] });
-          button.focus();
-        }"""
-    )
+    recording_control(page)
     reference = page.locator(".lf-command-reference")
     page.keyboard.press("?")
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_be_focused()
-    page.keyboard.type("Pushed act")
-    expect(reference.locator('[data-lf-command="test.pushed"]')).to_have_count(1)
+    page.keyboard.type("Record this place")
+    expect(reference.locator('[data-lf-command="test.record"]')).to_have_count(1)
     page.evaluate("() => { location.hash = 'after'; }")
     expect(reference).to_be_hidden()
     # The words leave the screen with the reference, kept for its next opening.
-    consume_browser_errors(page, {"code": "words-left-screen", "words": "Pushed act"})
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "Record this place"}
+    )
     page.keyboard.press("Enter")
     rendered(page)
-    assert page.evaluate("() => window.ran") == []
-    page.locator("#pushed").focus()
+    assert navigation_command_reference.ran(page) == []
+    page.locator("#recording").focus()
     page.keyboard.press("?")
-    expect(search).to_have_value("Pushed act")
+    expect(search).to_have_value("Record this place")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
@@ -1565,19 +1485,18 @@ def test_going_back_leaves_about_standing(request, serve, engine):
     expect(shown).to_be_visible()
 
 
-# A command that records the address it runs at, on a control the user stands on.
-RECORDING_CONTROL = """() => {
-  const button = document.createElement('button');
-  button.id = 'recording';
-  button.textContent = 'Recording';
-  document.querySelector('main').prepend(button);
-  window.records = [];
-  window.__lfKeys(button, { title: 'Recording', rows: [
-    { command: 'test.record', keys: ['F7'], title: 'Record this place',
-      run: () => window.records.push(location.hash) },
-  ] });
-  button.focus();
-}"""
+def recording_control(page):
+    """A command that records the address it runs at, on a control the user stands on."""
+    page.evaluate(
+        """() => {
+          const button = document.createElement('button');
+          button.id = 'recording';
+          button.textContent = 'Recording';
+          document.querySelector('main').prepend(button);
+          button.focus();
+        }"""
+    )
+    navigation_command_reference.give_recorder(page.locator("#recording"))
 
 
 def test_a_move_as_the_reference_opens_ends_it(browser, serve):
@@ -1587,8 +1506,7 @@ def test_a_move_as_the_reference_opens_ends_it(browser, serve):
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate("() => { location.hash = 'from-focusin'; }")
     page.wait_for_url(re.compile(r"#from-focusin$"))
-    page.evaluate(TEST_KEYS)
-    page.evaluate(RECORDING_CONTROL)
+    recording_control(page)
     page.evaluate(
         """() => document.addEventListener('focusin', (event) => {
           if (!window.pushed && event.target.matches?.('.lf-search-input')) {
@@ -1603,15 +1521,14 @@ def test_a_move_as_the_reference_opens_ends_it(browser, serve):
     expect(page.locator(".lf-command-reference")).to_be_hidden()
     page.keyboard.press("Enter")
     rendered(page)
-    assert page.evaluate("() => window.records") == []
+    assert navigation_command_reference.ran(page) == []
 
 
 def test_words_a_move_interrupts_come_back_whole_with_their_selection(browser, serve):
     """The words in the reference's search as a move ends it, the last one typed
     included, come back on the next opening with the selection they had."""
     page = open_page(browser, serve(NOTED_PAGE))
-    page.evaluate(TEST_KEYS)
-    page.evaluate(RECORDING_CONTROL)
+    recording_control(page)
     search = page.get_by_role("combobox", name="Search commands")
     reference = page.locator(".lf-command-reference")
 

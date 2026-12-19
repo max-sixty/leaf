@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
+from in_page import margin_card, margin_card_placement
 from interact_support import append_carried_log_record, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
@@ -104,23 +105,20 @@ def test_a_margin_card_clears_its_row_without_sacrificing_message_width(
     expect(preview).to_have_attribute("data-lf-thread-placement", re.compile(r".+"))
     rendered(page)
     geometry = page.evaluate(
-        """async () => {
-          const {COMMENT_GAP, markRoom, subjectGap} = await window.__lfOverlayApi();
+        """() => {
           const controls = document.querySelector('[data-lf-kinds="comment"]')
             .closest('[data-lf-margin-for]').getBoundingClientRect();
-          const subject = document.getElementById('bracket');
-          const room = markRoom(subject, subject.getBoundingClientRect(), COMMENT_GAP);
           const card = document.querySelector('.lf-margin-preview');
           const box = card.getBoundingClientRect();
           return {controlsRight: controls.right, cardLeft: box.left,
                   cardRight: box.right, viewport: innerWidth,
-                  gap: subjectGap(room, 'right'),
                   preferred: parseFloat(getComputedStyle(card)
                     .getPropertyValue('--lf-thread-card')),
                   minimum: parseFloat(getComputedStyle(card)
                     .getPropertyValue('--lf-thread-card-min'))};
         }"""
     )
+    geometry["gap"] = margin_card_placement.gap_right_of(page, "bracket")
     past = (
         geometry["viewport"] - 8 - (geometry["controlsRight"] + geometry["gap"])
         >= geometry["preferred"]
@@ -148,6 +146,9 @@ PICK_UNDER_A_CARD = leaf_page(
     on the row, cut short with an ellipsis where the sentence runs long.</lf-option>
     <lf-option id="two" label="Keep two rows"><strong>Keep two rows</strong> The status keeps its
     sentence.</lf-option>
+  </lf-options>
+  <lf-options id="other-choice">
+    <lf-option id="other-a" label="Keep as is">Keep as is.</lf-option>
   </lf-options>
 </lf-group>
 """,
@@ -702,7 +703,7 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     each change to the options' or the card's height moves."""
     page = open_page(browser, serve(named_source("thread-choice-hints")))
     resized(page, 1100, 900)
-    page.locator(".lf-margin-marker").first.focus()
+    page.locator("#heating-decision > .lf-group-controls > .lf-group-comment").focus()
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
@@ -929,30 +930,35 @@ def test_a_card_beside_an_element_scrolled_past_its_top_waits_at_the_windows_top
     marker.click()
     card = page.locator(".lf-margin-preview")
     expect(card).to_have_attribute("data-lf-thread-placement", "right")
-    reading = """async id => {
-      const geometry = await window.__lfWidgetApi();
+    reading = """id => {
       const target = document.getElementById(id).getBoundingClientRect();
       return {
         card: document.querySelector('.lf-margin-preview').getBoundingClientRect().top,
         top: target.top, bottom: target.bottom,
-        window: geometry.shownWindow({gap: 8}).top,
       };
     }"""
+
+    def read():
+        """Where the card and its target stand, and the top of the window's room."""
+        return {
+            **page.evaluate(reading, target),
+            "window": margin_card.room_beside(card)["top"],
+        }
 
     def scroll_by(by):
         page.mouse.wheel(0, by)
         scroll_settled(page)
         rendered(page)
-        return page.evaluate(reading, target)
+        return read()
 
-    at = page.evaluate(reading, target)
+    at = read()
     assert at["bottom"] - at["top"] > 60, at
     at = scroll_by(at["top"] - at["window"] + 20)
     expect(card).to_have_attribute("data-lf-plane", "window")
     assert at["card"] == pytest.approx(at["window"], abs=0.5), at
     writes = scroll_writes(page, (5, 5, -5, 5))
     assert writes == [], writes
-    at = page.evaluate(reading, target)
+    at = read()
     assert at["card"] == pytest.approx(at["window"], abs=0.5), at
     at = scroll_by(at["bottom"] - at["window"] + 20)
     assert at["bottom"] < at["window"], at
@@ -979,7 +985,9 @@ PANE_PAGE = leaf_page(
     layout=None,
 )
 # The same pane inside a box that contains its paint and stops short of the pane's foot,
-# so the box's foot cuts the pane off there without the box scrolling anything.
+# so the box's foot cuts the pane off there without the box scrolling anything. Twice
+# the filler follows the box, so the page still scrolls on once it shows the box at the
+# viewport's top.
 PAINT_CLIPPED_PANE_PAGE = leaf_page(
     "Release pane",
     f"""<div><h1>Release</h1>
@@ -991,7 +999,7 @@ PAINT_CLIPPED_PANE_PAGE = leaf_page(
 {PANE_FILLER}
 </div></lf-pane>
 </div>
-{PANE_FILLER}</div>""",
+{PANE_FILLER}{PANE_FILLER}</div>""",
     head="""<style>#pane-body { height: 420px; overflow: auto; }
 #paint-clip { contain: paint; height: 400px; }</style>""",
     layout=None,
@@ -1140,7 +1148,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
     target = page.locator("#pane-sec")
     for mark, stand in (
         (("data-lf-mark", re.compile(r"\bhere\b")), lambda: None),
-        (("data-lf-traced", ""), marker.focus),
+        (("data-lf-mark", re.compile(r"\bhover\b")), marker.focus),
     ):
         stand()
         expect(target).to_have_attribute(*mark)
@@ -1606,7 +1614,7 @@ def test_a_comment_or_card_in_a_panes_header_or_footer_stays_in_its_pane(
     page.keyboard.press("Escape")
     rendered(page)
 
-    page.locator('[data-lf-margin-for="rev-foot"] .lf-margin-marker').click()
+    page.locator("#rev-foot > .lf-group-controls > .lf-group-comment").click()
     expect(card).to_have_attribute("data-lf-thread-placement", "above")
     foot_card = card.bounding_box()
     assert_in_pane(foot_card)

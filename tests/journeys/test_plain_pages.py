@@ -49,12 +49,10 @@ first, ready to file; when an obstacle lifts, its entries go.
 
 import hashlib
 import shutil
-from contextlib import ExitStack, contextmanager
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from interact_support import running_http_server
 from render_harness import ROOT
 
 from leaf.log.event_log import read_events
@@ -64,6 +62,7 @@ from leaf.pages.render_check.version import render_revision
 from leaf.records.authored_checks.source import check_source
 from leaf.source.browser_judged import needs_browser
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 SOURCES = sorted((ROOT / "tests" / "fixtures" / "plain").glob("*.html"))
 # The obstacles a decision has yet to lift, and below, each page's findings they
@@ -232,7 +231,7 @@ def authored(page) -> list[dict[str, str]]:
     author's CSS decides there, each `own` where the element's rules declare it and
     `inherited` where an ancestor's reach it. `all` decides every property that does
     not inherit, and hands the inherited ones down from the parent."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("DOM.enable")
         cdp.send("CSS.enable")
@@ -543,27 +542,6 @@ def _elements(keys: list[str]) -> str:
     more = f" and {len(keys) - 1} more" if len(keys) > 1 else ""
     digest = hashlib.sha256("\n".join(sorted(keys)).encode()).hexdigest()[:8]
     return f"{keys[0]}{more} #{digest}"
-
-
-@pytest.fixture
-def static_site():
-    """Serve a directory as a plain static web server does."""
-    with ExitStack() as servers:
-
-        def go(directory: Path) -> str:
-            class Quiet(SimpleHTTPRequestHandler):
-                def __init__(self, *args, **kwargs):
-                    super().__init__(*args, directory=str(directory), **kwargs)
-
-                def log_message(self, format, *args):
-                    pass
-
-            httpd = servers.enter_context(
-                running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Quiet))
-            )
-            return f"http://127.0.0.1:{httpd.server_address[1]}/"
-
-        yield go
 
 
 def site_of(source: Path, into: Path) -> Path:

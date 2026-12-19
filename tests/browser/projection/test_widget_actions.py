@@ -4,7 +4,9 @@ conditions, replay and undo, and suggestion settlements retiring their slots."""
 import json
 
 import pytest
+from in_page import projection_widget_actions, widget_verbs
 from interact_support import (
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -45,9 +47,12 @@ from leaf.base.schema import PLUGIN_ROOT
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import choose_threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# A widget that draws its authored children, served under the tag a test gives it.
+AUTHORED_WRAPPER = (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
 
 # `lf-test-list` orders its own `lf-test-entry` members: no element stands between.
 SORTABLE = PLUGIN_ROOT / "tests" / "fixtures" / "packages" / "sortable"
@@ -155,25 +160,7 @@ def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
         },
     }
     registry_path.write_text(json.dumps(declarations, indent=2))
-    (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(
-        """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Tally = Html.component({
-  name: "Tally",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-tally", Tally);
-"""
-    )
+    (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(AUTHORED_WRAPPER)
     url = serve(RELATIVE_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     for kind, author, widget, action, count in [
         ("action", "user", "tally-fitted", "set", "7"),
@@ -197,14 +184,8 @@ export default defineWidget("lf-tally", Tally);
     expect(page.locator("#tally-fitted")).to_have_attribute("seen", "9")
     expect(page.locator("#tally-seen")).to_have_attribute("count", "5")
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "3")
-    kept = page.evaluate(
-        """async () => {
-          const {readWidget, readAtom} = await window.__lfCheckApi();
-          const {state} = readWidget(document.getElementById('tally-fitted'), readAtom);
-          return [state.set.value, state.observe.value];
-        }"""
-    )
-    assert kept == ["7", "9"]
+    kept = widget_verbs.verbs(page.locator("#tally-fitted"))
+    assert [kept["set"]["value"], kept["observe"]["value"]] == ["7", "9"]
 
     original = page.locator("#tally-seen").element_handle()
     page.keyboard.press("ControlOrMeta+z")
@@ -213,72 +194,8 @@ export default defineWidget("lf-tally", Tally);
     assert original.evaluate("node => node === document.getElementById('tally-seen')")
 
 
-LEAF_OWNER = """\
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const syncOwner = (state) => {
-  const value = state?.move?.value ?? {};
-  for (const [id, order] of Object.entries(value)) {
-    const zone = document.getElementById(id);
-    if (!zone) continue;
-    for (const child of order) {
-      const member = document.getElementById(child);
-      if (member && !zone.contains(member)) zone.append(member);
-    }
-  }
-};
-
-const SyncOwner = Mount.make(
-  "test/OwnerSync",
-  { args: { state: Schema.Any } },
-  (_node, initial, changes) =>
-    Effect.sync(() => syncOwner(initial.state)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-          Effect.sync(() => syncOwner(state)),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
-const Owner = Html.component({
-  name: "Owner",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .onMount(SyncOwner({ state: h.props.state }))
-        .children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-owner", Owner);
-"""
-
-
-LEAF_PIECE = """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Piece = Html.component({
-  name: "Piece",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-piece", Piece);
-"""
+# An owner that moves each member into the zone its `move` value names.
+LEAF_OWNER = (WIDGET_FIXTURES / "member-owner.js").read_text()
 
 
 def test_lit_parent_moves_before_controller_members_render_selection(
@@ -329,56 +246,9 @@ def test_lit_parent_moves_before_controller_members_render_selection(
         declaration.pop("example", None)
     path.write_text(json.dumps(declarations))
     (package / "widgets/lf-owner.js").write_text(LEAF_OWNER)
-    (package / "widgets/lf-zone.js").write_text("""\
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
-
-const syncZone = (host, state) => {
-  const chosen = state?.choose?.value ?? [];
-  for (const piece of host.querySelectorAll("lf-piece"))
-    keeps(piece, "selected", chosen.includes(piece.id) ? "" : null);
-};
-
-const SyncZone = Mount.make(
-  "test/ZoneSync",
-  { args: { state: Schema.Any } },
-  (host, initial, changes) =>
-    Effect.suspend(() => {
-      let latest = initial.state;
-      const sync = () => syncZone(host, latest);
-      sync();
-      const observer = new MutationObserver(sync);
-      observer.observe(host, { childList: true });
-      return Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-        Effect.sync(() => {
-          latest = state;
-          sync();
-        }),
-      ).pipe(
-        Effect.ensuring(Effect.sync(() => observer.disconnect())),
-        Effect.as(Component.noop),
-      );
-    }),
-);
-
-const Zone = Html.component({
-  name: "Zone",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .onMount(SyncZone({ state: h.props.state }))
-        .children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-zone", Zone);
-""")
+    (package / "widgets/lf-zone.js").write_text(
+        (WIDGET_FIXTURES / "selection-zone.js").read_text()
+    )
     page = open_page(
         browser, serve(leaf_page("Moved selection", markup), packages=["./.leaf"])
     )
@@ -450,7 +320,7 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
     piece.pop("example", None)
     registry_path.write_text(json.dumps(declarations, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-owner.js").write_text(LEAF_OWNER)
-    (tmp_path / ".leaf" / "widgets" / "lf-piece.js").write_text(LEAF_PIECE)
+    (tmp_path / ".leaf" / "widgets" / "lf-piece.js").write_text(AUTHORED_WRAPPER)
     html = leaf_page(
         "owned coordinates",
         """<h1>Owned coordinates</h1><lf-owner id="owner">
@@ -481,17 +351,10 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
     page = open_page(browser, url)
     expect(page.locator("#zone-b > #piece")).to_have_count(1)
     expect(page.locator("#piece")).to_have_attribute("pinned", "yes")
-    kept = page.evaluate(
-        """async () => {
-          const {readWidget, readAtom} = await window.__lfCheckApi();
-          return ['owner', 'piece'].map(id => {
-            const widget = document.getElementById(id);
-            const {state} = readWidget(widget, readAtom);
-            return [id, (state.move.units?.piece ?? state.move).action];
-          });
-        }"""
-    )
-    assert kept == [["owner", "move"], ["piece", "move"]]
+    # The owner holds the move for each piece it places, the piece its own.
+    owner = widget_verbs.verbs(page.locator("#owner"))["move"]
+    piece = widget_verbs.verbs(page.locator("#piece"))["move"]
+    assert (owner["units"]["piece"], piece["action"]) == ("move", "move")
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "2")
 
 
@@ -513,7 +376,7 @@ def test_a_page_at_rest_is_read_across_a_widgets_own_root(
     )
     page = open_page(browser, url)
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    # The panel's leaf takes the agent's tone after the page upgrades, and settles
+    # The Leaf icon takes the agent's tone after the page upgrades, and settles
     # into it over a finite transition of its own in the document's tree.
     panel_settled(page, open=False)
 
@@ -638,19 +501,7 @@ def test_replay_signatures_exclude_settlement_and_other_runtime_paint(browser, s
     page = open_page(browser, url)
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
 
-    signatures = page.evaluate("""async () => {
-        const { shallowSigs } = await window.__lfCheckApi();
-        const widget = document.getElementById("sug-refill");
-        const read = () => shallowSigs(document.body).get(widget.id);
-        const decided = read();
-        widget.setAttribute("data-lf-user-override", "probe");
-        const painted = read();
-        widget.setAttribute("data-lf-space", "wide");
-        const marked = read();
-        widget.removeAttribute("data-lf-state");
-        const undecided = read();
-        return { decided, painted, marked, undecided };
-    }""")
+    signatures = projection_widget_actions.paint_signatures(page.locator("#sug-refill"))
     assert signatures["decided"] == signatures["painted"], (
         "runtime-owned pending paint became authored state in the replay signature"
     )
@@ -660,29 +511,7 @@ def test_replay_signatures_exclude_settlement_and_other_runtime_paint(browser, s
     assert signatures["decided"] == signatures["undecided"], (
         "rendered settlement paint became authored state in the replay signature"
     )
-    positions = page.evaluate("""async () => {
-        const { shallowSigs } = await window.__lfCheckApi();
-        const root = document.createElement("div");
-        root.id = "signature-root";
-        root.innerHTML = '<i></i><div id="first"><b id="nested"></b></div>' +
-            '<div class="lf-ui" id="runtime-control"></div>' +
-            '<div class="lf-ui" id="runtime-parent">' +
-                '<lf-options id="thread-widget"></lf-options></div>' +
-            '<i></i><div id="second"></div>';
-        const before = Object.fromEntries(shallowSigs(root));
-        root.insertBefore(document.createElement("i"), root.firstElementChild);
-        root.querySelector("#runtime-parent").id = "replacement-runtime-parent";
-        root.querySelector("#runtime-control").replaceWith(
-            Object.assign(document.createElement("div"), {
-                className: "lf-ui",
-                id: "replacement-runtime-control",
-            }),
-        );
-        const painted = Object.fromEntries(shallowSigs(root));
-        root.prepend(root.lastElementChild);
-        const moved = Object.fromEntries(shallowSigs(root));
-        return { before, painted, moved };
-    }""")
+    positions = projection_widget_actions.position_signatures(page)
     assert positions["before"] == positions["painted"]
     assert set(positions["before"]) == {
         "signature-root",
@@ -752,7 +581,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     # Beside its passage again, where the comment's box becomes its card on Send.
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
 
     page.evaluate("""() => {
         const range = document.createRange();
@@ -837,25 +666,7 @@ def test_a_throwing_settlement_still_reaches_the_layers_terminal_state(
     monkeypatch.chdir(tmp_path)
     trial_family(tmp_path)
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
-        """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-
-const Trial = Html.component({
-  name: "Trial",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: () => {
-    throw new Error("trial replay broke");
-  },
-});
-
-export default defineWidget("lf-trial", Trial);
-"""
+        (WIDGET_FIXTURES / "replay-breaking-trial.js").read_text()
     )
     url = serve(TWO_HOLDER_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     append_command(
@@ -958,30 +769,8 @@ after.</p></section>
 """,
 )
 
-# What the page's reading answers of the elements above, and the same answers from a
-# reading made afresh: a vocabulary adopted anew forgets every kept piece.
-READINGS = """async () => {
-  const entry = document.querySelector("script[data-lf-entry]").dataset.lfEntry;
-  const at = (path) => import(new URL(`runtime/${path}`, new URL(entry, location.href)).href);
-  const passages = await at("readings/passages.js");
-  const { readAtom } = await at("base/state-atom.js");
-  const names = await at("readings/addressable-names.js");
-  const { adoptRegistry, registry } = await at("state/registry.js");
-  const ids = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"];
-  const read = () => {
-    const els = ids.map((id) => document.getElementById(id));
-    const { raw, fences, segments } = passages.pageText();
-    return JSON.stringify({
-      page: [raw, fences, segments.map(({ node, start, end }) => [node.data, start, end])],
-      says: els.map((el) => passages.elementReading(readAtom, el, "says")),
-      labels: els.map((el) => names.addressableLabel(el)),
-      away: els.map((el) => passages.settledAway(readAtom, el)),
-    });
-  };
-  const scoped = read();
-  adoptRegistry({ $layer: { ...registry.$layer, generation: `fresh-${performance.now()}` } });
-  return { scoped, fresh: read(), says: passages.elementReading(readAtom, document.getElementById("a-p"), "says") };
-}"""
+# The elements above whose reading a settlement must keep as a fresh reading makes it.
+READ = ["a", "a-h", "a-p", "sug-a", "b", "b-h", "sug-b", "b-old", "b-p", "frame-p"]
 
 
 def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
@@ -992,24 +781,11 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
     written elsewhere and a suggestion moved to another section."""
     page = open_page(browser, serve(SETTLED_PARTS_PAGE))
     expect(page.locator("#sug-a")).to_have_attribute("id", "sug-a")
-    decide = """async ([id, outcome]) => {
-      const { getService, CommandDispatch } = await window.__lfCheckApi();
-      getService(CommandDispatch).recordWidgetAction(
-        { id, tag: "lf-suggestion", scope: { kind: "page" } },
-        { verb: "decide", detail: { outcome } },
-      );
-    }"""
-    take_back = """async (id) => {
-      const { getService, CommandDispatch } = await window.__lfCheckApi();
-      getService(CommandDispatch).takeBackWidgetAction(
-        { id, tag: "lf-suggestion", scope: { kind: "page" } },
-        { verb: "decide" },
-      );
-    }"""
+    decide = projection_widget_actions.decide_suggestion
     steps = [
-        ("accept a", lambda: page.evaluate(decide, ["sug-a", "accept"])),
-        ("accept b", lambda: page.evaluate(decide, ["sug-b", "accept"])),
-        ("undo b", lambda: page.evaluate(take_back, "sug-b")),
+        ("accept a", lambda: decide(page, "sug-a", "accept")),
+        ("accept b", lambda: decide(page, "sug-b", "accept")),
+        ("undo b", lambda: projection_widget_actions.take_back_decision(page, "sug-b")),
         (
             "words written outside",
             lambda: page.evaluate(
@@ -1024,13 +800,13 @@ def test_a_settlement_reads_again_what_a_fresh_reading_would(browser, serve):
         ),
         (
             "reject b where it stands now",
-            lambda: page.evaluate(decide, ["sug-b", "reject"]),
+            lambda: decide(page, "sug-b", "reject"),
         ),
     ]
     for step, change in steps:
         change()
         rendered(page)
-        reading = page.evaluate(READINGS)
+        reading = projection_widget_actions.readings(page, READ, "a-p")
         assert reading["scoped"] == reading["fresh"], step
         if step == "accept a":
             assert "old words" not in reading["says"], (

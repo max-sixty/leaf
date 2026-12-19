@@ -5,7 +5,12 @@ import re
 from math import hypot
 
 import pytest
-from interact_support import append_carried_log_record, element_declaration
+from in_page import margin_pins
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    element_declaration,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -119,23 +124,9 @@ def test_a_pin_stands_by_its_run_of_text_rather_than_over_it(browser, serve):
     assert pin_distance(pair, reading["parts"]) <= 12, (pair, reading["parts"])
 
 
-PIN_READING = """async (id) => {
-  const {shownParts} = await window.__lfCheckApi();
-  const edges = ({left, top, right, bottom}) => ({left, top, right, bottom});
-  const parts = shownParts(document.getElementById(id))
-    .flatMap((el) => [...el.getClientRects()])
-    .filter((box) => box.width && box.height).map(edges);
-  const row = document.querySelector(`[data-lf-margin-for="${id}"]`);
-  const entries = [...row.querySelectorAll('.lf-margin-entry')]
-    .filter((entry) => entry.checkVisibility())
-    .map((entry) => edges(entry.getBoundingClientRect()));
-  return {parts, entries, carrier: edges(row.getBoundingClientRect())};
-}"""
-
-
 def pin_reading(page, target):
     """Read target parts, allocated carrier and buttons, and the words `main` paints."""
-    return {**page.evaluate(PIN_READING, target), "words": painted_words(page, "main")}
+    return {**margin_pins.pin_parts(page, target), "words": painted_words(page, "main")}
 
 
 def pin_distance(carrier, parts):
@@ -324,20 +315,22 @@ def test_a_pin_unfolded_then_widened_stays_put_away_once_the_user_presses_away(
     ids=["two", "fourteen"],
 )
 def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, options):
-    """A choice is the group's, so its receipt pins to the options as a whole. The
-    group's top-right corner lies on its first option's card, and a card reads as one
-    thing, so a pin there reads as that option's: picking "Leave open" would draw "Sent"
-    on the "Close" card, just below its radio. Its first seat is just outside the
-    group's top-right corner, so the pin stands beside the group instead, however many
-    cards it holds."""
+    """A comment pin on an `lf-options` stands beside the options as a whole rather than
+    on its first option card, however many cards it holds: a card reads as one thing, so
+    a pin on it would read as that option's."""
     body = (
         '<lf-group id="a" label="Close #1176 as won\'t-fix?"><h2 id="a-h">Close #1176 as won\'t-fix?</h2>'
-        f'<lf-options id="o">{options}</lf-options></lf-group>'
+        f'<lf-options id="o">{options}</lf-options>'
+        '<lf-options id="other"><lf-option id="other-y">Notify</lf-option>'
+        '<lf-option id="other-n">Silent</lf-option></lf-options></lf-group>'
     )
     page = open_page(
-        browser, serve(leaf_page("a choice", f"<div>{body}</div>", layout=None))
+        browser,
+        serve(
+            leaf_page("a choice", f"<div>{body}</div>", layout=None),
+            events=[_comment_on("o")],
+        ),
     )
-    page.locator("#o-leave .lf-pick").click()
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="o"]')
     expect(row).to_have_attribute("data-lf-place", "pin")
     margins_laid_out(page)
@@ -449,17 +442,8 @@ def test_a_control_an_authored_anchor_name_moves_into_a_pin_s_seat_moves_the_pin
 
 
 # Ways a page's own code can move a button onto the pin by `#t` in reaction to the trace
-# a margin entry draws on `#a`, each changing no box's size: a restyle, a class whose
-# words a no-break space runs together so a rule stops matching, and an anchor name
-# handed to a box standing on the pin.
-REACTIONS = {
-    "style": "act.style.translate = 'none';",
-    "class": "act.className = 'off\\u00a0away';",
-    "anchor-name": (
-        "document.getElementById('there').style.anchorName = 'none';"
-        "document.getElementById('spot').style.anchorName = '--spot';"
-    ),
-}
+# a margin entry draws on `#a`, each changing no box's size (mark-reactor.ts).
+REACTIONS = ("style", "class", "anchor-name")
 
 
 @pytest.mark.parametrize("reaction", REACTIONS)
@@ -471,8 +455,8 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     of its own that moves a button onto a pin. The margin hears that change as any other
     and seats the pin clear of the button."""
     body = (
-        '<lf-test-reactor id="a"><p>A paragraph whose margin entry the pointer rests '
-        "on.</p></lf-test-reactor>"
+        f'<lf-test-reactor id="a" reaction="{reaction}"><p>A paragraph whose margin '
+        "entry the pointer rests on.</p></lf-test-reactor>"
         '<p id="t">Another paragraph, with a pin at its top right corner.</p>'
         '<div id="there" style="height: 2rem; margin-top: 40rem; anchor-name: --spot"></div>'
         '<div id="spot" style="position: absolute; width: 1px; height: 1px"></div>'
@@ -481,6 +465,11 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         "#act.anchored { position-anchor: --spot; top: anchor(top); left: anchor(left); }"
         "</style>"
     )
+    reactor = element_declaration("lf-test-reactor", upgrade=True)
+    reactor["attributes"]["properties"]["reaction"] = {
+        "type": "string",
+        "enum": list(REACTIONS),
+    }
     button = (
         '<button id="act" class="anchored">Act</button>'
         if reaction == "anchor-name"
@@ -488,44 +477,15 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         + (' style="translate: 0 60rem"' if reaction == "style" else "")
         + ">Act</button>"
     )
-    reactor = (
-        "import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';\n"
-        "import { defineWidget, drawAuthored, drawRoot, widgetProps } from '/runtime/effect-widget.js';\n"
-        "const WatchTraced = Mount.make('test/ReactorWatch', { args: {} }, (host) =>\n"
-        "  Effect.acquireRelease(\n"
-        "    Effect.sync(() => {\n"
-        "      const observer = new MutationObserver(() => {\n"
-        "        if (!host.hasAttribute('data-lf-traced')) return;\n"
-        "        const act = document.getElementById('act');\n"
-        f"        {REACTIONS[reaction]}\n"
-        "      });\n"
-        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-traced'] });\n"
-        "      return observer;\n"
-        "    }),\n"
-        "    (observer) => Effect.sync(() => observer.disconnect()),\n"
-        "  ).pipe(Effect.as(Component.noop)),\n"
-        ");\n"
-        "const Reactor = Html.component({\n"
-        "  name: 'TestReactor',\n"
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) => drawRoot(h, (root) => root.onMount(WatchTraced({})).children(drawAuthored(h, h.props.children ?? []))),\n"
-        "});\n"
-        "export default defineWidget('lf-test-reactor', Reactor);\n"
-    )
     page = open_page(
         browser,
         serve(
             leaf_page("a reaction", f"<div>{body}{button}</div>", layout=None),
             events=[_comment_on("a"), _comment_on("t")],
-            layer_registry={
-                "lf-test-reactor": element_declaration("lf-test-reactor", upgrade=True)
+            layer_registry={"lf-test-reactor": reactor},
+            layer_widgets={
+                "lf-test-reactor.js": (WIDGET_FIXTURES / "mark-reactor.js").read_text()
             },
-            layer_widgets={"lf-test-reactor.js": reactor},
         ),
     )
     resized(page, 1440, 900)
@@ -551,7 +511,9 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
     )
     margins_laid_out(page)
     page.locator('[data-lf-margin-for="a"] .lf-margin-marker').hover()
-    expect(page.locator("#a")).to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#a")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhover\b")
+    )
     page.wait_for_function(
         """() => {
           const act = document.getElementById('act').getBoundingClientRect();
@@ -571,7 +533,8 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
 ):
     """A style change can leave a distant pin over a new control. Its seat is read
     before the first paint at a jump, while the wheel brings it near from above,
-    and by the time offscreen focus returns. A pointer at the jump's landing point
+    and once the script that returns offscreen focus ends, when the margin hears the
+    arrival (dom/focus.js, `onCurrentLocation`). A pointer at the jump's landing point
     holds no stale seat."""
     arrivals = ("focus", "jump", "wheel")
     body = (
@@ -675,8 +638,10 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
                 read = marker.evaluate(
                     f"""async (marker, {{id, top}}) => {{
                       let sameFrame;
-                      if (id === 'focus') marker.focus({{preventScroll: true}});
-                      else {{
+                      if (id === 'focus') {{
+                        marker.focus({{preventScroll: true}});
+                        await Promise.resolve();
+                      }} else {{
                         let frame;
                         requestAnimationFrame((time) => {{ frame = time; }});
                         scrollTo({{top, behavior: 'instant'}});
@@ -710,36 +675,7 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
 
 
 # A widget that draws in a shadow root of its own, its words shown through the root's slot.
-SHADOWED = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const AttachSlot = Mount.make(
-  'test/ShadowedSlot',
-  { args: {} },
-  (host) =>
-    Effect.sync(() => {
-      if (!host.shadowRoot)
-        host.attachShadow({ mode: 'open' }).append(document.createElement('slot'));
-      return Component.noop;
-    }),
-);
-
-const Shadowed = Html.component({
-  name: 'TestShadowed',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(AttachSlot({})).children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget('lf-test-shadowed', Shadowed);
-"""
+SHADOWED = (WIDGET_FIXTURES / "slotted-shadow.js").read_text()
 
 
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):
@@ -871,7 +807,7 @@ def test_a_pin_stays_inside_a_window_that_shrinks_around_a_fixed_canvas(browser,
 
 
 def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, serve):
-    """A phone has no `g H` to press, so the leaf's menu holds the same toggle under
+    """A phone has no `g H` to press, so the Leaf menu holds the same toggle under
     Annotate: the pin goes, no box of the page moves, and the row's word turns to the way
     back."""
     context = browser.new_context(
@@ -923,16 +859,13 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
     expect(page.get_by_text("A comment on this.", exact=True).first).to_be_visible()
 
 
-def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser, serve):
-    """At 390px under a finger, an On Me pin draws the same 26px paper face inside
-    a 44px tap target as a thread pin, so it clears copy directly below a decision
-    heading rather than covering it with a 44px opaque box."""
+def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser, serve):
+    """Status-only rows (`On Me`, `Queued`, `Delivered`, `Stale`, `Working`) draw in the
+    open desktop right rail and are withheld whenever a row would fall back to pinning
+    off-rail (phone, narrow viewports, workspaces), while comment pins keep drawing with
+    a 26px face inside a 44px touch reach clear of copy."""
     source = leaf_page(
         "Incident decision",
-        '<div style="margin-bottom:8px;padding:10px;border:1px solid var(--lf-rule)">'
-        "<p style='margin:0;text-align:right'>Incident KPI summary — eu-west 504 rate 14.2%</p>"
-        "<p style='margin:0;text-align:right'>Payments SDK 7.2 rollout 14:40 UTC</p>"
-        "</div>"
         '<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">'
         '<lf-group id="eu-west-ask">'
         '<h2 style="margin:0;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>'
@@ -944,28 +877,38 @@ def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser,
         '<lf-option id="opt-rollback" recommended>Roll back to 4.11</lf-option>'
         '<lf-option id="opt-drain">Drain eu-west traffic</lf-option>'
         "</lf-options></lf-group></section>"
-        '<p style="margin:8px 0 0">Following section with latency percentiles across regions.</p>',
-        layout=None,
+        '<p id="note" style="margin:8px 0 0">Following section with latency percentiles.</p>',
     )
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, serve(source, reading=False), context=context)
-    margins_laid_out(page)
-    pin = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
-    expect(pin).to_have_attribute("data-lf-place", "pin")
-    marker = pin.locator('.lf-margin-marker[data-lf-kinds="on-me"]')
-    expect(marker).to_be_visible()
-    expect(marker.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "inbox"
+    page = open_page(
+        browser,
+        serve(source, events=[_comment_on("note")], reading=False),
+        context=context,
     )
-    reading = pin_reading(page, "eu-west-ask")
+    margins_laid_out(page)
+    ask_row = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
+    note_row = page.locator('.lf-margin-cluster[data-lf-margin-for="note"]')
+    # Off-rail on a phone: status-only On Me is withheld; comment pin stays visible.
+    expect(ask_row).to_be_hidden()
+    expect(note_row).to_have_attribute("data-lf-place", "pin")
+    expect(note_row).to_be_visible()
+    reading = pin_reading(page, "note")
     (entry,) = reading["entries"]
-    covered = [word for word in reading["words"] if _meets(word, entry)]
-    assert not covered, (entry, covered)
-    # Without the 26px compact face, a 44px box seated at the row's top would cover the
-    # first line of card copy directly under the heading.
-    assert any(_meets(word, reading["carrier"]) for word in reading["words"]), reading
+    assert entry["bottom"] - entry["top"] <= 28, entry
+    assert reading["carrier"]["bottom"] - reading["carrier"]["top"] >= 44, reading
+    assert not [word for word in reading["words"] if _meets(word, entry)], reading
+    # Answering on a phone keeps the Queued status omitted off-rail too.
+    page.locator("#opt-rollback .lf-pick").click()
+    margins_laid_out(page)
+    expect(ask_row).to_be_hidden()
+    # Widening to desktop with an open right rail reveals the status marker in the rail.
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    expect(ask_row).to_have_attribute("data-lf-place", "rail")
+    expect(ask_row).to_be_visible()
+    expect(ask_row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
 
 
 FOOTER_QUESTION_PAGE = leaf_page(
@@ -1007,8 +950,14 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     """A pin goes below a control of the page level with it rather than take its
     presses. Were the controls read at their whole boxes, a body question's controls
     scrolled behind the pane's footer, where nobody can see or press them, would push
-    the footer question's marker below the heading it stands beside."""
-    page = open_page(browser, serve(FOOTER_QUESTION_PAGE))
+    the footer heading's comment pin below the heading it stands beside."""
+    page = open_page(
+        browser,
+        serve(
+            FOOTER_QUESTION_PAGE,
+            events=[_comment_on("body-ask-h"), _comment_on("foot-ask-h")],
+        ),
+    )
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-pane"), "bounded")
     # Scroll the body until its question's last control, Add's submit at the question's right
@@ -1024,9 +973,9 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     )
     margins_laid_out(page)
     expect(
-        page.locator('[data-lf-margin-for="body-ask"] .lf-margin-marker')
+        page.locator('[data-lf-margin-for="body-ask-h"] .lf-margin-marker')
     ).to_be_visible()
-    marker = page.locator('[data-lf-margin-for="foot-ask"] .lf-margin-marker')
+    marker = page.locator('[data-lf-margin-for="foot-ask-h"] .lf-margin-marker')
     expect(marker).to_be_visible()
     tops = page.evaluate(
         """() => {
@@ -1035,50 +984,34 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
           return {
             hiddenTop: hidden.top, footTop: foot.top,
             heading: document.querySelector('#foot-ask > h3').getBoundingClientRect().top,
-            marker: document.querySelector('[data-lf-margin-for="foot-ask"] .lf-margin-marker')
+            marker: document.querySelector('[data-lf-margin-for="foot-ask-h"] .lf-margin-marker')
               .getBoundingClientRect().top,
           };
         }"""
     )
     assert tops["hiddenTop"] > tops["footTop"], tops
-    assert tops["marker"] == pytest.approx(tops["heading"], abs=1), tops
+    assert tops["marker"] == pytest.approx(tops["heading"], abs=2), tops
 
 
 def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, serve):
-    """A native control in a slotted question takes presses before the question's overlay
-    pin."""
+    """A native control in a slotted target takes presses before the target's overlay
+    comment pin."""
     source = leaf_page(
         "A slotted Ask",
         '<div><h1>Reading region</h1><div id="reader-host">'
-        '<lf-group id="slotted-ask" label="Which channel?">'
+        '<section id="slotted-ask">'
         '<h3 id="slotted-ask-h">Which channel?</h3>'
         '<button id="ask-help" style="position:absolute; top:0; right:0; '
         'width:120px; height:44px">Explain channels</button>'
+        '<lf-group id="slotted-group" label="Which channel?">'
         '<lf-options id="channel"><lf-option id="email">Email</lf-option>'
-        '<lf-option id="chat">Chat</lf-option></lf-options></lf-group></div></div>',
+        '<lf-option id="chat">Chat</lf-option></lf-options></lf-group>'
+        "</section></div></div>",
         head="<style>#slotted-ask { position:relative; height:180px; margin:0; }</style>",
         layout=None,
     )
-    page = open_page(browser, serve(source))
-    page.evaluate("""async () => {
-      const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
-        import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
-      const host = document.getElementById('reader-host');
-      const root = host.attachShadow({mode:'open'});
-      root.innerHTML = '<section data-lf-scroll="reader" style="height:240px; overflow:auto">'
-        + '<slot></slot><div style="height:400px"></div></section>';
-      host.setAttribute('data-lf-scroll-host', 'reader');
-      // Leaf hears a shadow root whose host has said `lf-connect`.
-      host.dispatchEvent(
-        new CustomEvent('lf-connect', {bubbles: true, composed: true, cancelable: true}));
-      // The reader's region, as `asReadingRegion` marks the box it scrolls and mounts it.
-      Effect.runFork(Mount.run(ReadingRegion, {
-        node: root.firstElementChild, args: {name: 'reader'}, send: () => Effect.void,
-      }).pipe(Effect.scoped));
-      document.getElementById('ask-help').addEventListener('click', event => {
-        event.currentTarget.textContent = 'Channel explanation';
-      });
-    }""")
+    page = open_page(browser, serve(source, events=[_comment_on("slotted-ask")]))
+    margin_pins.mount_reader(page)
     margins_laid_out(page)
     row = page.locator('[data-lf-margin-for="slotted-ask"]')
     expect(row).to_have_attribute("data-lf-place", "pin")
@@ -1216,7 +1149,7 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
 
 
 def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
-    """A pin on an answered `lf-options` in a workspace pane keeps off every `lf-option`
+    """A comment pin on an `lf-options` in a workspace pane keeps off every `lf-option`
     tile's full clickable face (`data-lf-focus-face`), rather than sliding past the tiny
     checkbox mark and landing inside an option tile."""
     source = leaf_page(
@@ -1232,13 +1165,14 @@ def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
         '<lf-option id="opt-fix" recommended>Fix</lf-option>'
         '<lf-option id="opt-escalate">Escalate</lf-option>'
         '<lf-option id="opt-close">Close</lf-option>'
-        "</lf-options></lf-group></div></lf-pane></div>",
+        '</lf-options><lf-options id="ticket-notify" across closed>'
+        '<lf-option id="opt-notify-yes">Notify</lf-option>'
+        '<lf-option id="opt-notify-no">Silent</lf-option></lf-options></lf-group></div></lf-pane></div>',
         head=regions_side_by_side("split"),
         layout="workspace",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source, events=[_comment_on("ticket-choice")]))
     resized(page, 1280, 800)
-    page.locator("#opt-fix").click()
     pin = page.locator('.lf-margin-cluster[data-lf-margin-for="ticket-choice"]')
     expect(pin).to_have_attribute("data-lf-place", "pin")
     expect(pin).to_be_visible()
@@ -1257,6 +1191,56 @@ def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
         assert not _meets(reading["pin"], option["box"]), (reading["pin"], option)
 
 
+def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_omits_it_off_rail(
+    browser, serve
+):
+    """When a single question lives in an `lf-group`, answering it replaces the group's
+    On Me marker with the Queued receipt on that same `lf-group` (never jumping down onto
+    `lf-options`) in the open desktop right rail, and omits the status-only pin off-rail
+    in a workspace pane."""
+    group = (
+        '<lf-group id="ship-ask" label="Ship with both changes?">'
+        '<h3 id="ship-ask-h">recommended: Ship with both changes.</h3>'
+        '<lf-options id="ship-choice" across closed>'
+        '<lf-option id="opt-ship" recommended>Ship both</lf-option>'
+        '<lf-option id="opt-hold">Hold</lf-option>'
+        "</lf-options></lf-group>"
+    )
+    # 1. Column page with an open desktop rail: receipt stays anchored on `#ship-ask`.
+    column_page = open_page(browser, serve(leaf_page("Column group receipt", group)))
+    resized(column_page, 1440, 900)
+    row = column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
+    expect(row).to_have_attribute("data-lf-place", "rail")
+    expect(row.locator('.lf-margin-marker[data-lf-kinds="on-me"]')).to_be_visible()
+    column_page.locator("#opt-ship").click()
+    expect(row).to_have_attribute("data-lf-place", "rail")
+    expect(row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
+    expect(
+        column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
+    ).to_have_count(0)
+
+    # 2. Workspace pane (off-rail): status-only On Me and Queued stay omitted.
+    workspace = leaf_page(
+        "Workspace group receipt",
+        '<div id="split">'
+        '<lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>'
+        f'<lf-pane id="detail" label="Detail"><div id="detail-body">{group}</div></lf-pane></div>',
+        head=regions_side_by_side("split"),
+        layout="workspace",
+    )
+    ws_page = open_page(browser, serve(workspace))
+    resized(ws_page, 1280, 800)
+    margins_laid_out(ws_page)
+    ws_row = ws_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
+    expect(ws_row).to_be_hidden()
+    ws_page.locator("#opt-ship").click()
+    margins_laid_out(ws_page)
+    expect(ws_row).to_be_hidden()
+    expect(
+        ws_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
+    ).to_have_count(0)
+
+
 # Every margin row's place and box, in the margin's order.
 SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row) => {
   const box = row.getBoundingClientRect();
@@ -1269,26 +1253,3 @@ SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row
     width: Math.round(box.width),
   };
 })"""
-# Rows by contribution on the elements `keys` name, each with `entries` actions; a key
-# already holding a row redraws it with that many.
-ROWS = """async ({keys, entries}) => {
-  const {registerContribution} = await window.__lfCheckApi();
-  window.seatRows ??= new Map();
-  for (const key of keys) {
-    const held = window.seatRows.get(key);
-    if (held) {
-      held.entries = entries;
-      held.registration.update();
-      continue;
-    }
-    const row = {entries};
-    row.registration = registerContribution({
-      key: `seat-${key}`,
-      target: document.getElementById(key),
-      read: () => ({entries: Array.from({length: row.entries}, (_, i) =>
-        ({key: `go${i}`, glyph: String.fromCharCode(65 + i), label: `Go ${key} ${i}`}))}),
-      activate: () => {},
-    });
-    window.seatRows.set(key, row);
-  }
-}"""

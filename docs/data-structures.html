@@ -37,15 +37,12 @@
       .schema-fields {
         font-size: var(--lf-t-5);
       }
-      /* In the table, field names and type names keep each word whole, so the table
-         sizes their columns to the longest word. The theme lets code break between any
-         two characters, and the table then gives a column of names beside a column of
-         sentences almost no width. */
-      .schema-fields td:not(:last-child) {
-        overflow-wrap: break-word;
-      }
-      .schema-fields td:not(:last-child) code {
-        overflow-wrap: inherit;
+      /* The theme keeps each word of code whole in a table cell, so field names and
+         type names size their columns. A description can name a dotted path longer
+         than its column; it breaks between any two characters, so the four-column
+         table fits its column rather than scrolling sideways. */
+      .schema-fields td:last-child code {
+        overflow-wrap: anywhere;
       }
       .schema-variant td {
         color: var(--lf-ink-2);
@@ -127,8 +124,8 @@
           <lf-dial id="served-dial">
             <p id="served-lede" class="gist">
               The page's runtime reads the state from <code>GET /api/state</code>. The
-              definitions below describe its nested types and POST responses (user-view
-              and interaction endpoints return no body).
+              definitions below describe its nested types and POST responses (reader and
+              interaction endpoints return no body).
               <code>leaf page state</code>
               prints selected fields from the same state.
             </p>

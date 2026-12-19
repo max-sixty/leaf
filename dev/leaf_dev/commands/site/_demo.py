@@ -42,7 +42,6 @@ from leaf.records.stamping import (
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import LEAF_COMMAND, ROOT
 from leaf_dev.browser import (
-    QUOTE_RANGE,
     Window,
     headless_shell,
     screenshot,
@@ -50,6 +49,7 @@ from leaf_dev.browser import (
     tab,
 )
 from leaf_dev.claude_code_module import claude_code_module
+from leaf_dev.in_page import quotes
 from leaf_dev.page_fixtures import source_packages
 from leaf_dev.recording import write_gif
 from leaf_dev.serving import PageClient
@@ -90,16 +90,7 @@ def revised_demo_source(original: str) -> str:
 
 
 def select_text(page: Page, selector: str, text: str) -> None:
-    selected = page.evaluate(
-        f"""([selector, text]) => {{
-            const range = ({QUOTE_RANGE})(document.querySelector(selector), text);
-            if (!range) return null;
-            getSelection().removeAllRanges();
-            getSelection().addRange(range);
-            return getSelection().toString();
-        }}""",
-        [selector, text],
-    )
+    selected = quotes.select_words(page, selector, text)
     if selected != text:
         raise RuntimeError(f"could not select {text!r} in {selector}")
     page.dispatch_event("body", "mouseup")
@@ -321,8 +312,8 @@ def shoot_stills(browser, url: str, into: Path) -> None:
 
     Each shot is a fresh context: viewport and color scheme are context settings,
     and the chart palette is read once at load. Clicking the comment marker directly
-    opens the thread card beside the passage without expanding the workspace's
-    compact bottom-right Leaf pill over the footer."""
+    opens the thread card beside the passage without unfolding the workspace's panel,
+    folded to the Leaf icon at the bottom right over the footer."""
     client = PageClient(url)
     for name, window, scheme, scale in STILLS:
         with tab(browser, window, scheme, scale=scale) as page:

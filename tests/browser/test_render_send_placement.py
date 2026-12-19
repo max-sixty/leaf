@@ -37,11 +37,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from in_page import anchored_box, render_send_placement
 from interact_support import wait_for
 from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
-from render_cases_interaction import HELD_EDGE, HOLD_MOTION
+from render_cases_interaction import HOLD_MOTION
 from render_harness import (
     FOLLOWER_MARK,
     SUBJECT_MARK,
@@ -375,16 +376,11 @@ def sent(browser, serve, name, shots):
     # rows around the editor. The glyph test below measures the painted words.
     box = page.evaluate(RECT, ".lf-anchored-comment-box")
     box_first = first_slot(page, box)
-    inline = page.evaluate(HELD_EDGE)
+    inline = anchored_box.held_edge(page)
     words, block = on.line(page), page.evaluate(RECT, on.block)
     touch_room = None
     if name == "touch-passage":
-        touch_room = page.evaluate("""async () => {
-          const {commentBoundary, COMMENT_GAP} =
-            await window.__lfOverlayApi();
-          const {top, bottom, height} = commentBoundary();
-          return {top, bottom, height, gap: COMMENT_GAP};
-        }""")
+        touch_room = render_send_placement.comment_room(page)
     scrolled = page.evaluate("scrollY")
     before = page.screenshot()
 
@@ -561,12 +557,8 @@ def test_a_right_edge_passage_reopens_a_usable_card_without_moving_typing(
     page.locator(".lf-margin-marker").click()
     rendered(page)
     card = page.evaluate(RECT, ".lf-margin-preview")
-    boundary, minimum = page.evaluate("""async () => {
-      const {commentBoundary, cardMinimum} =
-        await window.__lfOverlayApi();
-      const {left, right, width} = commentBoundary();
-      return [{left, right, width}, cardMinimum()];
-    }""")
+    boundary = render_send_placement.comment_room(page)
+    minimum = render_send_placement.card_minimum(page)
     assert card["right"] - card["left"] >= min(minimum, boundary["width"]) - 1
     assert card["left"] >= boundary["left"] - 1
     assert card["right"] <= boundary["right"] + 1
@@ -597,7 +589,7 @@ def test_a_box_and_its_card_stay_slim_until_a_message_stands_taller_than_wide(
     page.keyboard.insert_text("Keep the runner fixed.")
     rendered(page)
     frame = page.evaluate(RECT, ".lf-anchored-comment-box")
-    minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
+    minimum = render_send_placement.card_minimum(page)
     assert frame["right"] - frame["left"] == pytest.approx(minimum, abs=0.5), frame
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -690,7 +682,7 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
     rendered(page)
     sides = ("left", "right")
     sent = page.evaluate(RECT, ".lf-margin-preview")
-    minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
+    minimum = render_send_placement.card_minimum(page)
     assert sent["right"] - sent["left"] == pytest.approx(minimum, abs=0.5), sent
     root = next(
         event
@@ -738,7 +730,7 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
-    minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
+    minimum = render_send_placement.card_minimum(page)
     measure = page.evaluate(MEASURE)
 
     def typed():
@@ -829,7 +821,7 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
     )
     expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
     rendered(page)
-    minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
+    minimum = render_send_placement.card_minimum(page)
     empty = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert empty["right"] - empty["left"] == pytest.approx(minimum, abs=0.5), empty
     edge = subject.bounding_box()
@@ -1007,7 +999,7 @@ def test_short_lines_keep_the_box_slim_and_send_widens_a_tall_comment_s_card(
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
-    minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
+    minimum = render_send_placement.card_minimum(page)
     page.keyboard.insert_text("\n".join(f"Line {n}" for n in range(1, 19)))
     rendered(page)
     frame = page.evaluate(RECT, ".lf-anchored-comment-box")
@@ -1964,35 +1956,8 @@ def test_send_expands_card_outward_from_comment_field(
         expect(card).to_be_visible()
         rendered(page)
         expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
-        sample_js = """async () => {
-          const { seenRect } = await window.__lfCheckApi();
-          const card = document.querySelector('.lf-margin-preview');
-          const face = card.querySelector('.lf-margin-preview-card');
-          const list = card.querySelector('.lf-margin-preview-list');
-          const msg = card.querySelector('.lf-msg:first-child');
-          const body = msg.querySelector('.lf-msg-body');
-          const cs = getComputedStyle(msg);
-          const anims = face.getAnimations();
-          return {
-            card: card.getBoundingClientRect().toJSON(),
-            face: face.getBoundingClientRect().toJSON(),
-            seenList: seenRect(list, new Map()),
-            bodyTop: body.getBoundingClientRect().top,
-            opacity: Number(cs.opacity),
-            translate: cs.translate,
-            animCount: anims.length,
-            duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
-            sameAnim: anims[0] === window.__beforeAnim,
-            overflows: (() => {
-              const t = card.querySelector('.lf-thread-transcript');
-              return t.scrollHeight > t.clientHeight;
-            })(),
-          };
-        }"""
-        page.evaluate(
-            "() => { window.__beforeAnim = document.querySelector('.lf-margin-preview-card').getAnimations()[0]; }"
-        )
-        at_start = page.evaluate(sample_js)
+        render_send_placement.note_expansion(card)
+        at_start = render_send_placement.expansion(card)
         assert at_start["animCount"] > 0 and at_start["duration"] > 0, at_start
         assert at_start["face"]["top"] == pytest.approx(field["y"], abs=1), (
             field,
@@ -2011,14 +1976,14 @@ def test_send_expands_card_outward_from_comment_field(
         "aria-busy", "true"
     )
     rendered(page)
-    after_confirm = page.evaluate(sample_js)
+    after_confirm = render_send_placement.expansion(card)
     assert after_confirm["sameAnim"], after_confirm
 
     page.evaluate(
         "ms => window.__lfHeld.forEach(m => { m.currentTime = ms; })",
         at_start["duration"] * 0.5,
     )
-    at_mid = page.evaluate(sample_js)
+    at_mid = render_send_placement.expansion(card)
     assert at_mid["card"]["top"] + 1 < at_mid["face"]["top"] < field["y"] - 1, (
         field,
         at_mid,
@@ -2038,7 +2003,7 @@ def test_send_expands_card_outward_from_comment_field(
 
     page.evaluate("() => window.__lfHeld.splice(0).forEach(m => m.finish())")
     rendered(page)
-    at_rest = page.evaluate(sample_js)
+    at_rest = render_send_placement.expansion(card)
     assert at_rest["face"]["top"] == pytest.approx(at_rest["card"]["top"], abs=1), (
         at_rest
     )
@@ -2065,26 +2030,7 @@ def test_room_for_a_surface_uses_the_scrollports_visible_scale(browser, serve, s
 <div style="height:1200px"></div></div></div>""",
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate(
-        """async () => {
-          const {makeRoom, subjectGap} = await window.__lfOverlayApi();
-          const scroller = document.querySelector('#scroller');
-          const target = document.querySelector('#target');
-          const boundary = scroller.getBoundingClientRect();
-          const before = target.getBoundingClientRect();
-          const height = boundary.height * .6;
-          const room = {left: 8, top: 8, right: 8, bottom: 8};
-          const gap = subjectGap(room, 'bottom');
-          const overflow = before.bottom + gap + height - boundary.bottom;
-          const moved = makeRoom('bottom', () => {
-            const clear = target.getBoundingClientRect();
-            return {clear, extent: clear, room, element: target};
-          }, height, boundary, scroller);
-          const after = target.getBoundingClientRect();
-          return {moved, overflow, remaining:after.bottom + gap + height - boundary.bottom,
-                  visible:after.top >= boundary.top && after.bottom <= boundary.bottom};
-        }"""
-    )
+    reading = render_send_placement.room_under(page.locator("#target"), "scroller")
     assert reading["overflow"] > 5, reading
     assert reading["moved"], reading
     assert abs(reading["remaining"]) <= 0.5, reading
@@ -2120,74 +2066,14 @@ def test_native_attachment_measures_solver_and_scroll_origin_together(
         ("document", "after-scroll", False),
     ]:
         with subtests.test(source=source, read=read, existing=existing):
-            page.evaluate(
-                """async ([read, source, existing]) => {
-                  const {floatingPlacement, floatingUi} =
-                    await window.__lfOverlayApi();
-                  const ui = await floatingUi();
-                  const paragraph = document.querySelector('#quote');
-                  // The case before leaves the box placed; stopping its owner clears what
-                  // that placement wrote on it.
-                  window.placed?.owner.stop();
-                  paragraph.scrollTop = 0;
-                  scrollTo(0, 0);
-                  const node = paragraph.childNodes[4];
-                  const range = document.createRange();
-                  range.setStart(node, 0); range.setEnd(node, 12);
-                  let box = window.placed?.box;
-                  if (!box) {
-                    box = document.createElement('div');
-                    box.style = 'position:fixed;width:100px;height:60px;background:white';
-                    document.querySelector('.lf-chrome').append(box);
-                  }
-                  const captured = range.getBoundingClientRect();
-                  const reference = {
-                    contextNode: node, contextElement: paragraph,
-                    // Presenters can hand the owner a solved passage snapshot or a live
-                    // virtual reference; both share its scroll/anchor measurement boundary.
-                    getBoundingClientRect: () => source === 'document' || read === 'before-discovery'
-                      ? captured : range.getBoundingClientRect(),
-                  };
-                  const owner = floatingPlacement({floating: box, update: () => {}});
-                  window.placed = {box, owner};
-                  if (existing) {
-                    owner.begin();
-                    const answer = await owner.position(ui.computePosition, reference,
-                      {placement:'right-start', middleware:[]}, () => 'page', paragraph);
-                    owner.stand(answer);
-                  }
-                  const gate = new Promise(done => {window.releaseSolve = done;});
-                  window.solveEntered = false;
-                  window.solveRead = false;
-                  owner.begin();
-                  window.solve = owner.position(async (...args) => {
-                    window.solveEntered = true;
-                    if (read !== 'before-scroll') await gate;
-                    const answer = await ui.computePosition(...args);
-                    window.solveRead = true;
-                    if (read === 'before-scroll') await gate;
-                    return answer;
-                  }, reference, {placement:'right-start', middleware:[]}, () => 'page', paragraph)
-                    .then(answer => owner.stand(answer));
-                  // A script may scroll in the turn that starts placement, before its
-                  // dependency continuation discovers the native overflow sources.
-                  if (read === 'before-discovery') {
-                    if (source === 'inner') paragraph.scrollTop = 20;
-                    else scrollTo(0, 20);
-                  }
-                  window.attachmentReading = () => ({
-                    quote: range.getBoundingClientRect().toJSON(),
-                    box: box.getBoundingClientRect().toJSON(),
-                    plane: box.dataset.lfPlane,
-                  });
-                }""",
-                [read, source, existing],
+            render_send_placement.place_during_wheel(
+                page.locator("#quote"), read, source, existing
             )
-            page.wait_for_function("window.solveEntered")
+            render_send_placement.solve_is.wait(page, "entered")
             if read == "before-scroll":
-                page.wait_for_function("window.solveRead")
+                render_send_placement.solve_is.wait(page, "read")
             else:
-                assert page.evaluate("window.solveRead") is False
+                assert not render_send_placement.solve_is(page, "read")
             if source == "inner":
                 box = page.locator("#quote").bounding_box()
                 # Clear of the box, which stands beside the words with no frame to take its
@@ -2202,16 +2088,16 @@ def test_native_attachment_measures_solver_and_scroll_origin_together(
             scroll_settled(page, "#quote" if source == "inner" else None)
             if existing:
                 page.screenshot()
-                pending = page.evaluate("attachmentReading()")
+                pending = render_send_placement.attached(page)
                 assert pending["box"]["x"] == pytest.approx(
                     pending["quote"]["right"], abs=1
                 ), pending
                 assert pending["box"]["y"] == pytest.approx(
                     pending["quote"]["top"], abs=1
                 ), pending
-            page.evaluate("async () => {releaseSolve(); await solve;}")
+            render_send_placement.release_solve(page)
             page.screenshot()
-            state = page.evaluate("attachmentReading()")
+            state = render_send_placement.attached(page)
             assert state["plane"] == "page", state
             assert state["box"]["x"] == pytest.approx(state["quote"]["right"], abs=1), (
                 state
@@ -2238,39 +2124,12 @@ def test_a_floating_box_follows_words_alone_in_a_shadow_scroller(
             )
         ),
     )
-    page.evaluate(
-        """async () => {
-          const {floatingPlacement, floatingUi} = await window.__lfOverlayApi();
-          const ui = await floatingUi();
-          const root = document.getElementById('host').attachShadow({mode: 'open'});
-          root.innerHTML = '<pre id="s" style="height:60px;overflow:auto;margin:0">'
-            + 'first words\\nsecond\\nthird\\nfourth\\nfifth\\nsixth</pre>';
-          const scroller = root.getElementById('s');
-          const words = document.createRange();
-          words.setStart(scroller.firstChild, 0);
-          words.setEnd(scroller.firstChild, 5);
-          const box = document.createElement('div');
-          box.style = 'position:fixed;width:40px;height:20px';
-          document.querySelector('.lf-chrome').append(box);
-          const owner = floatingPlacement({floating: box, update: () => {}});
-          owner.begin();
-          const reference = {contextNode: scroller.firstChild, contextElement: scroller,
-            getBoundingClientRect: () => words.getBoundingClientRect()};
-          owner.stand(await owner.position(ui.computePosition, reference,
-            {placement: 'right-start', middleware: []}, () => 'page', scroller));
-          window.__shadowWords = {scroller, box, words};
-        }"""
-    )
+    render_send_placement.stand_beside_shadow_words(page.locator("#host"))
     rendered(page)
-    reading = """() => {
-      const {box, words} = window.__shadowWords;
-      return {offset: box.getBoundingClientRect().top - words.getBoundingClientRect().top,
-              plane: box.dataset.lfPlane};
-    }"""
-    before = page.evaluate(reading)
-    page.evaluate("window.__shadowWords.scroller.scrollTop = 20")
+    before = render_send_placement.shadow_words_offset(page)
+    page.locator("#host pre").evaluate("scroller => { scroller.scrollTop = 20; }")
     rendered(page)
-    after = page.evaluate(reading)
+    after = render_send_placement.shadow_words_offset(page)
     assert after["plane"] == "page", after
     assert after["offset"] == pytest.approx(before["offset"], abs=1), (before, after)
 

@@ -44,6 +44,12 @@ import { clamp, overlaps, overlapsAcross, shifted, union } from "../../lib/rect.
 
 
 
+
+
+
+
+
+
 // A row stands in the rail when the page has one, the rail stands beside the box that
 // scrolls its target (the document, or a bounded block in its flow; never a pane), and
 // its block does not reach into the rail. A block grown past the rail's inner edge by
@@ -209,10 +215,8 @@ export function seatsBy(
   passage         ,
   {
     cover,
-    controls,
     beside,
   }
-
 
 
    ,
@@ -284,11 +288,12 @@ export function seatsBy(
     top: box.top - gap - height,
     bottom: box.top - gap,
   };
-  // When a page control sits at the `above` corner (such as a group's top-right mark
-  // beside its heading), slide left along that band into clear room over the target.
+  // When cover sits at the `above` corner (a group's top-right mark beside its heading,
+  // or a heading's trailing words), slide left along that band into clear room over the
+  // target.
   const above =
     (!passage &&
-      controls.some((other) => overlaps(other, aboveCorner)) &&
+      cover.some((other) => overlaps(other, aboveCorner)) &&
       slid(
         aboveCorner,
         (rect) => cover.find((other) => overlaps(other, rect)),
@@ -297,11 +302,30 @@ export function seatsBy(
         Math.max(box.left, bounds.left),
       )) ||
     aboveCorner;
+  // A seat just outside the target's start edge (distance `gap`), offered when no
+  // neighbour block stands level with it: lets a crowded row use a left gutter beside
+  // itself without sliding across the viewport away from the target.
+  const outsideLeft = (() => {
+    const seat = {
+      left: box.left - gap - size,
+      right: box.left - gap,
+      top: home.top,
+      bottom: home.top + height,
+    };
+    const level = {
+      ...seat,
+      top: Math.max(seat.top, box.top),
+      bottom: Math.min(seat.bottom, box.bottom),
+    };
+    return level.bottom <= level.top || beside(level) ? null : seat;
+  })();
   return {
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
     along,
     after: [above, below],
+    span: box,
+    outsideLeft,
   };
 }
 
@@ -402,23 +426,61 @@ export function seatRow(
   let rect = held && inside(held, posture.bounds) ? held : null;
   const avoiding = blocking(pin.cover);
   const pressed = blocking(pin.controls);
-  const cornerControl = (seats         ) =>
-    pin.controls.some((box) => overlaps(box, seats.home));
-  const asideOf = (seats         , bounds     , past          = pressed) =>
-    slid(boundedHome(seats.home, bounds), past, gap, "left", bounds.left);
-  const lowered = (seats         , bounds     ) => [
-    ...seats.before,
-    // When a page control sits in the target's top-right corner, slide left along the
-    // top line beside it before dropping down the right edge (leaving words-only corners
-    // to step down to a shorter second line, and folded pins to fit the corner first).
-    ...(cornerControl(seats) && (!closed || cornerControl(closed.seats))
-      ? [asideOf(seats, bounds, avoiding)]
-      : []),
-    slid(seats.home, avoiding, gap, "down", pin.floor),
-    ...seats.after,
-  ];
+  const cornerHit = (seats         ) =>
+    pin.controls.find((box) => overlaps(box, seats.home));
+  // Align a pin sliding left beside a corner control (such as a group's Undo/Comment bar)
+  // to that control's vertical center, keeping its visible face inside the target's span.
+  const alignedWith = (home     , hit                 , bounds     , span      ) => {
+    const start = boundedHome(home, bounds);
+    if (!hit) return start;
+    const h = start.bottom - start.top;
+    const reach = pin.inset ?? 0;
+    const minTop = Math.max(bounds.top, start.top - reach);
+    const maxTop = Math.max(
+      minTop,
+      Math.min(bounds.bottom - h, (span?.bottom ?? Infinity) - h + reach),
+    );
+    const top = clamp((hit.top + hit.bottom - h) / 2, minTop, maxTop);
+    return { ...start, top, bottom: top + h };
+  };
+  // Horizontal slides stay within the target's own width (`span.left`) so a pin never
+  // detaches across the viewport from what it marks.
+  const leftLimit = (seats         , bounds     ) =>
+    seats.span ? Math.max(seats.span.left, bounds.left) : bounds.left;
+  const asideOf = (seats         , bounds     , past          = pressed, hit      ) => {
+    const limit = leftLimit(seats, bounds);
+    return (
+      (hit &&
+        slid(
+          alignedWith(seats.home, hit, bounds, seats.span),
+          past,
+          gap,
+          "left",
+          limit,
+        )) ||
+      slid(boundedHome(seats.home, bounds), past, gap, "left", limit)
+    );
+  };
+  const lowered = (seats         , bounds     ) => {
+    const hit = cornerHit(seats);
+    return [
+      ...seats.before,
+      // When a page control sits in the target's top-right corner, slide left along the
+      // top line beside it before dropping down the right edge (leaving words-only corners
+      // to step down to a shorter second line, and folded pins to fit the corner first).
+      ...(hit && (!closed || cornerHit(closed.seats))
+        ? [asideOf(seats, bounds, avoiding, hit)]
+        : []),
+      slid(seats.home, avoiding, gap, "down", pin.floor),
+      ...seats.after,
+    ];
+  };
   const clearAside = (seats         , bounds     ) =>
-    pinSpot([asideOf(seats, bounds, avoiding)], () => undefined, bounds);
+    pinSpot(
+      [asideOf(seats, bounds, avoiding, cornerHit(seats)), seats.outsideLeft ?? null],
+      avoiding,
+      bounds,
+    );
   const take = (next             , seat            ) => {
     if (!seat) return false;
     posture = next;
@@ -453,7 +515,7 @@ export function seatRow(
         pressed,
         bounds,
       ) ??
-      pinSpot([asideOf(seats, bounds)], pressed, bounds) ??
+      pinSpot([asideOf(seats, bounds, pressed, cornerHit(seats))], pressed, bounds) ??
       (inside(below, bounds) ? below : corner);
   }
   return { rect, folded };
@@ -472,11 +534,15 @@ export function shiftedPin(
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
   const at = (box     ) => shifted(box, dx, dy);
-  const seatsAt = ({ before, home, after, along }         ) => ({
+  const seatsAt = ({ before, home, after, along, span, outsideLeft }         ) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
     after: after.map((seat) => seat && at(seat)),
     along: along.map(at),
+    ...(span ? { span: at(span) } : {}),
+    ...(outsideLeft !== undefined
+      ? { outsideLeft: outsideLeft && at(outsideLeft) }
+      : {}),
   });
   return {
     ...pin,

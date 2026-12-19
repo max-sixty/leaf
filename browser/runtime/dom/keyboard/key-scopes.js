@@ -67,11 +67,14 @@ export const pressedRow = ({ to }          , ...scopes                     ) => 
   return undefined;
 };
 
-/** Say a command ran, as the interaction log records it and the suite's shift watch reads
- *  it (`lf-command-invoked`). */
+/** The event with which a command's run ends, which the interaction log records and the
+ *  suite's shift watch reads. */
+export const COMMAND_INVOKED = "lf-command-invoked"                                 ;
+
+/** Say a command ran (`COMMAND_INVOKED`). */
 export const sayRan = (row        , binding               ) =>
   void document.dispatchEvent(
-    new window.CustomEvent("lf-command-invoked", {
+    new window.CustomEvent(COMMAND_INVOKED, {
       detail: {
         id: row.command,
         title: row.title,

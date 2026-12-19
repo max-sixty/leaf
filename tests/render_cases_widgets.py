@@ -1,9 +1,9 @@
 """Shared widgets browser-integration cases and readings."""
 
 import html
-import json
 
-from browser_sources import browser_source
+from in_page import landing
+from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from render_harness import (
     SHELL_BOX,
@@ -15,109 +15,14 @@ from leaf.source import passages as passages_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.structure import SourceDocument
 
+# A widget module that fails to link: it imports a name the imported module lacks.
+UNLINKED_MODULE = """
+import { notExported } from '/runtime/widget-api.js';
+export default notExported;
+"""
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
-PAGE_WIDGET = """\
-import { Command, Component, Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { keeps } from "/runtime/lib/keeps.js";
-
-const LocalMessage = UiSchema.TaggedEnum({
-  Choose: {},
-  Delivered: { outcome: Schema.String },
-});
-
-const LocalHostSync = Mount.make(
-  "test/LocalHostSync",
-  { args: { state: Schema.Any, delivery: Schema.String } },
-  (node, initial, changes) =>
-    Effect.suspend(() => {
-      const host = node.closest("lf-local");
-      if (!host) return Effect.succeed(Component.noop);
-      keeps(host, "data-page-widget", "ready");
-      const held = globalThis.__heldLocalPresentations?.get(host.id);
-      // Said from inside the widget, the work is its preparation, which holds the page
-      // apart from the widget's own drawing.
-      if (held) node.dispatchEvent(new PendingTaskEvent(held));
-      const onClick = (event) => {
-        if (event.target instanceof Element && event.target.closest("button")) {
-          host.dataset.gestures = String(Number(host.dataset.gestures || 0) + 1);
-        }
-      };
-      node.addEventListener("click", onClick, true);
-      let prevState;
-      const sync = ({ state, delivery }) => {
-        if (state && state !== prevState) {
-          prevState = state;
-          keeps(host, "data-rendered-choice", state.choose.value);
-          host.dataset.readings = String(Number(host.dataset.readings || 0) + 1);
-        }
-        if (delivery) keeps(host, "data-delivery", delivery);
-      };
-      sync(initial);
-      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
-        Effect.sync(() => sync(next)),
-      ).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            node.removeEventListener("click", onClick, true);
-          }),
-        ),
-        Effect.as(Component.noop),
-      );
-    }),
-);
-
-const LocalWidget = Html.component({
-  name: "LocalWidget",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ delivery: Schema.String }),
-  message: LocalMessage,
-}).make({
-  init: () => ({ delivery: "" }),
-  update: {
-    Choose: ($) =>
-      $.evolve({ delivery: "pending" }).run(
-        RecordAction.make({ verb: "choose", detail: { value: "chosen" } }).pipe(
-          Command.map((outcome) => LocalMessage.Delivered({ outcome })),
-        ),
-      ),
-    Delivered: ($, { outcome }) =>
-      $.evolve({
-        delivery:
-          outcome === "admitted"
-            ? "accepted"
-            : outcome === "refused"
-              ? "refused"
-              : $.model.delivery,
-      }),
-  },
-  view: (h, model) => {
-    if (globalThis.__failLocalRender) {
-      globalThis.__failedLocalRenders =
-        Number(globalThis.__failedLocalRenders || 0) + 1;
-      throw new Error("deliberate render failure");
-    }
-    const state = h.props.state;
-    const choice = state?.choose?.value ?? h.props.attrs?.choice ?? "";
-    const available = state?.choose?.available ?? true;
-    return drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(LocalHostSync({ state, delivery: model.delivery }))
-      .children(
-        h.button
-          .attr("type", "button")
-          .attr("disabled", !available ? "" : undefined)
-          .on("click", LocalMessage.Choose())
-          .children("Choose"),
-        h.output.children(choice),
-      )));
-  },
-});
-
-export default defineWidget("lf-local", LocalWidget);
-"""
+PAGE_WIDGET = (WIDGET_FIXTURES / "local-widget.js").read_text()
 
 
 PAGE_DECLARATION = {
@@ -126,6 +31,7 @@ PAGE_DECLARATION = {
         "attributes": {
             "properties": {
                 "choice": {"type": "string"},
+                "startup-task": {"type": "boolean"},
             },
             "required": ["id"],
         },
@@ -223,7 +129,13 @@ GENERIC_VISUAL_PAGE = leaf_page(
 GENERIC_VISUAL_LAYER: dict[str, dict] = {
     "lf-test-visual": {
         "description": "A generic rendered visual used to exercise Leaf's package contract.",
-        "attributes": {"required": ["id"]},
+        "attributes": {
+            "properties": {
+                "staged": {"type": "boolean"},
+                "outer-part": {"type": "string"},
+            },
+            "required": ["id"],
+        },
         "content": "empty",
         "visual": {"prefixes": ["out", "inn", "htm"]},
         "example": '<lf-test-visual id="visual"></lf-test-visual>',
@@ -231,32 +143,16 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
 }
 
 
-def visual_widgets(
-    *,
-    tag="lf-test-visual",
-    staged=False,
-    invalid_part_id=False,
-):
-    """Serve one visual implementation with each case's declared state and faults,
-    defined as `tag` so several cases can stand on one page."""
-    configuration = {
-        "tag": tag,
-        "staged": staged,
-        "invalidPartId": invalid_part_id,
-    }
-    return {
-        "visual-fixture.js": browser_source("widgets/visual-fixture.js"),
-        f"{tag}.js": (
-            "import { defineVisualFixture } from './visual-fixture.js';\n"
-            f"export default defineVisualFixture({json.dumps(configuration)});\n"
-        ),
-    }
+def visual_widgets(tag="lf-test-visual"):
+    """Serve the visual fixture as `tag`, so several tags can stand on one page."""
+    return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
 
 
 GENERIC_VISUAL_WIDGETS = visual_widgets()
-# The same visual drawn in two steps, as an animation or stepper draws it: `inner`
-# appears only in the second, which its registration's `reveal` draws on request.
-STAGED_VISUAL_WIDGETS = visual_widgets(staged=True)
+# The visual drawn in two steps (`staged`, tests/fixtures/widgets/visual-fixture.ts).
+STAGED_VISUAL_PAGE = GENERIC_VISUAL_PAGE.replace(
+    '<lf-test-visual id="visual">', '<lf-test-visual id="visual" staged>'
+)
 
 
 def prefixed_visual_layer(*prefixes):
@@ -283,7 +179,7 @@ SHADOW_VISUAL_LAYER = {
     }
 }
 SHADOW_VISUAL_WIDGETS = {
-    "lf-test-shadow-visual.js": browser_source("widgets/shadow-visual.js")
+    "lf-test-shadow-visual.js": (WIDGET_FIXTURES / "shadow-visual.js").read_text()
 }
 # Every supported structural diagram whose authored ids reach a drawn box. State
 # machines carry nested boxes and ER entities carry attribute tables, while sequence
@@ -731,31 +627,6 @@ def bracket():
 """,
 )
 
-# Hold lf-diff's rendering of each file `names` lists, or of every file where it is
-# null, until the page releases them all (`window.__leafReleaseDiffs`), after which
-# nothing is held: Pierre's own renderer, which the diff runs once per file it draws,
-# loaded through the page's import map, so this is the instance the widget renders
-# with. `window.__leafDiffHeld` lists the held files by `name`.
-HOLD_DIFF_RENDER = """async (names) => {
-    const { DiffHunksRenderer } = await import("/vendor/pierre-diffs.esm.js");
-    const render = DiffHunksRenderer.prototype.asyncRender;
-    let holding = true;
-    window.__leafDiffHeld = [];
-    window.__leafReleaseDiffs = () => {
-      holding = false;
-      window.__leafDiffHeld.splice(0).forEach(({ release }) => release());
-    };
-    DiffHunksRenderer.prototype.asyncRender = async function (file, ...rest) {
-      if (holding && (names === null || names.includes(file.name))) {
-        const { promise, resolve } = Promise.withResolvers();
-        window.__leafDiffHeld.push({ name: file.name, release: resolve });
-        await promise;
-      }
-      return render.call(this, file, ...rest);
-    };
-}"""
-
-
 # A patch with the two things the shipped review has and a one-hunk fixture cannot: more
 # than one hunk in a file, and a line far longer than the box it renders in. Every hunk is
 # the same six lines — one leading context, the change, three trailing — so the `@@` counts
@@ -813,7 +684,7 @@ LONG_LINE_DIFF_PAGE = leaf_page(
     "patch",
     "<h1 id='t'>Review</h1>"
     + _filler("lead", 30)
-    + '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>'
+    + '<lf-diff id="patch" source="review-patch"></lf-diff>'
     + _filler("tail", 30),
 )
 
@@ -823,7 +694,7 @@ PANE_DIFF_PAGE = leaf_page(
     "pane patch",
     "<header><h1 id='t'>Review</h1></header>"
     '<lf-pane id="patch-pane" label="Patch"><header><h2>Patch</h2></header>'
-    '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff></lf-pane>',
+    '<lf-diff id="patch" source="review-patch"></lf-diff></lf-pane>',
     layout="workspace",
 )
 
@@ -937,23 +808,29 @@ DIFF_PRESS = """() => {
                 : hit && (hit.localName + '.' + hit.className) };
 }"""
 
-# Where a press in a diff landed, beside the top of the page's landing band (check-api.js,
-# `landingBand`): below whatever chrome covers the window's top edge, which with the
-# floating panel at the foot is the window's own top.
-DIFF_LANDING = """async () => {
+# Where a press in a diff landed, beside the top of the page's landing band
+# (`landing.band`), which the caller hands it.
+_DIFF_LANDING = """(bandTop) => {
     const diff = document.querySelector('lf-diff');
     const at = diff.contains(document.activeElement) && document.activeElement !== diff
       ? document.activeElement : null;
     const file = (at && at.closest('details')) || diff.querySelector('details');
     const head = file && file.querySelector('summary');
-    const { landingBand } = await window.__lfCheckApi();
     return { stop: at && at.localName, line: at && at.dataset.line,
              path: head && head.querySelector('.lf-diff-path').textContent,
              top: at && Math.round(at.getBoundingClientRect().top),
              headTop: head && Math.round(head.getBoundingClientRect().top),
              headBottom: head && Math.round(head.getBoundingClientRect().bottom),
-             bandTop: Math.round(landingBand(document.scrollingElement).top) };
+             bandTop: Math.round(bandTop) };
 }"""
+
+
+def diff_landing(page):
+    """Where the press focus stands on in the page's diff landed: the stop and its line,
+    the file it is in and where that file's header stands, beside the top of the band
+    the page lands targets in, below whatever chrome covers the window's top edge."""
+    return page.evaluate(_DIFF_LANDING, landing.band(page)["top"])
+
 
 # main's content box, body's, the page's own box, and where each named element stands in
 # them. Read together in one pass because the whole subject is their relation: a width

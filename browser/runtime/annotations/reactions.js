@@ -1,42 +1,55 @@
-/* Compiled from reactions.ts by build/typescript.mjs; edit that file. */ /* The comment box's reaction row and the reactions in force a strip or circle wears.
+/* Compiled from reactions.ts by build/typescript.mjs; edit that file. */ /* The comment box's reaction row and the reactions `e` raises in the margin.
 
    An open anchored comment box owns its general response disclosure: reactions only
    contribute declared actions to it, and `e` opens that local group focused on its
-   first reaction. With no anchored comment box open, `e` contributes the reaction margin entries to the
-   selected element's existing margin cluster. While that explicit mode stands, its
-   contribution owns all six margin entries; readings in force and unrelated actions remain
-   in Page Map and return when the mode closes. Those temporary margin entries unfold the
-   cluster where it stands, in the rail or as a pin, and claim no permanent rail width. In
-   a thread, `e` is the thread's: it opens the reactions of the agent's latest reply there
-   (records/thread/reaction-strips.ts). The mode's scope claims the keyboard only for the
-   margin's list; the anchored comment box's response scope owns its local list. Arrow keys wrap
-   through the visible margin entries in the active list.
-   Tab and Shift-Tab follow that same order. The Page Map dialog remains part of the
-   response's target context but owns its native keyboard walk and Escape while open.
-   Closing it restores its exact opener; selecting overflow invokes the declared margin entry
-   before its temporary target is released. Enter or Space presses the focused choice,
-   digits remain optional reaction accelerators in declaration order, and a stray key
-   closes the list before keeping its ordinary meaning.
+   first reaction. With no anchored comment box open, `e` raises the reactions on the
+   target the user has named in that target's existing margin cluster. In a thread, `e`
+   is the thread's: it opens the reactions of the agent's latest reply there
+   (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
+   force on its target (composing/anchored-comment-box.js, `boxChoices`) once boot
+   offers them (`buildReactBox`), and a press of one reacts there (`reactOnBox`).
 
-   The margin form shows the declared reaction margin entries together within the six-item
-   budget. Comment retains its separate `c` route. The digit register and visible
-   choices therefore name the same complete set. The choices do not widen the rail or
-   open a separate palette below the target. The compact comment box's disclosure controller
-   owns its state, focus return, and geometry independently.
-   Thread reactions remain in their thread-owned strip. The event still
-   carries its durable authored anchor, while
-   the temporary addressable resolves selected text to the first rendered block, matching the
-   target where replay later seats its reaction in force.
+   The reactions in the margin are state the reactions alone write
+   (composing/anchored-comment-box.js, `marginReactions`), and everything else follows
+   from whether they stand (`standingReactions`). While they stand, the margin shows
+   their choices in place of the cluster's, unfolding the cluster where it stands, in
+   the rail or as a pin, and claiming no rail width; the box stands aside; and this
+   module holds their contribution (`marginReactionsLayer`). The contribution follows
+   the reactions' own state, never the margin's reading, since that reading includes
+   the contribution. Readings in force and unrelated actions remain in Page Map.
+   Comment keeps its own `c` route, so the choices are the declared reactions, and the
+   digit register and the visible choices name the same set. A reaction stands on the
+   first rendered block a selection resolves to, where replay later seats it. The Page
+   Map dialog remains part of their target's context but owns its native keyboard walk
+   and Escape while open.
+
+   Their keys stand over whatever the user is in while they stand (`MarginReactions`):
+   arrows, Tab and Shift-Tab wrap through the visible choices, Enter or Space presses the
+   focused choice, digits are reaction accelerators in declaration order, and Escape
+   or a printed key no row binds puts them away and keeps no other meaning. Focus
+   entering a box that takes letters puts them away, as Go-to's does
+   (go-to-sequence.ts, `mountGoToSequence`). A control with an Escape step of its own
+   leaves them standing: they stand over it, so Escape cancels them first and takes the
+   control's step next (dom/keyboard/key-reading.ts, `PLACES`). The view's Commands act
+   through what the application supplies of the reactions (`MarginReactionsHost`), which
+   they require where the document's root provides them (`marginReactionCommands`), so a
+   page whose application leaves it out fails to type-check.
+
+   Putting them away (`putAway`) marks them closing. The draw that follows takes their
+   choices out of the cluster and shows the cluster's own choices, its fold as the user
+   left it, and the box. A choice pressed, Escape, a printed key, a press away and the
+   other surfaces that stand them down then hand the user back once, but only a user
+   who was in the reactions, in the box or nowhere; a user who has gone elsewhere stays
+   there. A user who stood on a control the reactions covered goes back to it as the
+   cluster draws it again (margin-projection.js, `returnToCovered`). Any other goes back
+   to the box's field or to the control `e` was pressed on, whichever is drawn, once
+   the reactions' view has seen that draw commit (records/dialog-opening.js, `handOn`).
+   A newer gesture on the cluster's options, the box standing for another target, and
+   their target leaving the page each put them away with no way back.
 
    Putting a reaction on or taking it back ends the response gesture synchronously,
-   after admission to the local ledger. Its durable answer never closes a newer anchored comment box
-   or returns focus: those belong to the gesture that has already ended.
-
-   The box draws its chips from the reactions in force on its target
-   (composing/anchored-comment-box.js, `boxChoices`) once boot offers them (`buildReactBox`), and a press of one
-   reacts there (`reactOnBox`). Boot constructs the reaction controller with
-   auxiliary-surface and anchored comment box capabilities. mount installs the mode teardown
-   listeners after composition. */
+   after admission to the local ledger. Its durable answer never closes a newer anchored
+   comment box or returns focus: those belong to the gesture that has already ended. */
 
 import { kindWord } from "../readings/addressable-names.js";
 import { registerContribution } from "../features/contributions.js";
@@ -46,8 +59,11 @@ import { commentBox } from "./composing/selection.js";
 import {
   boxChoices,
   anchoredCommentBoxOpen,
-  marginRaise,
+  MARGIN_REACTIONS,
+  marginReactions,
   reactionCommands,
+  standingReactions,
+
 } from "./composing/anchored-comment-box.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
 
@@ -56,16 +72,30 @@ import { anchoringIsReady, visualPartLabel } from "../readings/anchor-resolution
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
-import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import {                createStateAtom, readAtom } from "../base/state-atom.js";
+import { handBack } from "../dom/focus-layers.js";
+import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
+import { sameAnchor } from "../base/anchor-coordinate.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Context,
+  Effect,
+  Equal,
+  Html,
+  Layer,
+  Schema,
+  Subscription,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {                readAtom } from "../base/state-atom.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import { repaint } from "../dom/repaint.js";
+import { contents, listenEvents } from "../lib/effect-helpers.js";
+import { handOn } from "../records/dialog-opening.js";
 
 import {
   nativePress,
@@ -81,7 +111,7 @@ import { PRESS } from "../lib/keys.js";
 
 
 
-
+import { commentTarget } from "./composing/comment-target.js";
 
 
 
@@ -95,7 +125,271 @@ import { PRESS } from "../lib/keys.js";
 // takes no reactions now.
 const anchorChoices = (anchor               ) =>
   reactionAvailable(readAtom) ? boxChoices(readAtom, anchor) : [];
+// The key a choice stands under in the reactions' contribution, in declaration order.
+const choiceKey = (emoji        , ordinal        ) =>
+  `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
 
+// ---------------------------------------------------------------------------
+// The reactions standing in the margin
+// ---------------------------------------------------------------------------
+
+/** What the reactions' view asks of the reactions (`createReactionController`): putting
+ *  them away, handing the user back where a close owes them that (`putAway`), and the
+ *  choices the margin shows for them, in the order Tab walks them. The application
+ *  supplies it, and the view's Commands take it from there (`marginReactionCommands`). */
+export class MarginReactionsHost extends Context.Service
+
+
+
+
+
+ ()("leaf/MarginReactionsHost") {}
+
+// Their contribution, which `marginReactionsLayer` alone holds while they stand.
+let offered                                                 = null;
+
+/** Holds the reactions' contribution for as long as they stand (`standingReactions`):
+ *  their choices on their target, each pressed where a reaction stands there now, as a
+ *  reaction put on or taken back in this tab or another changes the threads; a press of
+ *  one reacts on their anchor (`react`). Supplies `MarginReactionsHost` from `host`. */
+export const marginReactionsLayer = ({
+  react,
+  ...host
+}
+
+ ) =>
+  Layer.effect(
+    MarginReactionsHost,
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const stand = (raised               ) => {
+        offered?.unregister();
+        offered =
+          raised &&
+          registerContribution({
+            key: MARGIN_REACTIONS,
+            target: raised.target,
+            read: () => ({
+              side: "after",
+              entries: anchorChoices(raised.anchor).map((choice, ordinal) => ({
+                key: choiceKey(choice.emoji, ordinal),
+                activation: choice.emoji,
+                glyph: choice.emoji,
+                label: choice.emoji,
+                rank: "secondary",
+                pressed: Boolean(choice.inForce),
+              })),
+              readings: [],
+            }),
+            activate: (emoji) => react(emoji, raised.anchor),
+          });
+      };
+      const stops = [
+        registry.subscribe(standingReactions, stand, { immediate: true }),
+        registry.subscribe(threadStateAtom, () => offered?.update()),
+      ];
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const stop of stops) stop();
+          stand(null);
+        }),
+      );
+      return host;
+    }),
+  );
+
+// The reactions' keys while they stand: digits choose, arrows and Tab move, Enter or
+// Space press the choice focus is on, and Escape and any key no row binds put them away.
+const listKeys = Atom.make((get)                  => {
+  if (!get(standingReactions)) return null;
+  const settled = savedReadingSettled(get);
+  const live = (available         ) =>
+    !settled
+      ? ("pending"         )
+      : available
+        ? ("runs"         )
+        : ("unavailable"         );
+  const choices = Math.min(reactionEmoji().length, 9);
+  // Whether focus is on one of the choices, whose Enter and Space are the list's; on
+  // anything else they are that control's own. Read again as focus moves.
+  focused(get);
+  const onChoice = Boolean(offered?.hasCurrentLocation());
+  const rows           = [
+    {
+      command: "reaction.choose",
+      listed: "keys",
+      keys: reactionEmoji()
+        .slice(0, 9)
+        .map((_, i) => String(i + 1)),
+      label: choices > 1 ? `1–${choices}` : "1",
+      description: reactionEmoji()
+        .slice(0, 9)
+        .map((emoji, i) => `${i + 1} ${emoji}`)
+        .join(", "),
+      title: "react",
+      does: live(reactionAvailable(get)),
+    },
+    {
+      command: "reaction.move",
+      listed: "keys",
+      keys: ["Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+      title: "move",
+      repeat: true,
+      does: live(true),
+    },
+    // Leaf's own press, since a printed key the list doesn't take puts it away, Space
+    // among them (`reaction.cancel`).
+    {
+      command: "response.activate",
+      listed: "keys",
+      keys: PRESS,
+      title: "choose",
+      does: live(onChoice),
+    },
+    // A key no row binds puts the list away too, and a printed one runs nothing else,
+    // as in Go-to and a reply's reactions.
+    {
+      command: "reaction.cancel",
+      keys: ["Escape"],
+      title: "cancel",
+      does: live(true),
+      misses: true,
+    },
+  ];
+  return {
+    scope: "reactions",
+    title: "With reactions open",
+    stands: "over",
+    claims: "all",
+    rows,
+  };
+}).pipe(Atom.withEquality(Equal.equals));
+const ListKeys = UiAtom.share(listKeys, { name: "MarginReactions.keys" });
+
+/** The reactions in the margin as the chrome draws them (`MarginReactions`): their key,
+ *  and whether they are on their way out, closing or no longer standing. */
+export const RaisedReactions = UiAtom.share(
+  Atom.make((get) => {
+    const raised = get(marginReactions.atom);
+    return raised ? { key: raised.key, leaving: !get(standingReactions) } : null;
+  }).pipe(Atom.withEquality(Equal.equals)),
+  { name: "MarginReactions.raised" },
+);
+
+// A press of one of the reactions' keys, as their scope names it.
+class Press extends Command.Service       ()("MarginReactions.press", {
+  args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+}) {}
+
+// End the reactions keyed `key`, which the draw that took them away has committed:
+// handing back a user their close owes a way back, then letting them go.
+class Leave extends Command.Service       ()("MarginReactions.leave", {
+  args: { key: Schema.Number },
+}) {}
+
+/** The Commands of the reactions' view, which act through `MarginReactionsHost`. The
+ *  document's root provides them (document-root.js, `mountDocument`). */
+export const marginReactionCommands = Layer.mergeAll(
+  Press.toLayer(
+    Effect.gen(function* () {
+      const host = yield* MarginReactionsHost;
+      return ({ command, binding }) =>
+        Effect.sync(() => {
+          // The list stands whole around the ring, so the step says no position.
+          if (command === "reaction.move") stepFocus(host.choices(), binding ?? "Tab");
+          else if (command === "reaction.cancel") host.putAway(true);
+          else if (command === "response.activate") {
+            // The choice focus is on, where it is one of the list's.
+            const at = focused(readAtom);
+            if (host.choices().some((choice) => choice === at)) nativePress(at)?.();
+          } else if (command === "reaction.choose" && binding !== null) {
+            const ordinal = +binding - 1;
+            const emoji = reactionEmoji()[ordinal];
+            if (emoji)
+              offered?.activate(choiceKey(emoji, ordinal), {
+                origin: focused(readAtom),
+              });
+          }
+        });
+    }),
+  ),
+  Leave.toLayer(
+    Effect.gen(function* () {
+      const host = yield* MarginReactionsHost;
+      return ({ key }) =>
+        Effect.gen(function* () {
+          const raised = marginReactions.peek();
+          if (raised?.key !== key) return;
+          // Reactions the page took out from under them, as by their target leaving
+          // it, go as a newer gesture puts them away, their box with them.
+          if (!raised.closing) host.putAway(false);
+          if (raised.closing?.back) {
+            const places = [commentBox()?.input, raised.from].filter(
+              (place)                   => Boolean(place && drawn(place)),
+            );
+            yield* handOn(readAtom, null, () => handBack(...places));
+          }
+          marginReactions.set(null);
+        });
+    }),
+  ),
+);
+
+// Focus entering a box that takes letters, whose typing the digits would otherwise take.
+const typing = Subscription.make("MarginReactions.typing", null, () =>
+  listenEvents                              ((send) =>
+    onCurrentLocation(() => {
+      if (takesLetters(focused(readAtom))) send(ReactionsMessage.Typing());
+    }),
+  ),
+);
+
+const ReactionsMessage = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+  Typing: {},
+  Left: {},
+});
+
+/** The reactions `e` raised in the margin, which the chrome draws while they are raised
+ *  (document-root.js): their keys while they stand, and, once they leave, the user
+ *  handed back after the draw that took them away. Their choices are the margin's to
+ *  draw (margin-projection.js, `openOptions`). */
+export const MarginReactions = Html.component({
+  name: "leaf/MarginReactions",
+  props: Schema.Struct({ key: Schema.Number, leaving: Schema.Boolean }),
+  model: Schema.Null,
+  message: ReactionsMessage,
+  reads: { keys: ListKeys },
+}).make({
+  init: ($) =>
+    $.props.leaving ? $.set(null).run(Leave.make({ key: $.props.key })) : $.set(null),
+  onPropsChange: (props, previous) =>
+    props.leaving && !previous.leaving ? ReactionsMessage.Left() : undefined,
+  update: {
+    Pressed: ($, { command, binding }) => $.run(Press.make({ command, binding })),
+    // Focus entering a box that takes letters puts them away, as Escape does.
+    Typing: ($) => $.run(Press.make({ command: "reaction.cancel", binding: null })),
+    Left: ($) => $.run(Leave.make({ key: $.props.key })),
+  },
+  subscriptions: () => [typing],
+  view: (h) =>
+    contents(h, [
+      h.reads.keys
+        ? KeyScopeRows(h, {
+            key: "keys",
+            props: { scope: h.reads.keys },
+            onEmit: {
+              Pressed: ({ command, binding }) =>
+                ReactionsMessage.Pressed({ command, binding }),
+            },
+          })
+        : null,
+    ]),
+});
+
+// ---------------------------------------------------------------------------
+// The reactions' controller
+// ---------------------------------------------------------------------------
 
 
 
@@ -112,11 +406,13 @@ const anchorChoices = (anchor               ) =>
 export function createReactionController({
   marginEntryChoices,
   marginEntryContextContains,
-  openMarginEntryOptions,
+  closeCard,
+  reactionsShown,
+  returnToCovered,
   designModeActive,
   response,
-  commentTarget,
 }
+
 
 
 
@@ -125,21 +421,15 @@ export function createReactionController({
 
  ) {
   const {
-    closeBox,
+    putAwayBox,
     syncResponseOptions,
     boxAnchorAt,
-    boxReturnPlaces,
     boxTargetAt,
     hasPageSelectionTarget,
     showBox,
     showBoxOptions,
     updateBox,
   } = response;
-  let marginOffer                                                 = null;
-  let marginTarget                 = null;
-  let marginAnchor                = null;
-  const marginReactionKey = (emoji        , ordinal        ) =>
-    `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
   // The page offers its reactions in the box once it can post them (composing/anchored-comment-box.js).
   function buildReactBox(commands                  ) {
     reactionCommands.set(commands);
@@ -151,6 +441,11 @@ export function createReactionController({
     const commands = reactionCommands.peek();
     if (commands && savedReadingSettled(readAtom) && reactionAvailable(readAtom))
       void reactHere(emoji, commands);
+  }
+  // A press of one of the margin's choices, which reacts on the anchor `e` raised them on.
+  function reactInMargin(emoji        , anchor        ) {
+    const commands = reactionCommands.peek();
+    if (commands) void reactHere(emoji, commands, anchor);
   }
 
   const anchorWord = (anchor               ) => {
@@ -169,11 +464,6 @@ export function createReactionController({
     const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
     if (!choice) return;
     const { inForce } = choice;
-    // Read before the box goes, because the reading is about the box that is open.
-    // The box owns what that answer is. `setReact(false)` runs after the box goes and the
-    // margin's list makes a return of its own, so the user lands once, when everything
-    // has settled, rather than once as the box goes and again after the list.
-    const returnTo = boxReturnPlaces();
     const revision = runtime.currentRevision;
     if (!anchor || revision === null) return;
     let sent;
@@ -188,31 +478,19 @@ export function createReactionController({
       if (designModeActive()) event.about = "design";
       sent = sendReaction(event, anchorWord(anchor), commands.postReaction);
     }
-    closeLayer(
-      () => {
-        closeBox();
-        showBox(null);
-        setReact(false);
-      },
-      () => handBack(...returnTo),
-    );
+    // The box goes as a box put away does, handing a user in it back to its subject
+    // (composing/surface.js, `putAwayBox`); the margin's reactions go as Escape puts
+    // them away, handing a user in them back to the control they stood in place of.
+    putAwayBox();
+    putAway(true);
     getSelection()?.removeAllRanges();
     await sent;
   }
 
-  // `e` raises the reactions on the target the user has named: an already raised box, a
+  // What `e` raises the reactions on from where the user is: an already raised box, a
   // completed native selection, or the addressable element holding focus. This same
   // reading decides whether the page command exists, so dispatch cannot advertise a
-  // reaction before its target. Whether the margin's list is raised, which the mode's
-  // scope reads through `get`, so its keys follow the list as it opens and closes.
-  const reactArmed = createStateAtom(false);
-  let reactRaised = false;
-  // React mode's opener (dom/focus-layers.js, `openLayer`): the control the user was on as the
-  // press armed it, which the close hands them back to.
-  const reactLayer = {};
-  const reactFrom = () => openerOf(reactLayer);
-
-  // What `e` raises the reactions on from where the user is.
+  // reaction before its target.
   function reactionTarget(
     get          ,
   )
@@ -227,266 +505,103 @@ export function createReactionController({
   // Whether words stand selected on the page, read again as the selection moves.
   const selectsWords = selectsPageWords;
 
-  function raiseMarginSurface() {
+  // Whether the reactions raised the box on a target of their own, which their going
+  // takes down again.
+  let raisedBox = false;
+  let raises = 0;
+  const standing = () => readAtom(standingReactions);
+
+  // Raise the reactions in the margin on the target the user has named, from where the
+  // user stands, which their going may hand the user back to. The target's margin row
+  // may stand where the target itself is off screen: the box keeps the semantic anchor
+  // without asking a floating comment box to find geometry; the shared element is the
+  // surface.
+  function raise() {
+    if (!reactionAvailable(readAtom) || standing()) return;
+    const at = focused(readAtom);
+    const named = reactionTarget(readAtom);
+    if (named?.kind !== "anchor" && named?.kind !== "target") return;
+    if (named.kind === "target") {
+      showBox(named.target.anchor, { place: false });
+      raisedBox = true;
+    }
     const anchor = boxAnchorAt(readAtom);
     const target = anchor && boxTargetAt();
-    const commands = reactionCommands.peek();
-    if (!commands || !target || !openMarginEntryOptions) return false;
-    lowerMarginSurface();
-    // `e` is an explicit reaction mode. Comment remains on `c`, so this temporary
-    // contribution contains reactions alone.
-    marginAnchor = structuredClone(anchor);
-    marginOffer = registerContribution({
-      key: "responses",
-      target,
-      read: () => ({
-        side: "after",
-        entries: anchorChoices(marginAnchor).map((choice, ordinal) => ({
-          key: marginReactionKey(choice.emoji, ordinal),
-          activation: choice.emoji,
-          glyph: choice.emoji,
-          label: choice.emoji,
-          rank: "secondary",
-          pressed: Boolean(choice.inForce),
-        })),
-        readings: [],
-      }),
-      activate: (emoji) => reactHere(emoji, commands, marginAnchor),
-    });
-    marginTarget = target;
-    const release = openMarginEntryOptions(target, "responses");
-    if (release) {
-      marginRaise.set(release);
-      return true;
-    }
-    lowerMarginSurface();
-    return false;
-  }
-
-  function lowerMarginSurface(land                 = null) {
-    // Release before removing the choices so the repaint sees the restored fold.
-    marginRaise.peek()?.({ land });
-    marginRaise.set(null);
-    marginOffer?.unregister();
-    marginOffer = null;
-    marginTarget = null;
-    marginAnchor = null;
-  }
-
-  // The list lives in the target's shared margin entry options and therefore owns its
-  // geometry. Returning true keeps the floating comment box from trying to re-place the
-  // same gesture while the margin has it.
-  function syncReactLayout() {
-    return reactArmed.peek();
-  }
-
-  function setReact(on         ) {
-    if (on && !reactionAvailable(readAtom)) return;
-    if (!on && !reactArmed.peek()) {
-      if (!marginOffer) return;
-      // Off is also the invariant repair path. A projection can retire the target and
-      // its option group before the response scope observes the close; remove any
-      // contributed surface that outlived that ordering.
-      lowerMarginSurface();
-      repaint();
-      return;
-    }
-    if (on === reactArmed.peek()) return;
-    // Closing takes the choices away synchronously. Capture its focused control first:
-    // the margin's goes with its contribution, after which the browser reports where
-    // focus went rather than the choice the user was on, the fact the return below reads.
-    if (!on) {
-      closeReact(focused(readAtom));
-      repaint();
-      return;
-    }
-    openLayer(reactLayer);
-    const target = reactionTarget(readAtom);
-    if (target?.kind !== "anchor" && target?.kind !== "target") {
-      openLayer(reactLayer, null);
-      return;
-    }
-    if (target.kind === "target") {
-      // The target's margin row may stand where the target itself is off screen. Keep
-      // the semantic anchor without asking a floating comment box to find geometry; the shared
-      // element is the surface.
-      showBox(target.target.anchor, {
-        place: false,
+    // The card goes first, so the fold they give back is the one the user left.
+    closeCard?.();
+    if (anchor && target && reactionCommands.peek() && reactionsShown)
+      marginReactions.set({
+        key: ++raises,
+        anchor: structuredClone(anchor),
+        target,
+        from: at === document.body ? null : at,
+        closing: null,
       });
-      reactRaised = true;
-    }
-    if (!raiseMarginSurface()) {
-      if (reactRaised) showBox(null);
-      reactRaised = false;
-      openLayer(reactLayer, null);
+    // The margin shows them where their target has a cluster of its own or one their
+    // contribution makes.
+    if (!reactionsShown?.()) {
+      marginReactions.set(null);
+      if (anchor) lowerBox(anchor);
       getService(Errors).raiseError("That reaction target is no longer available");
       return;
     }
-    reactArmed.set(true);
     getService(Notifications).announce((get) =>
       ["React", sayKeys(get, (to) => to.scope === "reactions")]
         .filter(Boolean)
         .join(" — "),
     );
-    repaint();
+  }
+  // Take down the box the reactions raised on `anchor`, while it still stands there.
+  function lowerBox(anchor        ) {
+    if (raisedBox && sameAnchor(boxAnchorAt(readAtom), anchor)) showBox(null);
+    raisedBox = false;
   }
 
-  // Putting the reaction choices away is closing a layer (dom/focus-layers.js, `closeLayer`):
-  // a user who was in the choices, the box or the margin's raise goes back once, to the
-  // box's field or the control the press stood them on, whichever stands as the choices
-  // go; one they covered then is no way back, and a later frame showing it again must not
-  // pull the user onto it. `handBack` tries again a frame later only where the one it
-  // chose is swapped by a repaint in that frame. A press armed from nowhere has only the
-  // box's field. A press armed from a margin entry the raise covered, an option among the
-  // cluster's that the reactions stood in place of, goes back to it as the margin draws
-  // it again, once the close has let the raise go (margin-projection.js,
-  // `openMarginEntryOptions`), while nothing since has put the user anywhere else.
-  function closeReact(active                ) {
-    const from = reactFrom();
-    const box = commentBox()?.element;
-    const input = commentBox()?.input ?? null;
+  // Put the reactions away (header): read where the user is before the close ends the
+  // reading of where the press came from, since the choices go with it. A user at
+  // nowhere is owed a way back unless a press put them there. A user owed one who stood
+  // on a control the reactions covered goes back to it as the cluster draws it again;
+  // any other the view hands back once the close has drawn.
+  function putAway(back         ) {
+    const raised = marginReactions.peek();
+    if (!raised || raised.closing) return;
+    const { from } = raised;
+    const active = focused(readAtom);
     const owed =
-      Boolean(box?.contains(from)) ||
-      marginOffer?.contains(active) ||
-      active === document.body;
-    const covered = owed && from?.matches(".lf-margin-entry") && !drawn(from);
-    // Which candidates the user may go back to is read before the close, since it ends
-    // the reading of where the press came from; which of them stand is read after it,
-    // since the close itself may show one, as putting the box back does its field.
-    const candidates = from ? [input, from] : [input];
-    closeLayer(
-      () => {
-        reactArmed.set(false);
-        openLayer(reactLayer, null);
-        if (reactRaised) showBox(null);
-        reactRaised = false;
-        lowerMarginSurface(covered ? from : null);
-        if (boxAnchorAt(readAtom)) showBox(boxAnchorAt(readAtom));
-      },
-      owed && !covered && (() => handBack(...candidates.filter(drawn))),
-    );
+      back &&
+      (Boolean(from && commentBox()?.element?.contains(from)) ||
+        Boolean(offered?.hasCurrentLocation()) ||
+        (active === document.body && !pressLed()));
+    const covered = owed && Boolean(from?.matches(".lf-margin-entry")) && !drawn(from);
+    marginReactions.set({ ...raised, closing: { back: owed && !covered } });
+    lowerBox(raised.anchor);
+    if (covered) returnToCovered?.(raised.target, from );
+    // The box they stood aside for stands again where it was.
+    const anchor = boxAnchorAt(readAtom);
+    if (anchor) showBox(anchor);
   }
 
-  // While the list stands open, it stands over whatever the user is in, and keeps every
-  // key but `?` from the scopes around them: digits choose, arrows and Tab move, Escape
-  // cancels, and Enter or Space press the choice focus is on.
-  const reactionKeys = Atom.make((get)                      => {
-    if (!get(reactArmed.atom)) return [];
-    const settled = savedReadingSettled(get);
-    const live = (available         ) =>
-      !settled
-        ? ("pending"         )
-        : available
-          ? ("runs"         )
-          : ("unavailable"         );
-    const choices = Math.min(reactionEmoji().length, 9);
-    // Whether focus is on one of the list's choices, whose Enter and Space are the list's;
-    // on anything else they are that control's own.
-    const at = focused(get);
-    const onChoice = Boolean(marginOffer?.contains(at));
-    const rows           = [
-      {
-        command: "reaction.choose",
-        listed: "keys",
-        keys: reactionEmoji()
-          .slice(0, 9)
-          .map((_, i) => String(i + 1)),
-        label: choices > 1 ? `1–${choices}` : "1",
-        description: reactionEmoji()
-          .slice(0, 9)
-          .map((emoji, i) => `${i + 1} ${emoji}`)
-          .join(", "),
-        title: "react",
-        does: live(reactionAvailable(get)),
-      },
-      {
-        command: "reaction.move",
-        listed: "keys",
-        keys: ["Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
-        title: "move",
-        repeat: true,
-        does: live(true),
-      },
-      // Leaf's own press, since a printed key the list doesn't take puts it away, Space
-      // among them (`reaction.cancel`).
-      {
-        command: "response.activate",
-        listed: "keys",
-        keys: PRESS,
-        title: "choose",
-        does: live(onChoice),
-      },
-      // A key no row binds puts the list away too, and a printed one runs nothing else,
-      // as in Go-to and a reply's reactions.
-      {
-        command: "reaction.cancel",
-        keys: ["Escape"],
-        title: "cancel",
-        does: live(true),
-        misses: true,
-      },
-    ];
-    return [
-      {
-        scope: "reactions",
-        title: "With reactions open",
-        stands: "over",
-        claims: "all",
-        rows,
-      },
-    ];
-  }).pipe(Atom.withEquality(Equal.equals));
-  declareKeys(reactionKeys, (row, _scope, binding) => {
-    sayRan(row, binding);
-    // The list stands whole around the ring, so the step says no position.
-    if (row.command === "reaction.move")
-      return stepFocus(marginEntryChoices?.(boxTargetAt()) ?? [], binding ?? "Tab");
-    if (row.command === "reaction.cancel") return setReact(false);
-    // The choice focus is on, where it is one of the open list's.
-    if (row.command === "response.activate") {
-      const at = focused(readAtom);
-      if ((marginEntryChoices?.(boxTargetAt()) ?? []).some((choice) => choice === at))
-        nativePress(at)?.();
-      return;
-    }
-    if (row.command !== "reaction.choose" || binding === null) return;
-    const ordinal = +binding - 1;
-    const emoji = reactionEmoji()[ordinal];
-    if (emoji)
-      marginOffer?.activate(marginReactionKey(emoji, ordinal), {
-        origin: focused(readAtom),
-      });
-  });
-
-  const isReactArmed = () => reactArmed.peek();
-  const reactionContextContains = (get          , node                ) =>
-    get(reactArmed.atom) && marginEntryContextContains?.(boxTargetAt(), node);
-
-  function mount() {
-    document.addEventListener("lf-margin-entry-options-closed", () => {
-      if (reactArmed.peek()) setReact(false);
-    });
-    // The mode rests as focus enters a box, whose typing its digits would otherwise
-    // take, as Go-to does (go-to-sequence.ts, `mountGoToSequence`). A control with an
-    // Escape step of its own leaves it standing: the list stands over it, so Escape
-    // cancels the list first and takes the control's step next (dom/keyboard/
-    // key-reading.ts, `PLACES`).
-    onCurrentLocation(() => {
-      if (reactArmed.peek() && takesLetters(focused(readAtom))) setReact(false);
-    });
-    // A reaction put on or taken back, in this tab or another, changes the threads,
-    // which say which of the box's chips and of the margin's offer stand pressed.
-    documentRuntime.registry.subscribe(
-      threadStateAtom,
-      () => {
-        if (reactArmed.peek()) marginOffer?.update();
-      },
-      { immediate: true },
-    );
+  function setReact(on         ) {
+    if (on) raise();
+    else putAway(true);
   }
+
+  // The list lives in the target's shared margin entry options and therefore owns its
+  // geometry. Returning true keeps the floating comment box from trying to re-place the
+  // same gesture while the margin has it.
+  const isReactArmed = () => Boolean(standing());
+  const reactionContextContains = (get          , node                ) => {
+    const raised = get(standingReactions);
+    return Boolean(raised && marginEntryContextContains?.(raised.target, node));
+  };
+  const choices = () => {
+    const raised = standing();
+    return raised ? (marginEntryChoices?.(raised.target) ?? []) : [];
+  };
+
   // `e` opens the list on the target the user has already named: the current selection
   // or item. Digits are optional accelerators in the registry's declared order, and the
-  // mode's own scope above owns them once the list is open. A finger opens the same
+  // reactions' own scope owns them once the list is open. A finger opens the same
   // choices through Other responses on a selection or item.
   const openKeys = Atom.make((get)                      => {
     const target = reactionTarget(get);
@@ -529,25 +644,14 @@ export function createReactionController({
     sayRan(row, binding);
   });
 
-  // Each paint of the margin's entries (application.js) may retire or move the offer's
-  // target, which this reads from the margin's nodes. It only takes the offer down: an
-  // update to the offer has the margin paint its entries again, which would tell it here.
-  function marginPainted() {
-    if (
-      reactArmed.peek() &&
-      (!marginTarget?.isConnected || boxTargetAt() !== marginTarget)
-    )
-      setReact(false);
-  }
-
   return {
     buildReactBox,
     reactOnBox,
-    syncReactLayout,
+    reactInMargin,
     setReact,
+    putAway,
+    choices,
     isReactArmed,
     reactionContextContains,
-    marginPainted,
-    mount,
   };
 }

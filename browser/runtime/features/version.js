@@ -23,8 +23,8 @@
  * the marked DOM and comparison selection have changed together; a pending picker
  * choice stays separate from that committed reading.
  *
- * Executable identity (`revision_artifact.py`) selects the install. An unchanged layer
- * generation, page declarations, module graph and script elements permit an in-place
+ * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
+ * selection, page declarations, module graph and script elements permit an in-place
  * revision, which Leaf's root draws; changed executable inputs require a fresh document.
  * Prose, styles, and media can change without reloading.
  *
@@ -36,7 +36,7 @@
  * Unresolved delivery defers either install.
  * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
  * deferred reload); Open latest, which the floating panel's field offers at its end
- * while it says the page is an older revision, and the leaf's menu's row for the
+ * while it says the page is an older revision, and the Leaf menu's row for the
  * latest, explicitly release that hold.
  *
  * Explicit historical travel carries reading position and the decision landmark,
@@ -76,6 +76,7 @@ import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 
+import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
@@ -92,7 +93,6 @@ import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
   attachApplicationPresentation,
-  presentDocument,
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
@@ -429,7 +429,7 @@ const comparisonLoad = Atom.fn((base                , get) => {
       Effect.sync(() => {
         // A notice about the comparison, which the page field's standing words say as it
         // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
-        // they don't, as on the folded leaf, and while this comparison stands.
+        // they don't, as on the folded Leaf icon, and while this comparison stands.
         getService(Notifications).notice(
           n
             ? `${counted(n, "change")} since ${base.name}`
@@ -686,7 +686,6 @@ export function comparisonChanges(
 export function createVersionController({
   initialDocument,
   openThread,
-  refreshThread,
   midComposition,
   hasPending,
   readAndApply,
@@ -697,7 +696,6 @@ export function createVersionController({
   // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
   versionsShown,
 }
-
 
 
 
@@ -722,7 +720,6 @@ export function createVersionController({
 
   const continuity = createVersionContinuity({
     openThread,
-    refreshThread,
     captureQuestionCurrentLocation,
     restoreQuestionCurrentLocation,
   });
@@ -852,7 +849,7 @@ export function createVersionController({
           await afterDraw(() => {});
           ticket.resolve(undefined);
           await ticket.ready;
-          void presentDocument();
+          placeAgain();
         } finally {
           region.disconnect();
         }
@@ -885,6 +882,7 @@ export function createVersionController({
             backgroundFlash(block);
           getService(Notifications).notice(`Updated to ${target.label}`, {
             background: true,
+            about: "update",
           });
           getService(Notifications).gesture("version");
         }),
@@ -894,11 +892,12 @@ export function createVersionController({
   // The move a state asks of the live root, prepared ahead of the commit that makes it.
   // Null where there is nothing to follow — no newer revision, or a document that failed
   // to load, which is reported; the commit's own render then lights the chip as the way
-  // to try again. A new layer generation arrives here as a revision whose executable
+  // to try again. A new package selection arrives here as a revision whose executable
   // changed, since the server answers this tab in its revision's layer (http.py,
   // `_named_layer`); only one this Leaf can no longer admit input against is refused
-  // instead, and the refusal's probe of the document source reloads it at once
-  // (transport/server-client.js, `sourceMovedOn`).
+  // instead, as one whose packages were installed or copied anew is, and the refusal's
+  // probe of the document source reloads it at once (transport/server-client.js,
+  // `sourceMovedOn`).
   // Whether the move happens now is asked at the commit: an unresolved delivery or
   // `midComposition` defers it, unless the chip was pressed (goActive)
   // — the one override, spent by the install it forced or by a load that failed, after

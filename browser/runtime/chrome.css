@@ -6,8 +6,7 @@
    reconciliation never meets it. */
 /* `.lf-chrome` scopes runtime surfaces: the floating panel, anchored comment box, floating comment
    control, live region, help, inspection paint, legend and Go-to hints. Its root stands
-   last in `body` and takes no room there (below); a modal opened from an authored
-   popover carries this scope with it (dom/layer-stack.js).
+   last in `body` and takes no room there (below).
    The page keeps no room for the chrome, which stands over it. The page and panel
    scroll separately.
 
@@ -29,7 +28,7 @@
 
    The comment box (`.lf-anchored-comment-box`): its field (`.lf-response-control`) and every
    choice (the response face, controls.css) stand on one baseline with one type,
-   border, corner and elevation; the bar keeps its DOM owner and accessible name while
+   border, corner and elevation; the box keeps its DOM owner and accessible name while
    its contents change. */
 /* Page-attached chrome is absolute against the chrome's root, so the page's scroll
    carries it with the passage it stands beside. The root stands at the document's
@@ -165,9 +164,10 @@ html[data-lf-draw-mode] {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
   }
-  /* The foreground (base/chrome.js) is an empty box at the chrome root's corner: the
-     document's origin, or the body's corner where the page positions its body. What it
-     holds positions against the window or that corner and never reads its size. */
+  /* The floating panel's foreground (panel/panel-host.js) is an empty box at the chrome
+     root's corner: the document's origin, or the body's corner where the page positions
+     its body. What it holds positions against the window or that corner and never reads
+     its size. */
   .lf-foreground {
     position: absolute;
     inset: 0 auto auto 0;
@@ -238,7 +238,7 @@ html[data-lf-draw-mode] {
   /* Page paint belongs under the chrome. Paint whose target is inside the chrome belongs
      above it, including when the same aim or comment box moves between the two. The
      target owner states the plane; document order keeps the aim, with the design name
-     standing in its stand, under the comment box within it. Over a page target the bar
+     standing in its stand, under the comment box within it. Over a page target the box
      floats higher, just under the thread card (annotation-chrome.css). */
   :is(.lf-page-paint, .lf-target-paint) {
     z-index: var(--lf-z-page-paint);
@@ -248,7 +248,7 @@ html[data-lf-draw-mode] {
   }
   /* A paint box stands in the frames that cut what it is drawn over, each fixed and
      anchored to the box whose band it cuts, with the boxes in a carrier at the innermost
-     frame's corner (readings/target-paint-geometry.js, `paintStand`). */
+     frame's corner (readings/target-paint-geometry.js, `paintHomes`). */
   .lf-paint-stand {
     left: 0;
     top: 0;
@@ -261,21 +261,21 @@ html[data-lf-draw-mode] {
     width: 0;
     height: 0;
   }
-  /* Leaf's state is carried by the leaf rather than an anonymous traffic light. The
+  /* Leaf's state is carried by the Leaf icon rather than an anonymous traffic light. The
      mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and colour
      is state, from the same registry-owned tones the tab icon wears, as its ink. A
      forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
-     panel/page-status.js) in the system's text colour, and forces the panel's leaf, a
+     panel/page-status.js) in the system's text colour, and forces the Leaf icon, a
      symbol's icon in its ink, to it by itself. */
-  /* Ignore any `<lf-panel-trigger>` authored inside chrome (such as a thread reply). */
-  lf-panel-trigger {
+  /* Ignore any `<lf-leaf-icon>` authored inside chrome (such as a thread reply). */
+  lf-leaf-icon {
     display: none;
   }
 
   .lf-dot {
     background: currentColor;
   }
-  /* The leaf in the panel is a symbol whose action's icon is the mark (icon-paths.js,
+  /* The Leaf icon in the panel is a symbol whose action's icon is the mark (icon-paths.js,
      `leaf`), its tone the press's (`data-lf-tone`). */
   :is(.lf-dot, svg[data-lf-icon="leaf"]) {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
@@ -1385,8 +1385,12 @@ html[data-lf-draw-mode] {
     height: 0;
     pointer-events: none;
   }
-  /* A chip its placement found no room for (chip-seats.js, `place`). */
-  .lf-chip-seat[data-lf-withheld] {
+  /* Where a paint box no placement stands in a home waits, unseen, at the window's
+     corner: one its layer has just drawn, to be measured, or one whose target is far
+     (key-badges/chip-seats.js; annotations/design.js, `AimLabel`). */
+  .lf-paint-unplaced {
+    position: fixed;
+    inset: 0 auto auto 0;
     visibility: hidden;
   }
   .lf-chip-seat > .lf-key-badge {
@@ -1580,12 +1584,11 @@ html[data-lf-draw-mode] {
   .lf-legend.lf-picking .lf-legend-tag {
     visibility: hidden;
   }
-  /* Standing in the planes of the box it names (readings/target-paint.js, `labelAim`), so
+  /* Standing in the planes of the box it names (annotations/design.js, `AimLabel`), so
      a scroll carries the two together, in the user's ink the aim's brackets wear. */
   .lf-inspect {
     position: absolute;
     pointer-events: none;
-    display: none;
     max-width: 60vw;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1595,9 +1598,6 @@ html[data-lf-draw-mode] {
     font: var(--lf-font-small);
     background: var(--lf-ok);
     color: var(--lf-paper);
-  }
-  .lf-inspect.lf-shown {
-    display: block;
   }
 
   @media screen and (width <= 52.5rem) {

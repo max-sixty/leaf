@@ -75,7 +75,6 @@ import {
   runtimeResource,
 } from "../state/context.js";
 import { inBaseLayer } from "../lib/base-layer.js";
-import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
@@ -113,7 +112,13 @@ import {
 import { holdRendering } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
-import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
+import {
+  contents,
+  elementRef,
+  listenEvents,
+  noop,
+  strictRef,
+} from "../lib/effect-helpers.js";
 import {
   Atom,
   Command as UiCommand,
@@ -130,6 +135,7 @@ import {
   Schema,
   Scope,
   Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -1284,9 +1290,49 @@ const OpenFocused = UiCommand.make("MediaKeys.open", { args: {} }, () =>
     return Component.noop;
   }),
 );
-const MediaKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
-/** Enter on an image the viewer opens, reported while the user is on one, which the
- *  chrome draws (document-root.js). */
+// The image a plain press asks for, as it opened its viewer, the press's default
+// cancelled as it is heard.
+const OpenPressed = UiCommand.make(
+  "MediaKeys.openPressed",
+  { args: { image: ImageSchema } },
+  ({ image }) =>
+    Effect.sync(() => {
+      openViewer(image);
+      return Component.noop;
+    }),
+);
+const MediaKeysMessage = UiSchema.TaggedEnum({
+  Pressed: {},
+  PressedImage: { image: ImageSchema },
+});
+// A plain press on what the viewer opens, heard on the document after the press's own
+// target has had it, so a click a widget took, which it says by cancelling its default,
+// keeps its meaning: an inspection press, else a link, which keeps its destination
+// unless it leads to its own image, else a standalone image.
+const pressedImages = Subscription.make("MediaKeys.pressed", null, () =>
+  listenEvents<typeof MediaKeysMessage.Type>((send, signal) => {
+    const pressed = (event: MouseEvent) => {
+      if (event.defaultPrevented || !plainPress(event)) return;
+      // The path ends at the document and the window, and an element whose id is
+      // `matches` puts an object at `window.matches`, so only elements are asked.
+      const path = event
+        .composedPath()
+        .filter((node): node is Element => node instanceof Element);
+      const origin =
+        path.find((node) => node.matches(INSPECTS)) ??
+        path.find((node) => node instanceof HTMLAnchorElement) ??
+        path.find(isZoomableImage);
+      const image = origin && imageOf(origin);
+      if (!image) return;
+      event.preventDefault();
+      send(MediaKeysMessage.PressedImage({ image }));
+    };
+    document.addEventListener("click", pressed, { signal });
+  }),
+);
+/** Enter on an image the viewer opens, reported while the user is on one, and a press
+ *  on one, heard while the chrome, which draws the viewer, draws this
+ *  (document-root.js). */
 export const MediaKeys = Html.component({
   name: "MediaKeys",
   model: Schema.Null,
@@ -1294,7 +1340,11 @@ export const MediaKeys = Html.component({
   reads: { onImage: OnImage },
 }).make({
   init: () => null,
-  update: { Pressed: ($) => $.run(OpenFocused.make({})) },
+  update: {
+    Pressed: ($) => $.run(OpenFocused.make({})),
+    PressedImage: ($, { image }) => $.run(OpenPressed.make({ image })),
+  },
+  subscriptions: () => [pressedImages],
   view: (h) =>
     contents(h, [
       h.reads.onImage
@@ -1337,24 +1387,3 @@ export function watchMediaImages() {
     },
   });
 }
-
-document.addEventListener("click", (event) => {
-  // The document's root draws the viewer in Leaf's chrome once it mounts, after this
-  // module loads; until then a press keeps the link's own destination.
-  if (event.defaultPrevented || !plainPress(event) || !chromeRoot.isConnected) return;
-  // The path ends at the document and the window, and an element whose id is
-  // `matches` puts an object at `window.matches`, so only elements are asked.
-  const path = event
-    .composedPath()
-    .filter((node): node is Element => node instanceof Element);
-  // An inspection press, else a link, which keeps its destination unless it leads to
-  // its own image, else a standalone image.
-  const origin =
-    path.find((node) => node.matches(INSPECTS)) ??
-    path.find((node) => node instanceof HTMLAnchorElement) ??
-    path.find(isZoomableImage);
-  const image = origin && imageOf(origin);
-  if (!image) return;
-  event.preventDefault();
-  openViewer(image);
-});

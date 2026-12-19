@@ -125,18 +125,12 @@ import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
-import { tabValue, writingValue } from "../state/storage.js";
+import { tabValue, writingEntry } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
 import { createStateAtom, readAtom, stateOf } from "../base/state-atom.js";
-
-
-
-
-
-
 
 
 
@@ -343,7 +337,7 @@ const bothWords = (theirs         = "", mine         = "") =>
 // which the log may already hold. So where the server's words don't already hold
 // them, the draft becomes both (`bothWords`), with this document's payload if it has
 // one, else the server's: a new generation written over the server's, which every tab
-// then hears. Words alone decide whether to write one. A payload such as the selection
+// then hears. Words alone decide whether to write one. A payload such as the
 // anchored comment box's, which records when it was last touched, differs between tabs whatever
 // they hold, so letting it decide would have two tabs write over each other without
 // end.
@@ -381,8 +375,9 @@ function adopt(
         durable: false,
         ours: copy.ours,
       });
-      if (writingPlace?.context === ctx)
-        keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
+      const current = currentWritingPlace();
+      if (current?.context === ctx)
+        keepWritingPlace({ ...current, selection: atEnd(ctx) });
       return;
     }
   }
@@ -406,7 +401,10 @@ function adopt(
   // A generation this document is sending that the store has settled, as another tab's
   // send of it or a Cancel there settles it, is no longer this document's to give back
   // on a refusal (draft-delivery.js, `giveBackRefused`).
-  if (next.settled) takeSending(next.attempt);
+  if (next.settled) {
+    takeSending(next.attempt);
+    dropWritingPlace(ctx, next.attempt);
+  }
 }
 
 class DraftTransferError extends Schema.TaggedError
@@ -914,10 +912,6 @@ export const activeDraftRecord = (ctx        ) => {
 // not end its editor's lifetime: refusal still owes those words that same editor.
 export const draftHasContent = (ctx        ) =>
   Boolean(unsettledDraftRecord(ctx)?.text);
-const draftHoldsContent = (ctx        ) => {
-  const record = unsettledDraftRecord(ctx);
-  return Boolean(record?.text || field(record?.payload, "drawing"));
-};
 // A generation written again under its own attempt, as `holdReply` writes one, keeps
 // the words it put ahead of the user's (`ahead`).
 const keepDraft = (
@@ -1064,7 +1058,7 @@ export const draftContexts = () => [...draftCache.keys()];
 // The page's own draft isn't listed: the floating panel's field shows it and no view of
 // drafts does, so listing it would repaint every view of drafts as the field's words
 // start and end. It is the one list every view of drafts reads: Threads' Drafts band and the
-// leaf's dot (panel/floating-panel.js), and each draft's margin entry. It publishes when
+// Leaf icon's dot (panel/floating-panel.js), and each draft's margin entry. It publishes when
 // a draft starts or stops holding something or what it is about changes, so a
 // keystroke in a draft already listed costs one comparison and repaints nothing; a
 // view reads the draft's words where it draws them (`draftAtom`).
@@ -1076,7 +1070,7 @@ export const draftsAtom = listed.atom;
 const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload                          , key        ) =>
   (payload                                       )?.[key];
-// Whether a draft holds the user's work: words, or a comment's drawing, which a
+// Whether a draft holds the user's work: words, or a comment's drawing, which an
 // anchored comment box can hold with no words. Leaving asks over it and the drafts list
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record                    ) =>
@@ -1135,55 +1129,40 @@ export const draftSends = (draft             ) =>
 // Resume writing is mechanical page state: only a content edit changes its destination;
 // focus, draft mirroring and automatic recovery do not. Each entry pairs its context
 // and caret with the active draft attempt so a stored selection applies only to that
-// generation, and settling a draft in this document clears its matching entry. No editor
-// node is stored as identity.
-// The places written in before the current one stand behind it, newest last, one for
-// each context, so a place whose words are put away hands Resume writing back to the
-// latest earlier one still holding words; they survive reload with it. Where the user
-// was writing is this browser's (state/storage.js, `writingValue`), though the words are
-// every device's.
-const writingPlaceKept = writingValue("lf-writing-place");
-const isCaret = (value         )                 => {
-  if (!Array.isArray(value) || value.length < 2 || value.length > 3) return false;
-  const [start, end, direction] = value;
-  return (
-    Number.isInteger(start) &&
-    Number.isInteger(end) &&
-    (direction === undefined ||
-      direction === "forward" ||
-      direction === "backward" ||
-      direction === "none")
-  );
-};
-const isPlace = (place         )                        =>
-  place !== null &&
-  typeof place === "object" &&
-  "context" in place &&
-  typeof place.context === "string" &&
-  "generation" in place &&
-  typeof place.generation === "string" &&
-  "attempt" in place &&
-  (place.attempt === null || typeof place.attempt === "string") &&
-  "selection" in place &&
-  (place.selection === null || isCaret(place.selection));
-const savedWritingPlaces = ()                                        => {
-  const stored          = stateOf(writingPlaceKept).peek();
-  if (!isPlace(stored)) return [null, []];
-  const earlier =
-    "earlier" in stored && Array.isArray(stored.earlier)
-      ? stored.earlier.filter(isPlace)
-      : [];
-  const { context, selection, attempt, generation } = stored;
-  return [{ context, selection, attempt, generation }, earlier];
-};
-let [writingPlace, earlierPlaces] = savedWritingPlaces();
-// Reactive presence alone — every keystroke and caret move updates `writingPlace`'s
+// generation, and settling a draft clears its matching entry. No editor node is stored
+// as identity. The stack holds the current place first followed by up to eight earlier
+// places, one per context, so a place whose words are put away hands Resume writing
+// back to the latest earlier one still holding words or a drawing. The entry lives in
+// `writingEntry` (state/storage.js), so every tab in this browser reads and updates one
+// live stack across `storage` events, though the words are every device's.
+const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
+const CaretSchema = Schema.Tuple([
+  Schema.Int,
+  Schema.Int,
+  Schema.optionalKey(CaretDirectionSchema),
+]);
+const WritingPlaceSchema = Schema.Struct({
+  context: Schema.String,
+  selection: Schema.NullOr(CaretSchema),
+  attempt: Schema.NullOr(Schema.String),
+  generation: Schema.String,
+});
+
+const writingPlaces = stateOf(
+  writingEntry({
+    key: "lf-writing-place",
+    schema: Schema.Array(WritingPlaceSchema),
+    defaultValue: () => [],
+  }),
+);
+// Reactive presence alone — every keystroke and caret move updates the stored
 // selection, while `RESUME_WRITING` only cares whether a writing place stands.
-const hasWritingPlace = createStateAtom(writingPlace !== null);
-export const hasWritingPlaceAtom = hasWritingPlace.atom;
-export const currentWritingPlace = () => writingPlace;
+export const hasWritingPlaceAtom = Atom.make(
+  (get) => get(writingPlaces.atom).length > 0,
+);
+export const currentWritingPlace = () => writingPlaces.peek()[0] ?? null;
 const findWritingPlace = (ctx        ) =>
-  [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
+  writingPlaces.peek().find((place) => place.context === ctx) ?? null;
 /** Return the saved caret for `ctx` only while it matches the active draft attempt. */
 export const savedWritingSelection = (ctx        )               => {
   const attempt = activeDraftRecord(ctx)?.attempt;
@@ -1195,20 +1174,11 @@ const editWritingPlace = (
   ctx        ,
   update                                              ,
 ) => {
-  if (writingPlace?.context === ctx) {
-    const next = update(writingPlace);
-    if (!next) return;
-    writingPlace = next;
-    storeWritingPlace();
-    return;
-  }
-  const index = earlierPlaces.findIndex(({ context }) => context === ctx);
-  const entry = index === -1 ? undefined : earlierPlaces[index];
-  if (!entry) return;
-  const next = update(entry);
-  if (!next) return;
-  earlierPlaces = earlierPlaces.with(index, next);
-  storeWritingPlace();
+  const places = writingPlaces.peek();
+  const index = places.findIndex(({ context }) => context === ctx);
+  const entry = index === -1 ? undefined : places[index];
+  const next = entry && update(entry);
+  if (next) writingPlaces.set(places.with(index, next));
 };
 /** Update the stored caret for an existing writing place without reordering the stack. */
 export const updateWritingSelection = (ctx        , selection              ) => {
@@ -1228,9 +1198,8 @@ const advanceWritingAttempt = (ctx        , previous               , attempt    
     place.attempt === previous ? { ...place, attempt } : null,
   );
 export function latestSavedPageDraft()                {
-  for (const place of [writingPlace, ...earlierPlaces.slice().reverse()])
+  for (const place of writingPlaces.peek())
     if (
-      place &&
       isSavedPageDraft(place.context) &&
       activeDraftRecord(place.context)?.text.trim()
     )
@@ -1251,57 +1220,45 @@ export function latestSavedPageDraft()                {
 export const RESUME_WRITING              = {
   action: "resume-writing",
   command: "writing.resume",
-  stands: (get) => get(hasWritingPlace.atom),
+  stands: (get) => get(hasWritingPlaceAtom),
 };
 export function noticeDraftKept() {
   getService(Notifications).notice("Draft kept", {
-    press: writingPlace && RESUME_WRITING,
+    press: currentWritingPlace() && RESUME_WRITING,
   });
 }
 
-const storeWritingPlace = () =>
-  stateOf(writingPlaceKept).set(
-    writingPlace ? { ...writingPlace, earlier: earlierPlaces } : undefined,
-  );
-export const keepWritingPlace = (place                                      ) => {
-  const next                      = place && {
+export const keepWritingPlace = (place                               ) => {
+  const next               = {
     context: place.context,
     selection: place.selection,
     attempt: activeDraftRecord(place.context)?.attempt ?? null,
     generation: place.generation,
   };
-  const previous = writingPlace;
-  if (previous && next && previous.context !== next.context)
-    earlierPlaces = [
-      ...earlierPlaces.filter(
-        ({ context }) => context !== previous.context && context !== next.context,
-      ),
-      previous,
-    ].slice(-8);
-  writingPlace = next;
-  storeWritingPlace();
-  hasWritingPlace.set(writingPlace !== null);
+  writingPlaces.set(
+    [
+      next,
+      ...writingPlaces.peek().filter(({ context }) => context !== next.context),
+    ].slice(0, 9),
+  );
 };
 // Remove `ctx` from the writing-place stack (when `attempt` is given, only an entry
-// bound to that attempt), falling back to the latest earlier place that still holds
-// draft words or a drawing.
+// bound to that attempt), falling back to the latest earlier place whose draft still
+// holds the user's work (`holdsWork`).
 export function dropWritingPlace(ctx        , attempt         ) {
+  const places = writingPlaces.peek();
   const matches = (place              ) =>
     place.context === ctx && (attempt === undefined || place.attempt === attempt);
-  const before = earlierPlaces.length;
-  earlierPlaces = earlierPlaces.filter((place) => !matches(place));
-  const droppedEarlier = earlierPlaces.length !== before;
-  if (!writingPlace || !matches(writingPlace)) {
-    if (droppedEarlier) storeWritingPlace();
+  const kept = places.filter((place) => !matches(place));
+  if (kept.length === places.length) return;
+  if (places[0] && matches(places[0])) {
+    const fallback = kept.findIndex(({ context }) =>
+      holdsWork(unsettledDraftRecord(context)),
+    );
+    writingPlaces.set(fallback === -1 ? [] : kept.slice(fallback));
     return;
   }
-  writingPlace = null;
-  let place;
-  while (!writingPlace && (place = earlierPlaces.pop())) {
-    if (draftHoldsContent(place.context)) writingPlace = place;
-  }
-  storeWritingPlace();
-  hasWritingPlace.set(writingPlace !== null);
+  writingPlaces.set(kept);
 }
 // The end of a draft's words: its length, which the editor clamps to the end of its
 // words, since any attached images follow them.

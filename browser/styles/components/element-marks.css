@@ -64,32 +64,36 @@
 :where(svg) :where(:not(foreignObject *)) {
   --lf-band-room: var(--lf-focus-ring-w);
 }
-/* A control whose focus is drawn by an enclosing face (`data-lf-focus-face`) hides its own ring,
-   and an overlay face (`data-lf-focus-face="over"`) draws its ring on `::after` (surfaces.css).
-   Unwrapped from `:where()` so it outranks `:where([data-lf-mark])` when a focus mark is stamped. */
+/* Tier 1 — Here: every visible focus destination wears the layer's 2px band unless an
+   explicit suppression below or a higher-layer carrier replaces it. Controls and reading
+   destinations follow the browser's `:focus-visible`, so pointer focus can reveal controls
+   without drawing a ring, and a shadow host, which holds focus only for a control inside
+   it, gets no band. Leaf's text field (`leaf-text`) rings from its own `:focus`, because a
+   field shows its focus however the user arrived and its host never matches
+   `:focus-visible`. At no weight, so a carrier's band or a page's focus rule wins. */
+:where(:focus-visible),
+:where(leaf-text:focus) {
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-band-gap);
+}
+/* Targets that do not wear the focus floor suppress the browser's default ring explicitly
+   rather than opting out of the rule above, so none can fall through to the UA outline:
+   - `body` holding focus is the user standing nowhere, and wears none.
+   - A target wearing `data-lf-projected-mark` (annotations/visual-mark-paint.js) projects
+     its focus mark onto another node (an SVG frame or a visual surface); kept at no weight
+     so `:where([data-lf-mark])` below still paints when the target carries its own mark,
+     and so a page's own focus rule keeps precedence. */
+:where(body:focus-visible),
+:where([data-lf-projected-mark]:focus-visible) {
+  outline: none;
+}
+/* A control whose focus is drawn by an enclosing face (`data-lf-focus-face="control"`)
+   hides its own ring, and an overlay face (`data-lf-focus-face="over"`) draws its ring on
+   `::after` (surfaces.css). Unwrapped from `:where()` so it outranks `:where([data-lf-mark])`
+   when a focus mark is stamped. */
 [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
 [data-lf-focus-face="over"]:focus-visible {
   outline: none;
-}
-/* Tier 1 — Here: a visible focus destination wears the layer's 2px band unless its own
-   rule supplies a carrier or a projected comment mark carries it (`[data-lf-projected-mark]`,
-   annotations/visual-mark-paint.js). Controls and reading destinations follow the browser's
-   `:focus-visible`, so pointer focus can reveal controls without drawing a ring, and a
-   shadow host, which holds focus only for a control inside it, gets no band. Leaf's
-   text field (`leaf-text`) rings from its own `:focus`, as a field shows its focus
-   however the user arrived, since its host never matches `:focus-visible`. The page
-   itself, `body`, holding focus is the user standing nowhere, and wears none.
-   At no weight, so a carrier's band wins. */
-:where(
-  :is(:focus-visible, leaf-text:focus):not(
-    body,
-    [data-lf-projected-mark],
-    [data-lf-focus-face="control"],
-    [data-lf-focus-face="over"]
-  )
-) {
-  outline: var(--lf-focus-ring);
-  outline-offset: var(--lf-band-gap);
 }
 /* A boxless question wrapper (`display: contents`, such as an inline `lf-suggestion`)
    draws no outline of its own when focused; `paintLocation` stamps `data-lf-question`
@@ -108,13 +112,14 @@
    top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
    unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
    Forced Colors alike.
-   - Margin trace (`[data-lf-traced]`) and action targets (`[data-lf-mark="action"]`):
-     quiet warm-grey (`--lf-target-trace-ink`, 1.5px brackets).
-   - Posted, active, and hovered element comments (`[data-lf-mark~="here"|"hover"]`) and
-     Alt-aim (`[data-lf-aimed]`): comment violet (`--lf-mark-ink`, 1.5px brackets),
+   - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
+     targets (`[data-lf-mark="action"]`): quiet warm-grey (`--lf-target-trace-ink`,
+     1.5px brackets).
+   - A comment's element, from the Alt aim that previews it (`[data-lf-aimed]`) through
+     its draft (`[data-lf-mark~="pending"]`) to its thread pointed at or the user is in
+     (`[data-lf-mark~="hover"|"here"]`), and the margin's trace of its entry
+     (`[data-lf-traced="comment"]`): comment violet (`--lf-mark-ink`, 1.5px brackets),
      matching inline passage highlights.
-   - Pending element comment drafts (`[data-lf-mark~="pending"]`): user green
-     (`--lf-ok`, 1.5px brackets).
 
    Tier 1 — Here (`[data-lf-proxied]`, `[data-lf-mark~="focus"]`, `:focus-visible`, or a
    focused `[data-lf-focus-face=""]`): always outranks Tier 2 on a shared box as a full
@@ -187,19 +192,18 @@
   --lf-band-reach-left: 0px;
   --lf-band-reach-right: 0px;
 }
-/* Tier 2 inks, ordered lowest to highest precedence:
-   traces and action targets < posted/hovered/aimed comments < pending comment drafts. */
+/* Tier 2 inks, ordered lowest to highest precedence: traces and action targets < a
+   comment's marks. */
 :where([data-lf-traced]),
 :where([data-lf-mark="action"]) {
   --lf-band-ink: var(--lf-target-trace-ink);
 }
 :where([data-lf-aimed]),
+:where([data-lf-traced="comment"]),
+:where([data-lf-mark~="pending"]),
 :where([data-lf-mark~="here"]),
 :where([data-lf-mark~="hover"]) {
   --lf-band-ink: var(--lf-mark-ink);
-}
-:where([data-lf-mark~="pending"]) {
-  --lf-band-ink: var(--lf-ok);
 }
 /* Tier 2 open brackets: punch the middle of the top and bottom runs of the outline,
    leaving 8px corner lips. The clip cuts only the band the mark takes, plus any extra
@@ -312,15 +316,17 @@
     --lf-band-ink: Highlight;
   }
 }
-/* The aim's veil fills the box and the gap round it in a subtle violet tint, so it and
-   its brackets read as one aimed box. Where the brackets reach over a list marker, the
-   veil reaches with them and the brackets' clip trims the vertical overshoot (`--lf-band-over`). */
+/* The aim's veil fills the box and the gap round it in the wash a comment's words wear
+   at rest (tokens.css, `--lf-mark`), so it and its brackets read as one aimed box, in the
+   colour the comment will have. It is the one mark about a box that fills it, and only
+   while the user aims, so it covers the ground a chosen or hovered box wears. Where the
+   brackets reach over a list marker, the veil reaches with them and the brackets' clip
+   trims the vertical overshoot (`--lf-band-over`). */
 :where([data-lf-aimed]) {
-  --lf-aim-veil: color-mix(in srgb, var(--lf-mark-ink) 5%, transparent);
   box-shadow:
-    inset 0 0 0 100vmax var(--lf-aim-veil),
+    inset 0 0 0 100vmax var(--lf-mark),
     var(--lf-aim-veil-shift) 0 0
-      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-aim-veil);
+      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark);
 }
 :where(
   [data-lf-aimed][data-lf-beside-marker]:not(

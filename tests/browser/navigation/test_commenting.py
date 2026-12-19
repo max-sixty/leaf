@@ -5,6 +5,7 @@ import math
 import re
 
 import pytest
+from in_page import focus, navigation_commenting
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -19,8 +20,8 @@ from render_cases_widgets import SQUEEZED_BOARD_PAGE, WHERE_I_STAND_PAGE
 from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     WORDS_RECTS,
+    allow_clipboard,
     draft_control,
     expect_panel_says,
     expect_questions_answered,
@@ -52,6 +53,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.in_page import raised_errors
 from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -134,9 +136,10 @@ def test_reactionless_other_responses_can_turn_the_compact_field_into_a_suggesti
 
 def test_a_passage_selection_keeps_native_copy_and_context_menu(browser, serve):
     """Leaf may offer a response without taking the browser's selection gestures."""
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     page = open_page(browser, serve(INLINE_PAGE), context=context)
     paragraph = page.locator("#p")
@@ -222,7 +225,7 @@ def test_comment_enters_the_selected_passage_s_field_and_takes_its_letters(
     page.keyboard.type("?")
     expect(field).to_have_js_property("value", "c?")
     page.keyboard.press("Escape")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     open_versions(page)
     expect(page.locator(panel_view("versions"))).to_be_visible()
@@ -818,11 +821,7 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
-    field.evaluate(
-        "async (box) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable',"
-        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
-    )
+    raised_errors.raise_about(field, "That writing place is unavailable")
     expect(page.locator(".lf-anchored-comment-box .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -911,12 +910,7 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     rendered(page)
     stood = page.locator(".lf-anchored-comment-box").bounding_box()["y"]
     writes, frames, samples = gesture_writes(
-        page,
-        1500,
-        sample="""() => ({
-          box: document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top,
-          target: document.getElementById('route').getBoundingClientRect().top,
-        })""",
+        page, 1500, gesture=navigation_commenting.box_above_route
     )
     held = samples[-1]["read"]["box"]
     assert 0 <= held < stood, (stood, samples)
@@ -935,16 +929,7 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     )
     gesture_writes(page, round(foot) + 200)
     _, frames, back = gesture_writes(
-        page,
-        -400,
-        sample="""() => {
-          const bar = document.querySelector('.lf-anchored-comment-box');
-          return {
-            shown: bar.checkVisibility({visibilityProperty: true}),
-            box: bar.getBoundingClientRect().top,
-            foot: document.getElementById('route').getBoundingClientRect().bottom,
-          };
-        }""",
+        page, -400, gesture=navigation_commenting.box_beside_route_foot
     )
     returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0]
     assert len(returned) >= frames // 3, back

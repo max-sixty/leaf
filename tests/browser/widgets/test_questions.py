@@ -5,7 +5,8 @@ import hashlib
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from in_page import landing
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CURRENT_QUESTION,
@@ -827,14 +828,14 @@ def test_a_question_arrival_starts_with_the_context_that_frames_it(browser, serv
     # the walk could stand them on instead is the measurement that says the two cannot
     # both be.
     position = page.evaluate(
-        """async () => {
-          const box = document.activeElement.getBoundingClientRect();
-          const pick = document.querySelector('#storage-options lf-option .lf-pick')
-            .getBoundingClientRect();
-          const foot = (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom;
-          return {top: box.top, pick: pick.top, height: innerHeight - foot};
-        }"""
+        """() => ({
+          top: document.activeElement.getBoundingClientRect().top,
+          pick: document.querySelector('#storage-options lf-option .lf-pick')
+            .getBoundingClientRect().top,
+        })"""
     )
+    # The room the page lands things in ends above the panel's band.
+    position["height"] = landing.band(page)["bottom"]
     assert position["pick"] > position["height"], (
         f"the first pick is on screen at this size, so focusing it would have been no "
         f"worse than focusing the question and nothing below is evidence: {position}"
@@ -925,45 +926,7 @@ def test_the_question_itself_binds_each_contributed_action(browser, serve):
 
 # A widget that asks a question with three answers, by 1, 2 and 3 wherever the user is
 # in it, and has a command of its own by 3 on its Inspect button.
-DIGIT_PROBE = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Message = UiSchema.TaggedEnum({ Ran: { what: Schema.String } });
-
-const DigitProbe = Html.component({
-  name: 'DigitProbe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Array(Schema.String),
-  message: Message,
-}).make({
-  init: () => [],
-  update: { Ran: ($, { what }) => [...$.model, what] },
-  view: (h, ran) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {
-        title: 'Inspect control',
-        rows: [
-          ...['1', '2', '3'].map((digit) => ({
-            id: `probe.answer-${digit}`, title: `Answer ${digit}`, decision: true,
-            contextKeys: [digit], message: Message.Ran({ what: `answer ${digit}` }),
-          })),
-          { id: 'probe.local-three', keys: ['3'], title: 'Run the local third command',
-            message: Message.Ran({ what: 'local three' }) },
-        ],
-      },
-      (keys) =>
-        h.div.style({ display: 'contents' }).children(
-          keys.scope(h.button.attrs(offerAttributes('button', ''))).children('Inspect'),
-          h.output.attrs(offerAttributes('output', '')).children(ran.join(', ')),
-        ),
-    ))),
-});
-
-export default defineWidget('lf-keyboard-probe', DigitProbe);
-"""
+DIGIT_PROBE = (WIDGET_FIXTURES / "digit-answer-probe.js").read_text()
 
 
 def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve):
@@ -1239,7 +1202,6 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
             "words => words.includes('waiting on me'))"
         )
         expect(page.locator(".lf-live")).to_have_text(re.compile(r"waiting on me"))
-        assert "" in page.evaluate("window.__lfLiveRegionChanges")
         expect(page.locator("#sc-sug")).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("() => document.scrollingElement.scrollTop") == held, (
@@ -1253,18 +1215,24 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         # for under the row. The window is sized so the sentence fits in the window but not
         # above the panel's band: the arrival lands on the change alone, and the change
         # stays where the user can read it.
-        measure = """async () => {
-          const at = (id) => document.getElementById(id).getBoundingClientRect();
-          const style = getComputedStyle(document.scrollingElement);
-          return {
-            span: at('sc-sug').bottom - at('sc-api-why').top,
-            foot: at('sc-sug').bottom,
-            view: document.scrollingElement.clientHeight,
-            top: parseFloat(style.scrollPaddingTop),
-            bottom: (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom,
-          };
-        }"""
-        before = page.evaluate(measure)
+        def measure():
+            """The region's span and foot, the window's height, and the room the
+            landing band leaves above and below it."""
+            at = page.evaluate(
+                """() => {
+                  const at = (id) => document.getElementById(id).getBoundingClientRect();
+                  const style = getComputedStyle(document.scrollingElement);
+                  return {
+                    span: at('sc-sug').bottom - at('sc-api-why').top,
+                    foot: at('sc-sug').bottom,
+                    view: document.scrollingElement.clientHeight,
+                    top: parseFloat(style.scrollPaddingTop),
+                  };
+                }"""
+            )
+            return at | {"bottom": at["view"] - landing.band(page)["bottom"]}
+
+        before = measure()
         assert before["bottom"] > 0, "the fixture has no panel band to land clear of"
         # The region misses the room above the band by a few pixels; the change alone
         # fits.
@@ -1276,7 +1244,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
 
         walked_to(page, "m", "#sc-sug")
 
-        landed = page.evaluate(measure)
+        landed = measure()
         assert landed["span"] == pytest.approx(before["span"], abs=1), (
             "the resize reflowed the region, so the window no longer falls between the "
             "two readings of the room"

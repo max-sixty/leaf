@@ -5,6 +5,7 @@ from browser.threads import (
     long_diff_thread,
 )
 from browser.threads.test_composing import LEAD, long_seated_thread, send_reply
+from in_page import landing
 from playwright.sync_api import expect
 from render_harness import (
     open_page,
@@ -41,9 +42,9 @@ def test_sends_from_a_page_threads_box_hold_its_foot_at_the_bands(
     box = thread.locator("leaf-text")
     # The box's foot just past the landing band's, where the first keystroke lands it.
     box.evaluate(
-        """async box => scrollBy({top: box.getBoundingClientRect().bottom - innerHeight
-          + (await window.__lfWidgetApi()).landingInsets(document.documentElement).bottom
-          - 12, behavior: 'instant'})"""
+        """(box, foot) => scrollBy({top: box.getBoundingClientRect().bottom - foot - 12,
+          behavior: 'instant'})""",
+        landing.band(page)["bottom"],
     )
     rendered(page)
     sends = []

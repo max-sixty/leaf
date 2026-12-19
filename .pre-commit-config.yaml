@@ -34,8 +34,9 @@ repos:
     hooks:
       - id: vulture
         stages: [manual]
-  # The JavaScript each TypeScript module compiles to (build/typescript.mjs), written
-  # before dependency-cruiser reads the runtime graph.
+  # The JavaScript each TypeScript module compiles to (build/typescript.mjs), and the
+  # Python a test calls an in-page module through, written before dependency-cruiser
+  # reads the runtime graph and ty reads the callers.
   - repo: local
     hooks:
       - id: typescript-outputs
@@ -43,13 +44,13 @@ repos:
         language: system
         entry: node build/typescript.mjs
         pass_filenames: false
-        files: '^(browser|packages)/.*\.ts$|^build/typescript\.mjs$'
+        files: '^(browser|packages|tests/in_page|tests/fixtures/(widgets|packages)|dev/leaf_dev/in_page)/.*\.ts$|^build/(typescript|in-page-callers)\.mjs$'
       - id: typescript-outputs-check
         name: compiled TypeScript modules match sources
         language: system
         entry: node build/typescript.mjs --check
         pass_filenames: false
-        files: '^(browser|packages)/.*\.js$'
+        files: '^(browser|packages)/.*\.js$|^(tests|dev/leaf_dev)/in_page/.*\.(js|py)$'
   # Formatter for repository files. `oxfmt.config.ts` ignores compiled `.js` outputs
   # so they keep their 1:1 stripped lines.
   - repo: local

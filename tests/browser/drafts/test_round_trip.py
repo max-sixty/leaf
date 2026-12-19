@@ -6,6 +6,7 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from in_page import drafts_round_trip
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -224,52 +225,35 @@ def test_text_alignment_keeps_every_character_and_each_saved_edit_is_logged(
             "shared " + " ".join(f"new-{i}" for i in range(2500)) + " ending",
         ),
     ]
-    aligned, by_sentence, inline = page.evaluate(
-        """async (pairs) => {
-          const {alignInlineText, alignText, sentenceUnits} = await import(
-            "/runtime/lib/text-alignment.js"
-          );
-          return [
-            pairs.map(([before, after]) => alignText(before, after)),
-            pairs.map(([before, after]) => alignText(before, after, sentenceUnits)),
-            pairs.map(([before, after]) => alignInlineText(before, after)),
-          ];
-        }""",
-        cases,
-    )
-    for unit, walked in (
-        ("word", aligned),
-        ("sentence", by_sentence),
-        ("inline", inline),
-    ):
-        for (before, after), runs in zip(cases, walked, strict=True):
-            joined = "".join(run["text"] for run in runs if run["kind"] != "insert")
-            assert joined == before, (unit, joined, before)
-            joined = "".join(run["text"] for run in runs if run["kind"] != "delete")
-            assert joined == after, (unit, joined, after)
-            assert all(a["kind"] != b["kind"] for a, b in itertools.pairwise(runs)), (
-                unit
-            )
 
-    repeated = aligned[-2]
-    assert "".join(r["text"] for r in repeated if r["kind"] == "delete") == "once"
-    assert "".join(r["text"] for r in repeated if r["kind"] == "insert") == "twice"
-    assert "Then stop." in "".join(r["text"] for r in repeated if r["kind"] == "same")
-    assert [run["kind"] for run in aligned[-1]] == ["delete", "insert"]
+    def joined(runs, kinds):
+        return "".join(text for kind, text in runs if kind in kinds)
 
-    local = page.evaluate(
-        """async () => {
-          const {alignInlineText} = await import("/runtime/lib/text-alignment.js");
-          return alignInlineText(
-            'Each section names a feature and provides a live example.',
-            'Each section names a feature and provides a live example, including focused replays of its motion.'
-          );
-        }"""
+    for unit in ("word", "sentence", "inline"):
+        for before, after in cases:
+            runs = drafts_round_trip.aligned(page, before, after, unit)
+            was = joined(runs, {"same", "delete"})
+            assert was == before, (unit, was, before)
+            now = joined(runs, {"same", "insert"})
+            assert now == after, (unit, now, after)
+            assert all(a[0] != b[0] for a, b in itertools.pairwise(runs)), unit
+
+    repeated = drafts_round_trip.aligned(page, *cases[-2], "word")
+    assert joined(repeated, {"delete"}) == "once"
+    assert joined(repeated, {"insert"}) == "twice"
+    assert "Then stop." in joined(repeated, {"same"})
+    capped = drafts_round_trip.aligned(page, *cases[-1], "word")
+    assert [kind for kind, _ in capped] == ["delete", "insert"]
+
+    local = drafts_round_trip.aligned(
+        page,
+        "Each section names a feature and provides a live example.",
+        "Each section names a feature and provides a live example, including focused"
+        " replays of its motion.",
+        "inline",
     )
-    assert "".join(run["text"] for run in local if run["kind"] == "delete") == ""
-    assert "".join(run["text"] for run in local if run["kind"] == "insert") == (
-        ", including focused replays of its motion"
-    )
+    assert joined(local, {"delete"}) == ""
+    assert joined(local, {"insert"}) == ", including focused replays of its motion"
 
     draft = page.locator("#draft-ops")
     edits = [

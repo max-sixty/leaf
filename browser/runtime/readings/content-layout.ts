@@ -3,7 +3,6 @@
  * notifies annotation geometry after the document's native layout has changed. */
 import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state.js";
 import { nextFrame, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { repaint } from "../dom/repaint.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { layoutBox, pageDocument } from "./passages.js";
 import { pageControlsChanged } from "../base/page-controls.js";
@@ -37,7 +36,6 @@ function readDocumentLayout() {
   }
   if (changed) {
     layoutChanged(pageDocument());
-    repaint();
   }
 }
 function readFrame(time: number) {

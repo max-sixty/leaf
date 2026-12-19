@@ -179,7 +179,11 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     work_page = QUESTION_PAGE.replace(
         '<h1 id="h">Three jobs</h1>',
         '<h1 id="h">Three jobs</h1>\n'
-        '<lf-board id="work-board"><lf-column id="work-now" label="In flight">\n'
+        # A board left at its own width is wider than the column, so its card's row
+        # would be a pin, which a status-only row never is; one within the column
+        # stands its row in the rail.
+        '<lf-board id="work-board" style="max-width: 20rem">'
+        '<lf-column id="work-now" label="In flight">\n'
         '  <lf-card id="card-migration" label="Run the migration"><strong>Run the migration</strong> '
         "Check the shard before cutover.</lf-card>\n"
         '</lf-column><lf-column id="work-next" label="Next"></lf-column>\n'
@@ -200,6 +204,7 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
         '[data-lf-margin-for="card-migration"] > .lf-margin-marker'
     )
     expect(card_button).to_have_attribute("data-lf-kinds", "activity")
+    expect(card_button).to_be_visible()
     expect(card_button.locator(".lf-margin-entry-icon")).to_have_attribute(
         "data-lf-icon", "activity"
     )
@@ -314,11 +319,14 @@ def test_the_gutter_runs_beside_the_exhibit_and_no_further(source, browser, serv
             # while one is still gliding is of wherever it had got to — which passes on
             # a short page, where the glide is over before the next call lands, and
             # failed on the corpus, where the same delta is thousands of pixels.
+            # Align the viewport with the pixel grid. Firefox keeps a fractional
+            # scroll offset in the rects but paints the strip at whole pixels.
             page.evaluate(
                 """([id, edge]) => {
                     const r = document.getElementById(id).getBoundingClientRect();
-                    document.scrollingElement.scrollBy({
-                        top: (edge === 'top' ? r.top : r.bottom) - innerHeight / 2,
+                    const y = edge === 'top' ? r.top : r.bottom;
+                    document.scrollingElement.scrollTo({
+                        top: Math.round(scrollY + y - innerHeight / 2),
                         behavior: 'instant',
                     });
                 }""",

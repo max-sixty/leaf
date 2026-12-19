@@ -1,5 +1,5 @@
 /* Compiled from page-inspection.ts by build/typescript.mjs; edit that file. */ /* About this page brings page identity and on-demand diagnostics together. The server
-   owns exact source attribution; user-view.js owns passive browser views.
+   owns exact source attribution; `inspection-view.ts` captures the live tab on opening.
    Capture the tab before opening the modal, keep that revision throughout the request,
    and label the captured reading rather than pretending it follows later edits or
    resizes. Closing releases the request. Nothing here changes authored content,
@@ -11,13 +11,20 @@
    `CaptureOpening` before drawing `<dialog>`, so page measurement finishes before modal
    inertness starts, and `Captured` runs `HtmlCommand.focus(CloseRef, noop)`
    (native `[autofocus]` is blocked by Chromium inside cross-origin `<lf-sample>` frames).
-   Escape, a row of its own scope on the dialog (`about.close`), and Close hand the user
-   back to whoever opened About. `InspectSource` reads `/api/inspect?revision=...` with
-   `staleTime: "Infinity"` and `idleTimeToLive: 0`, holding source reads steady while
-   open and fetching afresh on reopen. When a press on Show on page finds its element
-   still stands, it closes the modal inside the click's user activation (`CheckShowTarget`)
-   and emits `RequestedShow` to `ChromeRoot` (`ShowOnPage`) so revealing and scrolling
-   outlive unmount. */
+   `InspectSource` reads `/api/inspect?revision=...` with `staleTime: "Infinity"` and
+   `idleTimeToLive: 0`, holding source reads steady while open and fetching afresh on
+   reopen.
+
+   The dialog closes by its draw, as the dialogs the root draws do
+   (records/dialog-opening.js, `handOn`). Escape, a row of its own scope on the dialog
+   (`about.close`), and Close hand the user back to whoever opened About once that draw
+   has committed (`DismissAbout`). The dialog's `close`, which a script's `close()`
+   brings as the draw's does, ends the opening, the browser having placed the user.
+   When a press on Show on page finds its element still stands (`CheckShowTarget`),
+   About closes and asks `ChromeRoot` to show the element (`RequestedShow`), whose
+   `ShowOnPage` reveals and scrolls to it and lands the user there, outliving the
+   unmount. The press stays their latest intent on the control the close hands them
+   back to. */
 
 import {
   AsyncResult,
@@ -49,9 +56,11 @@ import { TitleWhereCut } from "../lib/tooltip.js";
 import { offlineInteractive, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { PageControlFactKind, pageControls } from "../base/page-controls.js";
-import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
+import { handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination } from "../dom/focus.js";
-import { closeNativeLayer, nativeLayers } from "../dom/layer-stack.js";
+import { nativeLayers } from "../dom/layer-stack.js";
+import { readAtom } from "../base/state-atom.js";
+import { handOn } from "../records/dialog-opening.js";
 import { ServerClient } from "../transport/server-client.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -60,7 +69,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { dressEach } from "../readings/code-dressing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
-import { readCurrentUserView } from "./user-view.js";
+import { captureOpeningView } from "./inspection-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
 
@@ -218,7 +227,6 @@ export const PageInspectionMessage = UiSchema.TaggedEnum({
   CaptureCancelled: {},
   Dismissed: {},
   Closed: {},
-  DialogClosed: {},
   PressedRetry: {},
   PressedShow: { observation: ObservationSchema },
   LocationChanged: {},
@@ -262,7 +270,7 @@ const captureOpeningLayer = CaptureOpening.toLayer(
         const resolver = offlineInteractive
           ? null
           : await import("/probes/locate.js").catch(() => null);
-        const view = await readCurrentUserView();
+        const view = await captureOpeningView();
         if (!intent()) return PageInspectionMessage.CaptureCancelled();
         const located = new Map                               ();
         if (resolver && "checks" in view && view.checks) {
@@ -303,24 +311,16 @@ const captureOpeningLayer = CaptureOpening.toLayer(
   }),
 );
 
-export const CloseDialog = Command.make(
-  "CloseDialog",
-  { args: { returnFocus: Schema.Boolean } },
-  ({ returnFocus }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-      if (dialog) {
-        const returnTo = openerOf(dialog);
-        closeLayer(
-          () => closeNativeLayer(dialog),
-          () => {
-            if (returnFocus) handBack(returnTo);
-          },
-        );
-      }
-      return PageInspectionMessage.DialogClosed();
-    }),
+/** Hand the user back to whoever opened About, once the draw that closes its dialog has
+ *  committed (records/dialog-opening.js, `handOn`). */
+export const DismissAbout = Command.make("PageInspection.dismiss", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
+    const returnTo = dialog && openerOf(dialog);
+    yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
+    return Component.noop;
+  }),
 );
 
 export const CheckShowTarget = Command.make(
@@ -336,17 +336,12 @@ export const CheckShowTarget = Command.make(
       if (!target || !stands(target)) {
         return PageInspectionMessage.LocationChanged();
       }
-      const intent = retainUserIntent();
-      if (
-        dialog &&
-        !intent.handoff(() => closeLayer(() => closeNativeLayer(dialog), null))
-      ) {
-        return Component.noop;
-      }
       return PageInspectionMessage.ReadyToShow({
         target,
         revision: opening.view.revision,
-        intent,
+        // The press stays the user's latest intent on the control the dialog's close
+        // hands them back to, which its draw does before the show lands.
+        intent: retainUserIntent({ fallback: dialog && openerOf(dialog) }),
       });
     }),
 );
@@ -469,7 +464,7 @@ const factValue = (h   , item              ) => {
 
 // Single-value identity items (share link, session reference) render as a single-line
 // copyable field with Copy seated inside its trailing edge; multi-fact identity items
-// (agent session, Leaf version, preview diagnostics) reuse `dl.lf-facts` with values
+// (agent session, preview, page version, Leaf version) reuse `dl.lf-facts` with values
 // wrapping inside their column, Copy on the sub-heading for the whole block, and a
 // hover-revealed Copy mark beside each verbatim (`code`) value on fine pointers.
 const IdentityDetail = (h   , entry             ) =>
@@ -847,7 +842,7 @@ const BrowserSection = (
           ),
           CopyableDisclosure(
             h,
-            "browser views and locations",
+            "tab view and locations",
             JSON.stringify(view, null, 2),
           ),
         ),
@@ -1065,12 +1060,10 @@ export const PageInspectionNoDeps = Html.component({
     Dismissed: ($) =>
       $.model.closing
         ? $.model
-        : $.evolve({ closing: true }).run(CloseDialog.make({ returnFocus: true })),
-    Closed: ($) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).run(CloseDialog.make({ returnFocus: false })),
-    DialogClosed: ($) => $.emit(PageInspectionEvents.RequestedClose()),
+        : $.evolve({ closing: true }).run(DismissAbout.make({})),
+    // The dialog's `close`, which its own draw brings, as does a script closing it, when
+    // the browser has placed the user.
+    Closed: ($) => $.emit(PageInspectionEvents.RequestedClose()),
     // Retry goes as the source is read again, so the user waits on Close.
     PressedRetry: ($) =>
       $.run(HtmlCommand.focus(CloseRef, noop)).run(RefetchSource.make({})),

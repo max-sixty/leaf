@@ -4,6 +4,13 @@ the links and new tabs they open."""
 import re
 
 import pytest
+from in_page import (
+    focus,
+    navigation_go_to,
+    notices,
+    revealing,
+    thread_reading,
+)
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
@@ -22,7 +29,8 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
+    allow_clipboard,
+    copied_text,
     held_frames,
     leaf_page,
     open_page,
@@ -54,12 +62,9 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     link = page.locator("#ext")
     expect(link).to_have_attribute("data-lf-external", "")
     expect(page.locator("#ext ~ *")).to_have_count(0)
-    page.evaluate(
-        """async () => {
-          const { setChildren } = await window.__lfCheckApi();
-          const link = document.getElementById('ext');
-          setChildren(link, [document.createTextNode('the source')]);
-        }"""
+    # A widget drawing the link's words anew replaces the text it holds.
+    link.evaluate(
+        "link => link.replaceChildren(document.createTextNode('the cited source'))"
     )
     rendered(page)
     expect(link).to_have_attribute("data-lf-external", "")
@@ -82,20 +87,12 @@ def test_a_stage_built_before_its_host_arrives_marks_its_links(browser, serve):
     page = open_page(
         browser, serve(leaf_page("staged", '<h1 id="t">Staged</h1><p>Before.</p>'))
     )
-    marked = page.evaluate(
-        """async () => {
-          const { shadowStage } = await window.__lfWidgetApi();
-          const host = document.createElement('div');
-          const link = Object.assign(document.createElement('a'), {
-            href: 'https://example.com/staged', textContent: 'staged source'});
-          shadowStage(host, [link]);
-          document.querySelector('main').append(host);
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-          return link.hasAttribute('data-lf-external');
-        }"""
+    navigation_go_to.stage_link_before_host(
+        page, "https://example.com/staged", "staged source"
     )
-    assert marked
+    expect(page.get_by_role("link", name="staged source")).to_have_attribute(
+        "data-lf-external", ""
+    )
 
 
 def test_a_link_hint_leaves_a_newer_gesture_where_it_is(browser, serve):
@@ -118,21 +115,13 @@ def test_a_link_hint_leaves_a_newer_gesture_where_it_is(browser, serve):
         ),
     )
     # Revealing the holder waits for its update, which the test holds.
-    page.evaluate(
-        """() => {
-          const holder = document.getElementById('holder');
-          holder.hidden = 'until-found';
-          holder.addEventListener('beforematch', () => {
-            holder.updateComplete = new Promise((r) => (window.__release = r));
-          });
-        }"""
-    )
+    revealing.hold_reveal_of(page.locator("#holder"))
     go_to_address(page, "Link", "internal")
     page.wait_for_url(re.compile(r"#arrival$"))
-    page.wait_for_function("() => typeof window.__release === 'function'")
+    revealing.reveal_started.wait(page)
     expect(page.locator("#arrival")).not_to_be_in_viewport()
     page.locator("#elsewhere").click()
-    page.evaluate("() => window.__release()")
+    revealing.release_reveal(page)
     one_frame(page)
     one_frame(page)
     expect(page.locator("#elsewhere")).to_be_focused()
@@ -383,7 +372,7 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
     # The paint that can read a notice is the one taken while it shows, and only a
     # notice wide enough to reach under the hint could move it.
-    page.evaluate("async () => (await window.__lfCheckApi()).notice('Moved to Done.')")
+    notices.say(page, "Moved to Done.")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
@@ -967,21 +956,6 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_have_count(0)
 
 
-# What each gesture says it ran, and each afterimage confirming a key it adds.
-SAID_AND_CONFIRMED = """() => {
-  window.said = [];
-  document.addEventListener("lf-command-invoked", ({ detail }) =>
-    window.said.push([detail.id, detail.binding ?? null]));
-  window.confirmed = 0;
-  new MutationObserver((records) => {
-    for (const { addedNodes } of records)
-      for (const node of addedNodes)
-        if (node instanceof Element && node.matches(".lf-hint-confirm"))
-          window.confirmed += 1;
-  }).observe(document.documentElement, { childList: true, subtree: true });
-}"""
-
-
 def test_g_on_a_control_that_holds_escape_arms_go_to_over_it(browser, serve):
     """A control holding Escape for a step of its own, as a grabbed card does, still lets
     `g` arm Go-to, which stands over it: Escape closes Go-to first, and the next one is
@@ -1007,7 +981,8 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     middle, and only the top's at its foot. The key takes its step, and so does a press
     on the jump, each putting Go-to and its jumps away. The press is said as a press on
     any command's button is, as its command under no key, and leaves none of the
-    afterimage that confirms the key."""
+    afterimage that confirms the key. The walk heard aloud reaches a jump too, and
+    Enter takes its step."""
     page = open_page(browser, serve(LONG_PAGE))
     jumps = page.locator(".lf-page-jump")
     keys = page.locator(f'{CHIPS}[data-lf-go-to-kind="Page edge"]')
@@ -1032,25 +1007,44 @@ def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
     page.keyboard.press("d")
     scroll_settled(page)
     armed("g", "G")
-    page.evaluate(SAID_AND_CONFIRMED)
+    navigation_go_to.record_said_and_confirmed(page)
     page.keyboard.press("Shift+g")
     page.wait_for_function(foot)
     expect(jumps.locator("visible=true")).to_have_count(0)
-    assert page.evaluate("[window.said, window.confirmed]") == [
+    assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.bottom", "Shift+g"]],
         1,
     ]
     scroll_settled(page)
     armed("g")
-    page.evaluate("window.said = []; window.confirmed = 0")
+    navigation_go_to.record_said_and_confirmed(page)
     jumps.locator("visible=true").click()
     page.wait_for_function("() => scrollY === 0")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(jumps.locator("visible=true")).to_have_count(0)
-    assert page.evaluate("[window.said, window.confirmed]") == [
+    assert navigation_go_to.said_and_confirmed(page) == [
         [["navigation.page.top", None]],
         0,
     ]
+
+    scroll_settled(page)
+    page.keyboard.press("g")
+    expect(keys).to_have_text(["G"])
+    live = page.locator(".lf-live")
+    heard = []
+    for _ in range(page.locator(CHIPS).count()):
+        page.keyboard.press("Tab")
+        expect(live).to_have_text(re.compile(r"^Hint \S+: "))
+        if heard:
+            expect(live).not_to_have_text(heard[-1])
+        heard.append(live.text_content())
+        if "Page edge" in heard[-1]:
+            break
+    else:
+        raise AssertionError(f"the walk never reached the page's jump: {heard}")
+    page.keyboard.press("Enter")
+    page.wait_for_function(foot)
+    expect(jumps.locator("visible=true")).to_have_count(0)
 
 
 def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stands(
@@ -1111,11 +1105,11 @@ def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stand
 
 def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser, serve):
     """A target a page key presses from where the user stands wears that key, so Go-to
-    teaches the key that needs no `g`: in a thread, its Resolve wears `r`, as the leaf
-    wears `o`. No generated code uses either letter, and the map answers `r` as
-    Resolve's code, so `g` and then `r` resolves the thread, while behind a filter that
-    hides Resolve `r` resolves nothing: it misses, and Go-to ends with the keys' notice.
-    From the page, `r` presses no Resolve, so the same Resolve wears a generated
+    teaches the key that needs no `g`: in a thread, its Resolve wears `r`, as the
+    Leaf icon wears `o`. No generated code uses either letter, and the map answers `r`
+    as Resolve's code, so `g` and then `r` resolves the thread, while behind a filter
+    that hides Resolve `r` resolves nothing: it misses, and Go-to ends with the keys'
+    notice. From the page, `r` presses no Resolve, so the same Resolve wears a generated
     letter."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
@@ -1156,20 +1150,14 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
             ".lf-fp-field .lf-compose-placeholder-words .lf-binding-sequence kbd"
         )
     ).to_have_text(["g", "h", "r"])
-    assert not page.evaluate(
-        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
-        root,
-    )
+    assert not thread_reading.thread_resolved(page, root)
 
     view.focus()
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
     page.keyboard.press("r")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    page.wait_for_function(
-        "(id) => window.__lfReadThreads().threads.find((t) => t.id === id)?.resolved",
-        arg=root,
-    )
+    thread_reading.thread_resolved.wait(page, root)
 
 
 def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):
@@ -1201,12 +1189,12 @@ def test_the_g_chord_selects_a_visible_tab_hint(browser, serve):
 
 def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve):
     """Go-to's map holds the controls Leaf draws over the page as it holds the page's
-    own: with Threads open, the floating panel's tabs and the leaf wear chips, though
-    Go-to arms as the Threads view fades in. A tab a Go-to key already opens wears that
-    key, as On Me wears M, and a tab no key opens, as Menu, wears a code that presses
-    it. Each tab's chip stands on the tab's words rather than on its box's corner, in
-    the padding it shares with the tab before it. The ✕ and the field's Close that end
-    Go-to wear none, since each would only do what Escape does
+    own: with Threads open, the floating panel's tabs and the Leaf icon wear chips,
+    though Go-to arms as the Threads view fades in. A tab a Go-to key already opens
+    wears that key, as On Me wears M, and a tab no key opens, as Menu, wears a code that
+    presses it. Each tab's chip stands on the tab's words rather than on its box's
+    corner, in the padding it shares with the tab before it. The ✕ and the field's Close
+    that end Go-to wear none, since each would only do what Escape does
     (panel/floating-panel.js, `heldByMode`)."""
     page = open_page(
         browser,
@@ -1268,7 +1256,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
 
 
 def test_a_menu_row_a_go_to_key_runs_wears_that_key(browser, serve):
-    """A row of the leaf's menu whose command a Go-to key already runs, as `g H` hides
+    """A row of the Leaf menu whose command a Go-to key already runs, as `g H` hides
     the annotations, says that key at its end and wears it as its Go-to chip, and the
     key does what the row does."""
     page = open_page(
@@ -1365,7 +1353,7 @@ def test_a_message_s_controls_wear_chips_only_while_they_show(browser, serve):
     )
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     react = view.locator(".lf-react-trigger")
     expect(react).to_have_css("opacity", "0")
@@ -1398,10 +1386,9 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
 
 
 def test_a_copy_control_s_code_copies(browser, serve):
-    """Web Awesome copies on a click of the button it draws inside its copy control, so
-    the control answers Go-to's press of its host the same way, and a code block's
-    Copy wears a chip whose code copies the block's source."""
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    """A code block's Copy button wears a Go-to chip, and typing its code copies the
+    block's source."""
+    context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,
         serve(
@@ -1420,11 +1407,13 @@ def test_a_copy_control_s_code_copies(browser, serve):
     copy = next((code for route, code in routes.items() if "Copy" in route), None)
     assert copy, routes
     page.keyboard.press("Escape")
-    page.keyboard.press("g")
-    page.keyboard.type(copy)
-    page.wait_for_function(
-        "() => navigator.clipboard.readText().then(text => text.trim() === 'echo hello')"
-    )
+
+    def press():
+        page.keyboard.press("g")
+        page.keyboard.type(copy)
+
+    control = page.get_by_role("button", name="Copy code", exact=True)
+    assert copied_text(control, press).strip() == "echo hello"
 
 
 def heard_routes(page):
@@ -1467,7 +1456,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     expect(page.locator(CHIPS).first).to_be_visible()
     all_codes = address_codes(page)
     # The floating panel's comment field wears its named destination `C`; the 23 links
-    # and the floating panel's leaf share the generated lowercase namespace.
+    # and the Leaf icon share the generated lowercase namespace.
     assert "C" in all_codes
     codes = [code for code in all_codes if code != "C"]
     assert len(codes) == len(set(codes)) == 24
@@ -1477,15 +1466,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     )
     # Named routes own their letters even when unavailable in this scene. Read the
     # declared grammar so a new destination cannot stale a copied alphabet or count.
-    reserved = page.evaluate(
-        """async () => {
-          const {keyReading, readAtom} = await window.__lfCheckApi();
-          const generated = 'navigation.target';
-          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go-to');
-          return [...new Set(scope.rows.filter(row => row.command !== generated)
-            .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
-        }"""
-    )
+    reserved = navigation_go_to.named_letters(page)
     assert reserved
     assert not set("".join(codes)) & set(reserved)
     single_letters = {code for code in codes if len(code) == 1}
@@ -1800,7 +1781,7 @@ def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser,
         ),
     )
     page.keyboard.press("g")
-    # The two links, the floating panel's comment field (`C`), and its leaf (`o`).
+    # The two links, the floating panel's comment field (`C`), and its Leaf icon (`o`).
     expect(page.locator(CHIPS)).to_have_count(4)
     for chip in page.locator(CHIPS).all():
         expect(chip).to_be_visible()

@@ -1,12 +1,13 @@
 """The rules the suite's own source keeps, which no fixture can see.
 
-How a test spells a deadline, which signal it sends and where it gets a process or a
-browser are read from each module's syntax. Each case reads one module under `tests/`,
-so the rules fit the tier every pull request runs, and a change that breaks one is
-refused before it lands rather than by the next nightly run. The suite's deadline
-reaches Leaf's other code that drives a browser through the openers in
-`leaf.source.render_probes`, so where that code opens its contexts and pages, and the
-defaults it sets on them, are read here too, from `src/` and `dev/leaf_dev/`.
+How a test spells a deadline, which signal it sends, where it gets a process or a
+browser and what its page scripts name are read from each module's syntax. Each case
+reads one module under `tests/`, so the rules fit the tier every pull request runs, and
+a change that breaks one is refused before it lands rather than by the next nightly
+run. The suite's deadline reaches Leaf's other code that drives a browser through the
+openers in `leaf.source.render_probes`, so where that code opens its contexts and
+pages, and the defaults it sets on them, are read here too, from `src/` and
+`dev/leaf_dev/`, as are the page scripts `dev/` runs.
 """
 
 import ast
@@ -388,3 +389,151 @@ def test_no_test_ends_a_process_with_sigkill(path):
         ):
             killed.append(f"{named}:{node.lineno} " + ast.unparse(node)[:80])
     assert not killed, "\n".join(killed)
+
+
+# What Leaf hangs on a page's globals and elements, and the events it says, as their one
+# declaration states them (browser/types/runtime-globals.d.ts).
+_GLOBALS = (ROOT / "browser/types/runtime-globals.d.ts").read_text(encoding="utf-8")
+_RUNTIME_PROPERTIES = set(
+    re.findall(r"^\s+(?:readonly\s+)?(lf[A-Z]\w*)\??:", _GLOBALS, re.M)
+)
+_RUNTIME_EVENTS = {
+    name
+    for events in re.findall(
+        r"^interface (?:Window|Document)EventMap \{(.*?)^\}", _GLOBALS, re.M | re.S
+    )
+    for name in re.findall(r'^\s+"([a-z][\w-]*)":', events, re.M)
+}
+_RUNTIME_REACH = re.compile(
+    r"""(?:import\(\s*(?:new URL\(\s*)?|from\s+)["'`]/(?:runtime|probes)/"""
+    rf"|\.(?:{'|'.join(sorted(_RUNTIME_PROPERTIES))})\b"
+    rf"""|["'`](?:{"|".join(sorted(_RUNTIME_EVENTS))})["'`]"""
+)
+# Playwright's calls that run a script in the page.
+_PAGE_CALLS = {
+    "evaluate",
+    "evaluate_all",
+    "evaluate_handle",
+    "wait_for_function",
+    "add_init_script",
+}
+# `serve`'s arguments that map a file's name to the text it writes for the page.
+_SERVED_FILES = {"layer_widgets", "page_files"}
+
+
+@pytest.mark.parametrize(
+    "path",
+    SOURCES + sorted((ROOT / "dev").rglob("*.py")),
+    ids=lambda path: path.relative_to(ROOT).as_posix(),
+)
+def test_code_a_test_hands_the_page_reaches_the_runtime_through_a_typed_module(path):
+    """Code a Python string hands the page names nothing of the runtime's, since
+    nothing checks a name there: a rename passes every check, and the test then fails,
+    hangs or passes vacuously once it runs. Code that reaches the runtime goes where
+    the type check holds it to what it reads: a script in an in-page module
+    (dev/leaf_dev/in_page/__init__.py), and a widget in a file under
+    `tests/fixtures/widgets/`.
+
+    Read are the scripts given to Playwright's evaluate calls, its waits on a function
+    and its init scripts, and to a helper's `init_script`, and the modules given to
+    `serve` as `layer_widgets` or `page_files`, as literals, f-strings, sums and the
+    names a module binds them to, for an import of a runtime module or a render probe
+    by its served path and for a name `browser/types/runtime-globals.d.ts` declares: a
+    property Leaf hangs on a page's globals or elements, in its `lf` namespace, or an
+    event it says. A page's own markup and a stand-in page that plays the runtime's
+    part are authored content the page runs as a page would, which this leaves alone;
+    a test of what an import path resolves to hands the path in as data."""
+    assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.d.ts declared none"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    bound: dict[str, list[ast.expr]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    bound.setdefault(target.id, []).append(node.value)
+
+    def texts(node, names):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+        elif isinstance(node, ast.JoinedStr):
+            yield "".join(
+                part.value if isinstance(part, ast.Constant) else "\0"
+                for part in node.values
+            )
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            for left in texts(node.left, names):
+                for right in texts(node.right, names):
+                    yield left + right
+        elif isinstance(node, ast.Name):
+            for value in names.get(node.id, ()):
+                yield from texts(value, {})
+
+    reached = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        scripts = [k.value for k in node.keywords if k.arg == "init_script"]
+        if isinstance(node.func, ast.Attribute) and node.func.attr in _PAGE_CALLS:
+            scripts += node.args[:1]
+            scripts += [
+                k.value for k in node.keywords if k.arg in {"expression", "script"}
+            ]
+        reached += [
+            f"{path.relative_to(ROOT)}:{node.lineno} names {found.group(0)!r}"
+            for script in scripts
+            for text in texts(script, bound)
+            for found in _RUNTIME_REACH.finditer(text)
+        ]
+    # The files `serve` writes for the page, by keyword or in a dict of its keywords
+    # that a test spreads into the call.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg in _SERVED_FILES:
+            given = [node.value]
+        elif isinstance(node, ast.Dict):
+            given = [
+                value
+                for key, value in zip(node.keys, node.values, strict=True)
+                if isinstance(key, ast.Constant) and key.value in _SERVED_FILES
+            ]
+        else:
+            continue
+        reached += [
+            f"{path.relative_to(ROOT)}:{module.lineno} names {found.group(0)!r}"
+            for value in given
+            for files in (
+                bound.get(value.id, ()) if isinstance(value, ast.Name) else [value]
+            )
+            if isinstance(files, ast.Dict)
+            for module in files.values
+            for text in texts(module, bound)
+            for found in _RUNTIME_REACH.finditer(text)
+        ]
+    assert not reached, "\n".join(reached)
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted([*(ROOT / "tests").glob("*.js"), *(ROOT / "dev/leaf_dev").glob("*.js")]),
+    ids=lambda path: path.relative_to(ROOT).as_posix(),
+)
+def test_a_hand_written_page_script_reaches_the_runtime_through_a_typed_one(path):
+    """A script written in JavaScript that a fixture or `leaf-dev` installs in a page,
+    such as a health watch, reads the runtime only through one written in TypeScript,
+    which the type check holds to its declarations: the watches through
+    `tests/in_page/watch_runtime.ts`, and a `leaf-dev` script by being one
+    (dev/leaf_dev/in_page/__init__.py). Its code outside comments is read for the
+    runtime imports and declared names a Python page script may not hold either
+    (`test_code_a_test_hands_the_page_reaches_the_runtime_through_a_typed_module`)."""
+    # A block comment gives way to its newlines, so a finding names its line.
+    code = re.sub(
+        r"/\*.*?\*/",
+        lambda comment: "\n" * comment.group(0).count("\n"),
+        path.read_text(encoding="utf-8"),
+        flags=re.S,
+    )
+    reached = [
+        f"{path.relative_to(ROOT)}:{number} names {found.group(0)!r}"
+        for number, line in enumerate(code.splitlines(), 1)
+        for found in _RUNTIME_REACH.finditer(re.sub(r"(^|\s)//.*$", "", line))
+    ]
+    assert not reached, "\n".join(reached)

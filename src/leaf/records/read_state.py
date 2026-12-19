@@ -42,7 +42,7 @@ browsers.
 """
 
 from leaf.base.findings import Finding
-from leaf.log.events import withdrawn_ids
+from leaf.log.projection import ThreadMarkupReading
 from leaf.log.thread_context import event_threads
 from leaf.source.registry.kernel import kinds_declaring
 
@@ -90,18 +90,17 @@ def read_contract_error(event: dict, events: list[dict]) -> Finding | None:
 
 
 def unread_content(
-    events: list[dict], threads: dict, names: dict, widgets: dict
+    events: list[dict], threads: dict, reading: ThreadMarkupReading
 ) -> dict[str, dict[str, str]]:
     """Each thread's agent content versions the user has not taken in, each by the
     message it is a version of, in log order. A message has one current version, so
     a reading of one message adds or drops one entry.
 
-    `threads` is the `build_threads` fold keyed by thread id; `names` and `widgets`
-    are `thread_context.thread_names` and `thread_widgets` over the same log.
+    `threads` and `reading` are the thread history and markup of the same log.
     """
     marked = set()
     latest_move: dict[str, int] = {}
-    withdrawn = withdrawn_ids(events)
+    withdrawn = reading.structure.withdrawn
     for event in events:
         if event["kind"] == "read":
             marked.update(
@@ -110,7 +109,9 @@ def unread_content(
             continue
         if event["author"] != "user" or event["id"] in withdrawn:
             continue
-        for thread_id in event_threads(event, names, widgets):
+        for thread_id in event_threads(
+            event, reading.thread_by_name, reading.thread_by_widget
+        ):
             latest_move[thread_id] = event["seq"]
     unread = {}
     for thread_id, thread in threads.items():

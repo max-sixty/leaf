@@ -3,8 +3,11 @@ state a test runs under, without importing its tier-selection hooks."""
 
 from conftest import (  # noqa: F401
     _browser,
+    _chromium,
+    _firefox,
     _page_templates,
     _playwright,
+    _webkit,
     browser,
     codex_env,
     dead_pid,

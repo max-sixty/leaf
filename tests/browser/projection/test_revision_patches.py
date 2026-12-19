@@ -4,6 +4,8 @@ widgets and editors it keeps, and the markup it releases."""
 import re
 
 import pytest
+from in_page import projection_revision_patches, widget_verbs
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
@@ -25,6 +27,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -768,13 +771,12 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
     page = open_page(browser, live_url(serve(first)))
     template = "() => document.getElementById('tm-held').content.textContent"
     assert page.evaluate(template) == "The first account."
-    quoted = (
-        "async () => { const api = await window.__lfCheckApi();"
-        " const reading = api.readWidget(document.getElementById('qt-opts'), api.readAtom);"
-        " return { choose: reading.actions.choose.available,"
-        " label: document.getElementById('qt-b').textContent.trim() }; }"
-    )
-    assert page.evaluate(quoted) == {"choose": False, "label": "Beta"}
+
+    def quoted():
+        choose = widget_verbs.verbs(page.locator("#qt-opts"))["choose"]["available"]
+        return {"choose": choose, "label": page.locator("#qt-b").text_content().strip()}
+
+    assert quoted() == {"choose": False, "label": "Beta"}
     expect(page.locator("lf-gloss")).to_have_count(2)
     src = page.evaluate(
         """() => {
@@ -833,7 +835,7 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
         "src": src,
         "loads": 0,
     }, f"the revision missed what it rewrote or took what it left alone: {kept}"
-    assert page.evaluate(quoted) == {
+    assert quoted() == {
         "choose": False,
         "label": "Beta, rewritten",
     }, "the rewritten widget arrived unquoted"
@@ -1173,22 +1175,8 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     expect(page.locator("#tp-notes")).to_be_visible()
 
 
-DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const DrawnData = Html.component({
-  name: 'DrawnData',
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.NullOr(Schema.String)) }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')))),
-});
-
-export default defineWidget('lf-drawn-data', DrawnData);"""
+# A data widget that draws its source and, in an `<output>`, the value read from it.
+DRAWN_DATA = (WIDGET_FIXTURES / "drawn-data.js").read_text()
 
 
 def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve):
@@ -1228,41 +1216,8 @@ def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve
     expect(page.locator("#dd output")).to_have_text("two")
 
 
-GRIPPED = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const AttachGrip = Mount.make(
-  'test/GrippedShadow',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-gripped');
-      if (!host || host.shadowRoot) return Component.noop;
-      const root = host.attachShadow({ mode: 'open' });
-      const button = document.createElement('button');
-      button.dataset.lfCarry = 'grip';
-      button.textContent = 'Move';
-      root.append(button, document.createElement('slot'));
-      return Component.noop;
-    }),
-);
-
-const Gripped = Html.component({
-  name: 'Gripped',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachGrip({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-gripped', Gripped);"""
+# A widget whose module draws a Move grip in its own shadow root, beside its words.
+GRIPPED = (WIDGET_FIXTURES / "shadow-grip.js").read_text()
 
 
 def test_a_revision_of_a_widget_leaves_the_user_on_the_grip_its_module_drew(
@@ -1372,7 +1327,7 @@ def test_a_revision_releases_the_served_markup_it_removes(browser, serve, depart
     stamp_page(serve.page_dir, second, "remove the served section")
     wait_for_revision(page, 2)
     rendered(page)
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
     finally:
@@ -1583,10 +1538,5 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
         "widget:second-options",
         "widget:first-options",
     ]
-    descriptors = page.evaluate(
-        """async () => {
-          const {readApplication} = await window.__lfCheckApi();
-          return [...readApplication().document.descriptors.keys()];
-        }"""
-    )
+    descriptors = projection_revision_patches.described_widgets(page)
     assert not {"gone-ask", "gone-options", "gone-yes"} & set(descriptors)

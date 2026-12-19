@@ -46,7 +46,7 @@ def test_global_destinations_switch_from_a_covering_workspace(browser, serve):
     page.keyboard.press("Escape")
     expect(page_map).to_be_hidden()
 
-    # From a thread open in the panel, Versions opens over the leaf's menu in the
+    # From a thread open in the panel, Versions opens over the Leaf menu in the
     # thread's place, as every view does; Escape steps back to the menu, then puts the
     # view away.
     thread_id = next(

@@ -1,6 +1,7 @@
 """The anchored comment box shows the actual page beneath a drawing, frozen beside the draft."""
 
 import pytest
+from in_page import render_drawing_context, widget_preparation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import holding, leaf_page, open_page, rendered, tab_onto
@@ -43,24 +44,14 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
             "question": True,
         },
     )
-    # The optional user-view audit walks what the page draws. Hold its module until
-    # both drawing measurements are over, so its timer cannot enter the counter.
     context = browser.new_context(viewport={"width": 1200, "height": 900})
-    audits = []
-    context.route("**/probes/view.js", lambda route: audits.append(route))
     page = open_page(browser, url, context=context)
-    holding(page, audits, 1, "the optional user-view audit")
-    assert (
-        page.evaluate("""async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      return readApplication().effective.on_lists.on_user
-        .filter(item => item.subject.kind === "thread").length;
-    }""")
-        == 1
-    )
+    assert render_drawing_context.threads_on_user(page) == 1
     held = []
     page.route("**/vendor/snapdom.esm.js", lambda route: held.append(route))
-    target = page.locator("#card-20 code")
+    # The transcript's block, which both engines scroll whole into view: Firefox scrolls
+    # an inline box such as its code to its first line, leaving the rest below the window.
+    target = page.locator("#card-20 pre")
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
     x = box["x"] + box["width"] / 2
@@ -91,9 +82,6 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     assert len(before_renderer) <= 2, before_renderer
     after_capture = page.evaluate("[...window.drawingStyleCards]")
     assert len(after_capture) <= 2, after_capture
-    for route in audits:
-        route.continue_()
-    context.unroute("**/probes/view.js")
 
 
 @pytest.mark.parametrize("scheme,touch", [("light", False), ("dark", True)])
@@ -320,19 +308,15 @@ def test_closing_a_drawing_preview_retires_its_pending_encoding(browser, serve):
     viewer = page.get_by_role("dialog", name="Image viewer")
     close = viewer.get_by_role("button", name="Close image viewer")
     image = viewer.locator("img.pswp__img")
-    preparations_settled = (
-        "document.querySelector('script[data-lf-entry]')"
-        ".lfRenderingState().preparationsSettled"
-    )
 
     inspect.click()
     expect(viewer.get_by_text("Preparing image…")).to_be_visible()
     page.wait_for_function("Boolean(window.finishOldEncoding)")
-    assert not page.evaluate(preparations_settled)
+    assert not widget_preparation.preparations_settled(page)
     close.click()
     expect(dialog.locator(".lf-media-viewer-stage > *")).to_have_count(0)
     expect(inspect).to_be_focused()
-    assert page.evaluate(preparations_settled), (
+    assert widget_preparation.preparations_settled(page), (
         "the closed drawing still holds rendering"
     )
 

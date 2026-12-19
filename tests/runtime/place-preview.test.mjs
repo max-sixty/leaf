@@ -12,6 +12,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   linkedPlace,
   placeFace,
@@ -52,6 +53,7 @@ function drawLines(place) {
   const box = document.createElement("div");
   Effect.runSync(
     mountRoot(Face, { place }, box, { key: "face" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
       Scope.provide(Scope.makeUnsafe()),
     ),
   );
@@ -185,7 +187,7 @@ test("a widget whose content is its members lists them, and other markup reads i
     "lf-item": { owners: ["lf-set"] },
     "lf-step": { owners: ["lf-set"] },
     "lf-chart": {},
-    $layer: { generation: "place-preview-members" },
+    $layer: { identity: "place-preview-members" },
   });
   // One member, or members of different kinds, are still the widget's members.
   assert.deepEqual(
@@ -269,7 +271,7 @@ test("a heading's section is walked through declared shadow trees and their slot
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "place-preview-shadow" },
+    $layer: { identity: "place-preview-shadow" },
   });
   // Two sections a widget draws in its declared tree, in a reply's markup.
   document.querySelector(".lf-chrome")?.remove();
@@ -372,7 +374,7 @@ test("a preview reads an empty slot's fallback as the page's reading does", () =
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "place-preview-fallback" },
+    $layer: { identity: "place-preview-fallback" },
   });
   document.querySelector(".lf-chrome")?.remove();
   document.body.innerHTML = `<main><h2 id="it">Lead</h2><lf-staged id="unfilled">
@@ -480,7 +482,7 @@ test("a place with no name of its own is named by the part it stands in, as On M
   // a widget its label names is the part, as a tab is.
   Object.assign(registry, {
     "lf-block": {},
-    $layer: { generation: "place-preview-titled-widget" },
+    $layer: { identity: "place-preview-titled-widget" },
   });
   named(
     `<h2>Outer</h2><lf-block><strong>Bold</strong><p id="it">Asked.</p></lf-block>`,
@@ -559,7 +561,7 @@ test("a slotted section reads its slot's run once, and only as far as its previe
     "lf-staged": {
       shadow: true,
     },
-    $layer: { generation: "place-preview-run" },
+    $layer: { identity: "place-preview-run" },
   });
   document.querySelector(".lf-chrome")?.remove();
   document.body.innerHTML = `<main><lf-staged id="host"></lf-staged></main>`;

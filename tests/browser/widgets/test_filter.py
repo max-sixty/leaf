@@ -3,6 +3,7 @@
 import json
 import re
 
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_harness import FEATURE_GALLERY, leaf_page, open_page
 
@@ -38,6 +39,8 @@ def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
     expect(page.get_by_text("1 of 4")).to_be_visible()
     expect(page.get_by_text("List open worktrees")).to_be_visible()
 
+    # The open Repository menu stands over Reset, so the user puts it away first.
+    page.get_by_role("button", name="Repository (1 selected)").click()
     page.get_by_role("button", name="Reset").click()
     expect(search).to_have_value("")
     expect(reply).to_be_visible()
@@ -305,86 +308,7 @@ def test_custom_runtime_filter_widget_composes_with_lf_options_via_filter_share(
         "flow": True,
         "example": '<lf-min-size id="s"><lf-options id="o" multiple closed><lf-option id="a" data-size="100">A</lf-option></lf-options></lf-min-size>',
     }
-    custom_js = """
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
-import { FilterShare } from "/widgets/lf-filter.js";
-
-const Report = Schema.Array(
-  Schema.Struct({
-    key: Schema.String,
-    selected: Schema.optional(Schema.Boolean),
-    attrs: Schema.Record(Schema.String, Schema.String),
-    text: Schema.String,
-  }),
-);
-const ScopeMsg = UiSchema.TaggedEnum({ Collected: { reports: Schema.Array(Report) } });
-const Scope = Html.component({
-  name: "Filter",
-  props: Schema.Struct({ visible: Schema.NullOr(Schema.Array(Schema.String)) }),
-  model: Schema.Null,
-  message: ScopeMsg,
-  events: ScopeMsg,
-  shares: {
-    key: FilterShare,
-    schema: Schema.NullOr(Schema.Array(Schema.String)),
-    value: ({ props }) => props.visible,
-    collects: { schema: Report, onChange: (reports) => ScopeMsg.Collected({ reports }) },
-  },
-}).make({
-  init: () => null,
-  update: { Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })) },
-  parts: () => ({}),
-});
-
-const Msg = UiSchema.TaggedEnum({
-  Toggle: {},
-  Reported: { reports: Schema.Array(Report) },
-});
-const MinSize = Html.component({
-  name: "MinSize",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ minKb: Schema.Number, reports: Schema.Array(Report) }),
-  message: Msg,
-}).make({
-  init: () => ({ minKb: 0, reports: [] }),
-  update: {
-    Toggle: ($) => $.evolve({ minKb: $.model.minKb === 0 ? 100 : 0 }),
-    Reported: ($, { reports }) => $.evolve({ reports }),
-  },
-  view: (h, { minKb, reports }) => {
-    const items = reports.flat();
-    const matched = items
-      .filter((i) => Number(i.attrs["data-size"] || 0) >= minKb)
-      .map((i) => i.key);
-    const visible = minKb > 0 && items.length > 0 ? matched : null;
-    const selected = items.filter((i) => i.selected).length;
-    return drawRoot(h, (root) =>
-      root.children(
-        h.div.attr("data-lf-gen", "1").children([
-          h.button
-            .attr("type", "button")
-            .on("click", Msg.Toggle())
-            .children(minKb === 0 ? "Only >= 100 KB" : "Show all sizes"),
-          " ",
-          h.span
-            .attr("role", "status")
-            .children(`${visible ? visible.length : items.length} shown · ${selected} picked`),
-        ]),
-        Scope(h, {
-          key: "scope",
-          props: { visible },
-          onEmit: { Collected: ({ reports: next }) => Msg.Reported({ reports: next }) },
-          view: () => contents(h, drawSource(h, h.props.children ?? [])),
-        }),
-      ),
-    );
-  },
-});
-
-export default defineWidget("lf-min-size", MinSize);
-"""
+    custom_js = (WIDGET_FIXTURES / "min-size-filter.js").read_text()
     body = """
     <lf-group id="size-group" label="Choose large items">
       <lf-min-size id="size-filter">

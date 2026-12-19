@@ -26,9 +26,10 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from functools import cache
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
@@ -59,7 +60,6 @@ from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
-from leaf.base import rows as rows_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
@@ -84,7 +84,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
-from leaf.serving import server_rows as server_rows_model
+from leaf.serving import page_listing_publisher as publisher_model
 from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state.context import read_page
@@ -104,6 +104,8 @@ ROOT = Path(__file__).parent.parent
 # names the role a path plays — "what a harness runs" — for the tests built on that.
 PLUGIN_ROOT = ROOT
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
+# Widget modules a test serves in a package of its own making.
+WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package
@@ -411,6 +413,27 @@ def running_http_server(httpd):
         thread.join(timeout=STATED_TIMEOUT)
         assert not thread.is_alive(), "the fixture HTTP server did not stop"
         httpd.server_close()
+
+
+@pytest.fixture
+def static_site():
+    """Serve a directory as a plain static web server does."""
+    with ExitStack() as servers:
+
+        def go(directory: Path) -> str:
+            class Quiet(SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(directory), **kwargs)
+
+                def log_message(self, format, *args):
+                    pass
+
+            httpd = servers.enter_context(
+                running_http_server(ThreadingHTTPServer(("127.0.0.1", 0), Quiet))
+            )
+            return f"http://127.0.0.1:{httpd.server_address[1]}/"
+
+        yield go
 
 
 def pytest_configure(config):
@@ -1005,12 +1028,12 @@ def native_codex_chat(tmp_path):
 def _page_records() -> dict:
     """The `state.Record` each page record's file name declares."""
     from leaf.serving.drafts import DRAFTS
-    from leaf.serving.user_views import USER_VIEWS
+    from leaf.serving.reader import READER
 
     return {
         schema_model.SERVICE_FILE: server_model.SERVICE,
         schema_model.PREVIEW_FILE: service_model.PREVIEW,
-        schema_model.USER_VIEWS_FILE: USER_VIEWS,
+        schema_model.READER_FILE: READER,
         schema_model.DRAFTS_FILE: DRAFTS,
     }
 
@@ -1051,30 +1074,6 @@ def write_record(path, value):
     if record is server_model.SERVICE:
         value = {"runtime": {}, "server_id": "gone", **value}
     record.write(path, value)
-
-
-def write_row(path, page):
-    """Publish a neighbor row for `page` at `path` with every field a serving
-    page's producer writes, none of them saying anything."""
-    activity = dict.fromkeys(rows_model.ACTIVITY_FIELDS)
-    activity["counts"] = dict.fromkeys(rows_model.COUNT_FIELDS, 0)
-    rows_model.ROW.write(
-        path,
-        {
-            "page": str(page),
-            "page_key": cleanup_model.page_key(page),
-            "server_id": "fixture-server",
-            "row": {
-                "title": page.name,
-                "session_cwd": None,
-                "agent": "Agent",
-                "activity": activity,
-                "on_user_items": [],
-                "threads": {"open": 0, "unread": 0},
-                "unread_threads": [],
-            },
-        },
-    )
 
 
 def record_claim(page, /, harness="claude-code", **fields):
@@ -1654,7 +1653,7 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
                     urllib.parse.urlsplit(url)._replace(path="/api/state").geturl()
                 )
                 with opener.open(state_url) as state:
-                    layer = json.loads(state.read())["layer"]["generation"]
+                    layer = json.loads(state.read())["layer"]["identity"]
             request_headers["Leaf-Layer"] = layer
         request = urllib.request.Request(url, data=data, headers=request_headers)
         with opener.open(request) as res:
@@ -1899,7 +1898,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
         fixture_service(directory, port)
     else:
         serving(directory, port)
-    server_rows_model.RowPublisher(directory, "fixture-server").refresh()
+    publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
     return server_model.page_url("127.0.0.1", port, server_model.host_key())
 
 
@@ -2495,9 +2494,9 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
 
     The widget is a wrapper round authored content: its declaration
     (`element_declaration`), a framed block in the theme and, for an upgraded widget,
-    a plain custom-element module that draws nothing of its own. A test specializes the
-    declaration in `registry.json` and rewrites the module where its subject needs
-    behavior of its own."""
+    a module that draws nothing of its own (`authored-wrapper.ts` in WIDGET_FIXTURES).
+    A test specializes the declaration in `registry.json` and rewrites the module
+    where its subject needs behavior of its own."""
     created = leaf("package", "init", package)
     assert created.exit_code == 0, created.output
     registry_path = package / "registry.json"
@@ -2520,19 +2519,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n\n'
-            "const View = Html.component({\n"
-            f'  name: "{tag}",\n'
-            "  props: Schema.Struct(widgetProps),\n"
-            "  model: Schema.Null,\n"
-            "  message: Schema.Never,\n"
-            "}).make({\n"
-            "  init: () => null,\n"
-            "  update: {},\n"
-            "  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),\n"
-            "});\n\n"
-            f'export default defineWidget("{tag}", View);\n'
+            (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
         )
     return declaration
 

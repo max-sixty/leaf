@@ -1,9 +1,8 @@
-Use `lf-playground` when the reader judges a design by operating it:
-tuning settings against a live preview, comparing candidates through
-controls they share, or stepping through states without submitting a
-choice (`explore`). A choice the reader can
-judge from each option's own pictures and words can use `lf-options`
-instead.
+Use `lf-playground` for an interactive comparison or live preview. The reader
+can tune settings, step alternatives through the same states or drag a width,
+then pick with the same controls. With `explore` the reader can try settings
+without making a choice. You can use `lf-options` when still pictures and words
+let the reader judge each option.
 
 ## What the reader is deciding
 
@@ -13,11 +12,22 @@ cover. Which word wraps first on the smaller paperback? A single
 control for scale can help them explore quickly if they can also see
 the type sizes in points that will go to the printer.
 
-For a change to an existing design, put today's version beside the
-candidates. Use the real component with its own assets and behaviour
-where possible. Hold the starting content, scale and state constant so
-differences mean what they appear to mean. Keep the controls and the
-parts being compared still as settings change. Whole pages can run in
+The **preview** shows the result. **Choices** change the design.
+**Presets** set several choices at once. **Scene** controls change the
+conditions you see it under, such as the theme or which row has focus.
+Show every design in the same scene, at the same scale and with the same
+content. Use the real component with its own assets and behaviour where possible.
+
+When changing an existing design, put it beside the alternatives. Label
+the current version **Existing** or use its branch name, such as `main`.
+Label the version that follows the choices **Proposed**. Call a preset
+that reproduces the current design **Match existing**. With several
+alternatives, give each a descriptive name. A single preview needs no
+comparison labels.
+
+Keep the controls and the parts being compared still as settings change
+(`references/page-margins-and-layers.md`, "Space for changing text").
+Whole pages can run in
 `<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
 play several animations in sync.
 
@@ -29,7 +39,7 @@ stage container so the preview and controls fill the window (especially with
 `controls="rail"`). Use `data-width="available"` when embedding a playground
 inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
-change. Set side-by-side candidates in a `.lf-compare` container (its
+change. Set side-by-side alternatives in a `.lf-compare` container (its
 vocabulary entry says how) so their headers, captions and previews stay
 level when one wraps. Direct stage children stay unwrapped inside `<lf-playground>`; the
 `lf-playground` registry entry covers `<aside>`, `<form method="dialog">`, and
@@ -38,13 +48,13 @@ it for wide fixed-width comparisons. A preview that adapts to its width with
 `@container` gives itself a container.
 
 Let the reader compare alternatives together and inspect one closely.
-For tall candidates, let them switch between a scaled overview and
+For tall alternatives, let them switch between a scaled overview and
 actual size. Give each alternative its own radio in its card, so the
 reader picks it where they see it, and show the selection on the design
 itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
-Give each `<fieldset>`, option `<label>` or candidate card, and
+Give each `<fieldset>`, option `<label>` or card, and
 `<lf-playground-preset>` its own `id` (not just the inner `<input>`) so the
 reader can comment directly on each control or option.
 Name each option in a few words, and say what it means and costs in a
@@ -59,11 +69,10 @@ the name to read the explanation, or presses it to keep it open.
 
 ## What reaches the agent
 
-Distinguish trying a case from choosing a setting. In a fare calculator,
-the sample journey can change without changing the rates. Put those
-local controls in a direct `<form method="dialog">` so Leaf still reflects
-their values for previews while leaving them out of submission and Reset.
-Include the journey in the submitted settings when the user is choosing a trip.
+Only submission records a choice. Put Scene controls in a direct
+`<form method="dialog">` so Leaf leaves them out of submission and Reset.
+For example, a sample journey belongs in Scene when the reader sets fares,
+and in Choices when the reader picks a trip.
 
 Add `explore` on `<lf-playground>` when the reader is inspecting appearance
 across options rather than recording a choice.
@@ -77,9 +86,9 @@ the `lf-playground` example in `leaf page reference <page>`.
 
 Write the task to carry out in `lf-playground-output` as ordinary HTML (its
 registry entry covers line breaks), unless a child widget sets the instruction.
-Say where the result belongs and how to check it. After applying the choice, set the fields' authored defaults
-to the chosen settings. That keeps the design visible and gives Reset a known
-point to return to.
+Say where the result belongs and how to check it. Reset restores the fields'
+authored defaults. After applying the recorded choice, set those defaults
+to the chosen settings so the design stays visible.
 
 ## Stateful previews
 
@@ -102,7 +111,7 @@ structured slice through `PlaygroundShare` and `PlaygroundMessage`, imported fro
 - Declare structured slices in that read, with
   `report: () => ({ slices: { filters: { default: DEFAULT_FILTERS } } })`. Add
   `editor: "query-editor"` when a slice has an interactive editor whose focus should stay
-  independent of visual candidates, keep slice names distinct from field names, and leave
+  independent of the previews, keep slice names distinct from field names, and leave
   `name` off slice editor controls. Add `actions: true` in `report` when the widget draws
   its own Submit/Undo and Reset controls (omitting Leaf's footer bar and leaving
   `<lf-playground-output>` inline), and mark its submit button with

@@ -43,7 +43,12 @@
  * where they stood as it opened, and an attachment lands them in the comment box it
  * opens. Another mode taking its place, a reading or writing surface opening, or the user
  * choosing a native editor elsewhere ends it without a landing, since the user is
- * already where they went. */
+ * already where they went.
+ *
+ * The targets a capture reads and the box its picture lands in are the application's
+ * (`CapturePage`). The view's Commands that reach them take them where the document's
+ * root provides those Commands (`captureAreaCommands`), so a page whose application
+ * leaves them out fails to type-check. */
 import {
   Atom,
   Command,
@@ -52,6 +57,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  Layer,
   Option,
   Schema,
   Stream,
@@ -68,7 +74,6 @@ import { layoutWindow } from "../../dom/geometry.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { handBack } from "../../dom/focus-layers.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
-import { repaint } from "../../dom/repaint.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { handOn } from "../../records/dialog-opening.js";
 import { pageImage } from "../../host/page-image.js";
@@ -76,7 +81,6 @@ import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js"
 import { offlineInteractive, runtime } from "../../state/context.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
-import { getService } from "../../base/document-context.js";
 import { PointerClaim } from "./pointer-claim.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import type { EventMap } from "../../../types/contract.js";
@@ -124,7 +128,6 @@ const ended = (key: number) => {
   if (opening.peek()?.key !== key) return;
   opening.set(null);
   leavePageMode("capture-area");
-  repaint();
 };
 
 // Stand a capture: its mode first, which puts open views and comment boxes away, then
@@ -135,7 +138,6 @@ const Open = Command.make("CaptureArea.open", { args: {} }, () =>
     enterPageMode("capture-area", () => ended(key), { nestIn: "design" });
     const at = focused(readAtom);
     opening.set({ key, origin: at === document.body ? null : at });
-    repaint();
     return Component.noop;
   }),
 );
@@ -167,75 +169,6 @@ const Region = Schema.Struct({
 type Region = typeof Region.Type;
 const Window = Schema.Struct({ right: Schema.Number, bottom: Schema.Number });
 type Window = typeof Window.Type;
-
-// Draw the area the capture keyed `key` holds: read its anchor from the targets on screen
-// and its pixels from the page, as they stand now.
-const Capture = Command.make(
-  "CaptureArea.capture",
-  { args: { box: Region } },
-  ({ box }) =>
-    Effect.gen(function* () {
-      const page = getService(CapturePage);
-      const revision = runtime.currentRevision;
-      const anchor = anchorForBox(page.targets(), box);
-      const clip = { ...box, x: box.x + scrollX, y: box.y + scrollY };
-      return yield* Effect.tryPromise({
-        try: async () => {
-          const { blob, warnings } = await pageImage(clip);
-          if (revision !== runtime.currentRevision)
-            throw new Error("The page changed. Select the area again.");
-          return AreaMessage.Captured({ blob, anchor, warnings });
-        },
-        catch: (failure) => failure,
-      }).pipe(
-        Effect.catch((failure) =>
-          Effect.succeed(
-            AreaMessage.Failed({
-              message: `Not captured — ${describeFailure(failure)}`,
-            }),
-          ),
-        ),
-      );
-    }),
-);
-
-// Attach the picture the capture keyed `key` drew, landing the user in the comment box
-// it opens as the overlay goes; the notice says what it may be missing.
-const Attach = Command.make(
-  "CaptureArea.attach",
-  {
-    args: {
-      key: Schema.Number,
-      blob: Picture,
-      anchor: Schema.NullOr(Schema.Unknown),
-      warnings: Schema.Array(Schema.String),
-    },
-  },
-  ({ key, blob, anchor, warnings }) =>
-    Effect.gen(function* () {
-      const page = getService(CapturePage);
-      let adding: unknown;
-      yield* handOn(readAtom, OverlayRef, () => {
-        adding = page.attach(anchor as Anchor | null, [blob]);
-      });
-      ended(key);
-      if (warnings.length)
-        void Promise.resolve(adding).then(() =>
-          getService(Notifications).notice(`Captured — ${warnings.join(" ")}`),
-        );
-      return Component.noop;
-    }),
-);
-
-const Raise = Command.make(
-  "CaptureArea.raise",
-  { args: { message: Schema.String } },
-  ({ message }) =>
-    Effect.sync(() => {
-      getService(Errors).raiseError(message);
-      return Component.noop;
-    }),
-);
 
 // The target nearest the rectangle's centre, the smallest among equals, as the page
 // stands at confirmation, revisions, widget updates and reflow made while the user
@@ -339,6 +272,90 @@ const AreaMessage = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   WentElsewhere: {},
 });
+
+// Draw the area the capture keyed `key` holds: read its anchor from the targets on screen
+// and its pixels from the page, as they stand now.
+class Capture extends Command.Service<Capture>()("CaptureArea.capture", {
+  args: { box: Region },
+  success: AreaMessage,
+}) {}
+
+// Attach the picture the capture keyed `key` drew, landing the user in the comment box
+// it opens as the overlay goes; the notice says what it may be missing.
+class Attach extends Command.Service<Attach>()("CaptureArea.attach", {
+  args: {
+    key: Schema.Number,
+    blob: Picture,
+    anchor: Schema.NullOr(Schema.Unknown),
+    warnings: Schema.Array(Schema.String),
+  },
+}) {}
+
+// Say why a capture failed, wherever the user is.
+class Raise extends Command.Service<Raise>()("CaptureArea.raise", {
+  args: { message: Schema.String },
+}) {}
+
+/** The Commands of Capture area's view that reach beyond its own nodes, which act
+ *  through what the application supplies of the page (`CapturePage`) and the page's
+ *  errors and notices. The document's root provides them (document-root.js,
+ *  `mountDocument`). */
+export const captureAreaCommands = Layer.mergeAll(
+  Capture.toLayer(
+    Effect.gen(function* () {
+      const page = yield* CapturePage;
+      return ({ box }) => {
+        const revision = runtime.currentRevision;
+        const anchor = anchorForBox(page.targets(), box);
+        const clip = { ...box, x: box.x + scrollX, y: box.y + scrollY };
+        return Effect.tryPromise({
+          try: async () => {
+            const { blob, warnings } = await pageImage(clip);
+            if (revision !== runtime.currentRevision)
+              throw new Error("The page changed. Select the area again.");
+            return AreaMessage.Captured({ blob, anchor, warnings });
+          },
+          catch: (failure) => failure,
+        }).pipe(
+          Effect.catch((failure) =>
+            Effect.succeed(
+              AreaMessage.Failed({
+                message: `Not captured — ${describeFailure(failure)}`,
+              }),
+            ),
+          ),
+        );
+      };
+    }),
+  ),
+  Attach.toLayer(
+    Effect.gen(function* () {
+      const page = yield* CapturePage;
+      const notifications = yield* Notifications;
+      return ({ key, blob, anchor, warnings }) =>
+        Effect.gen(function* () {
+          let adding: unknown;
+          yield* handOn(readAtom, OverlayRef, () => {
+            adding = page.attach(anchor as Anchor | null, [blob]);
+          });
+          ended(key);
+          if (warnings.length)
+            void Promise.resolve(adding).then(() =>
+              notifications.notice(`Captured — ${warnings.join(" ")}`),
+            );
+        });
+    }),
+  ),
+  Raise.toLayer(
+    Effect.gen(function* () {
+      const errors = yield* Errors;
+      return ({ message }) =>
+        Effect.sync(() => {
+          errors.raiseError(message);
+        });
+    }),
+  ),
+);
 
 // The window's size as the view stands and as it resizes.
 const measured = Subscription.make("CaptureArea.window", null, () =>

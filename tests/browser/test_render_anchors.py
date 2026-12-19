@@ -8,7 +8,18 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from in_page import (
+    anchored_box,
+    anchors,
+    current_location,
+    focus,
+    landing,
+    page_words,
+    render_anchors,
+    thread_reading,
+)
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
     response_reference,
@@ -55,11 +66,10 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
     SAID_PAGE,
-    SELECTED_ANCHOR,
     WORD_AT,
     _traffic,
+    allow_clipboard,
     available_commands,
     clocked,
     compare_with,
@@ -95,10 +105,10 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -117,27 +127,9 @@ def thread_head(page, thread_id):
     its route without travel (`ThreadActions.threadActions.open`), so reading its head moves and
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
-    page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          window.__lfReadThreads = () => readThreads(readAtom);
-        }"""
-    )
-    page.wait_for_function(
-        "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
-        arg=thread_id,
-    )
-    choose_threads_in_panel(page)
-    page.evaluate(
-        """async (id) => {
-          const { getService, ThreadActions } = await window.__lfCheckApi();
-          const {open: openThread} = getService(ThreadActions).threadActions;
-          const thread = window.__lfReadThreads().threads.find((t) => t.id === id);
-          await openThread(thread.key, { part: "thread", travel: false });
-        }""",
-        thread_id,
-    )
+    thread_reading.thread_row.wait(page, thread_id)
+    threads_in_panel.choose(page)
+    render_anchors.open_without_travel(page, thread_id)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{thread_id}"]')
     expect(view).to_be_visible()
     panel_settled(page, view="thread")
@@ -159,15 +151,8 @@ def show_on_page(page, *, key=False):
 def stranded_quotes(page):
     """The quote of each thread the page reads whose passage it finds nowhere, read in
     the panel's view of every thread, which is put away again."""
-    ids = page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads.map((thread) => thread.id);
-        }"""
-    )
     stranded = []
-    for thread_id in ids:
+    for thread_id in thread_reading.thread_ids(page):
         quote = thread_head(page, thread_id)
         if quote.count() and quote.get_attribute("data-lf-detached") is not None:
             stranded.append(quote.inner_text())
@@ -632,6 +617,7 @@ def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
     assert (actual["element"], actual["quote"]) == ("review", quote), actual
     assert "detached" not in actual, actual
     page.reload()
+    wait_until_ready(page)
     held = thread_head(page, comment_ids(serve.page_dir)[-1])
     expect(held.locator(".lf-thread-quote")).to_have_text(quote)
     expect(held).not_to_have_attribute("data-lf-detached", "")
@@ -1481,7 +1467,7 @@ def test_tab_from_a_pressed_control_goes_back_to_its_block(browser, serve):
         )
     )
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#source").hover()
     page.locator(".lf-chrome .lf-code-copy").click()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_focused()
@@ -1504,7 +1490,7 @@ def test_copy_comes_back_when_a_revision_restores_a_focused_block_s_code(
     another puts it back. Copy shows again on the block, and Enter copies it."""
     coded = '<pre id="stop" tabindex="0"><code>restored()</code></pre>'
     page = open_page(browser, live_url(serve(leaf_page("Code back", coded))))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     stop = page.locator("#stop")
     stop.focus()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
@@ -1537,7 +1523,7 @@ def test_a_code_block_holding_a_widget_beside_its_code_has_copy(browser, serve):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#glossed").hover()
     copy = page.locator(".lf-chrome .lf-code-copy")
     expect(copy).to_be_visible()
@@ -1597,7 +1583,7 @@ def test_a_pointer_reaches_a_block_control_whatever_the_page_names_the_block(
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     for block, control in (
         ("#unnamed", ".lf-chrome .lf-code-copy"),
         ("#scoped", ".lf-chrome .lf-heading-link"),
@@ -1710,7 +1696,7 @@ def test_hidden_code_blocks_are_not_read_until_they_show(browser, serve):
     resized(page, 1100, 800)
     rendered(page)
     assert page.evaluate("hiddenCodeReads") == []
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.locator("#slots section").evaluate("node => node.removeAttribute('hidden')")
     page.locator("#slots summary").click()
     page.keyboard.press("Tab")
@@ -1743,7 +1729,7 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
         serve(leaf_page("Hidden code", '<h1 id="title">Hidden code</h1>' + contents))
     )
     page = open_page(browser, url)
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     controls = page.locator(".lf-chrome .lf-code-copy")
     expect(page.locator("#source")).to_be_hidden()
     rendered(page)
@@ -1924,36 +1910,15 @@ def test_code_colouring_keeps_each_blocks_words_and_annotations(
         ), marked_tokens
         assert page.locator("#lines .line").first.evaluate(_SYNTAX_HIGHLIGHTS)
         # A different language repaints highlights in place without replacing nodes or text.
-        assert page.evaluate("""async () => {
-          const {dressCode} = await window.__lfWidgetApi();
-          const code = document.querySelector('#marked code');
-          const mark = code.querySelector('mark');
-          const target = code.querySelector('#target');
-          const markText = mark.firstChild;
-          const rangesIn = () => {
-            const out = [];
-            for (const [name, highlight] of CSS.highlights)
-              if (name.startsWith('lf-syntax-'))
-                for (const range of highlight)
-                  if (code.contains(range.startContainer)) out.push(range);
-            return out;
-          };
-          const previous = rangesIn();
-          code.className = 'language-javascript';
-          await dressCode(code);
-          const repainted = rangesIn();
-          await dressCode(code);
-          const afterRepeat = rangesIn();
-          return code.querySelector('mark') === mark
-            && code.querySelector('#target') === target
-            && mark.firstChild === markText
-            && mark.textContent === 'f load(path):\\n    return "rea'
-            && code.dataset.lfSyntax === 'javascript'
-            && repainted.length > 0
-            && previous.every(r => !repainted.includes(r))
-            && repainted.length === afterRepeat.length
-            && repainted.every((r, i) => r === afterRepeat[i]);
-        }""")
+        assert render_anchors.redress_as(
+            page.locator("#marked code"), "javascript"
+        ) == {
+            "nodesKept": True,
+            "marked": 'f load(path):\n    return "rea',
+            "named": "javascript",
+            "repainted": True,
+            "repeatKept": True,
+        }
         assert page.locator("#breaks code").get_attribute("data-lf-syntax") is None
         assert page.locator("#breaks code").evaluate(_SYNTAX_HIGHLIGHTS) == []
 
@@ -1962,21 +1927,7 @@ def test_code_colouring_keeps_each_blocks_words_and_annotations(
             "data-lf-syntax", "python"
         )
         assert page.locator("#later code").evaluate(_SYNTAX_HIGHLIGHTS)
-        text = page.evaluate(
-            """async () => {
-              const {dressCode} = await window.__lfWidgetApi();
-              const code = document.createElement('code');
-              code.className = 'language-python';
-              code.textContent = 'old = 1';
-              document.querySelector('#later').after(
-                Object.assign(document.createElement('pre'), {id: 'rewritten'}));
-              document.querySelector('#rewritten').append(code);
-              const first = dressCode(code);
-              code.textContent = 'new = 2';
-              await Promise.all([first, dressCode(code)]);
-              return code.textContent;
-            }"""
-        )
+        text = render_anchors.dress_while_rewritten(page.locator("#later"))
         assert text == "new = 2"
         rewritten_tokens = page.locator("#rewritten code").evaluate(_SYNTAX_HIGHLIGHTS)
         assert any(t["text"] == "2" for t in rewritten_tokens), rewritten_tokens
@@ -2072,11 +2023,13 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
         card: channels(card.backgroundColor),
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
-        noteFont: noteStyle.fontFamily,
+        // Chromium keeps a family name's quotes in the computed value, Firefox drops
+        // them where the name needs none; the token keeps them as written.
+        noteFont: noteStyle.fontFamily.replace(/"/g, ''),
         noteSize: parseFloat(noteStyle.fontSize),
         codeSize: parseFloat(getComputedStyle(line).fontSize),
         sansFont: getComputedStyle(document.documentElement)
-          .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' '),
+          .getPropertyValue('--lf-sans').trim().replace(/\s+/g, ' ').replace(/"/g, ''),
         noteInset: {
           left: noteRect.left - parseFloat(noteStyle.marginInlineStart) - blockRect.left,
           right: blockRect.right - noteRect.right,
@@ -2145,13 +2098,9 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     the ink of an uncolored block, with no console error to fail the page over it; the
     known word beside it is the control.
 
-    And `syntax` promises the tokens partition the source exactly: lf-code's line
-    numbers, `hi`, and every note's `at` are counted off that partition, so a tokenizer
-    that dropped a character would slide all three with nothing on screen saying so.
-    The promise is checked at the boundary and the check throws; every language the
-    registry offers is driven through the real module, including each one against
-    another language's source, which is where a lexer meets input it was never written
-    for. It is also what a version bump of the vendored bundle has to survive."""
+    That `syntax`'s tokens partition the source exactly, in every language the registry
+    offers, and that the diff renderer has each language's grammar, is the module's own
+    promise, tested beside it (tests/runtime/syntax-round-trip.test.mjs)."""
     source = 'leaf page check "$OUTPUT" --render && cat ./review # inspect\n'
     url = serve(
         leaf_page(
@@ -2245,88 +2194,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     assert inherited["connected"], inherited
     assert inherited["after"] == ["rgb(161, 35, 69)"] * 3, inherited
 
-    langs = vocabulary_model.load_registry(serve.page_dir)["$languages"]["names"]
-    samples = [
-        'def f(x):\n    """doc\n    <b>&amp;</b>\n    """\n    return f"{x!r}"  # ok\n',
-        '# c\ncd x && ls -la | grep "a b" > /dev/null\n',
-        'leaf page check "$OUTPUT" --render\r\n\r\n# tail\r\n',
-        "\tleaf\rpage\r\ncheck ./review\n\n",
-        "cat <<'EOF'\nleaf is literal text\nEOF\n",
-        "",
-        '{"a": [1, 2, {"b": null}], "c": "<>&"}\n',
-        "@@ -1 +1 @@\n-a <b>\n+c &d\n",
-        "SELECT_MODE_SCOPE * FROM t WHERE a = 'x''y'; -- note\n",
-        '<!doctype html>\n<a href="x?a=1&b=2">t &amp; u</a>\n',
-    ]
-    bad = page.evaluate(
-        """async ([langs, samples]) => {
-          const { syntax } = await window.__lfLibImport('syntax-tokens.js');
-          const bad = [];
-          for (const lang of langs)
-            for (const src of samples) {
-              try {
-                const { tokens } = await syntax(src, lang);
-                const back = tokens.map(t => t.text).join('');
-                if (back !== src) bad.push([lang, src, back]);
-              } catch (e) { bad.push([lang, src, String(e)]); }
-            }
-          return bad;
-        }""",
-        [langs, samples],
-    )
-    assert bad == [], f"the tokenizer changed the source: {bad}"
-
-    pierre_bad = page.evaluate(
-        """async (langs) => {
-          const { parsePatchFiles } =
-            await window.__lfVendorImport('pierre-parser.esm.js');
-          const { DiffHunksRenderer, renderHTML } =
-            await window.__lfVendorImport('pierre-diffs.esm.js');
-          const { themeName } =
-            await window.__lfVendorImport('syntax.esm.js');
-          const source = [
-            'diff --git a/example.txt b/example.txt',
-            '--- a/example.txt',
-            '+++ b/example.txt',
-            '@@ -1 +1 @@',
-            '-old',
-            '+new',
-          ].join('\\n');
-          const bad = [];
-          for (const lang of langs) {
-            try {
-              const file = parsePatchFiles(source, { throwOnError: true })[0].files[0];
-              file.lang = lang;
-              const renderer = new DiffHunksRenderer({
-                theme: themeName, diffStyle: 'unified', useTokenTransformer: false,
-              });
-              const rendered = await renderer.asyncRender(file);
-              const html = renderHTML(rendered.columns.unified.map((row) => row.content));
-              if (!html.includes('new')) bad.push([lang, 'rendered no source']);
-            } catch (error) {
-              bad.push([lang, String(error)]);
-            }
-          }
-          return bad;
-        }""",
-        langs,
-    )
-    assert pierre_bad == [], f"Pierre lacks a declared language: {pierre_bad}"
     assert all(color != "rgb(161, 35, 69)" for color in inherited["before"]), inherited
-
-    heredoc = page.evaluate("""async () => {
-      const { syntax } = await window.__lfLibImport('syntax-tokens.js');
-      return (await syntax("cat <<'EOF'\\nleaf is literal text\\nEOF\\n", 'bash')).tokens;
-    }""")
-    assert any(
-        token["style"].get("color") == "var(--lf-syn-string)"
-        and "leaf is literal text" in token["text"]
-        for token in heredoc
-    )
-    assert not any(
-        token["style"].get("color") == "var(--lf-syn-name)" and "leaf" in token["text"]
-        for token in heredoc
-    )
 
 
 def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
@@ -2416,17 +2284,17 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         number["face"] == file["code"] for file in files for number in file["numbers"]
     ), [(file["code"], file["numbers"][:1]) for file in files]
 
-    reading = page.evaluate("""async () => {
-      const { readAtom, says, named } = await window.__lfWidgetApi();
-      const { textNodesUnder } = await window.__lfCheckApi();
+    drawing = page.locator("#patch > [data-lf-gen]")
+    words = render_anchors.words_drawn(drawing)
+    said, named = page_words.says(drawing), page_words.named(drawing)
+    path = "gateway/limits.py"
+    stat = drawing.locator(".lf-diff-stat").first.text_content()
+    reading = page.evaluate("""() => {
       const drawing = document.querySelector('#patch > [data-lf-gen]');
-      const segments = textNodesUnder(document)
-        .filter(({node}) => drawing.contains(node));
       const reference = document.createElement('pre');
       reference.textContent = 'literal evidence';
       document.querySelector('main').append(reference);
       const rendered = drawing.querySelector('code[data-code]');
-      const statText = drawing.querySelector('.lf-diff-stat').textContent;
       const leafFont = getComputedStyle(reference).fontFamily;
       const leafFontSize = getComputedStyle(reference).fontSize;
       const leafLineHeight = getComputedStyle(reference).lineHeight;
@@ -2435,20 +2303,8 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
       const pageBackground = getComputedStyle(document.body).backgroundColor;
       reference.remove();
       return {
-        segmentCount: segments.length,
-        saysPath: says(readAtom, drawing).includes('gateway/limits.py'),
-        namedPath: named(readAtom, drawing).includes('gateway/limits.py'),
-        saysStat: says(readAtom, drawing).includes(statText),
-        namedStat: named(readAtom, drawing).includes(statText),
-        lineNumberWords: segments
-          .filter(({node}) => node.parentElement?.closest('.lf-diff-line-comment'))
-          .map(({node}) => node.data),
-        separatorText: segments
-          .filter(({node}) => node.parentElement?.closest('[data-separator]'))
-          .map(({node}) => node.data),
-        namedSeparators: [...drawing.querySelectorAll('[data-separator]')]
-          .map(s => s.textContent.trim())
-          .filter(text => named(readAtom, drawing).includes(text)),
+        separators: [...drawing.querySelectorAll('[data-separator]')]
+          .map(s => s.textContent.trim()),
         font: getComputedStyle(rendered).fontFamily,
         fontSize: getComputedStyle(rendered).fontSize,
         lineHeight: getComputedStyle(rendered).lineHeight,
@@ -2461,18 +2317,19 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         backgroundIsSeparateFromPage: leafBackground !== pageBackground,
       };
     }""")
-    assert reading["segmentCount"] > 0, "the passage assertion read no diff text"
+    assert words, "the passage assertion read no diff text"
     # The parser supplies the visible file path: the drawing says it, and names none of
     # it as the author's words.
-    assert reading["saysPath"] and not reading["namedPath"], reading
-    assert reading["saysStat"] and not reading["namedStat"], reading
-    assert reading["lineNumberWords"] == [], (
-        f"line number chrome entered the page reading: {reading}"
+    assert path in said and path not in named, (said, named)
+    assert stat in said and stat not in named, (said, named)
+    line_number_words = [word["text"] for word in words if word["lineComment"]]
+    assert line_number_words == [], (
+        f"line number chrome entered the page reading: {line_number_words}"
     )
     # A separator's count of hidden lines is said, as the change counts are, so a
     # comment can point at it, and named nowhere as the author's words.
-    assert reading["separatorText"], reading
-    assert reading["namedSeparators"] == [], reading
+    assert [word for word in words if word["separator"]], words
+    assert [text for text in reading["separators"] if text in named] == [], named
     assert reading["font"] == reading["leafFont"], reading
     assert reading["fontSize"] == reading["leafFontSize"] == "13.5px", reading
     assert reading["lineHeight"] == reading["leafLineHeight"] == "20px", reading
@@ -2569,7 +2426,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     select(page, *ends)
     copied = "  burst: 20\n  burst: 40\n  window: 60"
     assert page.evaluate("getSelection().toString()") == copied
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     page.keyboard.press("ControlOrMeta+C")
     assert page.evaluate("navigator.clipboard.readText()") == copied
     page.evaluate("getSelection().removeAllRanges()")
@@ -2727,39 +2584,8 @@ def test_a_restaged_shadow_tree_keeps_what_stays_and_reads_as_its_host(browser, 
             layer_widgets={"lf-late-stage.js": LATE_STAGE_MODULE},
         ),
     )
-    result = page.evaluate(
-        """async () => {
-          const {shadowStage} = await window.__lfWidgetApi();
-          const host = document.getElementById('late');
-          const container = document.createElement('div');
-          const label = document.createElement('p');
-          const input = document.createElement('input');
-          input.value = 'draft reply';
-          container.append(label, input);
-          const paint = text => { label.textContent = text; };
-          paint('Before restaging');
-          const old = document.createElement('p');
-          old.textContent = 'old reading';
-          shadowStage(host, [old, document.createComment('old stage'), container]);
-          input.focus();
-          input.setSelectionRange(2, 5);
-          const next = document.createElement('p');
-          next.textContent = 'new reading';
-          shadowStage(host, [next, container]);
-          paint('After restaging');
-          return {
-            text: [...host.shadowRoot.childNodes]
-              .filter(node => node.localName === 'p')
-              .map(node => node.textContent),
-            comments: [...host.shadowRoot.childNodes]
-              .filter(node => node.nodeType === Node.COMMENT_NODE).length,
-            rendered: container.querySelector('p').textContent,
-            focused: host.shadowRoot.activeElement === input,
-            value: input.value,
-            selection: [input.selectionStart, input.selectionEnd],
-          };
-        }"""
-    )
+    host = page.locator("#late")
+    result = render_anchors.restage(host)
     assert result == {
         "text": ["new reading"],
         "comments": 0,
@@ -2769,22 +2595,7 @@ def test_a_restaged_shadow_tree_keeps_what_stays_and_reads_as_its_host(browser, 
         "selection": [2, 5],
     }
 
-    result = page.evaluate(
-        """async () => {
-          const {shadowStage} = await window.__lfWidgetApi();
-          const {anchorForRange} = await window.__lfCheckApi();
-          const host = document.getElementById('late');
-          const first = document.createElement('p');
-          first.textContent = 'first';
-          const last = document.createElement('p');
-          last.textContent = 'last';
-          shadowStage(host, [first, last]);
-          const range = document.createRange();
-          range.setStart(first.firstChild, 0);
-          range.setEnd(last.firstChild, last.firstChild.length);
-          return anchorForRange(range);
-        }"""
-    )
+    result = render_anchors.staged_passage(host)
     assert result["element"] == "late"
     assert result["quote"] == "first last"
 
@@ -2954,31 +2765,29 @@ def test_staged_widget_controls_name_the_presses_their_owners_make(browser, serv
 def test_a_tab_inside_a_shadow_tree_no_stage_watches_still_reaches_current_location(
     browser, serve
 ):
-    """A component that makes its own shadow root, as a Web Awesome control does, moves
-    focus between its own controls with no event reaching any root dom/focus.js listens on.
-    The current location is still read once the key's task ends, so every reader of it
-    hears the move as the Tab it was."""
+    """A component that makes its own shadow root, as a page script's custom element
+    can, moves focus between its own controls with no event reaching any root
+    dom/focus.js listens on. The current location is still read once the key's task
+    ends, so every reader of it hears the move as the Tab it was."""
     page = open_page(browser, serve(DIFF_PAGE))
+    current_location.listen(page)
     page.evaluate(
-        """async () => {
+        """() => {
           const host = document.createElement("span");
           host.id = "own-root";
           host.attachShadow({ mode: "open" }).innerHTML =
             "<button id=one>one</button><button id=two>two</button>";
           document.querySelector("main").append(host);
-          const { onCurrentLocation } = await window.__lfCheckApi();
-          window.heard = [];
-          onCurrentLocation((node, cause) => window.heard.push([node?.id ?? null, cause]));
           host.shadowRoot.getElementById("one").focus();
         }"""
     )
-    page.wait_for_function("() => window.heard.some(([id]) => id === 'one')")
+    current_location.heard_on.wait(page, "one")
     page.keyboard.press("Tab")
     page.wait_for_function(
         "() => document.getElementById('own-root').shadowRoot.activeElement?.id === 'two'"
     )
-    page.wait_for_function("() => window.heard.at(-1)?.[0] === 'two'")
-    assert page.evaluate("() => window.heard.at(-1)") == ["two", "step"]
+    current_location.last_heard_on.wait(page, "two")
+    assert current_location.heard(page)[-1] == ["two", "step"]
 
 
 @pytest.mark.parametrize(
@@ -3000,8 +2809,9 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
     page = open_page(
         browser, serve(leaf_page("Focus lifetime", "<h1>Focus lifetime</h1>"))
     )
+    current_location.listen(page)
     page.evaluate(
-        """async removed => {
+        """removed => {
           const host = document.createElement('div');
           host.id = 'own-root';
           host.attachShadow({mode: 'open'}).innerHTML =
@@ -3016,33 +2826,14 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
             dialog.replaceWith(layer);
             layer.showPopover();
           }
-          const {onCurrentLocation} = await window.__lfCheckApi();
-          window.heard = [];
-          onCurrentLocation((node, cause) => window.heard.push([node?.id ?? null, cause]));
           host.shadowRoot.getElementById('one').focus();
         }""",
         removed,
     )
-    page.wait_for_function("() => window.heard.at(-1)?.[0] === 'one'")
+    current_location.last_heard_on.wait(page, "one")
     if removed in {"retained-root", "retained-immediate"}:
-        assert page.evaluate(
-            """async removed => {
-              const oldHost = document.getElementById('own-root');
-              const oldRoot = oldHost.shadowRoot;
-              const nextHost = document.createElement('div');
-              const nextRoot = nextHost.attachShadow({mode: 'open'});
-              oldHost.after(nextHost);
-              const {move} = await window.__lfCheckApi();
-              const place = removed === 'retained-immediate' ? move : (parent, node) => parent.moveBefore(node, null);
-              place(nextRoot, oldRoot.querySelector('dialog'), null);
-              place(nextRoot, oldRoot.getElementById('two'), null);
-              oldHost.id = '';
-              nextHost.id = 'own-root';
-              const preserved = nextRoot.activeElement === nextRoot.getElementById('one');
-              if (removed === 'retained-immediate') nextRoot.getElementById('two').focus();
-              return preserved;
-            }""",
-            removed,
+        assert render_anchors.move_retained(
+            page.locator("#own-root"), removed == "retained-immediate"
         )
         rendered(page)
     page.evaluate(
@@ -3074,17 +2865,17 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
             "() => { window.detachedLayer.removeAttribute('popover'); window.detachedLayer = null; }"
         )
         rendered(page)
-    assert page.evaluate("() => window.heard.at(-1)") == ["two", "move"]
-    heard = page.evaluate("() => window.heard")
-    cdp = page.context.new_cdp_session(page)
+    heard = current_location.heard(page)
+    assert heard[-1] == ["two", "move"]
+    cdp = devtools(page)
     try:
         cdp.send("HeapProfiler.collectGarbage")
     finally:
         cdp.detach()
     assert page.evaluate("() => window.oldFocus.deref() === undefined")
     page.keyboard.press("Shift")
-    page.wait_for_function("() => window.heard.at(-1)?.[0] === 'two'")
-    assert page.evaluate("() => window.heard") == heard
+    current_location.last_heard_on.wait(page, "two")
+    assert current_location.heard(page) == heard
 
 
 def test_first_entry_into_a_shadow_root_can_forward_focus(browser, serve, subtests):
@@ -3092,31 +2883,12 @@ def test_first_entry_into_a_shadow_root_can_forward_focus(browser, serve, subtes
     The final control still publishes the placement's cause without another input.
     """
     page = open_page(browser, serve(leaf_page("Focus entry", "<h1>Focus entry</h1>")))
-    page.evaluate(
-        """async () => {
-          const {onCurrentLocation} = await window.__lfCheckApi();
-          onCurrentLocation((node, cause) => window.heard?.push([node?.id ?? null, cause]));
-        }"""
-    )
     # Each arrival enters a root of its own, whose forwarding handler has not run yet.
     for arrival in ("native", "return"):
         with subtests.test(arrival=arrival):
-            page.evaluate(
-                """async arrival => {
-                  const host = document.createElement('div');
-                  const root = host.attachShadow({mode: 'open'});
-                  root.innerHTML = '<button id="one">First</button><button id="two">Next</button>';
-                  document.querySelector('main').append(host);
-                  const {focusDestination} = await window.__lfWidgetApi();
-                  window.heard = [];
-                  const one = root.getElementById('one');
-                  one.addEventListener('focus', () => root.getElementById('two').focus(), {once: true});
-                  if (arrival === 'return') focusDestination(one, 'return');
-                  else one.focus();
-                }""",
-                arrival,
-            )
-            assert page.evaluate("() => window.heard") == [
+            current_location.listen(page)
+            render_anchors.enter_forwarding(page, arrival)
+            assert current_location.heard(page) == [
                 ["two", "return" if arrival == "return" else "move"]
             ]
 
@@ -3470,7 +3242,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
         )
     page = open_page(browser, url)
     page.locator("#q").scroll_into_view_if_needed()
-    here = "() => (CSS.highlights.get('lf-mark-here')?.size ?? 0) > 0"
+    here = "() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0) > 0"
     assert not page.evaluate(here)
 
     point = mark_point(page, "lf-mark")
@@ -3488,7 +3260,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
           window.lfFrames = [];
           const sample = () => {
             window.lfFrames.push({
-              mark: (CSS.highlights.get('lf-mark-here')?.size ?? 0) > 0,
+              mark: (CSS.highlights.get('lf-mark-lit')?.size ?? 0) > 0,
               entry: document.querySelectorAll('[data-lf-target-selected]').length,
             });
             if (window.lfFrames.length < 400) requestAnimationFrame(sample);
@@ -3577,7 +3349,7 @@ def test_the_pointer_stops_claiming_a_mark_it_scrolled_past(browser, serve):
     )
     page.wait_for_function(
         f"(spot) => ({hand})(spot) !== 'pointer'"
-        " && (CSS.highlights.get('lf-mark-hover')?.size ?? 0) === 0",
+        " && (CSS.highlights.get('lf-mark-lit')?.size ?? 0) === 0",
         arg=spot,
     )
 
@@ -4155,36 +3927,7 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
             }
         },
         layer_widgets={
-            "lf-decoration.js": """
-                import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-                import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-                const FillDecoration = Mount.make(
-                  'test/DecorationFill',
-                  { args: {} },
-                  (node) =>
-                    Effect.sync(() => {
-                      node.innerHTML = `
-                        <p data-lf-gen>Generated caption.</p>
-                        <svg id="decoration-icon" data-lf-gen viewBox="0 0 20 20"
-                             width="40" height="40"><path d="M2 18L18 2" /></svg>`;
-                      return Component.noop;
-                    }),
-                );
-
-                const Decoration = Html.component({
-                  name: 'Decoration',
-                  props: Schema.Struct(widgetProps),
-                  model: Schema.Null,
-                  message: Schema.Never,
-                }).make({
-                  init: () => null,
-                  update: {},
-                  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(FillDecoration({})))),
-                });
-
-                export default defineWidget('lf-decoration', Decoration);
-            """
+            "lf-decoration.js": (WIDGET_FIXTURES / "decoration.js").read_text()
         },
     )
     _publish(serve.page_dir, 2, second, "New route and map")
@@ -4220,18 +3963,22 @@ def clearance_page(browser, serve, rail=True):
     resized(page, 1000, 700)
 
     def place_bottom(offset):
+        """Scroll the destination's foot to `offset` below the foot of the band a
+        landing may use (`landing.band`), and say where it stands: how far that band
+        stops short of the window's foot, the destination's foot, the window's height
+        and the scroll."""
+        foot = landing.band(page)["bottom"]
         return page.evaluate(
-            """async offset => {
+            """([foot, offset]) => {
               const scroller = document.scrollingElement;
               const destination = document.getElementById('destination');
-              const clear = (await window.__lfWidgetApi()).landingInsets(scroller).bottom;
               const before = destination.getBoundingClientRect();
-              scroller.scrollBy(0, before.bottom - (innerHeight - clear + offset));
+              scroller.scrollBy(0, before.bottom - (foot + offset));
               const after = destination.getBoundingClientRect();
-              return {clear, bottom: after.bottom, viewport: innerHeight,
-                scroll: scroller.scrollTop};
+              return {clear: innerHeight - foot, bottom: after.bottom,
+                viewport: innerHeight, scroll: scroller.scrollTop};
             }""",
-            offset,
+            [foot, offset],
         )
 
     return page, place_bottom
@@ -4265,15 +4012,12 @@ def test_thread_travel_keeps_its_passage_above_the_bottom_reading_clearance(
     covered = place_bottom(clear["clear"] / 2)
     assert covered["bottom"] <= covered["viewport"]
     assert covered["bottom"] > covered["viewport"] - covered["clear"]
-    clear_band = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).landingInsets("
-        "document.scrollingElement).bottom"
-    )
+    foot = landing.band(page)["bottom"]
     page.keyboard.press("t")
     page.wait_for_function(
-        """clear => document.getElementById('destination').getBoundingClientRect().bottom
-            <= innerHeight - clear + .5""",
-        arg=clear_band,
+        """foot => document.getElementById('destination').getBoundingClientRect().bottom
+            <= foot + .5""",
+        arg=foot,
     )
     assert page.evaluate("() => document.scrollingElement.scrollTop") != pytest.approx(
         covered["scroll"], abs=1
@@ -5098,6 +4842,14 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         Boolean(at.closest('.lf-diff-thread-outlet .lf-page-thread'));
     }"""
 
+    def press_marker(section, row):
+        # The marker stands in a fixed box anchored to the row it stands by. Chromium
+        # scrolls the page to bring such a box into view, Firefox doesn't, so the row
+        # comes into view first and the page draws the marker beside it.
+        row.scroll_into_view_if_needed()
+        rendered(page)
+        page.locator(marker.format(section)).click()
+
     with subtests.test(case="walk"):
         entries = page.evaluate("history.length")
         page.keyboard.press("t")
@@ -5110,7 +4862,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator("#walked .lf-diff-file summary")).to_be_in_viewport()
 
     with subtests.test(case="press"):
-        page.locator(marker.format("pressed")).click()
+        press_marker("pressed", page.locator("#pressed .lf-diff-file summary"))
         drawn = page.locator(f"#pressed [data-lf-datum='{line}']")
         expect(drawn).to_be_in_viewport()
         expect(drawn).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
@@ -5119,10 +4871,9 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         expect(page.locator("#pressed .lf-diff-file summary")).to_be_in_viewport()
 
     with subtests.test(case="earlier data"):
-        page.locator(marker.format("earlier")).click()
-        expect(
-            page.locator("#earlier .lf-diff-file > details").nth(1)
-        ).to_have_attribute("open", "")
+        file = page.locator("#earlier .lf-diff-file > details").nth(1)
+        press_marker("earlier", file.locator("summary"))
+        expect(file).to_have_attribute("open", "")
         expect(page.locator(".lf-margin-preview .lf-anchor-status")).to_have_text(
             "Earlier data"
         )
@@ -5237,12 +4988,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         expect(row("folded")).to_be_visible()
         expect(row("direct-fold")).to_be_visible()
         # A pass while the popover stands open still finds no seat for it.
-        page.locator("#tip").evaluate(
-            """tip => {
-              tip.showPopover();
-              tip.dispatchEvent(new Event('lf-layout', {bubbles: true}));
-            }"""
-        )
+        render_anchors.show_popover(page.locator("#tip"))
         rendered(page)
         expect(row("tip")).to_be_hidden()
         page.locator("#tip").evaluate("tip => tip.hidePopover()")
@@ -5275,7 +5021,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             '<lf-option id="pick-one-a" label="Option A">Option A</lf-option>'
             "</lf-options></lf-group>"
             '<lf-group id="card-two" label="Second decision">'
-            "<p>Second card prose.</p>"
+            "<p>Second card prose with enough words to reach across the card.</p>"
             '<lf-options id="pick-two">'
             '<lf-option id="pick-two-a" label="Option B">Option B</lf-option>'
             "</lf-options></lf-group>"
@@ -5327,19 +5073,17 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     page = open_page(browser, url)
     resized(page, 800, 800)
 
-    # Forward steps in authored order, so two steps reach card three.
+    # Forward steps in authored order: one step reaches card two (comment pin).
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-two")).to_be_visible()
-    page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
 
     def row(key):
         return page.locator(f'.lf-margin-cluster[data-lf-margin-for="{key}"]')
 
-    # Both hidden cards' markers stay withheld; only the active card's On Me shows.
+    # Hidden cards' markers stay withheld; the active card's comment pin shows.
     expect(row("card-one")).to_be_hidden()
-    expect(row("card-two")).to_be_hidden()
-    active_marker = row("card-three").locator(".lf-margin-marker")
+    expect(row("card-three")).to_be_hidden()
+    active_marker = row("card-two").locator(".lf-margin-marker")
     expect(active_marker).to_be_visible()
     # The arriving card slides in tilted unless the steps came faster than its motion, as
     # they do on a fast machine, and the margin places the marker by the card it measures.
@@ -5349,7 +5093,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
         ".some((el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'paused'))"
     )
     margins_laid_out(page)
-    active_card = page.locator("#card-three").bounding_box()
+    active_card = page.locator("#card-two").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
     # The marker stands where it can be pressed, not under the deck's sticky bar.
     assert active_marker.evaluate(
@@ -5360,6 +5104,13 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
           return marker.contains(hit);
         }"""
     )
+
+    # Stepping to card three (uncommented, status-only On Me off-rail) withholds all three.
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-three")).to_be_visible()
+    expect(row("card-one")).to_be_hidden()
+    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
     # Opening card one's thread from the Threads panel reveals card one with both its
     # thread and On Me entries, and withholds card three.
@@ -5419,7 +5170,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     entries = page.evaluate("history.length")
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
@@ -5541,23 +5292,7 @@ def test_passage_at_either_shadow_host_edge_excludes_its_words(browser, serve):
         ),
     )
     page.evaluate("() => document.getElementById('late').stage()")
-    quotes = page.evaluate(
-        """async () => {
-          const {anchorForRange} = await window.__lfCheckApi();
-          const paragraph = document.querySelector('#before').firstChild;
-          const host = document.querySelector('#late');
-          const range = document.createRange();
-          range.setStart(paragraph, 0);
-          range.setEnd(host, 0);
-          const before = anchorForRange(range).quote;
-          const afterParagraph = document.querySelector('#after').firstChild;
-          // An empty light DOM has just offset zero, before its shadow words.
-          // Put the trailing endpoint outside the host to exclude those words.
-          range.setStartAfter(host);
-          range.setEnd(afterParagraph, afterParagraph.length);
-          return [before, anchorForRange(range).quote];
-        }"""
-    )
+    quotes = render_anchors.quotes_beside(page.locator("#late"))
     assert quotes == ["The words before it.", "The words after it."]
 
 
@@ -5741,7 +5476,9 @@ new file mode 120000
         viewport={"width": 390 if mobile else 1280, "height": 900}, has_touch=mobile
     )
     page = open_page(browser, url, context=context)
-    result = page.evaluate("""async () => {
+    rename = "old-name.js → new-name.js"
+    rename_said = (rename in page_words.says(page), rename in page_words.named(page))
+    result = page.evaluate("""() => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
       const drawing = host.querySelector(':scope > [data-lf-gen]');
@@ -5749,7 +5486,6 @@ new file mode 120000
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
-      const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.hasAttribute('data-lf-rendered'),
         error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
@@ -5774,8 +5510,6 @@ new file mode 120000
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         lines: [...(drawing?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
-        saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
-        namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),
       };
     }""")
     assert result == {
@@ -5824,9 +5558,10 @@ new file mode 120000
             "target",
             "binary-target",
         ],
-        "saysRename": True,
-        "namedRename": False,
     }
+    # The rename's words are said, as the change counts are, and named nowhere as the
+    # author's words.
+    assert rename_said == (True, False), rename_said
 
     for path, side, text in [
         ("type-change", "old", "before"),
@@ -5853,15 +5588,10 @@ new file mode 120000
         )
         expect(outlet.locator(".lf-response-control")).to_be_focused()
         page.keyboard.press("Escape")
-        assert (
-            page.locator("lf-diff").evaluate(
-                """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-                  resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
-                    .element.textContent.trim())""",
-                [path, "source", side, 1],
-            )
-            == text
-        )
+        diff = page.locator("lf-diff").get_attribute("id")
+        datum = json.dumps([path, "source", side, 1], separators=(",", ":"))
+        at = anchors.resolved(page, {"element": diff, "datum": datum})
+        assert (at["passage"], at["words"]) == (False, text)
         expect(
             page.locator(f'lf-diff [data-lf-datum=\'["{path}","file"]\']')
         ).to_have_count(1)
@@ -5918,44 +5648,7 @@ LATE_STAGE = {
     "shadow": True,
     "example": '<lf-late-stage id="example"><p>Words.</p></lf-late-stage>',
 }
-LATE_STAGE_MODULE = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const AttachStage = Mount.make(
-  'test/LateStageAttach',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-late-stage');
-      if (host) {
-        host.stage = () => {
-          const authored = node.querySelector('[data-lf-authored]') ?? node;
-          shadowStage(host, [...authored.childNodes]);
-        };
-      }
-      return Component.noop;
-    }),
-);
-
-const LateStage = Html.component({
-  name: 'LateStage',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachStage({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-late-stage', LateStage);
-"""
+LATE_STAGE_MODULE = (WIDGET_FIXTURES / "late-stage.js").read_text()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -6060,23 +5753,7 @@ def test_a_host_made_in_another_window_holds_its_declared_root(browser, serve):
         layer_widgets={"lf-framed-stage.js": "export {};"},
     )
     page = open_page(browser, url)
-    found = page.evaluate(
-        """async () => {
-          const { shadowStage } = await import('/runtime/widget-api.js');
-          const { queryAllUnder } = await import('/runtime/dom/shadow.js');
-          const frame = document.body.appendChild(document.createElement('iframe'));
-          const host = frame.contentDocument.createElement('lf-framed-stage');
-          document.body.append(host);
-          const words = document.createElement('p');
-          shadowStage(host, [words]);
-          const found = (root) => queryAllUnder(root, 'p').includes(words);
-          return {
-            foreign: !(host instanceof Element),
-            itself: found(host),
-            body: found(document.body),
-          };
-        }"""
-    )
+    found = render_anchors.foreign_host_query(page)
     assert found == {"foreign": True, "itself": True, "body": True}
 
 
@@ -6097,23 +5774,7 @@ def test_a_presentation_that_changes_no_mark_builds_none(browser, serve):
     )
     page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
-    built = page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          const own = CSS.highlights.set.bind(CSS.highlights);
-          let built = 0;
-          CSS.highlights.set = (name, value) => {
-            if (name === 'lf-mark') built++;
-            return own(name, value);
-          };
-          for (let n = 0; n < 10; n++) {
-            api.presentDocument();
-            await api.whenDocumentPresented();
-          }
-          CSS.highlights.set = own;
-          return built;
-        }"""
-    )
+    built = render_anchors.marks_built_over(page, 10)
     assert built == 0, built
 
 
@@ -6413,19 +6074,8 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": 900, "height": 600})
     # A draft written on the passage, which the page opens again on a visit.
-    page.evaluate(
-        """async () => {
-          const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-          const load = (path) => import(new URL(path, new URL(boot, location.href)).href);
-          const {saveDraft} = await load('runtime/records/drafts.js');
-          const {DRAFT_FORMAT} = await load('runtime/state/kernel-facts.js');
-          const {anchorKey} = await load('runtime/base/anchor-coordinate.js');
-          const anchor = {element: 'both', quote: 'match starts here and ends inside'};
-          saveDraft('comment:' + anchorKey(anchor), 'My draft words', {
-            format: DRAFT_FORMAT, anchor, revision: 1, suggest: false, about: null,
-            drawing: null, touched: Date.now(),
-          });
-        }"""
+    render_anchors.keep_comment_draft(
+        page, "both", "match starts here and ends inside", "My draft words"
     )
     page.add_init_script(script=HEARD_AS_IT_STARTS)
     page.goto(page.url)
@@ -6437,12 +6087,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
             f"the draft's box stayed closed; the page heard as it started: {heard}"
         ) from closed
     page.evaluate("() => scrollTo(0, 0)")
-    page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          api.bringBackSurfaceOf(document.querySelector('.lf-anchored-comment-box'), 'instant');
-        }"""
-    )
+    anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.
     rendered(page)
     start = page.evaluate(
@@ -6905,16 +6550,8 @@ def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(browser, serve)
         f"""() => [...(CSS.highlights.get('lf-mark') ?? [])]
           .some((range) => range.startContainer.parentElement === ({inner})())"""
     )
-    page.evaluate(
-        """async () => {
-          const { shadowStage } = await import('/runtime/widget-api.js');
-          const host = document.createElement('lf-late-stage');
-          host.innerHTML = '<p id="inner">The staged section.</p>';
-          shadowStage(host, [...host.childNodes]);
-          await new Promise(requestAnimationFrame);
-          host.id = 'late';
-          document.getElementById('late').replaceWith(host);
-        }"""
+    render_anchors.stage_again(
+        page.locator("#late"), '<p id="inner">The staged section.</p>'
     )
     box = page.evaluate(f"() => ({inner})().getBoundingClientRect().toJSON()")
     assert _rest_on(page, box)
@@ -7096,20 +6733,10 @@ STAGED_QUOTE = (
     + "<p>After.</p>"
     * 4
 )
-# A host of the same declared tag, staged alike through the public `shadowStage` while
-# it stands apart, then put in the first one's place in a later task, so nothing the
-# staging did reads the page after the swap. A script's element mounts no widget
-# module, so the script stages it itself.
-STAGE_AGAIN = """async () => {
-  const { shadowStage } = await import('/runtime/widget-api.js');
-  const host = document.createElement('lf-late-stage');
-  host.innerHTML = '<p id="inside">Words inside the stage hold the passage.</p>';
-  shadowStage(host, [...host.childNodes]);
-  await new Promise(requestAnimationFrame);
-  await new Promise(requestAnimationFrame);
-  host.id = 'late';
-  document.getElementById('late').replaceWith(host);
-}"""
+# What a host of the same declared tag stages in the first one's place
+# (`render_anchors.stage_again`). A script's element mounts no widget module, so the
+# script stages it itself.
+STAGED_AGAIN = '<p id="inside">Words inside the stage hold the passage.</p>'
 # Each range a highlight paints: its words, and whether they still stand in the page.
 PAINTED = """(name) => [...(CSS.highlights.get(name) ?? [])]
   .map((range) => [String(range), range.startContainer.isConnected])"""
@@ -7138,7 +6765,7 @@ def test_a_mark_in_a_widget_staged_again_moves_to_the_new_stage(browser, serve):
     page.mouse.move(1, 1)
     page.evaluate("() => document.getElementById('late').stage()")
     page.wait_for_function(f"() => ({MARKED})() === 'inside the stage hold'")
-    page.evaluate(STAGE_AGAIN)
+    render_anchors.stage_again(page.locator("#late"), STAGED_AGAIN)
     # Read once, after the passes the swap queued have painted: a reader asking would
     # settle placement and hide the fault.
     rendered(page)
@@ -7168,7 +6795,7 @@ def test_a_draft_in_a_widget_staged_again_moves_to_the_new_stage(browser, serve)
     page.wait_for_function(f"() => ({PAINTED})('lf-pending').length > 0")
     page.mouse.move(1, 1)
     words = page.evaluate(PAINTED, "lf-pending")
-    page.evaluate(STAGE_AGAIN)
+    render_anchors.stage_again(page.locator("#late"), STAGED_AGAIN)
     rendered(page)
     assert page.evaluate(PAINTED, "lf-pending") == words
 
@@ -7558,41 +7185,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
 # A widget whose words read as the page's prose (`verbatim`), staged in a
 # declared shadow tree as it connects.
 VERBATIM_STAGE = {**LATE_STAGE, "verbatim": True}
-STAGED_ON_CONNECT = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageNow = Mount.make(
-  'test/StagedOnConnect',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-late-stage');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const StagedOnConnect = Html.component({
-  name: 'StagedOnConnect',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-late-stage', StagedOnConnect);
-"""
+STAGED_ON_CONNECT = (WIDGET_FIXTURES / "stage-at-connect.js").read_text()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -7697,7 +7290,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         (tree["x"] + tree["width"] / 2, tree["y"] + tree["height"] - 40),
         (listed["x"] + 1, listed["y"]),
     )
-    anchor = page.evaluate(SELECTED_ANCHOR)
+    anchor = anchors.selected_passage(page)
     assert anchor and anchor["quote"] == "listed here.", anchor
 
     passage = page.evaluate(WORD_AT, ["both", "passage"])
@@ -7707,9 +7300,9 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (passage["x"] + 1, passage["y"]), (end["right"] - 1, end["y"]))
-        anchor = page.evaluate(SELECTED_ANCHOR)
+        anchor = anchors.selected_passage(page)
         assert anchor and anchor["quote"] == quote, anchor
-        assert anchor.get("detached"), anchor
+        assert anchor["detached"], anchor
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

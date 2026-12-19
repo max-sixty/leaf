@@ -1,13 +1,13 @@
 "Control stability, browser shell, accessibility, and ring tests."
 
 import pytest
+from in_page import render_controls
 from journeys.test_render_controls import (
     LIVE_SAMPLE_PAGE,
 )
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
-    Traffic,
     holding,
     leaf_page,
     open_page,
@@ -20,6 +20,7 @@ from render_harness import (
 
 from leaf.source.render_probes import PROBE_POLL_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import raised_errors
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -51,9 +52,9 @@ def _whole_and_apart(*marks):
 def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction):
     """Every badge on a control stays whole beside the others, a two-digit count among
     them: a margin entry's count and unread dot, in the rail and as a pin, and the
-    leaf's count, news and error, which are wider together than the leaf, clear inside
-    the panel in its row and on the folded tile's outline, in either direction
-    (`.lf-badges`, controls.css)."""
+    Leaf icon's count, news and error, which are wider together than the Leaf icon,
+    clear inside the panel in its row and on the folded tile's outline, in either
+    direction (`.lf-badges`, controls.css)."""
     source = leaf_page(
         "Badges",
         '<p id="answered">Twelve answers wait here.</p><p id="asked">One question.</p>',
@@ -102,13 +103,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
 
     resized(page, 1440, 900)
     # Two errors, so one waits unseen in the menu while the row's field says the other.
-    page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          api.raiseError('Not saved');
-          api.raiseError('Not sent');
-        }"""
-    )
+    raised_errors.raise_all(page, ["Not saved", "Not sent"])
     leaf = page.locator(".lf-fp-leaf > .lf-badges")
     marks = [
         leaf.locator(name)
@@ -129,7 +124,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
         stands = page.evaluate(_BADGE_STANDING, [m.element_handle() for m in marks])
         if rest == "row":
             # In the row the panel's card clips what crosses its edge, so each badge
-            # stands clear inside it, whichever end of the row the leaf stands at.
+            # stands clear inside it, whichever end of the row the Leaf icon stands at.
             assert all(clear >= 4 - 0.5 for clear in stands["clear"]), stands
         else:
             # Folded, each badge is centred on the tile's outline: one at a corner on
@@ -137,7 +132,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
             assert all(abs(off) <= 1 for off in stands["outline"]), stands
 
 
-# How each of the leaf's badges stands against the panel's card: how far its box
+# How each of the Leaf icon's badges stands against the panel's card: how far its box
 # stands inside the card's edges (`clear`), and how far the centre of its end, a
 # circle the badge's height across, stands from the card's outline, a rectangle
 # with rounded corners (`outline`, positive outside).
@@ -165,8 +160,8 @@ _BADGE_STANDING = """marks => {
 def _dot_places(browser, serve, events, counted):
     """How far each control's dot stands from the left end of its badges' row, on a
     page whose controls show a count or none: the margin entry for `answered` in the
-    rail and as a pin, and the folded leaf. Each reading finds the row and its dot in
-    one call, since the runtime redraws an entry's badges."""
+    rail and as a pin, and the Leaf icon of the folded panel. Each reading finds the row
+    and its dot in one call, since the runtime redraws an entry's badges."""
     source = leaf_page(
         "Dots", '<p id="answered">Answers wait here.</p><p id="asked">A question.</p>'
     )
@@ -199,8 +194,8 @@ def _dot_places(browser, serve, events, counted):
 def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
     """A control's dot stands where it stood without a count once a count shows beside
     it: a margin entry's unread dot beside its count of threads, in the rail and as a
-    pin, and the folded leaf's news dot beside its count of what is On me (`.lf-badges`,
-    controls.css)."""
+    pin, and the news dot of the folded panel's Leaf icon beside its count of what is
+    On me (`.lf-badges`, controls.css)."""
     answer = {
         "kind": "comment",
         "author": "agent",
@@ -241,9 +236,10 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     browser, serve, subtests
 ):
     """A margin entry's count badge wears accent blue for threads and agent workflows,
-    user green (`--lf-ok-ink`, matching the leaf's On Me count) when any item awaits
-    the user, and neutral ink otherwise. It stands on the top-right corner across rail,
-    pin, and leaf, keeping clear of the window's edge on a flush 390px block."""
+    user green (`--lf-ok-ink`, matching the Leaf icon's On Me count) when any item
+    awaits the user, and neutral ink otherwise. It stands on the top-right corner across
+    rail, pin, and Leaf icon, keeping clear of the window's edge on a flush 390px
+    block."""
     source = leaf_page(
         "Count colours and corner",
         '<p id="fyi">Two non-question threads.</p>'
@@ -313,19 +309,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
         },
     ]
     page = open_page(browser, serve(source, events=events))
-    page.evaluate(
-        """async () => {
-          const { registerContribution } = await window.__lfCheckApi();
-          registerContribution({
-            key: 'counted-custom',
-            target: document.querySelector('#custom'),
-            read: () => ({
-              entries: [{ key: 'batch', glyph: 'B', label: 'Batch', count: 2 }],
-            }),
-            activate: () => {},
-          });
-        }"""
-    )
+    render_controls.contribute_counted_batch(page)
 
     leaf_count = page.locator(".lf-fp-leaf .lf-fp-badge")
     leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
@@ -337,8 +321,8 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     expect(leaf_dot).to_be_visible()
     expect(custom_count).to_have_text("2")
 
-    # Geometry: count sits right of dot across leaf, rail, and pin, and stays clear of
-    # the 390px right edge including its 2px paper ring.
+    # Geometry: count sits right of dot across Leaf icon, rail, and pin, and stays clear
+    # of the 390px right edge including its 2px paper ring.
     assert leaf_count.bounding_box()["x"] > leaf_dot.bounding_box()["x"]
     for width, place in ((1440, "rail"), (700, "pin")):
         resized(page, width, 900)
@@ -455,39 +439,10 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     <div id="practice-popover" popover><input></div>
     <iframe title="Authored embedded page" srcdoc="<p>Embedded content is allowed</p>"></iframe>
     <script type="module">
-      import {{ focusDestination, scrollIntoView }} from '/runtime/widget-api.js';
-      const {{ closeNativeLayer, showNativeLayer }} = await window.__lfCheckApi();
-      window.leafNavigation = {{ closeNativeLayer, focusDestination, scrollIntoView, showNativeLayer }};
       for (const input of document.querySelectorAll('dialog input, [popover] input'))
         input.autofocus = true;
       window.leafFocusEvents = [];
       document.addEventListener('focusin', event => leafFocusEvents.push(event.target.id), true);
-      window.addEventListener('message', event => {{
-        if (event.data === 'close-child-modal') {{
-          closeNativeLayer(document.querySelector('#practice-inner-modal'));
-          closeNativeLayer(document.querySelector('#practice-modal'));
-          parent.postMessage({{type: 'closed-child-modal', focused: document.hasFocus()}}, '*');
-          return;
-        }}
-        if (event.data !== 'attempt-child-focus') return;
-        leafFocusEvents.length = 0;
-        document.dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}}));
-        scrollIntoView(document.querySelector('#deep-control'));
-        focusDestination(document.querySelector('#deep-control'), 'move');
-        focusDestination(document.querySelector('#svg-control'), 'move');
-        const dialog = document.querySelector('#practice-modal');
-        for (const modal of [true, false]) {{
-          showNativeLayer(dialog, {{modal}});
-          closeNativeLayer(dialog);
-        }}
-        const popover = document.querySelector('#practice-popover');
-        showNativeLayer(popover);
-        closeNativeLayer(popover);
-        parent.postMessage({{
-          type: 'attempted-child-focus', focused: document.hasFocus(),
-          activated: navigator.userActivation.hasBeenActive, focusEvents: leafFocusEvents,
-        }}, '*');
-      }});
     </script>
   </template>
 </lf-sample>
@@ -500,10 +455,12 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     )
     expect(sample.locator(".lf-sample-status")).to_have_text("")
     child = sample.locator("iframe").element_handle().content_frame()
-    # The practice script takes the runtime's layer calls after an await. The sample
-    # stands below the fold, and Chrome stops animation frames in an off-screen
-    # sandboxed frame, so the wait polls on a timer rather than on frames.
-    child.wait_for_function("() => window.leafNavigation", polling=PROBE_POLL_MS)
+    # The sample stands below the fold, and Chrome stops animation frames in an
+    # off-screen sandboxed frame, so the wait for the practice script polls on a timer
+    # rather than on frames. Leaf's moves the script makes come from the module the
+    # test runs in the sample's page (`answer_focus_attempts`).
+    child.wait_for_function("() => window.leafFocusEvents", polling=PROBE_POLL_MS)
+    render_controls.answer_focus_attempts(child)
     assert child.evaluate(
         """() => {
           try { parent.document; return false; }
@@ -547,20 +504,8 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
       for (const type of ['focusin', 'scroll'])
         document.addEventListener(type, event => outerTransitions.push(type), true);
     }""")
-    child.evaluate("""() => {
-      const {closeNativeLayer, focusDestination, scrollIntoView, showNativeLayer} = window.leafNavigation;
-      leafFocusEvents.length = 0;
-      focusDestination(document.querySelector('#child-control'), 'move');
-      scrollIntoView(document.querySelector('#deep-control'));
-      focusDestination(document.querySelector('#deep-control'), 'move');
-      focusDestination(document.querySelector('#svg-control'), 'move');
-      const dialog = document.querySelector('#practice-modal');
-      showNativeLayer(dialog);
-      closeNativeLayer(dialog);
-      const popover = document.querySelector('#practice-popover');
-      showNativeLayer(popover);
-      closeNativeLayer(popover);
-    }""")
+    child.evaluate("leafFocusEvents.length = 0")
+    render_controls.move_without_input(child)
     page.evaluate(
         "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
     )
@@ -619,14 +564,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     # reclaimed input. A return into another modal also escapes ancestor inertness.
     sample.scroll_into_view_if_needed()
     child.locator("#child-control").click()
-    child.evaluate("""() => {
-      const {focusDestination, showNativeLayer} = leafNavigation;
-      for (const id of ['practice-modal', 'practice-inner-modal']) {
-        const dialog = document.getElementById(id);
-        showNativeLayer(dialog);
-        focusDestination(dialog.querySelector('input'), 'move');
-      }
-    }""")
+    render_controls.open_nested_modals(child)
     expect(child.locator("#practice-inner-modal input")).to_be_focused()
     outer.click()
     scroll_settled(page)
@@ -659,24 +597,10 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     child.locator("#child-control").click()
     scroll_settled(page)
     before = page.evaluate("scrollY")
-    child.evaluate("""() => {
-      const {closeNativeLayer, focusDestination, showNativeLayer} = leafNavigation;
-      const popover = document.querySelector('#practice-popover');
-      showNativeLayer(popover);
-      focusDestination(popover.querySelector('input'), 'move');
-      closeNativeLayer(popover);
-    }""")
+    render_controls.close_own_popover(child, False)
     expect(child.locator("#child-control")).to_be_focused()
     assert page.evaluate("scrollY") == before
-    child.evaluate("""() => {
-      const {closeNativeLayer, focusDestination, showNativeLayer} = leafNavigation;
-      focusDestination(document.body, 'move');
-      document.body.blur();
-      const popover = document.querySelector('#practice-popover');
-      showNativeLayer(popover);
-      focusDestination(popover.querySelector('input'), 'move');
-      closeNativeLayer(popover);
-    }""")
+    render_controls.close_own_popover(child, True)
     assert child.evaluate("document.activeElement === document.body")
     assert page.evaluate("scrollY") == before
 
@@ -687,7 +611,6 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     sample = page.locator("#first-practice")
     expect(sample.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     held = []
     event_url = child.evaluate("new URL('api/event', document.baseURI).href")
     page.route(event_url, lambda route: held.append(route))

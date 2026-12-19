@@ -4,7 +4,8 @@ import json
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from in_page import focus, render_reactions, walk_words
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -31,7 +32,6 @@ from render_cases_widgets import (
 from render_harness import (
     PANEL,
     PREVIEW,
-    RELEASE_FOCUS,
     ROOT,
     accessible_details,
     available_commands,
@@ -56,6 +56,7 @@ from render_harness import (
     selection_field,
     sending,
     suggestion_control,
+    tab_onto,
     told,
     wait_for_revision,
     write,
@@ -70,7 +71,8 @@ from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.in_page import layout_passes
 
 # The keys of the bar's other responses, in each engine.
 ENGINES = pytest.mark.parametrize(
@@ -292,7 +294,7 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     # its emoji again takes it back.
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
     surface = bar
     expect(item).to_have_count(1)
@@ -325,7 +327,7 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     thumb = bar.locator('.lf-react[data-lf-emoji="👍"]')
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
     with sending(page, "the reaction"):
         thumb.click()
@@ -337,7 +339,7 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     painted(page, ["how-store"])
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
     expect(thumb).to_have_attribute("aria-pressed", "true")
     with sending(page, "the take-back"):
@@ -357,7 +359,7 @@ def test_an_open_picker_shows_a_reaction_another_tab_puts_on(browser, serve):
         select_paragraph(page, "#how-store")
         bar = page.locator(".lf-anchored-comment-box")
         expect(bar).to_be_visible()
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("e")
         thumb = bar.locator('.lf-react[data-lf-emoji="👍"]')
         expect(thumb).to_have_attribute("aria-pressed", "false")
@@ -376,7 +378,7 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
     """The shortcut unfolds the comment's reactions before digits become live."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("e")
 
     surface = page.locator(".lf-anchored-comment-box")
@@ -438,12 +440,11 @@ def test_selected_reactions_wear_the_user_green_face(browser, serve, scheme):
 
     # The press applied, and not merely delivered, before the reopen below asks for the row
     # again. `round_trip` ends on what the page has heard back, and the margin renders that
-    # state after it; a render taken over an open options row says so on
-    # `lf-margin-entry-options-closed`, which is what takes the row away. A reopen placed in that
-    # gap presses `e` at a cluster the arriving state is about to rebuild, so the row either
-    # never opens or is closed under the press. The wait on the wire comes first because a
-    # post the browser has not reported yet is not pending, and a trip that ends before the
-    # press is in the wire leaves nothing for `told` to wait on either.
+    # state after it. A reopen placed in that gap presses `e` at a cluster the arriving
+    # state is about to rebuild, so the row either never opens or is closed under the
+    # press. The wait on the wire comes first because a post the browser has not reported
+    # yet is not pending, and a trip that ends before the press is in the wire leaves
+    # nothing for `told` to wait on either.
     def stands(press):
         with sending(page, "the reaction"):
             press()
@@ -549,10 +550,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     page.keyboard.press("ArrowRight")
     expect(surface.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
     # The options stand whole around the ring, so a step says no position.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     assert (
         surface.locator(".lf-response-control:visible, .lf-react:visible").evaluate_all(
             """els => new Set(els.map(el => {
@@ -597,7 +595,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     page.keyboard.press("Escape")
     page.evaluate("() => getSelection().removeAllRanges()")
     page.mouse.move(0, 0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     assert "reaction.open" not in available_commands(page)
     page.keyboard.press("e")
     rendered(page)
@@ -712,7 +710,8 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
 
     Existing suggestion actions stay in the complete Page Map inventory instead of
     displacing reactions or adding an overflow detour. Pointer and keyboard activation
-    still invoke the declared reaction with its target intact.
+    still invoke the declared reaction with its target intact, and hand the user back to
+    the action the reactions stood in place of, as Escape does.
     """
     page = open_page(browser, serve(SUGGESTION_PAGE))
     resized(page, width, 900)
@@ -751,6 +750,31 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
         {"element": "sug-refill"},
     )
     expect(item.locator(MARGIN_RESPONSES)).to_have_count(0)
+    expect(accept).to_be_focused()
+
+
+def test_the_reactions_hand_the_user_back_to_the_option_they_stood_in_place_of(
+    browser, serve
+):
+    """Reactions raised from an option other than the cluster's primary hand the user
+    back to that option as they go, by Escape or by a reaction pressed. A press whose
+    reaction opens a thread there, which folds the option behind More, lands on More."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    resized(page, 1440, 900)
+    item = page.locator('[data-lf-margin-for="sug-refill"]')
+    reject = item.locator('[data-lf-margin-entry-key="reject"]')
+    item.locator('[data-lf-margin-entry-key="accept"]').focus()
+    page.keyboard.press("ArrowRight")
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    page.keyboard.press("Escape")
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    with sending(page, "the reaction 2 chose"):
+        page.keyboard.press("2")
+    expect(item.locator(":scope > .lf-margin-more")).to_be_focused()
 
 
 def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, serve):
@@ -799,6 +823,39 @@ def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serv
     page.keyboard.press("c")
     expect(choices).to_have_count(0)
     expect(page.locator("leaf-text")).not_to_be_focused()
+
+
+FIELD_PAGE = leaf_page(
+    "a suggestion beside a field",
+    """
+<h1 id="h">Feeder notes</h1>
+<p id="replace">The camera survey found two dead zones.
+  <lf-suggestion id="sug-refill">
+    <lf-old>Refill every feeder each morning.</lf-old>
+    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
+  </lf-suggestion></p>
+<p><label>Feeder <input id="feeder" type="text"></label></p>
+""",
+)
+
+
+def test_focus_entering_a_field_puts_the_margin_s_reactions_away_and_stays(
+    browser, serve
+):
+    """Focus that enters a box taking letters while the margin's reactions stand, as a
+    page's script moving it there, puts them away as Escape does, so the user's typing
+    goes into the box rather than choosing a reaction. They went there, so they stay."""
+    page = open_page(browser, serve(FIELD_PAGE))
+    item = page.locator('[data-lf-margin-for="sug-refill"]')
+    focus_item(page, "#sug-refill")
+    page.keyboard.press("e")
+    expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
+    field = page.locator("#feeder")
+    field.focus()
+    expect(item.locator(MARGIN_RESPONSES)).to_have_count(0)
+    expect(field).to_be_focused()
+    page.keyboard.type("12")
+    expect(field).to_have_value("12")
 
 
 def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serve):
@@ -851,9 +908,9 @@ def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
     more.click()
     expect(item).to_have_attribute("data-lf-options-open", "")
 
-    # Nor does the raise that finds the fold already open: standing the choices in a
-    # cluster the user unfolded for themselves borrows it, and `openMarginEntryOptions` is
-    # a no-op there, so putting them down leaves the fold where the press found it.
+    # Nor does the raise that finds the fold already open: the choices stand in a cluster
+    # the user unfolded for themselves without changing its fold, so putting them down
+    # leaves the fold where the press found it.
     item.locator('[data-lf-margin-entry-key="accept"]').focus()
     page.keyboard.press("e")
     expect(item.locator(f"{MARGIN_RESPONSES}:visible")).to_have_count(6)
@@ -1015,16 +1072,6 @@ FIELD_BOX = """(t) => {
   return {w, h, r, over: intrusion - inset, scrolls: t.scrollHeight > t.clientHeight + 1};
 }"""
 
-# The band a float may stand in, in viewport terms: the window the page shows over the
-# columns it stands across, from its head to any chrome over those columns, such as the
-# panel's row under the page column (dom/geometry.js, `shownWindow`), inside the gutters.
-FLOAT_ROOM = """async (selector) => {
-  const {left, right} = document.querySelector(selector).getBoundingClientRect();
-  const shown = (await window.__lfWidgetApi()).shownWindow({across: {left, right}});
-  return {top: shown.top, bottom: shown.bottom,
-          right: Math.min(innerWidth, document.body.getBoundingClientRect().right) - 8};
-}"""
-
 
 def test_the_response_field_grows_across_its_box(browser, serve):
     """A one-line note uses the shared action corner. A longer one uses the width of
@@ -1058,7 +1105,7 @@ def test_the_response_field_grows_across_its_box(browser, serve):
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
     rendered(page)  # placeBox answers the input a frame later
-    room = page.evaluate(FLOAT_ROOM, ".lf-anchored-comment-box")
+    room = render_reactions.float_room(page.locator(".lf-anchored-comment-box"))
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
     assert bounds and room["top"] <= bounds["y"], (room, bounds)
@@ -1265,12 +1312,10 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     expect(page.locator("#frame")).not_to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    anchors = page.locator(".lf-visual-action").evaluate_all(
-        "controls => controls.map(control => control.lfAnchor)"
-    )
+    anchors = render_reactions.targets.all(page.locator(".lf-visual-action"))
     assert sorted(anchors, key=json.dumps) == sorted(
         [
-            {"element": "flow"},
+            {"element": "flow", "part": None},
             {"element": "flow", "part": "node:S"},
             {"element": "flow", "part": "node:H"},
             {"element": "flow", "part": "node:U"},
@@ -1462,7 +1507,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    assert proxies.evaluate("node => node.lfAnchor") == {"element": "unlinked"}
+    assert render_reactions.target(proxies) == {"element": "unlinked", "part": None}
     # Each press moves focus to an element beside which the empty box may rest where
     # the margin has room, as it does beside the slider at this width; a raised bar is
     # one that is not resting.
@@ -1758,13 +1803,8 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     )
     control.focus()
     control.evaluate("control => { window.lfRetainedVisualControl = control; }")
-    page.evaluate(
-        """async () => {
-          const visual = document.querySelector('#flow');
-          visual.parts.find(part => part.id === 'outer').label = 'Outer revised';
-          visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    visual = page.locator("#flow")
+    render_reactions.relabel_part(visual, "outer", "Outer revised")
 
     page.wait_for_function(
         "() => window.lfRetainedVisualControl.textContent.endsWith('Outer revised')"
@@ -1779,33 +1819,10 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     expect(page.locator("#flow #outer")).to_be_focused()
     page.evaluate("() => window.lfRetainedVisualControl.focus()")
 
-    page.evaluate(
-        """async () => {
-          const visual = document.querySelector('#flow');
-          visual.parts.reverse();
-          visual.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
-    page.wait_for_function(
-        """() => JSON.stringify(
-          [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.element === 'flow')
-            .map(node => node.lfAnchor.part ?? null)
-        ) === JSON.stringify([null, 'html', 'inner', 'outer'])"""
-    )
-    order = page.evaluate(
-        """() => [...document.querySelectorAll('.lf-visual-action')]
-                .filter(node => node.lfAnchor.element === 'flow')
-                .map(node => node.lfAnchor.part ?? null)"""
-    )
-    assert order == [None, "html", "inner", "outer"]
-    assert page.evaluate(
-        """() => window.lfRetainedVisualControl.isConnected &&
-          document.activeElement === window.lfRetainedVisualControl &&
-          [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.element === 'flow').at(-1) ===
-              window.lfRetainedVisualControl"""
-    )
+    render_reactions.reverse_parts(visual)
+    render_reactions.parts_for_are.wait(page, "flow", [None, "html", "inner", "outer"])
+    retained = page.evaluate_handle("window.lfRetainedVisualControl").as_element()
+    assert render_reactions.focused_last_for(retained, "flow")
 
 
 def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
@@ -1905,14 +1922,10 @@ def test_a_picture_a_control_comes_to_hold_loses_its_proxy_and_regains_it(
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    moved = """role => {
-      const wrap = document.querySelector('#wrap');
-      if (role) wrap.setAttribute('role', role); else wrap.removeAttribute('role');
-      wrap.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }"""
-    page.evaluate(moved, "button")
+    wrap = page.locator("#wrap")
+    render_reactions.take_role(wrap, "button")
     expect(proxies).to_have_count(0)
-    page.evaluate(moved, None)
+    render_reactions.take_role(wrap, None)
     expect(proxies).to_have_count(1)
 
 
@@ -1940,56 +1953,12 @@ def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, se
                 }
             },
             layer_widgets={
-                "lf-staged.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const Stage = Mount.make(
-  'test/ReactionStaged',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-staged');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const Staged = Html.component({
-  name: 'ReactionStaged',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(Stage({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-staged', Staged);
-"""
+                "lf-staged.js": (WIDGET_FIXTURES / "inner-shadow-staged.js").read_text()
             },
         ),
     )
-    page.evaluate(
-        """async () => {
-          const root = document.querySelector('#patch').shadowRoot;
-          for (const id of ['shadow-first', 'shadow-second']) {
-            const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            picture.id = id;
-            picture.setAttribute('viewBox', '0 0 20 20');
-            root.append(picture);
-          }
-          document.querySelector('#patch').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    patch = page.locator("#patch")
+    render_reactions.stage_pictures(patch, ["shadow-first", "shadow-second"])
     controls = page.locator(".lf-visual-action")
     expect(controls).to_have_count(2)
     expect(page.locator(".lf-visual-actions")).to_have_count(1)
@@ -1997,11 +1966,7 @@ export default defineWidget('lf-staged', Staged);
     second.focus()
     expect(second).to_be_focused()
 
-    page.evaluate(
-        """async () => {
-          document.querySelector('#patch').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }"""
-    )
+    layout_passes.layout_changed(patch)
     expect(second).to_be_focused()
 
 
@@ -2020,10 +1985,10 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # Narrower than any layout of the flow, so the drawing laid out for it still
     # scrolls in its box. That drawing wraps the boxes' labels, and their controls keep
     # the words' spaces.
-    page.evaluate("() => { window.lfDrawn = document.querySelector('#flow svg'); }")
+    page.evaluate("() => { window.drawnFlow = document.querySelector('#flow svg'); }")
     diagram.evaluate("element => { element.style.width = '100px'; }")
     page.wait_for_function(
-        "() => document.querySelector('#flow svg') !== window.lfDrawn"
+        "() => document.querySelector('#flow svg') !== window.drawnFlow"
     )
     expect(start.locator("tspan")).to_have_count(2)
 
@@ -2077,12 +2042,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # The registered provider declares geometry changes inside the same SVG host.
     # That publication invalidates the native attachment without a scroll callback.
     before_part, before_field = start.bounding_box(), bar.bounding_box()
-    page.evaluate("""async () => {
-      const diagram = document.querySelector('#flow');
-      const part = diagram.lfParts.read().find(part => part.id === 'node:S').element;
-      part.setAttribute('transform', (part.getAttribute('transform') ?? '') + ' translate(0 60)');
-      diagram.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }""")
+    render_reactions.move_part(page.locator("#flow"), "node:S")
     rendered(page)
     after_part, after_field = start.bounding_box(), bar.bounding_box()
     assert (
@@ -2097,10 +2057,12 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     # replaces the part the field is about; the field keeps its draft and the user's
     # place in it (floating-response.js says where it stands).
     page.keyboard.type("Why here?")
-    page.evaluate("() => { window.lfDrawn = document.querySelector('#flow svg'); }")
+    page.evaluate("() => { window.drawnFlow = document.querySelector('#flow svg'); }")
     diagram.evaluate("element => { element.style.removeProperty('width'); }")
     rendered(page)
-    assert page.evaluate("() => document.querySelector('#flow svg') !== window.lfDrawn")
+    assert page.evaluate(
+        "() => document.querySelector('#flow svg') !== window.drawnFlow"
+    )
     expect(bar).to_be_visible()
     expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator(".lf-response-control")).to_have_js_property(
@@ -2222,12 +2184,7 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(part).to_be_focused()
     part.evaluate("node => { window.lfReturnedVisualTarget = node; }")
-    page.evaluate(
-        """() => new Promise(resolve => {
-          document.dispatchEvent(new CustomEvent('lf-layout'));
-          queueMicrotask(() => queueMicrotask(resolve));
-        })"""
-    )
+    layout_passes.layout_changed(page.locator("html"))
     assert page.evaluate(
         """() => window.lfReturnedVisualTarget.isConnected &&
           window.lfReturnedVisualTarget.matches(':focus')"""
@@ -2333,7 +2290,7 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
     # Open each thread before measuring its message nodes, and leave the message the
     # view stands on, whose focus would offer its control.
     open_panel_thread(page, root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     assert strip(latest).evaluate("s => s.getBoundingClientRect().height") == 0
     assert (
@@ -2348,7 +2305,7 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
         "data-lf-emoji", "🤔"
     )
     open_panel_thread(page, quiet_root)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.mouse.move(4, 4)
     for mid in (quiet_latest, quiet_first):
         assert strip(mid).evaluate("s => s.getBoundingClientRect().height") == 0
@@ -2602,7 +2559,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.tap()
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    cdp = context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def centre(emoji):
         box = strip.locator(f'.lf-react[data-lf-emoji="{emoji}"]').bounding_box()
@@ -2745,8 +2702,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
     }"""
     # The trigger stands ringed from the keyboard as it is pressed, a ring the platform
     # would otherwise carry onto the reaction the press puts the user on.
-    page.keyboard.press("Shift")
-    trigger.focus()
+    tab_onto(trigger)
     assert trigger.evaluate("node => node.matches(':focus-visible')")
     trigger.click()
     selected = strip.locator('.lf-react[data-lf-emoji="👍"]')

@@ -4,8 +4,9 @@ the page's words."""
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import anchors
 from model_folds import leaf_page
-from render_harness import SELECTED_ANCHOR, open_page
+from render_harness import open_page
 
 
 def _ages_page():
@@ -31,5 +32,5 @@ def test_an_age_is_quoted_by_the_time_its_author_wrote(engine, request, serve):
     box = age.bounding_box()
     # Its first word, the figure.
     page.mouse.dblclick(box["x"] + 6, box["y"] + box["height"] / 2)
-    anchor = page.evaluate(SELECTED_ANCHOR)
+    anchor = anchors.selected_passage(page)
     assert anchor and anchor["quote"] == "recent run", anchor

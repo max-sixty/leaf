@@ -6,7 +6,8 @@ import json
 import re
 
 import pytest
-from interact_support import add_test_widget
+from in_page import landing, projection_reading_position
+from interact_support import WIDGET_FIXTURES, add_test_widget
 from playwright.sync_api import expect
 from render_cases_interaction import (
     BOXLESS_SECTION_PAGE,
@@ -20,7 +21,6 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
-    LANDING_TOP,
     holding,
     leaf_page,
     open_page,
@@ -108,25 +108,24 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
     expect(reading).to_be_in_viewport()
     # The first word at or below the landing band, and where it stands; in a figure,
     # how far through its height the band cuts it.
-    word_at_band = f"""async (word) => {{
-      const band = {LANDING_TOP};
+    word_at_band = """([word, band]) => {
       const reading = document.getElementById('live-reading');
-      if (reading.localName === 'svg') {{
+      if (reading.localName === 'svg') {
         const box = reading.getBoundingClientRect();
-        return {{top: (band - box.top) / box.height}};
-      }}
+        return {top: (band - box.top) / box.height};
+      }
       const text = reading.firstChild;
       const range = document.createRange();
-      for (const match of text.data.matchAll(/\\S+/g)) {{
+      for (const match of text.data.matchAll(/\\S+/g)) {
         if (word && match[0] !== word) continue;
         range.setStart(text, match.index);
         range.setEnd(text, match.index + match[0].length);
         const rect = range.getClientRects()[0];
         if (word || (rect.top + rect.bottom) / 2 >= band)
-          return {{word: match[0], top: rect.top}};
-      }}
-    }}"""
-    before = page.evaluate(word_at_band, None)
+          return {word: match[0], top: rect.top};
+      }
+    }"""
+    before = page.evaluate(word_at_band, [None, landing.band(page)["top"]])
     # The revision lands once the resize's rendering has ended, so it reads as news.
     rendered(page)
     (serve.page_dir / "index.html").write_text(second)
@@ -134,7 +133,7 @@ def test_live_revision_keeps_the_visible_semantic_reading(browser, serve, where)
     expect(page).to_have_title("Live second")
     expect(page.locator("#live-new-4")).to_contain_text("New finding 4")
     rendered(page)
-    after = page.evaluate(word_at_band, before.get("word"))
+    after = page.evaluate(word_at_band, [before.get("word"), landing.band(page)["top"]])
     assert after["top"] == pytest.approx(
         before["top"], abs=0.01 if where == "figure" else 4
     ), (before, after)
@@ -172,10 +171,10 @@ def test_a_revision_keeps_the_paragraph_under_a_focused_stuck_tab(browser, serve
     scroll_settled(page)
     rendered(page)
     expect(tab).to_be_focused()
-    assert tab.evaluate("""async tab => {
-        const {stuckBox, seenRect} = await window.__lfCheckApi();
-        return Boolean(stuckBox(tab) && seenRect(tab, new Map()));
-    }"""), "the tab strip did not stick over the panel"
+    stuck = projection_reading_position.stuck_in(tab)
+    assert stuck["box"] is not None and stuck["seen"], (
+        "the tab strip did not stick over the panel"
+    )
     landmark = page.evaluate("""() => [...document.querySelectorAll('#first p')].find(
         p => p.getBoundingClientRect().top >= 200).id""")
     reading = page.locator(f"#{landmark}")
@@ -219,11 +218,10 @@ def test_a_box_fixed_in_the_window_rides_every_scroll_and_an_anchored_one_does_n
     )
     page.evaluate("document.scrollingElement.scrollTop = 0")
     rendered(page)
-    assert page.evaluate("""async () => {
-        const {stuckBox} = await window.__lfCheckApi();
-        const ask = (id) => stuckBox(document.querySelector(`#${id} button`))?.id ?? null;
-        return [ask("column"), ask("card"), ask("held")];
-    }""") == ["column", None, None]
+    assert [
+        projection_reading_position.stuck_in(page.locator(f"#{box} button"))["box"]
+        for box in ("column", "card", "held")
+    ] == ["column", None, None]
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -360,25 +358,8 @@ def test_taking_back_a_place_just_read_moves_nothing(browser, serve, edge):
         ),
     )
     resized(page, 900, 700)
-    moved = page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          const cut = document.getElementById('cut');
-          const edge = api.landingBand(document.scrollingElement).top;
-          const words = document.createRange();
-          words.selectNodeContents(cut);
-          const last = [...words.getClientRects()].filter((r) => r.height).at(-1);
-          // The edge stands a third of the way down the block's last line of text.
-          document.scrollingElement.scrollBy({
-            top: last.top + last.height / 3 - edge, behavior: 'instant',
-          });
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const before = document.scrollingElement.scrollTop;
-          api.restorePlace(api.capturePlace(null), null);
-          await new Promise((r) => requestAnimationFrame(r));
-          return document.scrollingElement.scrollTop - before;
-        }"""
-    )
+    # The edge stands a third of the way down the block's last line of text.
+    moved = projection_reading_position.place_round_trip(page.locator("#cut"))
     assert moved == pytest.approx(0, abs=1)
 
 
@@ -402,28 +383,8 @@ def test_a_place_in_a_wrapped_heading_follows_the_line_the_user_saw(browser, ser
         ),
     )
     resized(page, 900, 700)
-    moved = page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          const cut = document.getElementById('cut');
-          const text = cut.firstChild;
-          const edge = api.landingBand(document.scrollingElement).top;
-          const at = text.data.indexOf('ends here');
-          const tail = document.createRange();
-          tail.setStart(text, at);
-          tail.setEnd(text, at + 'ends here'.length);
-          const line = tail.getClientRects()[0];
-          document.scrollingElement.scrollBy({
-            top: line.top + line.height / 3 - edge, behavior: 'instant',
-          });
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const before = tail.getClientRects()[0].top;
-          const place = api.capturePlace(null);
-          cut.style.maxWidth = 'none';
-          api.restorePlace(place, null);
-          await new Promise((r) => requestAnimationFrame(r));
-          return tail.getClientRects()[0].top - before;
-        }"""
+    moved = projection_reading_position.place_through_rewrap(
+        page.locator("#cut"), "ends here"
     )
     assert moved == pytest.approx(0, abs=1)
 
@@ -502,40 +463,7 @@ def test_revision_changes_follow_authored_text_into_declared_shadow_trees(
     declarations["lf-shadow-reading"]["shadow"] = True
     registry_path.write_text(json.dumps(declarations))
     (package / "widgets" / "lf-shadow-reading.js").write_text(
-        """import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, sourceText, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
-
-const StageReading = Mount.make(
-  "test/ShadowReadingStage",
-  { args: { words: Schema.String } },
-  (node, initial) =>
-    Effect.sync(() => {
-      const host = node.closest("lf-shadow-reading");
-      if (!host) return Component.noop;
-      const paragraph = document.createElement("p");
-      paragraph.textContent = initial.words;
-      shadowStage(host, [paragraph]);
-      return Component.noop;
-    }),
-);
-
-const ShadowReading = Html.component({
-  name: "ShadowReading",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.onMount(
-      StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
-    ))),
-});
-
-export default defineWidget("lf-shadow-reading", ShadowReading);
-"""
+        (WIDGET_FIXTURES / "shadow-reading.js").read_text()
     )
     reading = "The shadow-rendered passage is the user's stable semantic landmark."
     first = leaf_page(
@@ -563,15 +491,9 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
     before = paragraph.evaluate("el => el.getBoundingClientRect().top")
 
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    view = page.evaluate(
-        """() => {
-          for (const key of Object.keys(sessionStorage))
-            if (key.endsWith('lf-view')) return JSON.parse(sessionStorage[key]).page;
-          return null;
-        }"""
-    )
-    assert view["quote"].startswith(reading), view
-    assert view["element"] == "shadow-reading", view
+    saved = projection_reading_position.saved_place(page)
+    assert saved["quote"].startswith(reading), saved
+    assert saved["element"] == "shadow-reading", saved
 
     revised = first.replace(
         '<lf-shadow-reading id="shadow-reading">',
@@ -837,17 +759,7 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
     if newer_reading:
         # Interleave at the announced handover, before its deferred restoration. The
         # platform input supersedes that restoration just as a trackpad gesture does.
-        page.evaluate("""async () => {
-          const regions = await window.__lfCheckApi();
-          const stop = regions.watchReadingRegionTransitions(({phase, shifted}) => {
-            if (phase !== 'shift' || !shifted.some(({region}) => region?.host.id === 'reading'))
-              return;
-            stop();
-            document.body.dispatchEvent(new WheelEvent('wheel', {deltaY: 500, bubbles: true}));
-            scrollTo({top: 1900, behavior: 'instant'});
-            window.laterReading = scrollY;
-          });
-        }""")
+        projection_reading_position.scroll_at_handover(page, "reading", 1900)
 
     resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#reading"), "flow")
@@ -855,8 +767,9 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
 
     expect(control).to_be_focused()
     if newer_reading:
-        assert page.evaluate("() => window.laterReading") > 1000
-        assert page.evaluate("() => scrollY === window.laterReading"), (
+        later = projection_reading_position.later_reading(page)
+        assert later > 1000
+        assert page.evaluate("() => scrollY") == later, (
             "a queued scroll behavior restore must yield to the user's later reading"
         )
         return
@@ -932,31 +845,7 @@ def test_revision_does_not_move_an_offset_between_bounded_region_owners(browser,
         "<div data-scroll-body><button>Control</button></div>"
         "</lf-owned-scroll>",
     }
-    module = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-// The authored scroller is the widget's reading region, drawn with its mark.
-const OwnedScroll = Html.component({
-  name: 'OwnedScroll',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.span.attr('data-lf-authored', '').style({ display: 'contents' }).children(
-      (h.props.children ?? []).map((child) =>
-        typeof child !== 'string' && 'data-scroll-body' in child.attrs
-          ? drawSource(h, child, { attrs: { 'data-lf-scroll': 'body' } })
-          : drawSource(h, child),
-      ),
-    ))),
-});
-
-export default defineWidget('lf-owned-scroll', OwnedScroll);
-"""
+    module = (WIDGET_FIXTURES / "owned-scroll.js").read_text()
     active = """
 <div style="height: 250px"></div>
 <lf-owned-scroll id="active-region">
@@ -1049,15 +938,12 @@ def test_the_reading_position_restores_onto_a_section_that_draws_no_box(browser,
     # object directly; pagehide stores the same capture for document travel, which gives
     # the test a view of it without adding a second diagnostic representation.
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    view = page.evaluate("""() => {
-      for (const k of Object.keys(sessionStorage))
-        if (k.endsWith('lf-view')) return JSON.parse(sessionStorage[k]).page;
-      return null; }""")
-    assert view and view["element"] == "wrap", (
-        f"the landmark was not the boxless wrapper: {view}"
+    saved = projection_reading_position.saved_place(page)
+    assert saved["element"] == "wrap", (
+        f"the landmark was not the boxless wrapper: {saved}"
     )
-    assert view["quote"].startswith("Held"), (
-        f"v2 still holds this quote, so the section branch never ran: {view}"
+    assert saved["quote"].startswith("Held"), (
+        f"v2 still holds this quote, so the section branch never ran: {saved}"
     )
 
     stamp_page(d, KEPT_SECTION_PAGE, "two")
@@ -1131,7 +1017,9 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
         f"**{picture_path}" if late == "picture" else "**/api/files/notes",
         lambda route: held.append(route),
     )
-    page.goto(f"{live_url(url)}#arrival")
+    # In Firefox the held picture keeps the document's load event from firing, so the
+    # navigation ends at its commit and the test waits on the hold.
+    page.goto(f"{live_url(url)}#arrival", wait_until="commit")
     holding(page, held, 1, "the late file")
     # The page arrives, and lands the section, before what stands above it draws.
     wait_until_ready(page, through="presented")
@@ -1145,9 +1033,11 @@ def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late
         expect(
             page.get_by_role("textbox", name="File contents", exact=True)
         ).to_contain_text("Line 59 of the notes.")
-    landed = page.evaluate(
-        "async () => document.getElementById('arrival').getBoundingClientRect().top"
-        f" - {LANDING_TOP}"
+    landed = (
+        page.locator("#arrival").evaluate(
+            "arrival => arrival.getBoundingClientRect().top"
+        )
+        - landing.band(page)["top"]
     )
     assert abs(landed) < 2, f"the section stands {landed}px from the landing edge"
 
@@ -1156,12 +1046,14 @@ def test_a_drawing_beside_a_document_out_of_view_stays_the_place(browser, serve)
     """The window's top edge cuts a tall chart whose section also holds a text document
     below the window. The section holds that document's words whether or not the
     window shows them, so the chart, not the section, is the place, and restoring it
-    after the document grows below keeps the chart where it was."""
+    after the heading above grows and the document grows below keeps the chart where
+    it was. The browser's own scroll anchoring is off, so only the restore holds it."""
     url = serve(
         leaf_page(
             "drawing beside a document",
             """
-<h1>Drawing beside a document</h1>
+<style>html { overflow-anchor: none; }</style>
+<h1 id="title">Drawing beside a document</h1>
 <p>A paragraph above the figure section, long enough to read as a place in the page.</p>
 <section id="fig">
 <svg id="chart" width="600" height="1200" viewBox="0 0 600 1200" role="img"
@@ -1176,20 +1068,7 @@ second line of the notes document, also long enough to quote as a place
         )
     )
     page = open_page(browser, url)
-    moved = page.evaluate(
-        """async () => {
-          const entry = new URL(document.querySelector("script[data-lf-entry]").dataset.lfEntry, location.href);
-          const R = await import(new URL("runtime/readings/reading-place.js", entry).href);
-          const chart = document.getElementById("chart");
-          scrollTo(0, chart.getBoundingClientRect().top + scrollY + 100);
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const before = chart.getBoundingClientRect().top;
-          const place = R.capturePlace(null);
-          document.getElementById("notes").style.paddingBottom = "2000px";
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          R.restorePlace(place, null, () => true);
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return Math.round(chart.getBoundingClientRect().top - before);
-        }"""
+    moved = projection_reading_position.place_through_growth(
+        page.locator("#chart"), "title", "notes"
     )
     assert moved == 0, f"restoring the place moved the chart {moved}px"

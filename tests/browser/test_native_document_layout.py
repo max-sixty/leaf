@@ -2,6 +2,7 @@
 activate."""
 
 import pytest
+from in_page import native_document_layout
 from playwright.sync_api import expect
 from render_harness import (
     displayed,
@@ -286,11 +287,7 @@ def test_annotations_read_the_native_prose_track_with_authored_geometry(
           transform:scale(.85);transform-origin:top left}}</style>""",
     )
     page = open_page(browser, serve(source))
-    reading = page.evaluate("""async () => {
-      const {proseRect}=await import('/runtime/readings/content-layout.js');
-      const prose=document.querySelector('#prose').getBoundingClientRect();
-      return {computed:proseRect(),actual:{left:prose.left,right:prose.right}};
-    }""")
+    reading = native_document_layout.prose_track(page.locator("#prose"))
     assert reading["computed"]["left"] == pytest.approx(
         reading["actual"]["left"], abs=0.5
     )

@@ -5,13 +5,13 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import response_reference
+from in_page import focus, threads_targets
+from interact_support import WIDGET_FIXTURES, response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
 from render_harness import (
     EXAMPLE_PACKAGES,
-    RELEASE_FOCUS,
     any_owner_entry,
     clocked,
     cursor_at,
@@ -42,7 +42,8 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -373,7 +374,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
         page.keyboard.down("Alt")
         found[name].append(seen(point))
         page.keyboard.up("Alt")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("l")
     expect_design_mode(page)
     for name, point in places.items():
@@ -410,7 +411,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     page.keyboard.down("Alt")
     chrome.append(seen(heading))
     page.keyboard.up("Alt")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("l")
     expect_design_mode(page)
     chrome.append(seen(heading))
@@ -484,21 +485,14 @@ def test_a_boxless_widget_in_a_reply_still_shows_the_parts_it_paints(browser, se
     page = open_page(browser, url)
     resized(page, 1280, 900)
     open_panel_thread(page, "tv-decisioned")
-    parts = page.evaluate(
-        """async () => {
-             const { shownParts } = await window.__lfCheckApi();
-             const el = document.querySelector('.lf-fp-view #tv-decision');
-             return { boxless: el.getBoundingClientRect().height === 0,
-                      display: getComputedStyle(el).display,
-                      parts: shownParts(el).map((p) => p.id || p.localName) };
-           }"""
-    )
-    assert parts["boxless"], (
-        f"the widget draws as {parts['display']!r}, so it has a box of its own and "
+    widget = page.locator(".lf-fp-view #tv-decision")
+    drawn = threads_targets.drawing(widget)
+    assert drawn["height"] == 0, (
+        f"the widget draws as {drawn['display']!r}, so it has a box of its own and "
         "the fallback below was never reached — the project layer's rule lost to one "
         "the shipped theme states at a weight a bare tag selector cannot reach"
     )
-    assert parts["parts"], (
+    assert drawn["parts"], (
         "a widget an agent sent shows as nothing: no box of its own, and every part "
         "its contents paint read as the panel's apparatus"
     )
@@ -627,7 +621,7 @@ def test_original_quoted_words_remain_readable_after_the_page_rewrites_them(
     else:
         stamp_page(d, replacement, "Rewrote the plan")
     wait_for_revision(page, 2)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     card = open_from_threads(page, root["id"])
     quote = card.locator(".lf-thread-quote")
     expect(quote).to_contain_text("FINAL IMPORTANT WORDS")
@@ -761,7 +755,7 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
     on_heading = panel_comment(serve.page_dir, "Rename this?", {"element": "rollout"})
     page = open_page(clocked(browser), url)
     # The head is the panel view's: a card beside words no revision changed draws none.
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     for thread, label in (
         (on_words, "Release plan › Rollout › Canary hosts"),
         (on_lede, "Release notes"),
@@ -819,63 +813,7 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
 ):
     """Subject identity survives a rewrite; neither its label nor location is the quote."""
     old = "The original requirement keeps a human review before release. " * 12
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const Message = UiSchema.TaggedEnum({
-  Show: { label: Schema.String, words: Schema.String },
-});
-
-// `show(label, words)` on the element draws the subject anew under the same identity.
-const AttachShow = Mount.makeStream('test/QuoteSubjectShow', {}, (node) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const host = node.closest('lf-quote-subject');
-        if (host) {
-          host.show = (label, words) =>
-            Queue.offerUnsafe(queue, Message.Show({ label, words }));
-          window.quoteSubject = host;
-        }
-        return host;
-      }),
-      (host) =>
-        Effect.sync(() => {
-          if (host) delete host.show;
-        }),
-    ),
-  ),
-);
-
-const QuoteSubject = Html.component({
-  name: 'QuoteSubject',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ label: Schema.String, words: Schema.String }),
-  message: Message,
-}).make({
-  init: ($) => ({ label: 'Old plan', words: $.props.attrs?.['data-words'] ?? '' }),
-  update: {
-    Show: ($, { label, words }) => $.evolve({ label, words }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachShow())
-      .children(
-        h.p
-          .attrs(
-            datumMarks('plan', null, {
-              identity: 'plan',
-              label: model.label,
-            }),
-          )
-          .children(model.words),
-      ))),
-});
-
-export default defineWidget('lf-quote-subject', QuoteSubject);
-"""
+    module = (WIDGET_FIXTURES / "quote-subject.js").read_text()
     url = serve(
         leaf_page(
             "Retained subject words",
@@ -920,13 +858,11 @@ export default defineWidget('lf-quote-subject', QuoteSubject);
     page.evaluate(
         "window.quoteSubject.show('Old plan', 'The revised requirement uses automatic review.')"
     )
-    reading = page.evaluate(
-        """anchor => window.__lfCheckApi()
-          .then(({resolveAnchor}) => {const {kind, exact, status} = resolveAnchor(anchor);
-            return {kind, exact, status};})""",
-        comment["anchor"],
-    )
-    assert reading == {"kind": "element", "exact": False, "status": "fallback"}
+    assert threads_targets.anchor_reading(page, comment["id"]) == {
+        "kind": "element",
+        "exact": False,
+        "status": "fallback",
+    }
     card = open_from_threads(page, comment["id"])
     quote = card.locator(".lf-thread-quote")
     expect(card.locator(".lf-anchor-status")).to_have_text("Changed")

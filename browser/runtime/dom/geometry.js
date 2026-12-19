@@ -35,7 +35,7 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollport } from "../lib/scroll-range.js";
+import { scrollRange, userScrollsDown } from "../lib/scroll-range.js";
 
 
 
@@ -444,10 +444,12 @@ const edgeInset = (
   !scrollContainer(scroller) || el === scroller
     ? 0
     : insetAt(slotHolder(el, scroller), scroller, ...edge);
-const headerInset = (el         , scroller         ) => edgeInset(el, scroller, TOP);
+export const headerInset = (el         , scroller         ) =>
+  edgeInset(el, scroller, TOP);
 // The same reading at the foot, for a box sticking there (`--lf-bottom`, base.css):
 // how far above the bottom of `scroller`'s band the view of `el` ends.
-const footerInset = (el         , scroller         ) => edgeInset(el, scroller, FOOT);
+export const footerInset = (el         , scroller         ) =>
+  edgeInset(el, scroller, FOOT);
 export function visibleBand(scroller         , item                 = null) {
   const band = shownBand(scroller);
   if (!band || !item) return band;
@@ -585,7 +587,7 @@ function stickLines(sticky         , style                     ) {
   };
 }
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
-function sticks(
+export function sticks(
   sticky         ,
   style                      = getComputedStyle(sticky),
 ) {
@@ -815,9 +817,16 @@ export const markedParts = (el         )            =>
 // their look, and a part drawn inside can wear a mark of its own. A part without a
 // frame, such as an arrow with its label, wears the mark on every shape it draws
 // (element-marks.css). A line encloses nothing, though a diagonal one's box may hold
-// the whole part.
+// the whole part. Both boxes are the shapes' geometry in the part's own units, strokes
+// left out: Firefox's client box of a shape takes in its stroke, a path's widened by its
+// miter limit, so a divider ending on the frame's edge would read as reaching past it.
 function drawnFrame(part         )                 {
-  if (!isSVG(part) || !part.ownerSVGElement || part instanceof SVGGeometryElement)
+  if (
+    !isSVG(part) ||
+    !part.ownerSVGElement ||
+    !(part instanceof SVGGraphicsElement) ||
+    part instanceof SVGGeometryElement
+  )
     return null;
   let frame = part.firstElementChild;
   while (frame && !(frame instanceof SVGGeometryElement))
@@ -828,8 +837,17 @@ function drawnFrame(part         )                 {
     !frame.checkVisibility({ visibilityProperty: true, opacityProperty: true })
   )
     return null;
-  const box = frame.getBoundingClientRect();
-  const whole = part.getBoundingClientRect();
+  const own = frame.getCTM();
+  const at = part.getCTM();
+  if (!own || !at) return null;
+  // The engines answer in the legacy SVGMatrix and SVGRect, which have no
+  // `transformPoint` and no edges.
+  const { a, b, c, d, e, f } = at.inverse().multiply(own);
+  const box = carriedBox(
+    new window.DOMMatrix([a, b, c, d, e, f]),
+    window.DOMRect.fromRect(frame.getBBox()),
+  );
+  const whole = window.DOMRect.fromRect(part.getBBox());
   return holds(box, whole.left, whole.top) && holds(box, whole.right, whole.bottom)
     ? frame
     : null;
@@ -851,7 +869,7 @@ export const shownExtent = (el         ) =>
 // which keeps to its own edge. What a target draws (`inkedBox`), where its marks stand
 // (`markedBox`) and the marks a box draws round itself (element-marks.css,
 // `[data-lf-beside-marker]`) all reach by this.
-function markerReach(box         )                                  {
+export function markerReach(box         )                                  {
   const none = { left: 0, right: 0 };
   const own = getComputedStyle(box);
   if (own.display.startsWith("inline")) return none;
@@ -1531,7 +1549,7 @@ const pagePlaneRect = (box     , item         , clips           ) =>
 // it, so ordinary scrolling brings the box into layout before it carries the target on
 // screen. A box out of layout costs no layout pass, where boxes hidden beside the shown
 // ones made every pass revisit them all. `nearObserver` maintains the reading for paint
-// sets (readings/target-paint-geometry.js, `paintSet`), and starts work a widget holds until the reader nears it
+// sets (readings/target-paint-geometry.js, `paintHomes`), and starts work a widget holds until the reader nears it
 // (readings/presentation.js, `whenNear`); `nearWindow` reads it at once for a first
 // presentation, which cannot wait for the observer's first task. It clips at each
 // scroller exactly, so it calls near only what the observer will, and the observer's
@@ -1580,9 +1598,8 @@ export function verticalScroller(item         , clips           , stop          
     clipWalk(item, clips, false, stop).cuts.find(
       ({ box, scrolls }) =>
         scrolls &&
-        box.scrollHeight > box.clientHeight &&
         box.namespaceURI !== "http://www.w3.org/2000/svg" &&
-        userScrollport(getComputedStyle(box).overflowY),
+        userScrollsDown(box),
     )?.box ?? null
   );
 }

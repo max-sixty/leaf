@@ -5,7 +5,18 @@ import re
 from itertools import pairwise
 
 import pytest
-from interact_support import append_carried_log_record, append_command, wait_for
+from in_page import (
+    leaf_commands,
+    package_reader,
+    render_application_boundary,
+    thread_reading,
+    widget_preparation,
+)
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_READING,
@@ -22,7 +33,6 @@ from render_harness import (
     expect_questions_answered,
     holding,
     http_error_console,
-    issue,
     leaf_page,
     open_latest,
     open_page,
@@ -31,6 +41,8 @@ from render_harness import (
     panel_control,
     panel_menu,
     panel_settled,
+    press_visible,
+    primed,
     refuse,
     reported_browser_errors,
     round_trip,
@@ -45,46 +57,9 @@ from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
-from leaf.serving import user_views as user_views_model
-from leaf.source.render_probes import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
-
-THREAD_READER = r"""
-import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { readThreads } from '/runtime/threads.js';
-import { nameOf } from '/runtime/widget-api.js';
-const ThreadsReading = UiAtom.share(
-  Atom.make((get) => {
-    const collection = readThreads(get);
-    return {
-      collection,
-      sameReading: collection.threads === readThreads(get).threads,
-      topic: collection.threads[0] && nameOf(get, collection.threads[0]),
-      text: collection.threads.map(thread =>
-        thread.turns.map(message => message.body.text).join('\n')
-      ).join('\n'),
-    };
-  }),
-  { name: 'ThreadReader.reading' },
-);
-const ThreadReader = Html.component({
-  name: 'ThreadReader',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { reading: ThreadsReading },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const { collection, sameReading, topic, text } = h.reads.reading;
-    return drawRoot(h, (root) =>
-      root.props({ collection, sameReading, topic }).children(h.pre.children(text)));
-  },
-});
-export default defineWidget('lf-thread-reader', ThreadReader);
-"""
+from leaf_dev.in_page import route_modules
 
 THREAD_READER_DECLARATION = {
     "description": "A read-only package thread view.",
@@ -95,76 +70,6 @@ THREAD_READER_DECLARATION = {
     "content": "empty",
     "example": '<lf-thread-reader id="reader-example"></lf-thread-reader>',
 }
-
-THREAD_FILTER = r"""
-import { Atom, Command, Component, Effect, Html, Mount, Schema, Stream, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { OpenThread, readThreads } from '/runtime/threads.js';
-import { nameOf } from '/runtime/widget-api.js';
-const Message = UiSchema.TaggedEnum({
-  Filtered: { query: Schema.String },
-  Opened: { thread: Schema.String },
-});
-const FilterReading = UiAtom.share(
-  Atom.make((get) => {
-    const collection = readThreads(get);
-    return {
-      collection,
-      sameReading: collection.threads === readThreads(get).threads,
-      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(get, thread) })),
-    };
-  }),
-  { name: 'ThreadFilter.reading' },
-);
-const MirrorFilter = Mount.make(
-  'test/MirrorThreadFilter',
-  { args: { reading: Schema.Any } },
-  (host, _initial, changes) =>
-    Stream.runForEach(changes, ({ reading }) =>
-      Effect.sync(() => {
-        if (!host.isConnected) return;
-        host.collection = reading.collection;
-        host.sameReading = reading.sameReading;
-        host.updates = (host.updates ?? 0) + 1;
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-const ThreadFilter = Html.component({
-  name: 'ThreadFilter',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ query: Schema.String }),
-  message: Message,
-  reads: { reading: FilterReading },
-}).make({
-  init: ($) => ({ query: $.props.attrs?.filter ?? '' }),
-  update: {
-    Filtered: ($, { query }) => $.evolve({ query }),
-    Opened: ($, { thread }) => $.run(
-      OpenThread.make({ thread, part: 'thread' }).pipe(Command.map(() => Component.noop)),
-    ),
-  },
-  view: (h, model) => {
-    const shown = h.reads.reading.threads.filter(thread =>
-      thread.name.toLowerCase().includes(model.query.toLowerCase()));
-    return drawRoot(h, (root) => root
-      .onMount(MirrorFilter({ reading: h.reads.reading }))
-      .children(
-        h.input
-          .attr('aria-label', `Filter ${h.props.id ?? ''}`)
-          .value(model.query)
-          .on('input', ({ value }) => Message.Filtered({ query: value })),
-        h.ul.children(
-          shown.map(thread =>
-            h.li.key(thread.key).children(
-              h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
-            ),
-          ),
-        ),
-      ));
-  },
-});
-export default defineWidget('lf-thread-filter', ThreadFilter);
-"""
 
 THREAD_FILTER_DECLARATION = {
     "description": "An instance-local filter over Leaf's shared Thread reading.",
@@ -247,17 +152,12 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     assert reference["binding"] == "?"
     tabs = {row["tab"] for row in inputs + clicks + commands}
     assert len(tabs) == 1
-    # The tab its view reports name is the tab `leaf page observations --tab` reads.
-    views = wait_for(
-        lambda: user_views_model.read_user_views(serve.page_dir, None)["tabs"],
-        bool,
-        failure="the document never reported its view",
-    )
-    assert {view["tab"] for view in views} == tabs
     assert omitted
+    # Every record the fill made over the limit is omitted: its input in either engine,
+    # and in Firefox, whose driver types as an input method, the composition's end too.
+    assert "input" in {row["originalType"] for row in omitted}
     assert all(
-        row["originalType"] in {"beforeinput", "input"}
-        and row["reason"] == "record_exceeds_limit"
+        row["reason"] == "record_exceeds_limit"
         and row["bytes"] > 40_000
         and row["monotonic_ms"] >= 0
         and row["visibility"] == "visible"
@@ -274,14 +174,14 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     )
     assert not any(
         row.get("source") == "server"
-        and row["path"] in {"/api/interaction", "/api/user-view", "/api/pages"}
+        and row["path"] in {"/api/interaction", "/api/reader", "/api/pages"}
         and row["status"] < 400
         for row in rows
     )
     assert not any(
         row.get("source") == "client"
         and row.get("type") == "resource"
-        and row.get("path") in {"/api/news", "/api/user-view", "/api/pages"}
+        and row.get("path") in {"/api/news", "/api/reader", "/api/pages"}
         for row in rows
     )
 
@@ -343,22 +243,14 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
 
     # Unrelated preparation prevents global presentation proof, while the reply's
     # own rendered words are already visible. Feedback telemetry must not wait on it.
-    page.evaluate("""async () => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      const held = Promise.withResolvers();
-      window.releaseTimingPreparation = held.resolve;
-      document.querySelector('#timing-local button')
-        .dispatchEvent(new PendingTaskEvent(held.promise));
-    }""")
+    widget_preparation.prepare(page.locator("#timing-local button"), "timing")
     with page.expect_response(lambda response: trace_has(response, "reply_visible")):
         view = open_panel_thread(page, question["id"])
         expect(view.locator(".lf-msg[data-lf-author=agent] .lf-msg-text")).to_have_text(
             "The roof comes first."
         )
-    assert page.evaluate("""async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending
-        .some((region) => region.startsWith('widget:timing-local:render'))""")
-    page.evaluate("releaseTimingPreparation()")
+    assert widget_preparation.drawings_pending(page, "timing-local")
+    widget_preparation.finish(page, "timing")
     rendered(page)
     trace = observation_model.read_observations(serve.page_dir)
     submitted = next(
@@ -590,17 +482,6 @@ def activation_page(source):
     ).replace(f'<p id="live-reading">{LIVE_READING}</p>', ACTIVATION_READING)
 
 
-STARTUP_PROJECTION_WIDGET = PAGE_WIDGET.replace(
-    "      const held = globalThis.__heldLocalPresentations?.get(host.id);",
-    """\
-      if (!host.dataset.startupInvalidated) {
-        host.dataset.startupInvalidated = "1";
-        node.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
-      }
-      const held = globalThis.__heldLocalPresentations?.get(host.id);""",
-)
-
-
 def test_current_readiness_releases_a_connected_page_widget(browser, serve):
     """The readiness edge includes a late module's owner and first gesture route."""
     source = LIVE_V1.replace(
@@ -650,14 +531,14 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
     source = LIVE_V1.replace(
         '<h1 id="live-title">Live first</h1>',
         '<h1 id="live-title">Live first</h1>'
-        '<lf-local id="page-local" choice="idle"></lf-local>',
+        '<lf-local id="page-local" choice="idle" startup-task></lf-local>',
     )
     url = live_url(
         serve(
             source,
             page_files={
                 "registry.json": json.dumps(PAGE_DECLARATION),
-                "widgets/lf-local.js": STARTUP_PROJECTION_WIDGET,
+                "widgets/lf-local.js": PAGE_WIDGET,
             },
         )
     )
@@ -672,47 +553,18 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
     assert held, "the positive control did not hold the first authoritative state"
     expect(page.locator("#page-local").get_by_role("button")).to_be_disabled()
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
-    waiting = page.evaluate(
-        """async () => {
-              const runtime = await window.__lfCheckApi();
-              window.readStartupApplication = runtime.readApplication;
-              window.readStartupPresentation = runtime.readApplicationPresentation;
-              window.startupSemanticMoves = 0;
-              runtime.watchSemantic(() => {
-                window.startupSemanticMoves += 1;
-              });
-              const application = runtime.readApplication();
-              const presentation = runtime.readApplicationPresentation();
-              return {
-                phase: application.phase,
-                moves: window.startupSemanticMoves,
-                sealed: presentation.sealed,
-                pending: presentation.pending,
-                current: runtime.applicationPresented(),
-              };
-            }"""
-    )
+    render_application_boundary.count_moves(page)
+    waiting = render_application_boundary.standing(page)
     assert waiting["phase"] == "waiting"
     assert waiting["sealed"] is True
     assert waiting["pending"] == []
-    assert waiting["current"] is True
+    assert waiting["presented"] is True
 
     held.pop(0).continue_()
     wait_until_ready(page)
     expect(page.locator("#page-local").get_by_role("button")).to_be_enabled()
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
-    ready = page.evaluate(
-        """() => {
-              const application = readStartupApplication();
-              const presentation = readStartupPresentation();
-              return {
-                phase: application.phase,
-                moves: window.startupSemanticMoves,
-                sealed: presentation.sealed,
-                pending: presentation.pending,
-              };
-            }"""
-    )
+    ready = render_application_boundary.standing(page)
     assert ready["phase"] == "ready"
     assert ready["moves"] > waiting["moves"]
     assert ready["sealed"] is True
@@ -819,65 +671,32 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     expect(page.locator("#page-local")).to_have_attribute("data-delivery", "refused")
     page.unroute("**/api/event")
 
-    assert page.evaluate(
-        """async () => {
-          const api = await window.__lfCheckApi();
-          window.readLocalWidget = api.readWidget;
-          window.dispatchLocalWidget = api.dispatchWidget;
-          window.localRead = api.readAtom;
-          window.pageLocal = document.querySelector('#page-local');
-          return dispatchLocalWidget(pageLocal, {kind: 'undo', target: 'not-a-candidate'}) === null;
-        }"""
-    )
+    local = page.locator("#page-local")
+    assert render_application_boundary.undo(local, "not-a-candidate", "choose", 1) == [
+        {"sent": False, "value": None}
+    ]
     # A verb the widget does not send throws rather than vanishing without a word.
-    assert 'cannot dispatch "chose"' in page.evaluate(
-        "(() => { try {"
-        " dispatchLocalWidget(pageLocal, {kind: 'action', verb: 'chose'});"
-        " return ''; } catch (error) { return error.message; } })()"
-    )
+    refused = render_application_boundary.action_refusal(local, "chose")
+    assert refused and 'cannot dispatch "chose"' in refused
     page.locator("#page-local").get_by_role("button", name="Choose").click()
     round_trip(page)
     expect(page.locator("#page-local")).to_have_attribute("data-delivery", "accepted")
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
-    drifted = page.evaluate(
-        """() => {
-          pageLocal.id = 'drifted-local';
-          try {
-            readLocalWidget(pageLocal, localRead);
-            return '';
-          } catch (error) {
-            return error.message;
-          }
-        }"""
-    )
-    assert "has no captured widget descriptor" in drifted
-    page.evaluate("pageLocal.id = 'page-local'")
+    owner = local.element_handle()
+    owner.evaluate("node => { node.id = 'drifted-local'; }")
+    drifted = render_application_boundary.reading_refusal(owner)
+    assert drifted and "has no captured widget descriptor" in drifted
+    owner.evaluate("node => { node.id = 'page-local'; }")
 
     undo = []
     page.route("**/api/event", lambda route: undo.append(route))
-    stale_refused = page.evaluate(
-        """() => {
-          const candidate = readLocalWidget(pageLocal, localRead).actions.choose.undo[0];
-          const objectTarget = dispatchLocalWidget(pageLocal, {
-            kind: 'undo',
-            target: candidate,
-          }) === null;
-          const sent = dispatchLocalWidget(pageLocal, {
-            kind: 'undo',
-            target: candidate.attempt ?? candidate.id,
-          });
-          window.undoDelivery = sent.delivery;
-          return {
-            reading: sent.reading.state.choose.value,
-            objectTarget,
-            stale: dispatchLocalWidget(pageLocal, {
-              kind: 'undo',
-              target: candidate.attempt ?? candidate.id,
-            }) === null,
-          };
-        }"""
-    )
-    assert stale_refused == {"reading": "idle", "objectTarget": True, "stale": True}
+    target = render_application_boundary.undo_targets(local, "choose")[0]
+    # The reading Leaf answers the undo with draws it already, and the same undo again
+    # in the same task sends nothing, as it stands taken back.
+    assert render_application_boundary.undo(local, target, "choose", 2) == [
+        {"sent": True, "value": "idle"},
+        {"sent": False, "value": None},
+    ]
     holding(page, undo, 1, "the undo of the accepted choose")
     assert len(undo) == 1
     undo_attempt = undo[0].request.post_data_json["attempt"]
@@ -901,7 +720,7 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     expect(page.locator("#package-a .lf-pick")).to_have_attribute(
         "aria-checked", "true"
     )
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == readings
+    assert int(local.get_attribute("data-readings") or 0) == readings
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
 
 
@@ -910,8 +729,10 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
     browser, serve, lifetime
 ):
     """One widget owns distinct render and preparation regions across its lifetime. A
-    returning widget draws once to restore subscriptions, including after a failed
-    render."""
+    widget that leaves the document and returns keeps the state it reads current: a
+    change made while it was away shows once it is back, and one made after it returned
+    redraws it, while a return that changed nothing draws nothing. A render that fails
+    is reported once, shows its fail-soft box and settles the widget's region."""
     # The owner is removed and reattached by script below. Keep it after the page's
     # content so that neither operation moves text the reader did not ask to move.
     widget = '<lf-local id="page-local" choice="idle"></lf-local>'
@@ -934,30 +755,9 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
                 "example": '<lf-controller-stage id="stage-example"><p id="stage-words">Words</p></lf-controller-stage>',
             },
         }
-        modules["widgets/lf-controller-stage.js"] = """\
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-const StageMount = Mount.make('test/ControllerStage', { args: {} }, (host) =>
-  Effect.sync(() => {
-    if (!host.shadowRoot) shadowStage(host, [...host.childNodes]);
-    return Component.noop;
-  }),
-);
-const ControllerStage = Html.component({
-  name: 'ControllerStage',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(StageMount({})).children(drawSource(h, h.props.children ?? []))),
-});
-export default defineWidget('lf-controller-stage', ControllerStage);
-"""
+        modules["widgets/lf-controller-stage.js"] = (
+            WIDGET_FIXTURES / "controller-stage.js"
+        ).read_text()
     source = LIVE_V1.replace(
         "</main>",
         f"{widget}</main>",
@@ -975,46 +775,22 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         ),
     )
     page.locator("#page-local").evaluate("node => { window.pageLocal = node; }")
-    page.evaluate(
-        """async () => {
-          const presentation = await window.__lfCheckApi();
-          window.whenLeafPresented = presentation.whenApplicationPresented;
-          window.whenLeafRegionsPresented =
-            presentation.whenApplicationRegionsPresented;
-          window.readLeafApplication = presentation.readApplication;
-          window.readLeafPresentation = presentation.readApplicationPresentation;
-          window.heldPreparation = () => {
-            let release;
-            const promise = new Promise(resolve => { release = resolve; });
-            return {promise, release};
-          };
-        }"""
-    )
+    # Said from inside the widget, the work is its preparation.
+    button = page.locator("#page-local button")
 
     # Each piece of work said from inside one widget holds the page, so a later one
     # joins the earlier rather than superseding it.
-    pending = page.evaluate(
-        """async () => {
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          // Said from inside the widget, the work is its preparation.
-          window.prepareLocal = promise =>
-            pageLocal.querySelector('button').dispatchEvent(new PendingTaskEvent(promise));
-          window.firstPreparation = heldPreparation();
-          window.secondPreparation = heldPreparation();
-          prepareLocal(firstPreparation.promise);
-          prepareLocal(secondPreparation.promise);
-          window.preparationReady = false;
-          whenLeafPresented().then(() => { preparationReady = true; });
-          return readLeafPresentation().pending;
-        }"""
-    )
-    assert len(pending) == 2 and all(
-        region.startswith("widget:page-local:render:") for region in pending
+    widget_preparation.prepare(button, "first")
+    widget_preparation.prepare(button, "second")
+    widget_preparation.watch_presented(page, None)
+    pending = widget_preparation.presentation_pending(page)
+    assert (
+        len(pending) == widget_preparation.drawings_pending(page, "page-local") == 2
     ), pending
-    page.evaluate("firstPreparation.release('first')")
-    assert page.evaluate("preparationReady") is False
-    page.evaluate("secondPreparation.release('second')")
-    page.wait_for_function("preparationReady")
+    widget_preparation.finish(page, "first")
+    assert widget_preparation.presented_since(page, None) is False
+    widget_preparation.finish(page, "second")
+    widget_preparation.presented_since.wait(page, None)
 
     # An element that leaves gives up the work it said it had under way, and its return
     # takes none of it up again. The widget itself runs on while it is out, and stands
@@ -1031,24 +807,18 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         }""",
         lifetime,
     )
-    page.evaluate(
-        """() => {
-          window.beforeDetachedReading = Number(pageLocal.dataset.readings);
-          window.reconnectPreparation = heldPreparation();
-          prepareLocal(reconnectPreparation.promise);
-          window.beforeRemovalReady = false;
-          whenLeafPresented().then(() => { beforeRemovalReady = true; });
-          localLifetimeOwner.remove();
-        }"""
-    )
-    page.wait_for_function("beforeRemovalReady")
-    rendered(
-        page
-    )  # A removed owner's unresolved preparation no longer holds rendering.
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == page.evaluate(
-        "beforeDetachedReading"
-    )
-    assert page.evaluate("readLeafPresentation().pending") == []
+    widget_preparation.prepare(button, "reconnected")
+    widget_preparation.watch_presented(page, None)
+    before_detached = page.evaluate("""() => {
+      const readings = Number(pageLocal.dataset.readings);
+      localLifetimeOwner.remove();
+      return readings;
+    }""")
+    widget_preparation.presented_since.wait(page, None)
+    # A removed owner's unresolved preparation no longer holds rendering.
+    rendered(page)
+    assert page.evaluate("Number(pageLocal.dataset.readings)") == before_detached
+    assert widget_preparation.presentation_pending(page) == []
     detached_edit = append_command(
         serve.page_dir,
         {
@@ -1068,8 +838,8 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     )
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     rendered(page)
-    assert page.evaluate("readLeafPresentation().pending") == []
-    page.evaluate("reconnectPreparation.release('reconnected')")
+    assert widget_preparation.presentation_pending(page) == []
+    widget_preparation.finish(page, "reconnected")
     append_command(
         serve.page_dir,
         {"kind": "undo", "author": "user", "undoes": detached_edit["id"]},
@@ -1089,10 +859,10 @@ export default defineWidget('lf-controller-stage', ControllerStage);
       return {
         drawn: Number(pageLocal.dataset.readings) - readings,
         failed: Number(globalThis.__failedLocalRenders || 0),
-        pending: readLeafPresentation().pending,
       };
     }"""
-    assert page.evaluate(leave_and_return) == {"drawn": 0, "failed": 0, "pending": []}
+    assert page.evaluate(leave_and_return) == {"drawn": 0, "failed": 0}
+    assert widget_preparation.presentation_pending(page) == []
 
     # A synchronous render failure cannot escape the publisher or leave a partial
     # widget as presentation proof. The widget reports it once, shows the visible
@@ -1106,7 +876,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     expect(page.locator("#page-local .lf-error-reason")).to_have_text(
         "deliberate render failure"
     )
-    page.wait_for_function("readLeafPresentation().pending.length === 0")
+    widget_preparation.application_presented.wait(page)
     assert page.evaluate("window.__failedLocalRenders") == 1
     failure = 'leaf: <lf-local id="page-local"> failed: deliberate render failure'
     reported_browser_errors(page, failure)
@@ -1129,26 +899,18 @@ def test_preparation_waits_for_each_piece_of_work(browser, serve):
             },
         ),
     )
-    page.locator("#page-local").evaluate("""async owner => {
-      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      // Said from inside the widget, the work is its preparation.
-      window.prepare = promise =>
-        owner.querySelector('button').dispatchEvent(new PendingTaskEvent(promise));
-      prepare(new Promise((_, fail) => { window.rejectPreparation = fail; }));
-    }""")
+    # Said from inside the widget, the work is its preparation.
+    button = page.locator("#page-local button")
+    widget_preparation.prepare(button, "failing")
     page.get_by_role("button", name="Choose", exact=True).click()
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
-    page.evaluate("""() => {
-      prepare(new Promise(done => { window.releaseSibling = done; }));
-    }""")
-    page.evaluate("rejectPreparation(new Error('deliberate preparation failure'))")
-    one_frame(page)
-    assert not page.evaluate(
-        "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
-    )
-    page.evaluate("releaseSibling()")
-    rendered(page)
+    widget_preparation.prepare(button, "sibling")
+    widget_preparation.fail(page, "failing", "deliberate preparation failure")
+    # The page retires the failed work before it reports it.
     consume_browser_errors(page, "deliberate preparation failure")
+    assert not widget_preparation.preparations_settled(page)
+    widget_preparation.finish(page, "sibling")
+    rendered(page)
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
 
 
@@ -1183,99 +945,9 @@ def long_thread(page_dir, thread_id, text):
 def arrived(page, thread_id):
     """Wait until the page's thread reading holds `thread_id`, and return it. A page
     whose presentation is held can't be `told`, which waits for it."""
-    page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          window.__lfReadThreads = () => readThreads(readAtom);
-        }"""
-    )
-    page.wait_for_function(
-        "id => window.__lfReadThreads().threads.some((t) => t.id === id)",
-        arg=thread_id,
-    )
+    thread_reading.thread_row.wait(page, thread_id)
     return thread_id
 
-
-THREAD_ACTIONS = r"""
-import { Atom, Command, Html, Schema, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ThreadAction, readThreads } from '/runtime/threads.js';
-const Message = UiSchema.TaggedEnum({
-  Typed: { text: Schema.String },
-  Clicked: { action: Schema.Literals(['Reply', 'Resolve', 'Reopen', 'React']) },
-  Delivered: { delivery: Schema.String },
-});
-const ActionsReading = UiAtom.share(
-  Atom.make((get) => {
-    const thread = readThreads(get).threads[0];
-    const agent = thread?.msgs.find(msg => msg.author === 'agent');
-    const reacted = Boolean(agent?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce);
-    return {
-      thread,
-      threadKey: thread?.key ?? '',
-      agentKey: agent?.key ?? '',
-      resolved: Boolean(thread?.resolved),
-      reacted,
-    };
-  }),
-  { name: 'ThreadActions.reading' },
-);
-const ThreadActions = Html.component({
-  name: 'ThreadActions',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ text: Schema.String, delivery: Schema.NullOr(Schema.String) }),
-  message: Message,
-  reads: { reading: ActionsReading },
-}).make({
-  init: () => ({ text: '', delivery: null }),
-  update: {
-    Typed: ($, { text }) => $.evolve({ text }),
-    Clicked: ($, { action }) => {
-      const reading = $.reads.reading;
-      const command = action === 'Reply'
-        ? ThreadAction.make({ action: { kind: 'reply', thread: reading.threadKey, text: $.model.text } })
-        : action === 'React'
-          ? ThreadAction.make({
-              action: {
-                kind: 'react',
-                thread: reading.threadKey,
-                message: reading.agentKey,
-                emoji: '👍',
-                on: !reading.reacted,
-              },
-            })
-          : ThreadAction.make({
-              action: {
-                kind: 'resolve',
-                thread: reading.threadKey,
-                resolved: action === 'Resolve',
-              },
-            });
-      return $.evolve({ delivery: null }).run(
-        command.pipe(Command.map(delivery => Message.Delivered({ delivery }))),
-      );
-    },
-    Delivered: ($, { delivery }) => $.evolve({ delivery }),
-  },
-  view: (h, model) => drawRoot(h, (root) => root
-    .prop('thread', h.reads.reading.thread)
-    .attr('data-lf-resolved', String(h.reads.reading.resolved))
-    .attr('data-reacted', String(h.reads.reading.reacted))
-    .attr('data-delivery', model.delivery ?? undefined)
-    .children(
-      h.input
-        .attr('aria-label', 'Package reply')
-        .value(model.text)
-        .on('input', ({ value }) => Message.Typed({ text: value })),
-      h.button.on('click', Message.Clicked({ action: 'Reply' })).children('Reply'),
-      h.button.on('click', Message.Clicked({ action: 'Resolve' })).children('Resolve'),
-      h.button.on('click', Message.Clicked({ action: 'Reopen' })).children('Reopen'),
-      h.button.on('click', Message.Clicked({ action: 'React' })).children('React'),
-    )),
-});
-export default defineWidget('lf-thread-actions', ThreadActions);
-"""
 
 THREAD_ACTIONS_DECLARATION = {
     "description": "A package's own Thread action controls.",
@@ -1336,55 +1008,6 @@ def test_thread_question_reveals_its_exact_message_in_a_selective_primary(
     browser, serve
 ):
     """A message-only primary materializes the widget's turn, though it draws another."""
-    module = """
-    import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-    import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-    import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
-    const Message = UiSchema.TaggedEnum({
-      Threads: { token: Schema.Number, threads: Schema.Unknown },
-      Open: { token: Schema.Number, message: Schema.NullOr(Schema.String) },
-    });
-    const MessageReader = Html.component({
-      name: 'MessageReader',
-      props: Schema.Struct(widgetProps),
-      model: Schema.Struct({
-        token: Schema.Number,
-        threads: Schema.Unknown,
-        message: Schema.NullOr(Schema.String),
-      }),
-      message: Message,
-    }).make({
-      init: () => ({ token: 0, threads: [], message: null }),
-      update: {
-        Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
-        Open: ($, { token, message }) => ({ ...$.model, token, message }),
-      },
-      view: (h, model) => {
-        const thread = model.threads[0];
-        const chosen = thread?.turns.find(turn => turn.key === (model.message ?? thread.root.key));
-        return drawRoot(h, (root) => root.children(h.div
-          .attr('data-message', model.message ?? '')
-          .onMount(
-            PrimaryReader({ ready: model.token }).pipe(
-              Mount.map((event) =>
-                event._tag === 'Open'
-                  ? Message.Open({ token: event.token, message: event.message })
-                  : Message.Threads({ token: event.token, threads: event.threads }),
-              ),
-            ),
-          )
-          .children(
-            thread && chosen
-              ? ThreadPart(h, {
-                  key: 'outlet',
-                  props: { kind: 'message', thread: thread.key, message: chosen.key },
-                })
-              : h.section.key('empty'),
-          )));
-      },
-    });
-    export default defineWidget('lf-message-reader', MessageReader);
-    """
     url = serve(
         leaf_page(
             "Selective message reader",
@@ -1396,7 +1019,11 @@ def test_thread_question_reveals_its_exact_message_in_a_selective_primary(
                 "example": '<lf-message-reader id="reader-example"></lf-message-reader>',
             }
         },
-        layer_widgets={"lf-message-reader.js": module},
+        layer_widgets={
+            "lf-message-reader.js": (
+                WIDGET_FIXTURES / "primary-message-reader.js"
+            ).read_text()
+        },
     )
     for message in ["root", "middle", "last"]:
         event = {
@@ -1419,12 +1046,10 @@ def test_thread_question_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    issue(
-        page,
-        "Navigate",
-        {"to": {"work": "widget:channel"}},
-        pressing=page.get_by_role("heading", name="Selective message reader"),
-    )
+    heading = page.get_by_role("heading", name="Selective message reader")
+    leaf_commands.go_to_work_on_press(heading, "widget:channel")
+    press_visible(page, heading)
+    leaf_commands.press_ran(page)
     page.wait_for_function(
         "() => document.querySelector('#reader [data-message]')?.dataset.message === 'key-middle'"
     )
@@ -1469,23 +1094,18 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
 def test_failed_primary_reader_restores_the_same_native_question_in_core(
     browser, serve
 ):
-    page = open_page(browser, package_workspace(serve, control_reader=True))
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
     expect(page.locator("#workspace lf-option#email")).to_be_visible()
-    page.evaluate("""() => {
-      const held = packageReader.held;
-      packageReader.held = () => {
-        packageReader.held = held;
-        throw new Error('Deliberate primary failure');
-      };
-      window.failedRender = packageReader.presentation.update().then(() => false, () => true);
-    }""")
-    assert page.evaluate("failedRender")
+    assert package_reader.fail_next_drawing(page, "Deliberate primary failure")
     consume_browser_errors(
         page, "leaf: Presentation failed: Deliberate primary failure"
     )
     # The failed reader gives its place back to Leaf's own, so the floating panel opens
     # the thread, the live native Ask in it, where the package's reader would have.
-    page.wait_for_function("() => !packageReader.presentation.primary")
+    package_reader.holds_primary.wait(page, False)
     panel_control(page, "on-list").click()
     page.locator(f'{PANEL} [data-lf-question-id="widget:channel-options"]').get_by_role(
         "button", name="Show", exact=True
@@ -1501,7 +1121,7 @@ def test_failed_primary_reader_restores_the_same_native_question_in_core(
     panel_settled(page, open=False)
     # The redraw lands once the close's rendering has ended, so it reads as news.
     rendered(page)
-    page.evaluate("packageReader.presentation.update()")
+    package_reader.redraw(page, False)
     email = page.locator("#workspace lf-option#email")
     expect(email).to_be_visible()
     expect(email.get_by_role("checkbox")).to_be_visible()
@@ -1522,23 +1142,13 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     page.set_viewport_size({"width": 693, "height": 900})
     workspace = page.locator("#workspace")
     other_thread = workspace.get_by_role("button", name="Keep it concise.", exact=True)
-    page.evaluate(
-        """async () => {
-          window.api = await window.__lfWidgetApi();
-        }"""
-    )
 
     other_thread.click()
-    asked = page.evaluate(
-        "() => api.readWork(api.readAtom).user"
-        ".find(item => item.source.kind === 'widget').id"
-    )
-    issue(
-        page,
-        "Navigate",
-        {"to": {"work": asked}},
-        pressing=page.get_by_role("heading", name="Package reader"),
-    )
+    asked = render_application_boundary.asked_by_widget(page)
+    heading = page.get_by_role("heading", name="Package reader")
+    leaf_commands.go_to_work_on_press(heading, asked)
+    press_visible(page, heading)
+    leaf_commands.press_ran(page)
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"
@@ -1562,33 +1172,22 @@ def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
     """A newer Tab keeps its focus and history while a primary layout completes, and
     superseding a navigation completes its promise even when the reader's layout is
     blocked."""
-    page = open_page(browser, package_workspace(serve, control_reader=True))
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
     entries = page.evaluate("history.length")
-    page.evaluate("""async () => {
-      const present = packageReader.reveal;
-      const reached = Promise.withResolvers();
-      const blocked = Promise.withResolvers();
-      packageReader.reveal = (...args) => {
-        packageReader.reveal = present;
-        reached.resolve();
-        return blocked.promise.then(() => present(...args));
-      };
-      window.releasePrimaryLayout = blocked.resolve;
-      const { getService, ThreadActions } = await window.__lfCheckApi();
-      const {open: openThread} = getService(ThreadActions).threadActions;
-      window.cancelledPrimaryTravel = openThread('opening', {part:'reply'});
-      await reached.promise;
-    }""")
+    package_reader.hold_next_reveal(page)
+    render_application_boundary.open_reply(page, "opening", True)
+    package_reader.reveal_asked.wait(page)
     page.keyboard.press("Tab")
     page.evaluate("""() => {
       let active = document.activeElement;
       while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
       window.newerTabTarget = active;
     }""")
-    assert page.evaluate("""async () => {
-      releasePrimaryLayout();
-      return await cancelledPrimaryTravel === null;
-    }""")
+    package_reader.release_reveal(page)
+    assert render_application_boundary.reply_opened(page) is False
     assert page.evaluate("history.length") == entries
     assert page.evaluate("""() => {
       let active = document.activeElement;
@@ -1652,53 +1251,9 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
             }
         },
         layer_widgets={
-            "lf-keyed-slot-list.js": """
-            import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-            import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-            import { shadowStage } from '/runtime/widget-api.js';
-            const SlotListMount = Mount.make('test/KeyedSlotList', { args: {} }, (host) =>
-              Effect.sync(() => {
-                const scope = document.createElement('section');
-                let row = document.createElement('div');
-                row.dataset.row = 'draft';
-                const slot = document.createElement('slot');
-                slot.name = 'editor';
-                row.append(slot);
-                scope.append(row);
-                let editor = document.createElement('input');
-                editor.slot = 'editor';
-                editor.setAttribute('aria-label', 'Draft');
-                shadowStage(host, [scope]);
-                host.append(editor);
-                host.replaceEditor = async () => {
-                  const {holdFocus} = await window.__lfCheckApi();
-                  const restore = holdFocus(scope, {key: 'data-row'});
-                  const nextRow = row.cloneNode(true);
-                  const nextEditor = editor.cloneNode(true);
-                  nextRow.dataset.revision = '2';
-                  nextEditor.placeholder = 'Updated draft';
-                  nextEditor.value = editor.value;
-                  row.replaceWith(nextRow);
-                  editor.replaceWith(nextEditor);
-                  row = nextRow;
-                  editor = nextEditor;
-                  return restore();
-                };
-                return Component.noop;
-              }),
-            );
-            const KeyedSlotList = Html.component({
-              name: 'KeyedSlotList',
-              props: Schema.Struct(widgetProps),
-              model: Schema.Null,
-              message: Schema.Never,
-            }).make({
-              init: () => null,
-              update: {},
-              view: (h) => drawRoot(h, (root) => root.onMount(SlotListMount({}))),
-            });
-            export default defineWidget('lf-keyed-slot-list', KeyedSlotList);
-            """
+            "lf-keyed-slot-list.js": (
+                WIDGET_FIXTURES / "keyed-slot-list.js"
+            ).read_text()
         },
     )
     page = open_page(browser, url)
@@ -1706,7 +1261,7 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
     editor.fill("half a thought")
     editor.evaluate("node => node.setSelectionRange(4, 9, 'backward')")
     assert editor.evaluate("node => node.assignedSlot !== null")
-    assert page.evaluate("document.querySelector('#list').replaceEditor()")
+    assert render_application_boundary.replace_slotted_editor(page.locator("#list"))
     expect(editor).to_be_focused()
     expect(editor).to_have_value("half a thought")
     assert editor.evaluate(
@@ -1726,7 +1281,11 @@ def test_package_thread_widgets_keep_local_filters_and_independent_subscriptions
             '<lf-thread-filter id="second" filter="Bay"></lf-thread-filter>',
         ),
         layer_registry={"lf-thread-filter": THREAD_FILTER_DECLARATION},
-        layer_widgets={"lf-thread-filter.js": THREAD_FILTER},
+        layer_widgets={
+            "lf-thread-filter.js": (
+                WIDGET_FIXTURES / "package-thread-filter.js"
+            ).read_text()
+        },
     )
     for thread_id, words in [("alpine", "Alpine"), ("bay", "Bay")]:
         append_carried_log_record(
@@ -1797,7 +1356,11 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
             '<h1>Thread actions</h1><lf-thread-actions id="actions"></lf-thread-actions>',
         ),
         layer_registry={"lf-thread-actions": THREAD_ACTIONS_DECLARATION},
-        layer_widgets={"lf-thread-actions.js": THREAD_ACTIONS},
+        layer_widgets={
+            "lf-thread-actions.js": (
+                WIDGET_FIXTURES / "package-thread-actions.js"
+            ).read_text()
+        },
     )
     for event in [
         {
@@ -1828,25 +1391,14 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         events_model.read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
     )
     # Words to send are owed to reply, and an open thread has nothing to reopen.
-    empty = {"action": {"kind": "reply", "thread": "thread-action-root", "text": ""}}
-    assert issue(page, "ThreadAction", empty) == "unrecorded"
-    reopen = {
-        "action": {"kind": "resolve", "thread": "thread-action-root", "resolved": False}
-    }
-    assert issue(page, "ThreadAction", reopen) == "unrecorded"
+    assert leaf_commands.reply(page, "thread-action-root", "") == "unrecorded"
+    assert (
+        leaf_commands.resolve_thread(page, "thread-action-root", False) == "unrecorded"
+    )
     # A reply box's draft names its words' attempt, which the reply carries.
     with sending(page, "a package reply with its draft's attempt"):
-        replied = issue(
-            page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "reply",
-                    "thread": "thread-action-root",
-                    "text": "Drafted",
-                    "attempt": "drafted-reply-attempt",
-                }
-            },
+        replied = leaf_commands.reply(
+            page, "thread-action-root", "Drafted", "drafted-reply-attempt"
         )
     assert replied == "admitted"
     assert (
@@ -1887,19 +1439,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         "node => node.thread.msgs.find(message => message.author === 'agent').key"
     )
     assert (
-        issue(
-            page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "react",
-                    "thread": "thread-action-root",
-                    "message": agent,
-                    "emoji": "👍",
-                    "on": True,
-                }
-            },
-        )
+        leaf_commands.react(page, "thread-action-root", agent, "👍", True)
         == "unrecorded"
     )
     # The package's resolve moved the panel on from the thread; the user reads its
@@ -1930,97 +1470,38 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     # `/runtime/threads.js`: repeated `readThreads(get)` reads through one `get` hold the
     # same threads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
     # refusing a stale `base` after an intervening edit and preserving the newer words.
-    same_identity = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).threads === readThreads(readAtom).threads;
-    }""")
-    assert same_identity is True
-    # Empty region `places` are isolated across distinct regions, and an open anchored comment box's
-    # `composing.anchor` is frozen so a caller cannot mutate the live anchored comment box target.
-    page.evaluate("""async () => {
-      const { getService, ThreadActions } = await window.__lfCheckApi();
-      getService(ThreadActions).composeThread(
-        { id: 'actions', tag: 'lf-thread-actions', scope: { kind: 'page' } },
-      );
-    }""")
+    assert render_application_boundary.threads_held_once(page)
+    # Distinct regions' readings each hold `places` of their own, and an open comment
+    # box's `composing.anchor` is frozen, so a caller can't move the live box's target.
+    assert render_application_boundary.compose_on(actions)
     expect(page.locator(".lf-response-control")).to_be_focused()
-    isolation = page.evaluate("""async () => {
-      'use strict';
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      const first = document.createElement('div');
-      const second = document.createElement('div');
-      const r1 = readThreads(readAtom, first);
-      const r2 = readThreads(readAtom, second);
-      r1.places.set('leaked', first);
-      const composing = readThreads(readAtom).composing;
-      const anchorFrozen = composing ? Object.isFrozen(composing.anchor) : false;
-      const beforeSection = composing?.anchor?.element ?? null;
-      let threw = false;
-      if (composing) {
-        try { composing.anchor.element = 'mutated'; } catch { threw = true; }
-      }
-      const afterSection = readThreads(readAtom).composing?.anchor?.element ?? null;
-      return {
-        isolated: r2.places.size === 0,
-        anchorFrozen,
-        threw,
-        unchanged: beforeSection === 'actions' && afterSection === 'actions',
-      };
-    }""")
-    assert isolation == {
-        "isolated": True,
+    assert render_application_boundary.readings_held_apart(page) == {
+        "emptyPlacesApart": True,
         "anchorFrozen": True,
-        "threw": True,
-        "unchanged": True,
+        "anchoredTo": "actions",
     }
     page.keyboard.press("Escape")
-    base_version = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      const root = readThreads(readAtom).threads.find(t => t.id === 'thread-action-root').root;
-      return root.content_version;
-    }""")
-    assert base_version is not None
+    base_version = thread_reading.root_version(page, "thread-action-root")
     with sending(page, "a fresh edit through ThreadAction"):
-        fresh_edit = issue(
+        fresh_edit = leaf_commands.edit_message(
             page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "edit",
-                    "thread": "thread-action-root",
-                    "message": "thread-action-root",
-                    "text": "Updated approach.",
-                    "base": base_version,
-                }
-            },
+            "thread-action-root",
+            "thread-action-root",
+            "Updated approach.",
+            base_version,
         )
     assert fresh_edit == "admitted"
     round_trip(page)
-    stale_edit = issue(
+    stale_edit = leaf_commands.edit_message(
         page,
-        "ThreadAction",
-        {
-            "action": {
-                "kind": "edit",
-                "thread": "thread-action-root",
-                "message": "thread-action-root",
-                "text": "Stale overwrite.",
-                "base": base_version,
-            }
-        },
+        "thread-action-root",
+        "thread-action-root",
+        "Stale overwrite.",
+        base_version,
     )
     assert stale_edit == "refused"
     consume_browser_errors(page, http_error_console(400))
-    current_text = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      const root = readThreads(readAtom).threads.find(t => t.id === 'thread-action-root').root;
-      return root.body.text.trim();
-    }""")
-    assert current_text == "Updated approach."
+    assert thread_reading.root_words(page, "thread-action-root") == "Updated approach."
 
 
 def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
@@ -2106,25 +1587,15 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
 
     # Open edit capturing current base, let an intervening edit land, then attempt stale save.
     root_turn.get_by_role("button", name="Edit").click()
-    base_version = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).threads.find(t => t.id === 'inbox-root').root.content_version;
-    }""")
+    base_version = thread_reading.root_version(page, "inbox-root")
     with sending(page, "an intervening edit from another tab"):
         assert (
-            issue(
+            leaf_commands.edit_message(
                 page,
-                "ThreadAction",
-                {
-                    "action": {
-                        "kind": "edit",
-                        "thread": "inbox-root",
-                        "message": "inbox-root-key",
-                        "text": "Newer words from another tab.",
-                        "base": base_version,
-                    }
-                },
+                "inbox-root",
+                "inbox-root-key",
+                "Newer words from another tab.",
+                base_version,
             )
             == "admitted"
         )
@@ -2142,25 +1613,15 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     jump_btn = agent_turn.get_by_role("button", name="Jump")
     jump_btn.hover()
     before_box = jump_btn.bounding_box()
-    current_version = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).threads.find(t => t.id === 'inbox-root').root.content_version;
-    }""")
+    current_version = thread_reading.root_version(page, "inbox-root")
     with sending(page, "a long passive edit while hovering a lower turn"):
         assert (
-            issue(
+            leaf_commands.edit_message(
                 page,
-                "ThreadAction",
-                {
-                    "action": {
-                        "kind": "edit",
-                        "thread": "inbox-root",
-                        "message": "inbox-root-key",
-                        "text": "Line 1\n\nLine 2\n\nLine 3\n\nLine 4",
-                        "base": current_version,
-                    }
-                },
+                "inbox-root",
+                "inbox-root-key",
+                "Line 1\n\nLine 2\n\nLine 3\n\nLine 4",
+                current_version,
             )
             == "admitted"
         )
@@ -2175,26 +1636,16 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
 
     # 3. Reply draws immediately while in flight even when a passive remote edit is
     # still held (unclicked Show updates), then react, resolve, and reopen.
-    next_version = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).threads.find(t => t.id === 'inbox-root').root.content_version;
-    }""")
+    next_version = thread_reading.root_version(page, "inbox-root")
     jump_btn.hover()
     with sending(page, "a second passive edit left held before replying"):
         assert (
-            issue(
+            leaf_commands.edit_message(
                 page,
-                "ThreadAction",
-                {
-                    "action": {
-                        "kind": "edit",
-                        "thread": "inbox-root",
-                        "message": "inbox-root-key",
-                        "text": "Held edit before user reply",
-                        "base": next_version,
-                    }
-                },
+                "inbox-root",
+                "inbox-root-key",
+                "Held edit before user reply",
+                next_version,
             )
             == "admitted"
         )
@@ -2299,13 +1750,8 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         layer_widgets={
             "lf-conversation-workspace.js": module,
             "lf-nested-reader.js": (
-                "import { Html, Schema } from '/vendor/effect-ui.js';\n"
-                "import { defineWidget, widgetProps } from '/runtime/effect-widget.js';\n"
-                "export default defineWidget('lf-nested-reader', Html.component({\n"
-                "  name: 'NestedReader', props: Schema.Struct(widgetProps),\n"
-                "  model: Schema.Null, message: Schema.Never,\n"
-                "}).make({ init: () => null, update: {}, view: () => null }));\n"
-            ),
+                WIDGET_FIXTURES / "nested-reader-stage.js"
+            ).read_text(),
         },
         page_files={"theme.css": (companion / "theme.css").read_text()},
     )
@@ -2325,14 +1771,6 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     workspace = page.locator("#workspace")
     email = workspace.locator("lf-option#email")
     expect(email).to_be_visible()
-    page.evaluate(
-        """async () => {
-        window.threadsApi = await window.__lfThreadsApi();
-        window.readAtom = (await window.__lfWidgetApi()).readAtom;
-        window.nestedReader = () => document.querySelector('#workspace')
-          .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
-        }"""
-    )
     assert email.evaluate("node => node.getRootNode() === document")
     assert page.evaluate(
         "document.querySelector('#workspace').querySelector('lf-nested-reader').shadowRoot !== null"
@@ -2343,7 +1781,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         "node => node.getRootNode() === document && node.closest('#workspace') !== null"
     )
     round_trip(page)
-    assert page.evaluate("threadsApi.readThreads(readAtom).threads[0].unread") == [
+    assert thread_reading.unread(page, "nested-question") == [
         {"message": "nested-question", "version": "nested-question"}
     ]
     assert not [
@@ -2365,14 +1803,15 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         if event["kind"] == "read"
     ] == [[{"message": "nested-question", "version": "nested-question"}]]
     expect(email).to_be_visible()
-    assert page.evaluate(
-        "async () => { const c = await window.__lfCheckApi(); return await c.getService(c.ThreadActions).threadActions.open('nested-question-key', {message:'nested-question-key'}) !== null; }"
+    assert render_application_boundary.open_message(
+        page, "nested-question", "nested-question"
     )
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
     ).to_be_focused()
-    assert page.evaluate(
-        "async () => typeof (await window.__lfCheckApi()).holdFocus(nestedReader()) === 'function'"
+    # The reader the nested stage holds in its shadow tree.
+    assert render_application_boundary.holds_focus_in(
+        workspace.locator("lf-nested-reader .reader")
     )
     assert email.evaluate(
         "node => node.getRootNode() === document && node.closest('#workspace') !== null"
@@ -2388,44 +1827,21 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
 ):
     """A primary reader keeps one shown thread reading until its native notice opens it,
     and tells its package that reading, whether its card or its parts draw it."""
-    page = open_page(browser, package_workspace(serve, control_reader=True))
-    page.evaluate("""() => {
-      const held = packageReader.held;
-      packageReader.held = (collection) => {
-        window.toldTurns = collection.threads
-          .find((thread) => thread.id === 'opening')
-          ?.msgs.map((message) => message.id);
-        return held(collection);
-      };
-    }""")
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
+    package_reader.note_held(page, "opening")
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
     if mode == "Reply only":
-        workspace.evaluate("""async workspace => {
-          const reader = workspace.querySelector('.reader');
-          const outlet = document.createElement('div');
-          outlet.id = 'reply-only-outlet';
-          reader.replaceChildren(outlet);
-          const { readAtom } = await window.__lfCheckApi();
-          const { readThreads } = await import('/runtime/threads.js');
-          const key = readThreads(readAtom).threads
-            .find(thread => thread.id === 'opening').key;
-          packageReader.parts = () => [
-            { outlet: outlet.id, part: 'reply', thread: key, message: null },
-          ];
-          await packageReader.presentation.update({release: true});
-        }""")
+        package_reader.offer_reply_alone(workspace.locator(".reader"), "opening")
     else:
         workspace.get_by_role("button", name=mode, exact=True).click()
     editor = text_field(workspace, name="Reply", exact=True)
     editor.click()
     write(editor, "Keep this draft while updates wait.")
-    assert editor.evaluate("""async editor => {
-      const {scrollerFor} = await window.__lfWidgetApi();
-      const {readingRegionFor} = await window.__lfCheckApi();
-      const reader = document.querySelector('#workspace').querySelector('.reader');
-      return scrollerFor(editor) === reader && readingRegionFor(editor).body === reader;
-    }""")
+    assert render_application_boundary.reads_within(editor, ".reader")
     editor.evaluate("node => node.setSelectionRange(2, 8, 'backward')")
     page.evaluate("""() => {
       const workspace = document.querySelector('#workspace');
@@ -2471,8 +1887,12 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
     ) == [2, 8, "backward"]
     assert editor.bounding_box() == before
-    assert "later-answer" not in page.evaluate("window.toldTurns")
-    workspace.evaluate("() => packageReader.presentation.update()")
+    # Leaf tells the package the reading it shows, which holds the reply back.
+    assert package_reader.told_of(page, "answer")
+    assert not package_reader.told_of(page, "later-answer")
+    package_reader.redraw(page, False)
+    assert package_reader.told_of(page, "answer")
+    assert not package_reader.told_of(page, "later-answer")
     if mode != "Reply only":
         expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
             "One paragraph."
@@ -2493,7 +1913,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
             "document.querySelector('#workspace [data-lf-event=answer]') === heldMessage"
         )
     expect(notice).to_have_count(0)
-    page.wait_for_function("() => window.toldTurns.includes('later-answer')")
+    package_reader.told_of.wait(page, "later-answer")
     expect(editor).to_have_js_property("value", "Keep this draft while updates wait.")
     rendered(page)
 
@@ -2564,48 +1984,27 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
 def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, serve):
     """A shared outlet follows the order its parts are offered in without remounting
     admitted turns."""
-    page = open_page(browser, package_workspace(serve, control_reader=True))
-    page.evaluate("""async () => {
-      const check = await window.__lfCheckApi();
-      const workspace = document.querySelector('#workspace');
-      const reader = workspace.querySelector('.reader');
-      reader.id = 'shared-outlet';
-      const { readThreads } = await import('/runtime/threads.js');
-      let reversed = false;
-      const present = (get) => {
-        const messages = readThreads(get).threads.flatMap(thread =>
-          thread.turns.map(message => [thread, message]));
-        if (reversed) messages.reverse();
-        return messages.map(([thread, message]) => ({
-          outlet: reader.id, part: 'message', thread: thread.key, message: message.key,
-        }));
-      };
-      document.addEventListener('keydown', async event => {
-        if (event.key === 'F8') {
-          packageReader.parts = present;
-          reader.replaceChildren();
-          await packageReader.presentation.update();
-          window.firstPart = workspace.querySelector('[data-lf-event="answer"]');
-        }
-        if (event.key === 'F9') {
-          reversed = true;
-          await packageReader.presentation.update();
-        }
-        if (event.key === 'F10')
-          window.created = check.getService(check.ThreadActions).threadActions.create({text:'Retain this turn'});
-      });
-    }""")
+    page = open_page(
+        primed(browser, route_modules),
+        package_workspace(serve, control_reader=True),
+    )
+    workspace = page.locator("#workspace")
+    reader = workspace.locator(".reader")
+    reader.evaluate("node => { node.id = 'shared-outlet'; }")
+    # Each step runs in the press that asks for it, so what it draws follows input.
+    render_application_boundary.offer_messages_on_press(reader, "F8")
+    render_application_boundary.start_thread_on_press(page, "F10", "Retain this turn")
     page.keyboard.press("F8")
     rendered(page)
-    order = """node => [...node.querySelector('.reader').querySelectorAll('.lf-msg')]
+    order = """node => [...node.querySelectorAll('.lf-msg')]
       .map(message => message.dataset.lfEvent)"""
-    workspace = page.locator("#workspace")
-    assert workspace.evaluate(order) == ["channel-question", "opening", "answer"]
-    page.keyboard.press("F9")
+    assert reader.evaluate(order) == ["channel-question", "opening", "answer"]
+    first_part = workspace.locator('[data-lf-event="answer"]').element_handle()
+    page.keyboard.press("F8")
     rendered(page)
-    assert workspace.evaluate(order) == ["answer", "opening", "channel-question"]
-    assert page.evaluate(
-        "document.querySelector('[data-lf-event=answer]') === firstPart"
+    assert reader.evaluate(order) == ["answer", "opening", "channel-question"]
+    assert first_part.evaluate(
+        "node => document.querySelector('[data-lf-event=answer]') === node"
     )
 
     held = []
@@ -2613,15 +2012,98 @@ def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, 
     page.keyboard.press("F10")
     holding(page, held, 1, "the new fragment's admission")
     rendered(page)
-    page.evaluate("""() => {
-      window.pendingPart = document.querySelector('.lf-msg[data-lf-attempt="' + created.key + '"]');
-    }""")
-    assert page.evaluate("pendingPart !== null")
+    attempt = render_application_boundary.created_key(page)
+    pending_part = page.locator(
+        f'.lf-msg[data-lf-attempt="{attempt}"]'
+    ).element_handle()
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    page.evaluate("created.delivery")
     rendered(page)
-    assert page.evaluate("""() => pendingPart.isConnected &&
-      document.querySelector('.lf-msg[data-lf-attempt="' + created.key + '"]') === pendingPart &&
-      !pendingPart.dataset.lfEvent.startsWith('pending:')""")
+    assert pending_part.evaluate(
+        """(node, attempt) => node.isConnected &&
+          document.querySelector(`.lf-msg[data-lf-attempt="${attempt}"]`) === node &&
+          !node.dataset.lfEvent.startsWith('pending:')""",
+        attempt,
+    )
+
+
+# A new thread's parts grow the reader above the workspace's conversation box, which
+# moves the box with no input of the user's, on main as well; this case watches only
+# when the page counts as presented.
+@pytest.mark.shifts_unsurveyed
+def test_a_package_readers_new_parts_draw_before_the_page_counts_as_presented(
+    browser, serve
+):
+    """A package's reader draws its parts in roots of its own after the document's root
+    has drawn the reading that brings them, and the page counts as presented only once
+    those parts, and the widgets in them, have drawn: no pass presents the page while the
+    reading holds a thread the reader's parts don't show yet."""
+    page = open_page(browser, package_workspace(serve))
+    workspace = page.locator("#workspace")
+    workspace.get_by_role("button", name="Feed", exact=True).click()
+    rendered(page)
+    render_application_boundary.watch_presented_parts(
+        workspace.locator(".reader"), "fresh-question", "fresh-options"
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "id": "fresh-question",
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Which size?\n\n"
+            + '<lf-options id="fresh-options"><lf-option id="fresh-small">Small</lf-option>'
+            + '<lf-option id="fresh-large">Large</lf-option></lf-options>',
+        },
+    )
+    told(page)
+    expect(
+        workspace.locator('[data-lf-event="fresh-question"] #fresh-options')
+    ).to_have_attribute("data-lf-rendered", "")
+    rendered(page)
+    assert render_application_boundary.presented_before_parts(page) == []
+
+
+def test_a_package_readers_part_growing_above_the_reply_the_user_sent_from_keeps_it_still(
+    browser, serve
+):
+    """While the user's reply in a package reader's thread is on its way, news in that
+    thread draws at once, as in a chat, and a message part above the reply part growing
+    with it leaves the reply's box where the user sent from: the reader holds the user's
+    place across its paint, which draws in roots outside the document root's hold."""
+    page = open_page(browser, package_workspace(serve))
+    workspace = page.locator("#workspace")
+    workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
+    workspace.get_by_role("button", name="Feed", exact=True).click()
+    editor = text_field(workspace, name="Reply", exact=True)
+    editor.click()
+    held = []
+    page.route("**/api/event", lambda route: held.append(route))
+    write(editor, "Thanks, that reads well.")
+    editor.press("Control+Enter")
+    holding(page, held, 1, "the reply's admission")
+    expect(
+        workspace.locator(".lf-msg", has_text="Thanks, that reads well.")
+    ).to_have_count(1)
+    rendered(page)
+    before = editor.bounding_box()
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "message": "answer",
+            "text": "A much longer edited answer. " * 25,
+        },
+    )
+    told(page)
+    expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_contain_text(
+        "A much longer edited answer."
+    )
+    rendered(page)
+    after = editor.bounding_box()
+    assert abs(after["y"] - before["y"]) <= 1, (before, after)
+    held[0].continue_()
+    page.unroute("**/api/event")

@@ -3,6 +3,8 @@
 import re
 
 from click.testing import CliRunner
+from in_page import render_initial_delivery
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -142,13 +144,7 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     page.wait_for_function("window.captureProbeRuns === 1")
     expect(page.locator("main")).to_be_visible()
-    assert (
-        page.evaluate(
-            """async () => (await window.__lfCheckApi()).readApplication()
-          .document.authored.get('choice').state.choose.value"""
-        )
-        == []
-    )
+    assert render_initial_delivery.chosen(page, "choice") == []
 
     stamp_page(
         serve.page_dir,
@@ -163,46 +159,7 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
     consume_browser_errors(page, "Nonfatal authored capture probe")
 
 
-PROGRESSIVE_WIDGET = """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { keepsText } from '/runtime/lib/keeps.js';
-
-const AttachProof = Mount.make(
-  'test/ProgressiveProof',
-  { args: { label: Schema.String } },
-  (node, initial, changes) =>
-    Effect.suspend(() => {
-      const host = node.closest('lf-progressive-proof');
-      let button = host?.shadowRoot?.querySelector('.proof-control') ?? null;
-      if (host && !host.shadowRoot) {
-        const root = host.attachShadow({ mode: 'open' });
-        button = document.createElement('button');
-        button.className = 'proof-control';
-        root.append(button, document.createElement('slot'));
-      }
-      keepsText(button, initial.label);
-      return Stream.runForEach(Stream.drop(changes, 1), ({ label }) =>
-        Effect.sync(() => keepsText(button, label)),
-      ).pipe(Effect.as(Component.noop));
-    }),
-);
-
-const ProgressiveProof = Html.component({
-  name: 'ProgressiveProof',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachProof({ label: h.props.attrs?.label ?? '' }))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-progressive-proof', ProgressiveProof);"""
+PROGRESSIVE_WIDGET = (WIDGET_FIXTURES / "progressive-proof.js").read_text()
 PROGRESSIVE_REGISTRY = {
     "lf-progressive-proof": {
         "description": "A progressive widget retaining native authored children.",

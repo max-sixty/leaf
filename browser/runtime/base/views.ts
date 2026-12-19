@@ -17,8 +17,9 @@ export class Views extends Context.Service<
       member: Element | null,
       from: Element | null,
     ) => Effect.Effect<void>;
-    /** Show `member` of `holder`, as travel to a place inside it asks. */
-    reveal: (holder: Element, member: Element) => void;
+    /** Show `member` of `holder`, as travel to a place inside it asks, and wait for
+     *  the holder's widget to draw it (records/views.js). */
+    reveal: (holder: Element, member: Element) => Promise<void>;
     /** Each member of `holder` a reveal shows. */
     reveals: (holder: Element) => Stream.Stream<Element>;
   }>

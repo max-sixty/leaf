@@ -32,7 +32,7 @@ const reports = (name, code, { filename = pkgSheet, options = [] } = {}) =>
 
 test("property-prefix refuses unprefixed custom properties and @property", () => {
   assert.equal(
-    reports("property-prefix", ":root { --lf-ok: 1; --wa-ok: 2; }").length,
+    reports("property-prefix", ":root { --lf-ok: 1; --plot-ok: 2; }").length,
     0,
   );
   assert.equal(reports("property-prefix", ":root { --accent: red; }").length, 1);

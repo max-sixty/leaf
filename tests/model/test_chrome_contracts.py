@@ -1,13 +1,11 @@
 """Everyday browser contracts for shared chrome."""
 
-import json
 import time
 from types import SimpleNamespace
 
 import pytest
 from browser.test_chrome_contracts import _ProblemPage
 from render_harness import (
-    Traffic,
     _until,
     clean_browser,
     consume_browser_errors,
@@ -65,6 +63,24 @@ def test_console_finding_drops_pre_27_3_webkit_interactive_widget_error():
     assert console_finding(other) == said(other.text)
 
 
+def test_console_finding_leaves_firefox_s_own_code_to_the_browser():
+    """A warning Firefox files under its own code, as Playwright's driver forcing layout
+    early, is no finding of the page's; the same warning filed under the page is."""
+    text = '[JavaScript Warning: "Layout was forced before the page was fully loaded.'
+    browser_s = SimpleNamespace(
+        type="warning",
+        text=text,
+        location={"url": "chrome://juggler/content/content/main.js"},
+    )
+    page_s = SimpleNamespace(
+        type="warning", text=text, location={"url": "http://127.0.0.1:1/"}
+    )
+    assert console_finding(browser_s) is None
+    assert console_finding(page_s) == Finding(
+        "console-warning", values={"text": text, "url": "http://127.0.0.1:1/"}
+    )
+
+
 def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):
     """A page that repaints its ledger forever cannot keep a false fact alive forever."""
 
@@ -73,15 +89,12 @@ def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):
 
         def evaluate(self, _script):
             self.reads += 1
-            return json.dumps(
-                {"sends": self.reads, "acked": 0, "asked": 0, "heard": 0, "pending": []}
-            )
+            return {"painted": f"paint {self.reads}", "words": f"sends={self.reads}"}
 
         def wait_for_function(self, *_args, **_kwargs):
             raise AssertionError("the expired wait listened for another paint")
 
     page = BusyPage()
-    monkeypatch.setattr(page, "lf_traffic", Traffic(page), raising=False)
     expired = SERVED_TIMEOUT_MS / 1000 + 1
     times = iter((0, expired, expired, expired))
     monkeypatch.setattr(time, "monotonic", lambda: next(times))

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from html import escape
 from math import hypot
 
-from leaf_dev.browser import QUOTE_RANGE
+from leaf_dev.in_page import pin_reading
 
 # How far a pin may stand from the nearest box of its target.
 REACH = 12
@@ -447,6 +447,23 @@ CASES = (
         + "</div>",
         ({"element": "keypad-d"},),
     ),
+    Case(
+        "nested-list-marker",
+        "A full-width nested list item between full lines; its pin keeps off the CSS"
+        " list marker bullet beside it.",
+        '<ul style="margin:0;padding-left:44px">'
+        f"<li>{WORDS} {MORE}"
+        '<ul style="margin:0;padding-left:28px">'
+        f'<li id="nested-list-marker-li">{WORDS} {MORE}</li>'
+        f"<li>{MORE} {WORDS}</li>"
+        "</ul></li></ul>",
+        ({"element": "nested-list-marker-li"},),
+        allow={"words": ("phone",)},
+        why="On a phone every seat touching it is on words: its own lines, the full"
+        " lines above and below it, and on its left the bullet. So the pin covers the"
+        " fewest words, at the end of the line above, rather than the bullet, which"
+        " counts as a fault of its own (`markers`).",
+    ),
 )
 
 
@@ -492,108 +509,11 @@ def events() -> list[dict]:
     ]
 
 
-# A case's targets, the pins standing for them, and what the pins may not cover, as
-# client rectangles. Text and controls are clipped to the boxes that clip them, so a
-# line running past a scrolling box counts only where it shows.
-READING = """async (anchors) => {
-  const edges = ({left, top, right, bottom}) => ({left, top, right, bottom});
-  const clipped = (el, rect) => {
-    let {left, top, right, bottom} = rect;
-    for (let at = el; at && at !== document.body; at = at.parentElement) {
-      const style = getComputedStyle(at);
-      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
-      const clip = at.getBoundingClientRect();
-      left = Math.max(left, clip.left); right = Math.min(right, clip.right);
-      top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom);
-    }
-    return right - left > 2 && bottom - top > 2 ? {left, top, right, bottom} : null;
-  };
-  const boxes = (el, rects) => [...rects].map((r) => clipped(el, r)).filter(Boolean);
-  const quoted = QUOTE_RANGE;
-  const target = document.getElementById(anchors[0].element);
-  const box = target.closest('.pin-case');
-  // Near the window's top, with room above the case for a pin seated over it; a case taller
-  // than the window is scrolled to its first passage instead, mid-window.
-  const first = anchors[0].quote
-    ? quoted(target, anchors[0].quote).getBoundingClientRect().top
-    : -Infinity;
-  document.scrollingElement.scrollTop += Math.max(
-    box.getBoundingClientRect().top - 160,
-    first - innerHeight / 2,
-  );
-  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  // Every run of words the case draws, a formula's in its shadow root included.
-  const words = [];
-  const read = (root) => {
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      if (node.shadowRoot) read(node.shadowRoot);
-      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
-      const holder = node.parentElement ?? node.getRootNode().host;
-      if (!holder.checkVisibility()) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      words.push(...boxes(holder, range.getClientRects()));
-    }
-  };
-  read(box);
-  const all = (selector) => [...box.querySelectorAll(selector)]
-    .filter((el) => el.checkVisibility())
-    .flatMap((el) => boxes(el, el.getClientRects()));
-  const targets = anchors.map((anchor) => {
-    const el = document.getElementById(anchor.element);
-    const rects = anchor.quote ? quoted(el, anchor.quote).getClientRects()
-      : el.getClientRects();
-    // Every other block in the case, as far as it shows: not a run of words, since an
-    // inline box spans the empty ends of its lines, and neither the target's own nor
-    // holding it.
-    const blocks = [...box.querySelectorAll('*')]
-      .filter((other) => !(other instanceof SVGElement && other.ownerSVGElement) &&
-        !other.contains(el) && !el.contains(other) && other.checkVisibility() &&
-        getComputedStyle(other).display !== 'inline')
-      .flatMap((other) => boxes(other, [other.getBoundingClientRect()]));
-    return {for: anchor.element, parts: boxes(el, rects), blocks};
-  });
-  // Each comment's row: its target's, one per passage, in the order the target's words
-  // run, its own row first, as the margin orders its rows.
-  const rows = [...document.querySelectorAll('[data-lf-margin-for]')];
-  const runsAt = (anchor) => anchor.quote
-    ? document.getElementById(anchor.element).textContent.indexOf(anchor.quote)
-    : -1;
-  const pins = anchors.map((anchor, index) => {
-    const ordered = anchors
-      .filter((other) => other.element === anchor.element)
-      .sort((a, b) => runsAt(a) - runsAt(b));
-    const row = rows.filter((candidate) => candidate.dataset.lfMarginFor === anchor.element)[
-      ordered.indexOf(anchor)];
-    return {
-      for: anchor.element,
-      row: rows.indexOf(row),
-      place: row?.dataset.lfPlace ?? null,
-      entries: row ? [...row.querySelectorAll('.lf-margin-entry')]
-        .filter((entry) => entry.checkVisibility())
-        .map((entry) => edges(entry.getBoundingClientRect())) : [],
-    };
-  });
-  return {
-    width: document.documentElement.clientWidth,
-    height: innerHeight,
-    box: edges(box.getBoundingClientRect()),
-    words,
-    // A box the keyboard reaches only to scroll it takes no press a pin could miss.
-    controls: all('button, a[href], input, select, textarea, summary, [role=button], ' +
-      'audio[controls]'),
-    drawings: all('img, svg:not(svg svg), video, canvas, iframe, [data-drawn]'),
-    targets,
-    pins,
-  };
-}""".replace("QUOTE_RANGE", QUOTE_RANGE)
-
-
 def read(page, case: Case) -> dict:
-    """Scroll `case` into view on an open page and read it (`READING`)."""
-    return page.evaluate(
-        READING,
+    """Scroll `case` into view on an open page and read its targets, the pins standing
+    for them, and what the pins may not cover (`pin_reading.ts`)."""
+    return pin_reading.read(
+        page,
         [
             {**anchor, "says": _says(case, index)}
             for index, anchor in enumerate(case.anchors)
@@ -631,10 +551,10 @@ def _beside(block: dict, parts: list[dict]) -> bool:
 
 def faults(reading: dict) -> list[tuple[str, str]]:
     """Each fault in one case's reading, as its kind and the target it is about. A pin
-    is over `words`, `controls` or `drawings`; over another block level with its target
-    (`beside`), where it reads as that block's; out of reach of its target (`far`), past
-    the window's edge (`offscreen`), or over another pin (`overlap`); or a comment has
-    no pin shown at all (`hidden`)."""
+    is over `words`, a list's bullet (`markers`), `controls` or `drawings`; over another
+    block level with its target (`beside`), where it reads as that block's; out of reach
+    of its target (`far`), past the window's edge (`offscreen`), or over another pin
+    (`overlap`); or a comment has no pin shown at all (`hidden`)."""
     found = []
     seated = [
         (pin["row"], entry) for pin in reading["pins"] for entry in pin["entries"]
@@ -652,7 +572,7 @@ def faults(reading: dict) -> list[tuple[str, str]]:
             # this scroll and reached by scrolling, as its target is.
             if entry["left"] < 0 or entry["right"] > reading["width"]:
                 found.append(("offscreen", name))
-            for kind in ("words", "controls", "drawings"):
+            for kind in ("words", "markers", "controls", "drawings"):
                 if any(_meets(entry, box) for box in reading[kind]):
                     found.append((kind, name))
             if any(

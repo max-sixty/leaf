@@ -1,0 +1,51 @@
+{
+  "fleet-order": {
+    "order": [
+      {
+        "page_key": "fitting",
+        "title": "Fit the squirrel baffles",
+        "why": "Two questions; both block the next fitting",
+        "waiting": {
+          "on_user": ["w:0", "w:1"],
+          "unread": []
+        }
+      },
+      {
+        "page_key": "schema",
+        "title": "Schema review",
+        "why": "Pick the column name the importer waits on",
+        "waiting": {
+          "on_user": ["w:0"],
+          "unread": []
+        }
+      },
+      {
+        "page_key": "release",
+        "title": "Ship the importer release",
+        "why": "Merge is one click once the schema lands",
+        "waiting": {
+          "on_user": ["w:0"],
+          "unread": []
+        }
+      },
+      {
+        "page_key": "notes",
+        "title": "Feeder survey notes",
+        "why": "FYI only; nothing to decide",
+        "waiting": {
+          "on_user": [],
+          "unread": ["m0", "m1"]
+        }
+      },
+      {
+        "page_key": "docs",
+        "title": "Docs sweep",
+        "why": "Nothing waits on you",
+        "waiting": {
+          "on_user": [],
+          "unread": []
+        }
+      }
+    ]
+  }
+}

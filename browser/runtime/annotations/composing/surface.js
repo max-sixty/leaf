@@ -104,7 +104,13 @@ import { openedChangeAtom } from "../../features/version.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
-import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
+import {
+  covered,
+  outOfWindow,
+  placeBox,
+  seenRect,
+  whenChanges,
+} from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
@@ -114,8 +120,10 @@ import {
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { commentBox, createAnchoredCommentBox } from "./selection.js";
+
 import {
   boxAnchor,
+  boxSubject,
   boxPlane,
   boxWithheld,
   commentSeatAtom,
@@ -127,8 +135,7 @@ import {
   commentKeys,
 } from "./anchored-comment-box.js";
 
-import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
-import { advertisesKeys } from "../../dom/keyboard/bindings.js";
+import { threadInput } from "../../records/thread/landing.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
@@ -142,14 +149,16 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox } from "../../records/comment-field.js";
-import { takesNoWords } from "../../records/comment-field.js";
-import { repaint } from "../../dom/repaint.js";
+import {
+  coveredBox,
+  publishInputHint,
+  takesNoWords,
+} from "../../records/comment-field.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
-import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
+import { letGo } from "../../dom/focus-layers.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
-import { under, upFrom } from "../../lib/shadow-tree.js";
+import { hostIn, under, upFrom } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
@@ -160,7 +169,7 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { outletOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -171,7 +180,7 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
+import { commentTarget } from "./comment-target.js";
 
 
 
@@ -193,6 +202,13 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
+
+// A target `c` opens the box beside (`commentTarget`), the same where it names the same
+// element and anchor.
+
+const sameTarget = (a               , b               ) =>
+  a?.element === b?.element && sameAnchor(a?.anchor, b?.anchor);
+// Where `c` goes (`reach`), and what shows it (`shown`).
 
 
 
@@ -235,7 +251,6 @@ export function createResponseSurface({
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
-  commentTarget,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -246,7 +261,6 @@ export function createResponseSurface({
   openPageThread,
   drawModeActive,
   captureActive,
-  refreshThread,
   dismissThreadView,
   pageComment,
   revealResponseHome = null,
@@ -254,15 +268,16 @@ export function createResponseSurface({
   drawingEdits,
   createPlacement = null,
 }                 ) {
-  // What the anchored comment box answers, a state atom since the keys it reports read it
-  // through `get`, and so do the page's threads, which outline a target the box stands
-  // on and seat an open box in a widget (`boxAnchorAt`). The box stood again on the same
-  // target compares by content (`alike`), so it changes nothing.
+  // What the box answers now (anchored-comment-box.js, `boxSubject`), which the keys it
+  // reports read through `get`, and so do the page's threads, which outline a target the
+  // box stands on and seat an open box in a widget (`boxAnchor`). The box stood again
+  // on the same target compares by content (`alike`), so it changes nothing.
+  const anchorNow = () => boxSubject.peek().anchor;
 
   // ---------- selection → comment ----------
   // The target `c` would open the box beside, while the box rests there (`letBoxRest`).
   const resting = () => restingOn.peek();
-  const standingAnchor = () => boxAnchor.peek() ?? resting()?.anchor ?? null;
+  const standingAnchor = () => anchorNow() ?? resting()?.anchor ?? null;
   // The row inside the target the gesture that opened this box pointed at, which the box
   // stands level with (readings/pointed-place.js).
   let boxPoint                 = null;
@@ -275,11 +290,16 @@ export function createResponseSurface({
   // that draws its own annotations, where nothing floats it.
   const inFlow = (get           = readAtom) => seated(get) || !createPlacement;
   // The floating comment box's placement while that box stands, which the overlay makes for it
-  // (`floatBox`).
-  let placed                   = null;
-  const floating = () => placed;
+  // (`floatBox`), as state the box at rest follows (`restingTarget`).
+  const floatPlacement = createStateAtom                  (null);
+  const floating = () => floatPlacement.peek();
   let boxPositionWaiters                               = [];
-  const boxFocused = () => focused(readAtom, inFlow() ? null : document);
+  // The node the user is on while the box holds them, else null: the floating box stands
+  // in the document's own tree, an outlet's in its widget's.
+  const heldAt = () => {
+    const at = focused(readAtom);
+    return boxElement()?.contains(inFlow() ? at : hostIn(at, document)) ? at : null;
+  };
 
   const boxDrawn = () => {
     const field = readAtom(anchoredCommentBoxOpen.atom) ? boxInput() : boxElement();
@@ -299,7 +319,7 @@ export function createResponseSurface({
   // panel's row once the row is cleared for it, which the handoff taking the user there
   // does (`revealResponseHome`).
   const boxPositioned = ()                   => {
-    if (!boxAnchor.peek()) return Promise.resolve(false);
+    if (!anchorNow()) return Promise.resolve(false);
     if (!createPlacement && !seated()) {
       if (boxDrawn()) return Promise.resolve(true);
       // The row the box stands in is cleared for an opening that takes the user there,
@@ -327,7 +347,7 @@ export function createResponseSurface({
   // holds the widget it is about and nothing in it, so the hold is offered only on the
   // widget's own target.
   const boxHoldAt = (get           = readAtom) =>
-    outletOf({ anchor: get(boxAnchor.atom), about: anchoredCommentBoxAbout(get) })
+    outletOf({ anchor: boxAnchor(get), about: anchoredCommentBoxAbout(get) })
       ? (get(commentSeatAtom)?.hold ?? null)
       : null;
 
@@ -379,21 +399,21 @@ export function createResponseSurface({
   // after it waited for room (`shown`).
   function floatBox(element             ) {
     if (!createPlacement) return { shown: () => {}, letGo: () => {} };
-    const placement = createPlacement({
+    const made = createPlacement({
       element,
       response,
       positioned: answerBoxPosition,
       dismiss: () => letGoOfBox(),
     });
-    placed = placement;
-    placement.mount();
+    floatPlacement.set(made);
+    made.mount();
     // A box standing on a target places itself there.
-    if (resting() || (boxAnchor.peek() && !seated())) refreshBox();
+    if (resting() || (anchorNow() && !seated())) refreshBox();
     return {
-      shown: placement.shown,
+      shown: made.shown,
       letGo: () => {
-        placement.unmount();
-        if (placed === placement) placed = null;
+        made.unmount();
+        if (floatPlacement.peek() === made) floatPlacement.set(null);
       },
     };
   }
@@ -429,7 +449,7 @@ export function createResponseSurface({
     return readAtom(anchoredCommentBoxOpen.atom) &&
       anchor.quote &&
       !anchor.detached &&
-      sameAnchor(anchor, boxAnchor.peek())
+      sameAnchor(anchor, anchorNow())
       ? (found ?? (anchor.element ? resolveAnchor({ element: anchor.element }) : null))
       : null;
   };
@@ -471,45 +491,44 @@ export function createResponseSurface({
   // (control-faces.js, `proxy`), so the drawing, which the user sees, is where they
   // return. A part of a drawing is returned to as travel reaches it, where the drawing
   // names for it (`addressedFocus`), as a chart takes focus itself, settling on its point
-  // only if the user lands there. A quoted selection clears to the page; a removed
-  // subject has no parent to land on.
+  // only if the user lands there. A quoted selection clears to the page, and so does a
+  // removed subject, which has no parent to land on: neither names a place.
   const returnPlaces = (anchor               ) => {
     if (!anchor || anchor.quote) return [];
     const drawing = anchor.part ? elementOf(anchor) : null;
     const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
   };
-  // Putting the box away is closing a layer (dom/focus-layers.js, `closeLayer`): `showBox(null)`
-  // moves no focus, and the closer names where a user who was in the box lands, read
-  // before it goes. `putAwayBox` hands them back to the box's subject; `letGoOfBox` lets
-  // them go onto the page, from the box or from that subject.
-  function landingFromBox(toPage         ) {
-    const leavingBox = Boolean(boxElement()?.contains(boxFocused()));
-    const places = leavingBox || toPage ? returnPlaces(boxAnchor.peek()) : [];
-    return layerLanding(() => {
-      // The shared return tests each place in turn: a subject that cannot take focus
-      // yields to its proxy. If neither remains, it lands on the page.
-      if (leavingBox && !toPage) handBack(...places);
-      else if (leavingBox || (toPage && places.includes(focused(readAtom, document))))
-        letGo();
-    });
-  }
+  // Putting the box away (`putAway`) records, in what the box stands for, where a user
+  // it held goes (records/dialog-opening.js, `Leaving`), read before the box goes; the
+  // chrome hands them on once the draw that took the box away has committed
+  // (anchored-comment-box.js, `LeaveBox`).
+  // `putAwayBox` hands a user in the box back to its subject, trying each place in turn:
+  // a subject that can't take focus yields to its proxy, and with neither left they go
+  // onto the page. `letGoOfBox` lets a user in the box, or on its subject, go onto the
+  // page.
+  const landingFor = (places                   , from                )          => ({
+    places,
+    from,
+    intent: retainUserIntent(),
+  });
   function putAwayBox() {
-    const land = landingFromBox(false);
-    closeLayer(() => showBox(null), land);
+    const at = heldAt();
+    putAway(at ? landingFor(returnPlaces(anchorNow()), at) : null);
   }
   function letGoOfBox() {
-    const land = landingFromBox(true);
-    closeLayer(() => showBox(null), land);
+    const at = focused(readAtom);
+    const onSubject = returnPlaces(anchorNow()).includes(hostIn(at, document));
+    putAway(heldAt() || onSubject ? landingFor([], at) : null);
   }
   // A send lands the user itself, on the conversation it opens (selection.js, `send`),
-  // so the box its settlement takes down lands no one. The call it returns lets go of
+  // so the box its settlement takes down hands on no one. The call it returns lets go of
   // a user the send landed nowhere, while they still stand in the box and no other
   // anchor has taken it.
   function takeDownBox() {
-    closeLayer(() => showBox(null));
+    showBox(null);
     return () => {
-      if (!boxAnchor.peek() && boxElement()?.contains(boxFocused())) letGo();
+      if (!anchorNow() && heldAt()) letGo();
     };
   }
   // Whether the floating placement places the box the user has: a box no route shows, as
@@ -521,20 +540,25 @@ export function createResponseSurface({
   // which the field says itself (selection.js, `wire`). The box draws whether only its
   // target is chosen and what it is called from the same state (anchored-comment-box.js).
   function paintBox() {
-    anchoredCommentBox.syncResponseOptions(boxAnchor.peek());
+    anchoredCommentBox.syncResponseOptions(anchorNow());
   }
-  // The box taken down: no anchor, no placement, no open responses or anchored comment box. Both
-  // ways it goes, put away and refused room on opening, end here.
-  function resetBox() {
+  // The box taken down: no anchor, no placement, no open responses or anchored comment box,
+  // with where a user it held goes (`leaving`). Both ways it goes, put away and refused
+  // room on opening, end here.
+  function resetBox(leaving                 = null) {
     boxTakingFocus.set(false);
     anchoredCommentBox.closeResponseOptions();
     floating()?.release();
     if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
     boxPoint = null;
     stopBoxPositioning({ reset: true });
-    boxAnchor.set(null);
+    boxSubject.set({ anchor: null, leaving });
     placing = true;
     paintBox();
+  }
+  function putAway(leaving                ) {
+    letGoOfRest();
+    resetBox(leaving);
   }
   function showBox(
     anchor               ,
@@ -544,62 +568,58 @@ export function createResponseSurface({
       reveal = false,
     }                                                                            = {},
   ) {
+    if (!anchor) return putAway(null);
     letGoOfRest();
-    const previous = boxAnchor.peek();
-    if (!anchor) {
-      resetBox();
-    } else {
-      const previousFloating = activePlacement();
-      const same = sameAnchor(previous, anchor);
-      const keptInline = seated() && same;
-      if (!same) {
-        if (previous) anchoredCommentBox.closeResponseOptions();
-        floating()?.release();
-      }
-      // A gesture opening the box says where in its target the box stands, `null` for
-      // nowhere; re-placing the box on the same anchor keeps where the last one said, and
-      // any other anchor starts at its target's top.
-      const stands = point !== undefined ? point : same ? boxPoint : null;
-      const pointMoved = stands !== boxPoint;
-      boxPoint = stands;
-      if (!same || !place || pointMoved || (!previousFloating && !keptInline))
-        stopBoxPositioning({ reset: true });
-      boxAnchor.set(anchor);
-      // The box paints in its target's plane: the chrome's for a target in it.
-      const target = anchor.element ? elementById(anchor.element) : null;
-      boxPlane.set(target && inChrome(target) ? "chrome" : "page");
-      placing = place;
-      paintBox();
-      // A margin control can name an item whose rendered box is currently off
-      // screen. `e` still needs the durable anchor so it can extend that existing item;
-      // in that route the floating comment box is never painted and placement is deliberately
-      // skipped. Every route that actually shows the box keeps the geometry gate. The gate
-      // is for opening: the box already being on this anchor, placed again, is
-      // withheld rather than put away (standBoxAgain).
-      const placement = activePlacement();
-      if (placement && !placement.place({ reveal })) {
-        if (same && placement.stands()) placement.withhold();
-        else resetBox();
-      }
+    const previous = anchorNow();
+    const previousFloating = activePlacement();
+    const same = sameAnchor(previous, anchor);
+    const keptInline = seated() && same;
+    if (!same) {
+      if (previous) anchoredCommentBox.closeResponseOptions();
+      floating()?.release();
+    }
+    // A gesture opening the box says where in its target the box stands, `null` for
+    // nowhere; re-placing the box on the same anchor keeps where the last one said, and
+    // any other anchor starts at its target's top.
+    const stands = point !== undefined ? point : same ? boxPoint : null;
+    const pointMoved = stands !== boxPoint;
+    boxPoint = stands;
+    if (!same || !place || pointMoved || (!previousFloating && !keptInline))
+      stopBoxPositioning({ reset: true });
+    boxSubject.set({ anchor, leaving: null });
+    // The box paints in its target's plane: the chrome's for a target in it.
+    const target = anchor.element ? elementById(anchor.element) : null;
+    boxPlane.set(target && inChrome(target) ? "chrome" : "page");
+    placing = place;
+    paintBox();
+    // A margin control can name an item whose rendered box is currently off
+    // screen. `e` still needs the durable anchor so it can extend that existing item;
+    // in that route the floating comment box is never painted and placement is deliberately
+    // skipped. Every route that actually shows the box keeps the geometry gate. The gate
+    // is for opening: the box already being on this anchor, placed again, is
+    // withheld rather than put away (standBoxAgain).
+    const placement = activePlacement();
+    if (placement && !placement.place({ reveal })) {
+      if (same && placement.stands()) placement.withhold();
+      else resetBox();
     }
     // A box raised on a new target takes the thread card down: the card stands above
     // page-level chrome and may cover the box, and the user has moved on from its thread
     // to a new response, as opening a margin entry's options closes it.
-    const standing = boxAnchor.peek();
+    const standing = anchorNow();
     if (standing && placing && !seated() && !sameAnchor(previous, standing))
       dismissThreadView();
-    repaint(); // the c row names this anchor, so the line is one more rendering of it
   }
   let dismissedSelectionKeyup = false;
   function dismissBox() {
-    dismissedSelectionKeyup = Boolean(pageSelection() || boxAnchor.peek()?.quote);
+    dismissedSelectionKeyup = Boolean(pageSelection() || anchorNow()?.quote);
     // Through the selection's own writer, so the next key reads the words gone.
     clearSelection(pageSelection());
     putAwayBox();
   }
   function refreshBox() {
     if (resting()) floating()?.place();
-    const anchor = boxAnchor.peek();
+    const anchor = anchorNow();
     if (!anchor || !activePlacement()) return;
     // A bare selection's box is the selection's, and goes with it.
     if (
@@ -619,7 +639,7 @@ export function createResponseSurface({
   // placement that finds room stands it again.
   function standBoxAgain() {
     const placement = floating();
-    if (!(placement?.stands() ?? anchorStands(boxAnchor.peek()))) {
+    if (!(placement?.stands() ?? anchorStands(anchorNow()))) {
       letGoOfBox();
       return false;
     }
@@ -649,8 +669,7 @@ export function createResponseSurface({
       : [];
     return start.length ? rangeOf(start) : anchorTargetAt(anchor);
   };
-  const boxTargetAt = () => anchorTargetAt(boxAnchor.peek());
-  const boxReturnPlaces = () => returnPlaces(boxAnchor.peek());
+  const boxTargetAt = () => anchorTargetAt(anchorNow());
 
   // Opening Comment is an overlay gesture. Any visible part of its subject is
   // enough to open it: the physical presenter owns its attachment and measure, so
@@ -695,18 +714,18 @@ export function createResponseSurface({
   // selectionchange out of updateBox: the durable anchor is already captured, and letting
   // the collapse re-read it as no selection dismisses the field the user just entered.
   function focusBoxComment() {
-    if (!boxAnchor.peek()) return;
+    if (!anchorNow()) return;
     stopSelectionUpdate();
     const handoff = beginBoxFocus();
     if (!readAtom(anchoredCommentBoxOpen.atom)) {
-      openComment(structuredClone(boxAnchor.peek()), "");
+      openComment(structuredClone(anchorNow()), "");
       return;
     }
-    const anchor = structuredClone(boxAnchor.peek());
+    const anchor = structuredClone(anchorNow());
     const element = boxElement();
     if (element) bringBackSurfaceOf(element);
     showBox(anchor, { reveal: true });
-    void landBoxFocus(handoff, anchor, () => sameAnchor(anchor, boxAnchor.peek()));
+    void landBoxFocus(handoff, anchor, () => sameAnchor(anchor, anchorNow()));
   }
   const showBoxOptions = ({ reaction = false } = {}) =>
     anchoredCommentBox.setResponseOptions(true, {
@@ -719,8 +738,7 @@ export function createResponseSurface({
     anchor                                ,
   )                                       => Boolean(anchor?.quote?.trim());
   // Whether words stand selected on the page, which a comment on the selection would
-  // quote. It reads none of the context a capture reads around them, so a repaint
-  // asking where `c` goes, and each surface asking whether `c` is live, capture nothing.
+  // quote, read without the context a capture reads around them (`selectedWords`).
   const hasPageSelectionTarget = (get           = readAtom) => {
     get(selectionAtom);
     const selection = pageSelection();
@@ -775,7 +793,7 @@ export function createResponseSurface({
   // The panel's field offers the selected words while no box stands for them.
   function observeSelection() {
     const words = pressSelecting() ? null : selectedWords();
-    offerSelection(words && !sameAnchor(words, boxAnchor.peek()) ? words : null);
+    offerSelection(words && !sameAnchor(words, anchorNow()) ? words : null);
   }
 
   function updateBox() {
@@ -789,7 +807,7 @@ export function createResponseSurface({
     if (
       (coarsePointer.matches || !createPlacement) &&
       hasQuote(anchor) &&
-      (!boxHoldsCapturedPassage() || !sameAnchor(anchor, boxAnchor.peek()))
+      (!boxHoldsCapturedPassage() || !sameAnchor(anchor, anchorNow()))
     ) {
       offerSelection(anchor);
       return;
@@ -800,7 +818,7 @@ export function createResponseSurface({
       // pointer gesture's queued update arrives. That later update is the same target,
       // not a request to reopen its anchored comment box: reopening calls closeReactions
       // and would collapse choices immediately after `e` exposed them.
-      if (sameAnchor(anchor, boxAnchor.peek())) {
+      if (sameAnchor(anchor, anchorNow())) {
         floating()?.place();
         return;
       }
@@ -809,7 +827,7 @@ export function createResponseSurface({
       // and the native context menu. An explicit Comment press uses the same field and
       // focuses it through focusBoxComment below.
       openComment(anchor, "", { focus: false });
-    } else if (boxAnchor.peek()?.quote && !boxHoldsCapturedPassage()) putAwayBox();
+    } else if (anchorNow()?.quote && !boxHoldsCapturedPassage()) putAwayBox();
   }
   // Where the pointer stopped is not the question; where the selection is, is. The guard
   // exists so a mouseup inside the runtime's layer — a click in the panel, the anchored comment box —
@@ -943,7 +961,7 @@ export function createResponseSurface({
       () =>
         readAtom(anchoredCommentBoxOpen.atom) &&
         stands() &&
-        sameAnchor(anchor, boxAnchor.peek()),
+        sameAnchor(anchor, anchorNow()),
     );
     return boxPositioned().then((positioned) => {
       if (handoff !== boxFocusHandoff) return false;
@@ -999,25 +1017,6 @@ export function createResponseSurface({
   const pressRest = () => {
     const target = resting();
     if (target) commentOnTarget(target);
-  };
-  // What the page's selection held when the keys were last painted: nothing, only
-  // spaces, or words; null once a press begins. Escape owns the selection from its first
-  // glyph, and `c` comments on it from its first word (`commentDestination`). A press can
-  // also change the words without either crossing, as a Shift-press extending them does,
-  // and its first change takes `c` off the box standing for the words it began with.
-  // Paint only those changes, including a selection begun in a label whose pointer press
-  // is not a page-word gesture; growing a selection that already holds words needs no
-  // repaint on each drag frame.
-  let selectionStood                                        = "nothing";
-  const reflectSelection = () => {
-    const stands = hasPageSelectionTarget()
-      ? "words"
-      : pageSelection()
-        ? "spaces"
-        : "nothing";
-    if (stands === selectionStood) return;
-    selectionStood = stands;
-    repaint();
   };
   // What this drag has had inside the document, kept against a release that ends holding
   // something else. Only while both ends and the hand are still in it: `pageSelection`
@@ -1086,7 +1085,7 @@ export function createResponseSurface({
     // A release outside the document can begin its path at window, which has no
     // visual place to compare with the open anchored comment box.
     const visual = target ? visualAt(target) : null;
-    const anchor = boxAnchor.peek();
+    const anchor = anchorNow();
     const sameVisual =
       visual &&
       !anchor?.quote &&
@@ -1107,16 +1106,12 @@ export function createResponseSurface({
   // subject, or anything else that takes focus, stays there.
   function standDown() {
     if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
-    if (boxAnchor.peek())
-      closeLayer(
-        () => showBox(null),
-        Boolean(boxElement()?.contains(boxFocused())) && letGo,
-      );
+    const at = heldAt();
+    if (anchorNow()) putAway(at ? landingFor([], at) : null);
     // The armed react press goes with the box it was armed on.
     setReact(false);
   }
 
-  const boxAnchorAt = (get          ) => get(boxAnchor.atom);
   const boxFrameAt = () => activePlacement()?.frame() ?? null;
   const boxPointAt = () => boxPointIn(boxTargetAt());
 
@@ -1130,7 +1125,7 @@ export function createResponseSurface({
     fieldBlurred,
     openPageThread,
     anchorTravelAt,
-    boxAnchorAt,
+    boxAnchorAt: boxAnchor,
     boxPointAt,
     boxFrameAt,
     boxPositioned,
@@ -1141,7 +1136,6 @@ export function createResponseSurface({
     letGoOfBox,
     takeDownBox,
     createComment,
-    refreshThread,
     drawingEdits,
   });
 
@@ -1155,7 +1149,6 @@ export function createResponseSurface({
       rememberPointerSelection(press);
       if (coarsePointer.matches && !press.claimed) rememberSelection();
       observeSelection();
-      reflectSelection();
       return;
     }
     // Words selected in a box are the box's, so a box holding focus offers no passage.
@@ -1172,7 +1165,6 @@ export function createResponseSurface({
     if (coarsePointer.matches && selection && !automatic) rememberSelection(selection);
     observeSelection();
     retireBarePassage();
-    reflectSelection();
   }
   // A bare passage is selected words the box stands beside, which the user has neither
   // entered nor written in. Its box is the browser selection's, and stands only while
@@ -1180,7 +1172,7 @@ export function createResponseSurface({
   // written draft keeps it even after focus moves elsewhere; neither belongs to the
   // native selection then.
   const barePassage = (get           = readAtom) => {
-    const passage = get(boxAnchor.atom);
+    const passage = boxAnchor(get);
     return passage?.quote &&
       !boxHoldsCapturedPassage(get) &&
       !anchoredCommentBox.anchoredCommentBoxHolds(get)
@@ -1206,9 +1198,8 @@ export function createResponseSurface({
       (ev) => {
         if (drawModeActive()) return;
         // Read here, ahead of the browser's own collapse, so what the press took is told
-        // from what it merely landed in. Its first change repaints (`reflectSelection`).
+        // from what it merely landed in.
         const stood = pageSelection();
-        selectionStood = null;
         // A second contact is no part of the press under way.
         if (!ev.isPrimary) return;
         // Admission reads the press's origin across widget shadow roots. The host
@@ -1405,20 +1396,18 @@ export function createResponseSurface({
   // at the median, and they backed out of 4 presses in 7 (panel/page-keys/controller.js lets go
   // of it on any key).
   // A reading through `get` follows the judgement of whether focus is in sight
-  // (`focusOutOfSight`); a paint or a press as it runs (`now`) asks it of the page then.
+  // (`focusOutOfSight`); a press as it runs (`now`) asks it of the page then.
   function focusedPlace(get          , now         ) {
     const at = focused(get);
     const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
     if (at && at !== document.body && away)
-      return { here: null, threadId: null, said: null };
-    const inline = threadHere(get);
-    const inlineBox = inline && threadInput(inline);
+      return { here: null, threadId: null, reply: null };
     return {
       here: commentTarget(get),
       threadId: threadAtCurrentLocation(get),
-      said:
-        currentLocationThread(get) ??
-        (inlineBox ? { held: inline, box: inlineBox } : null),
+      // The reply box of the thread the user is at: the one they hold, else the one
+      // drawn with their place (`threadHere`).
+      reply: threadInput(get, threadHere(get)),
     };
   }
   // `onWords` marks a destination where c puts the caret in the words its box holds now.
@@ -1434,14 +1423,14 @@ export function createResponseSurface({
 
 
     {
-    const anchor = boxAnchorAt(get);
+    const anchor = boxAnchor(get);
     // Words selected on the page outrank where the user stands, and a comment on them
     // opens beside them. The box standing for those words carries c: the panel's field
     // while it quotes them, since a press there comments on them too, or the box beside
     // them. A box standing for other words carries none, and words a press is still
     // selecting have no box, though the old words' box stands until the press completes.
-    // Only the box needs to know which words are selected, so the title and `when`
-    // capture none.
+    // Only the box needs to know which words are selected, so the title and the press
+    // read none of them.
     if (anchoringIsReady(get) && hasPageSelectionTarget(get))
       return {
         ...commenting("selection"),
@@ -1457,7 +1446,7 @@ export function createResponseSurface({
           commentOnSelection(selectedWords());
         },
       };
-    const { here, threadId, said } = focusedPlace(get, now);
+    const { here, threadId, reply } = focusedPlace(get, now);
     // The thread drawn with the user's place (`threadHere`), such as the card beside it,
     // is one place with it, so its reply box is where c writes, even where the thread is
     // about a block enclosing what they stand on: the box they see is the one c names,
@@ -1488,7 +1477,7 @@ export function createResponseSurface({
       anchor &&
       !barePassage(get) &&
       (boxHoldsCapturedPassage(get) ||
-        (!said && !subject && (!here || sameAnchor(here.anchor, anchor))))
+        (!reply && !subject && (!here || sameAnchor(here.anchor, anchor))))
     )
       return {
         ...commenting(
@@ -1500,14 +1489,14 @@ export function createResponseSurface({
         onWords: true,
         go: focusBoxComment,
       };
-    if (said)
+    if (reply)
       return {
         ...commenting("thread"),
-        box: said.box,
+        box: reply,
         onWords: true,
         go: () => {
           anchoredCommentBox.leaveForThread();
-          landInThread(said.box);
+          landInThread(reply);
         },
       };
     if (subject)
@@ -1549,14 +1538,30 @@ export function createResponseSurface({
     };
   }
 
-  // What `c` does from where the user is, read once for its title and whether it would
-  // run, which its row and the keys it shows take. The press reads the
-  // destination again as it runs (`go`): a key pressed on a control the user has
-  // scrolled away from lets go of it first and acts from what they see
-  // (panel/page-keys/controller.ts), which moves the destination between the reading
+  // Where `c` goes from where the user is, read through `get`: what it does there (its
+  // title), the box it enters, whether it puts the caret in the words that box holds
+  // (`onWords`), and the target it opens the box beside, where it does. The key's row,
+  // the keys' chips, Go-to's `c` and what shows where `c` goes (`shown`) read this one
+  // reading. The press reads the destination again as it runs (`go`): a key pressed on a
+  // control the user has scrolled away from lets go of it first and acts from what they
+  // see (panel/page-keys/controller.ts), which moves the destination between the reading
   // the key was bound from and the press.
+  const reach = Atom.make((get)        => {
+    const { title, box, onWords, rest } = commentDestination(get);
+    return { title, box, onWords: Boolean(onWords), rest: rest ?? null };
+  }).pipe(
+    Atom.withEquality(
+      (a       , b       ) =>
+        a.title === b.title &&
+        a.box === b.box &&
+        a.onWords === b.onWords &&
+        sameTarget(a.rest, b.rest),
+    ),
+  );
+  // What `c` does from where the user is, which its row and the keys it shows take: its
+  // title and whether it would run.
   const commentReading = Atom.make((get) => {
-    const destination = commentDestination(get);
+    const { title, box } = get(reach);
     // A selection made before the anchor pass has run can't be quoted yet, and
     // commenting on the page instead is not what the user asked for — so the press
     // waits. A box that takes no words now, as the panel's field while a mode stands
@@ -1565,40 +1570,53 @@ export function createResponseSurface({
     const does                                   =
       !anchoringIsReady(get) && selectsPageWords(get)
         ? "pending"
-        : hasPageSelectionTarget(get) || !takesNoWords(get, destination.box)
+        : hasPageSelectionTarget(get) || !takesNoWords(get, box)
           ? "runs"
           : "unavailable";
-    return { title: destination.title, does };
+    return { title, does };
   }).pipe(Atom.withEquality(Equal.equals));
-  // The destination's box is the identity chrome uses to place a contextual binding badge,
-  // and the label is the keys that make the press from here.
-  const commentHint = () => {
-    const { box } = commentDestination(readAtom, true);
-    return { box, label: commentKeys(readAtom).join(" ") };
-  };
   /** The box `c` enters from where the user is, and while its words cover its
    *  placeholder, the corner its key is worn in (records/comment-field.js, `coveredBox`), for the hints
    *  that show the key on the box. */
   const commentBadge = (get          ) => {
-    const { box, onWords } = commentDestination(get);
+    const { box, onWords } = get(reach);
     return { box, seat: onWords ? (coveredBox(get, box)?.key ?? null) : null };
   };
 
-  // The target the box rests beside: the one `c` would open it on, while the user can see
-  // it. A finger, an unfocused document, or a frame holding focus (such as a live sample)
-  // is shown no keys, so it is shown no box waiting for one.
-  const restingTarget = () => {
+  // The target the box rests beside, read through `get`: the one `c` would open it on,
+  // while no box stands on a target, the floating box has its placement, no words stand
+  // selected and no change is opened. Whether the user can see the target is judged
+  // where the box is placed (`letBoxRest`).
+  const restingTarget = (get          ) => {
+    get(selectionAtom);
     if (
-      boxAnchor.peek() ||
-      !floating() ||
-      !advertisesKeys(readAtom) ||
+      boxAnchor(get) ||
+      !get(floatPlacement.atom) ||
       pageSelection() ||
-      readAtom(openedChangeAtom)
+      get(openedChangeAtom)
     )
       return null;
-    const { rest } = commentDestination(readAtom, true);
-    return rest && seenRect(rest.element, new Map()) ? rest : null;
+    return get(reach).rest;
   };
+  // What shows where `c` goes (`showWhereCommentGoes`): the box it enters and the keys
+  // that make the press, which that box's placeholder says, and the target the box rests
+  // beside while a key makes the press. A finger, an unfocused document, or a frame
+  // holding focus (such as a live sample) is shown no keys, so it is shown no box
+  // waiting for one.
+  const shown = Atom.make((get)        => {
+    const label = commentKeys(get).join(" ");
+    return {
+      hint: { box: get(reach).box, label },
+      rest: label ? restingTarget(get) : null,
+    };
+  }).pipe(
+    Atom.withEquality(
+      (a       , b       ) =>
+        a.hint.box === b.hint.box &&
+        a.hint.label === b.hint.label &&
+        sameTarget(a.rest, b.rest),
+    ),
+  );
   // A move to another target places the box afresh and keeps whether it waits for room,
   // which the new placement answers; only the box going away lets go of that.
   function letGoOfRest() {
@@ -1607,12 +1625,10 @@ export function createResponseSurface({
     floating()?.stop({ reset: true });
     floating()?.release();
   }
-  // Read in each repaint, since where `c` goes follows focus, whether a scroll has taken
-  // it out of sight (readings/user-place.js), and the state.
-  function letBoxRest() {
-    const next = restingTarget();
-    const key = next ? commentKeys(readAtom).join(" ") : "";
-    const target = key ? next : null;
+  // The box at rest beside `next`, the target the frame's reading names, while the user
+  // can see it, else let go of (`showWhereCommentGoes`).
+  function letBoxRest(next               ) {
+    const target = next && seenRect(next.element, new Map()) ? next : null;
     if (!target) {
       letGoOfRest();
       return;
@@ -1689,7 +1705,7 @@ export function createResponseSurface({
   const anchoredCommentBoxKeys = Atom.make((get)                      => {
     const optionsOpen = anchoredCommentBox.responseOptionsAreOpen(get);
     const withheld = get(boxWithheld.atom);
-    const holds = (boxAnchorAt(get) && !withheld) || selectsPageWords(get);
+    const holds = (boxAnchor(get) && !withheld) || selectsPageWords(get);
     return [
       ...(get(anchoredCommentBoxOpen.atom) && !withheld
         ? [
@@ -1753,23 +1769,22 @@ export function createResponseSurface({
     openDraft: anchoredCommentBox.openDraft,
     openAnchoredCommentBox: anchoredCommentBox.openAnchoredCommentBox,
     openAnchoredCommentBoxWithMedia: anchoredCommentBox.openAnchoredCommentBoxWithMedia,
-    closeBox: anchoredCommentBox.closeBox,
     syncResponseOptions: anchoredCommentBox.syncResponseOptions,
     draftDrawing: anchoredCommentBox.draftDrawing,
     setDraftDrawing: anchoredCommentBox.setDraftDrawing,
-    commentHint,
     commentBadge,
-    letBoxRest,
+    // What shows where `c` goes (`showWhereCommentGoes`).
+    shows: { reach, shown, rest: letBoxRest },
     boxPositioned,
     showBox,
     refreshBox,
     boxTargetAt,
-    boxReturnPlaces,
+    putAwayBox,
     commentOnTarget,
     showBoxOptions,
     hasPageSelectionTarget,
     updateBox,
-    boxAnchorAt,
+    boxAnchorAt: boxAnchor,
     pageClick,
     // What the boxes standing on each surface act by (anchored-comment-box.js, `CommentBox`).
     box: {
@@ -1791,3 +1806,82 @@ export function createResponseSurface({
     mount,
   };
 }
+
+/** What shows where `c` goes, for as long as a live page stands: the key on the box it
+ *  enters, which that box's placeholder says (records/comment-field.js,
+ *  `publishInputHint`), and the floating box at rest beside the target it would open the
+ *  box on, while the user can see that target (`letBoxRest`). It is the one writer of
+ *  both. It follows the surface's reading of them (`shown`) and, in the frame's pass
+ *  after the reading moves, reads it afresh and publishes it then. A reading reads some
+ *  facts where they stand, such as the page's selection and a thread's reply box, and
+ *  one can move before the event that invalidates it; and one gesture can move where the
+ *  user is in several steps, as a resolve's state moves and then the landing its draw
+ *  issues, so what shows is where the gesture left the user. A command reads where `c`
+ *  goes as it runs (`commentDestination`).
+ *
+ *  The target the box would rest beside is watched for as long as the reading names it
+ *  (dom/geometry.js, `whenChanges`), so a scroll, a resize or a change of the page's
+ *  layout that takes it out of the user's sight or brings it back publishes again.
+ *
+ *  The surface is made with the chrome, after the document's root has built this Layer
+ *  (application.js, `mountChrome`), so the Layer reaches it through `surface` and reads
+ *  nothing of it until it has mounted (`anchoredCommentBoxStands`). That is a bridge:
+ *  once the chrome's controllers join the root's Layer, the surface is a service this
+ *  Layer requires (notes/effect-ui-transition.md, 2a step 3, C1). */
+export const showWhereCommentGoes = (
+  surface                                                                     ,
+) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const reading = Atom.make((get) => {
+        const shows = get(anchoredCommentBoxStands.atom) ? surface() : undefined;
+        return shows ? get(shows.shown) : null;
+      });
+      let frame = 0;
+      let watched                 = null;
+      let unwatch                      = null;
+      const publishSoon = () => {
+        frame ||= nextRender(publish);
+      };
+      const watch = (element                ) => {
+        if (element === watched) return;
+        unwatch?.();
+        unwatch = null;
+        watched = element;
+        if (element)
+          unwatch = whenChanges((clips) => seenRect(element, clips), publishSoon, [
+            element,
+          ]);
+      };
+      function publish() {
+        try {
+          const shows = surface();
+          if (shows) {
+            registry.refresh(shows.reach);
+            registry.refresh(shows.shown);
+          }
+          const now = registry.get(reading);
+          publishInputHint(now?.hint ?? null);
+          watch(now?.rest?.element ?? null);
+          shows?.rest(now?.rest ?? null);
+        } finally {
+          frame = 0;
+        }
+      }
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          registry.subscribe(reading, publishSoon, { immediate: true }),
+        ),
+        (stop) =>
+          Effect.sync(() => {
+            stop();
+            cancelRender(frame);
+            frame = 0;
+            watch(null);
+            publishInputHint(null);
+            surface()?.rest(null);
+          }),
+      );
+    }),
+  );

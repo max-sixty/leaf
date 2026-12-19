@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import checkpoint, navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -36,7 +37,11 @@ from render_harness import (
 from browser.test_render_drawing import draw_over
 from browser.threads import open_panel_thread
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, on_tab
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    on_tab,
+)
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -101,12 +106,12 @@ def test_a_reload_keeps_a_thread_in_the_reader_it_showed(serve, browser):
         serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(browser, url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     expect(view).to_be_visible()
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     reload(page)
     expect(view).to_be_visible()
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
@@ -654,11 +659,7 @@ def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(serve, bro
           Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
           document.dispatchEvent(new Event('visibilitychange'));
         }""")
-        assert page.evaluate(
-            """() => JSON.parse(sessionStorage.getItem(
-              document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
-              + navigation.currentEntry.key))?.selection?.anchor?.quote"""
-        )
+        assert checkpoint.selected_words(page)
     finally:
         page.unroute("**/api/state*")
         for route in held:
@@ -835,18 +836,6 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
         release(page, held)
 
 
-# What the restoration under way allows the routes it starts, a thread view's opening
-# without focus among them (records/thread/destination.js, `openPageThread`): whether its intent
-# is still available (records/history.js, `pendingRestoration`).
-HISTORY = """async () => {
-  const entry = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-  window.__lfHistory = await import(new URL('runtime/records/history.js', new URL(entry, location.href)).href);
-}"""
-RESTORATION_AVAILABLE = (
-    "() => window.__lfHistory.pendingRestoration()?.intent.available() ?? null"
-)
-
-
 @pytest.mark.parametrize(
     ("move", "engine"),
     [("key", "browser"), ("wheel", "browser"), ("wheel", "firefox_browser")],
@@ -860,7 +849,7 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
         serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
@@ -871,13 +860,14 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
         page.reload(wait_until="commit")
         holding(page, held, 1, "the reload's first reading")
         wait_until_ready(page, through="upgraded")
-        page.evaluate(HISTORY)
-        assert page.evaluate(RESTORATION_AVAILABLE) is True
+        # What the restoration allows the routes it starts, a thread view's opening
+        # without focus among them (records/thread/destination.js, `openPageThread`).
+        assert navigation_arrival_record.restoration_available(page) is True
         if move == "key":
             page.keyboard.press("ArrowDown")
         else:
             page.mouse.move(400, 300)
             page.mouse.wheel(0, 200)
-        page.wait_for_function(f"() => ({RESTORATION_AVAILABLE})() === false")
+        navigation_arrival_record.restoration_ended.wait(page)
     finally:
         release(page, held)

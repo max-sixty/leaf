@@ -23,7 +23,10 @@ import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { drainReading, elementReading, PageWalk } from "/runtime/readings/passages.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import {
+  documentContextFor,
+  provideDocumentLayer,
+} from "/runtime/base/document-context.js";
 import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
@@ -125,7 +128,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
 
 test("a value drawn after a newer one arrived names the value it shows", async () => {
   adoptRegistry({
-    $layer: { generation: "project-data-valued" },
+    $layer: { identity: "project-data-valued" },
     $modules: { "lf-valued": true },
     "lf-valued": {
       inputs: {
@@ -241,7 +244,7 @@ test("a value drawn after a newer one arrived names the value it shows", async (
 
 test("a value the widget holds keeps its source and revision however many newer ones arrive", async () => {
   adoptRegistry({
-    $layer: { generation: "project-data-held" },
+    $layer: { identity: "project-data-held" },
     $modules: { "lf-held": true, "lf-held-text": true },
     "lf-held": {
       inputs: { rows: { contract: "rows", source: "source", property: "value" } },
@@ -585,7 +588,7 @@ const hearRefusals = () => {
   const refused = new Map();
   hearTheWalk(
     createDataProjection({
-      invalidateDom: () => {},
+      placeAgain: () => {},
       refuse: (widget, reason) => refused.set(widget, reason),
     }),
   );
@@ -686,7 +689,7 @@ test("a row moved out of its widget in one step presents the widget again", asyn
   let presented = 0;
   hearTheWalk(
     createDataProjection({
-      invalidateDom() {
+      placeAgain() {
         presented += 1;
       },
       refuse: () => {},
@@ -769,7 +772,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
   let presented = 0;
   hearTheWalk(
     createDataProjection({
-      invalidateDom() {
+      placeAgain() {
         presented += 1;
       },
       refuse: () => {},
@@ -876,7 +879,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   let finishPresenting = () => {};
   hearTheWalk(
     createDataProjection({
-      invalidateDom() {
+      placeAgain() {
         presented.push(presented.length);
         return new Promise((resolve) => (finishPresenting = resolve));
       },
@@ -945,7 +948,7 @@ const RecordsMessage = UiSchema.TaggedEnum({ Published: {} });
 let records = 0;
 const adoptRecords = ({ delivered = true } = {}) => {
   adoptRegistry({
-    $layer: { generation: `project-data-records-${++records}` },
+    $layer: { identity: `project-data-records-${++records}` },
     $modules: { "lf-record": true, "lf-records": true },
     "lf-record": {
       inputs: {
@@ -1237,7 +1240,7 @@ test("a comment whose anchor names no value follows its key and is never outdate
 let rowsRegistered = false;
 const adoptRows = () => {
   adoptRegistry({
-    $layer: { generation: "project-data-rows" },
+    $layer: { identity: "project-data-rows" },
     $modules: { "lf-rows": true },
     "lf-rows": {
       inputs: { rows: { contract: "rows", source: "source", property: "value" } },
@@ -1392,7 +1395,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   // A widget whose second row takes the first's key once it is pressed.
   const Pressed = UiSchema.TaggedEnum({ Pressed: {} });
   adoptRegistry({
-    $layer: { generation: "project-data-drawings" },
+    $layer: { identity: "project-data-drawings" },
     $modules: { "lf-own-rows": true },
     "lf-own-rows": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -1446,6 +1449,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   const scope = Scope.makeUnsafe();
   Effect.runSync(
     mountRoot(Component.provide(Copies, seatLayer), {}, main, { key: "copies" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
       Scope.provide(scope),
     ),
   );

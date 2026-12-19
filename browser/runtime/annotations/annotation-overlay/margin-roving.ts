@@ -46,11 +46,12 @@ import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
   type ClipCache,
+  outOfWindow,
   seenRect,
   shownWindow,
   watchRoom,
 } from "../../dom/geometry.js";
-import { alreadyShown } from "../../readings/landing-scroll.js";
+import { alreadyShown, scrollIntoView } from "../../readings/landing-scroll.js";
 import { capitalized } from "../../lib/words.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { CurrentLocationCause } from "../../dom/focus.js";
@@ -79,13 +80,13 @@ export function createMarginRoving({
   rows,
   row: rowNamed,
   rowOf,
+  entryPlace,
   optionsOpen,
   expandedOptions,
   hasEntries,
   setOptionsOpen,
   inRetainedContext,
   onEnterCluster,
-  onLeaveCluster,
 }: {
   // The rail's nav, once drawn.
   nav: () => HTMLElement | null;
@@ -94,6 +95,7 @@ export function createMarginRoving({
   rows: () => readonly MarginRow[];
   row: (key: string) => MarginRow | undefined;
   rowOf: (node: Node | null) => MarginRow | null;
+  entryPlace: (entry: Entry) => Element | null;
   // The entry whose options stand open (margin-projection.js, `openOptions`), through
   // `get` or as it stands.
   optionsOpen: Atom.Atom<{ key: string | null; owner: string | null }>;
@@ -107,7 +109,6 @@ export function createMarginRoving({
   ) => void;
   inRetainedContext: (node: EventTarget | null) => boolean;
   onEnterCluster: () => void;
-  onLeaveCluster: () => void;
 }) {
   const markerRows = () => rows().map((row) => row.marker);
 
@@ -332,6 +333,10 @@ export function createMarginRoving({
     left: Element | null,
   ) {
     onEnterCluster();
+    // With no row in view, Tab reaches the nearest one. Firefox doesn't reveal
+    // a control in a fixed carrier anchored to the page, so bring in its subject.
+    if (cause === "step" && outOfWindow(node.getBoundingClientRect()))
+      scrollIntoView(entryPlace(row.entry), { block: "center" });
     const control = node.closest(".lf-margin-entry");
     if (
       !(cause === "step" || (cause === "move" && !pressLed())) ||
@@ -381,7 +386,6 @@ export function createMarginRoving({
     if (!left) return;
     const row = rowOf(left);
     if (!row || (node && under(node, row.element))) return;
-    onLeaveCluster();
     if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
   });
 
@@ -492,8 +496,6 @@ export function createMarginRoving({
   }
 
   return {
-    availableRows,
-    visibleRows,
     focusedRow,
     observeMarker,
     unobserveMarker,

@@ -27,10 +27,10 @@ from pathlib import Path
 
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
+from in_page import draft_drawing
 from playwright.sync_api import expect
 from render_harness import (
     DRAFT_BOXES,
-    DRAWN_GLYPHS,
     caret_truthful_probe,
     draft_box_parity_diffs,
     draft_control,
@@ -355,7 +355,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "saving",
         f"typed {json.dumps(saved)}, recorded {json.dumps(saved_edits)}",
     )
-    drawn = draft.evaluate(DRAWN_GLYPHS)
+    drawn = draft_drawing.drawn_glyphs(draft)
     saved_boxes = draft.evaluate(DRAFT_BOXES)
 
     draft_control(page, "edit", draft_id).click()
@@ -369,11 +369,11 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     )
     # The reopened field takes up the selection the user closed on, which can be a
     # range, as a Redo leaves one over the words it brings back. A range reveals the
-    # markup of the constructs it touches, while `DRAWN_GLYPHS` sets aside only a
+    # markup of the constructs it touches, while `drawn_glyphs` sets aside only a
     # collapsed caret's line, so read with the caret collapsed at the end.
     editor.evaluate("f => f.setSelectionRange(f.value.length, f.value.length)")
     rendered(page)
-    reopened_end = draft.evaluate(DRAWN_GLYPHS)
+    reopened_end = draft_drawing.drawn_glyphs(draft)
     opened_end_boxes = draft.evaluate(DRAFT_BOXES)
     allowed = heading_scroll(saved, page.context.browser.browser_type.name)
     check(
@@ -387,7 +387,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         r"f => f.value.includes('\n') ? f.setSelectionRange(0, 0) : f.select()"
     )
     rendered(page)
-    reopened_start = draft.evaluate(DRAWN_GLYPHS)
+    reopened_start = draft_drawing.drawn_glyphs(draft)
     opened_start_boxes = draft.evaluate(DRAFT_BOXES)
     moved = moved_glyphs(drawn, reopened_end, reopened_start)
     check(

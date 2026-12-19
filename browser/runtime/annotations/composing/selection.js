@@ -37,7 +37,7 @@
    the box first, so those hide silently.
 
    The response surface (annotations/composing/surface.js) constructs the command owner
-   with the box's commands and boot's travel, delivery, and repaint capabilities.
+   with the box's commands and boot's travel and delivery capabilities.
    Importing this module exposes only the state the box draws and live draft readings;
    each box's field stands as the box draws it (`standBox`), once those owners exist. */
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -63,10 +63,8 @@ import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
 import { currentLocationIn } from "../../dom/focus.js";
-import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
-import { bindQueuedWork } from "../../lib/queued-work.js";
 
 import { Notifications } from "../../transport/notifications.js";
 import { sentDrawing } from "./drawing-record.js";
@@ -167,7 +165,6 @@ import {
 
 
 
-
 /** A box as it stands (anchored-comment-box.js, `StandBox`): its element, its field's
  *  editor, and Other responses' trigger, which stands in the field beside the words. */
 
@@ -208,7 +205,6 @@ export function createAnchoredCommentBox({
   letGoOfBox,
   takeDownBox,
   createComment,
-  refreshThread,
   drawingEdits,
 }                           ) {
   const closeReactions = () => setReact(false);
@@ -299,7 +295,7 @@ export function createAnchoredCommentBox({
       const before = pendingDrawing.peek();
       pendingDrawing.set(drawing);
       saveAnchoredCommentBoxDraft();
-      syncSuggestMode();
+      syncResponseOptions();
       if (!replayingDrawing && !alike(before, drawing))
         recordDrawing(anchor, before, drawing);
       return;
@@ -363,19 +359,11 @@ export function createAnchoredCommentBox({
   const anchoredCommentBoxHolds = (get           = readAtom) =>
     !syncAnchoredCommentBox.empty(get) || Boolean(get(pendingDrawing.atom));
 
-  // The anchored comment box's suggest mode as the box says it: the offer of it and the button label
-  // the box draws (anchored-comment-box.js), and the placeholder and send the box's wiring paints
-  // from its hint, which `syncSuggestMode` asks for, so the four paths that set that state
-  // (toggle, open, close, another tab's keystroke) can't each restate half of it.
-  function syncSuggestMode() {
-    syncResponseOptions();
-    repaint(); // the submit action says which of the two the box will do
-  }
   function setSuggestionMode(suggest         ) {
     suggesting.set(Boolean(suggest));
     if (suggesting.peek() && syncAnchoredCommentBox.hasMedia()) {
       suggesting.set(false);
-      syncSuggestMode();
+      syncResponseOptions();
       getService(Errors).raiseError(
         "Remove attached images before suggesting replacement text",
       );
@@ -385,7 +373,7 @@ export function createAnchoredCommentBox({
     const quote = pendingAnchor.peek()?.quote;
     const seeds = suggesting.peek() && !syncAnchoredCommentBox.value() && quote;
     if (seeds) seededQuote = quote;
-    syncSuggestMode();
+    syncResponseOptions();
     saveAnchoredCommentBoxDraft(seeds ? quote : syncAnchoredCommentBox.value());
   }
 
@@ -461,7 +449,6 @@ export function createAnchoredCommentBox({
     // takes no one with it, and the next opening judges each outlet afresh.
     if (!open) sessions().leave(ANCHORED_COMMENT_BOX_KEY);
     if (!open && refusedSeats.peek().size) refusedSeats.set(new Set());
-    repaint();
   }
 
   // The quote suggestion mode auto-seeded, so reopening on a new anchor can tell
@@ -566,7 +553,7 @@ export function createAnchoredCommentBox({
     // The suggest mode renders against the box once it stands on this anchor with the box
     // open: rendered before, its response choices would follow the box's previous
     // anchor and flip as the box arrived.
-    syncSuggestMode();
+    syncResponseOptions();
     // The landing waits on the placement this open is about to ask for, so it is set up
     // after the surface is shown rather than against the previous anchor's placement.
     if (handoff) {
@@ -629,7 +616,7 @@ export function createAnchoredCommentBox({
         // its words start the history afresh as the box shows them (records/comment-field.js).
         if (redrawn) syncAnchoredCommentBox.arrive();
         if (retargeted && anchoredCommentBoxOpen.peek()) showBox(pendingAnchor.peek());
-        syncSuggestMode();
+        syncResponseOptions();
       },
       { resume: () => anchoredCommentBoxDestination(ctx) },
     );
@@ -651,7 +638,7 @@ export function createAnchoredCommentBox({
     pendingAbout.set(null);
     pendingDrawing.set(null);
     syncAnchoredCommentBox.arrive();
-    syncSuggestMode(); // after the state it renders, which is now all of it
+    syncResponseOptions(); // after the state it renders, which is now all of it
     closeBox();
   }
   // `c` taking the user into a thread's reply leaves the anchored comment box's passage. Its draft
@@ -809,14 +796,6 @@ export function createAnchoredCommentBox({
     // write to the live region and would otherwise be all a listener heard. What
     // being held means is the widget's to say, as it labelled the press.
     if (holds) getService(Notifications).notice("Held until resolved");
-    const revealSent = bindQueuedWork((options                                      ) =>
-      openPageThread(sent.id, options),
-    );
-    // The semantic publication is synchronous, while the retained thread list
-    // commits its keyed DOM asynchronously. Wait for that presentation before
-    // choosing the destination: otherwise an already-open panel can be asked to
-    // focus a pending thread before the thread exists.
-    await refreshThread();
     // A later draft or selection keeps its focus. The accepted comment still belongs
     // in an open panel, including when revealing it must widen the panel's filter.
     const revealAvailable = () =>
@@ -828,7 +807,7 @@ export function createAnchoredCommentBox({
     // gesture may already have moved the user elsewhere while presentation was
     // settling.
     if (shouldReveal) {
-      const destination = await revealSent({
+      const destination = await openPageThread(sent.id, {
         part: "thread",
         focus: true,
         travel: false,

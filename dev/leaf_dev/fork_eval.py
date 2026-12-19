@@ -104,9 +104,8 @@ guardrail leaves out. Every item and change goes to the text judge
 (`metadata.texts.judge`), which reads whether each says the right thing and whether
 an unlabelled one is real. A line fork's line is scored on the judge.
 
-Cost is priced from the result's `usage` at the fork model's list prices (`PRICES`).
-Its `total_cost_usd` prices the same call, since the rendered records carry no
-usage, but bills hour-long cache writes at the five-minute rate.
+Cost is priced from the result's `usage` at the fork model's list prices
+(`arms.price_usage`).
 """
 
 import json
@@ -125,12 +124,12 @@ from typing import Any
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
 from leaf.records.reply_phases import transcript_records
 from leaf_dev import ROOT
-from leaf_dev.arms import MODELS, arm_python, environment, run_leaf
+from leaf_dev.arms import MODELS, arm_python, environment, price_usage, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.page_fixtures import ADMIT
 from leaf_dev.serving import build_source
 from leaf_dev.sessions import claude_child
-from leaf_dev.traces import blocks, read_trace, trace_result
+from leaf_dev.traces import blocks, observed_sum, read_trace, trace_result
 
 DEFINITION = definition("fork_eval")
 CASES = DEFINITION["cases"]
@@ -168,17 +167,6 @@ UNREACHABLE = "http://127.0.0.1:9"
 # The identity line an interactive session's prompt snapshot names, where `claude -p`'s
 # names the Agent SDK.
 INTERACTIVE = "You are Claude Code, Anthropic's official CLI for Claude."
-
-# List prices by model, dollars per million tokens.
-PRICES = {
-    "claude-opus-5-5": {
-        "input": 5.0,
-        "write_5m": 6.25,
-        "write_1h": 10.0,
-        "read": 0.5,
-        "output": 25.0,
-    }
-}
 
 # Holds the session's forks lane until stdin closes.
 LANE = """
@@ -326,31 +314,36 @@ def execute_scenario(
     metadata.update(
         {key: run[key] for key in ("usage", "cost", "wall_s", "tool_calls", "prefix")}
     )
-    response = {
-        "output": run["text"] or f"(no answer: {run['failed']})",
-        "cost": run["cost"],
-        "metadata": metadata,
-    }
     checks = expected_checks(case)
+    cost = run["cost"]
+    error = None
     if run["text"] is None:
         # A fork that called a tool answered wrongly; one that never ran is an error.
         metadata["checks"] = dict.fromkeys(checks, False)
-        if run["tool_calls"]:
-            return response
-        return {**response, "error": f"the fork gave no answer: {run['failed']}"}
-    if scenario["fork"] == "line":
+        if not run["tool_calls"]:
+            error = f"the fork gave no answer: {run['failed']}"
+    elif scenario["fork"] == "line":
         metadata.update(score_line(leaf, page, scenario, turns))
     elif scenario["fork"] == "summary":
         metadata.update(score_summary(leaf, page, scenario, asked, turns))
     else:
         metadata.update(score_turn_end(leaf, page, scenario, asked, run, turns))
         # The completion it made, the writer of its asks' threads.
-        response["cost"] = round(run["cost"] + metadata.get("completions_cost", 0), 5)
+        total = observed_sum([cost, metadata.get("completions_cost", 0.0)])
+        cost = round(total, 6) if total is not None else None
         if "error" in metadata:
             metadata["checks"] = dict.fromkeys(checks, False)
-            return {**response, "error": metadata.pop("error")}
-    metadata["checks"] = {name: metadata["checks"].get(name, False) for name in checks}
-    return response
+            error = metadata.pop("error")
+    if error is None and run["text"] is not None:
+        metadata["checks"] = {
+            name: metadata["checks"].get(name, False) for name in checks
+        }
+    return {
+        "output": run["text"] or f"(no answer: {run['failed']})",
+        **({"cost": cost} if cost is not None else {}),
+        **({"error": error} if error is not None else {}),
+        "metadata": metadata,
+    }
 
 
 class Leaf:
@@ -754,7 +747,7 @@ def fork(asked: dict, session: str, turns: list, work: Path) -> dict:
         "text": None if failed else text,
         "failed": failed,
         "usage": usage,
-        "cost": price(usage, MODEL),
+        "cost": price_usage(usage, MODEL),
         "wall_s": round(wall, 1),
         "elapsed_ms": result.get("duration_ms"),
         "tool_calls": calls,
@@ -762,7 +755,7 @@ def fork(asked: dict, session: str, turns: list, work: Path) -> dict:
     }
 
 
-def complete(asked: dict, work: Path) -> tuple[dict, float]:
+def complete(asked: dict, work: Path) -> tuple[dict, float | None]:
     """Make the completion Leaf's instruction `asked` lists, as `$.model.complete`
     makes it on the session's client: the request's system prompt after Claude Code's
     identity line, its prompt as the one user message, no tools or history, thinking
@@ -813,7 +806,7 @@ def complete(asked: dict, work: Path) -> tuple[dict, float]:
         report["failed"] = (
             result.get("subtype") or f"claude exited {ran.returncode}: {ran.stderr}"
         )
-    return report, price(usage, model)
+    return report, price_usage(usage, model)
 
 
 def announced(records: list[dict], written: list[dict]) -> list[dict]:
@@ -832,26 +825,6 @@ def announced(records: list[dict], written: list[dict]) -> list[dict]:
     if rest:
         rest[0]["parentUuid"] = parent
     return [first, *found, *rest]
-
-
-def price(usage: dict, model: str) -> float:
-    """What one call's `usage` costs at `model`'s `PRICES`, which must hold it."""
-    if model not in PRICES:
-        raise KeyError(f"no list prices for {model}; add them to fork_eval.PRICES")
-    rates = PRICES[model]
-    written = usage.get("cache_creation") or {}
-    hour = written.get("ephemeral_1h_input_tokens", 0)
-    minutes = written.get(
-        "ephemeral_5m_input_tokens", usage.get("cache_creation_input_tokens", 0) - hour
-    )
-    dollars = (
-        usage.get("input_tokens", 0) * rates["input"]
-        + minutes * rates["write_5m"]
-        + hour * rates["write_1h"]
-        + usage.get("cache_read_input_tokens", 0) * rates["read"]
-        + usage.get("output_tokens", 0) * rates["output"]
-    )
-    return round(dollars / 1e6, 5)
 
 
 def words_of(text: str) -> str:
@@ -916,7 +889,7 @@ def score_turn_end(
     applied = leaf.fork(answered(asked, run))
     if "refused" in applied:
         return {"checks": {"answered": False}, "refused": applied["refused"]}
-    costs = []
+    costs: list[float | None] = []
     for step in applied.get("do", []):
         # The writer of the asks' threads, whose report applies the answer. The
         # repair fork a stale passage starts needs the session to fork, which a
@@ -927,8 +900,17 @@ def score_turn_end(
         costs.append(cost)
         if report.get("text") is None:
             failed = f"the writer gave no answer: {report['failed']}"
-            return {"completions_cost": round(sum(costs), 5), "error": failed}
+            total = observed_sum(costs)
+            return {
+                "completions_cost": round(total, 6) if total is not None else None,
+                "error": failed,
+            }
         applied = leaf.fork(report)
+    completions_cost = (
+        (round(total, 6) if (total := observed_sum(costs)) is not None else None)
+        if costs
+        else 0.0
+    )
     note = leaf.python(NOTE, str(page), "turn_end_check") or {}
 
     def titled(record: dict) -> str:
@@ -987,7 +969,7 @@ def score_turn_end(
         "named": matched["named"],
         "changed": changed,
         "told": applied.get("told", []),
-        "completions_cost": round(sum(costs), 5),
+        "completions_cost": completions_cost,
         "texts": {
             "judge": judge_text(
                 turns, asked["request"]["prompt"], items, matched, changed

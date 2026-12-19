@@ -2,12 +2,12 @@
 
 import hashlib
 
+from in_page import anchors
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import solid_png
 from render_harness import (
-    SELECTED_ANCHOR,
     WORD_AT,
     consume_browser_errors,
     open_page,
@@ -69,12 +69,12 @@ def test_a_formula_is_drawn_as_mathml_and_quoted_by_its_latex(browser, serve):
     ]:
         page.evaluate("getSelection().removeAllRanges()")
         select(page, (start["x"] + 1, start["y"]), (x, start["y"]))
-        anchor = page.evaluate(SELECTED_ANCHOR)
+        anchor = anchors.selected_passage(page)
         assert anchor["quote"] == quote
 
     page.evaluate("getSelection().removeAllRanges()")
     page.mouse.click(formula["x"] + formula["width"] / 2, start["y"])
-    assert page.evaluate(SELECTED_ANCHOR) is None
+    assert anchors.selected_passage(page) is None
 
 
 def test_travel_reaches_a_comment_on_a_formula_alone(browser, serve):

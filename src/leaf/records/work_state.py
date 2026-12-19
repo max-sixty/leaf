@@ -16,7 +16,6 @@ from leaf.records.activity import (
     Turn,
     canonical_activity,
     claimant_turn,
-    declared_at,
 )
 from leaf.records.work_reading import WorkReading, page_work
 
@@ -115,14 +114,13 @@ def work_state(
 ) -> WorkState:
     """Fold exact admitted inputs, then enrich once with claim evidence."""
     durable = page_work(events, source, revision) if source else WorkReading(events, {})
-    log = durable.log
+    moment = datetime.fromisoformat(now)
+    turn = claimant_turn(present, events, moment)
     activity = canonical_activity(
         present,
-        durable.workflows,
-        events,
-        now,
-        task_reading=log,
-        updates=durable.updates,
+        durable,
+        moment,
+        turn,
         # With no live claimant, no progress message speaks for the page.
         # TODO(2026-12-12): a line fork's progress message marks its update On it before
         # any turn has taken the message in, and for about 5% of lined messages the
@@ -138,9 +136,6 @@ def work_state(
         if source
         else activity["workflows"]
     )
-    turn = claimant_turn(
-        present, declared_at(present, events), datetime.fromisoformat(now)
-    )
     # An open own task stands where `activity` read it; one a widget in a message opened
     # stands in that message's thread.
     stood = {task["id"]: task for task in activity["own_tasks"]}
@@ -153,7 +148,7 @@ def work_state(
                 else {}
             ),
         }
-        for task in log.own_tasks
+        for task in durable.log.own_tasks
     ]
     return WorkState(
         durable,

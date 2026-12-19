@@ -38,6 +38,7 @@ from leaf.serving import media as media_model
 from leaf.serving.drafts import read_drafts, write_draft
 from leaf.source.file_bindings import unbind_file
 from leaf.source.runtime_selection import serving_runtime
+from leaf.source.vocabulary import page_layer
 from leaf_dev.page_fixtures import example_media
 from leaf_website import server as website_server
 
@@ -134,7 +135,9 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 data=media,
                 headers={
                     "Content-Type": "image/png",
-                    "Leaf-Layer": website_server.page_binding(private)[0]["generation"],
+                    "Leaf-Layer": page_layer(private, latest_revision(private))[
+                        "identity"
+                    ],
                 },
             )
             with urllib.request.urlopen(request) as response:
@@ -176,7 +179,6 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         assert drafts["drafts"] == {"general": {**draft, "version": 1}}
         assert json.loads(body("api/news")) == {
             "reading": state["reading"],
-            "pages": None,
             "drafts": {"store": drafts["store"], "version": drafts["version"]},
         }
         assert b"Revised plan" in body("")

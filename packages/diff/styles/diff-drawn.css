@@ -307,8 +307,12 @@
      brackets and focus rings frame the line numbers too; the gutter takes an opaque row
      ground only while the code scrolls beneath it. Where they take a comment they are a
      gutter press (controls.css, `.lf-gutter`), which draws that ink and ground, with its
-     + in the room before the numbers, shown for the line the pointer is over. */
+     + in the room before the numbers, shown for the line the pointer is over. The space
+     between the numbers collapses, as the code's preserved whitespace doesn't: Firefox
+     copies preserved whitespace that a grid leaves undrawn with a selection across the
+     lines, unselectable or not, and leaves collapsible whitespace out. */
   .lf-diff-line-number {
+    white-space: normal;
     position: sticky;
     z-index: 2;
     inset-inline-start: 0;
@@ -344,9 +348,6 @@
   .lf-diff-file[hidden="until-found"] {
     margin: 0;
   }
-  /* The filter field is not listed here. It is a vendored text field, whose Tab stop and
-     ringed box are both inside its own shadow root, so a rule here would reach
-     neither; the shared Web Awesome theme draws that band once for every package. */
   /* A line's press stands in a stack of lines, one above the next, so it reaches no
      further than its own line: a reach would lie over the press on the next. */
   .lf-diff-line-comment::after {
@@ -493,7 +494,7 @@
     width: max-content;
     min-width: 100%;
   }
-  pre[data-overflow="wrap"] .lf-diff-rows {
+  :scope[overflow="wrap"] .lf-diff-rows {
     width: 100%;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -502,16 +503,12 @@
      24 (`--lf-code-hang`, which the module sets from the line) and to the line's width
      (marks.css, `[data-lf-pre-line]`, says why), as lf-code's do
      (default/styles/code.css), so they read as the same line. */
-  pre[data-overflow="wrap"] .lf-diff-line > [data-line] {
+  :scope[overflow="wrap"] .lf-diff-line > [data-line] {
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
   }
-  /* At 34rem and narrower, the maintainer chose sideways scrolling by default (unlike
-     `lf-code` in default/styles/code.css, a diff's two-number gutter leaves a narrower
-     code column) and dropping the hover-opener reserve to the head inset. With that
+  /* At 34rem and narrower, drop the hover-opener reserve to the head inset. With that
      reserve gone, the `+` pseudo-element has no separate room beside the line numbers,
-     so it is omitted while the number button keeps its press, tooltip, and focus ring.
-     Explicit `overflow="wrap"` keeps wrapping at every width; `@media print` wraps on
-     paper regardless. */
+     so it is omitted while the number button keeps its press, tooltip, and focus ring. */
   @media screen {
     @container (width <= 34rem) {
       .lf-diff-rows {
@@ -519,11 +516,6 @@
       }
       .lf-diff-line-comment::before {
         content: none;
-      }
-      :scope:not([overflow="wrap"]) pre[data-overflow="wrap"] .lf-diff-rows {
-        width: max-content;
-        white-space: pre;
-        overflow-wrap: normal;
       }
     }
   }
@@ -678,9 +670,10 @@
       content-visibility: visible;
       margin-top: -1px;
     }
-    [data-line] {
+    .lf-diff-line > [data-line] {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
+      text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
     }
     .lf-diff-rows {
       width: 100%;

@@ -3,6 +3,7 @@ announced in its own words, and the row's controls left where they stood when ne
 arrives."""
 
 import pytest
+from in_page import displacement
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -12,10 +13,7 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_cases_layout import (
-    CHROME_WATCH,
-    DEFINE_BOXES,
     NEIGHBOUR,
-    NEIGHBOURHOOD,
     displaced,
     page_at_rest,
 )
@@ -59,8 +57,8 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
         # A healthy page never asks without news, so give it one: the read that follows
         # is the one the route refuses.
         nudge(serve.page_dir)
-        # An unreachable server turns the leaf red, and the field says it as a status
-        # rather than an error.
+        # An unreachable server turns the Leaf icon red, and the field says it as a
+        # status rather than an error.
         expect(live).to_contain_text("Lost the connection")
         expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
         expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
@@ -99,19 +97,18 @@ def test_the_neighbour_reading_detects_a_whole_row_moving_on_press(browser):
         <button>Neighbour</button>
       </div>
     """)
-    page.evaluate(DEFINE_BOXES)
-    before = page.locator("#move").evaluate(NEIGHBOURHOOD, NEIGHBOUR)
+    before = displacement.watch_neighbours(page.locator("#move"), NEIGHBOUR)
     assert before["names"] == ['button "Neighbour"']
-    assert displaced(before, page.evaluate("() => window.__lfBoxes()")) == []
+    assert displaced(before, displacement.boxes(page)) == []
 
     page.locator("#move").click()
-    assert displaced(before, page.evaluate("() => window.__lfBoxes()")) == [
+    assert displaced(before, displacement.boxes(page)) == [
         'button "Neighbour" moved by [32.0, 24.0, 32.0, 24.0] (left, top, right, bottom)'
     ]
     # Moving beyond the viewport is displacement too, not hiding the control.
     page.locator("#move").click()
     assert page.get_by_role("button", name="Neighbour").bounding_box()["x"] > 800
-    assert displaced(before, page.evaluate("() => window.__lfBoxes()")) == [
+    assert displaced(before, displacement.boxes(page)) == [
         'button "Neighbour" moved by [2000.0, 24.0, 2000.0, 24.0] (left, top, right, bottom)'
     ]
 
@@ -145,7 +142,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
     d = serve.page_dir
     page = open_page(browser, url, pin=True)
     leaf = "document.querySelector('.lf-fp-leaf')"
-    # What the leaf counts on its badge.
+    # What the Leaf icon counts on its badge.
     owing = f"{leaf}.querySelector('.lf-fp-badge').textContent"
     expect_open_threads(page, 9)
     page_at_rest(page)
@@ -173,7 +170,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
 
     for what, drive, arrived in [
         (
-            "an agent's comment arrives, dotting the leaf with news",
+            "an agent's comment arrives, dotting the Leaf icon with news",
             lambda: append_carried_log_record(
                 d,
                 {
@@ -203,8 +200,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
             f"() => {owing} === '{str(owed - 3) if owed > 3 else ''}'",
         ),
     ]:
-        page.evaluate(DEFINE_BOXES)
-        before = page.evaluate(CHROME_WATCH, NEIGHBOUR)
+        before = displacement.watch_chrome(page, NEIGHBOUR)
         assert len(before["names"]) >= 3, (
             f"before {what} the panel was showing only {before['names']}, which is "
             "fewer controls than its row always has — this step asserts almost nothing"
@@ -212,5 +208,5 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
         drive()
         page.wait_for_function(arrived)
         page_at_rest(page)
-        moved = displaced(before, page.evaluate("() => window.__lfBoxes()"), news=True)
+        moved = displaced(before, displacement.boxes(page), news=True)
         assert not moved, f"{what} and the panel moved:\n  " + "\n  ".join(moved)

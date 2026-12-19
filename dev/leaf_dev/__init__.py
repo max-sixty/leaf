@@ -14,57 +14,55 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # Children of this environment reuse its interpreter; another checkout uses its launcher.
 LEAF_COMMAND = (sys.executable, "-m", "leaf")
+# The TypeScript build every helper below runs: this checkout's, whose dependencies
+# its `node_modules` holds, unless the `leaf-dev` that started this process handed
+# down its own. A preview worker runs another checkout's `leaf_dev`, which may have
+# no `node_modules` of its own, such as a plugin payload copy.
+TYPESCRIPT_BUILD = Path(
+    os.environ.get("LEAF_TYPESCRIPT_BUILD") or ROOT / "build" / "typescript.mjs"
+)
 
 
-def _typescript(script: Path, *args: str, cwd: Path | None = None) -> None:
+def _typescript(*args: str) -> str:
+    """Run `TYPESCRIPT_BUILD`, so it works on a `root` that has no `node_modules`."""
     result = subprocess.run(
-        ["node", str(script), *args],
-        cwd=cwd,
+        ["node", str(TYPESCRIPT_BUILD), *args],
         capture_output=True,
         text=True,
     )
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()
-        flags = f" {' '.join(args[:1])}" if args else ""
+        flags = f" {args[0]}" if args[0].startswith("--") else ""
         raise RuntimeError(detail or f"node build/typescript.mjs{flags} failed")
+    return result.stdout
 
 
 def compile_typescript(root: Path = ROOT) -> None:
     """Compile changed TypeScript modules in `root` to their sibling `.js` files."""
-    script = root / "build" / "typescript.mjs"
-    if script.is_file():
-        _typescript(script, cwd=root)
+    if (root / "build" / "typescript.mjs").is_file():
+        _typescript(str(root))
 
 
 def check_typescript(root: Path = ROOT) -> None:
     """Refuse a tree, this checkout or a copy of it such as an arm's plugin payload,
     whose compiled `.js` outputs are stale, missing or diverged, as this checkout's
     build judges them."""
-    _typescript(ROOT / "build" / "typescript.mjs", "--check", str(root))
+    _typescript("--check", str(root))
 
 
 def ensure_typescript(root: Path = ROOT) -> None:
     """Compile any missing or out-of-date TypeScript outputs in `root` and remove
     orphans, refusing if a differing `.js` was hand-edited or lacks the compiled
     banner."""
-    _typescript(ROOT / "build" / "typescript.mjs", "--ensure", str(root))
+    _typescript("--ensure", str(root))
 
 
 def typescript_modules(root: Path = ROOT) -> list[Path]:
     """Every TypeScript source module `build/typescript.mjs` compiles in `root`."""
-    script = root / "build" / "typescript.mjs"
-    if not script.is_file():
+    if not (root / "build" / "typescript.mjs").is_file():
         return []
-    result = subprocess.run(
-        ["node", str(script), "--list"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        detail = (result.stderr or result.stdout).strip()
-        raise RuntimeError(detail or "node build/typescript.mjs --list failed")
-    return [(root / line).resolve() for line in result.stdout.splitlines() if line]
+    listing = _typescript("--list", str(root))
+    return [(root / line).resolve() for line in listing.splitlines() if line]
 
 
 def state_home() -> Path:

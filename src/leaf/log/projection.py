@@ -11,7 +11,6 @@ from leaf.log.events import (
     event_coordinate,
     report_settlements,
     retractions,
-    thread_structure,
 )
 from leaf.log.thread_context import thread_names, thread_widgets
 from leaf.source.passages import EMPTY, Passages, enclosing_of, page_passages
@@ -44,7 +43,7 @@ def _reports(projection) -> list[dict]:
         if event["kind"] == "report"
     }
     reports = []
-    for _coordinate, (event, _spec) in projection.classified.values():
+    for event, _spec in projection.classified.values():
         if event["kind"] != "report":
             continue
         reports.append(
@@ -300,23 +299,16 @@ def state_projection(
     # Where each id sits is all the retraction test asks of a page, taken once for
     # the walk rather than per event; `InForce` decides each coordinate's winner.
     in_force = InForce(enclosing_of(spk))
-    specs = {}
     # Each widget verb's current definition, read once for every event that names it.
     definitions = {}
     ranks = {}
     for event in events:
-        if "replaced" in event and (upto is None or event["revision"] <= upto):
+        if upto is not None and event.get("revision", 0) > upto:
+            continue
+        if "replaced" in event:
             ranks.update(event["replaced"]["ranks"])
-        if event["kind"] == "undo":
-            in_force.withdraw(event["undoes"])
-            continue
-        if "restated" in event:
-            if upto is None or event["revision"] <= upto:
-                in_force.restate(event)
-            continue
         if event["kind"] not in verb_writers():
-            continue
-        if upto is not None and event["revision"] > upto:
+            in_force.step(event)
             continue
         rec = byid.get(event["widget"])
         if rec is None:
@@ -353,10 +345,9 @@ def state_projection(
             continue
         coordinate = event_coordinate(event)
         entry = (event, spec)
-        classified[event["id"]] = (coordinate, entry)
+        classified[event["id"]] = entry
         if event["kind"] == "action":
-            specs[event["id"]] = spec
-            in_force.admit(event)
+            in_force.step(event)
         elif settled_at := settled.get(event["id"]):
             settlement_versions[coordinate] = max(
                 settlement_versions.get(coordinate, 0), settled_at
@@ -365,7 +356,7 @@ def state_projection(
             reports.setdefault(coordinate, []).append(entry)
 
     actions = {
-        coordinate: (winner, specs[winner["id"]])
+        coordinate: (winner, classified[winner["id"]][1])
         for coordinate, winner in in_force.winners().items()
     }
     desired = {coordinate: entries[-1] for coordinate, entries in reports.items()}
@@ -381,9 +372,10 @@ def state_projection(
     )
 
 
-def thread_markup_reading(events: list, registry: dict) -> ThreadMarkupReading:
+def thread_markup_reading(
+    events: list, registry: dict, structure: ThreadStructure
+) -> ThreadMarkupReading:
     """Project every message fragment through one shared reading."""
-    structure = thread_structure(events)
     by_name = thread_names(events)
     spk = {}
     for fragment in structure.fragments.values():
@@ -588,7 +580,7 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
         ):
             placed.setdefault((owner, verb), set()).add(unit)
     for identity in projection.in_force:
-        _coordinate, (event, spec) = projection.classified[identity]
+        event, spec = projection.classified[identity]
         if (spec.get("record") or {}).get("kind") == "position":
             _record, into = standing.setdefault(
                 (event["widget"], event["verb"]), (spec["record"], {})

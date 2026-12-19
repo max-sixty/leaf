@@ -13,10 +13,12 @@
    thread saying what the thread's parts hold.
 
    Product decisions this view embodies:
-   - Show placement: on a card, Show stands at the end of the card's first line, beside
-     what it shows and stationary when an answer changes; on a line opened into its card,
-     it stands at the end of its answers. Chosen over the end of a card's answers, where
-     under a long message it stood far from the question it showed.
+   - Show and Reply placement: on a card, Show stands at the end of the card's first line,
+     beside what it shows and stationary when an answer changes; on a message question
+     card, Reply stands beside it as a symbol button so long messages do not push Reply
+     below the scroll fade. On a line opened into its card, Show stands at the end of its
+     answers. Chosen over the end of a card's answers, where under a long message both
+     stood far from the question.
    - Told choice layout: a choice with a description or recommendation stands on its own
      line with those words under its name (two lines at most, shown whole on hover by the
      description's `title`, on the span rather than the button so assistive tech does not
@@ -43,15 +45,7 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 import type { View } from "effect/ui";
-import {
-  type AtomRegistry,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
@@ -463,6 +457,22 @@ const commentButton = <Msg>(
       press.on("click", onEvent(OnListViewEvents.PressedComment({ key, target }))),
   );
 
+const replyButton = <Msg>(
+  h: Html.H<Msg>,
+  key: string,
+  threadKey: string,
+  onEvent: Emit<Msg>,
+) =>
+  actionPress(
+    h,
+    "symbol",
+    "lf-fp-reply",
+    undefined,
+    { action: "reply", key: `reply:${key}` },
+    (press) =>
+      press.on("click", onEvent(OnListViewEvents.PressedDiscuss({ threadKey }))),
+  );
+
 const showButton = <Msg>(h: Html.H<Msg>, key: string, onEvent: Emit<Msg>) =>
   actionPress(
     h,
@@ -492,7 +502,7 @@ const answersNodes = <Msg>(
   onEvent: Emit<Msg>,
 ): View.Children<Msg, never> => {
   const { answers } = item;
-  if (answers.kind === "none") return [];
+  if (answers.kind === "none" || answers.kind === "reply") return [];
   if (answers.kind === "ending")
     return [
       h.span
@@ -560,43 +570,20 @@ const answersNodes = <Msg>(
         : []),
     ];
   }
-  if (answers.kind === "choices") {
-    const questionKey = item.questionId ?? item.key;
-    return answers.choices.map((choice) => {
-      if (choice.commits)
-        return actionPress(
-          h,
-          "commit",
-          "lf-fp-commit",
-          undefined,
-          {
-            key: `choice:${questionKey}:${choice.key}`,
-            detail: choice.description ? [drawInline(h, choice.description)] : [],
-          },
-          (press) =>
-            press
-              .attr("aria-pressed", choice.chosen ? "true" : "false")
-              .on(
-                "click",
-                onEvent(
-                  OnListViewEvents.PressedChoice({
-                    key: questionKey,
-                    choiceKey: choice.key,
-                  }),
-                ),
-              )
-              .children(drawInline(h, capitalizeInline(choice.label))),
-        );
-      const told = Boolean(choice.description || choice.recommended);
+  const questionKey = item.questionId ?? item.key;
+  return answers.choices.map((choice) => {
+    if (choice.commits)
       return actionPress(
         h,
-        "answer",
-        "lf-fp-answer",
+        "commit",
+        "lf-fp-commit",
         undefined,
-        { key: `choice:${questionKey}:${choice.key}` },
+        {
+          key: `choice:${questionKey}:${choice.key}`,
+          detail: choice.description ? [drawInline(h, choice.description)] : [],
+        },
         (press) =>
           press
-            .attr("data-lf-told", told ? "" : undefined)
             .attr("aria-pressed", choice.chosen ? "true" : "false")
             .on(
               "click",
@@ -607,45 +594,50 @@ const answersNodes = <Msg>(
                 }),
               ),
             )
-            .children(
-              told
-                ? [
-                    h.span
-                      .class("lf-fp-choice-name")
-                      .children(drawInline(h, capitalizeInline(choice.label))),
-                    ...(choice.recommended
-                      ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
-                      : []),
-                    ...(choice.description
-                      ? [
-                          h.span
-                            .class("lf-fp-choice-says")
-                            .attr("title", inlineText(choice.description))
-                            .children(drawInline(h, choice.description)),
-                        ]
-                      : []),
-                  ]
-                : [drawInline(h, capitalizeInline(choice.label))],
-            ),
+            .children(drawInline(h, capitalizeInline(choice.label))),
       );
-    });
-  }
-  return [
-    actionPress(
+    const told = Boolean(choice.description || choice.recommended);
+    return actionPress(
       h,
-      "word",
-      "lf-fp-reply",
+      "answer",
+      "lf-fp-answer",
       undefined,
-      { key: `reply:${item.key}` },
+      { key: `choice:${questionKey}:${choice.key}` },
       (press) =>
         press
+          .attr("data-lf-told", told ? "" : undefined)
+          .attr("aria-pressed", choice.chosen ? "true" : "false")
           .on(
             "click",
-            onEvent(OnListViewEvents.PressedDiscuss({ threadKey: answers.threadKey })),
+            onEvent(
+              OnListViewEvents.PressedChoice({
+                key: questionKey,
+                choiceKey: choice.key,
+              }),
+            ),
           )
-          .children("Reply"),
-    ),
-  ];
+          .children(
+            told
+              ? [
+                  h.span
+                    .class("lf-fp-choice-name")
+                    .children(drawInline(h, capitalizeInline(choice.label))),
+                  ...(choice.recommended
+                    ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
+                    : []),
+                  ...(choice.description
+                    ? [
+                        h.span
+                          .class("lf-fp-choice-says")
+                          .attr("title", inlineText(choice.description))
+                          .children(drawInline(h, choice.description)),
+                      ]
+                    : []),
+                ]
+              : [drawInline(h, capitalizeInline(choice.label))],
+          ),
+    );
+  });
 };
 
 // Each open card holds the height it first stood at, its asked messages drawn, so
@@ -684,8 +676,8 @@ export const HoldCardSeat = Mount.make(
 // The message parts the list draws, as it draws them: what they act by, and each
 // thread's messages by key in the order they stand.
 type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
-// What a card draws, its message parts among it, which read the page's atoms.
-type Drawn<Msg> = View.Content<Msg, AtomRegistry.AtomRegistry>;
+// What a card draws, its message parts among it, with what those parts need.
+type Drawn<Msg> = View.Content<Msg, View.Requirements<ReturnType<typeof askedMessage>>>;
 
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
@@ -727,6 +719,10 @@ const onListItemView = <Msg>(
   onEvent: Emit<Msg>,
   drawn: Parts | null,
 ) => {
+  const headReply =
+    item.answers.kind === "reply"
+      ? replyButton(h, item.key, item.answers.threadKey, onEvent)
+      : null;
   const answers = answersNodes(h, item, onEvent);
   const discuss = item.discussThreadKey
     ? discussButton(h, item.discussThreadKey, onEvent)
@@ -785,6 +781,7 @@ const onListItemView = <Msg>(
               ? h.span.class("lf-fp-on-place").children(drawInline(h, item.where))
               : null,
             comment,
+            headReply,
             show,
           ),
         rest,
@@ -796,7 +793,9 @@ const onListItemView = <Msg>(
                 .class("lf-fp-prompt")
                 .children(carried.text),
         ),
-        h.div.key("answers").class("lf-fp-answers").children(answers, discuss),
+        answers.length || discuss
+          ? h.div.key("answers").class("lf-fp-answers").children(answers, discuss)
+          : null,
       );
   }
   const end =

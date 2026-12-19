@@ -54,7 +54,7 @@ function foldFigure(h, alternative, time, width) {
         alternative ? "Alternative sketch" : "Source timing",
         h.span.children(
           alternative
-            ? " Leaf travels with the panel "
+            ? " Leaf icon travels with the panel "
             : " 140 ms wait, then 160 ms fade ",
         ),
       ),

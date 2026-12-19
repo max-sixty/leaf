@@ -439,9 +439,8 @@ export function watchArrivalsIn(stage: ShadowRoot) {
 // that dispatched it, which the page's errors then name: the document one that does
 // not bubble, and a stage one that would not leave it.
 //
-// Only these trees are heard. An event that stays inside any other shadow root, one a
-// page's script attached or an element opened without saying `lf-connect`, reaches
-// neither Leaf nor this report.
+// Only these trees are heard. An event that stays inside any other shadow root, such
+// as one a page's script attached, reaches neither Leaf nor this report.
 const BUBBLED = [HOLD, LAYOUT];
 function reportUnheardIn(root: Document | ShadowRoot) {
   const staged = root !== document;

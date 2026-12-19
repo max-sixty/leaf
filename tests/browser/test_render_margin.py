@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from in_page import focus, render_margin
 from interact_support import (
     append_carried_log_record,
 )
@@ -20,7 +21,6 @@ from render_cases_navigation import (
 )
 from render_harness import (
     LONG_PAGE,
-    RELEASE_FOCUS,
     margins_laid_out,
     open_page,
     panel_settled,
@@ -65,27 +65,11 @@ def test_an_unchanged_compact_margin_keeps_the_user_at_the_document_end(browser,
     margins_laid_out(page)
     assert page.locator('.lf-margin-cluster[data-lf-place="pin"]').count() >= 10
 
-    position = page.evaluate(
-        """async () => {
-          const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-          window.scrollTo(0, document.documentElement.scrollHeight);
-          await frame();
-          const reading = () => ({
-            y: window.scrollY,
-            end: document.documentElement.scrollHeight - window.innerHeight,
-          });
-          const before = reading();
-          const laidOut = new Promise(resolve =>
-            document.addEventListener('lf-margin-layout', resolve, {once: true})
-          );
-          window.dispatchEvent(new Event('resize'));
-          await laidOut;
-          await frame();
-          return {before, after: reading()};
-        }"""
-    )
+    position = render_margin.place_across_resize_pass(page)
 
-    assert position["before"]["y"] == position["before"]["end"]
+    # scrollHeight is a whole number while Firefox's scrollY keeps its fraction, so the
+    # document's end reads up to a pixel past where Firefox stops.
+    assert position["before"]["end"] - position["before"]["y"] < 1
     assert position["after"] == position["before"]
 
 
@@ -134,7 +118,7 @@ def test_a_decision_undone_leaves_every_suggestion_pin_where_it_stood(browser, s
         margins_laid_out(page)
         # The pin just pressed is held under the pointer; let it go so it folds back.
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         rendered(page)
         margins_laid_out(page)
         for suggestion in ids:
@@ -318,7 +302,7 @@ def _overlap(one, other):
 @pytest.mark.parametrize(
     ("source", "window", "under"),
     [
-        # A card in the margin, over the leaf but beside the row.
+        # A card in the margin, over the Leaf icon but beside the row.
         pytest.param(LONG_PAGE, (1728, 999), {"mark"}, id="leaf"),
         # A card under its paragraph, over both.
         pytest.param(INSET_PAGE, (900, 800), {"mark", "row"}, id="row-and-leaf"),
@@ -327,16 +311,16 @@ def _overlap(one, other):
 def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
     browser, serve, source, window, under
 ):
-    """The panel folds its row, under the page's column, into the leaf in the window's
-    corner, as tall as the row, so the fold moves the panel's left edge and never its
-    top. A card the leaf stands under, and the row doesn't, makes room for the leaf as
-    the fold starts and takes it back as the unfold starts; a card both stand under
-    doesn't move. Neither the panel's motion landing nor `c` to the card's reply
-    afterwards moves the card or its transcript."""
+    """The panel folds its row, under the page's column, into the Leaf icon in the
+    window's corner, as tall as the row, so the fold moves the panel's left edge and
+    never its top. A card the Leaf icon stands under, and the row doesn't, makes room
+    for the Leaf icon as the fold starts and takes it back as the unfold starts; a card
+    both stand under doesn't move. Neither the panel's motion landing nor `c` to the
+    card's reply afterwards moves the card or its transcript."""
     page = open_page(browser, _long_thread_on_p2(serve, source))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, *window)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     expect(thread).to_be_focused()
@@ -395,7 +379,7 @@ def test_a_card_carried_aside_stays_where_it_was_put_as_a_panel_view_opens_besid
     the same throughout."""
     page = open_page(browser, _long_thread_on_p2(serve, LONG_PAGE))
     resized(page, 1728, 999)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     rendered(page)
@@ -411,7 +395,7 @@ def test_a_card_carried_aside_stays_where_it_was_put_as_a_panel_view_opens_besid
     carried = page.evaluate(CARD_BESIDE_PANEL)
     assert carried["card"]["left"] < opened["card"]["left"] - 40, (opened, carried)
     assert not _overlap(carried["card"], carried["panel"]), carried
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     panel_settled(page, view="threads")
@@ -436,7 +420,7 @@ def test_a_forced_inline_thread_keeps_its_control_reachable_on_a_crowded_cluster
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     _open_thread(page, "thread-text", text_thread)
     _open_thread(page, "crowded", crowded_thread)
@@ -510,7 +494,7 @@ def test_a_thread_card_takes_the_room_its_window_gives_it(browser, serve, subtes
 
     def opened_at(width):
         resized(page, width, 900)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         _open_thread(page, "thread-text", text_thread)
 
     def close():

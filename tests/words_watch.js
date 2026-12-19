@@ -1,3 +1,5 @@
+// @ts-nocheck: in_page/watch_runtime.ts checks what it hands this watch, by name.
+//
 // Watches every page for words the user typed leaving the screen without the user
 // putting them away: the "Typed words survive" rule
 // (browser/AGENTS.md). The browser fixture installs it on every page a test
@@ -60,7 +62,7 @@
 // task after the whole callback and its microtasks: a later listener can cancel it,
 // and another input cannot claim it.
 // The watch keeps its own frame function, so its observation never owns page work.
-(() => {
+export function watchWords({ onBeforeEdit }) {
   const { frame, later: task, listen } = window.lfWatchPlatform;
   const text = (field) =>
     typeof field.value === "string" ? field.value : (field.textContent ?? "");
@@ -127,15 +129,10 @@
   const editingKeys = new WeakSet();
   // A key the field takes for an edit of its own, as Down leaving a fence, moves no one.
   const commandKeys = new WeakSet();
-  listen(
-    window,
-    "lf-before-edit",
-    () => {
-      const press = window.lfInputWork.current()?.event;
-      if (press?.type === "keydown") commandKeys.add(press);
-    },
-    true,
-  );
+  onBeforeEdit(listen, () => {
+    const press = window.lfInputWork.current()?.event;
+    if (press?.type === "keydown") commandKeys.add(press);
+  });
   let key = null;
   listen(
     window,
@@ -614,4 +611,4 @@
     look(undefined, true);
     judgePending();
   };
-})();
+}

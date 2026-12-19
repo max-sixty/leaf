@@ -184,6 +184,30 @@ const codemirrorAdaptations = (fullViewport = false) => [
         "if (tile ? tile.breakAfter : isBlockElement(cur) && !isEmptyToEnd(cur, end))",
         "CodeMirror line break after a wrapper's last line",
       );
+      // CodeMirror measured inside its scroll listener, which writes what the measure
+      // finds: the heights of the content and of the gaps standing in for undrawn
+      // lines, where the cursor and selection stand, a gutter's height, the width of
+      // the probe line it sizes in an empty field. Gecko reads a place or size written
+      // through a style property during a scroll event as a box tracking the scroll,
+      // and warns that the page "appears to use a scroll-linked positioning effect",
+      // though each of these boxes stays put in the editor that scrolls. The listener
+      // asks for the measure in the next animation frame instead. Its flush has
+      // usually asked for that frame already, and the synchronous measure cancelled
+      // it. A scroll event runs before the animation-frame callbacks of its own
+      // rendering update, so the lines a scroll brings into view still draw before
+      // that update paints. CodeMirror's maintainer takes the warning as the cost of
+      // viewporting (https://code.haverbeke.berlin/codemirror/dev/issues/1678), so the
+      // seam stays until an upgrade's listener stops measuring. CodeMirror 6.44.3.
+      edited = seam(
+        edited,
+        `        this.view.inputState.runHandlers("scroll", e);
+        if (this.intersecting)
+            this.view.measure();`,
+        `        this.view.inputState.runHandlers("scroll", e);
+        if (this.intersecting)
+            this.view.requestMeasure();`,
+        "CodeMirror measure on scroll",
+      );
       // The runtime's editor draws the whole document. A draft's editor stands in the
       // page's flow in place of a body the page drew whole. CodeMirror, which has no
       // option for this, draws only the lines near the window and stands an estimated
@@ -313,11 +337,13 @@ const bundles = {
   //   that preserves selections across live revisions without the seam (not filed; React
   //   and Vue overwrite text nodes the same way).
   //
-  // Works around Effect: a modal dialog closed by anything else reopens unheard.
-  //   `dom.js` `commit`: Effect UI calls `showModal()` at every commit for each dialog
-  //   whose prop says modal. When a script, the browser or DevTools closes one, a
-  //   commit can run before the browser's queued `close` event (the focus `close()`
-  //   hands back starts one), so the host shows the dialog again and then drops that
+  // Works around Effect: a dialog closed by anything else reopens unheard.
+  //   `dom.js` `showDialog`: Effect UI shows a dialog again whenever it finds one closed
+  //   that its prop wants open: at every commit for a modal one, and in the frame after
+  //   one of the dialog's own events (such as `toggle`) restores its written props. When
+  //   a script, the browser or DevTools closes one, either can run before the browser's
+  //   queued `close` event (the focus `close()` hands back starts one, and Firefox can
+  //   run the next frame first), so the host shows the dialog again and then drops that
   //   `close` as belonging to an earlier showing. The dialog stays open and its Model
   //   never hears the close. The seam leaves such a dialog closed until its `close`
   //   event has reached the Model, whose prop then decides; a dialog the host closed
@@ -413,9 +439,11 @@ const bundles = {
               "Effect UI text writes",
             ],
             [
-              'if (!dialog.isConnected) modalWanted.delete(dialog);else if (!held) showDialog(dialog, "modal");',
-              'if (!dialog.isConnected) modalWanted.delete(dialog);else if (!held && (dialog.open || showings.get(dialog)?.at(-1)?.closed !== false)) showDialog(dialog, "modal");',
-              "Effect UI modal closed elsewhere",
+              "  const showDialog = (dialog, want) => {\n    adoptShowing(dialog);\n",
+              "  const showDialog = (dialog, want) => {\n" +
+                "    if (want !== false && !dialog.open && showings.get(dialog)?.at(-1)?.closed === false) return;\n" +
+                "    adoptShowing(dialog);\n",
+              "Effect UI dialog closed elsewhere",
             ],
           ].reduce(
             (edited, [original, replacement, what]) =>

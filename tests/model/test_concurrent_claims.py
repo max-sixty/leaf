@@ -57,7 +57,7 @@ def test_resident_flat_claim_updates_preserve_session_discovery(page_dir):
     assert prior_locator.is_symlink()
     with PageTransaction(page) as transaction:
         transaction.update_wake(
-            lambda _cur: {
+            {
                 "ending": "idle-turn-ending",
                 "state": "nudged",
                 "attempts": 0,

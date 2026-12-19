@@ -55,8 +55,9 @@ from playwright.sync_api import Page
 
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory
-from leaf_dev.browser import PANEL_SAYS, WINDOWS, engine_option, launch, settle
+from leaf_dev.browser import WINDOWS, engine_option, launch, settle
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import key_routes, words_survey
 from leaf_dev.states import State
 from leaf_dev.visits import said, visits
 
@@ -118,83 +119,6 @@ TAB_STOPS = 150
 SETTLE_MS = 300
 LATER_MS = 4500
 
-INSTALL = """async () => {
-  if (window.__lfWords) return;
-  const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-  const api = await import(new URL('runtime/check-api.js', new URL(boot, location.href)).href);
-  const heard = [];
-  const live = document.querySelector('.lf-live');
-  new MutationObserver(() => {
-    const words = live.textContent.trim();
-    if (words && words !== heard.at(-1)) heard.push(words);
-  }).observe(live, {childList: true, characterData: true, subtree: true});
-  window.__lfWords = {api, heard};
-}"""
-
-# The element focus stands on, through open shadow roots, named by its tag, its widget
-# (the nearest custom element holding it, across shadow roots), and a few of its words.
-FOCUS = """() => {
-  let node = document.activeElement;
-  while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
-  if (!node || node === document.body) return {kind: 'body', name: 'the page', panel: false};
-  let widget = null;
-  for (let at = node; at; at = at.parentElement ?? at.getRootNode()?.host ?? null)
-    if (at.localName?.includes('-') && at.localName !== 'leaf-text') { widget = at.localName; break; }
-  const host = node.getRootNode()?.host;
-  const panel = Boolean(node.closest?.('.lf-floating-panel') ?? host?.closest?.('.lf-floating-panel'));
-  const words = (node.getAttribute('aria-label') ?? node.innerText ?? node.textContent ?? '').replace(/\\s+/g, ' ').trim();
-  const kind = widget ?? node.getAttribute('role') ?? node.localName;
-  return {kind, panel, name: `${kind}${words ? ` “${words.slice(0, 40)}”` : ''}`};
-}"""
-
-READ = f"""() => {{
-  const {{api, heard}} = window.__lfWords;
-  const box = document.querySelector('.lf-fp-field leaf-text');
-  const press = document.querySelector('.lf-fp-field .lf-compose-press');
-  return {{
-    seat: ({PANEL_SAYS})(),
-    says: box?.getAttribute('data-lf-says') ?? null,
-    press: press?.checkVisibility()
-      ? [press.querySelector('.lf-compose-press-word')?.textContent,
-         press.querySelector('kbd')?.textContent].filter(Boolean).join(' ') : null,
-    walk: api.walkPosition()?.text ?? null,
-    typed: box?.value ?? '',
-    heard: heard.splice(0),
-    focus: ({FOCUS})().name,
-    view: document.querySelector('.lf-floating-panel')?.getAttribute('data-lf-open') ?? null,
-    scroll: Math.round(scrollY),
-  }};
-}}"""
-
-
-def routes_at_rest(page: Page) -> list[tuple[str, str]]:
-    """Each command a key runs now, with that key (check-api.js, `keyReading`)."""
-    return page.evaluate("""async () => {
-      const {api} = window.__lfWords;
-      return (api.keyReading(api.readAtom)?.reading.bindings ?? [])
-        .map(({binding, to}) => [to.command, binding]);
-    }""")
-
-
-def walks_here(page: Page, page_routes: set[str]) -> list[tuple[str, str]]:
-    """Each command a key runs from where focus stands that travels, as a walk does,
-    and that the page offers nowhere else: the walks of the widget focus is in."""
-    return page.evaluate(
-        """async (pageRoutes) => {
-          const {api} = window.__lfWords;
-          const read = api.keyReading(api.readAtom);
-          if (!read) return [];
-          const rowOf = (to) => read.input.scopes
-            .filter(({scope, of}) => scope === to.scope && of === to.of)
-            .flatMap(({rows}) => rows)
-            .find(({command}) => command === to.command);
-          return read.reading.bindings
-            .filter(({to}) => rowOf(to)?.travels && !pageRoutes.includes(to.command))
-            .map(({binding, to}) => [to.command, binding]);
-        }""",
-        sorted(page_routes),
-    )
-
 
 def signature(reading: dict) -> tuple:
     """What tells one resting page from another: what the seat says, the walk, focus
@@ -226,12 +150,12 @@ class Survey:
         """Read the seat after `step`, then again once a notice's moment has passed."""
         page = self.page
         page.wait_for_timeout(SETTLE_MS)
-        now = page.evaluate(READ)
+        now = words_survey.read(page)
         shot = self.shots / f"{len(self.rows):03d}.jpg"
         shot.write_bytes(page.screenshot(type="jpeg", quality=60))
         page.clock.run_for(LATER_MS)
         page.wait_for_timeout(50)
-        later = page.evaluate(READ)
+        later = words_survey.read(page)
         row = {
             "step": step,
             **now,
@@ -251,12 +175,12 @@ class Survey:
         page.keyboard.press("Escape")
         page.wait_for_timeout(150)
         page.clock.run_for(LATER_MS)
-        if signature(page.evaluate(READ)) == self.rest:
+        if signature(words_survey.read(page)) == self.rest:
             return
         page.reload()
         settle(page)
-        page.evaluate(INSTALL)
-        page.evaluate(READ)
+        words_survey.listen(page)
+        words_survey.read(page)
 
     def sequence(self, route: str, keys: tuple[str, ...], first: int = 0) -> None:
         """Press `keys` in turn, reading after each, and put the page back at rest. The
@@ -268,9 +192,9 @@ class Survey:
 
     def run(self) -> list[dict]:
         page = self.page
-        page.evaluate(INSTALL)
+        words_survey.listen(page)
         self.rest = signature(self.observe("at rest"))
-        routes = routes_at_rest(page)
+        routes = key_routes.routes_at_rest(page)
         available = {route for route, _ in routes}
         for route, key in routes:
             if route not in OPENERS | SCROLLS | LAST:
@@ -291,7 +215,7 @@ class Survey:
         self.press("g")
         seconds = [
             (route, key)
-            for route, key in routes_at_rest(self.page)
+            for route, key in key_routes.routes_at_rest(self.page)
             if route
             not in {"navigation.go-to.back", "command.reference.open"} | SCROLLS
             and not key.startswith("Tab")
@@ -312,11 +236,13 @@ class Survey:
         for _ in range(TAB_STOPS):
             page.keyboard.press("Tab")
             page.wait_for_timeout(60)
-            focus = page.evaluate(FOCUS)
+            focus = words_survey.focus(page)
             if focus["panel"] or focus["kind"] in seen:
                 continue
             seen.add(focus["kind"])
-            walks = walks_here(page, page_routes) or [(None, key) for key in WALK_KEYS]
+            walks = key_routes.walks_here(page, sorted(page_routes)) or [
+                (None, key) for key in WALK_KEYS
+            ]
             for route, key in walks:
                 page.keyboard.press(key)
                 self.observe(

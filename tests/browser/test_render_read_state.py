@@ -5,6 +5,7 @@ import re
 import threading
 
 import pytest
+from in_page import adopted_state, render_read_state
 from interact_support import STATED_TIMEOUT, append_carried_log_record
 from journeys.test_render_read_state import (
     _CARD_BOXES,
@@ -21,14 +22,14 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_harness import (
+    NO_ANSWER_CONSOLE,
     CutOff,
     _traffic,
+    consume_browser_errors,
     expect_preview_words,
     fetch_whole_state,
-    heard_back,
     holding,
     http_error_console,
-    is_problem,
     open_page,
     open_threads,
     panel_settled,
@@ -44,7 +45,6 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
-from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf.source.render_probes import (
@@ -91,9 +91,9 @@ def test_opening_threads_acknowledges_the_first_visible_answer(
     try:
         open_panel_thread(page, root)
         assert arrived.wait(STATED_TIMEOUT), "opening the thread sent no read"
-        on_the_wire = _traffic(page).read()
+        on_the_wire = _traffic(page)
         assert on_the_wire.pending == []
-        assert not heard_back(on_the_wire)
+        assert not on_the_wire.heardBack
     finally:
         release.set()
     round_trip(page)
@@ -178,22 +178,8 @@ def test_automatic_read_refusal_keeps_message_unread(browser, serve):
     request.fulfill(response=response)
     rendered(page)
     assert _read_events(serve.page_dir) == []
-    assert (
-        page.evaluate("""async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      return readApplication().authoritative.taken;
-    }""")
-        == answer["state"]["taken"]
-    )
-    assert take_browser_errors(page) == [
-        Finding(
-            "console-error",
-            values={
-                "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-                "url": request.request.url,
-            },
-        )
-    ]
+    assert adopted_state.taken(page) == answer["state"]["taken"]
+    consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     cut.restore()
     with sending(page, "read on a new visit"):
@@ -225,14 +211,11 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
         route.abort("connectionrefused")
 
     page.route("**/api/**", fail_api)
-    page.evaluate("async () => { window.__lfTestApi = await window.__lfCheckApi(); }")
     try:
         # Opening the thread while the server is down may fire at most one read
         # attempt before reach flips unreachable, and must not spin across frames.
         open_panel_thread(page, root)
-        page.wait_for_function(
-            '() => window.__lfTestApi.readApplication().reach.reach === "unreachable"'
-        )
+        render_read_state.unreachable.wait(page)
         page.evaluate("""() => new Promise(resolve => {
           let left = 8;
           const step = () => (--left ? requestAnimationFrame(step) : resolve());
@@ -246,9 +229,7 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
 
     # Once the server answers again, the visible unread message is marked read
     # automatically without another scroll or focus change.
-    page.wait_for_function(
-        '() => window.__lfTestApi.readApplication().reach.reach === "reached"'
-    )
+    render_read_state.reached.wait(page)
     round_trip(page)
     expect(
         page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"] .lf-new')
@@ -387,7 +368,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     )
     expect(mark.locator(".lf-fp-news-dot")).to_be_visible()
     thread_control_width = mark.bounding_box()["width"]
-    # With news waiting and nothing on the user, the leaf opens Threads, where the
+    # With news waiting and nothing on the user, the Leaf icon opens Threads, where the
     # thread holding it says so.
     mark.click()
     panel_settled(page, view="threads")
@@ -534,13 +515,8 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
     message = card.locator(f'.lf-msg[data-lf-message="{root}"]')
     expect(message).not_to_have_class(re.compile(r"(^|\s)lf-unread(\s|$)"))
     expect(message.locator(".lf-msg-sending")).to_have_count(0)
-    assert (
-        json.loads(page.locator("html").get_attribute("data-lf-traffic"))["pending"]
-        == []
-    )
-    assert page.evaluate(
-        "async () => (await window.__lfCheckApi()).readApplication().unresolved.length === 0"
-    )
+    assert _traffic(page).pending == []
+    assert render_read_state.unresolved(page) == 0
 
     # Resolving from the thread's view moves the user on to Threads, so the message
     # the refused read leaves unread is no longer on screen to show it.
@@ -565,17 +541,7 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
         if event["author"] == "user"
     ] == ["comment", "resolve"]
     assert " not saved" not in _said(page)
-    reported_browser_errors(
-        page,
-        lambda error: (
-            is_problem(error, http_error_console(400))
-            and "/api/event" in error.values["url"]
-        ),
-        lambda error: (
-            is_problem(error, "Failed to load resource: net::ERR_FAILED")
-            and "/api/event" in error.values["url"]
-        ),
-    )
+    reported_browser_errors(page, http_error_console(400), NO_ANSWER_CONSOLE)
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import urljoin
 
 import pytest
+from in_page import chrome_contracts, landing, widget_preparation
 from interact_support import append_carried_log_record
 from PIL import Image
 from playwright.sync_api import expect
@@ -55,7 +56,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 
@@ -135,13 +136,6 @@ def test_live_revision_retains_the_runtime_favicon(browser, serve):
     ), "in-place activation replaced or removed the runtime favicon"
 
 
-# The page's title as its readers name it (panel/names.js, `nameOf`).
-NAME_OF_PAGE = """async () => {
-  const { nameOf, readAtom } = await window.__lfWidgetApi();
-  return nameOf(readAtom, document);
-}"""
-
-
 def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, serve):
     """The tab counts what waits on the user in front of the page's title. A revision
     that retitles the page while something waits changes the title behind the count,
@@ -157,7 +151,7 @@ def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, se
     told(page)
     expect(page).to_have_title("(1) Retitled")
     # Every reader of the page's title reads the author's, whatever the tab shows.
-    assert page.evaluate(NAME_OF_PAGE) == "Retitled"
+    assert chrome_contracts.page_name(page) == "Retitled"
     page.locator("#lk-two .lf-pick").click()
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
     expect(page).to_have_title("Retitled")
@@ -171,7 +165,7 @@ def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
     expect(page).to_have_title("(1) Live keys first")
     page.evaluate("document.title = 'Scripted'")
     expect(page).to_have_title("(1) Scripted")
-    assert page.evaluate(NAME_OF_PAGE) == "Scripted"
+    assert chrome_contracts.page_name(page) == "Scripted"
     # A script that adds to the title it reads adds to the page's title, not the count.
     page.evaluate("document.title += ' *'")
     expect(page).to_have_title("(1) Scripted *")
@@ -185,7 +179,7 @@ def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
     undo(page)
     expect(page.locator("#lk-two")).not_to_have_attribute("selected", "")
     expect(page).to_have_title("(1) One")
-    assert page.evaluate(NAME_OF_PAGE) == "One"
+    assert chrome_contracts.page_name(page) == "One"
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -378,7 +372,7 @@ def test_a_page_mode_restyles_only_what_the_pointer_is_over(browser, serve):
     1.2 s in Firefox on a page of thirty 4 MB text documents, and the crosshair on
     every element 2.3 to 4.8 s for Draw mode. The box's veil, which inherited,
     restyled all the item held, 370 ms over one of those documents (base.css,
-    `--lf-aim-veil`). Counted in the browser's own restyled elements, against a
+    `--lf-band-gap`). Counted in the browser's own restyled elements, against a
     restyle of the whole page."""
     paragraphs = "".join(f"<p>Paragraph {i} of the section.</p>" for i in range(600))
     # Draw mode and Capture area each state a touch-action on the root (chrome.css), and
@@ -658,12 +652,12 @@ def test_writing_in_a_comment_box_over_the_window_foot_moves_no_words(
     rendered(page)
     assert page.evaluate("scrollY") == scrolled
     # The root's landing band at the window's foot, over the floating panel's cover.
-    caret, band_top = field.evaluate(f"""async box => {{{CARET_AT}
+    caret = field.evaluate(f"""box => {{{CARET_AT}
       const caret = document.createRange();
       caret.setStart(at, offset);
-      const band = (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom;
-      return [caret.getBoundingClientRect().bottom, innerHeight - band];
+      return caret.getBoundingClientRect().bottom;
     }}""")
+    band_top = landing.band(page)["bottom"]
     assert caret > band_top, (
         "the caret stands above the foot's band, so this proves nothing",
         caret,
@@ -1054,9 +1048,9 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     )
     assert shown == editing >= 16, (shown, editing)
     page.keyboard.press("Escape")
-    # Close returns focus to the persistent Edit control. Complete that handoff
+    # Close returns focus to the draft itself. Complete that handoff
     # before installing the next native selection, which WebKit focus collapses.
-    expect(note.get_by_role("button", name="Edit", exact=True)).to_be_focused()
+    expect(note).to_be_focused()
 
     page.locator("#p6").evaluate("""paragraph => {
       const box = paragraph.getBoundingClientRect();
@@ -1195,9 +1189,9 @@ def test_the_delivered_stylesheets_read_exactly_as_their_files_do(browser, serve
 
     Page mode carries and constructs no physical annotation sheet, while shared paint,
     the passage marks among it, still reaches both trees. The selected overlay adds its
-    actual annotation sheet. The chrome names the layer's mark inline, so the leaf it
-    masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read as
-    the file's but for where each URL points, and the mark is the layer's icon.svg.
+    actual annotation sheet. The chrome names the layer's mark inline, so the Leaf icon
+    it masks draws with no fetch (`revision_delivery.delivery_sheets`): its rules read
+    as the file's but for where each URL points, and the mark is the layer's icon.svg.
     The chrome's file is Leaf's runtime chrome followed by the layer's chrome.css,
     which carries the packages' restyling of it.
     """
@@ -1227,38 +1221,12 @@ def test_the_delivered_stylesheets_read_exactly_as_their_files_do(browser, serve
     assert restyle.ok, restyle.status
     files["chrome"] += restyle.text()
 
-    readings = page.evaluate(
-        r"""async (files) => {
-          const rules = (sheet) =>
-            [...sheet.cssRules].map((rule) => rule.cssText.replace(/url\([^)]*\)/g, "url()"));
-          const fromFile = (text) => {
-            const sheet = new CSSStyleSheet();
-            sheet.replaceSync(text);
-            return rules(sheet);
-          };
-          const { chromeSheet: chrome, marksSheet: marks, annotationSheets } =
-            await window.__lfCheckApi();
-          if (![chrome, marks, ...annotationSheets].every(sheet => document.adoptedStyleSheets.includes(sheet)))
-            throw new Error("The document did not adopt its chrome and marks sheets");
-          const {shadowStage}=await window.__lfWidgetApi();
-          const host=document.createElement('div'); document.querySelector('main').append(host);
-          const root=shadowStage(host,[document.createTextNode('A declared shadow stage')]);
-          if (!root.adoptedStyleSheets.includes(marks))
-            throw new Error('The shadow stage did not adopt the marks');
-          if (annotationSheets.length !== (files['annotation-chrome'] ? 1 : 0))
-            throw new Error('The document constructed an unselected annotation sheet');
-          const answer = {
-            chrome: {delivered: rules(chrome), file: fromFile(files.chrome)},
-            marks: {delivered: rules(marks), file: fromFile(files.marks)},
-          };
-          if (annotationSheets.length) {
-            answer['annotation-chrome']={delivered:rules(annotationSheets[0]),file:fromFile(files['annotation-chrome'])};
-          }
-          return answer;
-        }""",
-        files,
-    )
-    for name, reading in readings.items():
+    readings = chrome_contracts.delivered_sheets(page, files)
+    assert readings["adopted"], "the document did not adopt its chrome and marks sheets"
+    assert readings["stageAdoptsMarks"], "the shadow stage did not adopt the marks"
+    # Only the selected annotation layer's sheet is built.
+    assert readings["annotationSheets"] == int(mode == "overlay")
+    for name, reading in readings["sheets"].items():
         assert reading["delivered"], f"the page adopted no {name} rules"
         assert reading["delivered"] == reading["file"], name
     carrier = page.locator("script[data-lf-sheets]").text_content()
@@ -1531,46 +1499,37 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
     page = open_page(browser, serve(LONG_PAGE))
     resized(page, 1440, 900)
     open_threads(page)
-    stacking = page.evaluate(
-        """async () => {
-          const { stackLevel } = await window.__lfCheckApi();
-          const main = document.querySelector('main');
-          const overlay = document.createElement('header');
-          main.after(overlay);
-          overlay.id = 'page-overlay';
-          overlay.style.cssText = `position: fixed; inset: 0; z-index: 2147483647;
-            background: rgb(255 0 0 / 0.3);`;
-          const panel = document.querySelector('.lf-floating-panel');
-          const at = (el) => {
-            const r = el.getBoundingClientRect();
-            const hit = document.elementFromPoint(
-              r.left + r.width / 2, r.top + r.height / 2);
-            return hit === overlay ? 'page' : el.contains(hit) ? 'leaf' : hit?.localName;
-          };
-          const panelLevel = stackLevel(panel);
-          const read = {
-            panel: at(panel),
-            overlayBeneath: stackLevel(overlay) < panelLevel,
-          };
-          overlay.remove();
-          const dialog = main.appendChild(document.createElement('dialog'));
-          dialog.style.cssText = 'width: 100vw; height: 100vh; max-width: none; max-height: none;';
-          dialog.showModal();
-          const box = panel.getBoundingClientRect();
-          const hit = document.elementFromPoint(
-            box.left + box.width / 2, box.top + box.height / 2);
-          read.dialog = dialog.contains(hit);
-          read.dialogAbove = stackLevel(dialog) > panelLevel;
-          dialog.close();
-          return read;
-        }"""
-    )
-    assert stacking == {
-        "panel": "leaf",
-        "overlayBeneath": True,
-        "dialog": True,
-        "dialogAbove": True,
-    }
+    panel = page.locator(".lf-floating-panel")
+    # What the window draws at the middle of `box`: the page's overlay, Leaf, or else.
+    drawn_at = """(box, over) => {
+      const r = box.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === document.querySelector(over) ? 'page'
+        : box.contains(hit) ? 'leaf' : hit?.localName;
+    }"""
+    page.evaluate("""() => {
+      const overlay = document.createElement('header');
+      document.querySelector('main').after(overlay);
+      overlay.id = 'page-overlay';
+      overlay.style.cssText = `position: fixed; inset: 0; z-index: 2147483647;
+        background: rgb(255 0 0 / 0.3);`;
+    }""")
+    overlay = page.locator("#page-overlay")
+    assert panel.evaluate(drawn_at, "#page-overlay") == "leaf"
+    assert chrome_contracts.stack_level(overlay) < chrome_contracts.stack_level(panel)
+    overlay.evaluate("overlay => overlay.remove()")
+    page.evaluate("""() => {
+      const dialog = document.querySelector('main').appendChild(
+        document.createElement('dialog'));
+      dialog.id = 'page-dialog';
+      dialog.style.cssText =
+        'width: 100vw; height: 100vh; max-width: none; max-height: none;';
+      dialog.showModal();
+    }""")
+    dialog = page.locator("#page-dialog")
+    assert panel.evaluate(drawn_at, "#page-dialog") == "page"
+    assert chrome_contracts.stack_level(dialog) > chrome_contracts.stack_level(panel)
+    dialog.evaluate("dialog => dialog.close()")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
@@ -1629,27 +1588,10 @@ def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
     )
     page = open_page(browser, serve(fixture))
     resized(page, 1280, 600)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const contribute = (key, target, label) => registerContribution({
-            key, target,
-            read: () => ({entries: [{key: 'action', icon: 'dot', label}]}),
-            activate: () => {},
-          });
-          for (let index = 0; index < 29; index++)
-            contribute(`place-${index}`, document.querySelector(`#place-${index}`),
-              `Action ${index}`);
-          let at = 29;
-          const moving = contribute(
-            'moving', () => document.querySelector(`#place-${at}`), 'Moving action');
-          window.lfMoveToTop = () => {
-            at = 0;
-            moving.update();
-          };
-        }"""
+    chrome_contracts.offer_actions(
+        page, {f"place-{index}": f"Action {index}" for index in range(29)}
     )
+    chrome_contracts.offer_moving(page, "Moving action", "place-29", "place-0")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -1666,7 +1608,7 @@ def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
     )
     assert room > grown, "the list cannot follow the rows without passing its end"
 
-    page.evaluate("() => window.lfMoveToTop()")
+    chrome_contracts.move(page)
     first = dialog.locator(".lf-page-map-action-label-word").first
     expect(first).to_have_text("Moving action")
     assert row.evaluate("node => node.getBoundingClientRect().top") == pytest.approx(
@@ -1733,33 +1675,24 @@ def test_a_thread_joining_page_map_above_the_row_the_user_is_on_leaves_it_still(
     )
 
 
-def test_a_repaint_unsettles_the_rendering_until_it_lands(browser, serve):
-    """The settled reading turns false in the same turn as a gesture that queues a
-    repaint, and true once that repaint has landed, so a reader after the gesture waits
-    on the page rather than on a guessed number of frames. The fold itself — chained
-    work, observer deliveries, cancellation — is tests/runtime/rendering.test.mjs."""
+def test_a_gesture_s_frame_unsettles_the_rendering_until_it_lands(browser, serve):
+    """The settled reading turns false in the same turn as a gesture that queues work
+    for the next frame, and true once that work has landed, so a reader after the
+    gesture waits on the page rather than on a guessed number of frames. The fold itself
+    — chained work, observer deliveries, cancellation — is
+    tests/runtime/rendering.test.mjs."""
     url = serve(leaf_page("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>'))
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
     toggle.hover()
     rendered(page)
     # Read before dispatch: an earlier pointerdown capture listener may already have
-    # queued the repaint by the time a listener installed here receives the event.
-    assert page.evaluate(
-        "() => Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
-    )
-    # Once the click has passed every listener, its repaint is pending.
-    page.evaluate(
-        """() => {
-          const state = document.querySelector('script[data-lf-entry]').lfRenderingState;
-          const settled = () => Object.values(state()).every(Boolean);
-          window.__lfPress = [];
-          const read = () => window.__lfPress.push(settled());
-          addEventListener('click', read, {once: true});
-        }"""
-    )
+    # queued the frame's work by the time a listener installed here receives the event.
+    assert widget_preparation.rendering_settled(page)
+    # Once the click has passed every listener, its frame's work is pending.
+    chrome_contracts.read_on_next_click(page)
     toggle.click()
-    assert page.evaluate("window.__lfPress") == [False]
+    assert chrome_contracts.settled_on_click(page) is False
     rendered(page)
     # Completion is the reading rendered waited on. A later slide-end scan can
     # queue new work, so a second reading need not still be settled.
@@ -1818,13 +1751,8 @@ def test_a_space_after_the_last_word_moves_no_word(engine, request, serve):
 def test_interrupted_background_notice_keeps_the_newer_version(browser, serve):
     """An older visible notice cannot replace a newer one already waiting."""
     page = open_page(browser, serve(leaf_page("Notice order", "<h1>Notice order</h1>")))
-    page.evaluate(
-        """async () => {
-          const {notice} = await window.__lfCheckApi();
-          notice('Updated to v3', {background: true});
-          notice('Updated to v4', {background: true});
-          notice('Saved');
-        }"""
+    chrome_contracts.notify(
+        page, [("Updated to v3", True), ("Updated to v4", True), ("Saved", False)]
     )
     expect_panel_says(page, "Saved")
     expect_panel_says(page, "Updated to v4")
@@ -1865,7 +1793,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     # The panel's field quotes the selection, where the finger that made it finds it,
-    # and the leaf keeps its place; the leaf's menu stays shut.
+    # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
     expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
@@ -2071,7 +1999,7 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
         box.click()
     write(box, MARKDOWN)
     box.evaluate("box => box.id = 'draft-face-editor'")
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("DOM.enable")
     cdp.send("CSS.enable")
     document = cdp.send("DOM.getDocument", {"depth": -1, "pierce": True})["root"]
@@ -2239,13 +2167,8 @@ SHOWN_WORDS = """root => {
 
 def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     """A draft shows the characters its message shows, where the message shows them.
-    The preview left as source a rule, which the message draws as a stroke through a
-    line, an entity, which it shows as the character named, a break's backslash and
-    the spaces leading a paragraph or a quoted line, which it drops, and a task item's
-    brackets, which it draws as a disabled checkbox. Code drew a tab four columns wide
-    where the message draws it eight. A press on a task's box puts the caret in its
-    brackets, which then show, as a press on any drawn source does: in Chromium the
-    disabled box took the press, and nothing happened."""
+    Paragraphs keep their indentation. Both views draw rules, entities, line breaks,
+    tabs in code and task boxes alike. Pressing a task box reveals its brackets."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, SPELLED, {"element": "p0"})
     page = open_page(browser, url, init_script=KEEP_ROOTS)
@@ -2254,6 +2177,7 @@ def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     words += ["lima", "mike", "november", "oscar", "papa", "india", "juliet", "kilo"]
     message = view.locator(".lf-msg-text").first
     sent = message.evaluate(WORDS_AND_RULES, words)
+    assert sent["foxtrot"]["x"] > sent["alpha"]["x"]
     sent_words = message.evaluate(SHOWN_WORDS)
     box = page.locator('.lf-fp-field leaf-text[name="reply"]')
     # The caret stays after the last word, away from every construct's source.

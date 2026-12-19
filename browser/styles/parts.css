@@ -7,8 +7,6 @@
 @import "./components/rendered.css";
 @import "./components/drawing.css";
 @import "./components/idioms.css";
-@import "./vendor/webawesome-native.css";
 @import "./components/controls.css";
 @import "./components/response.css";
 @import "./components/integration.css";
-@import "./webawesome-tokens.css";

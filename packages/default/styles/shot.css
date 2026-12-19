@@ -130,7 +130,7 @@ lf-shot {
 .lf-shot-key-swatch {
   inline-size: 0.75em;
   block-size: 0.75em;
-  margin-inline: calc((var(--wa-form-control-toggle-size) - 0.75em) / 2);
+  margin-inline: calc((var(--lf-choice-mark) - 0.75em) / 2);
   flex: none;
   border-radius: var(--lf-r-s);
 }

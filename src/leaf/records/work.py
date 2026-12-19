@@ -1,23 +1,15 @@
-"""The subjects tasks stand on and the widgets that admit new tasks."""
+"""Task subjects and admission of own tasks, starts and status changes."""
 
 from pathlib import Path
 
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
+from leaf.base.standing import is_open
 from leaf.log.events import thread_structure
-from leaf.log.projection import PageReading
 from leaf.log.thread_context import id_subject, thread_names, thread_widgets
+from leaf.records.tasks import start_reading
+from leaf.records.workflows import agent_inputs, page_action_batches
 from leaf.source.revision_artifact import read_revision
-
-
-def widget_seat_error(page: PageReading, widget: str) -> Finding | None:
-    """Why `widget` cannot seat a task on `page`, or None: it names no widget the
-    page declares. A task on a widget stands beside that widget at the page edge, as
-    one on any other element does, wherever the page shows it."""
-    rec = page.document.by_id.get(widget)
-    if rec is None or rec["tag"] not in page.registry:
-        return Finding("not-a-widget", values={"widget": widget})
-    return None
 
 
 def page_element(page_dir: Path, name: str) -> dict | None:
@@ -49,3 +41,88 @@ def page_subject(page_dir: Path, events: list, name: str) -> dict | None:
         reading.enclosing,
         name,
     )
+
+
+def _gates_error(gates: list[str] | None, work) -> Finding | None:
+    """Every id in `gates` must name a widget question on the page or in a thread."""
+    if not gates:
+        return None
+    widgets = {
+        item["id"]
+        for item in work.questions["all"]
+        if item["source"]["kind"] == "widget"
+    }
+    for target in gates:
+        if target not in widgets:
+            return Finding("unknown-gate-target", values={"target": target})
+    return None
+
+
+def task_error(event: dict, readings) -> Finding | None:
+    """Check the subject, gates and requested change against the work the page holds."""
+    if start := start_reading(event):
+        event = start
+    elif event["kind"] not in {"task", "task_status"} and not (
+        event["kind"] == "reply" and "gates" in (event.get("task") or {})
+    ):
+        return None
+
+    work = readings.work
+    kind = event["kind"]
+    if kind == "reply":
+        return _gates_error(event["task"]["gates"], work)
+    if kind == "task":
+        subject = event["subject"]
+        if subject["kind"] == "thread" and subject["id"] not in work.threads:
+            return Finding("missing-thread", values={"thread": subject["id"]})
+        if subject["kind"] == "widget":
+            widget = subject["id"]
+            page = work.page
+            rec = page.document.by_id.get(widget) if page is not None else None
+            if rec is None or rec["tag"] not in page.registry:
+                return Finding("not-a-widget", values={"widget": widget})
+        if subject["kind"] == "element" and (
+            work.page is None or subject["id"] not in work.page.document.ids
+        ):
+            return Finding("not-an-element", values={"element": subject["id"]})
+        return _gates_error(event.get("gates"), work)
+    identity = event["item"]
+    named = {"task": identity}
+    own_task = next(
+        (each for each in work.log.own_tasks if each["id"] == identity), None
+    )
+    if own_task is not None and not is_open(own_task):
+        return Finding("ended-task", values={**named, "state": own_task["outcome"]})
+    if kind == "start":
+        if own_task is not None or identity in agent_inputs(work):
+            return None
+        return Finding("unowed-start", values={"item": identity})
+    if own_task is not None:
+        return _gates_error(event.get("gates"), work)
+
+    target = event["state"]
+    page_batches = page_action_batches(
+        work, done_item=identity if target == "done" else None
+    )
+    if (settle_id := page_batches.get(identity)) is not None:
+        if target == "done" and settle_id == identity:
+            return None
+        return Finding("update-status", values={"item": identity, "settle": settle_id})
+    if identity in agent_inputs(work):
+        return Finding("update-status", values={"item": identity})
+    if any(
+        logged["id"] == identity
+        and logged["kind"] == "action"
+        and logged.get("author") == "user"
+        for logged in work.events
+    ):
+        return Finding("unowed-update", values={"item": identity})
+    item = next(
+        (item for item in work.questions["all"] if identity == item["id"]), None
+    )
+    if item is not None:
+        return Finding(
+            "question-end",
+            values={**named, "message": item["message"]},
+        )
+    return Finding("unknown-task", values=named)

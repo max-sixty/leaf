@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus
 from interact_support import append_carried_log_record, response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
@@ -14,7 +15,7 @@ from render_cases_widgets import MANIFEST_DIFF_PAGE, MULTI_HUNK_PATCH, TYPED_PAR
 from render_harness import (
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
+    WORD_AT,
     consume_browser_errors,
     hold_routes,
     holding,
@@ -22,6 +23,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_view,
+    refuse,
     round_trip,
     select,
     told,
@@ -32,10 +34,11 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import OUTSTANDING, wait_until_ready
 from leaf.source.runtime_selection import serving_runtime
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -99,14 +102,11 @@ Two classic models.</pre></lf-code>
     expect(page.locator("#gate-code .lf-code-line")).to_have_count(2)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     page.wait_for_function("() => document.body.dataset.lfPresented === '1'")
-    words = page.locator("#gate-code .lf-code-line").first.bounding_box()
-    assert words, "the upgraded code never produced selectable words"
-    y = words["y"] + words["height"] / 2
-    select(
-        page,
-        (words["x"] + 2, y),
-        (words["x"] + words["width"] - 2, y),
-    )
+    # From the first word's left edge to the last's right, since the line's box starts
+    # at its number, where a drag selects no text in Firefox.
+    first = page.evaluate(WORD_AT, ["gate-code", "Build"])
+    last = page.evaluate(WORD_AT, ["gate-code", "feeders"])
+    select(page, (first["x"] + 1, first["y"]), (last["right"] - 1, last["y"]))
     expect(page.locator(".lf-response-control")).to_be_visible()
     page.locator(".lf-response-control").click()
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Still anchored?")
@@ -115,7 +115,7 @@ Two classic models.</pre></lf-code>
     open_threads(page)
     expect(rows).to_have_count(3)
     # The comment on the code's words found them: its quote is no detached one.
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     rows.filter(has_text="Still anchored?").click()
     quote = page.locator(f"{PANEL_THREAD} .lf-thread-quote")
     expect(quote).to_be_visible()
@@ -238,13 +238,8 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
         field = page.locator(".lf-response-control")
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "the response placement module")
-        assert (
-            page.evaluate(
-                "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-            )
-            == "arrived"
-        )
-        box = page.locator("#p10").bounding_box()
+        assert page.evaluate(OUTSTANDING, {"held": None, "through": None}) == "arrived"
+        box = page.locator("#p3").bounding_box()
         select(
             page,
             (box["x"] + 4, box["y"] + 6),
@@ -286,12 +281,7 @@ def test_words_typed_while_the_editor_loads_are_its_first_words(engine, request,
         field = page.locator('.lf-fp-field leaf-text[name="comment"]')
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "CodeMirror")
-        assert (
-            page.evaluate(
-                "() => document.querySelector('script[data-lf-entry]').lfReadiness(null)"
-            )
-            == "arrived"
-        )
+        assert page.evaluate(OUTSTANDING, {"held": None, "through": None}) == "arrived"
         page.keyboard.press("c")
         expect(field).to_be_focused()
         page.keyboard.type("Typed early")
@@ -341,7 +331,7 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
         page.keyboard.press("Backspace")
         expect(field).to_have_js_property("value", "")
 
-        ime = context.new_cdp_session(page)
+        ime = devtools(page)
         ime.send(
             "Input.imeSetComposition",
             {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},
@@ -352,14 +342,17 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
         expect(field).to_be_focused()
 
 
+# What both engines' rejection of an import whose module did not load says: Chromium's
+# "Failed to fetch dynamically imported module", Firefox's "error loading dynamically
+# imported module".
+FAILED_IMPORT = "dynamically imported module"
+
+
 def runtime_reports_failed_import(message):
     """Whether a console message is the runtime's own report (`reportPageError`) of a
     failed module import. It follows the uncaught rejection by a task, so a step that
     waits only for the `pageerror` can consume before it arrives."""
-    return (
-        message.text.startswith("leaf: ")
-        and "Failed to fetch dynamically imported module" in message.text
-    )
+    return message.text.startswith("leaf: ") and FAILED_IMPORT in message.text
 
 
 def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser, serve):
@@ -369,21 +362,19 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
     url = serve(LONG_PAGE)
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     watched(page)
-    page.route("**/vendor/codemirror.esm.js", lambda route: route.abort())
+    page.route("**/vendor/codemirror.esm.js", refuse)
     page.goto(url, wait_until="load")
     wait_until_ready(page)
-    failed = ("Failed to fetch dynamically imported module", "net::ERR_FAILED")
-    consume_browser_errors(page, *failed)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     field = page.locator('.lf-fp-field leaf-text[name="comment"]')
     with (
         page.expect_event("pageerror") as raised,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.keyboard.press("c")
-    assert failed[0] in str(raised.value)
-    consume_browser_errors(page, *failed)
+    assert FAILED_IMPORT in str(raised.value)
+    consume_browser_errors(page, FAILED_IMPORT)
     expect(field).to_be_focused()
     page.keyboard.type("Written")
     page.keyboard.press("Shift+Enter")
@@ -396,9 +387,9 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.keyboard.press("Enter")
-    assert failed[0] in str(raised.value)
+    assert FAILED_IMPORT in str(raised.value)
     expect(page.locator(".lf-live")).to_have_text("Message added")
-    consume_browser_errors(page, *failed)
+    consume_browser_errors(page, FAILED_IMPORT)
 
 
 def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
@@ -410,31 +401,29 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     url = serve(LONG_PAGE, anchored=[("p3", "Paragraph 3.")])
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     watched(page)
-    page.route("**/vendor/floating-ui.esm.js", lambda route: route.abort())
+    page.route("**/vendor/floating-ui.esm.js", refuse)
     page.goto(url, wait_until="load")
     wait_until_ready(page)
-    failed = ("Failed to fetch dynamically imported module", "net::ERR_FAILED")
-    consume_browser_errors(page, *failed)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     with (
         page.expect_event("pageerror") as raised,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.keyboard.press("t")
-    assert failed[0] in str(raised.value)
+    assert FAILED_IMPORT in str(raised.value)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    consume_browser_errors(page, *failed)
+    consume_browser_errors(page, FAILED_IMPORT)
 
     with (
         page.expect_event("pageerror") as raised,
         page.expect_console_message(runtime_reports_failed_import),
     ):
         page.locator("#p10").click(modifiers=["Alt"])
-    assert failed[0] in str(raised.value)
+    assert FAILED_IMPORT in str(raised.value)
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
-    consume_browser_errors(page, *failed)
+    consume_browser_errors(page, FAILED_IMPORT)
 
 
 def test_a_page_with_a_diff_loads_the_renderer_when_it_draws_lines(browser, serve):
@@ -548,7 +537,7 @@ def test_the_public_widget_api_can_load_before_boot_registers_page_keys(browser,
         "**/leaf.js",
         lambda route: route.fulfill(
             content_type="text/javascript",
-            body="await window.__lfWidgetApi();\n"
+            body="import './runtime/widget-api.js';\n"
             "window.apiImportedBeforeBoot = true;\n"
             "await import('./leaf-boot.js');",
         ),

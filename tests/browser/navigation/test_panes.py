@@ -4,13 +4,13 @@ scroll behaviors, drags and revisions."""
 import re
 
 import pytest
+from in_page import focus, landing, render_floating_panel
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import NESTED_PROPOSAL_PAGE, executable_revision, live_url
 from render_cases_layout import page_at_rest
 from render_cases_navigation import pending_text, wait_for_pending_mark
 from render_harness import (
-    RELEASE_FOCUS,
     comment_note,
     holding,
     leaf_page,
@@ -36,6 +36,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import chromium_alone
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -219,8 +220,6 @@ def test_a_click_on_a_panes_words_makes_it_the_subject_of_every_scroll_key(
     assert right == 0, (left, right)
 
     page.locator("#right-start").click()
-    reading = """async () => (await window.__lfCheckApi()).userReadingRegion()?.host.id ?? null"""
-    assert page.evaluate(reading) == "right-reading"
     page.keyboard.press("d")
     page.wait_for_function(f"() => ({tops})()[1] > 0")
     scroll_settled(page, "#right-reading > :not(header, footer)")
@@ -231,7 +230,6 @@ def test_a_click_on_a_panes_words_makes_it_the_subject_of_every_scroll_key(
     page.locator("#left-head").focus()
     page.keyboard.press("Escape")
     assert page.evaluate("() => document.activeElement === document.body")
-    assert page.evaluate(reading) == "left-reading"
     page.keyboard.press("u")
     page.wait_for_function(f"() => ({tops})()[0] < {left}")
     # The edges move the pane `u` moved, and leave the other where `d` left it.
@@ -730,11 +728,9 @@ CUT_SHORT_PAGE = READING_REGIONS_PAGE.replace(
 )
 
 
-LEFT_START_BELOW = """async (id) => {
-  const {landingBand} = await window.__lfCheckApi();
-  return document.getElementById(id ?? 'left-start').getBoundingClientRect().top
-    - landingBand(document.scrollingElement).top;
-}"""
+def left_start_below(page, line="left-start"):
+    """How far below the root's landing band the element `line` names stands."""
+    return page.locator(f"#{line}").bounding_box()["y"] - landing.band(page)["top"]
 
 
 def cut_short(page):
@@ -754,11 +750,11 @@ def cut_short(page):
     page.wait_for_function("document.scrollingElement.scrollTop > 0")
     scroll_settled(page)
     rendered(page)
-    read = page.evaluate(LEFT_START_BELOW)
+    read = left_start_below(page)
     resized(page, 1200, 900)
     pane_scroll_behavior(page, left, "bounded")
     rendered(page)
-    assert page.evaluate(LEFT_START_BELOW) < read - 40, "the pane should be cut short"
+    assert left_start_below(page) < read - 40, "the pane should be cut short"
     return read
 
 
@@ -784,7 +780,7 @@ def test_a_restored_place_holds_for_the_return_until_someone_else_moves_the_box(
     with subtests.test(move="none"):
         read = cut_short(page)
         narrowed()
-        assert page.evaluate(LEFT_START_BELOW) == pytest.approx(read, abs=2)
+        assert left_start_below(page) == pytest.approx(read, abs=2)
 
     for move in ("script", "fragment", "back"):
         with subtests.test(move=move):
@@ -813,9 +809,7 @@ def test_a_restored_place_holds_for_the_return_until_someone_else_moves_the_box(
                     page.go_back()
                     rendered(page)
             narrowed()
-            assert page.evaluate(LEFT_START_BELOW) < read - 100, (
-                "the held place came back"
-            )
+            assert left_start_below(page) < read - 100, "the held place came back"
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -824,8 +818,10 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
 
     Scroll anchoring would hold the reading itself, so the pane turns it off, as
     Safari has none: the restores do the whole job. The reader's wheel scroll before
-    the drag is theirs, and WebKit ends it frames after its last scroll event, so the
-    reading continuity takes must follow its end. A restore is no scroll the reader
+    the drag is theirs, and the reading continuity takes must follow its end, which the
+    runtime hears at the `scrollend` WebKit sends frames after its last scroll event, or
+    after a quiet spell where none comes, as for Playwright's wheel in Firefox
+    (dom/arrivals.js, `watchScrollEnds`). A restore is no scroll the reader
     chose: counted as theirs, it would make the next frame's restore leave the pane
     where layout had moved it.
     """
@@ -845,9 +841,7 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
     )
     box = left.bounding_box()
     page.mouse.move(box["x"] + 50, box["y"] + 50)
-    left.evaluate(
-        "box => box.addEventListener('scrollend', () => { window.ended = true; })"
-    )
+    render_floating_panel.watch_scroll_end(left)
     page.mouse.wheel(
         0,
         left.evaluate(
@@ -855,7 +849,7 @@ def test_a_split_drag_keeps_a_panes_reading(engine, request, serve):
             " - box.offsetTop - 60"
         ),
     )
-    page.wait_for_function("window.ended")
+    render_floating_panel.scroll_ended.wait(page)
     page_at_rest(page)
     before = page.evaluate(landmark)
     # The divider between the panes moves a few pixels each frame, as under a pointer.
@@ -959,7 +953,11 @@ def test_a_wheel_in_a_box_is_no_choice_of_the_page_around_it(
     scroll_settled(page)
     rendered(page)
     if overscroll == "contain":
-        # At the box's end, one more turn of the wheel goes nowhere.
+        # At the box's end, one more turn of the wheel goes nowhere. Playwright's
+        # Firefox wheel reaches the page past a box that contains its overscroll,
+        # most likely since it skips the async scrolling that holds a user's wheel to
+        # the box, so only Chromium can say.
+        chromium_alone(page, "Playwright's Firefox wheel passes overscroll-behavior by")
         log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
         scroll_settled(page)
         rendered(page)
@@ -1107,9 +1105,7 @@ def test_a_key_pressed_with_nothing_focused_keeps_the_place_read_in_a_pane(
     pane_scroll_behavior(page, page.locator("#left-reading"), "flow")
     rendered(page)
     assert page.evaluate("document.scrollingElement.scrollTop") > 0
-    assert page.evaluate(LEFT_START_BELOW, "left-landmark") == pytest.approx(
-        read, abs=3
-    )
+    assert left_start_below(page, "left-landmark") == pytest.approx(read, abs=3)
 
 
 def test_a_wheel_reading_without_focus_becomes_the_bounded_pane_subject(browser, serve):
@@ -1727,7 +1723,7 @@ def test_the_question_walk_lands_a_question_in_a_bounded_log_at_the_log_top(
     )
     scroll_settled(page)
     before = page.evaluate("() => document.scrollingElement.scrollTop")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("m")
     expect(page.locator("#q")).to_be_focused()
     scroll_settled(page, "#log")

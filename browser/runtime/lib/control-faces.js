@@ -5,9 +5,8 @@
    so two controls of one kind cannot be drawn two ways; this table is the only place
    the classes are spelled (`js-controls-by-role` holds that), and
    every press a bundled module builds wears one (`architecture/press-role`). Only the
-   role's rules, the
-   library's generated into styles/vendor/webawesome-native.css and Leaf's in
-   controls.css, draw its ink, ground, frame and lift, keyed by its face class and the
+   role's rules in controls.css draw its ink, ground, frame and lift, keyed by its face
+   class and the
    attributes a press declares, which are its states and the variants named below
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.
@@ -15,14 +14,14 @@
    - `symbol`: a press drawn as one of Leaf's icons, named by its tooltip and
      accessible name (browser/AGENTS.md): quiet at rest, with the library's fill under
      a hovering pointer, and the chip while what it opens shows (`aria-expanded`). One
-     that carries badges (`.lf-badges`), as the panel's leaf does, draws no ground in
+     that carries badges (`.lf-badges`), as the Leaf icon does, draws no ground in
      any state, since its badges stand over its top edge. One that commits what it stands in, as Send and a rewrite's Save do, is in the
      accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
      action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
      shows its state on a disc behind the glyph rather than a chip, as the anchored comment box's
      Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
-     page-owned box (`data-lf-seated`), as the panel's leaf is inside
-     `<lf-panel-trigger>`, inherits its seat's corner radius so its focus ring follows
+     page-owned box (`data-lf-seated`), as the Leaf icon is inside
+     `<lf-leaf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.
    - `word`: a press that says what it does in words, quiet as a symbol is. A toggle
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
@@ -59,8 +58,11 @@
      still ahead of it (`data-lf-ahead`) stands in the muted ink, and the row of the
      thread whose passage the pointer is on (`.lf-mark-hover`) in that passage's
      wash. A row that is its group's band (`data-lf-band`), as Done and Resolved are,
-     takes the band's ink. A thread's row on the user's turn says so in its closing
-     words.
+     takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
+     sidebar beside coloured status marks, drops the left stripe for rounded corners and
+     a neutral current fill (softened via `data-lf-soft` while another surface holds
+     focus) with instant tonal press. A thread's row on the user's turn says so in its
+     closing words.
    - `answer`: one of the answers a question offers, such as a decision's choices on
      an On Me card, framed so the set reads as one to pick from, the chosen one
      (`aria-pressed`) marked in the ok tone as the page marks its chosen option.

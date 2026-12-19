@@ -51,7 +51,7 @@ Split work across two evaluation tiers (`evals/README.md`, "Compare saved sample
   against plain HTML in minutes. Add new variants there when a real task shape is missing.
 - **Agent-backed multi-turn tasks.** Use `arrangement_eval` (default `--condition leaf`;
   `--condition both` and `--judge pair` remain available) when changes touch Leaf's
-  floating panel, `<lf-panel-trigger>`, margin pins, or full-chrome workflows, and
+  floating panel, `<lf-leaf-icon>`, margin pins, or full-chrome workflows, and
   `usability_eval` / `delivery_eval` (Leaf-only) for comment, revision, and delivery
   handoffs.
 
@@ -81,9 +81,12 @@ Within `evals/prompts/case.yaml`:
      cards, or margin pins covering content
 
    Read `split` orders (where both presentation orders disagree) separately from unanimous
-   wins and true ties as a judge-noise signal. Inspect Leaf's authored HTML/CSS and saved
-   tool traces beside HTML's (turn counts, `page check` retries, vocabulary lookups) to
-   see why Leaf took extra steps or picked a worse structure.
+   wins and true ties as a judge-noise signal. Compare Leaf's cost with HTML's in the
+   report's API-equivalent dollars: a raw token total counts a cache read like uncached
+   input, though at list rates it costs a tenth to a twentieth as much. Then inspect
+   Leaf's authored HTML/CSS and saved tool traces beside HTML's (turn counts,
+   `page check` retries, `leaf page reference` lookups) to see why Leaf spent more or
+   picked a worse structure.
 
 2. **Fix the owning layer — subtractive first.** Classify each gap by owner:
    - **Core runtime, CSS, and checks** (`browser/`, `src/`)
@@ -114,9 +117,9 @@ Within `evals/prompts/case.yaml`:
      side tabs or a deck once there are several). Pair each motivating defect (screenshot
      and link to the saved output) with same-scale visual previews or wireframes, code
      cost, and an `<lf-options>` decision.
-   - **Landed changes & scorecard:** baseline-vs-current pair verdicts, PR links,
-     Leaf-vs-HTML trace turn/retry counts, and before/after visual comparisons beside the
-     live Outputs tab.
+   - **Landed changes & scorecard:** baseline-vs-current pair verdicts, PR links, Leaf's
+     cost, turns and `page check` retries beside HTML's, and before/after visual
+     comparisons beside the live Outputs tab.
 
 ## Periodic meta-review
 

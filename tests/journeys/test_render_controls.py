@@ -6,11 +6,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from browser.controls import (
     LIVE_SAMPLES_PAGE,
-    RING_NEW_STOP,
     SAMPLE_STARTUP_FAILURE,
 )
 from browser.threads import open_panel_thread
-from browser_sources import browser_function
+from in_page import aims, displacement, focus, render_controls, revealing
 from interact_support import (
     append_carried_log_record,
     wait_for,
@@ -18,9 +17,7 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
-    DEFINE_BOXES,
     NEIGHBOUR,
-    NEIGHBOURHOOD,
     SHOT_SRC,
     SHOTS,
     displaced,
@@ -38,8 +35,7 @@ from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
     PANEL,
-    RELEASE_FOCUS,
-    Traffic,
+    allow_clipboard,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
@@ -72,9 +68,10 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
-from leaf_dev.rings import ring_faults, ring_rules, ring_script, rings_drawn
+from leaf_dev.in_page import focus_rings, threads_in_panel
+from leaf_dev.rings import ring_faults, ring_rules, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -239,12 +236,9 @@ CONTROL_ARCHETYPES = (
 )
 
 
-# The layer's focus floor (surfaces.css), which rings every box holding visible focus
-# where no carrier wears the ring for it: the panel's own controls and rows among them.
-FLOOR_RING = (
-    ":is(:focus-visible, leaf-text:focus)"
-    ':not(body, [data-lf-projected-mark], [data-lf-focus-face="control"], [data-lf-focus-face="over"])'
-)
+# The layer's focus floor (element-marks.css), which rings every box holding visible focus
+# unless an explicit suppression or carrier replaces it: the panel's own controls and rows among them.
+FLOOR_RING = ":where(:focus-visible)"
 FACE_RING = '[data-lf-focus-face=""]'
 OVER_RING = '[data-lf-focus-face="over"]'
 
@@ -431,8 +425,8 @@ RING_CASES = (
     ),
     # On Me opens on its view; the walk's first step lands on a card.
     ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
-    # The leaf's menu, opened by its press into its search; ↓ lands on a row.
-    ("the leaf's menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
+    # The Leaf menu, opened by its press into its search; ↓ lands on a row.
+    ("the Leaf menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The menu's Versions, which `g V` opens holding focus itself; the walk's step
     # lands on its first row.
     (
@@ -523,7 +517,7 @@ RING_SCOPE_SURFACE = {
     "target hints": ".lf-select-mode-hint.lf-current",
     "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
-    "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
+    "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
     "a reaction palette": ".lf-react-strip:has(.lf-react-palette)",
@@ -533,9 +527,9 @@ RING_SCOPE_SURFACE = {
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
     "On Me": (".lf-fp-leaf",),
-    # The leaf opens the On view on the tab its marks point at, so the Menu tab turns it
-    # to the menu where they point at a list.
-    "the leaf's menu": (
+    # The Leaf icon opens the On view on the tab its marks point at, so the Menu tab
+    # turns it to the menu where they point at a list.
+    "the Leaf menu": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
     ),
@@ -573,7 +567,7 @@ def open_panel_thread_holding(page, selector):
     """Open the panel's view of the first thread, open or resolved, whose view holds
     `selector`, walking Threads' rows in turn, the folded resolved ones unfolded, with
     the panel chosen for threads about a passage."""
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     show_resolved(page)
     keys = page.locator(".lf-fp-thread").evaluate_all(
         "rows => rows.map(row => row.dataset.lfKey)"
@@ -587,29 +581,14 @@ def open_panel_thread_holding(page, selector):
     raise AssertionError(f"no thread's view holds {selector}")
 
 
-# Focus put back at the document's start. A blur retains the previous sequential
-# navigation position, which would make the opening key sequences depend on the last case.
-RING_FOCUS_START = RELEASE_FOCUS
-
-
-SEEN_STOP = ring_script("seenStop")
-
-
-# Both readings of a Tab's landing in one round trip: whether the stop is new, and for a
-# new one, what it shows of where the keyboard is.
-WALKED_STOP = f"""() => {{
-  const stop = ({RING_NEW_STOP})();
-  return [stop, stop === "new" ? ({SEEN_STOP})() : null];
-}}"""
-
-
 def seen_stop(page, seen=...):
     """The focused stop as the user would fail to find it, or None where they can.
 
-    `seen` is a `SEEN_STOP` reading already taken. The rings off the stop itself that
-    it leaves undecided answer only where a ring rule drew them (`ring_rules`)."""
+    `seen` is a `focus_rings.seen_stop` reading already taken. The rings off the stop
+    itself that it leaves undecided answer only where a ring rule drew them
+    (`ring_rules`)."""
     if seen is ...:
-        seen = page.evaluate(SEEN_STOP)
+        seen = focus_rings.seen_stop(page)
     if seen is None:
         return None
     if any(ring_rules(page, [(pseudo, "outline") for pseudo in seen["carriers"]])):
@@ -621,8 +600,8 @@ def _tab_walk(page, stem):
     """Walk the page's whole ordinary Tab order and name every stop that shows nothing
     of where the keyboard is, and every ring a stop leaves cut or covered
     (`ring_faults`). A ring that stays lit across stops is named once."""
-    page.evaluate("() => { window.__lfSeen = new WeakSet(); }")
-    page.evaluate(RELEASE_FOCUS)
+    focus_rings.start_sweep(page)
+    focus.release_focus(page)
     unindicated, faults, faulted = [], [], set()
     empty = 0
     for _ in range(400):
@@ -630,7 +609,7 @@ def _tab_walk(page, stem):
         # The stop's reading and the styles `seen_stop` asks for are two reads of
         # carriers the runtime may still be replacing, so both wait for its render.
         rendered(page)
-        stop, seen = page.evaluate(WALKED_STOP)
+        stop, seen = render_controls.walked_stop(page)
         lost = seen_stop(page, seen)
         if stop == "seen":
             break
@@ -651,18 +630,16 @@ def _tab_walk(page, stem):
         faults += ring_faults(drawn, f"tabbing through {stem}")
     else:
         raise AssertionError(f"Tab order never came round in {stem}")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     return unindicated, faults
-
-
-AIM_BOXES = browser_function("aims.js", "offeredAims")
 
 
 # What the sweep has to have stood in front of before its answer means anything. Each is
 # on a surface the walk has to open, and each was under the floor.
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-    '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
+    ".lf-fp-chooser > select",
+    '.lf-inspection-dialog button[aria-label="Copy Preview"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -675,7 +652,7 @@ def _each_aim_surface(page, page_dir):
     """Stand each surface up in turn, yielding at every stop.
 
     In turn rather than all at once, because they do not coexist: the panel stands one
-    view at a time, the leaf's menu among them, and the reference is modal, so a sweep
+    view at a time, the Leaf menu among them, and the reference is modal, so a sweep
     that waited for the last of them would meet a page that had put the others away.
     """
     comment, answered = [
@@ -710,11 +687,17 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, its preview diagnostics in About, and Versions with Compare.
+    # The Leaf menu, On Me's chooser, the preview's facts in About, and Versions
+    # with Compare.
     menu = panel_menu(page)
     yield
+    page.locator(".lf-fp-filters button", has_text="On Me").click()
+    panel_settled(page, view="on-list")
+    yield
+    page.locator(".lf-fp-filters button", has_text="Menu").click()
+    panel_settled(page, view="menu")
     menu.locator('[data-lf-row="inspection"]').click()
-    preview = page.get_by_role("button", name="Copy Preview diagnostics", exact=True)
+    preview = page.get_by_role("button", name="Copy Preview", exact=True)
     expect(preview).to_be_visible()
     yield
     page.keyboard.press("Escape")
@@ -772,7 +755,6 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
     page = open_page(browser, serve(LIVE_SAMPLES_PAGE))
     sample = page.locator("#first-practice")
     child = sample.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     child_url = child.url
     parent_before = events_model.read_events(serve.page_dir)
     full = sample.get_by_role("button", name="Full view", exact=True)
@@ -1004,10 +986,6 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
 <lf-sample id="practice" label="Editor practice" window>
   <template id="practice-source" data-sample>
     <h1>Practice page</h1><button id="entry">Enter practice</button>
-        <script type="module">
-          import {focusDestination} from '/runtime/widget-api.js';
-          window.placeEditor = () => focusDestination(document.querySelector('#editor'), 'move');
-        </script>
   </template>
 </lf-sample>
 """,
@@ -1024,19 +1002,20 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
       document.querySelector('main').append(editor);
       editor.setSelectionRange(6, 10);
     }""")
+    editor = child.locator("#editor")
     child.locator("#entry").click()
     page.evaluate("scrollTo(0, 0)")
     scroll_settled(page)
     assert child.evaluate("document.hasFocus()")
     for _ in range(3):
-        child.evaluate("placeEditor()")
+        render_controls.move_onto(editor)
         scroll_settled(page)
         assert page.evaluate("scrollY") == 0
         expect(child.locator("#editor")).to_be_focused()
         child.locator("#entry").click()
         page.evaluate("scrollTo(0, 0)")
         scroll_settled(page)
-    child.evaluate("placeEditor()")
+    render_controls.move_onto(editor)
     # Real editing proves the arrival used the retained caret, not the browser's
     # initial caret. The browser may reveal its context for this deliberate input.
     page.keyboard.insert_text("remain")
@@ -1047,7 +1026,7 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
     """The copied address opens the viewed version and passage in a fresh browser."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url + "&view=reading#p30")
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     expect(page).not_to_have_url(re.compile(r"[?&]t="))
     page.reload()
     wait_until_ready(page)
@@ -1106,7 +1085,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     browser, serve, color_scheme, width
 ):
     """The feature-gallery sweep above reads broad authored UI with the chrome shut: it
-    never presses a key, so the panel's views, its field, the leaf's menu and its
+    never presses a key, so the panel's views, its field, the Leaf menu and its
     Versions, the command reference and the sequence's chips are surfaces four readings
     pass straight over. A `role="list"` whose children were not all list items shipped
     through it, green every time.
@@ -1169,9 +1148,9 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The leaf's menu, and its Versions, each read once its fade has finished.
+    # The Leaf menu, and its Versions, each read once its fade has finished.
     panel_menu(page)
-    sweep("in the leaf's menu")
+    sweep("in the Leaf menu")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     open_versions(page)
@@ -1195,10 +1174,10 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     assert search.evaluate(
         "input => input.ariaControlsElements?.[0] === document.querySelector('.lf-command-reference-results')"
     )
-    # The editor is inside Web Awesome's shadow root while its grid is outside it.
-    # Chromium exposes the element-reference relationship to assistive technology;
-    # axe reads only an aria-controls IDREF attribute, which cannot name across roots.
-    cdp = page.context.new_cdp_session(page)
+    # The search names its results by element reference rather than an aria-controls
+    # IDREF, so the relationship is read where assistive technology reads it, from
+    # Chromium's accessibility tree.
+    cdp = devtools(page)
     try:
         nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
     finally:
@@ -1216,18 +1195,6 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
         for prop in combobox["properties"]
     )
     violations, report = serious_axe_violations(page)
-    violations = [
-        violation
-        for violation in violations
-        if not (
-            violation["id"] == "aria-required-attr"
-            and len(violation["nodes"]) == 1
-            and violation["nodes"][0]["target"]
-            == [[".lf-command-reference-search", "#input"]]
-            and [check.get("data") for check in violation["nodes"][0]["any"]]
-            == [["aria-controls"]]
-        )
-    ]
     assert violations == [], f"in the command reference: {report}"
     page.keyboard.press("Escape")
     expect(page.locator(".lf-command-reference")).to_be_hidden()
@@ -1251,7 +1218,7 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
     """
     url = serve(LONG_PAGE, comments=2)
     page = open_page(browser, url)
-    page.evaluate(RING_FOCUS_START)
+    focus.release_focus(page)
     for _ in range(60):
         page.keyboard.press("Shift+Tab")
         if page.evaluate(
@@ -1259,7 +1226,7 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
         ):
             break
     else:
-        raise AssertionError("Tab never reached the panel's leaf")
+        raise AssertionError("Tab never reached the Leaf icon")
     rendered(page)
 
     assert seen_stop(page) is None, (
@@ -1377,7 +1344,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     faults += walked_faults
     if name in RING_EXAMPLES:
         if name == RING_CHROME:
-            # `triage-board` uses a custom `<main>` and arrives folded to the leaf;
+            # `triage-board` uses a custom `<main>` and arrives folded to the Leaf icon;
             # unfold after the arrival Tab walk so the chrome ring samples inspect the
             # panel's resting row and menu.
             unfold_row(page)
@@ -1421,7 +1388,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
             panel_settled(page, open=False)
             # A scope that held a thread's view chose the panel for threads; the next
             # opens them beside their passages again.
-            choose_threads_in_panel(page, on=False)
+            threads_in_panel.choose(page, False)
             # A draft editor and captured source are conditional chrome: Tab can stand
             # on them only after their explicit doors have opened. Do that after the
             # scope reset, whose Escape presses would otherwise put the draft away.
@@ -1443,7 +1410,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                 for source in page.locator("details:has(lf-text-document)").all():
                     if source.is_visible() and not source.get_attribute("open"):
                         source.locator(":scope > summary").click()
-            page.evaluate(RING_FOCUS_START)
+            focus.release_focus(page)
             if posture:
                 resized(page, posture, RING_VIEWPORT[1])
                 page_at_rest(page)
@@ -1479,17 +1446,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
                     # as undrawn for a control that paints it perfectly well. Ask the
                     # runtime's own disclosure route, so the surface a sample needs is
                     # derived from where it sits rather than from a page's tab order.
-                    # `reveal` takes the intent its caller's gesture retained, and
-                    # has no default (runtime/dom/user-intent.js). This arrangement is
-                    # not a user's delayed work that a later input may supersede —
-                    # it is the test saying what the page must show next — so the
-                    # intent it hands over is the one that always holds.
-                    target.evaluate(
-                        """async node => {
-                          const elements = await window.__lfCheckApi();
-                          await elements.reveal(node, () => true);
-                        }"""
-                    )
+                    revealing.reveal_held(target)
                     rendered(page)
                     # A key press makes the focus that follows keyboard focus. Shift
                     # moves nothing: a Tab could stand in the panel's field, whose
@@ -1665,8 +1622,8 @@ def test_every_control_the_layer_offers_is_a_box_the_user_can_hit(
     small, stood = [], set()
     for _ in _each_aim_surface(page, serve.page_dir):
         page_at_rest(page)
-        small += page.evaluate(
-            AIM_BOXES, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
+        small += aims.offered_aims(
+            page, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
         )
         stood |= {s for s in AIM_SURFACES if page.locator(s).count()}
     assert not (missed := set(AIM_SURFACES) - stood), (
@@ -1780,7 +1737,6 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
     page_at_rest(page)
     if disclosure := archetype.get("open"):
         page.locator(disclosure).click()
-    page.evaluate(DEFINE_BOXES)
     control = page.locator(archetype["target"])
     expect(control).to_be_visible()
     # Playwright's click scrolls a target it can't reach into view, as it does one the
@@ -1789,7 +1745,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
     # and hold the positions the press itself must preserve from there.
     control.evaluate("node => node.scrollIntoView({block: 'center'})")
     page_at_rest(page)
-    before = control.evaluate(NEIGHBOURHOOD, NEIGHBOUR)
+    before = displacement.watch_neighbours(control, NEIGHBOUR)
     assert before["names"], f"{archetype['name']} has no neighbouring control to hold"
 
     if option := archetype.get("option"):
@@ -1799,7 +1755,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
         control.click()
     round_trip(page)
     page_at_rest(page)
-    after = page.evaluate("() => window.__lfBoxes()")
+    after = displacement.boxes(page)
     assert any(box is not None for box in after), (
         f"{archetype['name']} leaves no neighbouring control to measure after its press"
     )
@@ -2039,7 +1995,6 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     child_url = urlsplit(child.url)._replace(fragment="").geturl()
     assert child.url != other.url
     # A child's startup does not take focus from the page it arrives in.
@@ -2099,10 +2054,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     )
     # The child's panel stands at the foot of its frame, which the host brings clear of
     # its own panel's row at the window's foot, as a landing of Leaf's does.
-    second.evaluate(
-        "async sample => (await window.__lfWidgetApi())"
-        ".scrollIntoView(sample, {block: 'end', behavior: 'instant'})"
-    )
+    render_controls.land_foot(second)
     write(page_comment(other), "Keep the other sample's draft.")
     reset.scroll_into_view_if_needed()
     reset_scroll = page.evaluate("scrollY")
@@ -2290,44 +2242,31 @@ def test_a_sample_a_mount_shows_once_the_page_has_presented_fits_its_page(
     rather than holding it while the reader reads."""
     page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
     wait_until_ready(page)
-    page.evaluate("""async () => {
-        const {mountSampleEffect} = await window.__lfWidgetApi();
-        const {Effect, Scope} = await import('/vendor/effect-ui.js');
-        window.effectFrame = document.createElement('iframe');
-        document.querySelector('main').prepend(effectFrame);
-        const host = await Effect.runPromise(
-          mountSampleEffect(effectFrame, {template: 'first-source'}).pipe(
-            Scope.provide(Scope.makeUnsafe())));
-        await host.ready;
-    }""")
+    render_controls.mount_sample_by_effect(page)
     wait_until_ready(page)
-    mounted = page.locator("main > iframe").first.content_frame
-    height = mounted.locator("body").evaluate(
+    frame = page.locator("main > iframe").first
+    height = frame.content_frame.locator("body").evaluate(
         "body => Math.ceil(body.getBoundingClientRect().height)"
     )
     assert height > 150
-    assert page.evaluate("effectFrame.clientHeight") == height
+    assert frame.evaluate("frame => frame.clientHeight") == height
 
 
 def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve):
     """A held replacement navigation cannot keep a released child alive."""
     page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.practiceFrame = document.createElement('iframe');
-        document.body.append(practiceFrame);
-        window.practiceHost = await mountSample(practiceFrame, {
-          template: 'first-source', signal: new AbortController().signal});
-        await practiceHost.ready;
-    }""")
+    practice = render_controls.mount_sample_frame(page)
+    render_controls.samples_ready(page, [practice])
+    practice_frame = page.locator("iframe").last
     # The host gives the frame its page's height; the module that mounted it sets none.
     wait_until_ready(page)
-    mounted = page.locator("iframe").last.content_frame
-    assert page.evaluate("practiceFrame.clientHeight") == mounted.locator(
-        "body"
-    ).evaluate("body => Math.ceil(body.getBoundingClientRect().height)")
-    previous = page.evaluate(
-        "new URL(practiceFrame.src).origin + new URL(practiceFrame.src).pathname"
+    assert practice_frame.evaluate(
+        "frame => frame.clientHeight"
+    ) == practice_frame.content_frame.locator("body").evaluate(
+        "body => Math.ceil(body.getBoundingClientRect().height)"
+    )
+    previous = practice_frame.evaluate(
+        "frame => new URL(frame.src).origin + new URL(frame.src).pathname"
     )
     held = []
     released = []
@@ -2340,23 +2279,19 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
             else None
         ),
     )
-    page.evaluate("""() => {
-        window.oldPracticeWindow = practiceFrame.contentWindow;
-        const first = practiceHost.reset();
-        const second = practiceHost.reset();
-        window.samePracticeReset = first === second;
-        window.practiceResult = Promise.allSettled([first, second]);
-    }""")
+    assert render_controls.reset_twice(page, practice)
     holding(page, held, 1, "the replacement sample document")
-    assert page.evaluate("samePracticeReset && oldPracticeWindow.closed")
+    assert render_controls.former_window_closed(page, practice)
     assert page.request.get(previous + "api/state").status == 404
     replacement = held[0].request.url
-    page.evaluate("practiceHost.destroy()")
-    assert page.evaluate(
-        "practiceResult.then(results => results.map(r => r.reason.name))"
-    ) == ["AbortError", "AbortError"]
-    assert page.evaluate(
-        "practiceFrame.isConnected && !practiceFrame.hasAttribute('src')"
+    render_controls.destroy_samples(page, [practice])
+    render_controls.samples_destroyed(page, [practice])
+    assert render_controls.reset_failures(page, practice) == [
+        "AbortError",
+        "AbortError",
+    ]
+    assert practice_frame.evaluate(
+        "frame => frame.isConnected && !frame.hasAttribute('src')"
     )
     assert page.request.get(replacement + "api/state").status == 404
     assert released.count(previous + "api/release") == 1
@@ -2370,26 +2305,15 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     # once `ready` has resolved: the owner follows `ready` through `loading`, as the
     # widget does.
     page.route(re.compile(r"/api/samples/[^/]+/$"), fail_sample_startup)
-    assert (
-        page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.practiceHost = await mountSample(practiceFrame, {
-          template: 'first-source', signal: new AbortController().signal});
-        const failure = () => practiceHost.ready.then(
-          () => new Promise(resolve => {
-            const stop = practiceHost.on('loading', () => { stop(); resolve(); });
-          }).then(failure),
-          error => error.message);
-        return failure();
-    }""")
-        == "Practice could not start"
-    )
-    assert page.evaluate("!practiceFrame.hasAttribute('src')")
+    failing = render_controls.mount_sample_frame(page, practice)
+    assert render_controls.startup_failure(page, failing) == "Practice could not start"
+    assert practice_frame.evaluate("frame => !frame.hasAttribute('src')")
     page.unroute(re.compile(r"/api/samples/[^/]+/$"))
-    page.evaluate("practiceHost.reset().then(() => {})")
+    render_controls.reset_sample(page, failing)
     replacement_frame = page.locator("iframe").last.element_handle().content_frame()
     expect(replacement_frame.locator("body[data-lf-presented]")).to_be_attached()
-    page.evaluate("practiceHost.destroy()")
+    render_controls.destroy_samples(page, [failing])
+    render_controls.samples_destroyed(page, [failing])
 
 
 def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
@@ -2400,20 +2324,13 @@ def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
         re.compile(r"/api/samples/[^/]+/api/state$"),
         lambda route: held.append(route),
     )
-    page.evaluate("""async () => {
-      const {mountSample} = await window.__lfWidgetApi();
-      window.practiceHosts = await Promise.all(Array.from({length: 4}, () => {
-        const frame = document.createElement('iframe');
-        document.body.append(frame);
-        return mountSample(frame, {
-          template: 'first-source', signal: new AbortController().signal});
-      }));
-    }""")
+    hosts = render_controls.mount_sample_frames(page, 4)
     holding(page, held, 4, "four sample state reads")
     for route in held:
         route.continue_()
-    page.evaluate("Promise.all(practiceHosts.map(host => host.ready))")
-    page.evaluate("Promise.all(practiceHosts.map(host => host.destroy()))")
+    render_controls.samples_ready(page, hosts)
+    render_controls.destroy_samples(page, hosts)
+    render_controls.samples_destroyed(page, hosts)
 
 
 def test_live_samples_release_pending_allocations(browser, serve):
@@ -2423,43 +2340,31 @@ def test_live_samples_release_pending_allocations(browser, serve):
 
     held = []
     page.route("**/api/samples", lambda route: held.append(route))
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.pendingFrame = document.createElement('iframe');
-        document.body.append(pendingFrame);
-        window.pendingHost = await mountSample(pendingFrame, {
-          template: 'first-source', signal: new AbortController().signal});
-        window.pendingResult = pendingHost.ready.catch(error => error.name);
-    }""")
+    pending = render_controls.mount_sample_frame(page)
     holding(page, held, 1, "the child allocation")
-    page.evaluate("() => { window.pendingDestroy = pendingHost.destroy(); }")
+    render_controls.destroy_samples(page, [pending])
     response = held[0].fetch()
     allocated = response.json()["url"]
     held[0].fulfill(response=response)
-    page.evaluate("pendingDestroy")
-    assert page.evaluate("pendingResult") == "AbortError"
+    render_controls.samples_destroyed(page, [pending])
+    assert render_controls.sample_outcomes(page, [pending]) == ["AbortError"]
     allocated_url = page.evaluate("url => new URL(url, location.href).href", allocated)
     assert page.request.get(allocated_url + "api/state").status == 404
     page.unroute("**/api/samples")
 
     held.clear()
     page.route(re.compile(r"/api/samples/[^/]+/$"), lambda route: held.append(route))
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.pendingLifetime = new AbortController();
-        window.pendingHost = await mountSample(pendingFrame, {
-          template: 'first-source', signal: pendingLifetime.signal});
-        window.pendingResult = pendingHost.ready.catch(error => error.name);
-    }""")
+    ended = render_controls.mount_sample_frame(page, pending)
     holding(page, held, 1, "a child whose lifetime ends before its document arrives")
     held_release = []
     page.route("**/api/release", lambda route: held_release.append(route))
-    page.evaluate("pendingLifetime.abort()")
-    assert page.evaluate("pendingResult") == "AbortError"
+    render_controls.end_sample_lifetime(page, ended)
+    assert render_controls.sample_outcomes(page, [ended]) == ["AbortError"]
     holding(page, held_release, 1, "the ended child's allocation release")
     assert page.request.get(held[0].request.url + "api/state").status == 200
     held_release[0].continue_()
-    page.evaluate("pendingHost.destroy()")
+    render_controls.destroy_samples(page, [ended])
+    render_controls.samples_destroyed(page, [ended])
     assert page.request.get(held[0].request.url + "api/state").status == 404
     held[0].abort()
     page.unroute("**/api/release")
@@ -2467,36 +2372,17 @@ def test_live_samples_release_pending_allocations(browser, serve):
     # A destroyed queue entry cannot wait for unrelated children to load. It is
     # removed without consuming the next slot a surviving queued child needs.
     held.clear()
-    page.evaluate("""async () => {
-        const {mountSample} = await window.__lfWidgetApi();
-        window.pendingResults = [];
-        window.pendingHosts = await Promise.all(Array.from({length: 5}, async (_, index) => {
-            const frame = document.createElement('iframe');
-            document.body.append(frame);
-            const host = await mountSample(frame, {
-              template: 'first-source', signal: new AbortController().signal});
-            host.ready.then(
-                () => { pendingResults[index] = 'ready'; },
-                error => { pendingResults[index] = error.name; });
-            return host;
-        }));
-    }""")
+    queued = render_controls.mount_sample_frames(page, 5)
     holding(page, held, 3, "three occupied sample admission slots")
-    page.evaluate("""() => {
-        window.queuedDestroyDone = false;
-        pendingHosts[3].destroy().then(() => { queuedDestroyDone = true; });
-    }""")
-    page.wait_for_function("queuedDestroyDone && pendingResults[3] === 'AbortError'")
+    render_controls.destroy_samples(page, [queued[3]])
+    render_controls.samples_destroyed(page, [queued[3]])
+    assert render_controls.sample_outcomes(page, [queued[3]]) == ["AbortError"]
     assert len(held) == 3
-    page.evaluate("() => { void pendingHosts[0].destroy(); }")
+    render_controls.destroy_samples(page, [queued[0]])
     holding(page, held, 4, "the surviving queued sample's admission")
-    page.evaluate("""() => {
-        window.allPendingDestroyed = false;
-        Promise.all(pendingHosts.map(host => host.destroy()))
-            .then(() => { allPendingDestroyed = true; });
-    }""")
-    page.wait_for_function("allPendingDestroyed")
-    assert page.evaluate("pendingResults") == ["AbortError"] * 5
+    render_controls.destroy_samples(page, queued)
+    render_controls.samples_destroyed(page, queued)
+    assert render_controls.sample_outcomes(page, queued) == ["AbortError"] * 5
     for route in held:
         assert page.request.get(route.request.url + "api/state").status == 404
         route.abort()

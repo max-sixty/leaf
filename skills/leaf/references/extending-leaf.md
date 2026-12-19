@@ -6,7 +6,7 @@ page script beyond [page-behavior.md](page-behavior.md).
 Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 
 - **Widget SDK (`defineWidget`, Commands, Mounts, Atoms)**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
-- **Threads (`ThreadCards`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
+- **Threads (`ThreadCards`, `ThreadMark`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
 - **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`)
 - **Shared web code**: `browser/runtime/lib/` (`controls.js`, `effect-helpers.js`, `icon-paths.js`, `inline.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
 - **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`), `browser/styles/tokens.css`
@@ -201,7 +201,8 @@ from `<tag>` via `Command`.
   intact; `lf-error` is for refused actions.
 - **Announcements**: use `Announce` for screen readers (`keys: true` appends active
   shortcuts at the user's location, such as after a grab) and `quietWord(h, word)` for
-  screen-reader prefixes.
+  screen-reader prefixes. `shown: true` also shows the words in the floating panel, as
+  news of a change the user didn't make.
 
 ## State, data, and coordination
 
@@ -322,10 +323,10 @@ for `phase === "ready"` before showing counts. In `work`:
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
 For other live pages on this machine, read `readLivePages(get)` from
-`/runtime/widget-api.js`. The list is empty without a reactive subscriber, until its
-first answer, or when none are live. Each entry holds `page_key`, `title`, `url`,
-`agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`, `title`, `target`,
-`thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`, `title`). Append
+`/runtime/widget-api.js`: `null` until read, empty if none are live. Each entry
+holds `page_key`, `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items`
+(`id`, `kind`, `title`, `target`, `thread`), `threads` (`open`, `unread`), and
+`unread_threads` (`id`, `title`, `last_unread`: the newest unread message). Append
 `#<target>` or `?thread=<id>` to `url`.
 
 ## Keyboard commands, focus, and input
@@ -430,19 +431,20 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 
 ## Threads, visual parts, and margin contributions
 
-Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
-Draw `ThreadCards(h, { key, props: { datum } })` beside each row whose threads the widget
-shows (one per datum): Leaf draws the row's threads there while the widget draws that
-row, otherwise Leaf draws them in the margin. `ComposeThread.make({ datum })` opens
-Leaf's comment box without needing a registry key. Style resolved disclosures via
-`.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
-margin entries, and declare `visual` parts for movable elements.
+Import `ThreadCards`, `ThreadMark`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
+Draw `ThreadCards(h, { key, props: { datum } })` beside each row (one per datum) to render
+its threads inline instead of in the margin. Draw `ThreadMark(h, { key, props: { role?,
+class? } })` for a Comment button carrying the widget's thread badge and card toggle
+instead of a margin row. `ComposeThread.make({ datum })` opens Leaf's comment box without
+a registry key. Style resolved disclosures via `.lf-resolved-threads` and
+`.lf-resolved-summary`, pass `margin` to `Contribute`, and declare `visual` parts for
+movable elements.
 
-For a custom thread surface, mount `PrimaryReader({ ready, release? })` on the view's
-root and draw `ThreadPart(h, { key, props: { kind, thread, message? } })` per part
-(`kind` is `"thread"`, `"message"`, or `"reply"`, using the keys from its `Threads`
-event). Echo each event's `token` in `ready` once drawn, and advance `release` to show
-held thread news. A widget drawing either thread outlet requires an `id`.
+For a custom thread surface, mount `PrimaryReader({ ready, release? })` on the root and
+draw `ThreadPart(h, { key, props: { kind, thread, message? } })` (`kind`: `"thread"`,
+`"message"`, or `"reply"` from its `Threads` event). Echo each event's `token` in `ready`
+once drawn, advance `release` to show held news, and give any widget drawing a thread
+outlet an `id`.
 
 ## Themes, styling, and Leaf's chrome
 

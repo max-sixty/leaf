@@ -214,7 +214,7 @@ def document_delivery(
     delivery = page_delivery(
         artifact.resources,
         server_id=server_id,
-        layer_id=artifact.registry["$layer"]["generation"],
+        layer_id=artifact.registry["$layer"]["identity"],
         release_id=release,
         page_root=page_root,
         asset_root=asset_root,
@@ -301,13 +301,14 @@ def revision_resource_response(
     asset_root: str,
 ) -> tuple[Response | None, str]:
     """One resource of a revision as its documents run it, addressed at `asset_root`
-    (`runtime_selection.executing`), paired with the artifact's layer generation."""
+    (`runtime_selection.executing`), paired with the identity of the layer it runs
+    under."""
     artifact = executing(artifact)
-    generation = artifact.registry["$layer"]["generation"]
+    identity = artifact.registry["$layer"]["identity"]
     resource = delivered_resource(
         artifact, logical, DeliveryAddress(page_root, asset_root)
     )
-    return (None if resource is None else resource_response(resource)), generation
+    return (None if resource is None else resource_response(resource)), identity
 
 
 def serve_file_beside(

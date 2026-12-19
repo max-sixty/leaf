@@ -6,6 +6,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import leaf_commands
 from interact_support import append_carried_log_record, record_claim
 from PIL import Image
 from playwright.sync_api import expect
@@ -17,7 +18,6 @@ from render_harness import (
     expect_panel_says,
     holding,
     http_error_console,
-    issue,
     leaf_page,
     open_page,
     page_comment,
@@ -44,7 +44,7 @@ from browser.threads import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered, wait_for_probe
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -569,35 +569,15 @@ def test_a_thread_a_widget_starts_leaves_the_user_on_it(browser, serve):
     the page's on the panel's view of it. Words to send are owed to start one, so none
     starts nothing."""
     page = open_page(browser, serve(PANEL_PAGE))
-    assert (
-        issue(page, "ThreadAction", {"action": {"kind": "start", "text": ""}})
-        == "unrecorded"
-    )
+    assert leaf_commands.start_thread(page, "") == "unrecorded"
     with sending(page, "a thread a widget starts about a passage"):
-        started = issue(
-            page,
-            "ThreadAction",
-            {
-                "action": {
-                    "kind": "start",
-                    "text": "Why a queue?",
-                    "anchor": {"element": "how-store"},
-                }
-            },
-        )
+        started = leaf_commands.start_thread(page, "Why a queue?", "how-store")
     assert started == "admitted"
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
     expect(card.locator(".lf-msg")).to_contain_text("Why a queue?")
     with sending(page, "a thread a widget starts about the page"):
-        assert (
-            issue(
-                page,
-                "ThreadAction",
-                {"action": {"kind": "start", "text": "Ship it?"}},
-            )
-            == "admitted"
-        )
+        assert leaf_commands.start_thread(page, "Ship it?") == "admitted"
     view = page.locator(PANEL_THREAD)
     expect(view).to_be_focused()
     expect(view.locator(".lf-msg")).to_contain_text("Ship it?")
@@ -622,7 +602,7 @@ def test_a_pointer_send_finishes_the_words_an_input_method_holds(browser, serve)
           return ended;
         }"""
     )
-    ime = page.context.new_cdp_session(page)
+    ime = devtools(page)
     ime.send(
         "Input.imeSetComposition",
         {"text": "にほ", "selectionStart": 2, "selectionEnd": 2},

@@ -140,9 +140,9 @@ def runtime_settings(
     declared: Mapping[str, str | Literal[True] | None],
 ) -> str:
     """The script that says how a host delivered a document (`runtime/state/context.js`):
-    the layer generation it belongs to, its page root, the runtime entry, which is
-    the seam a harness finds either delivery by, and the registry probe, beside what
-    the host `declared` of its own. A served document's runs `bootstrap.js`; an
+    the identity of the layer it runs under, its page root, the runtime entry, which
+    is the seam a harness finds either delivery by, and the registry probe, beside
+    what the host `declared` of its own. A served document's runs `bootstrap.js`; an
     export's holds its payload as JSON (`data-lf-offline`)."""
     return runtime_element(
         "script",
@@ -199,8 +199,9 @@ def rebase_document(
     """Deliver the widget bodies, resource references and declared shadow roots of an
     HTML document.
 
-    An unavailable address removes the attribute; unavailable executable delivery
-    removes script elements. CSS omits only declarations that load unavailable assets.
+    An unavailable address removes the attribute, or the whole `source` element whose
+    `src` or `srcset` it was; unavailable executable delivery removes script elements.
+    CSS omits only declarations that load unavailable assets.
     The references are an authored script's `src` and its literal imports, every URL
     `attribute_references` reads, and the URLs of each `style` element and attribute
     — in the document and in each declarative shadow root it serializes. Authored
@@ -288,6 +289,15 @@ def rebase_document(
         ):
             at = attribute_insertion(element, index)
             edits.append((at, at, ' crossorigin="anonymous"'))
+        if tag == "source" and any(
+            name in attrs
+            and rewrite_attribute_references(tag, name, attrs[name], rebase) is None
+            for name in ("src", "srcset")
+        ):
+            # A source element stands only for the resource it names; one left
+            # without it is a failed candidate Firefox warns about.
+            edits.append((*span(location.start_tag), ""))
+            continue
         for name, value in attrs.items():
             if name == "style":
                 delivered = rebase_css(value, "/index.html", address, declarations=True)
@@ -531,8 +541,8 @@ def delivery_sheets(
     actually holds.
 
     The runtime's own chrome rules carry what they name inline, as data URLs: the
-    layer's mark, which the panel's leaf masks with, a package's replacement included.
-    Inline, the leaf is drawn in the first frame the panel mounts without an extra
+    layer's mark, which the Leaf icon masks with, a package's replacement included.
+    Inline, the Leaf icon is drawn in the first frame the panel mounts without an extra
     round trip; a preload of the mark missed when a script outside the page's own
     world, such as a test driver's or an extension's, styled it first.
     """

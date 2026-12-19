@@ -29,7 +29,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
-from leaf.base import rows as rows_model
+from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -40,7 +40,7 @@ from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving import server_rows as server_rows_model
+from leaf.serving import page_listing_publisher as publisher_model
 from leaf_dev.commands.preview import mark_preview
 
 DRIVER = Path(__file__).parents[1].joinpath("claude_code_driver.mjs")
@@ -269,7 +269,7 @@ def test_the_band_opens_a_page_from_the_keyboard(
     driven = ClaudeCode(spawn, "cc-open", {"env": env})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     band = wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT)["terminal"],
         lambda drawn: band_lines(drawn, "terminal"),
@@ -278,9 +278,11 @@ def test_the_band_opens_a_page_from_the_keyboard(
     server = server_model.running_server(page_dir)
     assert server is not None
     url = server["url"]
-    read_result_2 = rows_model.ROW.read(rows_model.row_path(page_dir))
+    read_result_2 = listings_model.PAGE_LISTING.read(
+        listings_model.page_listing_path(page_dir)
+    )
     assert read_result_2 is not None
-    title = read_result_2["row"]["title"]
+    title = read_result_2["listing"]["title"]
     [button] = elements(band, "Button")
     assert button["props"]["label"] == ("copy link" if ssh else "open")
     assert button["props"]["autoFocus"] is True
@@ -322,6 +324,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
             "presence": "here",
             "state": "running",
             "reason": None,
+            "intervention": None,
             "detail": "Writing the notes",
         },
     }
@@ -366,6 +369,74 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     driven.quit()
 
 
+def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tmp_path):
+    """An unheld page with owed updates (`intervention: "reclaim"`) wears the warning
+    tone in the Claude Code band, matching the Leaf icon, while a quiet unheld page
+    stays inactive."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    pages = [
+        {
+            "page_key": "k-reclaim",
+            "url": "http://127.0.0.1:1/?t=k1",
+            "title": "Reclaim",
+            "on_user": 0,
+            "on_user_names": [],
+            "threads": {"open": 0, "unread": 0},
+            "preview": False,
+            "activity": {
+                "presence": "gone",
+                "state": "waiting",
+                "reason": None,
+                "intervention": "reclaim",
+                "detail": "",
+            },
+        },
+        {
+            "page_key": "k-idle",
+            "url": "http://127.0.0.1:2/?t=k2",
+            "title": "Idle",
+            "on_user": 0,
+            "on_user_names": [],
+            "threads": {"open": 0, "unread": 0},
+            "preview": False,
+            "activity": {
+                "presence": "gone",
+                "state": "idle",
+                "reason": None,
+                "intervention": None,
+                "detail": "",
+            },
+        },
+    ]
+    launcher.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *--pages*)\n'
+        f"  echo '{json.dumps({'pages': pages, 'do': []})}'\n"
+        "  exec sleep 60;;\n"
+        "esac\n"
+    )
+    launcher.chmod(0o755)
+    driven = ClaudeCode(spawn, "cc-reclaim", {"pluginRoot": str(tmp_path)})
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    expected = [
+        ("Leaf Reclaim", pages[0]["url"]),
+        ("Leaf Idle", pages[1]["url"]),
+    ]
+    drawn = wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        lambda drawn: band_lines(drawn["terminal"], "terminal") == expected,
+        failure=f"the band never showed {expected}",
+    )
+    tones = [
+        node["props"].get("color")
+        for node in elements(drawn["terminal"], "Text")
+        if node.get("children") == ["Leaf"]
+    ]
+    assert tones == ["warning", "inactive"]
+    driven.quit()
+
+
 @pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
 def test_the_module_renames_the_session_to_show_its_on_me_count(
     spawn, sessionless, tmp_path, option
@@ -391,6 +462,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
             "presence": "here",
             "state": "waiting",
             "reason": None,
+            "intervention": None,
             "detail": "",
         },
     }
@@ -808,6 +880,7 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
             "presence": "here",
             "state": "waiting",
             "reason": None,
+            "intervention": None,
             "detail": "",
         },
     }
@@ -933,7 +1006,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1120,7 +1193,7 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1177,7 +1250,7 @@ def test_a_fork_after_a_compaction_names_no_row_of_the_request_before_it(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1246,7 +1319,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         thread_model.post_reply(page_dir, {"responds": asked["id"]}, f"A{n}.")
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1304,7 +1377,7 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1365,7 +1438,7 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     driven = ClaudeCode(spawn, "cc-limited", {})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     # The follower's listing of the live page sets it, as in a session resumed
     # holding one.
     assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
@@ -1395,7 +1468,7 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     driven = ClaudeCode(spawn, "cc-preview", {})
     holding_page(driven, preview, monkeypatch)
     server_id = read_record(preview / "service.json")["server_id"]
-    server_rows_model.RowPublisher(preview, server_id).refresh()
+    publisher_model.PageListingPublisher(preview, server_id).refresh()
     assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
     driven.settle()
     while not driven.bands.empty():
@@ -1405,12 +1478,12 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     serving(page_dir, 2)
     hosting_model.handoff_page(page_dir)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     server = server_model.running_server(page_dir)
     assert server is not None
-    row = rows_model.ROW.read(rows_model.row_path(page_dir))
+    row = listings_model.PAGE_LISTING.read(listings_model.page_listing_path(page_dir))
     assert row is not None
-    line = [(f"Leaf {row['row']['title']}", server["url"])]
+    line = [(f"Leaf {row['listing']['title']}", server["url"])]
     wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT),
         lambda drawn: all(
@@ -1500,7 +1573,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
     holding_page(driven, page_dir, monkeypatch)
     assert stamp(page_dir, "first").exit_code == 0
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
+    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"

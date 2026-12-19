@@ -14,7 +14,7 @@
    the application sends outside the gesture queue (host/delivery.js). A refused receipt
    leaves the message unread and is retried only on a new visit. A leaf.page visitor who
    has only read the page has no private page to record a read in, so exposure counts
-   only while the session is active (transport/server-client.js), as panel/user-view.js reports a view
+   only while the session is active (transport/server-client.js), as panel/reader.js reports the reader snapshot
    only then, and a pass runs when it turns active; the edge refuses a read sent
    before. A pass also runs on each change to what the page shows of its window
    (dom/geometry.js, `watchRoom`), which includes a nonmodal surface closing: it can reveal
@@ -27,26 +27,27 @@
    the best-effort interaction trace. Those diagnostics need neither focus, unread
    status nor complete exposure; they require a visible document and an actually
    painted text range. They never change semantic state or delay presentation. A
-   surface fading in, as the leaf's menu and a view arriving in the panel do, moves no
+   surface fading in, as the Leaf menu and a view arriving in the panel do, moves no
    box and announces nothing, so words a pass finds hidden under a running animation
    are read again when it ends.
 
    The first unread destination belongs to this reading too: a row of the page's that
    Go-to reaches (`g u`, `through`), waiting for the saved reading and running while a
-   message the page has shown is still unread. It and a thread's Next unread
+   message of the page's reading is still unread. It and a thread's Next unread
    (thread-card.js), which goes to that thread's first, share the same exact-message
    arrival. Ordinary `u` remains paired with `d` in whichever reading region the user is
    in. */
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { getService } from "../../base/document-context.js";
-import { reachAtom, whenDocumentPresented } from "../../state/semantic-state.js";
+import { reachAtom } from "../../state/semantic-state.js";
+import { sameFields } from "../../base/snapshot.js";
 import { moved } from "../../state/thread/model.js";
 import { threadCollectionAtom, type ThreadCollection } from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
@@ -168,14 +169,9 @@ export function createReadTracking({
     threshold: [0, 1],
   });
   const frameWatches: (() => void)[] = [];
-  // The threads the last presented pass drew. A state atom, because the first-unread
-  // command's liveness reads it once the pass has committed.
-  const committedThreads = createStateAtom([] as ThreadCollection["threads"]);
-  let threadsPresented = false;
-  let presentationGeneration = 0;
   let visitGeneration = 0;
   let scheduled = false;
-  // What waits for the next pass over the presented threads (`afterPass`).
+  // What waits for the next pass over the bodies drawn (`afterPass`).
   let passWaiters: (() => void)[] = [];
 
   function resetExposure() {
@@ -194,17 +190,11 @@ export function createReadTracking({
         return item ? [{ thread, item, message }] : [];
       });
     });
-  // Unread in what the page has presented and still unread in the current reading: a
-  // version this tab is marking read, or another tab or update already did, is not
-  // offered again.
-  const actionableUnread = (get: AtomRead) => {
-    const live = new Set(
-      unreadIn(get(threadCollectionAtom).threads).map(({ item }) => keyOf(item)),
-    );
-    return unreadIn(get(committedThreads.atom)).filter(({ item }) =>
-      live.has(keyOf(item)),
-    );
-  };
+  // Unread in the current reading: a version this tab is marking read, or another tab
+  // or update already did, is not offered again. A body is read only in the version it
+  // draws (`observeBody`), so a version no view has drawn yet waits for one to.
+  const actionableUnread = (get: AtomRead) =>
+    unreadIn(get(threadCollectionAtom).threads);
 
   // The first unread message on the page, or in the thread keyed `thread`.
   function firstUnread(thread: string | null = null) {
@@ -246,17 +236,19 @@ export function createReadTracking({
     },
   );
 
+  // What a pass reads of the page's reading (`mount`).
+  const readingAtom = Atom.make((get) => ({
+    threads: get(threadCollectionAtom).threads,
+    reached: get(reachAtom).reach === "reached",
+  })).pipe(Atom.withEquality(sameFields));
+
   function scan(sampleBand?: SampleVisibility | null) {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
     const candidates = new Map(
-      (threadsPresented ? actionableUnread(readAtom) : []).map(({ item }) => [
-        item.message,
-        item,
-      ]),
+      actionableUnread(readAtom).map(({ item }) => [item.message, item]),
     );
     const mayRead =
-      threadsPresented &&
       readAtom(reachAtom).reach === "reached" &&
       document.hasFocus() &&
       getService(ServerClient).sessionIsActive();
@@ -338,7 +330,6 @@ export function createReadTracking({
           for (const item of items) unreached.add(keyOf(item));
       });
     }
-    if (!threadsPresented) return;
     const waiting = passWaiters;
     passWaiters = [];
     for (const then of waiting) then();
@@ -362,7 +353,7 @@ export function createReadTracking({
     }
   }
 
-  // Runs `then` after the next pass over the presented threads, once what that pass
+  // Runs `then` after the next pass over the bodies drawn, once what that pass
   // read counts as read in the threads: what still stands unread then is what the
   // page has not shown whole, as a thread's Next unread asks.
   function afterPass(then: () => void) {
@@ -409,10 +400,18 @@ export function createReadTracking({
         else resetExposure();
       }),
     );
+    // A pass runs as the reading moves what one reads, the threads and their unread
+    // versions or whether the server is reached. A version refused this visit and no
+    // longer unread is let go, and the server coming back within reach lets a version it
+    // couldn't take be sent again.
+    let reached = false;
     frameWatches.push(
-      documentRuntime.registry.subscribe(reachAtom, ({ reach }) => {
-        if (reach !== "reached") return;
-        unreached.clear();
+      documentRuntime.registry.subscribe(readingAtom, (now) => {
+        const current = new Set(unreadIn(now.threads).map(({ item }) => keyOf(item)));
+        for (const key of refusedThisVisit)
+          if (!current.has(key)) refusedThisVisit.delete(key);
+        if (now.reached && !reached) unreached.clear();
+        reached = now.reached;
         scheduleScan();
       }),
     );
@@ -480,42 +479,8 @@ export function createReadTracking({
     return observeBody(body, { items, feedback: null });
   }
 
-  function present() {
-    const generation = presentationGeneration;
-    const threads = readAtom(threadCollectionAtom).threads;
-    void whenDocumentPresented()
-      .then(() => {
-        if (generation !== presentationGeneration) return;
-        committedThreads.set(threads);
-        threadsPresented = true;
-        const unread = unreadIn(threads);
-        const current = new Set(unread.map(({ item }) => keyOf(item)));
-        for (const key of refusedThisVisit)
-          if (!current.has(key)) refusedThisVisit.delete(key);
-        scheduleScan();
-      })
-      .catch(() => {
-        if (generation === presentationGeneration) coverage = new WeakMap();
-      });
-  }
-
-  function begin() {
-    presentationGeneration++;
-    exposureGeneration++;
-    threadsPresented = false;
-  }
-
-  function abort() {
-    presentationGeneration++;
-    threadsPresented = false;
-    resetExposure();
-  }
-
   return {
     mount,
-    begin,
-    abort,
-    present,
     observeMessage,
     observeFeedback,
     observeSummary,

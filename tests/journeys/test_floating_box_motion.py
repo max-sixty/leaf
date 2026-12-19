@@ -22,12 +22,10 @@ from itertools import pairwise
 
 import pytest
 from browser.margin import LONG_THREAD_ROOT, LOW_PASSAGE_PAGE
-from browser_sources import browser_source
 from hypothesis import HealthCheck, Phase, example, given, settings
 from hypothesis import strategies as st
 from render_cases_interaction import HOLD_MOTION
 from render_harness import (
-    consume_browser_errors,
     open_page,
     open_threads,
     resized,
@@ -37,12 +35,16 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_for_probe
-from leaf_dev.browser import choose_threads_in_panel, text_field
+from leaf_dev import ROOT
+from leaf_dev.browser import text_field
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-MOTION_FRAMES = FRAMES_SCRIPT.read_text() + browser_source("motion_frames.js")
+MOTION_FRAMES = (
+    FRAMES_SCRIPT.read_text() + (ROOT / "tests/motion_frames.js").read_text()
+)
 
 # Chrome can resolve a new animation's start time after the frame that first draws it,
 # which a loaded Mac does now and then. While `__lfLate.on` is set, each finite animation
@@ -578,13 +580,6 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         assert not drifted_x, (
             f"first message drifted sideways from outline during collapse: {drifted_x[:5]}"
         )
-    if case == "panel-capped" and engine == "firefox_browser" and page.lf_errors:
-        # Gecko flags the view's send ride as scroll-linked when the capped scroller
-        # scrolls to the new turn in the same frame. The frame checks above verify the
-        # resulting motion.
-        consume_browser_errors(
-            page, "This site appears to use a scroll-linked positioning effect."
-        )
 
 
 def _sample_panel_expand(page, trigger, *, wait_target=".lf-fp-card"):
@@ -697,7 +692,7 @@ def _verify_panel_expand_motion(page):
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1280, 800)
     cm = page.locator(".lf-fp-field leaf-text").first
-    row_expand = page.locator(".lf-fp-row > .lf-fp-expand")
+    row_expand = page.locator(".lf-fp-expand")
     head_expand = page.locator(".lf-fp-head-expand")
 
     def set_cm(text):
@@ -816,7 +811,7 @@ def _verify_panel_expand_motion(page):
     # `.lf-fp-head-expand`, tweens `.lf-fp-row` height with width, and collapses without
     # Frame-0 headroom clamping.
     set_cm("")
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
     page.locator(".lf-fp-view[data-lf-route=thread]").wait_for()

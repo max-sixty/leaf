@@ -17,8 +17,8 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
-import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { placeThreads } from "./boot.mjs";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { mountTree } from "./mount-tree.mjs";
 import { servedState, servedThread } from "../served.mjs";
@@ -44,7 +44,7 @@ export async function mountSeat(id, commands) {
   const tag = `lf-seat-test-${++count}`;
   modules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
-    $layer: { generation: `seat-${tag}` },
+    $layer: { identity: `seat-${tag}` },
     $modules: { ...modules },
     [tag]: {},
   });
@@ -175,11 +175,11 @@ export function serveThreads(section, threads) {
       },
     }),
   );
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   const held = readAtom(threadStateAtom).collection.threads;
   placeThreads({
     threads: held,
-    draft: { open: false, anchor: null },
+    pending: null,
     saved: [],
   });
   return held;

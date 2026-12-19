@@ -116,7 +116,7 @@ class _FailedTurn:
         return self
 
     def get_attribute(self, name: str) -> str | None:
-        assert name in {"data-lf-rest", "data-lf-open"}
+        assert name in {"data-lf-anchored", "data-lf-rest", "data-lf-open"}
         return "row" if name == "data-lf-rest" else None
 
     def click(self) -> None:
@@ -213,7 +213,7 @@ class _FailedTurn:
         ]
         return {
             "active": {"revision": 1, "url": "revisions/1.html"},
-            "activity": {"presence": "away", "state": "done", "answers": []},
+            "activity": {"presence": "away", "state": "idle", "answers": []},
             "events": events,
         }
 
@@ -358,7 +358,7 @@ class _DeployedContainer:
         return _Read(
             {
                 "active": {"revision": 1, "url": "revisions/1.html"},
-                "layer": {"generation": "generation-1"},
+                "layer": {"identity": "layer-1"},
                 "release": self.release,
                 "browser": {"basis": {"through_seq": TURN_LOG[-1]["seq"]}},
                 "events": tab_events(TURN_LOG),
@@ -402,7 +402,7 @@ class _PreviousImageContainer:
             return _Read(
                 {
                     "active": {"revision": 1, "url": "revisions/1.html"},
-                    "layer": {"generation": "generation-1"},
+                    "layer": {"identity": "layer-1"},
                     "release": self.release,
                     "browser": {"basis": {"through_seq": 0}},
                     "events": [],
@@ -701,7 +701,7 @@ def test_a_turn_that_never_answered_is_reported_before_the_threads_panel():
     answered = journey.TurnReading(
         {
             "active": {"revision": 2},
-            "activity": {"presence": "here", "state": "done"},
+            "activity": {"presence": "here", "state": "idle"},
             "source_error": None,
         },
         {"revision": 2},
@@ -1337,7 +1337,7 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
     profile.activities = [
         (0.250, "waiting", ""),
         (1.0, "running", "Editing the page"),
-        (12.5, "done", ""),
+        (12.5, "idle", ""),
     ]
     monkeypatch.setattr(
         journey,
@@ -1348,7 +1348,7 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
                     "active": {"revision": 2},
                     "activity": {
                         "presence": "away",
-                        "state": "done",
+                        "state": "idle",
                         "answers": [],
                     },
                     "source_error": None,
@@ -1444,7 +1444,7 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
                     "state": "running",
                     "detail": "Editing the page",
                 },
-                {"atMs": 12500.0, "state": "done", "detail": ""},
+                {"atMs": 12500.0, "state": "idle", "detail": ""},
             ],
         },
         "change": {
@@ -1532,7 +1532,7 @@ def test_a_reload_that_never_heard_its_server_is_told_apart_from_a_stale_answer(
                     "active": {"revision": 2},
                     "activity": {
                         "presence": "away",
-                        "state": "done",
+                        "state": "idle",
                         "answers": [],
                     },
                     "source_error": None,

@@ -2,6 +2,7 @@
 
 from browser.controls.test_press_away import centre, drag, tap
 from browser.test_render_reactions import select_paragraph
+from in_page import controls_press_away
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -49,54 +50,36 @@ def test_a_press_survives_a_frame_return_but_ends_when_its_document_loses_input(
     <input id="child-editor" value="Preview input">
   </template>
 </lf-sample>
-<script type="module">
-  import {focusDestination, onPressAway, onUserInput} from '/runtime/widget-api.js';
-  window.completed = 0;
-  window.inputBlurs = [];
-  window.nativeBlurs = [];
-  onPressAway(path => path.some(node => node.id === 'handoff'), () => completed++);
-  onUserInput(event => {
-    if (event.type === 'blur') inputBlurs.push(document.hasFocus());
-  });
-  window.addEventListener('blur', () => nativeBlurs.push(document.hasFocus()));
-  document.querySelector('#handoff').addEventListener('mousedown', event => {
-    event.preventDefault();
-    const sample = document.querySelector('#preview');
-    focusDestination(sample.querySelector('iframe'), 'return');
-    sample.restoreLocation = new AbortController().signal;
-  });
-</script>
 """,
             )
         ),
     )
+    handoff = page.get_by_role("button", name="Return to the preview")
+    controls_press_away.return_to_sample_on_press(handoff, "preview")
+    controls_press_away.hear_presses_away(page)
     parent = page.get_by_role("textbox", name="Parent editor")
     child = page.frame_locator("#preview iframe").locator("#child-editor")
     child.click()
     parent.click()
-    page.evaluate("inputBlurs.length = 0; nativeBlurs.length = 0")
-    page.get_by_role("button", name="Return to the preview").click()
-    assert page.evaluate("nativeBlurs.includes(true)")
-    assert page.evaluate("inputBlurs") == []
-    assert page.evaluate("completed") == 1
+    controls_press_away.count_from_now(page)
+    handoff.click()
+    heard = controls_press_away.presses_heard(page)
+    # The window blurs as focus enters the frame, while the document keeps input, so
+    # the page's input readers hear no blur and the press completes.
+    assert True in heard["windowBlurs"], heard
+    assert (heard["inputBlurs"], heard["completed"]) == ([], 1), heard
 
     # Losing the child document's input is a real departure, even while the parent
     # document stays active. Its held press must not complete when release arrives.
-    child.evaluate("""async () => {
-      const {onPressAway, onUserInput} = await import('/runtime/widget-api.js');
-      window.completed = 0;
-      window.inputBlurs = [];
-      onPressAway(() => true, () => completed++);
-      onUserInput(event => {
-        if (event.type === 'blur') inputBlurs.push(document.hasFocus());
-      });
-    }""")
+    preview = page.locator("#preview iframe").element_handle().content_frame()
+    assert preview
+    controls_press_away.hear_presses_away(preview)
     child.click()
-    child.evaluate("completed = 0; inputBlurs.length = 0")
+    controls_press_away.count_from_now(preview)
     page.mouse.move(*centre(child))
     page.mouse.down()
     parent.focus()
     assert child.evaluate("document.hasFocus()") is False
     page.mouse.up()
-    assert child.evaluate("inputBlurs") == [False]
-    assert child.evaluate("completed") == 0
+    heard = controls_press_away.presses_heard(preview)
+    assert (heard["completed"], heard["inputBlurs"]) == (0, [False]), heard

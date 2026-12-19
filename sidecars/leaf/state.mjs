@@ -20,9 +20,9 @@ const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
 // (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
-// interval while `fs.watch` on `rows/` and `claims/` sees no filesystem writes
+// interval while `fs.watch` on `page-listings/` and `claims/` sees no writes
 // (catching every server that stopped, cleanly or not: no server removes its own
-// row, so a stop writes nothing under `rows/` or `claims/`).
+// page listing, so a stop writes nothing under `page-listings/` or `claims/`).
 const LIST_CACHE_MS = 2000;
 const QUIET_CACHE_MS = 10_000;
 const _listCache = new Map();
@@ -155,7 +155,7 @@ function watchStateHome(env) {
     record = { version: 0, watchers: new Map() };
     _stateWatchers.set(home, record);
   }
-  for (const name of ["rows", "claims"]) {
+  for (const name of ["page-listings", "claims"]) {
     const dir = join(home, name);
     if (record.watchers.has(dir)) continue;
     try {
@@ -231,8 +231,8 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
 /**
  * Query Leaf's canonical `bin/leaf page list` and partition results for
  * `conversationId`. Coalesces concurrent polls across panes, and watches
- * `rows/` and `claims/` so idle periods reuse one snapshot until state changes
- * or the quiet liveness sweep expires.
+ * `page-listings/` and `claims/` so idle periods reuse one snapshot until state
+ * changes or the quiet liveness sweep expires.
  */
 export async function readSessionPages(
   conversationId = "",

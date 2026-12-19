@@ -1,7 +1,6 @@
-"""Inspection attributes CSS and keeps rendered observations on their source basis."""
+"""Inspection attributes CSS, JavaScript, and prose words on their source basis."""
 
 import json
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from click.testing import CliRunner
@@ -10,10 +9,7 @@ from model_folds import leaf_page
 
 from leaf.base.files import list_revisions
 from leaf.commands.cli import cli
-from leaf.serving import user_views
-from leaf.serving.page_inspection import cmd_inspect, inspection_views
-from leaf.serving.user_views import observe_user_view
-from model.test_user_views import report as browser_report
+from leaf.serving.page_inspection import cmd_inspect
 
 
 def test_inspection_attributes_nested_css_imports_widgets_and_sample_documents(
@@ -129,18 +125,12 @@ def test_inspection_distinguishes_working_css_from_the_observed_revision(page_di
     )
     (page_dir / "index.html").write_text(source)
     write_revision(page_dir, 1, source.encode())
-    observe_user_view(page_dir, browser_report())
     original = cmd_inspect(page_dir, 1)
-    assert original["views"]["tabs"][0]["matches_source"] is True
     css.write_text("p { color: red; margin: 0; }")
     current = cmd_inspect(page_dir)
     assert current["basis"]["revision"] is None
     assert current["basis"]["source_digest"] == original["basis"]["source_digest"]
     assert current["basis"]["artifact_digest"] != original["basis"]["artifact_digest"]
-    view = current["views"]["tabs"][0]
-    assert view["matches_source"] is False
-    assert view["checks"]["matches_source"] is False
-    assert view["checks"]["viewport"] == {"width": 900, "height": 700}
     assert cmd_inspect(page_dir, 1)["css"] == original["css"]
     result = CliRunner().invoke(
         cli, ["page", "inspect", str(page_dir), "--compare-to", "1"]
@@ -251,42 +241,3 @@ def test_inspection_does_not_report_missing_styles_as_zero(page_dir):
     result = CliRunner().invoke(cli, ["page", "inspect", str(page_dir)])
     assert result.exit_code != 0
     assert "missing.css" in result.output
-
-
-def test_inspection_compacts_cli_views_while_keeping_full_inspection_views(
-    page_dir, monkeypatch
-):
-    now = datetime(2026, 10, 2, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
-    source = leaf_page("Inspection", '<p id="p">Text</p>')
-    (page_dir / "index.html").write_text(source)
-    write_revision(page_dir, 1, source.encode())
-
-    observe_user_view(page_dir, browser_report(tab="a" * 32))
-    single = cmd_inspect(page_dir, 1)
-    assert "omitted" not in single
-    assert [t["tab"] for t in single["views"]["tabs"]] == ["a" * 32]
-
-    now += timedelta(seconds=60)
-    fresh = browser_report(tab="b" * 32)
-    fresh["checks"]["reading"] = {
-        "layout": {"arrangement": [{"at": "<main>"}], "panes": []},
-        "checks": {"items": [{"at": "<p>", "place": {"id": "p"}}]},
-    }
-    observe_user_view(page_dir, fresh)
-
-    report = cmd_inspect(page_dir, 1)
-    assert report["omitted"] == {"stale_user_views": 1}
-    assert [t["tab"] for t in report["views"]["tabs"]] == ["b" * 32]
-    kept = report["views"]["tabs"][0]
-    assert kept["matches_source"] and kept["checks"]["matches_source"]
-    assert "identity" not in kept["checks"]
-    assert kept["checks"]["reading"] == {
-        "layout": {"panes": []},
-        "checks": {"items": [{"at": "<p>"}]},
-    }
-
-    full = inspection_views(page_dir, report["basis"]["artifact_digest"])
-    assert [t["tab"] for t in full["tabs"]] == ["b" * 32, "a" * 32]
-    assert full["tabs"][0]["checks"]["identity"] == fresh["checks"]["identity"]
-    assert full["tabs"][0]["checks"]["reading"] == fresh["checks"]["reading"]

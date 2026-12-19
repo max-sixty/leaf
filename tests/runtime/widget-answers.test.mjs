@@ -44,7 +44,7 @@ const asking = {
 };
 const { awaits: _awaits, ...quiet } = asking;
 adoptRegistry({
-  $layer: { generation: "widget-answers" },
+  $layer: { identity: "widget-answers" },
   "lf-options": packaged["lf-options"],
   "lf-option": packaged["lf-option"],
   "lf-draft": packaged["lf-draft"],

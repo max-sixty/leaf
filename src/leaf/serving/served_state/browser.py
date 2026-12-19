@@ -15,6 +15,7 @@ from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.document import browser_document, browser_undo_candidates
 from leaf.serving.served_state.on_lists import on_lists
 from leaf.serving.served_state.thread import browser_thread
+from leaf.serving.served_state.wire import browser_projection
 from leaf.source.reading import SourceReading
 
 
@@ -31,12 +32,12 @@ class BrowserReading(NamedTuple):
     documents: dict[int, DocumentReading]
 
 
-def _apply_thread_leading(
+def _view_threads(
     records: list[dict],
     threads: list[dict],
     raw_threads: dict[str, dict],
     workflows: list[dict],
-):
+) -> list[dict]:
     """Attach each served thread's `leading`, the browser's one reading of whose turn
     it is and where it stands: the id of the open question or task that speaks for it
     (`standing.leading`), or None where nobody owes a move there. A resolved thread
@@ -57,10 +58,10 @@ def _apply_thread_leading(
         for entry in workflows
         if entry["subject"]["kind"] == "widget" and entry.get("task")
     }
-    for thread in threads:
+
+    def speaker(thread):
         if thread["resolved"]:
-            thread["leading"] = None
-            continue
+            return None
         raw = raw_threads[thread["id"]]
         waiting_turns = updates_to_answer(raw)
         quiet_reaction_only = bool(waiting_turns) and all(
@@ -78,7 +79,9 @@ def _apply_thread_leading(
             )
         ]
         speaks = leading(candidates)
-        thread["leading"] = speaks["id"] if speaks else None
+        return speaks["id"] if speaks else None
+
+    return [{**thread, "leading": speaker(thread)} for thread in threads]
 
 
 def browser_state(
@@ -106,7 +109,7 @@ def browser_state(
     active_page = durable.page
     assert active_page is not None
     active_registry = active_page.registry
-    withdrawn = durable.log.withdrawn
+    withdrawn = durable.structure.withdrawn
     threads = durable.threads
     undo_reading = UndoReading(events, withdrawn=withdrawn)
     workflows = work.workflows
@@ -130,6 +133,8 @@ def browser_state(
         ) and start_holds(event, work.presence)
 
     words = ActionWords(events, active_registry, revisions)
+    rendered = browser_thread(durable, progress_holds)
+    tasks = [{**record, "answered": answered(record)} for record in work.tasks]
     views = {}
     documents = {}
     for revision in sorted(view_revisions):
@@ -142,7 +147,6 @@ def browser_state(
         # widgets with the questions and attention they give, under its registry.
         viewed = durable.viewing(page)
         reading = viewed.document
-        thread, thread_reading = browser_thread(viewed, progress_holds)
         # The view's questions are its own document's beside its threads', and its
         # tasks the page's, served once: a list row names a record by its id.
         # Each says whether its source's own answer stands on it, so no reader
@@ -151,20 +155,23 @@ def browser_state(
             {**record, "answered": answered(record)}
             for record in viewed.questions["all"]
         ]
-        tasks = [{**record, "answered": answered(record)} for record in work.tasks]
         records = [*questions, *tasks]
-        _apply_thread_leading(records, thread["threads"], threads, workflows)
         documents[revision] = reading
         views[str(revision)] = {
             "basis": {"revision": revision, "through_seq": through_seq},
             "document": browser_document(page),
-            "thread": thread,
+            "thread": {
+                "projection": browser_projection(
+                    viewed.thread.projection, scope="thread", within={}, floors={}
+                ),
+                "threads": _view_threads(records, rendered, threads, workflows),
+            },
             "questions": questions,
             "tasks": tasks,
             "undo": browser_undo_candidates(
                 events,
                 reading,
-                thread_reading.projection,
+                viewed.thread.projection,
                 undo_reading=undo_reading,
                 words=words,
             ),

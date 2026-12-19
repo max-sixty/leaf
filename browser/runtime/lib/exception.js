@@ -115,3 +115,20 @@ ${evidence}`
     context ? `${context}: ${UNREADABLE}` : UNREADABLE,
   );
 }
+
+/** Where and what a thrown value failed with: `context`, its name and message, and the
+ * first frame of its stack, the throw site. Two throws of one fault give one site
+ * where `exceptionText` can differ, as when Firefox's stack carries the timer chain
+ * that grows with each tick of a repeating callback. */
+export function exceptionSite(reason         , context         = "")         {
+  return readException(() => {
+    const fields = exceptionFields(reason);
+    const text = !fields.hasMessage
+      ? fields.message
+      : `${fields.name || "Error"}: ${fields.message}`;
+    const stack = fields.stack ?? "";
+    const frames = stack.startsWith(text) ? stack.slice(text.length) : stack;
+    const site = frames.split("\n").find((line) => line.trim()) ?? "";
+    return `${context}\n${text}\n${site.trim()}`;
+  }, `${context}\n${UNREADABLE}`);
+}

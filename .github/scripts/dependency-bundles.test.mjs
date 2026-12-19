@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import { capture, publish } from "./dependency-bundles.mjs";
 
 const path = "browser/vendor/test.js";
-const theme = "browser/styles/vendor/webawesome-theme.css";
+const sheet = "browser/styles/vendor/page-controls.css";
 const head = "original-head";
 const repo = "owner/leaf";
 const run = {
@@ -27,7 +27,7 @@ const artifact = {
   head,
   files: [
     { path, content: "new bundle" },
-    { path: theme, content: "new theme" },
+    { path: sheet, content: "new sheet" },
   ],
 };
 
@@ -58,7 +58,7 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     mkdirSync("browser/vendor", { recursive: true });
     mkdirSync("browser/styles/vendor", { recursive: true });
     writeFileSync(path, "old");
-    writeFileSync(theme, "old theme");
+    writeFileSync(sheet, "old sheet");
     writeFileSync("package.json", "{}");
     git("add", ".");
     git(
@@ -71,10 +71,10 @@ test("capture includes changed, new and deleted generated files, but rejects sou
       "baseline",
     );
     rmSync(path);
-    writeFileSync(theme, "new theme");
+    writeFileSync(sheet, "new sheet");
     writeFileSync("browser/vendor/chunk.js", "chunk");
     assert.deepEqual(capture().files, [
-      { path: theme, content: "new theme" },
+      { path: sheet, content: "new sheet" },
       { path, content: null },
       { path: "browser/vendor/chunk.js", content: "chunk" },
     ]);
@@ -129,12 +129,12 @@ function endpoint({
 
 test("publisher changes only bundles on the exact Dependabot branch and preserves parent custody", async () => {
   const { api, calls } = endpoint({
-    extra: ["package.json", "pnpm-workspace.yaml", theme],
+    extra: ["package.json", "pnpm-workspace.yaml", sheet],
   });
   assert.equal(await publish(api, repo, run, artifact), "generated-commit");
   assert.deepEqual(calls.find((c) => c.route.endsWith("/trees")).data.tree, [
     { path, mode: "100644", type: "blob", content: "new bundle" },
-    { path: theme, mode: "100644", type: "blob", content: "new theme" },
+    { path: sheet, mode: "100644", type: "blob", content: "new sheet" },
   ]);
   assert.deepEqual(
     calls.find((c) => c.route.endsWith("/commits") && c.method === "POST").data.parents,

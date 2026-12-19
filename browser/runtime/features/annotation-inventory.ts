@@ -73,7 +73,11 @@ import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { seatedThreadsAtom } from "../records/thread/outlets.js";
+import {
+  markedDraftsAtom,
+  markedThreadsAtom,
+  seatedThreadsAtom,
+} from "../records/thread/outlets.js";
 import { threadName } from "../records/thread/messages.js";
 import { outlineContexts } from "../records/thread/placement.js";
 import {
@@ -190,7 +194,6 @@ export type SpilledOption =
   | { readonly kind: "reading"; readonly items: readonly string[] };
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 export type PageMapCommands = {
-  leavePageMap: () => unknown;
   openPageMap: (
     entry?: InventoryRow | null,
     options?: { invoker?: Element | null; spilled?: SpilledOption | null },
@@ -213,6 +216,8 @@ export const inventoryReading = (get: AtomRead) => {
     threads,
     replies: get(engagedAtom),
     seated: get(seatedThreadsAtom),
+    marked: get(markedThreadsAtom),
+    markedDrafts: get(markedDraftsAtom),
     drafts: get(draftsAtom),
     putAway,
     work: get(workAtom),
@@ -705,6 +710,7 @@ export function createAnnotationInventory({
         const { thread } = item;
         const id = thread.id;
         const hasDraft = marked.has(id);
+        const markOutlet = reading.marked.get(id)?.outlet;
         add(
           collecting,
           target,
@@ -718,6 +724,7 @@ export function createAnnotationInventory({
             text: inlineText(threadName(thread)),
             thread,
             ...(hasDraft ? { drafted: true as const } : {}),
+            ...(markOutlet ? { markOutlet } : {}),
             // The Thread record already combines server attention with the local
             // workflow overlay. Margin and Page Map carry that reading rather than
             // deriving another answer from raw turn or workflow fields. Work decorates
@@ -729,7 +736,13 @@ export function createAnnotationInventory({
           pointed,
         );
       } else {
-        add(collecting, target, draftItem(item.draft), pointed);
+        const markOutlet = reading.markedDrafts.get(item.draft.context)?.outlet;
+        add(
+          collecting,
+          target,
+          markOutlet ? { ...draftItem(item.draft), markOutlet } : draftItem(item.draft),
+          pointed,
+        );
       }
     }
     // A widget's question has a place on the page (records/work/place.js); the rest
@@ -752,20 +765,33 @@ export function createAnnotationInventory({
       });
     }
 
+    const contributedTargets = new Set<Element>();
+    for (const offered of contributionEntries()) {
+      const node = offered.target();
+      if (node?.isConnected && !inChrome(node)) contributedTargets.add(node);
+    }
     const { projection } = reading;
     const activityAlreadyShown = new Set();
     const acknowledged = new Set();
     for (const [coordinate, entry] of projection.desired) {
       if (entry.e.kind !== "action") continue;
-      const target = byId(entry.unit) ?? byId(entry.e.widget);
+      const widgetTarget = byId(entry.unit) ?? byId(entry.e.widget);
+      const question = entry.unit
+        ? reading.work.byId.get(`widget:${entry.unit}`)
+        : null;
+      const target =
+        (question && (!widgetTarget || !contributedTargets.has(widgetTarget))
+          ? questionPlace(question, reading.work, null, get).node
+          : null) ?? widgetTarget;
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
-      const account = [kindOf(target), humanized(entry.e.verb), labelOf(target)]
+      const subjectTarget = widgetTarget ?? target;
+      const account = [kindOf(subjectTarget), humanized(entry.e.verb), labelOf(target)]
         .filter(Boolean)
         .join(" · ");
       const accountInline = joinInline(
-        [kindOf(target), humanized(entry.e.verb), labelInlineOf(target)],
+        [kindOf(subjectTarget), humanized(entry.e.verb), labelInlineOf(target)],
         " · ",
       );
       const face = agentWorkflowFace(reading, receipt);
@@ -773,6 +799,7 @@ export function createAnnotationInventory({
       if (face.kind === "activity")
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
+      if (widgetTarget) acknowledged.add(widgetTarget);
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,

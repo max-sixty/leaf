@@ -4,7 +4,7 @@
    This ledger keeps only the promises a sender awaits, by attempt id: `answer`, which
    resolves with the admitted event or with null when it is refused, and `read`. A
    handle's `event` and `admitted` read the latest entry for its attempt. `read`
-   resolves only in `present`, when the receipt is presented. */
+   resolves in `present`, as a reading that logs the event is applied. */
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 
 
@@ -79,14 +79,12 @@ export function createPendingLedger({
     accept(entry                , event       ) {
       applicationState.accept(entry.event.attempt, event);
     },
-    // A document pass drawing these logged events has run; each that carries an
-    // attempt is that gesture's receipt.
+    // A reading that logs these events has been applied; each that carries an attempt
+    // is that gesture's receipt. Returns those attempts.
     present(events                  ) {
-      applicationState.markDrawn(
-        events.flatMap((event) => (event.attempt ? [event.attempt] : [])),
-      );
       for (const event of events)
         if (event.attempt) handles.get(event.attempt)?.resolveRead(event);
+      return events.flatMap((event) => (event.attempt ? [event.attempt] : []));
     },
     nameEvents(entry                ) {
       return applicationState.nameEvents(entry.event);

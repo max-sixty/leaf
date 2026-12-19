@@ -5,9 +5,10 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
+from render_cases_widgets import UNLINKED_MODULE
 from render_harness import ROOT, consume_browser_errors
 
 from leaf.commands import cli as cli_model
@@ -22,38 +23,9 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
     """A settled example whose asynchronous drawing rejected was not drawn."""
     package = tmp_path / "package"
     add_test_widget(package, "lf-async-panel", upgrade=True)
-    (package / "widgets/lf-async-panel.js").write_text("""\
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-
-const AsyncPaint = Mount.make("test/AsyncPaint", { args: {} }, (node) =>
-  Effect.sync(() => {
-    const work = Promise.resolve().then(() => {
-      throw new Error("The instrument paint failed");
-    });
-    node.dispatchEvent(new PendingTaskEvent(work));
-    return Component.noop;
-  }),
-);
-
-const AsyncPanel = Html.component({
-  name: "AsyncPanel",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(AsyncPaint({}))
-      .children("Instrument"))),
-});
-
-export default defineWidget("lf-async-panel", AsyncPanel);
-""")
+    (package / "widgets/lf-async-panel.js").write_text(
+        (WIDGET_FIXTURES / "failing-async-paint.js").read_text()
+    )
     with pytest.raises(UnreadablePage, match="The instrument paint failed"):
         widget_findings(browser.unwatched, package)
 
@@ -70,22 +42,7 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
         cli_model.cli, ["package", "init", str(package), "--widget", "lf-unlinked"]
     )
     assert made.exit_code == 0, made.output
-    (package / "widgets/lf-unlinked.js").write_text("""\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { notExported } from "/runtime/widget-api.js";
-const Unlinked = Html.component({
-  name: "Unlinked",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
-});
-export default defineWidget("lf-unlinked", Unlinked);
-""")
+    (package / "widgets/lf-unlinked.js").write_text(UNLINKED_MODULE)
     monkeypatch.setattr(
         render_command_model,
         "run_in_browser",
@@ -99,71 +56,12 @@ export default defineWidget("lf-unlinked", Unlinked);
 
 
 # A deletion that asks for its reason once Delete is pressed, and fails on any reason.
-DELETION = """\
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
-
-const Message = UiSchema.TaggedEnum({ Asked: {}, Gave: { reason: Schema.String } });
-
-const Deletion = Html.component({
-  name: "Deletion",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ asking: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ asking: false }),
-  update: {
-    Asked: ($) => $.evolve({ asking: true }),
-    Gave: (_, { reason }) => {
-      throw new RangeError(`no reason may be ${JSON.stringify(reason)}`);
-    },
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(model.asking
-      ? h.input
-          .attr("aria-label", "Reason")
-          .on("change", ({ value }) => Message.Gave({ reason: value }))
-      : h.button
-          .attrs(pressAttributes("answer"))
-          .on("click", Message.Asked())
-          .children("Delete"))),
-});
-
-export default defineWidget("lf-deletion", Deletion);
-"""
+DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()
 
 # Two ways a press can take the page elsewhere: a form with no submit handler, whose
 # Enter and Go submit it, and a Back button that goes back in history, which asks the
 # server for nothing.
-LEAVING = """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Leaving = Html.component({
-  name: "Leaving",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.form.children(
-        h.input.attr("aria-label", "Query").attr("name", "q"),
-        h.button.children("Go"),
-      ),
-      h.button
-        .on("click", () => {
-          history.back();
-        })
-        .children("Back"),
-    ))),
-});
-
-export default defineWidget("lf-leaving", Leaving);
-"""
+LEAVING = (WIDGET_FIXTURES / "page-leaving-controls.js").read_text()
 
 
 # A tab that isn't shown is hidden, so visibility says which panel is readable.

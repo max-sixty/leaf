@@ -4,6 +4,7 @@ import re
 
 import pytest
 from browser.widgets.test_tabs import ROOT_PARTS_PAGE, ROOT_TABS_PAGE
+from in_page import revealing
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -225,13 +226,7 @@ def test_root_tabs_switch_views_without_moving_the_strip_and_follow_history(
 
     # A reveal (a comment anchor, a search match) opens another view, and the entry the
     # user is located on names it, so pressing away and coming Back returns there.
-    page.evaluate(
-        """async () => {
-          const {reveal} = await window.__lfCheckApi();
-          const {retainUserIntent} = await window.__lfWidgetApi();
-          reveal(document.querySelector('#evidence-tab'), retainUserIntent());
-        }"""
-    )
+    revealing.reveal_held(page.locator("#evidence-tab"))
     rendered(page)
     expect(evidence).to_have_attribute("aria-selected", "true")
     assert page.url.endswith("#evidence-tab")
@@ -366,13 +361,7 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
 
     # A reveal (a comment anchor, a search match) opens another part, and the entry the
     # user is located on names it, so pressing away and coming Back returns there.
-    page.evaluate(
-        """async () => {
-          const {reveal} = await window.__lfCheckApi();
-          const {retainUserIntent} = await window.__lfWidgetApi();
-          reveal(document.querySelector('#evidence-part'), retainUserIntent());
-        }"""
-    )
+    revealing.reveal_held(page.locator("#evidence-part"))
     rendered(page)
     expect(evidence).to_have_attribute("aria-selected", "true")
     assert page.url.endswith("#evidence-part")
@@ -577,7 +566,8 @@ def test_a_side_list_longer_than_the_window_keeps_its_tab_and_open_item_in_view(
     next arrow opens the next item at its start. A list shorter than the window stays
     beside its item until the item ends. The stuck list reaches the window's foot, so
     its last rows stand under the floating panel's row, and the arrow onto the first of
-    them folds the panel to the leaf, where focus would otherwise be out of sight."""
+    them folds the panel to the Leaf icon, where focus would otherwise be out of
+    sight."""
 
     def items(key, count):
         return "".join(

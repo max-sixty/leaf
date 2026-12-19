@@ -27,7 +27,11 @@ import { contents } from "../../lib/effect-helpers.js";
 import { randomId } from "../../base/ids.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
-import { selectionAtom, userCaret } from "../../dom/native-selection.js";
+import {
+  selectionAtom,
+  selectionCollapsed,
+  userCaret,
+} from "../../dom/native-selection.js";
 import { InKeyScope } from "../../dom/keyboard/key-location.js";
 import {
   KeyRow,
@@ -290,7 +294,7 @@ const messageHere = Atom.make((get) => {
   return {
     id: drawn?.id ?? null,
     scope: drawn?.scope ?? null,
-    caret: Boolean(getSelection()?.isCollapsed),
+    caret: selectionCollapsed(get),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 const MessageHere = UiAtom.share(messageHere, { name: "MessageHere" });

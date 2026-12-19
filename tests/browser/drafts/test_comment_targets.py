@@ -4,6 +4,8 @@ or moves to another location, and where Threads lists it."""
 import re
 
 import pytest
+from in_page import drafts_comment_targets
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
@@ -30,6 +32,7 @@ from browser.drafts import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -136,7 +139,7 @@ def test_observed_selection_offers_comment_without_replacing_the_editor(
             await changed;
         }""")
         else:
-            context.new_cdp_session(page).send(
+            devtools(page).send(
                 "Input.dispatchKeyEvent", {"type": "keyDown", "commands": ["SelectAll"]}
             )
         expect(action).to_be_visible()
@@ -432,9 +435,10 @@ def test_a_draft_stays_with_its_subject_where_threads_lists_it(browser, serve):
 
 
 def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
-    """Where no thread has news, a draft the user put away dots the leaf grey, and a
-    press on the leaf opens Threads, where Drafts lists it. A draft whose box stands
-    open, a comment's or a reply's, is not put away, so writing in it dots nothing."""
+    """Where no thread has news, a draft the user put away dots the Leaf icon grey, and
+    a press on the Leaf icon opens Threads, where Drafts lists it. A draft whose box
+    stands open, a comment's or a reply's, is not put away, so writing in it dots
+    nothing."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-response-control")
     mark = page.locator(".lf-fp-leaf")
@@ -737,20 +741,14 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     draft_control(page, "edit", "local").click()
     expect(page.locator("#local leaf-text")).to_be_focused()
     rendered(page)
-    page.evaluate("""async()=>{
-      const {observeQueuedWork}=await window.__lfLibImport('queued-work.js');
-      window.closeJobs=new Set();window.captureClose=true;
-      window.stopCloseObserver=observeQueuedWork((phase,job)=>{
-        if(phase==='enqueue'&&captureClose)closeJobs.add(job);
-        if(phase==='finish'||phase==='cancel')closeJobs.delete(job);
-      });
-      window.holdFrames=true;
-    }""")
+    # The work Escape queues to close the draft, held behind the frames it waits on.
+    drafts_comment_targets.capture_queued_work(page)
+    page.evaluate("window.holdFrames=true")
     page.keyboard.press("Escape")
-    page.evaluate("window.captureClose=false")
+    drafts_comment_targets.end_capture(page)
     expect(page.locator("#local leaf-text")).to_have_count(0)
     page.wait_for_function("heldFrames.length>0", polling=20)
-    assert page.evaluate("closeJobs.size") > 0
+    assert drafts_comment_targets.work_waiting(page) > 0
     start, end = page.locator("#reading").evaluate("""p=>[2,24].map(at=>{
       const range=new Range();range.setStart(p.firstChild,at);range.setEnd(p.firstChild,at+1);
       const box=range.getBoundingClientRect();return [box.left+0.01,box.top+box.height/2];
@@ -763,12 +761,11 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     assert selected
     assert page.evaluate("document.activeElement===document.body")
     page.evaluate("releaseFrames()")
-    page.wait_for_function("closeJobs.size===0", polling=20)
+    drafts_comment_targets.work_done.wait(page, polling=20)
     rendered(page)
     assert page.evaluate("document.activeElement===document.body")
     # The shared selection owner may expand partial words; the newer passage remains.
     assert selected in page.evaluate("getSelection().toString()")
-    page.evaluate("stopCloseObserver()")
 
 
 @pytest.mark.parametrize("edited", [False, True], ids=["seed", "edited"])
@@ -805,74 +802,19 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
 
 def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const Message = UiSchema.TaggedEnum({
-  Show: { words: Schema.String, key: Schema.String },
-});
-
-const AttachShow = Mount.makeStream('test/DraftSubjectShow', {}, (node) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const host = node.closest('lf-draft-subject');
-        if (host) {
-          host.show = (words, key = 'datum') =>
-            Queue.offerUnsafe(queue, Message.Show({ words, key }));
-        }
-        return host;
-      }),
-      (host) =>
-        Effect.sync(() => {
-          if (host) delete host.show;
-        }),
-    ),
-  ),
-);
-
-const DraftSubject = Html.component({
-  name: 'DraftSubject',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ words: Schema.String, key: Schema.String }),
-  message: Message,
-}).make({
-  init: () => ({ words: 'Original datum words.', key: 'datum' }),
-  update: {
-    Show: ($, { words, key }) => $.evolve({ words, key }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachShow())
-      .children(
-        h.p
-          .attrs(
-            datumMarks(model.key, null, {
-              label: 'Datum',
-              identity: IDENTITY,
-            }),
-          )
-          .children(model.words),
-        h.p.children('Other words in the same widget.'),
-      ))),
-});
-
-export default defineWidget('lf-draft-subject', DraftSubject);
-"""
-    module = module.replace(
-        "IDENTITY",
-        "'subject'" if identified else "undefined",
-    )
     return serve(
-        leaf_page("Datum draft", '<lf-draft-subject id="subject"></lf-draft-subject>'),
+        leaf_page(
+            "Datum draft",
+            f'<lf-draft-subject id="subject"{" identified" if identified else ""}>'
+            "</lf-draft-subject>",
+        ),
         layer_registry={
             "lf-draft-subject": {
                 "description": "A datum whose words can change.",
                 "attributes": {
                     "properties": {
                         "source": {"type": "string"},
+                        "identified": {"type": "boolean"},
                     },
                     "required": ["id"],
                 },
@@ -887,7 +829,9 @@ export default defineWidget('lf-draft-subject', DraftSubject);
                 "example": '<lf-draft-subject id="example"></lf-draft-subject>',
             }
         },
-        layer_widgets={"lf-draft-subject.js": module},
+        layer_widgets={
+            "lf-draft-subject.js": (WIDGET_FIXTURES / "draft-subject.js").read_text()
+        },
     )
 
 

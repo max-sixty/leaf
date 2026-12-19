@@ -19,6 +19,14 @@
    (`setIntent`, `land`). A route that opens the card waits for its placement to stand it
    (`show`), which may wait for the margin to draw the row it hangs from.
 
+   The card closes by its draw, as Leaf's layers do (records/dialog-opening.js,
+   `handOn`). A close that lets go of the user the card holds records where it hands
+   them on, in the card's place (`close`, `Leaving`). The view hears the card close in
+   its props and hands them on once that draw has committed (`LeaveCard`), unless a
+   newer gesture or the close's own act has placed them. Its own Close hands them back
+   to the entry it hung from as the rail draws it (margin-projection.js,
+   `closePreview`; margin-rail.js, `landing`).
+
    The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
    one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
    nothing here places a card for a phone-width window.
@@ -33,10 +41,13 @@
    what stands over that line grows it up, and what stands under it grows it down. The line
    is the edge the card is attached by (`attachedEdge`): its foot above its subject, so it
    grows up over its transcript and leaves the words the thread is about in view, and its
-   top beside or below it. Beside its subject it also rises (`rises`; `size-rises` in
-   placement-rules.json): it may outgrow the room below its top, and the window's foot lifts
-   it, so an answer arriving stays in view with the turn it answers, and its top stays where
-   it stood, so a shorter thread brings it back down. While the user writes words in its
+   top beside or below it. Beside or above its subject it also rises (`rises`; `size-rises`
+   in placement-rules.json): it may outgrow the room on its line's side, and the window's
+   edge it meets holds it in. Beside, the window's foot lifts it, so an answer arriving stays
+   in view with the turn it answers, and its top stays where it stood, so a shorter thread
+   brings it back down. Above, the window's head holds it over its subject's top, as over a
+   screenshot that fills the window, so the answer shows whole rather than in a transcript
+   scrolling inside the room above the subject. While the user writes words in its
    reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
    top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
@@ -57,8 +68,9 @@
    card fills the room above those words, the draft takes its room from the transcript. A
    card that already covers those words, as where the window's head holds it over a section
    taller than the window, grows down as the user types instead (comment-placement.js,
-   `stood`). Its send gives back the lines the draft took, and its transcript scrolls to
-   the sent turn, where a card beside its subject grows down past the box. Nothing else
+   `stood`). Its send gives back the lines the draft took and leaves the box for the
+   thread, so the card rises, as beside its subject: it grows up from its foot until the
+   window's head holds it, then down past the box. Nothing else
    chooses the line, whatever the user pressed, and the card remembers no press or send
    (`keptLine`). News at the thread's end shows at once where that line keeps still what
    the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
@@ -181,6 +193,7 @@ import { labelWords } from "../../lib/words.js";
 import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
+import { leaveCommand,              } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
@@ -402,6 +415,7 @@ const CUT_EDGES = [
 const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "above" };
 
 // The card, its face and the list its thread stands in, as the view draws them.
+const CardRef = Html.ref("MarginCard.card", "aside");
 const cardElement = () => document.getElementById(THREAD_CARD);
 const faceOf = (card                ) =>
   card?.querySelector             (":scope > .lf-margin-preview-card") ?? null;
@@ -464,12 +478,22 @@ export function createMarginCard({
   // thread it was set for while the card draws it. Which thread the card shows is the
   // reading's (`drawn`); everything about its live entry, thread record, and opener
   // control derives from the inventory.
-  const cardPlace = createStateAtom                   (null, { equals: sameFields });
+  // A close that takes the card away records with it where it lets go of the user the
+  // card held (`close`), which the view hands on as it hears the close (`LeaveCard`);
+  // the card standing again owes no one that landing.
+  const cardPlace = createStateAtom
+
+
+    (
+    { place: null, leaving: null },
+    { equals: (a, b) => a.leaving === b.leaving && sameFields(a.place, b.place) },
+  );
+  const ownPlace = () => cardPlace.peek().place;
   // The place the reading puts in the card: the card's place, for the thread the
   // reading draws there, whether or not the margin has drawn its row yet.
   const placed = (get          ) => {
     const at = drawn(get);
-    const place = get(cardPlace.atom);
+    const { place } = get(cardPlace.atom);
     return at?.at === "card" && place?.threadKey === at.key ? place : null;
   };
   const shownCardAtom                                 = Atom.make((get) => {
@@ -1141,7 +1165,9 @@ export function createMarginCard({
                     if (!stillCurrent()) return null;
                     const kept = keptLine(card, side);
                     const line = seat.adopted ? attachedEdge(side) : kept.line;
-                    const rises = !seat.adopted && line === "top" && kept.beside;
+                    const rises =
+                      !seat.adopted &&
+                      (line === "top" ? kept.beside : line === "foot" && !kept.writing);
                     keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
                     const { reference, placement, middleware, plane } = seat.options(
                       ui,
@@ -1312,7 +1338,7 @@ export function createMarginCard({
                   }
                   return;
                 }
-                const intent = cardPlace.peek();
+                const intent = ownPlace();
                 if (!intent) return;
                 if (session?.threadKey !== thread) {
                   settle(thread, false);
@@ -1504,6 +1530,14 @@ export function createMarginCard({
       return Component.noop;
     }),
   );
+  // Hands on the user whom the card's close let go of, as the card's place records
+  // (`close`). The card's own fields stand inert as it fades, so the landing lets go of
+  // one still holding focus (records/dialog-opening.js, `leaveCommand`).
+  const LeaveCard = leaveCommand(
+    "MarginCard.leave",
+    () => cardPlace.peek().leaving,
+    CardRef,
+  );
 
   const MarginCard = Html.component({
     name: "MarginCard",
@@ -1522,7 +1556,9 @@ export function createMarginCard({
     update: {
       Opened: ($) => $.evolve({ fading: null }),
       Closing: ($, { snapshot }) =>
-        $.evolve({ fading: snapshot }).run(Act.make({ act: "left" })),
+        $.evolve({ fading: snapshot })
+          .run(Act.make({ act: "left" }))
+          .run(LeaveCard.make({})),
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
           ? $.model
@@ -1550,6 +1586,7 @@ export function createMarginCard({
       const active = shown ?? model.fading;
       const fading = shown === null && model.fading !== null;
       return h.aside
+        .ref(CardRef)
         .attr("id", THREAD_CARD)
         .class("lf-ui lf-margin-preview")
         .attr("part", "card")
@@ -1705,7 +1742,7 @@ export function createMarginCard({
     );
     const selected = items[selectedIndex] ?? items[0];
     const selectedKey = selected.thread.key;
-    const prevIntent = cardPlace.peek();
+    const prevIntent = ownPlace();
     const beforeControl =
       openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
@@ -1726,13 +1763,13 @@ export function createMarginCard({
     try {
       Atom.batch(() => {
         if (reader !== undefined) opening.record(selectedKey, reader);
-        cardPlace.set(nextIntent);
+        cardPlace.set({ place: nextIntent, leaving: null });
       });
       preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
     } finally {
       preparing = false;
     }
-    if (cardPlace.peek()?.threadKey !== selectedKey) return null;
+    if (ownPlace()?.threadKey !== selectedKey) return null;
     // A control the margin has yet to show takes the user once it draws it (`prepare`).
     const liveControl = preparedControl ?? openerControl(readAtom);
     if (
@@ -1766,13 +1803,13 @@ export function createMarginCard({
   function setIntent(next            , land         ) {
     if (land) landing = next.threadKey;
     const shown = shownNow();
-    const before = cardPlace.peek();
+    const before = ownPlace();
     if (shown?.threadKey === next.threadKey) holdReading(next.threadKey);
     // A step to another thread at the passage moves the opening on to it.
     Atom.batch(() => {
       if (shown && shown.threadKey !== next.threadKey)
         opening.advance(shown.threadKey, next.threadKey);
-      cardPlace.set(next);
+      cardPlace.set({ place: next, leaving: null });
     });
     // A thread or a row of its own places as its draw commits (`CardMount`).
     if (before?.threadKey === next.threadKey && before.entryKey === next.entryKey)
@@ -1781,13 +1818,15 @@ export function createMarginCard({
 
   // The card closing lets the thread it shows go (records/thread/destination.js,
   // `release`); one the reading moved elsewhere, as the floating panel or a seat taking
-  // it, retires only the card's own place, as the card stops drawing it (`Left`).
-  function close() {
-    const closed = cardPlace.peek();
+  // it, retires only the card's own place, as the card stops drawing it (`Left`). A user
+  // the close holds is handed on as `landing` says once the draw that closed the card
+  // has committed (`LeaveCard`).
+  function close(landing                 = null) {
+    const closed = ownPlace();
     if (!closed) return;
     const showing = previewOpen();
     Atom.batch(() => {
-      yieldPlace();
+      yieldPlace(landing);
       if (showing) opening.release(closed.threadKey);
     });
     onClose(closed);
@@ -1796,10 +1835,10 @@ export function createMarginCard({
   // holds a place the reading draws the thread there (`stands`), so a thread the card
   // can no longer stand beside its passage goes to a seat or the floating panel only
   // once the card lets go (margin-place.js, `decideCardTransition`'s yield).
-  function yieldPlace() {
+  function yieldPlace(leaving                 = null) {
     landing = null;
     settle(null, false);
-    cardPlace.set(null);
+    cardPlace.set({ place: null, leaving });
   }
 
   function focusTarget(name        , { part = null }                        = {}) {
@@ -1820,7 +1859,7 @@ export function createMarginCard({
     // row yet, which the margin's pass moves on as the inventory changes.
     intent: placedNow,
     // The thread the card holds a place for, read through `get`.
-    placeFor: (get          ) => get(cardPlace.atom)?.threadKey ?? null,
+    placeFor: (get          ) => get(cardPlace.atom).place?.threadKey ?? null,
     // The place the reading puts in the card, read through `get`.
     placedFor: (get          ) => get(placedAtom),
     preparing: () => preparing,

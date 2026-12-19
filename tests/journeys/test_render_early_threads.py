@@ -4,7 +4,6 @@ import re
 
 import pytest
 from browser.test_render_drawing import draw_over
-from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import _publish
@@ -25,7 +24,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import OUTSTANDING, wait_until_ready
 
 EARLY_PAGE = leaf_page(
     "Early comments",
@@ -40,44 +39,16 @@ SAVED_COMMENT = {
 }
 
 
-def _clock_until_ready(page, through="rendering"):
-    """Advance a paused product clock only until the runtime states completion."""
-
-    def advance():
-        page.clock.run_for(20)
-        return page.evaluate(
-            """through => {
-              const ready = document.querySelector('script[data-lf-entry]')?.lfReadiness;
-              return ready ? ready(null, through) : 'started';
-            }""",
-            through,
-        )
-
-    wait_for(
-        advance,
-        lambda stage: stage is None,
-        failure=f"the controlled-clock page never reached {through}",
-    )
-
-
 def _history_outstanding(page):
     """Offline presentation does not supply the held authoritative log."""
-    assert (
-        page.evaluate(
-            "() => document.querySelector('script[data-lf-entry]').lfReadiness(null, 'log')"
-        )
-        == "log"
-    )
+    assert page.evaluate(OUTSTANDING, {"held": None, "through": "log"}) == "log"
 
 
-def _cold_page(browser, url, *, touch=False, clock=False):
+def _cold_page(browser, url, *, touch=False):
     """Hold this page's private history; embedded sample pages load independently."""
     page = browser.new_page(
         viewport={"width": 390 if touch else 1200, "height": 900}, has_touch=touch
     )
-    if clock:
-        page.clock.install(time=0)
-        page.clock.pause_at(1)
     watched(page)
     held = []
     gate = {"open": False}
@@ -91,10 +62,7 @@ def _cold_page(browser, url, *, touch=False, clock=False):
     )
     page.goto(url, wait_until="load")
     holding(page, held, 1, "the first private-state read")
-    if clock:
-        _clock_until_ready(page, "upgraded")
-    else:
-        wait_until_ready(page, through="upgraded")
+    wait_until_ready(page, through="upgraded")
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", "Menu · Loading comments and choices…"

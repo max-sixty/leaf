@@ -1,6 +1,17 @@
 /* `<lf-fleet>`: experimental live-pages sidebar and framed stage.
- * Adapts to its own inline width (`@container (width < 48rem)`) and fills a
- * definite-height parent when `--lf-full-height: 1` is set. */
+ * Adapts to its own inline width (`@container (width < 58.75rem)`, below which the
+ * sidebar overlays the framed page rather than narrowing it past what a page's wide
+ * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
+/* Shared lavender/plum chrome tint for pages marked `fleet-page` (read by both
+ * `chrome.css` for the floating panel/cards and `.lf-fleet-seat` for `<lf-leaf-icon>`).
+ * Derived from `--lf-ground` with clamped lightness so it stays visible on pure white
+ * and near-black grounds alike. */
+:root.fleet-page {
+  --lf-fleet-chrome-paper: oklch(
+    from var(--lf-ground) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
+  );
+}
+
 lf-fleet {
   display: flex;
   flex-direction: column;
@@ -12,6 +23,7 @@ lf-fleet {
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   --lf-ground: var(--lf-paper);
+  --lf-fleet-count-size: 1.125rem;
   background: var(--lf-ground);
 }
 
@@ -56,14 +68,21 @@ lf-fleet {
     background: color-mix(in oklch, var(--lf-ink) 18%, transparent);
   }
 
+  /* Docked, a fifth of the widget, between room for a row's title and its marks and
+   * the width past which a wider rail only takes room from the framed page. Over the
+   * page, where it takes no room, the rail keeps that widest width. */
   .lf-fleet-rail {
+    position: relative;
     flex: none;
-    inline-size: 17.25rem;
+    inline-size: clamp(14.75rem, 21cqi, 17.25rem);
     max-inline-size: 100%;
     min-block-size: 0;
     display: flex;
     flex-direction: column;
-    --lf-ground: var(--lf-paper);
+    --lf-ground: light-dark(
+      var(--lf-field),
+      oklab(from var(--lf-paper) calc(l - 0.03) a b)
+    );
     background: var(--lf-ground);
     border-inline-end: 1px solid var(--lf-rule);
     box-sizing: border-box;
@@ -73,7 +92,9 @@ lf-fleet {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-2);
-    padding: var(--lf-sp-2) var(--lf-sp-2) var(--lf-sp-1);
+    block-size: 2.75rem;
+    padding: 0 var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-rule);
     min-inline-size: 0;
   }
 
@@ -88,11 +109,8 @@ lf-fleet {
     font-variant-numeric: tabular-nums;
   }
 
-  .lf-fleet-head-actions {
+  .lf-fleet-group {
     margin-inline-start: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
   }
 
   .lf-fleet-rail-close {
@@ -106,8 +124,23 @@ lf-fleet {
     min-block-size: 1.625rem;
   }
 
+  .lf-fleet-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    padding: var(--lf-sp-2);
+  }
+
   .lf-fleet-search-wrap {
-    padding: var(--lf-sp-1) var(--lf-sp-2) var(--lf-sp-2);
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .lf-fleet-new {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
   }
 
   .lf-fleet-search {
@@ -124,10 +157,23 @@ lf-fleet {
   }
 
   .lf-fleet-list-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--lf-sp-2);
     padding: var(--lf-sp-3) var(--lf-sp-2);
     font: var(--lf-font-small);
     color: var(--lf-muted);
     font-style: italic;
+    text-align: center;
+  }
+
+  .lf-fleet-list-empty > p {
+    margin: 0;
+  }
+
+  .lf-fleet-clear-filter {
+    font: var(--lf-font-small);
   }
 
   .lf-fleet-band {
@@ -141,7 +187,7 @@ lf-fleet {
     align-items: center;
     gap: var(--lf-sp-1);
     inline-size: 100%;
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
     font: var(--lf-font-heading);
     box-sizing: border-box;
     text-align: start;
@@ -176,6 +222,7 @@ lf-fleet {
   .lf-fleet-band-rows {
     display: flex;
     flex-direction: column;
+    gap: 1px;
   }
 
   .lf-fleet-row-shell {
@@ -183,6 +230,8 @@ lf-fleet {
     display: flex;
     align-items: stretch;
     min-inline-size: 0;
+    margin-inline: var(--lf-sp-2);
+    border-radius: var(--lf-r);
     anchor-scope: --lf-fleet-popover-anchor;
   }
 
@@ -191,12 +240,8 @@ lf-fleet {
     anchor-name: --lf-fleet-popover-anchor;
   }
 
-  .lf-fleet-row-shell[data-lf-active="1"] {
-    background: color-mix(in srgb, var(--lf-accent) 10%, var(--lf-accent-tint));
-  }
-
   .lf-fleet-row-shell[data-lf-popover-open="1"]:not([data-lf-active="1"]) {
-    background: color-mix(in srgb, var(--lf-accent-tint) 65%, var(--lf-ground));
+    background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-ground));
   }
 
   .lf-fleet-parked-bar {
@@ -212,8 +257,8 @@ lf-fleet {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 2px;
-    padding: 5px var(--lf-sp-2) 5px 10px;
+    gap: 4px;
+    padding: 6px var(--lf-sp-2);
     text-align: start;
   }
 
@@ -235,7 +280,9 @@ lf-fleet {
   }
 
   .lf-fleet-mark[data-lf-mark-kind="running"] {
+    border-radius: 0;
     background: var(--lf-accent);
+    clip-path: polygon(16% 10%, 92% 50%, 16% 90%);
   }
 
   .lf-fleet-mark[data-lf-mark-kind="waiting_me"] {
@@ -264,18 +311,47 @@ lf-fleet {
     border: 1.5px solid var(--lf-muted);
   }
 
+  /* A row's title takes the panel's list face, heavier where something on the page
+   * waits on the user and heaviest on the shown page, and muted where no session holds
+   * the page or the row is held above its band until the reader looks away. */
   .lf-fleet-row-title {
     flex: 1 1 0;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: var(--lf-font-heading);
+    font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
 
-  .lf-fleet-row[data-lf-detached="1"] .lf-fleet-row-title {
+  .lf-fleet-row[data-lf-attention="1"] .lf-fleet-row-title {
+    font-weight: 500;
+  }
+
+  .lf-fleet-row[aria-current="page"] .lf-fleet-row-title {
+    font-weight: 600;
+  }
+
+  .lf-fleet-row:is([data-lf-detached="1"], [data-lf-held="1"]) .lf-fleet-row-title {
     color: var(--lf-muted);
+  }
+
+  /* The page's unread threads, marked as its own Leaf icon marks them: a dot in the
+   * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
+   * waits on the user so the two don't read as one mark. Where no count shows, the dot
+   * keeps the place it has beside a one-digit count, so the rail's dots stand in one
+   * column and a dot stays put as a count comes and goes. */
+  .lf-fleet-unread {
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    margin-inline-end: var(--lf-sp-1);
+    border-radius: 50%;
+    background: var(--lf-accent);
+  }
+
+  .lf-fleet-unread:last-child {
+    margin-inline-end: calc(2 * var(--lf-sp-1) + var(--lf-fleet-count-size));
   }
 
   .lf-fleet-count {
@@ -283,7 +359,7 @@ lf-fleet {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-inline-size: 1.125rem;
+    min-inline-size: var(--lf-fleet-count-size);
     padding: 2px var(--lf-sp-1);
     border-radius: 999px;
     font: var(--lf-font-fine);
@@ -293,18 +369,13 @@ lf-fleet {
   }
 
   .lf-fleet-count[data-lf-count-kind="onme"] {
-    background: var(--lf-ok-wash);
-    color: var(--lf-ok-ink);
+    background: var(--lf-ok-ink);
+    color: var(--lf-ground);
   }
 
   .lf-fleet-count[data-lf-count-kind="stranded"] {
     background: var(--lf-chip);
     color: var(--lf-muted);
-  }
-
-  .lf-fleet-count[data-lf-count-kind="unread"] {
-    background: var(--lf-accent-tint);
-    color: var(--lf-accent);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {
@@ -318,6 +389,7 @@ lf-fleet {
     gap: var(--lf-sp-1);
     padding-inline-start: 11px;
     min-inline-size: 0;
+    mask-image: var(--lf-fleet-sub-mask, none);
   }
 
   .lf-fleet-sub-text {
@@ -342,11 +414,25 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
+  /* The agent's reason for a row's place wraps onto a second line rather than losing
+     its end, which is usually what answering unblocks. */
+  .lf-fleet-sub-text[data-lf-reason] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .lf-fleet-row-sub:has([data-lf-reason]) {
+    align-items: flex-start;
+  }
+
   .lf-fleet-sub-age {
     flex: none;
     font: var(--lf-font-fine);
     color: var(--lf-muted);
     font-variant-numeric: tabular-nums;
+    opacity: var(--lf-fleet-age-opacity, 1);
     transition: opacity var(--lf-motion-disclosure);
   }
 
@@ -359,8 +445,8 @@ lf-fleet {
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */
   .lf-fleet-more-slot {
     position: absolute;
-    inset-block-end: 4px;
-    inset-inline-end: 6px;
+    inset-block-end: 2px;
+    inset-inline-end: 4px;
     z-index: 1;
     display: inline-flex;
     align-items: center;
@@ -374,109 +460,80 @@ lf-fleet {
   }
 
   .lf-fleet-more-btn {
-    inline-size: 1.5rem;
-    block-size: 1.125rem;
-    min-block-size: 1.125rem;
+    inline-size: var(--lf-aim-floor);
+    block-size: var(--lf-aim-floor);
+    min-inline-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-aim-floor);
     padding: 0;
   }
 
-  .lf-fleet-row-shell:focus-within .lf-fleet-more-slot,
-  .lf-fleet-row-shell[data-lf-active="1"] .lf-fleet-more-slot,
+  .lf-fleet-more-slot:focus-within,
   .lf-fleet-row-shell[data-lf-popover-open="1"] .lf-fleet-more-slot {
     opacity: 1;
     pointer-events: auto;
   }
 
-  .lf-fleet-row-shell:focus-within .lf-fleet-sub-age,
-  .lf-fleet-row-shell[data-lf-active="1"] .lf-fleet-sub-age,
-  .lf-fleet-row-shell[data-lf-popover-open="1"] .lf-fleet-sub-age {
-    opacity: 0;
-  }
-
-  .lf-fleet-row-shell:focus-within .lf-fleet-row-sub,
-  .lf-fleet-row-shell[data-lf-active="1"] .lf-fleet-row-sub,
-  .lf-fleet-row-shell[data-lf-popover-open="1"] .lf-fleet-row-sub {
-    mask-image: linear-gradient(
-      to right,
-      var(--lf-ink) calc(100% - 2rem),
-      transparent calc(100% - 1.25rem)
-    );
-  }
-
-  @media (hover: hover) {
-    .lf-fleet-row-shell:hover:not([data-lf-active="1"]) {
-      background: color-mix(in srgb, var(--lf-ink) 5%, var(--lf-ground));
-    }
-
-    .lf-fleet-row-shell:hover .lf-fleet-more-slot {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    .lf-fleet-row-shell:hover .lf-fleet-sub-age {
-      opacity: 0;
-    }
-
-    .lf-fleet-row-shell:hover .lf-fleet-row-sub {
-      mask-image: linear-gradient(
+  @media not (pointer: coarse) {
+    .lf-fleet-row-shell:has(> .lf-fleet-more-slot:focus-within),
+    .lf-fleet-row-shell[data-lf-popover-open="1"] {
+      --lf-fleet-age-opacity: 0;
+      --lf-fleet-sub-mask: linear-gradient(
         to right,
         var(--lf-ink) calc(100% - 2rem),
         transparent calc(100% - 1.25rem)
       );
     }
+
+    @media (hover: hover) {
+      .lf-fleet-row-shell:hover {
+        --lf-fleet-age-opacity: 0;
+        --lf-fleet-sub-mask: linear-gradient(
+          to right,
+          var(--lf-ink) calc(100% - 2rem),
+          transparent calc(100% - 1.25rem)
+        );
+      }
+
+      .lf-fleet-row-shell:hover .lf-fleet-more-slot {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
   }
 
   @media (pointer: coarse) {
+    .lf-fleet-row {
+      padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+    }
+
     .lf-fleet-more-slot {
-      opacity: 0.85;
+      inset-block: 0;
+      inset-inline-end: 0;
+      opacity: 1;
       pointer-events: auto;
     }
-
-    .lf-fleet-sub-age {
-      opacity: 0;
-    }
   }
 
-  .lf-fleet-focus-strip {
-    flex: none;
-    padding: var(--lf-sp-2);
-    border-block-start: 1px solid var(--lf-rule);
-  }
-
-  .lf-fleet-focus-btn {
-    inline-size: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lf-sp-2);
-    font: var(--lf-font-small);
-  }
-
-  .lf-fleet-focus-left {
+  /* Optional `<lf-leaf-icon>` authored inside `<lf-fleet>`: sits flush in the
+   * top-left 44×44 corner across every layout state (docked rail, collapsed ribbon,
+   * narrow closed, and narrow overlay drawer). */
+  .lf-fleet-seat {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 4;
     display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .lf-fleet-focus-dot {
-    inline-size: 6px;
-    block-size: 6px;
-    border-radius: 50%;
-    background: var(--lf-accent);
-    flex: none;
-  }
-
-  .lf-fleet-kbd {
-    font: var(--lf-font-fine);
-    padding: 1px var(--lf-sp-1);
-    border: 1px solid var(--lf-border);
-    border-radius: var(--lf-r-s);
-    color: var(--lf-muted);
-    background: var(--lf-card);
+  .lf-fleet-seat > lf-leaf-icon {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding-block-start: 2px;
+    border-radius: 0;
+    background: var(--lf-fleet-chrome-paper, var(--lf-ground));
+    border: 0;
+    border-inline-end: 1px solid var(--lf-rule);
+    border-block-end: 1px solid var(--lf-rule);
   }
 
   .lf-fleet-stage-col {
@@ -488,12 +545,13 @@ lf-fleet {
   }
 
   .lf-fleet-ribbon {
+    position: relative;
     display: none;
     flex: none;
     align-items: center;
-    justify-content: space-between;
     gap: var(--lf-sp-2);
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    block-size: 2.75rem;
+    padding: 0 var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
     background: var(--lf-ground);
   }
@@ -512,16 +570,57 @@ lf-fleet {
     max-inline-size: 24rem;
   }
 
-  .lf-fleet-ribbon-actions {
+  .lf-fleet-nav-pair {
+    margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* A Sweep's bar over the stage, in the tint of what waits on the user: which stop of
+   * how many, the page and its question, and the steps through and out of it. */
+  .lf-fleet-sweep {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    min-inline-size: 0;
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-ok);
+    background: var(--lf-ok-tint);
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-sweep-count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-sweep-text {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-sweep-answered {
+    flex: none;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-sweep-actions {
+    flex: none;
+    margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
     gap: var(--lf-sp-1);
-    flex: none;
   }
 
-  .lf-fleet-nav-pair {
-    display: inline-flex;
-    align-items: center;
+  .lf-fleet-sweep-park {
+    font: var(--lf-font-small);
   }
 
   .lf-fleet-stage-wrap {
@@ -703,6 +802,103 @@ lf-fleet {
     color: var(--lf-accent);
     text-decoration: none;
   }
+
+  /* The New session dialog: a sheet standing near the window's top, as Leaf's own
+   * dialogs do, its prompt first and the fields the agent may fill in under it. */
+  .lf-fleet-composer {
+    --lf-fleet-composer-top: max(10dvh, 12px);
+    position: fixed;
+    inset: var(--lf-fleet-composer-top) 0 auto;
+    inline-size: min(34rem, calc(100% - 24px));
+    max-block-size: calc(100dvh - var(--lf-fleet-composer-top) - 12px);
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 14px;
+    flex-direction: column;
+    gap: var(--lf-sp-3);
+    overflow: auto;
+    border: 1px solid var(--lf-border);
+    border-radius: var(--lf-r);
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
+    box-shadow: var(--lf-raise-2);
+    font: var(--lf-font-ui);
+  }
+
+  .lf-fleet-composer[open] {
+    display: flex;
+  }
+
+  .lf-fleet-composer::backdrop {
+    background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+  }
+
+  .lf-fleet-composer-title {
+    margin: 0;
+    padding-inline-end: 2rem;
+    font: var(--lf-font-title);
+  }
+
+  .lf-fleet-composer-close {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 10px;
+  }
+
+  .lf-fleet-composer-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: var(--lf-sp-2) var(--lf-sp-3);
+  }
+
+  .lf-fleet-composer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .lf-fleet-composer-field > span {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-composer-field > :is(input, select) {
+    inline-size: 100%;
+  }
+
+  .lf-fleet-composer-status {
+    margin: 0;
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+    font-style: italic;
+  }
+}
+
+lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,
+lf-fleet[data-lf-has-seat="1"] .lf-fleet-ribbon {
+  padding-inline-start: calc(2.75rem + var(--lf-sp-2));
+}
+
+/* Crisp 2 px active-surface accent line along the top edge of whichever surface holds
+ * keyboard focus (`hub` rail/ribbon + top-left seat vs framed `page` stage), with 0 px
+ * layout cost; `.lf-fleet-seat::after` caps the top-left seat in every state. */
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-rail::after,
+lf-fleet[data-lf-focus-surface="hub"][data-lf-rail-overlay="0"] .lf-fleet-ribbon::after,
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-seat::after,
+lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--lf-accent);
+  pointer-events: none;
+  z-index: 1;
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
 
 /* Collapsed rail (explicit toggle on wide containers) */
@@ -720,6 +916,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-backdrop {
 
 lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail {
   position: absolute;
+  inline-size: 17.25rem;
   inset-block: 0;
   inset-inline-start: 0;
   z-index: 3;
@@ -727,7 +924,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail {
 }
 
 lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-close {
-  display: inline-flex;
+  display: grid;
 }
 
 lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggle {
@@ -735,7 +932,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 }
 
 /* Narrow container: sidebar overlays automatically via container query */
-@container (width < 48rem) {
+@container (width < 58.75rem) {
   lf-fleet .lf-fleet-ribbon {
     display: flex;
   }
@@ -754,6 +951,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail {
     position: absolute;
+    inline-size: 17.25rem;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 3;
@@ -761,7 +959,7 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
   }
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail-close {
-    display: inline-flex;
+    display: grid;
   }
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail-toggle {
@@ -769,9 +967,15 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
   }
 }
 
-/* Exhibit mode: disable hover reveals */
-lf-fleet[data-lf-exhibit] .lf-fleet-more-slot {
+/* Inside an exhibit (the element around the fleet carries the mark): no hover reveals,
+   and the row keeps its age and subtitle rather than clearing room for the hidden slot. */
+[data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
   display: none;
+}
+
+[data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
+  --lf-fleet-age-opacity: 1;
+  --lf-fleet-sub-mask: none;
 }
 
 /* Definite-height host: fill viewport height and scroll the rail list in place. */

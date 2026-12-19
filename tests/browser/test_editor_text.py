@@ -7,6 +7,7 @@ typing."""
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import editor_text
 from playwright.sync_api import Page, expect
 from render_cases_interaction import live_url
 from render_harness import holding, leaf_page, open_page, press_draft_control, told
@@ -21,22 +22,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 EARLIER = "".join(f"Line {number}.\n" for number in range(1, 41))
 CURRENT = EARLIER.replace("Line 5.", "Line five.")
-
-# The editor's published `text` output, as a reader beside it reads it. The runtime's
-# modules load asynchronously, so `read_text` imports them once and leaves a synchronous
-# reader on the page for `TEXT`, which a paused clock and `wait_for_function` both call.
-TEXT = "() => window.__notesText()"
-READ_TEXT = """async () => {
-  const { readWidgetOutput } = await import("/runtime/state/widget-output.js");
-  const { PAGE_OUTPUT_SCOPE } = await import("/runtime/state/page-source.js");
-  const { readAtom } = await import("/runtime/widget-api.js");
-  window.__notesText = () =>
-    readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, "notes")?.outputs.text;
-}"""
-
-
-def read_text(page: Page):
-    page.evaluate(READ_TEXT)
 
 
 def _file_edit(page: Page):
@@ -78,7 +63,6 @@ def test_an_editor_s_text_follows_typing_once_it_rests(browser, serve, tmp_path,
         serve.page_dir, "earlier", {"name": "notes.md", "text": EARLIER}
     )
     page = open_page(browser, live_url(url))
-    read_text(page)
     rows = page.locator("#changes .lf-diff-line")
     typed = rows.filter(has_text="typed")
     expect(rows.filter(has_text="Line five.")).to_have_count(1)
@@ -99,9 +83,11 @@ def test_an_editor_s_text_follows_typing_once_it_rests(browser, serve, tmp_path,
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.type("typed")
     page.clock.run_for(499)
-    assert "typed" not in page.evaluate(TEXT)["text"]
+    # The text the editor published before the typing stands until the typing rests.
+    held = editor_text.text(page, "notes")
+    assert held is not None and "typed" not in held, held
     page.clock.run_for(1)
-    assert "typed" in page.evaluate(TEXT)["text"]
+    assert editor_text.holds(page, "notes", "typed")
     page.clock.resume()
     expect(typed).to_have_count(1)
     if kind == "file":
@@ -129,11 +115,10 @@ def test_an_editor_s_text_keeps_the_typing_through_a_live_revision(
         file.write_text(CURRENT)
         bind_file(serve.page_dir, "notes", file)
     page = open_page(browser, live_url(url))
-    read_text(page)
     edit(page)
     page.keyboard.type("Typed")
     (serve.page_dir / "index.html").write_text(version("Second note."))
     told(page)
     expect(page.locator("#note")).to_have_text("Second note.")
     page.keyboard.type(" more")
-    page.wait_for_function(f"() => ({TEXT})()?.text.includes('Typed more')")
+    editor_text.holds.wait(page, "notes", "Typed more")

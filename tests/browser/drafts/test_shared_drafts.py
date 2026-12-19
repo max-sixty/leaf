@@ -15,6 +15,7 @@ from render_harness import (
     CutOff,
     _traffic,
     _until,
+    consume_browser_errors,
     drafts_on_server,
     expect_panel_says,
     expect_preview_words,
@@ -23,6 +24,7 @@ from render_harness import (
     held_stale,
     hold_routes,
     holding,
+    http_error_console,
     let_window_focus_go,
     open_page,
     open_threads,
@@ -48,10 +50,11 @@ from browser.drafts import (
     choose_comment_target,
 )
 from browser.threads import seated_reply
-from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.browser import devtools
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -120,6 +123,28 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     expect(notice).to_have_count(0)
 
 
+def test_a_comment_another_tab_puts_away_stands_in_this_tab_s_margin(
+    browser, serve, one_user
+):
+    """A comment written on a passage in another tab and put away stands in this tab's
+    margin too, by the passage it is about. On this page nothing draws the draft until
+    placement has placed it (records/thread/anchor-placement.js, `followed`), so its
+    arrival alone has to place it."""
+    url = serve(named_source("review-a-plan"))
+    first = open_page(browser, url, context=one_user)
+    second = open_page(browser, url, context=one_user)
+    entry = first.locator('[data-lf-margin-for="plan-lede"] .lf-margin-marker')
+    expect(entry).to_have_count(0)
+
+    choose_comment_target(second, "#plan-lede")
+    write(second.locator(".lf-response-control"), "A comment from the other tab.")
+    second.keyboard.press("Escape")
+    expect(
+        second.locator('[data-lf-margin-for="plan-lede"] .lf-margin-marker')
+    ).to_have_count(1)
+    expect(entry).to_have_count(1)
+
+
 def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, serve):
     """Another tab's save of the shared edit closes this tab's open editor, and the user
     who was writing in it finds themselves on the draft, on its Edit, as they come back,
@@ -153,7 +178,7 @@ def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, 
 
     first.bring_to_front()
     first.wait_for_function("() => document.hasFocus()")
-    expect(first_draft.locator('[data-lf-draft-action="edit"]')).to_be_focused()
+    expect(first_draft).to_be_focused()
 
 
 def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, one_user):
@@ -452,9 +477,7 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
         if newer is not None:
             write(first_say.locator("leaf-text"), newer)
 
-        with first.expect_response(
-            lambda response: "/api/event" in response.url
-        ) as refused:
+        with first.expect_response(lambda response: "/api/event" in response.url):
             held_event.pop(0).fulfill(
                 status=400,
                 json={
@@ -465,15 +488,7 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
                 },
             )
         expect_panel_says(first, "Reply not saved")
-        expected_error = Finding(
-            "console-error",
-            values={
-                "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-                "url": refused.value.url,
-            },
-        )
-        first_errors = first.lf_errors
-        first_errors.remove(expected_error)
+        consume_browser_errors(first, http_error_console(400))
         expect(first_say.locator("leaf-text")).to_have_js_property("value", newer or "")
 
         held_state.pop(0).continue_()
@@ -711,7 +726,7 @@ def test_words_another_tab_writes_leave_an_input_method_composing(
     box = seat_reply(page).locator("leaf-text")
     write(box, "Fit the bracket.")
     box.evaluate("box => box.setSelectionRange(4, 4)")
-    ime = page.context.new_cdp_session(page)
+    ime = devtools(page)
 
     def compose(text):
         ime.send(
@@ -768,7 +783,7 @@ def test_a_stale_tab_sends_what_it_shows_and_the_newer_words_stay_a_draft(
     expect(current_say.locator("leaf-text")).to_have_js_property("value", old)
     write(current_say.locator("leaf-text"), newer)
     expect(stale_say.locator("leaf-text")).to_have_js_property("value", old)
-    assert stored_draft_text(stale, SEAT_DRAFT) == newer
+    assert stored_draft_text(current, SEAT_DRAFT) == newer
 
     stale_say.get_by_role("button", name="Send", exact=True).click()
     round_trip(stale)
@@ -800,7 +815,7 @@ def test_a_stale_cancel_cannot_settle_a_newer_durable_generation(
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", old)
     write(current_draft.locator("leaf-text"), newer)
     expect(stale_draft.locator("leaf-text")).to_have_js_property("value", old)
-    assert stored_draft_text(stale, "widget:edit:draft-ops") == newer
+    assert stored_draft_text(current, "widget:edit:draft-ops") == newer
 
     cancel_draft(stale)
     expect(current_draft.locator("leaf-text")).to_have_js_property("value", newer)
@@ -821,9 +836,18 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     stale_draft.locator('[data-lf-draft-action="edit"]').click()
     current_draft.locator('[data-lf-draft-action="edit"]').click()
     field = stale_draft.locator("leaf-text")
-    writes = []
-    stale.route("**/api/draft", lambda route: writes.append(route))
     original = "The edit the other tab will discard."
+    writes = []
+
+    # Firefox takes the words as two edits, the removal of the source and then the
+    # words (`write`), so its first save holds no words and goes through.
+    def hold_saves_of_original(route):
+        if route.request.post_data_json["record"].get("text") == original:
+            writes.append(route)
+        else:
+            route.continue_()
+
+    stale.route("**/api/draft", hold_saves_of_original)
     write(field, original)
     holding(stale, writes, 1, "the save whose answer goes missing")
     first = writes.pop()
@@ -970,6 +994,77 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
     expect(page_comment(again)).to_have_js_property("value", typed)
 
 
+def test_writing_place_syncs_across_tabs_without_clobbering_carets(
+    browser, serve, one_user
+):
+    """Writing places live in a shared cross-tab store: another tab sees a newly edited
+    draft and its caret live, moving the caret in an earlier draft there does not
+    overwrite the newer tab's entry, and discarding in one tab updates Resume writing in
+    the other."""
+    url = serve(JOURNEY_V1)
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+    comment_ctx = 'comment:[["element","p-filler"]]'
+    first = open_page(browser, url, context=one_user)
+    second = open_page(browser, url, context=one_user)
+
+    second.bring_to_front()
+    write(page_comment(second), "Page comment in second")
+    for _ in range(5):
+        second.keyboard.press("ArrowLeft")
+    second.locator("h1").click()
+
+    first.bring_to_front()
+    heard_draft(first, "general", "Page comment in second")
+    choose_comment_target(first, "#p-filler")
+    first_box = first.locator(".lf-response-control")
+    write(first_box, "Alpha beta gamma")
+    for _ in range(12):
+        first.keyboard.press("ArrowLeft")
+    assert first_box.evaluate(caret) == [4, 4]
+    first.keyboard.press("Escape")
+
+    second.bring_to_front()
+    heard_draft(second, comment_ctx, "Alpha beta gamma")
+    second.keyboard.press("g")
+    second.keyboard.press("i")
+    second_box = second.locator(".lf-response-control")
+    expect(second_box).to_be_focused()
+    assert second_box.evaluate(caret) == [4, 4]
+    second.keyboard.press("Escape")
+
+    # Moving the caret in second's earlier page draft updates it in place without
+    # dropping first's newer comment entry from lf-writing-place.
+    page_comment(second).click()
+    second.keyboard.press("ArrowLeft")
+    reopened = open_page(browser, url, context=one_user)
+    reopened.locator("h1").click()
+    reopened.keyboard.press("g")
+    reopened.keyboard.press("i")
+    reopened_box = reopened.locator(".lf-response-control")
+    expect(reopened_box).to_be_focused()
+    expect(reopened_box).to_have_js_property("value", "Alpha beta gamma")
+    assert reopened_box.evaluate(caret) == [4, 4]
+    reopened.close()
+
+    # Discarding an lf-draft edit in first drops it across tabs so g i in second falls
+    # back to the earlier comment draft instead of reopening the discarded editor.
+    first.bring_to_front()
+    first.locator('#draft-ops [data-lf-draft-action="edit"]').click()
+    write(first.locator("#draft-ops leaf-text"), "Unsent draft edit.")
+    second.bring_to_front()
+    heard_draft(second, "widget:edit:draft-ops", "Unsent draft edit.")
+    first.bring_to_front()
+    cancel_draft(first)
+    second.bring_to_front()
+    heard_draft_settled(second, "widget:edit:draft-ops")
+    second.locator("h1").click()
+    second.keyboard.press("g")
+    second.keyboard.press("i")
+    expect(second_box).to_be_focused()
+    assert second_box.evaluate(caret) == [4, 4]
+    expect(second.locator("#draft-ops leaf-text")).to_have_count(0)
+
+
 def _open_box(page, box):
     """Open the `box` the user writes in on the question page's one thread and its
     page, with the caret in it, and return its field: the comment box on a passage,
@@ -1070,18 +1165,21 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     write(box, "Fit the south bracket.")
     assert stored_draft_text(page, "general") == "Fit the south bracket."
 
+    # News of the accepted write can start an ordinary retry before pagehide.
+    # Leave the tab unaware of that write until it resends the latest words.
+    deafen(page)
     held = []
-    page.route("**/api/draft", lambda route: held.append(route))
-    write(box, "Fit the south bracket. O")
+    page.route("**/api/draft", held.append)
+    page.keyboard.insert_text(" O")
     holding(page, held, 1, "the write still out")
-    write(box, "Fit the south bracket. Or the east.")
+    page.keyboard.type("r the east.")
     # The server takes the write, and the page hears it fail, as leaving does.
     out = held[0]
-    out.fetch()
+    assert out.fetch().json()["record"]["text"] == "Fit the south bracket. O"
     refuse(out)
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
     holding(page, held, 2, "the resend as the page goes away")
-    held[1].fulfill(response=held[1].fetch())
+    _land(held[1])
 
     assert drafts_on_server(page)["general"]["text"] == (
         "Fit the south bracket. Or the east."
@@ -1161,13 +1259,16 @@ def _type_on_arrival(page, words):
 
 
 def test_words_typed_on_a_reload_stand_over_the_resend_of_the_page_it_left(
-    browser, serve, one_user
+    chromium_browser, serve
 ):
     """A reload can be served its drafts before the page it replaced has sent the last
     words typed there, which that page resends as it goes. The reload starts from the
     words that page held and counts its writes as its own, so the words typed after
-    the reload stand, though the resend reaches the server before them."""
-    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+    the reload stand, though the resend reaches the server before them. Chromium's
+    routes don't see the resend, which this order rests on; Firefox's hold it, and
+    `test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes` orders
+    it there."""
+    page = open_page(chromium_browser, serve(LONG_PAGE))
     writes, _, reads = _reload_while_writing(page)
     wait_for(
         lambda: drafts_on_server(page)["general"]["text"],

@@ -6,6 +6,7 @@ from io import BytesIO
 from itertools import pairwise
 
 import pytest
+from in_page import margin_card
 from interact_support import append_carried_log_record
 from PIL import Image
 from playwright.sync_api import expect
@@ -17,6 +18,7 @@ from render_cases_interaction import (
 )
 from render_cases_layout import solid_png
 from render_harness import (
+    PASTE_PNG,
     example_media,
     hold_routes,
     holding,
@@ -35,7 +37,6 @@ from render_harness import (
 )
 
 from browser.margin import (
-    CARD_AND_REPLY,
     CARD_AT_REST,
     CARD_OUTLINE,
     COMMENT_ON_QUESTION,
@@ -48,6 +49,7 @@ from browser.margin import (
     PANE_PIN_PAGE,
     _comment_on,
     _focused_editor_caret,
+    card_and_reply,
     drafting_in_a_short_card,
     open_long_thread,
     send_anchored_comment,
@@ -55,8 +57,9 @@ from browser.margin import (
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, text_field
-from leaf_dev.rings import NAMED, ring_faults, rings_drawn
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
+from leaf_dev.in_page import control_name, layout_passes
+from leaf_dev.rings import ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -108,6 +111,10 @@ def test_floating_thread_chains_scrolling_to_its_page(browser, serve, long):
             "(node, direction) => node.scrollTop = direction < 0 ? 0 : node.scrollHeight",
             direction,
         )
+        # Each edge takes a wheel gesture of its own. Firefox keeps a gesture on the box
+        # it last scrolled until the pointer leaves that box or 1.5 s pass, so the
+        # pointer leaves the transcript and comes back to start one.
+        page.mouse.move(2, 300)
         transcript.hover()
         page_at = page.evaluate("scrollY")
         page.mouse.wheel(0, direction * 80)
@@ -324,11 +331,7 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    reply.evaluate(
-        "async (box) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable',"
-        " {subject: box.closest('[data-lf-draft]').dataset.lfDraft})"
-    )
+    margin_card.fail_draft(reply, "That writing place is unavailable")
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -390,7 +393,7 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     expect(options).to_be_focused()
     expect(options).to_have_attribute("data-lf-question", "1")
     drawn = rings_drawn(page)
-    assert any(seen["who"] == options.evaluate(NAMED) for seen in drawn), drawn
+    assert any(seen["who"] == control_name.named(options) for seen in drawn), drawn
     assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (
         "\n".join(faults)
     )
@@ -1342,10 +1345,10 @@ def test_a_block_pasted_into_a_margin_reply_keeps_the_last_turn_above_it(
     transcript.evaluate("list => list.scrollTop = list.scrollHeight")
     editor.type("first")
     rendered(page)
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     page.keyboard.insert_text("\n" + "\n".join(f"pasted {n}" for n in range(30)))
     rendered(page)
-    after = page.evaluate(CARD_AND_REPLY)
+    after = card_and_reply(page)
     for edge in ("cardTop", "cardBottom"):
         assert after[edge] == pytest.approx(before[edge], abs=0.5), (before, after)
     before_height = before["editorBottom"] - before["editorTop"]
@@ -1509,17 +1512,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
     the shelf's gap clear of the ring the field wears."""
     page, preview, editor, transcript = long_thread_in_reply(browser, serve)
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    editor.evaluate(
-        """(box, encoded) => {
-          const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-          const transfer = new DataTransfer();
-          transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-          box.dispatchEvent(new ClipboardEvent('paste', {
-            bubbles: true, cancelable: true, clipboardData: transfer,
-          }));
-        }""",
-        base64.b64encode(pixels).decode(),
-    )
+    editor.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     image = preview.locator(".lf-compose-media img")
     expect(image).to_have_count(1)
     rendered(page)
@@ -1732,22 +1725,8 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     )
     page = open_page(browser, url)
     resized(page, 1440, 700)
-    scroller = """async () => {
-      const regions = await window.__lfCheckApi();
-      const list = document.querySelector('.lf-margin-preview .lf-thread-transcript');
-      const box = regions.effectiveScroller(document.getElementById('lf-margin-preview'));
-      return list && box === list ? 'transcript'
-        : box === document.scrollingElement ? 'page' : box?.className;
-    }"""
-    assert page.evaluate(scroller) == "page"
-    page.evaluate("""async () => {
-      const regions = await window.__lfCheckApi();
-      window.__previewShifts = [];
-      regions.watchReadingRegionTransitions(({phase, shifted}) => {
-        if (phase === 'shift')
-          window.__previewShifts.push(...shifted.map(({region}) => region.id));
-      });
-    }""")
+    assert margin_card.card_scroller(page) == "page"
+    margin_card.record_region_shifts(page)
 
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
@@ -1758,8 +1737,8 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
         "() => new Promise(done => requestAnimationFrame(() => "
         "requestAnimationFrame(done)))"
     )
-    assert page.evaluate("() => window.__previewShifts") == []
-    assert page.evaluate(scroller) == "transcript"
+    assert margin_card.region_shifts(page) == []
+    assert margin_card.card_scroller(page) == "transcript"
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
     box = transcript.bounding_box()
@@ -1995,13 +1974,13 @@ def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser,
     resized(page, 1920, 1400)
     expect(preview).to_have_attribute("data-lf-thread-placement", "right")
     rendered(page)
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     assert before["cardBottom"] < before["foot"] - 40, before
     editor.press("End")
     editor.press("Shift+Enter")
     expect(editor).to_have_js_property("value", "First line\n")
     rendered(page)
-    after = page.evaluate(CARD_AND_REPLY)
+    after = card_and_reply(page)
     assert after["editorBottom"] > before["editorBottom"] + 10, (before, after)
     for edge in ("cardTop", "turn", "editorTop"):
         assert after[edge] == pytest.approx(before[edge], abs=0.5), (
@@ -2029,7 +2008,7 @@ def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser,
     expect(preview).to_contain_text("An agent answer arriving while the user types.")
     expect(preview.locator(".lf-thread-news")).to_have_count(0)
     rendered(page)
-    answered = page.evaluate(CARD_AND_REPLY)
+    answered = card_and_reply(page)
     assert answered["cardTop"] < after["cardTop"] - 20, (after, answered)
     for edge in ("editorTop", "editorBottom"):
         assert answered[edge] == pytest.approx(after[edge], abs=0.5), (
@@ -2072,7 +2051,7 @@ def test_a_growing_draft_beside_its_words_holds_the_editor_s_top(browser, serve)
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "pageScroll": page.evaluate("scrollY"),
             "transcript": preview.locator(".lf-thread-transcript").evaluate(
                 "list => list.scrollTop"
@@ -2139,7 +2118,7 @@ def test_a_growing_draft_in_a_card_the_window_s_head_holds_grows_it_down(
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "transcript": preview.locator(".lf-thread-transcript").evaluate(
                 "list => list.scrollTop"
             ),
@@ -2216,7 +2195,7 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "fromEnd": transcript.evaluate(
                 "list => list.scrollHeight - list.clientHeight - list.scrollTop"
             ),
@@ -2268,12 +2247,12 @@ def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve):
     reply shares the card's height with the transcript and further lines scroll inside
     the editor. No keystroke carries its first line along the boundary."""
     page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, 600)
-    held = page.evaluate(CARD_AND_REPLY)
+    held = card_and_reply(page)
     readings = [held]
     for _ in range(30):
         editor.press("Shift+Enter")
         rendered(page)
-        readings.append(page.evaluate(CARD_AND_REPLY))
+        readings.append(card_and_reply(page))
     cap = next(
         (
             i
@@ -2321,7 +2300,7 @@ def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
     expect(editor).to_be_focused()
     rendered(page)
 
-    before = page.evaluate(CARD_AND_REPLY)
+    before = card_and_reply(page)
     assert before["cardBottom"] == pytest.approx(before["foot"], abs=0.5), before
     before_height = before["editorBottom"] - before["editorTop"]
 
@@ -2330,7 +2309,7 @@ def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
     editor.type("Second line of reply")
     rendered(page)
 
-    two_lines = page.evaluate(CARD_AND_REPLY)
+    two_lines = card_and_reply(page)
     assert two_lines["placement"] == "below", two_lines
     assert two_lines["cardTop"] == pytest.approx(before["cardTop"], abs=0.5), (
         before,
@@ -2347,7 +2326,7 @@ def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
 
     page.keyboard.insert_text("\n" + "\n".join(f"line {n}" for n in range(3, 30)))
     rendered(page)
-    long_draft = page.evaluate(CARD_AND_REPLY)
+    long_draft = card_and_reply(page)
     assert long_draft["editorBottom"] - long_draft["editorTop"] > two_line_height, (
         two_lines,
         long_draft,
@@ -2367,12 +2346,12 @@ def test_a_growing_draft_over_its_words_holds_the_reply_s_foot(browser, serve):
     then further lines scroll inside the editor (the user's decision).
     Kept at its top, the draft would grow down over those words."""
     page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, 520)
-    held = page.evaluate(CARD_AND_REPLY)
+    held = card_and_reply(page)
     readings = [held]
     for _ in range(30):
         editor.press("Shift+Enter")
         rendered(page)
-        readings.append(page.evaluate(CARD_AND_REPLY))
+        readings.append(card_and_reply(page))
     for now in readings:
         assert now["placement"] == held["placement"] == "above", (held, now)
         assert now["cardTop"] >= now["head"] - 0.5, now
@@ -2395,8 +2374,8 @@ def test_a_card_the_window_s_head_holds_over_its_section_grows_down_as_it_is_wri
     and one taller than the window none over it, so the window's head holds the card
     over the section's words. Written in there, the card keeps its reply's first line
     and its transcript where they stand, and each new line grows it down, as beside
-    its words; a send then gives the lines back, and the reply's first line still
-    stands where it did. Capped at its height, as a card clear above its words is,
+    its words; a send then grows the card down past its reply, as beside its words,
+    keeping still the transcript the user was reading. Capped at its height, as a card clear above its words is,
     it would take each line from the transcript. Scrolled back until the section's
     top has room above it, the card stands clear of the section again."""
     browser = request.getfixturevalue(engine)
@@ -2429,7 +2408,7 @@ def test_a_card_the_window_s_head_holds_over_its_section_grows_down_as_it_is_wri
 
     def read():
         return {
-            **page.evaluate(CARD_AND_REPLY),
+            **card_and_reply(page),
             "transcript": transcript.evaluate("list => list.scrollTop"),
             "section": section.evaluate("node => node.getBoundingClientRect().top"),
         }
@@ -2454,8 +2433,9 @@ def test_a_card_the_window_s_head_holds_over_its_section_grows_down_as_it_is_wri
     expect(preview.locator(".lf-page-thread")).to_be_focused()
     rendered(page)
     sent = read()
-    for edge in ("cardTop", "cardBottom", "editorTop"):
+    for edge in ("cardTop", "turn", "transcript"):
         assert sent[edge] == pytest.approx(held[edge], abs=0.5), (edge, held, sent)
+    assert sent["editorTop"] > held["editorTop"] + 10, (held, sent)
 
     page.evaluate("document.scrollingElement.scrollBy(0, -700)")
     scroll_settled(page)
@@ -2554,14 +2534,7 @@ def test_an_answer_arriving_lifts_a_card_beside_its_words(browser, serve, repeat
     expect(transcript.locator(f'[data-lf-event="{answer["id"]}"]')).to_be_attached()
     rendered(page)
     risen = preview.bounding_box()
-    room = preview.evaluate(
-        """async card => {
-          const {left, right} = card.getBoundingClientRect();
-          const {top, bottom} = (await window.__lfWidgetApi())
-            .shownWindow({gap: 8, across: {left, right}});
-          return {top, bottom};
-        }"""
-    )
+    room = margin_card.room_beside(preview)
     assert risen["y"] < top - 20, (top, risen)
     assert risen["y"] + risen["height"] == pytest.approx(room["bottom"], abs=1)
     if repeats == 2:
@@ -2656,10 +2629,10 @@ def test_an_agent_reply_into_an_open_card_cues_only_its_own_words(browser, serve
     [((1000, 900), "key", "below"), ((1000, 520), "press", "above")],
 )
 def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
-    """Over its words a card keeps its foot, and so its reply's, through the send, its
-    admission, an answer, and the next draft typed in the box Send emptied. Under its
-    words it keeps its top, so the sent turn and the answer move the reply row down:
-    the answer shows at once, since the send left the user on the thread
+    """Over its words or under them, a card keeps its top through the send, its
+    admission, an answer, and the next draft typed in the box Send emptied, so the sent
+    turn and the answer move the reply row down, as beside its words (margin-card.js,
+    `rises`): the answer shows at once, since the send left the user on the thread
     (margin-card.js, `endNewsMoves`). Clearing several lines may lower the editor's
     top, but cannot move the card's column or the page, even for one frame."""
     page, preview, editor = drafting_in_a_short_card(browser, serve, *size)
@@ -2729,8 +2702,7 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
         rendered(page)
         expect(preview.locator(".lf-page-thread")).to_be_focused()
         page.wait_for_function("replyMotion.frames.some(frame => frame.pending)")
-        below = before["side"] == "below"
-        pending = finish(before, "top" if below else "editorFoot")
+        pending = finish(before, "top")
         assert pending["editorTop"] > before["editorTop"] + 20, (before, pending)
 
         # Admission names the same turn; its later sizing passes keep the same edge.
@@ -2743,9 +2715,7 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
         page.wait_for_function("replyMotion.frames.some(frame => !frame.pending)")
         accepted = finish(pending, "top", "foot", "editorTop", "editorFoot")
 
-    # A later answer shows at once, growing the card at the edge it doesn't hold: up
-    # over the words, the reply staying where it stands, and down past the reply under
-    # them.
+    # A later answer shows at once, growing the card down past the reply.
     begin()
     answer = append_carried_log_record(
         serve.page_dir,
@@ -2762,28 +2732,19 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
     told(page)
     expect(preview.locator(f'[data-lf-event="{answer["id"]}"]')).to_be_attached()
     expect(preview.locator(".lf-thread-news")).to_have_count(0)
-    answered = finish(accepted, *(["top"] if below else ["foot", "editorFoot"]))
-    if below:
-        assert answered["editorFoot"] > accepted["editorFoot"] + 10, (
-            accepted,
-            answered,
-        )
+    answered = finish(accepted, "top")
+    assert answered["editorFoot"] > accepted["editorFoot"] + 10, (accepted, answered)
 
-    # A fresh draft in the box Send emptied grows away from the words, down
-    # from its first line under them and up from the reply's foot over them, the
-    # transcript giving way where the card fills the room above them; then it scrolls
-    # within the card.
+    # A fresh draft in the box Send emptied grows down from its first line: under the
+    # words, and over them, where the answer grew the card down over its short section
+    # (comment-placement.js, `stood`); then it scrolls within the card.
     editor.click()
     rendered(page)
     drafting = observe()
     begin()
     page.keyboard.insert_text("The next point.\nAnother line.")
-    if accepted["side"] == "above":
-        grown = finish(drafting, "top", "foot", "editorFoot")
-        assert grown["editorTop"] < drafting["editorTop"] - 10, (drafting, grown)
-    else:
-        grown = finish(drafting, "top", "editorTop")
-        assert grown["editorFoot"] > drafting["editorFoot"] + 10, (drafting, grown)
+    grown = finish(drafting, "top", "editorTop")
+    assert grown["editorFoot"] > drafting["editorFoot"] + 10, (drafting, grown)
     write(editor, "\n".join(f"More detail {line}." for line in range(60)))
     rendered(page)
     bounded = observe()
@@ -2855,9 +2816,7 @@ def test_pinch_zoom_leaves_an_open_thread_card_in_place(browser, serve, window):
         }""")
 
     before = card_state()
-    context.new_cdp_session(page).send(
-        "Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6}
-    )
+    devtools(page).send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6})
     page.wait_for_function("Math.abs(visualViewport.scale - 1.6) < 0.01")
     pinched = card_state()
     assert pinched["card"] == before["card"], (before, pinched)
@@ -3144,15 +3103,7 @@ def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
     transcript.evaluate("list => list.scrollBy(0, -40)")
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     stood = transcript.evaluate("list => [list.scrollTop, list.clientHeight]")
-    passes = page.evaluate(
-        """() => new Promise((done) => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          document.dispatchEvent(new CustomEvent('lf-margin-layout'));
-          requestAnimationFrame(() => requestAnimationFrame(() => done(passes)));
-        })"""
-    )
-    assert passes >= 1
+    layout_passes.say_pass(page)
     rendered(page)
     assert transcript.evaluate("list => [list.scrollTop, list.clientHeight]") == stood
     expect(press).to_have_text("New reply")

@@ -19,6 +19,7 @@ from render_harness import (
 
 from leaf_dev import startup, website
 from leaf_dev.commands.journey import _journey as journey
+from leaf_dev.in_page import website_server
 
 
 def shown_by(page, id):
@@ -363,15 +364,10 @@ def test_release_verifier_waits_for_the_revision_to_finish_presenting(browser):
     )
     page.add_init_script(path=website.SCRIPT)
     page.goto("http://release-verifier.test/")
-    page.evaluate(
-        "document.querySelector('script[data-lf-entry]').lfReadiness = "
-        "() => 'presented'"
-    )
+    website_server.stand_readiness(page, False)
     assert not page.evaluate("window.__leafVerifier.revisionAtLeast(2)")
-    page.evaluate(
-        "document.querySelector('main').textContent = 'Release 3531f4e6'; "
-        "document.querySelector('script[data-lf-entry]').lfReadiness = () => null"
-    )
+    page.evaluate("document.querySelector('main').textContent = 'Release 3531f4e6'")
+    website_server.stand_readiness(page, True)
     assert page.evaluate("window.__leafVerifier.revisionAtLeast(2)")
 
 

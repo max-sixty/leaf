@@ -263,6 +263,13 @@ class LeafGroup(click.Group):
         hold(lambda record, held: tell(invocation["leaf_command"], record, held))
         try:
             self._run_held(args, prog_name, complete_var, **extra)
+        except BaseException:
+            # A stop signal's exit outranks whatever unwinding raised after it
+            # (`leases.release_on_termination`).
+            from leaf.base.leases import end_if_terminated
+
+            end_if_terminated()
+            raise
         finally:
             # A command that ends without printing a record, as with a traceback,
             # says what it noted on stderr.
@@ -630,7 +637,7 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command("inspect", short_help="Read page source metrics and browser views.")
+@page.command("inspect", short_help="Read page source metrics and prose word counts.")
 @page_argument(renew=False)
 @click.option(
     "--revision",
@@ -645,7 +652,7 @@ def _read(page_dir: Path) -> None:
     help="compare inspected source with captured revision N",
 )
 def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -> dict:
-    """Report attributed source inventories, prose word counts and browser views as JSON.
+    """Report attributed source inventories and prose word counts as JSON.
 
     `words` counts prose in blocks of a sentence or more apart from code: `shown`
     is visible on arrival, `collapsed` sits inside a closed `<details>` or under
@@ -653,12 +660,7 @@ def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -
     headings, labels and short cells.
 
     Metrics are measurements, not a quality score or a pass/fail check. Opens no
-    browser and changes no page state. Browser views name their own revision,
-    viewport and freshness; `matches_source` says whether they describe these
-    inputs. Like bare `page state`, `views` keeps fresh tabs (or the newest
-    stale tab) with `checks` compacted, counting dropped stale tabs under
-    `omitted.stale_user_views`; run `page state --all` for full retained views
-    (without `matches_source`).
+    browser and changes no page state.
     """
     from leaf.serving.page_inspection import cmd_inspect
 
@@ -703,14 +705,18 @@ def page_list() -> dict:
     """Print each page on this machine in `pages`: every serving page, and every
     page a session claimed, served or not.
 
-    A page names its directory, its title, its `url` (null when nothing
-    serves it), whether its server is restarting or waiting for its first row
+    A page names its directory, its stable `page_key` (the one in `/api/pages`),
+    its title, its `url` (null when nothing serves it), whether its server is
+    restarting or waiting for its first page listing
     (`restarting`), and the session that holds it: `claim_session`, the name its
     harness gives it now (`session_name`), the directory it claimed from
-    (`session_cwd`), and whether it still runs (`session_alive`). A serving
-    page also carries how many rows On Me holds (`on_user`, none on a developer
-    preview, whose asks are test material) and its open and
-    unread thread counts (`threads`). `page state PAGE` reads one page whole."""
+    (`session_cwd`), and whether that session still exists (`session_alive`). A
+    session can exist with no process running: a background job whose idle worker
+    the daemon retired is alive, and a reply on the page resumes it. A session
+    running an older Leaf than this one can read as not alive while it works, since
+    this Leaf may not read its records. A serving page also carries how many rows
+    On Me holds (`on_user`, none on a developer preview, whose asks are test
+    material) and its open and unread thread counts (`threads`). `page state PAGE` reads one page whole."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}
@@ -734,7 +740,7 @@ def page_list() -> dict:
     "--all",
     "include_finished",
     is_flag=True,
-    help="include ended questions and tasks, resolved threads, and full retained browser views",
+    help="include ended questions and tasks and resolved threads",
 )
 def state(
     page_dir: Path,
@@ -746,9 +752,8 @@ def state(
     """Print the page as it is now, as one JSON object: the active revision's
     file, the current widget actions and workers' reports, the user's On Me list and
     yours, open thread summaries, versions, presence, and bound data. By default,
-    whole-page state omits ended questions and tasks and resolved threads, and
-    compacts browser views (listing omitted counts under `omitted`); pass --all
-    for the complete history and full browser-view records. Read the active
+    whole-page state omits ended questions and tasks and resolved threads (listing
+    omitted counts under `omitted`); pass --all for the complete history. Read the active
     revision's HTML beside it for the document.
 
     MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget

@@ -27,6 +27,9 @@ Don't say *widget entry* for an element declaration, *item* for an addressable e
 (it stays ordinary English for a list item or a row of a list), or *holder* for a
 compound owner.
 
+For a playground's controls and previews, use the names in
+`packages/playground/instructions/author.md` ("What the reader is deciding").
+
 ## Authored reading structure
 
 | Term | Identity criterion |
@@ -61,9 +64,9 @@ view holder.
 |---|---|
 | **Chrome** | Interface the runtime draws outside authored content, rooted at `.lf-chrome`, last in `body` (`document-root.js`) |
 | **Surface** | One of Leaf's own boxes for the user to read or write in, over or inside the page, such as a view, a thread card, a preview or a comment box; each is marked as Leaf's (`.lf-chrome, [data-lf-runtime]`) |
-| **Floating panel** | Leaf's chrome (`panel/floating-panel.js`): one box floating at the bottom of the window. Its **row** contains the panel's comment field and, at its end, the leaf. When a search or mode is active, the ✕ button that exits it sits between them. A **folded** panel shows only the leaf in the window's corner |
-| **Leaf** | The mark at the row's end, coloured by the agent's state, with the count of items waiting on the user and a dot when a thread has an unread reply. Pressing it opens the On view to the matching tab in priority order: Menu if an error is unseen there, then On Me if anything waits on the user, then Threads if a thread has unread activity, otherwise Menu. Pressing a folded leaf unfolds the panel. `o` presses it |
-| **Leaf's menu** | The On view's first tab, **Menu**: the full status above the page's other controls (`base/page-controls.js`), one line each with its shortcut, which the leaf's label also calls Menu. A row ending in a chevron opens its submenu over the menu: Navigate, Annotations, Versions. While a submenu is open, the comment field searches it |
+| **Floating panel** | Leaf's chrome (`panel/floating-panel.js`): one box floating at the bottom of the window. Its **row** contains the panel's comment field and, at its end, the Leaf icon. When a search or mode is active, the ✕ button that exits it sits between them. A **folded** panel shows only the Leaf icon in the window's corner |
+| **Leaf icon** | The control that opens the floating panel's views, at the row's end or in the page's `<lf-leaf-icon>`: Leaf's mark coloured by the agent's state, together with its count of items waiting on the user and its dots for an unread reply and an unseen error, as an app icon includes its badge. Pressing it opens the On view to the matching tab in priority order: Menu if an error is unseen there, then On Me if anything waits on the user, then Threads if a thread has unread activity, otherwise Menu. Pressing it on a folded panel unfolds the panel. `o` presses it |
+| **Leaf menu** | The On view's first tab, **Menu**, which the Leaf icon's label also calls Menu: the full status above the page's other controls (`base/page-controls.js`), one line each, with its shortcut where that key runs from where focus stands. A row ending in a chevron opens its submenu over the menu: Navigate, Annotations, Versions. While a submenu is open, the comment field searches it |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands: beside a passage, in a thread, or in the floating panel's row |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send (`CommentField`, `records/comment-field.js`) |
 | **Panel's comment field** | The comment field in the floating panel's row, used for a page comment or for a reply when a thread is open. Search reuses the same box with a persistent **Search page**, **Search menu**, or **Search threads** label while keeping the comment draft and caret. Outside search, the empty field shows the agent's status after where the user stands — such as an older version (**v1 of 2**, with **Open latest** at its end), a temporary notice, or a walk's position — in place of a placeholder. In an open thread it shows whose turn it is, a walk's position, and `Reply` with its shortcut at the end when that key enters the field. While a mode such as Draw mode is active, the field accepts no text and a mode chip names the mode in one word (**Draw**) beside its ✕ button. Resting status text is dim; a temporary notice is one step brighter |
@@ -82,7 +85,14 @@ becomes their thread card on Send. It also opens beside the focused target, wher
 **rests** beforehand, empty, showing the shortcut that opens it. Code in the anchored
 comment box's own modules may shorten its name to *box* (`showBox`, `boxAnchor`).
 
-Don't say *Leaf panel* for the floating panel, *Page menu* for the leaf's menu, or
+The Leaf icon and the **tab icon**, the browser tab's favicon (`panel/page-status.ts`),
+both wear **Leaf's mark**, the drawing in `browser/icon.svg`; say *mark* where text means
+the drawing rather than either icon. **Leaf's icons** are the glyphs controls draw
+(`lib/icon-paths.ts`), among them the mark as `leaf`. Identifiers may shorten the Leaf
+icon's name to *leaf* (`.lf-fp-leaf`, `leafOpens`).
+
+Don't say *Leaf panel* for the floating panel, *Page menu* or *the leaf's menu* for the
+Leaf menu, *the leaf*, *leaf button*, *leaf logo* or *trigger* for the Leaf icon, or
 *composer*, *bar*, *comment bar*, *response bar*, *floating bar*, *action bar*, *fab* or
 `lf-fab-bar` for a comment box.
 
@@ -176,7 +186,7 @@ route* is any keyboard path to an action, including Tab to a native control. A r
 
 The **command reference** is the keyboard help: the searchable catalog of the
 commands that work where it was opened, including pointer and platform ones with no
-key, opened by `?` or Keyboard shortcuts in the leaf's menu.
+key, opened by `?` or Keyboard shortcuts in the Leaf menu.
 
 ## Related terms
 

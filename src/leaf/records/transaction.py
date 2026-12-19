@@ -20,7 +20,6 @@ them."""
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -188,34 +187,16 @@ class PageTransaction:
             for other, stored in transition.displaced.items():
                 replace_bytes([(other, stored, False)])
 
-    def update_wake(
-        self, transition: Callable[[dict | None], dict | None]
-    ) -> dict | None:
-        """Atomically apply a wake state transition to this page's claim under
-        the page transaction lock, returning the written wake state or None if
-        no claim stood or `transition` declined to move."""
+    def update_wake(self, wake: dict | None) -> None:
+        """Set or clear the wake on the claim held under this page's lock."""
         claim = CLAIM.read(claim_path(self.page_dir))
         if claim is None:
-            return None
-        next_wake = transition(claim.get("wake"))
-        if next_wake is None:
-            return None
-        publish_claim(self.page_dir, {**claim, "wake": next_wake})
-        return next_wake
-
-    def clear_wake(self, predicate: Callable[[dict], bool]) -> bool:
-        """Remove `wake` from this page's claim under the page transaction lock
-        when present and matching `predicate` (e.g. a due backoff whose pending
-        work has since settled)."""
-        claim = CLAIM.read(claim_path(self.page_dir))
-        wake = claim.get("wake") if claim is not None else None
-        if claim is None or wake is None or not predicate(wake):
-            return False
-        publish_claim(
-            self.page_dir,
-            {key: value for key, value in claim.items() if key != "wake"},
-        )
-        return True
+            return
+        if wake is None:
+            claim.pop("wake", None)
+        else:
+            claim["wake"] = wake
+        publish_claim(self.page_dir, claim)
 
     @property
     def events(self) -> list:

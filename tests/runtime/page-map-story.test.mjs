@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import {
   CaptureMap,
   PageMapFocusedRow,
@@ -98,11 +98,18 @@ test("Down in the search puts the user on the first row it shows", () =>
 test("the walk steps over the rows the search shows, passing a status by", () =>
   story((s) => {
     settleHtmlCommands(s);
-    // Where each step lands, which the list's walk lands the user on (`Walk`).
-    const walk = (binding, from) =>
-      s.shared(PageMapFocusedRow, from).send({ _tag: "Walked", binding }).model.walk
-        ?.key;
-    // From no row, both arrows enter at the first; Home and End take the ends.
+    // The rows the landings each step issues name (`LandOnRow`), each settled.
+    const walk = (binding, from) => {
+      s.shared(PageMapFocusedRow, from).send({ _tag: "Walked", binding });
+      return [...s.pending].flatMap(({ command }) => {
+        if (command.name !== "PageMap.walk") return [];
+        s.resolve(command, Component.noop);
+        return [command.args.key];
+      });
+    };
+    // From no row, both arrows enter at the first; Home and End take the ends. Each
+    // step is a landing of its own, a step onto the row the user stands on too, as a
+    // second Home.
     assert.deepEqual(
       [
         walk("ArrowDown", null),
@@ -112,18 +119,17 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
         walk("ArrowUp", "thread"),
         walk("End", null),
         walk("Home", "thread"),
+        walk("Home", "ask"),
       ],
-      ["ask", "ask", "thread", "thread", "ask", "thread", "ask"],
+      [["ask"], ["ask"], ["thread"], ["thread"], ["ask"], ["thread"], ["ask"], ["ask"]],
     );
-    // Each step is a landing of its own, a step onto the row the walk stands on too.
-    assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
     // ArrowUp on the first shown row returns focus to the search input instead of clamping.
-    walk("ArrowUp", "ask");
-    assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
+    assert.deepEqual(walk("ArrowUp", "ask"), []);
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
-    s.send({ _tag: "Searched", query: "plan" });
-    walk("ArrowUp", "thread");
-    assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
+    // A step walks the rows under the search's words.
+    s.send({ _tag: "Searched", query: " Plan " });
+    assert.deepEqual(walk("End", null), ["thread"]);
+    assert.deepEqual(walk("ArrowUp", "thread"), []);
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
   }));
 

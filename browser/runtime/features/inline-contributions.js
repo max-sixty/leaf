@@ -7,13 +7,15 @@
    (host/widget-seat.js, `Seat`), so the group comes and goes with the widget and the
    message's view stays the one owner of its tree. The group draws the controls of the
    contributions whose source is that widget as that drawing drew it (`seated`), faces
-   included (`entryFace`), as the margin's rail draws its own; with none, it draws no
-   element, so it takes no place among the message's blocks.
+   and attributes included (`entryFace`, `entryAttributes`), as the margin's rail draws
+   its own; with none, it draws no element, so it takes no place among the message's
+   blocks.
 
    Each control stands as its contribution's inline control for its entry while it is
    drawn (features/contribution-controls.js, `standContributionControl`), so a user on
-   one follows its entry to the margin when the target moves to the page, and back, and
-   a focus asked for the entry lands on it. */
+   one follows its entry to the margin when the target moves to the page, and back. A
+   focus asked for one of the group's entries (`askedFocus`) lands from the group as the
+   draw that stands its control commits (`LandAsked`). */
 import {
   Atom,
   Command,
@@ -33,8 +35,11 @@ import { closestAcross } from "../lib/shadow-tree.js";
 import { contents } from "../lib/effect-helpers.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { annotationInventory } from "./annotation-inventory.js";
+import { agentAtom } from "../state/semantic-state.js";
 import {
+  AskedControlFocus,
   contributedControl,
+  landAsked,
   pressContributionControl,
 } from "./contribution-controls.js";
 
@@ -118,6 +123,8 @@ const controlId = (record                                ) =>
   JSON.stringify([record.owner, record.key]);
 
 const ControlRef = Html.ref("InlineContributions.control", "button");
+// What the page calls its agent, which a receipt's words take.
+const Agent = UiAtom.share(agentAtom, { name: "InlineContributions.agent" });
 
 // A press on a control: its contribution's activation, with the node pressed.
 const Press = Command.make(
@@ -132,7 +139,16 @@ const Press = Command.make(
     }),
 );
 
-const Message = UiSchema.TaggedEnum({ Pressed: { id: Schema.String } });
+// Lands the focus a contribution asked for on the group's control for it, once the draw
+// that stands that control has committed.
+const LandAsked = Command.make("InlineContributions.landAsked", { args: {} }, () =>
+  Effect.sync(() => {
+    landAsked("inline");
+    return Component.noop;
+  }),
+);
+
+const Message = UiSchema.TaggedEnum({ Pressed: { id: Schema.String }, Asked: {} });
 
 /** The group of controls a widget in a thread message draws right after itself, for the
  *  widget as one drawing of the message drew it (`seat`, `inlineGroupKey`). */
@@ -146,10 +162,27 @@ export const InlineContributions = Html.component({
       provider: Seated,
       select: (_model, props) => props.seat,
     },
+    agent: Agent,
+    asked: {
+      provider: AskedControlFocus,
+      onChange: (asked) =>
+        asked?.stands.some(({ surface }) => surface === "inline")
+          ? Message.Asked()
+          : undefined,
+    },
   },
 }).make({
   init: () => null,
-  update: { Pressed: ($, { id }) => $.run(Press.make({ id })) },
+  update: {
+    Pressed: ($, { id }) => $.run(Press.make({ id })),
+    // Only the group that draws the asked contribution lands it.
+    Asked: ($) =>
+      $.reads.seat?.offers.some(
+        (offer) => offer.source() === $.reads.asked?.ask.offered,
+      )
+        ? $.run(LandAsked.make({}))
+        : $.model,
+  },
   view: (h) => {
     const seat = h.reads.seat;
     if (!seat) return contents(h, []);
@@ -176,6 +209,7 @@ export const InlineContributions = Html.component({
             offer,
             record,
             receipt: record.workflowReceipt ?? null,
+            agent: h.reads.agent,
             id,
             attrs: { id: controlDomId(key, record) },
             related: (entry) =>

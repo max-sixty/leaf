@@ -168,10 +168,22 @@ test("ensureTypescriptOutputs compiles missing and stale outputs but refuses han
 });
 
 test(".gitattributes and .rgignore hide compiled outputs without hiding hand-written JS", () => {
-  const tracked = execFileSync("git", ["ls-files", "browser/", "packages/"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  })
+  const tracked = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "browser/",
+      "packages/",
+      "tests/in_page/",
+      "tests/fixtures/widgets/",
+      "tests/fixtures/packages/",
+      "dev/leaf_dev/in_page/",
+    ],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+    },
+  )
     .trim()
     .split("\n");
   const isGenerated = (file) =>
@@ -179,8 +191,10 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
     /^packages\/[^/]+\/vendor\//.test(file) ||
     file.startsWith("browser/styles/vendor/") ||
     file === "browser/runtime/lib/syntax-languages.js" ||
-    (file.endsWith(".js") &&
-      existsSync(path.join(repoRoot, `${file.slice(0, -3)}.ts`)));
+    (/\.(js|py)$/.test(file) &&
+      existsSync(path.join(repoRoot, file.replace(/\.(js|py)$/, ".ts"))));
+  // The in-page callers a test imports stay searchable (.rgignore).
+  const isHidden = (file) => isGenerated(file) && !file.endsWith(".py");
 
   const attrLines = execFileSync(
     "git",
@@ -205,17 +219,27 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
   );
   assert.deepEqual(missedAttr, []);
 
-  const rgProbe = spawnSync("rg", ["--files", "browser/", "packages/"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  });
+  const rgProbe = spawnSync(
+    "rg",
+    [
+      "--files",
+      "browser/",
+      "packages/",
+      "tests/in_page/",
+      "tests/fixtures/widgets/",
+      "tests/fixtures/packages/",
+      "dev/leaf_dev/in_page/",
+    ],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+    },
+  );
   if (rgProbe.status === 0) {
     const visible = new Set(rgProbe.stdout.trim().split("\n"));
-    const falseHidden = tracked.filter(
-      (file) => !isGenerated(file) && !visible.has(file),
-    );
+    const falseHidden = tracked.filter((file) => !isHidden(file) && !visible.has(file));
     assert.deepEqual(falseHidden, []);
-    const missedRg = tracked.filter((file) => isGenerated(file) && visible.has(file));
+    const missedRg = tracked.filter((file) => isHidden(file) && visible.has(file));
     assert.deepEqual(missedRg, []);
   }
 });

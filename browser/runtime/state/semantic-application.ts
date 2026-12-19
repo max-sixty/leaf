@@ -750,8 +750,8 @@ export function createSemanticApplication({
     authoritative: AuthoritativeState | null;
     unresolved: LedgerEntry[];
     // Entries that left the ledger via logging or refusal. Each stays until the next
-    // folding publication after `markDrawn` records that a document pass drew it, so its
-    // thread stays gestured through that pass (and any retry of a logged reading).
+    // folding publication after `markDrawn` records that the page drew it, so its
+    // thread stays gestured through that drawing (and any retry of a logged reading).
     settled: LedgerEntry[];
     // Content versions this tab has marked read and the log has not yet answered for.
     // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
@@ -1457,7 +1457,7 @@ export function createSemanticApplication({
       });
       return dependents;
     },
-    // Record that a document pass drew these attempts without publishing.
+    // Record that the page has drawn these attempts, without publishing.
     markDrawn(attempts: Iterable<string>) {
       const seen = new Set(attempts);
       const { unresolved, settled } = publisher.peek();

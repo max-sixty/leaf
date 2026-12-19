@@ -52,6 +52,10 @@ PROBE_SOURCES = {
     if source != DRIVER_SOURCE
 }
 
+_RUNTIME_ENTRY = """() => {
+  const entry = document.querySelector('script[data-lf-entry]')?.dataset.lfEntry;
+  return entry ? new URL(entry, location.href).href : null;
+}"""
 _DRIVER_PRESENT = "() => Boolean(globalThis.__leafRenderDriver)"
 # Null when this document has no driver yet: one opened before the driver was installed.
 _LOAD_PROBES = "route => globalThis.__leafRenderDriver?.load(route) ?? null"
@@ -138,11 +142,19 @@ def is_runtime_entry(request) -> bool:
     The delivery's bootstrap marker precedes loadable resources. Read it without
     waiting for the parser: a classic authored script can also be named leaf.js.
     """
-    entry = request.frame.evaluate("""() => {
-      const entry = document.querySelector('script[data-lf-entry]')?.dataset.lfEntry;
-      return entry ? new URL(entry, location.href).href : null;
-    }""")
-    return request.url == entry
+    from playwright.sync_api import Error as PlaywrightError
+
+    frame = request.frame
+    while True:
+        try:
+            return request.url == frame.evaluate(_RUNTIME_ENTRY)
+        except PlaywrightError as error:
+            # A request can arrive during navigation. Read the marker in the new
+            # document if the frame survived, just as we read readiness there.
+            if frame.is_detached():
+                return False
+            if _DOCUMENT_REPLACED not in str(error):
+                raise
 
 
 def observe_output_documents(page) -> None:
@@ -622,7 +634,6 @@ _RENDERED = """() => new Promise((settle) => {
   setTimeout(() => settle(false), 5000);
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => settle(true))));
 })"""
-_LEAF = "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadiness)"
 # How long a check waits for the page of a sample no scroll can show while that page
 # makes no progress. A page that waits on a rendering the browser never gives its
 # frame, as a chart sized by its first layout does (browser/browser-support.md, "A
@@ -631,6 +642,14 @@ _LEAF = "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadin
 # matches the one a block sample's host keeps for its height out of view (`SIZING_MS`,
 # host/sample.ts).
 UNSHOWN_STALL_MS = 20_000
+
+
+def leaf_frame(frame) -> bool:
+    """Whether Leaf's runtime has started in `frame`'s document, as its entry script
+    says by handing out its readiness reading (`STANDING`)."""
+    return frame.evaluate(
+        "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadiness)"
+    )
 
 
 def start_near_work(page, state: dict | None = None, **ready) -> None:
@@ -668,7 +687,7 @@ def start_near_work(page, state: dict | None = None, **ready) -> None:
                 if (
                     holder.parent_frame is not None
                     and holder.frame_element().evaluate(_SEEN)
-                    and holder.evaluate(_LEAF)
+                    and leaf_frame(holder)
                 ):
                     wait_until_ready(holder, timeout_ms=ready.get("timeout_ms"))
                 if frame.frame_element().evaluate(_UNSEEN):

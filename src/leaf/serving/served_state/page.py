@@ -120,17 +120,3 @@ def tab_events(events: list[dict]) -> list[dict]:
         if event["kind"] in counted
         or ("attempt" in event and event["author"] != "agent")
     ]
-
-
-def served_layer_identity(context: PageRead, view_revision: int | None) -> dict:
-    """The identity of the layer the shown revision was read under, or the page's
-    before a revision exists, with the fingerprint of the layer this Leaf composes to
-    serve it (`layer.served_layer`). The serving route adds it to the
-    page's reading (`read_served_page`), because the fingerprint digests every file
-    the layer serves, and a reader of the page's state such as `leaf page state` has
-    no use for it."""
-    active = context.active
-    if active is None or view_revision in (None, active["revision"]):
-        return context.layer
-    shown = context.revision(view_revision).registry
-    return context.serve_layer(shown["$layer"])

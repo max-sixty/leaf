@@ -6,6 +6,7 @@ import re
 from contextlib import contextmanager
 
 from click.testing import CliRunner
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -58,6 +59,25 @@ def call_diff(*roots, to="feature", message=None):
     if message is not None:
         result["message"] = message
     return result
+
+
+# `<lf-held-fold>`, a widget that folds its children until found and draws what a
+# reveal opens only once the page calls `window.__drawFold()`, as a diff highlights a
+# file it opens (fixtures/widgets/held-fold.ts): `serve`'s `layer_registry` and
+# `layer_widgets`.
+HELD_FOLD = {
+    "layer_registry": {
+        "lf-held-fold": {
+            "description": "Folds its children and draws them once the page lets it.",
+            "attributes": {"properties": {}, "required": ["id"]},
+            "content": "markup",
+            "example": '<lf-held-fold id="example"><p>Folded.</p></lf-held-fold>',
+        }
+    },
+    "layer_widgets": {
+        "lf-held-fold.js": (WIDGET_FIXTURES / "held-fold.js").read_text(),
+    },
+}
 
 
 BINDING_BADGE_PAGE = leaf_page(
@@ -345,9 +365,9 @@ session.</p></details>
 # chip because its visible text also carries the ellipsis marking a sequence in progress.
 # A chip a typed letter or a filter rules out keeps its seat, hidden, so a count of the
 # map the user sees counts `:visible` chips. The map holds Leaf's own controls and
-# fields too, the floating panel's leaf and comment field on every page, so a count of
-# a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind but a
-# control's or a field's, the page's own left out with Leaf's.
+# fields too, the floating panel's Leaf icon and comment field on every page, so a
+# count of a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind
+# but a control's or a field's, the page's own left out with Leaf's.
 CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]"
 ROUTE_CHIPS = (
     f'{CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])'
@@ -416,9 +436,10 @@ def current_location_mark(page):
     """Which passage the page is painting as the comment the user is located in, and
     which elements wear the same fact as an outline. One reading, because the two are one
     paint over two kinds of anchor and a test that asked for only the text half would go
-    green on a page whose element marks had stopped answering."""
+    green on a page whose element marks had stopped answering. A pointer resting on
+    another comment's words lights those too, so a caller moves it off them first."""
     return {
-        "text": painted(page, "lf-mark-here"),
+        "text": painted(page, "lf-mark-lit"),
         "elements": page.evaluate(
             "() => [...document.querySelectorAll('[data-lf-mark~=here]')].map(e => e.id)"
         ),
@@ -426,7 +447,7 @@ def current_location_mark(page):
 
 
 CURRENT_LOCATION = """([text, ids]) => {
-    const h = CSS.highlights.get('lf-mark-here');
+    const h = CSS.highlights.get('lf-mark-lit');
     const said = (h ? [...h].map(r => r.toString()).join('') : '').split(/\\s+/)
         .filter(Boolean).join(' ');
     const on = [...document.querySelectorAll('[data-lf-mark~=here]')].map(e => e.id);
@@ -963,7 +984,7 @@ def live_watcher(page_dir, page):
     told(page)
 
 
-# What the tab is wearing, once the panel's leaf has judged `want` and the tab agrees
+# What the tab is wearing, once the Leaf icon has judged `want` and the tab agrees
 # with it. The runtime builds the href, so reading it back is reading what the browser
 # was handed; null until both hold, which is what makes this a wait — a status arrives on
 # a poll, and the tab is repainted in the pass that repaints the dot.
@@ -976,7 +997,7 @@ def live_watcher(page_dir, page):
 # The tone read is the sheet the runtime appended, never the mark's own — and the two are
 # not told apart by their colours. The mark is authored in the accent, so a working page
 # paints it the shade it already was, and a reading that took the first rule it found
-# would agree with the leaf on the one state where nothing had to have happened.
+# would agree with the Leaf icon on the one state where nothing had to have happened.
 TAB_TONE = """(want) => {
     const leaf = document.querySelector('.lf-fp-leaf');
     const el = leaf.querySelector('svg[data-lf-icon=leaf]');
@@ -1009,73 +1030,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 """,
 )
 
-DATA_PROJECTION_MODULE = """
-import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, drawRoot, ShowFailure, widgetProps } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-import { valueDigest } from '/runtime/lib/digest.js';
-
-const tokens = new WeakMap();
-const tokenFor = (value) => {
-  if (value === null || typeof value !== 'object') return value;
-  let token = tokens.get(value);
-  if (!token) tokens.set(value, (token = Equal.byReferenceUnsafe({ value })));
-  return token;
-};
-
-const FeedMessage = UiSchema.TaggedEnum({
-  Failed: { token: Schema.Any, reason: Schema.Defect() },
-});
-const ShowFeed = Mount.makeStream(
-  'test/FeedShown',
-  { args: { token: Schema.Any } },
-  (host, _initial, changes) =>
-    Stream.map(changes, ({ token }) => {
-      const value = token && typeof token === 'object' ? token.value : token;
-      host.value = value;
-      try {
-        host.show?.(value);
-        return Component.noop;
-      } catch (reason) {
-        return FeedMessage.Failed({ token, reason });
-      }
-    }),
-);
-
-const Feed = Html.component({
-  name: 'Feed',
-  props: Schema.Struct({
-    ...widgetProps,
-    value: Schema.optional(Schema.Any),
-  }),
-  model: Schema.Struct({ failed: Schema.NullOr(FeedMessage.cases.Failed) }),
-  message: FeedMessage,
-}).make({
-  init: () => ({ failed: null }),
-  update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
-  view: (h, { failed }) => {
-    const value = h.props.value?.value ?? null;
-    const rows = Array.isArray(value) ? value : [];
-    const token = tokenFor(value);
-    return drawRoot(h, (root) => root
-      .onMount(ShowFeed({ token }))
-      .children(
-        failed?.token === token && ShowFailure(h, { props: { reason: failed.reason } }),
-        ...rows.map(({ key, value: words }) =>
-          h.p
-            .key(key)
-            .attrs(datumMarks(key, h.props.value?.origin ? { source: h.props.value.origin.source, value: valueDigest(words) } : null))
-            .children(
-              words,
-              h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
-            ),
-        ),
-      ));
-  },
-});
-
-export default defineWidget('lf-feed', Feed);
-"""
+DATA_PROJECTION_MODULE = (WIDGET_FIXTURES / "data-feed.js").read_text()
 
 
 def _source_reading(page_dir, source):

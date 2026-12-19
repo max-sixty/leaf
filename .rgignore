@@ -7,4 +7,10 @@
 /browser/leaf.js
 /browser/widgets/*.js
 /packages/*/widgets/*.js
+/tests/fixtures/widgets/*.js
+/tests/fixtures/packages/*/widgets/*.js
 /browser/runtime/**/*.js
+# The Python callers stay searchable, so a search for a name a test calls finds its
+# definition and doc.
+/tests/in_page/*.js
+/dev/leaf_dev/in_page/*.js

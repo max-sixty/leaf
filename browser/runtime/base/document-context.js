@@ -93,7 +93,10 @@ export const captureDocumentEntry = (doc          )                       => {
   return isEntryOpen(entry) ? entry : null;
 };
 
-/** Open `doc`'s single composition-root Scope with `layer` before mounting. */
+/** Open `doc`'s single composition-root Scope with `layer` before mounting. `layer` may
+ *  need only the document's registry and `R`, which its caller names as what the tree
+ *  the root draws provides and no Layer builds, so whatever else it needs is a type
+ *  error here. */
 export function openDocumentLayer              (
   doc          ,
   layer                                                      ,

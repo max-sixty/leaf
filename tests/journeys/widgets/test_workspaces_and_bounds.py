@@ -4,8 +4,8 @@ import pytest
 from browser.widgets.test_workspaces_and_bounds import (
     LONG_PANE,
     STREAMED_LOG_PAGE,
-    clear_of_the_bottom_chrome,
 )
+from in_page import widgets_workspaces_and_bounds
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -44,7 +44,9 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
     assert (
         page.evaluate("parseFloat(getComputedStyle(document.body).paddingBottom)") == 0
     )
-    end = clear_of_the_bottom_chrome(page, "#document-end")
+    end = widgets_workspaces_and_bounds.clear_of_the_bottom_chrome(
+        page.locator("#document-end")
+    )
     assert end["clear"], end
     page.close()
 
@@ -55,7 +57,9 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "row")
     resized(page, 1280, 420)
     pane_scroll_behavior(page, page.locator("#workspace-pane"), "flow")
-    end = clear_of_the_bottom_chrome(page, "#pane-end")
+    end = widgets_workspaces_and_bounds.clear_of_the_bottom_chrome(
+        page.locator("#pane-end")
+    )
     assert end["clear"], end
 
     resized(page, 1280, 720)
@@ -80,7 +84,9 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
     for width, height in [(390, 844), (844, 390)]:
         resized(page, width, height)
         pane_scroll_behavior(page, page.locator("#workspace-pane"), "flow")
-        end = clear_of_the_bottom_chrome(page, "#pane-end")
+        end = widgets_workspaces_and_bounds.clear_of_the_bottom_chrome(
+            page.locator("#pane-end")
+        )
         assert end["clear"], (width, height, end)
     resized(page, 1280, 720)
     pane_scroll_behavior(page, page.locator("#workspace-pane"), "bounded")

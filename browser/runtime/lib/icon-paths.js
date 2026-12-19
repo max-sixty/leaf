@@ -120,6 +120,16 @@ const ICONS                                      = {
     circle({ cx: "8", cy: "7.25", r: ".55", ...SOLID }),
     path("M4.75 9.25c.5.75 1.08 1.1 1.75 1.1s1.25-.35 1.75-1.1M11 4h4M13 2v4"),
   ],
+  // A sweeping curved left-arrow drawn in Leaf's 1.6px outline style (the user's pick,
+  // matching Apple Mail / SF Symbols `arrowshape.turn.up.left`), keeping Leaf's stroke
+  // weight beside Show and staying distinct from undo's wire U-turn. Rejected: Lucide's
+  // 90° wire arrow (reads like return), a filled arrow (heavier beside stroked icons),
+  // and reusing comment's speech bubble.
+  reply: [
+    path(
+      "M7 5.5V2.75L2.25 7.25L7 11.75V9c3.25 0 5.25 1 6.75 3.75-.45-4.75-2.75-7.25-6.75-7.25Z",
+    ),
+  ],
   retry: [path("M12.5 5.25V2.75M12.5 2.75H10M12.35 3.1A5 5 0 1 0 13 9")],
   save: [
     path(
@@ -151,7 +161,7 @@ const iconShapes = (icon        )                      => {
   const shapes = ICONS[icon];
   if (!shapes)
     throw new TypeError(
-      `Unknown Leaf icon: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
+      `Unknown icon name: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
     );
   return shapes;
 };
@@ -231,18 +241,18 @@ const ACTIONS                                                 = {
   edit: { name: "Edit", icon: "edit" },
   expand: { name: "Expand", icon: "expand" },
   find: { name: "Find", icon: "search" },
-  // A thread's jumps over its messages (records/thread/thread-card.js, `#jumps`).
+  // A thread's jumps over its messages (records/thread/thread-view.js, `jump`).
   "first-message": { name: "Go to the first message", icon: "up" },
   "latest-message": { name: "Go to the latest message", icon: "down" },
   // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-sequence.js,
-  // `pageJumps`).
+  // `PAGE_EDGES`).
   top: { name: "Go to the top", icon: "up" },
   bottom: { name: "Go to the bottom", icon: "down" },
   "collapse-all": { name: "Collapse all", icon: "fold" },
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
-  // The leaf: the page's menu, under Leaf's own mark in the page's status tone.
+  // The Leaf icon: the page's menu, under Leaf's own mark in the page's status tone.
   menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },
@@ -272,12 +282,14 @@ const ACTIONS                                                 = {
   remove: { name: "Remove", icon: "cross" },
   reject: { name: "Reject", icon: "cross" },
   reopen: { name: "Reopen", icon: "check" },
+  reply: { name: "Reply", icon: "reply" },
   reset: { name: "Reset", icon: "retry" },
   resolve: { name: "Resolve", icon: "check" },
   retry: { name: "Retry", icon: "retry" },
   save: { name: "Save", icon: "save" },
   send: { name: "Send", icon: "send" },
   show: { name: "Show", icon: "locate" },
+  sidebar: { name: "Toggle sidebar", icon: "sidebar" },
   start: { name: "Start", icon: "start" },
   suggest: { name: "Suggest", icon: "edit" },
   undo: { name: "Undo", icon: "undo" },

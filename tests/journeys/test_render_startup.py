@@ -3,11 +3,13 @@
 import json
 import re
 from datetime import datetime, timedelta
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
+from in_page import render_startup
 from interact_support import (
+    WIDGET_FIXTURES,
     wait_for,
 )
 from playwright.sync_api import expect
@@ -20,8 +22,11 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
+    ChromiumSays,
     _traffic,
+    allow_clipboard,
     consume_browser_errors,
+    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -33,20 +38,20 @@ from render_harness import (
     round_trip,
     select_words,
     sending,
-    ticked,
     told,
     watched,
     write,
 )
 
-from leaf.base import files as files_model
+from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.serving import user_views as user_views_model
-from leaf.source.layer import served_layer
+from leaf.serving import reader as reader_model
+from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.vocabulary import load_registry
+from leaf.source.runtime_selection import serving_runtime
+from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -82,9 +87,10 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900},
-        permissions=["clipboard-read", "clipboard-write"],
+    context = allow_clipboard(
+        browser.new_context(
+            viewport={"width": 1200, "height": 900},
+        )
     )
     producer = {
         "commit": "26499ea1abcd",
@@ -106,30 +112,34 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
         serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
         context=context,
     )
-    # About this page, a row of the leaf's menu, shows the preview's diagnostics and
-    # copies them.
+    # About this page, a row of the Leaf menu, shows which preview serves the page,
+    # which page it is and which Leaf serves it, and copies each.
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
     details = about.get_by_role("region", name="Page details")
     expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
         "fb77"
     )
-    about.get_by_role("button", name="Copy Preview diagnostics", exact=True).click()
-    page.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('Leaf preview'))"
-    )
-    diagnostics = page.evaluate("() => navigator.clipboard.readText()")
-    assert "example: triage-board" in diagnostics
-    assert "checkout: fb77" in diagnostics
-    assert "interaction: user" in diagnostics
-    assert "commit: 26499ea1abcd" in diagnostics
-    assert "dirty: true" in diagnostics
-    assert f"committed: {producer['committed']}" in diagnostics
-    assert "layer generation:" in diagnostics
-    assert "layer fingerprint: sha256:" in diagnostics
-    assert "revision: 1" in diagnostics
-    assert "event sequence: 1" in diagnostics
-    assert "?t=" not in diagnostics
+
+    def copied(about, block):
+        text = copied_text(
+            about.get_by_role("button", name=f"Copy {block}", exact=True)
+        )
+        assert text.startswith(f"{block}\n")
+        return text
+
+    shown = copied(about, "Preview")
+    assert "example: triage-board" in shown
+    assert "checkout: fb77" in shown
+    assert "interaction: user" in shown
+    shown = copied(about, "Leaf version")
+    assert "commit: 26499ea1abcd" in shown
+    assert "dirty: true" in shown
+    assert f"committed: {producer['committed']}" in shown
+    shown = copied(about, "Page version")
+    assert "revision: r1" in shown
+    assert f"protocol: {kernel_protocol()}" in shown
+    assert "?t=" not in shown
     page.close()
 
     context.unroute("**/api/state*", provenance)
@@ -140,21 +150,13 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
     )
     panel_control(ordinary, "inspection").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    version = about.get_by_label("Leaf version", exact=True)
-    expect(version).to_be_visible()
-    expect(about.get_by_label("Preview diagnostics", exact=True)).to_have_count(0)
-    layer = served_layer(load_registry(serve.page_dir)["$layer"], serve.page_dir)
-    producer = layer.get("producer", {})
-    about.get_by_role("button", name="Copy Leaf version", exact=True).click()
-    ordinary.wait_for_function(
-        "navigator.clipboard.readText().then(text => text.startsWith('Leaf layer'))"
-    )
-    diagnostics = ordinary.evaluate("() => navigator.clipboard.readText()")
-    assert f"fingerprint: {layer['fingerprint']}" in diagnostics
-    if producer.get("commit"):
-        assert f"commit: {producer['commit']}" in diagnostics
-    if producer.get("committed"):
-        assert f"committed: {producer['committed']}" in diagnostics
+    expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
+    expect(about.get_by_label("Preview", exact=True)).to_have_count(0)
+    shown = copied(about, "Leaf version")
+    assert f"runtime: {serving_runtime().identity}" in shown
+    for fact in ("commit", "committed"):
+        if fact in running_leaf():
+            assert f"{fact}: {running_leaf()[fact]}" in shown
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):
@@ -313,66 +315,16 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     browser, serve
 ):
     page = open_page(browser, serve(LONG_PAGE))
-    page.evaluate(
-        """async () => {
-          const {failSoft} = await window.__lfLibImport('failure.js');
-          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-          window.clockVersion = 0;
-          // Each draws as the page's clock ticks, where what it shows has moved; a read
-          // that breaks reaches the page's error handler, a paint that breaks the
-          // element's render boundary, and work that breaks later its pending task.
-          const clockPaint = (paint) =>
-            class extends HTMLElement {
-              #drawn = null;
-              #stop = null;
-              #paint = () => {
-                if (this.#drawn === window.clockVersion) return;
-                this.#drawn = window.clockVersion;
-                paint(this);
-              };
-              connectedCallback() {
-                this.#paint();
-                void window.__lfCheckApi().then(({ onClockTick }) => {
-                  if (this.isConnected) this.#stop = onClockTick(this.#paint);
-                });
-              }
-              disconnectedCallback() {
-                this.#stop?.();
-                this.#stop = null;
-              }
-            };
-          customElements.define('lf-clock-read', clockPaint(() => {
-            if (window.clockVersion) throw new Error('read broke');
-          }));
-          customElements.define('lf-clock-paint', clockPaint((element) => {
-            if (window.clockVersion) failSoft(element, new Error('paint broke'));
-          }));
-          customElements.define('lf-clock-async', clockPaint((element) => {
-            if (!window.clockVersion) return;
-            const work = Promise.resolve().then(() => {
-              throw new Error('async broke');
-            });
-            element.dispatchEvent(new PendingTaskEvent(
-              work.then(() => undefined, (error) => failSoft(element, error)),
-            ));
-          }));
-          customElements.define('lf-clock-healthy', clockPaint(() => {
-            window.healthyClock = window.clockVersion;
-          }));
-          for (const stage of ['read', 'paint', 'async', 'healthy'])
-            document.body.append(document.createElement(`lf-clock-${stage}`));
-          window.clockVersion = 1;
-        }"""
-    )
+    render_startup.draw_clock_paints(page)
     ticked(page)
-    assert page.evaluate("window.healthyClock") == 1
+    assert render_startup.healthy_drew(page) == 1
     told(page)  # Error reports legitimately change the log and cause one state read.
     ticked(page)
     asked = _traffic(page).asked
-    page.evaluate("window.clockVersion = 2")
+    render_startup.move_clock_shows(page, 2)
     ticked(page)
     ticked(page)
-    assert page.evaluate("window.healthyClock") == 2
+    assert render_startup.healthy_drew(page) == 2
     assert _traffic(page).asked == asked
     consume_browser_errors(page, "read broke", "paint broke", "async broke")
     errors = [
@@ -390,188 +342,54 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     assert all("\n" in error for error in errors), errors
 
 
-def test_user_view_context_waits_for_a_samples_viewport_allocation(browser, serve):
-    """A connected sample reports real allocated views, never a zero-sized one."""
-    source = leaf_page(
-        "Sample view",
-        """<h1>Sample view</h1>
-<lf-sample id="practice" label="Practice">
-  <template id="practice-source" data-sample>
-    <h2>Contained page</h2><p>Read this in its allocated viewport.</p>
-  </template>
-</lf-sample>""",
-    )
-    # The sample reports on its clock, a heartbeat and a quiet interval, so the test
-    # runs that clock forward rather than waiting it out.
-    context = browser.new_context()
-    context.clock.install()
-    page = open_page(browser, serve(source), context=context)
-    element = page.locator("#practice iframe")
-    frame = element.element_handle().content_frame()
-    wait_until_ready(frame)
-    rendered(frame)
-    view_url = urljoin(frame.url, "api/user-view")
-    reports = []
-    page.on(
-        "request",
-        lambda request: (
-            reports.append(request.post_data_json) if request.url == view_url else None
-        ),
-    )
-
-    def accepted(response):
-        return response.url == view_url and response.status == 204
-
-    with page.expect_response(accepted) as first:
-        element.evaluate(
-            """frame => {
-              frame.style.setProperty('width', '650px', 'important');
-              frame.style.setProperty('height', '400px', 'important');
-            }"""
-        )
-    initial = first.value.request.post_data_json
-    assert initial["viewport"]["width"] > 0
-    assert initial["viewport"]["height"] > 0
-    assert initial["visual_viewport"]["width"] > 0
-    assert initial["visual_viewport"]["height"] > 0
-    saved_style = element.evaluate("frame => frame.style.cssText")
-    before = len(reports)
-    element.evaluate(
-        """frame => {
-          for (const property of ['width', 'height', 'min-width', 'min-height', 'border-width'])
-            frame.style.setProperty(property, '0px', 'important');
-        }"""
-    )
-    # Zero width is the state that stays: the sample sizes its frame to its content, so
-    # one frame later a zero-wide document stands as tall as its words wrapped one per
-    # line. Either axis at zero is unallocated (panel/user-view.js).
-    frame.wait_for_function(
-        """() => document.documentElement.clientWidth === 0 &&
-          visualViewport.width === 0"""
-    )
-    # The sample has an opaque origin, so its window.frameElement is null; the
-    # parent can still verify that the iframe itself remains connected.
-    assert element.evaluate("frame => frame.isConnected")
-    # Past the observer's 10-second heartbeat and 300ms resize quiet interval.
-    context.clock.run_for(11_000)
-
-    with page.expect_response(accepted) as restored:
-        element.evaluate(
-            "(frame, style) => { frame.style.cssText = style; }", saved_style
-        )
-    recovered = restored.value.request.post_data_json
-    # Any view the unallocated sample sent went out before the one restoring it.
-    assert reports[before:] == [recovered], "the unallocated sample sent a user view"
-    assert recovered["tab"] == initial["tab"]
-    assert recovered["sequence"] > initial["sequence"]
-    assert recovered["viewport"]["width"] > 0
-    assert recovered["viewport"]["height"] > 0
-    assert recovered["visual_viewport"]["width"] > 0
-    assert recovered["visual_viewport"]["height"] > 0
-    assert element.evaluate("frame => frame.isConnected")
-
-
-def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, serve):
-    """Agent context names each actual document and its checks, even when a tab
-    keeps an earlier revision. Observations never become decisions or freshness
-    changes, and hidden reports release their own view without hiding another."""
+def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, serve):
+    """A human tab updates `reader.json` on open, resize, and color-scheme change
+    without moving page freshness or triggering extra reads, and `page state` reads
+    its `viewed` timestamp."""
     source = leaf_page(
         "View observation",
-        '<h1 id="view-heading">Service capacity</h1>'
-        '<svg id="capacity-drawing" class="lf-drawing" viewBox="0 0 1200 80">'
-        '<text x="20" y="40" font-size="12">Ten thousand requests</text></svg>',
+        '<h1 id="view-heading">Service capacity</h1><p id="body">Current reading.</p>',
     )
     url = serve(source)
     directory = serve.page_dir
-    first = open_page(browser, url)
 
-    def views():
-        return user_views_model.read_user_views(
-            directory, files_model.latest_revision(directory)
-        )["tabs"]
-
-    seen = wait_for(
-        views,
-        lambda records: len(records) == 1 and records[0]["checks"] is not None,
-        failure="the live document never reported its view and checks",
+    context = browser.new_context(viewport={"width": 1024, "height": 768})
+    context.add_init_script(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
     )
-    identity = seen[0]["tab"]
-    assert seen[0]["visible"] and seen[0]["freshness"] == "fresh"
-    assert seen[0]["checks"]["matches_view"]
-    assert seen[0]["checks"]["reading"]["checks"]["shrunk_labels"]["drawings"]
+    first = open_page(browser, url, context=context)
+    seen = wait_for(
+        lambda: reader_model.read_reader(directory),
+        bool,
+        failure="the human tab never reported its reader snapshot",
+    )
+    assert seen["viewport"] == {"width": 1024, "height": 768}
+    assert seen["color_scheme"] == "light"
+    assert seen["user_agent"]
+    assert isinstance(seen["viewed"], float)
     file_reading = page_reading(directory)
     source_reading = source_readings(directory)
     asked = _traffic(first).asked
 
     first.set_viewport_size({"width": 600, "height": 720})
-    first.emulate_media(color_scheme="dark", reduced_motion="reduce")
+    first.emulate_media(color_scheme="dark")
     changed = wait_for(
-        views,
-        lambda records: (
-            records[0]["viewport"]["width"] == 600
-            and records[0]["color_scheme"] == "dark"
-            and records[0]["checks"]["matches_view"]
+        lambda: reader_model.read_reader(directory),
+        lambda record: (
+            record is not None
+            and record["viewport"] == {"width": 600, "height": 720}
+            and record["color_scheme"] == "dark"
         ),
-        failure="resizing and changing scheme did not reach the agent view",
-    )[0]
-    assert changed["tab"] == identity
-    assert changed["reduced_motion"]
-    assert changed["checks"]["viewport"] == {"width": 600, "height": 720}
+        failure="resizing and changing scheme did not update reader.json",
+    )
+    assert changed["viewed"] >= seen["viewed"]
     assert page_reading(directory) == file_reading
     assert source_readings(directory) == source_reading
     assert _traffic(first).asked == asked
 
-    second = open_page(browser, live_url(url))
-    seen = wait_for(
-        views,
-        lambda records: len(records) == 2 and all(r["checks"] for r in records),
-        failure="the second document replaced the first view",
-    )
-    assert len({r["tab"] for r in seen}) == 2
-    assert {r["viewport"]["width"] for r in seen} == {
-        600,
-        second.viewport_size["width"],
-    }
     state = CliRunner().invoke(cli_model.cli, ["page", "state", str(directory)])
     assert state.exit_code == 0, state.output
-    assert len(json.loads(state.output)["user_views"]["tabs"]) == 2
-    assert "user_views" not in second.evaluate(
-        "async () => await (await fetch(new URL('api/state', document.querySelector('link[rel=canonical]').href))).json()"
-    )
-
-    # Headless Chrome cannot naturally hide one tab, so deliver the platform
-    # lifecycle input used by the existing news visibility regression above.
-    first.evaluate(
-        """() => {
-          Object.defineProperty(document, 'visibilityState', {
-            configurable: true, value: 'hidden',
-          });
-          document.dispatchEvent(new Event('visibilitychange'));
-        }"""
-    )
-    hidden = wait_for(
-        views,
-        lambda records: any(r["tab"] == identity and not r["visible"] for r in records),
-        failure="hiding one document did not release its view",
-    )
-    assert sum(r["visible"] for r in hidden) == 1
-
-    (directory / "index.html").write_text(
-        source.replace("Service capacity", "Updated capacity")
-    )
-    told(second)
-    seen = wait_for(
-        views,
-        lambda records: any(
-            r["revision"] == 2 and r["checks"] and r["checks"]["matches_view"]
-            for r in records
-        ),
-        failure="the new revision never reached its visible document's reading",
-    )
-    old = next(r for r in seen if r["tab"] == identity)
-    current = next(r for r in seen if r["tab"] != identity)
-    assert old["revision"] == 1 and not old["matches_active_revision"]
-    assert current["revision"] == 2 and current["matches_active_revision"]
+    assert json.loads(state.output)["viewed"] == changed["viewed"]
 
 
 def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
@@ -585,28 +403,6 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         "shadow": True,
         "example": '<lf-probe id="probe"></lf-probe>',
     }
-    widget = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-const StageProbe = Mount.make('StageProbe', {}, (node) =>
-  Effect.sync(() => {
-    const p = document.createElement('p');
-    p.textContent = 'Good words';
-    shadowStage(node, [p]);
-    return Component.noop;
-  }),
-);
-const Probe = Html.component({
-  name: 'lf-probe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.attr('data-stage', '').onMount(StageProbe()))),
-});
-export default defineWidget('lf-probe', Probe);"""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held = []
     page.route("**/api/state*", lambda r: held.append(r))
@@ -616,14 +412,14 @@ export default defineWidget('lf-probe', Probe);"""
                 "Late shadow", '<h1>Late shadow</h1><lf-probe id="probe"></lf-probe>'
             ),
             layer_registry={"lf-probe": entry},
-            layer_widgets={"lf-probe.js": widget},
+            layer_widgets={
+                "lf-probe.js": (WIDGET_FIXTURES / "inner-shadow-stage.js").read_text()
+            },
         ),
         wait_until="load",
     )
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-    page.evaluate(
-        """async()=>{const stage=document.querySelector('lf-probe [data-stage]');stage.shadowRoot.append(document.createTextNode('Broken author words'));const {textNodesUnder}=await window.__lfCheckApi();[...textNodesUnder(document.body)];}"""
-    )
+    render_startup.read_bare_staged_words(page.locator("lf-probe [data-stage]"))
     assert page.evaluate("document.documentElement.hasAttribute('data-lf-interactive')")
     expect(
         page.get_by_role("status").filter(has_text="Leaf couldn't start")
@@ -671,6 +467,9 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
         page.locator(".lf-fp-leaf").focus()
         page.evaluate("getSelection().removeAllRanges()")
     expect(field).to_be_visible()
+    # The page's first state read and its sample's both wait for the answer, however
+    # soon the sample asks.
+    holding(page, held, 2, "the page's and its sample's first state reads")
     page.unroute("**/api/state*")
     for route in held:
         if answer == "ready":
@@ -686,7 +485,13 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     ]
     expect(page.get_by_role("status").filter(has_text="Draft kept")).to_have_count(0)
     if answer == "offline":
-        consume_browser_errors(page, "net::ERR_INTERNET_DISCONNECTED")
+        # Chromium says each read got no answer; Firefox says so only of the
+        # sample's, which crosses origins.
+        consume_browser_errors(
+            page,
+            ChromiumSays("net::ERR_INTERNET_DISCONNECTED"),
+            "CORS request did not succeed",
+        )
 
 
 def test_offline_reaction_waits_for_its_saved_state(browser, serve):

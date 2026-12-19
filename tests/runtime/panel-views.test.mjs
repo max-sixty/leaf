@@ -459,16 +459,18 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
     callbacks: null,
   };
   scene(ThreadsList, empty, (s) => {
-    s.expect(Locator.text("No open threads. Comment below to start one.")).toExist();
+    s.expect(
+      Locator.text("No open threads. Comment on the page to start one."),
+    ).toExist();
   });
   scene(ThreadsList, { ...empty, searched: true }, (s) => {
     s.expect(Locator.text("Nothing matches.")).toExist();
   });
   scene(ThreadsList, { ...empty, phase: "loading" }, (s) => {
     s.expect(Locator.text("Loading current threads…")).toExist();
-    s.expect(Locator.text("No open threads. Comment below to start one.")).toHaveCount(
-      0,
-    );
+    s.expect(
+      Locator.text("No open threads. Comment on the page to start one."),
+    ).toHaveCount(0);
   });
   scene(ThreadsList, { ...empty, phase: "offline" }, (s) => {
     s.expect(Locator.text(`${THREADS_OFFLINE}.`)).toExist();
@@ -607,6 +609,45 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
       s.emitted({ _tag: "PressedDiscuss", threadKey: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
       s.emitted({ _tag: "ToggledGroup", key: "done:user" });
+    },
+  );
+
+  // On a message question card, Reply stands as a symbol button beside Show in the
+  // card header, leaving no empty `.lf-fp-answers` footer below the message.
+  const messageCard = {
+    ...answeredCard,
+    key: "ob-3",
+    list: "user",
+    questionId: "ob-3",
+    canShow: true,
+    answered: false,
+    answers: { kind: "reply", threadKey: "t-msg" },
+  };
+  scene(
+    OnListView,
+    {
+      kind: "list",
+      empty: null,
+      groups: [
+        {
+          key: "page",
+          title: "The whole page",
+          count: 1,
+          folds: false,
+          open: true,
+          items: [messageCard],
+        },
+      ],
+    },
+    (s) => {
+      s.expectMount(Locator.attr("data-lf-key", "ob-3"), HoldCardSeat());
+      const head = s.get(Locator.attr("class", "lf-fp-on-head"));
+      const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
+      assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
+      assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
+      s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
+      s.click(HtmlLocator.role("button", { name: "Reply" }));
+      s.emitted({ _tag: "PressedDiscuss", threadKey: "t-msg" });
     },
   );
 });

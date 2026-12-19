@@ -100,7 +100,7 @@ container is at least `44rem` wide and the viewport is at least `30rem` tall, so
 reader works in its regions rather than scrolling the page. Below either threshold the
 workspace flows with the document and its `header` sticks at `--lf-top`. Leaf's floating
 panel starts folded in the bottom-right corner and may sit over the regions' feet unless
-the page places an `<lf-panel-trigger>` seat. `header` and `footer` keep their content
+the page places an `<lf-leaf-icon>` seat. `header` and `footer` keep their content
 height and the single body fills the rest. Keep shared context concise enough to leave
 the working regions usable, placing region-specific explanation with its subject.
 
@@ -192,9 +192,11 @@ A widget that takes `data-height` says in its instructions what the height sets.
 ## The rail and the margin
 
 Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),
-comment and On Me markers sit as pins on their blocks when content reaches the right edge,
-leaving the full viewport width to the page. On `layout-column`, markers sit in the free
-right margin; a workspace has no rail and pins markers on their blocks.
+comment, suggestion, and change markers sit as pins on their blocks when content reaches
+the right edge, leaving the full viewport width to the page. On `layout-column`, margin
+rows — including `On Me` and delivery receipts — sit in the free right margin. A workspace
+or narrow viewport has no rail: it pins interactive rows on their blocks, and leaves
+question and delivery status to the floating panel and widgets.
 
 Reserve `data-rail="right"` on `body` for custom-layout prose or review pages that
 intentionally give up ~120px of viewport width for a dedicated right margin strip. Set

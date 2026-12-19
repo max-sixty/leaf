@@ -7,6 +7,7 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    allow_clipboard,
     consume_browser_errors,
     open_page,
     over_plain_http,
@@ -39,8 +40,10 @@ def test_diagnostics_arrival_inside_sample_stays_in_child_document(browser, serv
 
 
 def test_sample_diagnostics_copy_failure_keeps_a_visible_manual_copy_route(
-    browser, serve
+    chromium_browser, serve
 ):
+    """Chromium's clipboard permissions policy denies the write in the sample.
+    Firefox lets the sample write, so this route never opens there (#10165)."""
     source = leaf_page(
         "Copy host",
         "<h1>Parent</h1>"
@@ -48,8 +51,8 @@ def test_sample_diagnostics_copy_failure_keeps_a_visible_manual_copy_route(
         "<h1>Child</h1><p>Clipboard access is restricted here.</p>"
         f"{MENU_ROOM}</template></lf-sample>",
     )
-    page = open_page(browser, serve(source))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page = open_page(chromium_browser, serve(source))
+    allow_clipboard(page.context)
     sample = page.locator("#practice")
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
@@ -95,7 +98,7 @@ def test_about_copy_on_plain_http_machine_name(browser, serve):
     dialog.get_by_role("button", name="Copy Leaf version", exact=True).click()
     page.keyboard.press("Escape")
     page.goto(local_url)
-    assert page.evaluate("navigator.clipboard.readText()").startswith("Leaf layer\n")
+    assert page.evaluate("navigator.clipboard.readText()").startswith("Leaf version\n")
 
 
 def test_diagnostics_arrival_reveals_captured_location_and_rejects_replacement(

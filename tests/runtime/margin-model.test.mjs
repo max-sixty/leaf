@@ -13,6 +13,7 @@ import {
   canFold,
   clusterProjection,
   marginRow,
+  railOnlyRow,
   readingChoices,
   readingContext,
   secondaryCount,
@@ -693,4 +694,58 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
     items: [marker("r1", "reported", { text: "API latency" })],
   });
   assert.equal(map([reported])[0].actions[0].label, "Show API latency");
+});
+
+test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {
+  // Status-only rows stay rail-only (even alongside a widget-owned ThreadMark thread).
+  for (const kind of ["on-me", "sent", "pickup", "waiting", "activity"]) {
+    assert.equal(
+      railOnlyRow(
+        inventory({ items: [marker("s", kind, { act: { kind: "reveal" } })] }),
+      ),
+      true,
+      kind,
+    );
+  }
+  assert.equal(
+    railOnlyRow(
+      inventory({
+        items: [
+          marker("on-me:q", "on-me", { act: { kind: "question", id: "q" } }),
+          marker("t1", "comment", {
+            act: { kind: "thread" },
+            markOutlet: "outlet-1",
+          }),
+        ],
+      }),
+    ),
+    true,
+  );
+  // Threads, drafts, changes, contributed controls, notices, and package readings pin.
+  for (const kind of ["comment", "draft", "change"]) {
+    assert.equal(
+      railOnlyRow(
+        inventory({ items: [marker("i", kind, { act: { kind: "thread" } })] }),
+      ),
+      false,
+      kind,
+    );
+  }
+  assert.equal(
+    railOnlyRow(
+      inventory({
+        items: [marker("r", "on-me", { act: { kind: "reading" } })],
+      }),
+    ),
+    false,
+  );
+  assert.equal(
+    railOnlyRow(
+      inventory({
+        offers: [offer("sug", [control("accept")])],
+        items: [marker("on-me:q", "on-me", { act: { kind: "question", id: "q" } })],
+      }),
+    ),
+    false,
+  );
 });

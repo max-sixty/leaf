@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import focus, threads_seated_threads
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
@@ -14,7 +15,6 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     FAKE_RECOGNITION,
     PANEL,
-    RELEASE_FOCUS,
     await_browser_errors,
     command_reference_rows,
     consume_browser_errors,
@@ -57,7 +57,8 @@ from browser.threads import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
+from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -284,39 +285,19 @@ def test_growth_is_seen_only_below_where_scroll_anchoring_holds(browser, serve):
     )
     page = open_page(browser, serve(leaf_page("anchoring gap", paragraphs)))
     resized(page, 1280, 800)
-    readings = page.evaluate(
-        """async () => {
-          const {growthAfterIsSeen} = await window.__lfCheckApi();
-          const landing = parseFloat(
-            getComputedStyle(document.documentElement).scrollPaddingTop);
-          const frame = () => new Promise(requestAnimationFrame);
-          const read = async (foot) => {
-            const grown = document.getElementById('p20');
-            const next = document.getElementById('p21');
-            scrollBy({top: grown.getBoundingClientRect().bottom - foot,
-              behavior: 'instant'});
-            await frame();
-            const seen = growthAfterIsSeen(grown);
-            const before = next.getBoundingClientRect().top;
-            grown.style.paddingBottom = '40px';
-            await frame();
-            const moved = next.getBoundingClientRect().top - before;
-            grown.style.paddingBottom = '';
-            await frame();
-            return {foot, seen, moved};
-          };
-          // No chrome stands over the page's head.
-          const head = 0;
-          return {head, landing,
-            gap: await read((head + landing) / 2),
-            band: await read(landing + 6)};
-        }"""
+    landing = page.evaluate(
+        "parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)"
     )
-    assert readings["head"] < readings["landing"], readings
-    assert readings["gap"] == {**readings["gap"], "seen": False}, readings
-    assert abs(readings["gap"]["moved"]) < 1, readings
-    assert readings["band"] == {**readings["band"], "seen": True}, readings
-    assert readings["band"]["moved"] > 30, readings
+    # No chrome stands over the page's head.
+    head = 0
+    assert head < landing, landing
+    grown = page.locator("#p20")
+    gap = threads_seated_threads.growth_at(grown, (head + landing) / 2)
+    assert gap["seen"] is False, gap
+    assert abs(gap["moved"]) < 1, gap
+    band = threads_seated_threads.growth_at(grown, landing + 6)
+    assert band["seen"] is True, band
+    assert band["moved"] > 30, band
 
 
 def test_an_agent_settling_a_diff_thread_above_the_screen_moves_nothing_below(
@@ -414,13 +395,16 @@ def blurs(box):
 def watch_handover(box):
     """Whether the user, once the field `box` they write in goes, is in the comment box
     drawn afresh before the task that took the field away ends, so no key they type
-    meanwhile lands anywhere else (`handed_over`). It hears the field go by the blur
-    Chromium fires as it removes a focused node, and reads where focus stands at each
-    turn of that task's microtasks."""
+    meanwhile lands anywhere else (`handed_over`). It hears the field go by the
+    mutation records of each tree it stands in, which both engines deliver before that
+    task ends (Firefox fires no blur as it removes a focused node), and reads where
+    focus stands at each turn of the task's microtasks from then on."""
     box.evaluate(
         """field => {
           window.lfHandover = null;
-          field.addEventListener("blur", () => {
+          const gone = new MutationObserver(() => {
+            if (field.isConnected) return;
+            gone.disconnect();
             let turns = 0;
             const look = () => {
               const now = document.activeElement;
@@ -429,7 +413,11 @@ def watch_handover(box):
               else window.lfHandover = false;
             };
             look();
-          }, { once: true });
+          });
+          for (let root = field.getRootNode(); ; root = root.host.getRootNode()) {
+            gone.observe(root, { childList: true, subtree: true });
+            if (!(root instanceof ShadowRoot)) break;
+          }
         }"""
     )
 
@@ -728,7 +716,7 @@ def test_r_settles_the_thread_seated_under_the_diff_line_the_user_stands_on(
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")  # The file's comment control.
     page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
     expect(page.locator("lf-diff summary")).to_be_focused()
@@ -750,7 +738,7 @@ def test_the_reference_beside_a_seated_thread_lists_its_copy_keys_in_order(
     opening one's Copy link."""
     url, _root = seated_thread(serve, "diff", 2, line='["app.py","old",1]')
     page = open_page(browser, url)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("Tab")  # The file's comment control.
     page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
     expect(page.locator("lf-diff summary")).to_be_focused()
@@ -975,7 +963,7 @@ def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_b
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     open_panel_thread(page, root)
     reply = page.locator(PANEL_REPLY)
     reply.click()
@@ -1192,7 +1180,7 @@ def test_a_rewrite_written_in_a_diff_seat_comes_back_there_with_the_panel_chosen
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     words = inline.locator(".lf-msg .lf-msg-text").first
     words.scroll_into_view_if_needed()
@@ -1224,7 +1212,7 @@ def test_a_rewrite_of_a_folded_message_in_a_diff_seat_comes_back_there(browser, 
     summarize_thread(serve.page_dir, asked["id"], last["id"], "The config first.")
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     toggle = inline.locator(".lf-summary-expand")
     toggle.scroll_into_view_if_needed()
@@ -1305,16 +1293,18 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     )
     told(page)
     expect(inline).to_have_count(0)
+    # Start at the file heading. Firefox won't scroll to the fixed marker
+    # anchored to it, and the line the thread will return to is still far below.
+    page.locator("lf-diff summary").scroll_into_view_if_needed()
+    rendered(page)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
+    expect(marker).to_be_in_viewport()
     if focus_route == "close":
         marker.click()
         close = page.locator(".lf-margin-preview-close")
         close.focus()
         expect(close).to_be_focused()
     else:
-        # `told` waits only for the state, and the margin row it brought stays hidden,
-        # so unfocusable, until layout places it (annotation-theme.css).
-        expect(marker).to_be_visible()
         marker.focus()
         expect(marker).to_be_focused()
     # Without a scroll, the seat would stand below the window.
@@ -1948,16 +1938,9 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reor
     # Revealing a hidden case via `beforematch` hides the leaving case synchronously so
     # Leaf's travel observes `replacedView` immediately.
     second = RECORDS_RUN["cases"][1]["id"]
-    replaced = page.evaluate(
-        """async (id) => {
-          const { reveal } = await window.__lfCheckApi();
-          const target = document.querySelector(`#review .test-case[data-lf-datum="${id}"]`);
-          const result = reveal(target, () => true);
-          return result.replacedView;
-        }""",
-        second,
+    assert threads_seated_threads.reveal_replaces(
+        page.locator(f'#review .test-case[data-lf-datum="{second}"]')
     )
-    assert replaced is True
     expect(
         page.locator(f'#review .test-case[data-lf-datum="{second}"]')
     ).to_be_visible()

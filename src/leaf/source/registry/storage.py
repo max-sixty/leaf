@@ -23,10 +23,9 @@ LAYER = Record(
     {
         "description": (
             "A page's layer selection, `layer.json` in its directory: the packages"
-            " every Leaf that reads the page composes, in order, and the generation"
-            " an open document speaks. Its `format` names the page protocol of the"
-            " Leaf that last initialized the page, so unlike every other record it"
-            " keeps one file whatever its shape (`write_layer`)."
+            " every Leaf that reads the page composes, in order. Its `format` names"
+            " the page protocol of the Leaf that last initialized the page, so unlike"
+            " every other record it keeps one file whatever its shape (`write_layer`)."
         ),
         "type": "object",
         "properties": {
@@ -35,9 +34,8 @@ LAYER = Record(
                 "items": {"type": "string", "minLength": 1},
                 "uniqueItems": True,
             },
-            "generation": {"type": "string", "minLength": 1},
         },
-        "required": ["packages", "generation"],
+        "required": ["packages"],
     },
     since=kernel_protocol(),
 )
@@ -102,18 +100,10 @@ def _protocol(stored: dict) -> int | None:
     return int(protocol) if kind == "leaf-layer" and protocol.isdecimal() else None
 
 
-def layer_metadata_of(record: dict) -> dict:
-    """What a page's layer is to its readers: its generation and selection."""
-    return {
-        "generation": record["generation"],
-        "packages": list(record["packages"]),
-    }
-
-
-def layer_metadata(page_dir: Path) -> dict:
-    """The page's layer identity (`layer_metadata_of`), refused before init and at
-    another page protocol (`layer_record`)."""
+def require_layer(page_dir: Path) -> dict:
+    """The page's layer record (`layer_record`), refused before init as well as at
+    another page protocol."""
     record = layer_record(page_dir)
     if record is None:
         raise RegistryError([Finding("no-layer", values={"page": str(page_dir)})])
-    return layer_metadata_of(record)
+    return record

@@ -4,6 +4,7 @@ import re
 
 import pytest
 from browser.margin import ACTION_ON_QUESTION, COMMENT_ON_QUESTION
+from in_page import margin_page_map
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_cases_navigation import NOTED_PAGE
@@ -79,32 +80,6 @@ def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, 
     expect(page.locator(".lf-page-map-group h3", has_text=subject)).to_have_count(1)
 
 
-# Every reader of where the user is, from here on, as `[node, cause]`
-# (dom/focus.js, `onCurrentLocation`).
-HEAR = """async () => {
-  const { onCurrentLocation } = await window.__lfCheckApi();
-  window.__heard = [];
-  onCurrentLocation((node, cause) => window.__heard.push([node, cause]));
-}"""
-# What the readers heard since the last call, each node named by the first of
-# `names` it matches.
-HEARD = """(names) => window.__heard.splice(0).map(([node, cause]) => [
-  node && (Object.keys(names).find((name) => node.matches(names[name])) ?? node.localName),
-  cause,
-])"""
-# A contribution offering more options on the first passage than its cluster has room
-# for, so the cluster's options end in the route to the rest in the Page Map. It offers
-# `window.__offered` options, 24 to start with, read again on its `update`.
-OVERFLOWING = """async () => {
-  const { registerContribution } = await window.__lfCheckApi();
-  window.__offered = 24;
-  window.__details = registerContribution({
-    key: 'details', target: document.getElementById('p1'),
-    read: () => ({ entries: Array.from({ length: window.__offered }, (_, index) => ({
-      key: `detail-${index}`, icon: 'dot', label: `Detail ${index}`,
-      rank: 'secondary' })) }),
-    activate: () => {} });
-}"""
 # A thread on the second passage, which the map lists in a group of its own.
 THREAD_ON_P2 = {
     "kind": "comment",
@@ -127,8 +102,8 @@ def _map_over_options(page):
     """Unfold the first passage's cluster and open the Page Map from its overflow, the
     user on the map's first row, and return the dialog and a reading of what the
     readers heard since the last reading."""
-    page.evaluate(HEAR)
-    page.evaluate(OVERFLOWING)
+    margin_page_map.hear(page)
+    margin_page_map.offer_details(page, 24, False)
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
     overflow = page.locator(".lf-margin-spill:visible").first
     more = page.locator('[data-lf-margin-for="p1"] > .lf-margin-more')
@@ -138,7 +113,7 @@ def _map_over_options(page):
 
     def heard():
         rendered(page)
-        return page.evaluate(HEARD, NAMES)
+        return margin_page_map.heard_since(page, NAMES)
 
     heard()
     page.keyboard.press("Enter")
@@ -195,9 +170,10 @@ def test_a_thread_row_in_a_map_over_options_lands_on_its_marker_then_its_thread(
 ):
     """A thread's row in the map closes the map and opens the thread. The map's close
     lands the user on the thread's marker, its place in the margin, and the opening
-    then takes them into the thread, so the readers hear the browser's return to the
-    overflow as the map's draw closes it, the close's landing on the marker, and the
-    thread's own move (panel/page-map-dialog.js, `PressMapItem`)."""
+    then takes them into the thread. The browser's return to the overflow as the map's
+    draw closes it and the close's landing on the marker come in one script, so the
+    readers hear the landing, then the thread's own move (panel/page-map-dialog.js,
+    `PressMapItem`)."""
     page = open_page(
         request.getfixturevalue(engine), serve(NOTED_PAGE, events=[THREAD_ON_P2])
     )
@@ -213,7 +189,7 @@ def test_a_thread_row_in_a_map_over_options_lands_on_its_marker_then_its_thread(
     thread = page.locator(".lf-margin-preview")
     expect(thread).to_be_visible()
     expect(thread.locator(":focus")).to_have_count(1)
-    assert heard() == [["overflow", "return"], ["marker", "return"], ["thread", "move"]]
+    assert heard() == [["marker", "return"], ["thread", "move"]]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -228,10 +204,136 @@ def test_a_map_whose_opener_has_gone_lets_the_user_go_as_it_closes(
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     resized(page, 1440, 900)
     dialog, overflow, heard = _map_over_options(page)
-    page.evaluate("() => { window.__offered = 2; window.__details.update(); }")
+    margin_page_map.offer_details(page, 2, False)
     expect(overflow).to_have_count(0)
     heard()
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     expect(page.locator("body")).to_be_focused()
     assert heard() == [[None, "move"]]
+
+
+# A thread on the page's title, whose marker stands clear of a card open on the second
+# passage.
+THREAD_ON_TITLE = {
+    **THREAD_ON_P2,
+    "text": "Is this the right title?",
+    "anchor": {"element": "t"},
+}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
+    request, serve, engine
+):
+    """A thread's card closes by its draw and hands on the user it held once that draw
+    has committed (annotations/annotation-overlay/margin-card.js, `LeaveCard`). Its
+    Close, pressed or keyed, hands them back to the marker it hung from, heard as one
+    return. Its step, Escape from inside it, lets them go beside its target, heard as
+    one move to nothing. A press on another thread's marker over the open card lands
+    once, in the thread it opens: the close of the card's first thread hands no one on
+    after it. Its marker pressed again as the card fades after Close keeps the card,
+    with the user in it and nothing handing them on after it."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(NOTED_PAGE, events=[THREAD_ON_P2, THREAD_ON_TITLE]),
+    )
+    resized(page, 1440, 900)
+    margin_page_map.hear(page)
+    card = page.locator(".lf-margin-preview")
+    close = card.locator(".lf-margin-preview-close")
+    marker = page.locator('[data-lf-margin-for="p2"] > .lf-margin-marker')
+
+    def heard():
+        rendered(page)
+        return margin_page_map.heard_since(page, NAMES)
+
+    def opened(by_key=True):
+        if by_key:
+            marker.focus()
+            page.keyboard.press("Enter")
+        else:
+            marker.click()
+        expect(card.locator(":focus")).to_have_count(1)
+        heard()
+
+    opened()
+    close.focus()
+    heard()
+    page.keyboard.press("Enter")
+    expect(marker).to_be_focused()
+    assert heard() == [["marker", "return"]]
+
+    opened(by_key=False)
+    close.click()
+    expect(marker).to_be_focused()
+    # The press on Close is the platform's own focus, where the engine gives one.
+    assert [move for move in heard() if move[1] != "press"] == [["marker", "return"]]
+
+    opened()
+    page.keyboard.press("Escape")
+    expect(page.locator("body")).to_be_focused()
+    assert heard() == [[None, "move"]]
+
+    opened(by_key=False)
+    page.locator('[data-lf-margin-for="t"] > .lf-margin-marker').click()
+    expect(card).to_contain_text("Is this the right title?")
+    expect(card.locator(":focus")).to_have_count(1)
+    moves = heard()
+    assert moves[-1] == ["thread", "move"], moves
+    assert ["marker", "return"] not in moves, moves
+
+    # The marker pressed again while the card fades after Close, the fade held so the
+    # press meets it: Close's landing reaches the marker first, and the card the press
+    # opens again takes the user.
+    close.click()
+    expect(card).to_be_hidden()
+    opened(by_key=False)
+    card.evaluate("""card => card.addEventListener('transitionrun', event => {
+      if (event.propertyName === 'opacity' && card.inert)
+        card.getAnimations().forEach(animation => animation.pause());
+    })""")
+    close.click()
+    page.wait_for_function("""() => {
+      const card = document.querySelector('.lf-margin-preview');
+      return card.inert && card.getAnimations().some(a => a.playState === 'paused');
+    }""")
+    marker.click()
+    expect(card.locator(":focus")).to_have_count(1)
+    moves = [move for move in heard() if move[1] != "press"]
+    assert moves == [["marker", "return"], ["thread", "move"]], moves
+    expect(card).to_be_visible()
+    expect(card).not_to_have_attribute("inert", "")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+# Four further actions fold the thread's option among the cluster's hidden options;
+# five fold it past them, into the Page Map's overflow.
+@pytest.mark.parametrize("details", [4, 5])
+def test_a_walked_card_on_a_cluster_s_option_closes_onto_its_more(
+    request, serve, engine, details
+):
+    """A card the thread walk opens on a thread a cluster holds among its options
+    unfolds the cluster to hang from the thread's option, and folds it again as it
+    closes. Its Close hands the user back to the cluster that hid the option, once the
+    rail has drawn the fold, wherever the fold put the option: on More, heard as one
+    return (annotations/annotation-overlay/margin-rail.js, `landing`)."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(NOTED_PAGE, events=[THREAD_ON_P2])
+    )
+    resized(page, 1440, 900)
+    margin_page_map.hear(page)
+    margin_page_map.offer_acts(page, details)
+    card = page.locator(".lf-margin-preview")
+    more = page.locator('[data-lf-margin-for="p2"] > .lf-margin-more')
+    page.locator("main h1").click()
+    page.keyboard.press("t")
+    expect(card).to_contain_text("Does the second passage say enough?")
+    expect(page.locator('[data-lf-margin-for="p2"] .lf-margin-options')).to_be_visible()
+    rendered(page)
+    margin_page_map.heard_since(page, NAMES)
+    card.locator(".lf-margin-preview-close").click()
+    expect(more).to_be_focused()
+    rendered(page)
+    moves = margin_page_map.heard_since(page, NAMES)
+    assert [move for move in moves if move[1] != "press"] == [["toggle", "return"]]

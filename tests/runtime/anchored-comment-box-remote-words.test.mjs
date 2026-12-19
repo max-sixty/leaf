@@ -28,35 +28,36 @@ const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
 const selection = await import("/runtime/annotations/composing/selection.js");
 const { anchoredCommentBoxDraft } =
   await import("/runtime/annotations/composing/anchored-comment-box.js");
-const { documentStage } = await import("/runtime/state/semantic-state.js");
+const { Atom } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { sameFields } = await import("/runtime/base/snapshot.js");
 
-// The threads as their presenter reads the drafts: a region whose reading holds the
-// drafts list and each part of the comment box's draft, and whose paint records the
-// box's drawing, which it draws on the page.
+// A reader of the drafts as a surface drawing threads reads them: a reading that holds
+// the drafts list and each part of the comment box's draft, compared field by field,
+// which records the box's drawing once for each task that moves it, as a draw does.
 let paints = [];
-const threads = documentStage({
-  region: "thread",
-  reading: (get) => {
-    const draft = anchoredCommentBoxDraft(get);
-    return {
-      open: draft.open,
-      anchor: draft.anchor,
-      about: draft.about,
-      drawing: draft.drawing,
-      drafts: get(draftsAtom),
-    };
-  },
-  paint: (value) => void paints.push(value.drawing),
+const threads = Atom.make((get) => {
+  const draft = anchoredCommentBoxDraft(get);
+  return {
+    open: draft.open,
+    anchor: draft.anchor,
+    about: draft.about,
+    drawing: draft.drawing,
+    drafts: get(draftsAtom),
+  };
+}).pipe(Atom.withEquality(sameFields));
+let drawing = false;
+documentRuntime.registry.subscribe(threads, () => {
+  if (drawing) return;
+  drawing = true;
+  queueMicrotask(() => {
+    drawing = false;
+    paints.push(documentRuntime.registry.get(threads).drawing);
+  });
 });
-// An anchored comment box whose page answers nothing and counts each time the anchored comment box asks the
-// threads to paint, which it never should for a draft: each paint counted is one the
-// presenter's own reading claimed.
-let asked = 0;
+// An anchored comment box whose page answers nothing.
 const anchoredCommentBox = selection.createAnchoredCommentBox(
-  new Proxy(
-    { refreshThread: () => void (asked += 1) },
-    { get: (given, key) => given[key] ?? (() => null) },
-  ),
+  new Proxy({}, { get: (given, key) => given[key] ?? (() => null) }),
 );
 
 /** Another tab's generations, by context, as this document hears them at its next look.
@@ -94,8 +95,6 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   anchoredCommentBox.openAnchoredCommentBox(anchor, "Words");
   const ctx = anchoredCommentBoxCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });
-  // The threads as the page drew them, following what that paint read.
-  await threads.present();
   paints = [];
   for (const words of ["Words.", "Words..", "Words..."])
     await elsewhere({ [ctx]: { words, anchor } });
@@ -116,5 +115,4 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   anchoredCommentBox.closeBox();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(paints, [stroke(2)]);
-  assert.equal(asked, 0);
 });

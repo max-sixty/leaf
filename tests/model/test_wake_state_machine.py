@@ -24,7 +24,7 @@ from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
 from leaf.records.transaction import PageTransaction
-from leaf.serving import server_rows
+from leaf.serving import page_listing_publisher
 
 
 def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_dir):
@@ -145,7 +145,7 @@ def test_a_start_holds_until_its_generation_ends():
 
     interrupted = activity_model.claimant_turn(
         present(live_turn={"state": "idle", "since": iso(7)}),
-        iso(6),
+        [{"kind": "start", "ts": iso(6)}],
         base + timedelta(minutes=8),
     )
     assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)
@@ -454,10 +454,10 @@ def test_wake_backoff_state_machine_exhaustion_and_stale_callback():
     }
 
 
-def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
+def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spins(
     page_dir, monkeypatch
 ):
-    """`RowPublisher.refresh()` drives due backoff retries even when `live_turn`
+    """`PageListingPublisher.refresh()` drives due backoff retries even when `live_turn`
     is None (`agy` CLI / Desktop HTTP 401), escalates synchronous `nudge()`
     failures, clears stale backoff when nothing is owed, ignores backoff from an
     older turn ending, and never arms `self.transition <= now`."""
@@ -478,7 +478,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     )
     now = [2000.0]
     monkeypatch.setattr(wake_model.time, "time", lambda: now[0])
-    monkeypatch.setattr(server_rows.time, "time", lambda: now[0])
+    monkeypatch.setattr(page_listing_publisher.time, "time", lambda: now[0])
 
     # Put claim into `backoff` due at 2001.0 (attempt 1).
     claim = service_model.page_claim(page_dir)
@@ -486,7 +486,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     mark = presence_model.turn_ending(claim)
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": mark,
                 "state": "backoff",
                 "attempts": 1,
@@ -494,7 +494,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
             }
         )
 
-    publisher = server_rows.RowPublisher(page_dir, "srv-1")
+    publisher = page_listing_publisher.PageListingPublisher(page_dir, "srv-1")
     nudge_results: list[bool] = [False, True]
     calls = []
 
@@ -542,7 +542,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     )
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": mark,
                 "state": "backoff",
                 "attempts": 1,
@@ -557,7 +557,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     # A stale backoff from an older turn ending never arms `wake_retry_at` or spins.
     with PageTransaction(page_dir) as page:
         page.update_wake(
-            lambda _cur: {
+            {
                 "ending": "old-turn@2026-12-01T00:00:00Z",
                 "state": "backoff",
                 "attempts": 1,

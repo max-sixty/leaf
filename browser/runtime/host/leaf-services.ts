@@ -4,8 +4,10 @@
    while `Seat` (`host/widget-seat.ts`) provides `leafServicesLayer` to each mounted
    widget, from the widget's identity: a service that acts on what the widget drew finds
    it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
-   a message drawn twice acts on its own copy. Stories substitute fake
-   implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
+   a message drawn twice acts on its own copy. The seat also provides the services of
+   the parts Leaf draws in a widget's view, which packages never name: a press of its
+   `ThreadMark` (`PressMark`). Stories substitute fake implementations (`X.toLayer(fn)`)
+   without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
 import { Command, type Context, Effect, Layer, Schema } from "/vendor/effect-ui.js";
@@ -82,9 +84,16 @@ export class Navigate extends Command.Service<Navigate>()("leaf/Navigate", {
 }) {}
 
 /** Say `words` in the page's live region. With `keys`, the keys that act where the user
- *  is follow them, as a mode the user enters says how to work in it. */
+ *  is follow them, as a mode the user enters says how to work in it. With `shown`, the
+ *  words are news the user didn't make, such as a page Fleet lists changing, which the
+ *  floating panel's notice seat shows too once the user isn't busy in a surface
+ *  (transport/notifications.ts, `notice`). */
 export class Announce extends Command.Service<Announce>()("leaf/Announce", {
-  args: { words: Schema.String, keys: Schema.optional(Schema.Boolean) },
+  args: {
+    words: Schema.String,
+    keys: Schema.optional(Schema.Boolean),
+    shown: Schema.optional(Schema.Boolean),
+  },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
@@ -99,6 +108,12 @@ export class ComposeThread extends Command.Service<ComposeThread>()(
   "leaf/ComposeThread",
   { args: { datum: Schema.optional(Schema.String) } },
 ) {}
+
+/** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
+ *  resumes the put-away draft the mark owns, and where neither stands, opens the
+ *  comment box on the widget, as `ComposeThread` does. Leaf's own mark issues it, so
+ *  packages never name it. */
+export class PressMark extends Command.Service<PressMark>()("leaf/PressMark", {}) {}
 
 const ThreadActionPayload = Schema.Union([
   Schema.Struct({
@@ -241,8 +256,12 @@ const sharedServicesLayer = Layer.mergeAll(
   Announce.toLayer(
     Effect.gen(function* () {
       const notifications = yield* Notifications;
-      return ({ words, keys }) =>
+      return ({ words, keys, shown }) =>
         Effect.sync(() => {
+          if (shown) {
+            notifications.notice(words, { background: true });
+            return;
+          }
           notifications.announce(
             keys
               ? // Read as the words are said, once the draw that answered the user has
@@ -278,13 +297,14 @@ const sharedServicesLayer = Layer.mergeAll(
   ),
 );
 
-/** Build a `Layer` providing Leaf's services for the widget `identity` names. A service
- *  that acts on what the widget drew finds it from the identity, in the widget's own
- *  drawing (readings/references.js, `drawnWidget`). */
+/** Build a `Layer` providing Leaf's services for the widget `identity` names, and the
+ *  press of the mark Leaf draws in it (`PressMark`). A service that acts on what the
+ *  widget drew finds it from the identity, in the widget's own drawing
+ *  (readings/references.js, `drawnWidget`). */
 export const leafServicesLayer = (
   identity: WidgetIdentity,
 ): Layer.Layer<
-  LeafServices,
+  LeafServices | PressMark,
   never,
   Notifications | ThreadActions | CommandDispatch | PageNavigation
 > =>
@@ -296,6 +316,15 @@ export const leafServicesLayer = (
         return ({ datum }) =>
           Effect.sync(() => {
             threads.composeThread(identity, datum);
+          });
+      }),
+    ),
+    PressMark.toLayer(
+      Effect.gen(function* () {
+        const threads = yield* ThreadActions;
+        return () =>
+          Effect.sync(() => {
+            if (!threads.pressMark(identity.id)) threads.composeThread(identity);
           });
       }),
     ),

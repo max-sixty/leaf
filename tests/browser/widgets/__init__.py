@@ -1,6 +1,7 @@
 """Browser tests of the widgets a page declares, one module per widget family or shared
 widget mechanism, and the page sources and helpers more than one module uses."""
 
+from in_page import walk_words
 from playwright.sync_api import expect
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
@@ -24,28 +25,16 @@ def hear_walks(page):
     """Start recording the places widgets' walk stops say (`WalkStop`,
     records/walk-position.js, `widgetPlace`), each step once, whether or not the panel
     shows it, for `walks_said`."""
-    page.evaluate(
-        """async () => {
-          const { Atom } = await import('/vendor/effect-ui.js');
-          const { documentRuntime } = await import('/runtime/base/effect-runtime.js');
-          const { widgetPlace } = await window.__lfCheckApi();
-          const said = (window.__lfWalksSaid = []);
-          documentRuntime.registry.subscribe(
-            Atom.make((get) => widgetPlace(get)),
-            (place) => place && said.push(`${place.noun} ${place.position} of ${place.total}`),
-            { immediate: false },
-          );
-        }"""
-    )
+    walk_words.hear(page)
 
 
 def walks_said(page):
     """Each place said since `hear_walks`, in order, as "Hunk 2 of 3"."""
-    return page.evaluate("() => window.__lfWalksSaid")
+    return walk_words.heard(page)
 
 
 def expect_accept_all(page, count):
-    """Read the leaf's menu offering Accept all for `count` pending suggestions, enabled,
+    """Read the Leaf menu offering Accept all for `count` pending suggestions, enabled,
     then put the menu away; `count` 0 reads no such row at all."""
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="blanket:accept"]')

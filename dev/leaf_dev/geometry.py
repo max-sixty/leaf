@@ -6,7 +6,7 @@ Two readings, each a list of findings:
 
 - edges: a box Leaf draws that nearly meets its frame's edge, crosses it or is cut by
   it, and a round mark closer to the edge than `--lf-clear` (browser/AGENTS.md, "A box
-  inside a frame either meets its edge or stands clear of it"; `geometry.js`);
+  inside a frame either meets its edge or stands clear of it"; `frame_edges.ts`);
 - rings, in Chromium: a focus ring a clip cuts or a box covers (`rings.py`).
 
 A finding is keyed by its kind, side, box and frame (or the rule that drew the ring),
@@ -21,19 +21,12 @@ crossings that were defects were either a single pixel deep, as a seam is, or on
 page no state shows.
 """
 
-from pathlib import Path
-
 from playwright.sync_api import Page
 
 from leaf.source.structure import AUTHORED_CLASSES
-from leaf_dev.browser import CHECK_API
+from leaf_dev.in_page import frame_edges
 from leaf_dev.rings import rings_drawn
 
-READING = (Path(__file__).parent / "geometry.js").read_text()
-GEOMETRY = (
-    f"async (options) => {{ const reading = {READING}\n"
-    f"return reading(options, await {CHECK_API}); }}"
-)
 # The `lf-` classes an author may write, which mark the author's boxes rather than
 # Leaf's: the classes Leaf's idioms name (browser/AGENTS.md, "Leaf's elements wear only
 # Leaf's names").
@@ -48,7 +41,7 @@ def read(page, *, upgraded: bool = True) -> list[dict]:
     settle, which never happens while their modules are held (`State.upgraded`)."""
     if not isinstance(page, Page):
         return []
-    findings = page.evaluate(GEOMETRY, {"idioms": IDIOMS})
+    findings = frame_edges.findings(page, IDIOMS)
     chromium = page.context.browser.browser_type.name == "chromium"
     for seen in rings_drawn(page) if upgraded and chromium else ():
         faults = seen["cuts"] + seen["covers"]

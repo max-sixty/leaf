@@ -7,11 +7,10 @@ from browser.drafts import (
     choose_comment_target,
 )
 from browser.drafts.test_comment_targets import _draft_attachment_boxes
+from in_page import drafts_comment_targets
 from playwright.sync_api import expect
 from render_harness import (
-    ASK_COMMAND,
     LONG_PAGE,
-    before_landing_frame,
     open_page,
     resized,
     scroll_settled,
@@ -68,21 +67,12 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
         # Resume runs before the trip's first frame, while both destinations still
         # look readable. The real landing runs, so a Resume that does not cancel it
         # loses them.
-        page.evaluate(ASK_COMMAND)
-        before_landing_frame(
-            page,
-            """() => {
-              window.earlyResumeBoxes = ['#p3', '.lf-response-control'].map(selector =>
-                document.querySelector(selector).getBoundingClientRect().toJSON());
-              queueMicrotask(() => window.__lfAsk('writing.resume'));
-            }""",
-        )
+        drafts_comment_targets.resume_before_landing(page)
     # The thread walk's first stop is the comment kept at Paragraph 3, so walking back
     # from it wraps to the thread in one trip.
     page.keyboard.press("Shift+t")
     if resume_before_scroll:
-        page.wait_for_function("window.earlyResumeBoxes !== undefined")
-        boxes = page.evaluate("earlyResumeBoxes")
+        boxes = drafts_comment_targets.early_resume_boxes.wait(page).json_value()
         height = page.viewport_size["height"]
         assert all(0 <= box["top"] < box["bottom"] <= height for box in boxes)
     else:

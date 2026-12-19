@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
+from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
@@ -15,7 +16,7 @@ from render_cases_widgets import (
     CHART_PAGE,
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
-    visual_widgets,
+    GENERIC_VISUAL_WIDGETS,
 )
 from render_harness import (
     LONG_PAGE,
@@ -31,6 +32,7 @@ from render_harness import (
     open_threads,
     open_versions,
     page_comment,
+    panel_control,
     panel_field,
     panel_menu,
     panel_settled,
@@ -42,7 +44,6 @@ from render_harness import (
     sending,
     take_browser_errors,
     told,
-    wait_for_check_api,
     watched,
     write,
 )
@@ -85,7 +86,7 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the leaf.
+    panel folds to the Leaf icon.
     """
     page = open_page(
         browser,
@@ -99,24 +100,10 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
         """,
     )
     expect(page.locator("main")).to_be_visible()
-    tab_store = page.evaluate(
-        """async () => {
-          const { tabValue, tabEntryAt, documentRuntime, readAtom } =
-            await window.__lfCheckApi();
-          const kept = tabValue('refused');
-          const before = readAtom(kept) ?? null;
-          documentRuntime.registry.set(kept, 1);
-          return {
-            before,
-            after: readAtom(kept),
-            where: tabEntryAt('refused'),
-            scope: document.documentElement.dataset.lfPageScope,
-          };
-        }"""
-    )
+    tab_store = startup_readiness.kept_for_the_tab(page, "refused")
     # A served page keeps its browser state under its own scope (`data-lf-page-scope`),
     # and a tab whose storage is refused keeps it for the page's life.
-    scope = tab_store.pop("scope")
+    scope = page.locator("html").get_attribute("data-lf-page-scope")
     assert tab_store == {
         "before": None,
         "after": 1,
@@ -309,7 +296,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     """Chrome may not publish stale questions before the log has answered.
 
     The log has accepted the page's one suggestion. Holding the first replay makes the
-    dangerous interval deterministic: discussion stays available, but the leaf
+    dangerous interval deterministic: discussion stays available, but the Leaf icon
     claims no count, and the stale bulk action stays withheld. Replay then paints the
     accepted state, counts nothing on the user and offers no Accept all."""
     url = serve(SHORT_SUGGESTION)
@@ -332,8 +319,8 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     page.goto(url, wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     assert held, "the positive control did not hold the first state response"
-    # The leaf stands on every page, and claims no count before the log has answered:
-    # not the authored suggestion's 1, which the log has already decided.
+    # The Leaf icon stands on every page, and claims no count before the log has
+    # answered: not the authored suggestion's 1, which the log has already decided.
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
     # The blanket answer claims no action before the first state answer.
     expect_panel_offers(page, "blanket:accept", offered=False)
@@ -352,7 +339,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     held.pop(0).continue_()
     wait_until_ready(page)
     expect(page.locator("#sug")).to_have_attribute("data-lf-state", "accept")
-    # Nothing waits on the user, which the leaf says by counting nothing.
+    # Nothing waits on the user, which the Leaf icon says by counting nothing.
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
     expect_questions_answered(page, "1/1")
     expect_panel_offers(page, "blanket:accept", offered=False)
@@ -447,11 +434,14 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
         page.evaluate("() => getComputedStyle(document.body, '::after').content")
         == "none"
     )
-    # The deliberately empty registry has no $layer; unrelated startup failures
-    # must still reach the browser fixture.
+    # The deliberately empty registry has no $layer, whose `identity` each engine's
+    # TypeError names in its own words; unrelated startup failures must still reach
+    # the browser fixture.
     reported_browser_errors(
         page,
-        "page failed to start: Cannot read properties of undefined (reading 'generation')",
+        lambda problem: re.search(
+            r"page failed to start: .*\bidentity\b", said(problem) or ""
+        ),
     )
 
 
@@ -487,10 +477,14 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
         predicate=lambda message: "page failed to start" in message.text
     ):
         page.goto(
-            serve(
-                GENERIC_VISUAL_PAGE,
-                layer_registry=GENERIC_VISUAL_LAYER,
-                layer_widgets=visual_widgets(invalid_part_id=True),
+            asked_again(
+                serve(
+                    GENERIC_VISUAL_PAGE.replace(
+                        'id="visual"', 'id="visual" outer-part="two words"'
+                    ),
+                    layer_registry=GENERIC_VISUAL_LAYER,
+                    layer_widgets=GENERIC_VISUAL_WIDGETS,
+                )
             ),
             wait_until="load",
         )
@@ -526,6 +520,10 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
             predicate=lambda message: "read failed" in message.text
         ):
             page.goto(url, wait_until="load")
+        # The body's parse error, in this engine's words.
+        malformed = "read failed: " + page.evaluate(
+            "() => { try { JSON.parse('not-json'); } catch (error) { return error.message; } }"
+        )
         page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
         expect(panel_field(page)).to_have_attribute(
             "placeholder", re.compile("^Latest changes not shown — reload")
@@ -545,16 +543,14 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
                 for event in events_model.read_events(serve.page_dir)
                 if event["kind"] == "error"
             ],
-            lambda errors: any(
-                error.startswith("read failed: Unexpected token") for error in errors
-            ),
+            lambda errors: malformed in errors,
             failure="the malformed state body never reached the log",
         )
     finally:
         page.close()
     # As above: the malformed answer is given to every read, and the page keeps
     # asking, so the list is settled by the page ending rather than by a wait.
-    consume_browser_errors(page, "read failed: Unexpected token")
+    consume_browser_errors(page, malformed)
 
 
 def answer_as_another_runtime(page):
@@ -595,82 +591,6 @@ def restart_under_another_runtime(page, serve, answer=None):
     wait_until_ready(page)
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
-
-
-def reload_in_a_row(page, serve, waits, slow=()):
-    """Reloads Leaf asks for in a row: the tab's server restarted under another Leaf
-    (`answer_as_another_runtime`), and so did the server each of the documents the
-    first reloads bring first hears from, so each reloads too, while its arrival still
-    waits for its first answer and so before it has put the user back. `waits` runs
-    one step in each of those documents while it waits, so there is one reload more
-    than steps. `slow` numbers those documents, from 1, whose startup stays held
-    before anchoring becomes ready (by holding `/icon.svg`, as a widget slow to
-    upgrade also holds `startPage` in `leaf.ts`). Returns once the last reload has
-    landed."""
-    reloads = {"count": 0}
-    replaced = {"documents": 0}
-    # The answers each document the reloads bring asks for, by its number from 1, held
-    # until it has taken its step; from then on its answers go out as it asks.
-    held = {}
-    released = {"through": 0}
-
-    # Each reload asks for a new document; a rename of the entry the page makes is no
-    # new document.
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            replaced["documents"] += 1
-
-    def answer(route):
-        response = route.fetch()
-        route.fulfill(
-            response=response,
-            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
-        )
-
-    # A document's probe of its source, the registry at the server's root, settles
-    # that the runtime moved on, and the document reloads; every other answer to a
-    # document still to take a step waits, its own layer's registry among them.
-    def another_runtime(route):
-        if reloads["count"] > len(waits):
-            route.continue_()
-            return
-        if urlsplit(route.request.url).path == "/registry.json":
-            answer(route)
-            reloads["count"] += 1
-        elif released["through"] < replaced["documents"] == reloads["count"]:
-            held.setdefault(replaced["documents"], []).append(route)
-        else:
-            answer(route)
-
-    def hold_icon(route):
-        if replaced["documents"] not in slow:
-            route.continue_()
-
-    page.on("request", navigated)
-    page.route("**/api/**", another_runtime)
-    page.route("**/registry.json", another_runtime)
-    if slow:
-        page.route("**/icon.svg", hold_icon)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    for document, wait in enumerate(waits, start=1):
-        waiting = held.setdefault(document, [])
-        holding(page, waiting, 1, "the arriving document's first answer")
-        page.wait_for_function("() => document.readyState !== 'loading'")
-        wait()
-        with page.expect_navigation(wait_until="commit"):
-            released["through"] = document
-            while waiting:
-                answer(waiting.pop(0))
-    wait_until_ready(page)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    if slow:
-        page.unroute("**/icon.svg")
-    page.remove_listener("request", navigated)
 
 
 def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
@@ -731,12 +651,6 @@ NAME_AND_TOWN = (
     '<p id="later">Later.</p>'
 )
 
-# The checkpoint the tab keeps for the entry the page stands on, if any
-# (records/history.js).
-CHECKPOINT = """() => JSON.parse(sessionStorage.getItem(
-  document.documentElement.dataset.lfPageScope + 'lf-checkpoint:'
-  + navigation.currentEntry.key) ?? 'null')"""
-
 # The page going hidden, as when the user switches tabs; a hidden tab the browser
 # discards goes with no `pagehide`, so what the tab holds then is what its next load
 # finds.
@@ -744,17 +658,6 @@ SHOW_AS = """(state) => {
   Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
   document.dispatchEvent(new Event("visibilitychange"));
 }"""
-
-
-def carried_values(page):
-    """The values the entry's checkpoint carries, by control id, apart from the words
-    typed there it carries beside them."""
-    stored = page.evaluate(CHECKPOINT) or {}
-    return {
-        record["id"]: record.get("state", {}).get("value")
-        for record in stored.get("controls", [])
-        if "words" not in record
-    }
 
 
 def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
@@ -808,7 +711,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
     if by_leaf:
         response = route.fetch()
         registry = response.json()
-        registry["$layer"]["generation"] = "another"
+        registry["$layer"]["identity"] = "another"
         with page.expect_navigation(wait_until="commit"):
             route.fulfill(response=response, json=registry)
     else:
@@ -1246,6 +1149,14 @@ def test_a_reload_leaf_asked_for_that_the_page_s_prompt_holds_leaves_it_taking_t
     expect(who).to_have_value("Ada Lovelace")
 
 
+def check_interrupted_script(page, url):
+    """Firefox can warn when a reload cancels the script the test is holding."""
+    for problem in take_browser_errors(page):
+        assert is_problem(
+            problem, f"Loading failed for the <script> with source “{url}”"
+        ), problem
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
     request, serve, engine
@@ -1275,6 +1186,7 @@ def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
             )
         holding(page, held, 1, "the page's script")
+        interrupted = held[0].request.url
         expect(page.locator("#town")).to_have_value("Paris")
         page.locator("#town").click()
         page.reload(wait_until="commit")
@@ -1282,8 +1194,7 @@ def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
     wait_until_ready(page)
     expect(page.locator("#town")).to_have_value("Paris")
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
-    # Firefox says the script it was holding failed to load as the page left.
-    take_browser_errors(page)
+    check_interrupted_script(page, interrupted)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2231,7 +2142,7 @@ def test_a_page_that_starts_hidden_keeps_its_checkpoint(browser, serve):
         holding(page, module, 1, "the arriving document's entry module")
         page.wait_for_function("document.readyState !== 'loading'")
         assert page.evaluate("document.visibilityState") == "hidden"
-        stored = carried_values(page)
+        stored = checkpoint.carried_values(page)
     finally:
         page.unroute("**/leaf.js")
         for route in module:
@@ -2263,7 +2174,7 @@ def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser,
         page.wait_for_function("document.readyState !== 'loading'")
         page.mouse.click(10, 10)
         page.evaluate(SHOW_AS, "hidden")
-        hidden = carried_values(page)
+        hidden = checkpoint.carried_values(page)
         page.evaluate(SHOW_AS, "visible")
     finally:
         page.unroute("**/leaf.js")
@@ -2372,7 +2283,7 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Again."},
             )
     page.evaluate(SHOW_AS, "hidden")
-    assert carried_values(page).get("who") == "Grace"
+    assert checkpoint.carried_values(page)["who"] == "Grace"
 
 
 def scroll_away(page):
@@ -2388,19 +2299,14 @@ def scroll_away(page):
     page.wait_for_function("window.__lfWheeled === true")
 
 
-def reload_with_its_answers_held(page, serve, anchored=True):
-    """A reload Leaf asks for, as a server restarted under another Leaf causes, whose
-    document then waits on the server's answers, as on a slow server, with its runtime
-    started and, where `anchored`, the page's words anchored, so the document records
-    where the user is as it goes. Returns `release(again, then)`: `then()` runs, as a
-    reload the user asks for, say, and the document's waiting requests are answered, as
-    are those it makes from then on, as another Leaf would answer them where `again`,
-    which has it reload once more as Leaf asks; it returns once the document then
-    standing is ready, or at once where `presents` is false, as for a page that
-    reported a fault of its own."""
+def reload_with_its_answers_held(page, serve, *, hold_script=False):
+    """Hold the first answers to the document a runtime change brings. Wait for
+    anchoring unless the test asks to hold the page's script before anchoring.
+    Call release(again=True) to have the answers ask for a second reload. Otherwise
+    run then() before allowing the server to answer normally."""
     documents = {"count": 0, "again": False, "released": False}
     held = []
-    held_icons = []
+    scripts = []
 
     def navigated(request):
         if request.is_navigation_request() and request.frame == page.main_frame:
@@ -2425,33 +2331,22 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         else:
             route.continue_()
 
-    def hold_icon(route):
-        if documents["count"] == 1 and not documents["released"]:
-            held_icons.append(route)
-        else:
-            route.continue_()
-
     page.on("request", navigated)
     page.route("**/api/**", answer)
     page.route("**/registry.json", answer)
-    if not anchored:
-        page.route("**/icon.svg", hold_icon)
+    if hold_script:
+        page.route("**/held.js", scripts.append, times=1)
     with page.expect_navigation(wait_until="commit"):
         append_carried_log_record(
             serve.page_dir,
             {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
         )
     holding(page, held, 1, "the arriving document's first answer")
-    if anchored:
-        wait_for_check_api(page, "(api) => api.anchoringIsReady()")
+    if hold_script:
+        holding(page, scripts, 1, "the arriving document's page script")
+        assert not startup_readiness.anchoring_is_ready(page)
     else:
-        # The panel mounts in the task that begins the document's arrival (leaf.js),
-        # while holding `/icon.svg` keeps `startPage` paused before `setAnchoringReady`.
-        holding(page, held_icons, 1, "the arriving document's startup icon")
-        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
-        assert not page.evaluate(
-            "async () => (await window.__lfCheckApi()).anchoringIsReady()"
-        )
+        startup_readiness.anchoring_is_ready.wait(page)
 
     def answer_held(again):
         for route in held:
@@ -2459,14 +2354,8 @@ def reload_with_its_answers_held(page, serve, anchored=True):
                 another(route) if again else route.continue_()
             except Exception:
                 pass
-        if not again:
-            for route in held_icons:
-                try:
-                    route.continue_()
-                except Exception:
-                    pass
 
-    def release(again, then=lambda: None, presents=True):
+    def release(again, then=lambda: None):
         documents["again"] = again
         documents["released"] = True
         then()
@@ -2475,12 +2364,12 @@ def reload_with_its_answers_held(page, serve, anchored=True):
                 answer_held(True)
         else:
             answer_held(False)
-        if presents:
-            wait_until_ready(page)
+        wait_until_ready(page)
+        if scripts:
+            scripts[0].continue_()
+            check_interrupted_script(page, scripts[0].request.url)
         page.unroute("**/api/**")
         page.unroute("**/registry.json")
-        if not anchored:
-            page.unroute("**/icon.svg")
         page.remove_listener("request", navigated)
 
     return release
@@ -2846,7 +2735,7 @@ def test_the_first_startup_fault_names_the_page(browser, serve):
     page.wait_for_function("() => window.faulted")
     root = page.locator("html")
     expect(root).to_have_attribute("data-lf-startup-error", re.compile("first fault"))
-    assert root.evaluate("root => root.lfStartupException.message") == "first fault"
+    assert startup_readiness.startup_fault(page) == "first fault"
     expect(root).not_to_have_attribute("data-lf-interactive", "")
     reported_browser_errors(
         page, "Error: first fault", "Error: first fault", "Error: later fault"
@@ -2865,9 +2754,7 @@ def test_a_boot_that_fails_after_it_waits_names_the_startup_fault(browser, serve
     expect(root).to_have_attribute(
         "data-lf-startup-error", re.compile("dynamically imported module")
     )
-    assert "annotation-overlay" in root.evaluate(
-        "root => root.lfStartupException.message"
-    )
+    assert "annotation-overlay" in startup_readiness.startup_fault(page)
     consume_browser_errors(page, "dynamically imported module")
 
 
@@ -2917,7 +2804,11 @@ def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
     expect(page.locator("#words")).to_have_text("Words.")
     expect(page.locator("#written")).to_have_count(0)
     expect(page.locator(".lf-chrome").first).to_be_attached()
-    consume_browser_errors(page, "Failed to execute 'write' on 'Document'")
+    # Each engine says it ignored the write: Chromium "Failed to execute 'write' on
+    # 'Document': It isn't possible to write into a document from an
+    # asynchronously-loaded external script", Firefox "A call to document.write()
+    # from an asynchronously-loaded external script was ignored".
+    consume_browser_errors(page, "asynchronously-loaded external script")
 
 
 def test_a_page_the_suite_opens_has_read_the_log(browser, serve):
@@ -2950,16 +2841,22 @@ def test_a_page_the_suite_opens_has_read_the_log(browser, serve):
     expect(page.locator(panel_view("versions"))).to_be_visible()
 
 
-def test_unavailable_optional_user_view_checks_create_no_agent_work(browser, serve):
-    """Optional view checks cannot turn a failed module request into page debt."""
+def test_unavailable_inspection_probes_create_no_agent_work(browser, serve):
+    """A failed `/probes/view.js` load when About opens creates no agent debt."""
     page = browser.new_page()
     page.route("**/probes/view.js", refuse)
+    page.goto(serve(SUGGESTION_PAGE), wait_until="load")
+    wait_until_ready(page)
     with page.expect_event(
         "requestfailed",
         predicate=lambda request: request.url.endswith("/probes/view.js"),
     ):
-        page.goto(serve(SUGGESTION_PAGE), wait_until="load")
-    wait_until_ready(page)
+        panel_control(page, "inspection").click()
+    dialog = page.get_by_role("dialog", name="About this page", exact=True)
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Layout probes unavailable")
+    page.keyboard.press("Escape")
+    expect(dialog).not_to_be_visible()
     with sending(page, "the suggestion decision"):
         page.locator(
             "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"

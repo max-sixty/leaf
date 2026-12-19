@@ -67,12 +67,16 @@ import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import { pageControlsChanged } from "../base/page-controls.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
+import { createStateAtom } from "../base/state-atom.js";
 import type { ServedState } from "../../types/contract.js";
 
-export const UPGRADE = "lf-upgraded";
+// Whether the page has upgraded, for a reading that follows it through `get`, as the
+// page's status does (panel/page-status.js): the stamp's one writer sets both.
+const upgraded = createStateAtom(false);
+export const upgradedAtom = upgraded.atom;
 export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
-  document.dispatchEvent(new Event(UPGRADE));
+  upgraded.set(true);
 }
 // The stamp is written here and nowhere else, and never taken back, so the promise it
 // resolves answers every later waiter too.
@@ -285,7 +289,7 @@ export const PRESENTATION = "lf-presentation";
 
 // Tell page scripts and widgets that Leaf has drawn the page, after startup and after
 // each in-place revision, so they can bind to the new DOM.
-const PAGE_INTERFACE = "lf-page-interface";
+export const PAGE_INTERFACE = "lf-page-interface" satisfies keyof DocumentEventMap;
 export function announcePageInterface() {
   document.dispatchEvent(new Event(PAGE_INTERFACE));
 }

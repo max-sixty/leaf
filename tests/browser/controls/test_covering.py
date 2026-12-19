@@ -2,6 +2,7 @@
 an open view, separate scrolling, and where selection stops."""
 
 import pytest
+from in_page import thread_reading
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import ONE_QUESTION, toggle_on_me
@@ -54,13 +55,7 @@ def test_a_selection_that_reaches_the_layer_stops_at_the_page(browser, serve):
     url = serve(LONG_PAGE, anchored=[("p40", "Paragraph 40.")])
     page = open_page(browser, url)
     resized(page, 1200, 900)
-    thread = page.evaluate(
-        """async () => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          return readThreads(readAtom).threads[0].id;
-        }"""
-    )
+    thread = thread_reading.thread_ids(page)[0]
     open_panel_thread(page, thread)
 
     aim = page.evaluate(
@@ -97,8 +92,17 @@ def test_a_selection_that_reaches_the_layer_stops_at_the_page(browser, serve):
     open_layer = page.evaluate(
         """() => {
           const said = '.lf-thread-quote, .lf-msg-body';
+          // The used value: Chromium computes `user-select` as inherited, and Firefox
+          // leaves a child `auto`, which takes its parent's.
+          const used = (el) => {
+            for (let at = el; at; at = at.parentElement) {
+              const value = getComputedStyle(at).userSelect;
+              if (value !== 'auto') return value;
+            }
+            return 'auto';
+          };
           return [...document.querySelector('.lf-chrome').querySelectorAll('*')]
-            .filter((el) => getComputedStyle(el).webkitUserSelect !== 'none')
+            .filter((el) => used(el) !== 'none')
             .filter((el) => !el.closest(said))
             .map((el) => (el.className || el.tagName).toString().trim().split(/\\s+/)[0]);
         }"""

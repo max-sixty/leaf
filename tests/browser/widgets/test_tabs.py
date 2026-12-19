@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import widgets_tabs
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, live_url, panel_comment
@@ -34,7 +35,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
@@ -76,8 +77,10 @@ def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, ser
     )
 
 
-def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
-    """Only adjacent pointer selections travel; a new input retargets or ends the cue."""
+def test_pointer_tab_underline_moves_without_delaying_the_view(chromium_browser, serve):
+    """Only adjacent pointer selections travel; a new input retargets or ends the cue.
+    Firefox draws no travel, since it transitions no `anchor()` position
+    (`browser/browser-support.md`, "Tab underline travel between anchors")."""
     source = leaf_page(
         "Selection motion",
         '<h1>Selection motion</h1><section><lf-tabs id="moving-tabs">'
@@ -92,7 +95,7 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
         head="<style>#moving-tabs { max-width:480px }</style>",
     )
     page = open_page(
-        browser,
+        chromium_browser,
         serve(source),
         init_script="""document.addEventListener('transitionrun', event => {
           if (!event.target.matches('.lf-tab-selection')) return;
@@ -199,26 +202,14 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
     and hides nothing. In forced colors only the selected tab's name is marked."""
     page = open_page(browser, serve(ROOT_TABS_PAGE) + "#plan-tab")
     resized(page, 1280, 720)
-    READ = """async () => {
-      const geometry = await window.__lfCheckApi();
-      const strip = document
-        .querySelector('#root-tabs > .lf-tabstrip').getBoundingClientRect();
-      const behind = document.querySelector('#plan-stages h2');
-      return {
-        strip: {top: strip.top, bottom: strip.bottom},
-        behind: behind.getBoundingClientRect().toJSON(),
-        band: geometry.visibleBand(document.scrollingElement, behind).top,
-        shown: geometry.shownRect(behind, new Map())?.top,
-      };
-    }"""
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
-    at_top = page.evaluate(READ)
+    at_top = widgets_tabs.strip_over_heading(page)
     assert at_top["shown"] == pytest.approx(at_top["behind"]["top"], abs=0.5), at_top
     # Stick the strip, then scroll the heading half under it.
     page.evaluate("scrollTo({top: 600, behavior: 'instant'})")
     scroll_settled(page)
-    at = page.evaluate(READ)
+    at = widgets_tabs.strip_over_heading(page)
     page.evaluate(
         "y => scrollTo({top: y, behavior: 'instant'})",
         page.evaluate("scrollY")
@@ -227,7 +218,7 @@ def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
         + at["behind"]["height"] / 2,
     )
     scroll_settled(page)
-    stuck = page.evaluate(READ)
+    stuck = widgets_tabs.strip_over_heading(page)
     # Stuck at the window's top, where no chrome stands above it.
     assert stuck["strip"]["top"] == pytest.approx(0, abs=0.5), stuck
     assert stuck["behind"]["top"] < stuck["strip"]["bottom"] < stuck["behind"]["bottom"]
@@ -287,7 +278,7 @@ def _stacked_headers(browser, serve, flow):
                 + f'<lf-tabs id="tabs"{in_flow}>'
                 '<lf-tab id="diff-tab" label="Diff"><lf-diff id="patch"><pre>'
                 + patch
-                + '</pre></lf-diff><lf-diff id="wide" overflow="scroll"><pre>'
+                + '</pre></lf-diff><lf-diff id="wide"><pre>'
                 + short
                 + '</pre></lf-diff></lf-tab><lf-tab id="notes-tab" label="Notes">'
                 "<p>Notes.</p></lf-tab></lf-tabs>"
@@ -330,33 +321,7 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
     counts the strip. Focus moving on from the file header into its code, a tab stop
     since it scrolls sideways, clears the header."""
     page = _stacked_headers(browser, serve, flow)
-    read = page.evaluate(
-        """async () => {
-        const geometry = await window.__lfCheckApi();
-        const box = (el) => el.getBoundingClientRect();
-        const strip = document.querySelector('#tabs > .lf-tabstrip');
-        const diff = document.querySelector('lf-diff');
-        const head = diff.querySelector('.lf-diff-file > details > summary');
-        const row = [...diff.querySelectorAll('[data-line]')][150];
-        row.scrollIntoView({block: 'start', behavior: 'instant'});
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        // The header's stated height, `--lf-diff-head-h` as its block size resolves it.
-        const stated = parseFloat(getComputedStyle(head).blockSize);
-        const landed = {strip: box(strip).bottom, head: box(head).bottom, row: box(row).top,
-            stated};
-        // Half a row under the diff's header.
-        document.scrollingElement.scrollTop += box(row).top - box(head).bottom
-            + box(row).height / 2;
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        return {
-            landed,
-            strip: {top: box(strip).top, bottom: box(strip).bottom},
-            head: {top: box(head).top, bottom: box(head).bottom},
-            row: {top: box(row).top, bottom: box(row).bottom},
-            shown: geometry.shownRect(row, new Map())?.top,
-        };
-    }"""
-    )
+    read = widgets_tabs.line_under_header(page)
     assert read["head"]["top"] == pytest.approx(read["strip"]["bottom"], abs=0.5), read
     landed = read["landed"]
     assert landed["head"] == pytest.approx(
@@ -649,7 +614,7 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
         layout="workspace",
     )
     page = browser.new_page(viewport={"width": 900, "height": 600})
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send("Audits.enable")
     issues = []
     cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))
@@ -1604,8 +1569,12 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(row("untouched")).to_have_accessible_description("To answer")
     expect(row("notes").locator(".lf-tab-status")).to_have_count(0)
     expect(answer("notes")).to_have_count(0)
+    # Rows keep their height within less than either engine's layout unit (1/64 or
+    # 1/60 px), since Firefox hands Playwright a box's edges in float32: a 50.983 px
+    # row reads 50.98334 at one place and 50.98333 at another.
     height = row("untouched").bounding_box()["height"]
     assert row("notes").bounding_box()["height"] < height
+    kept = pytest.approx(height, abs=0.01)
 
     row("answered").click()
     with sending(page, "the answered part's pick"):
@@ -1617,7 +1586,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(row("answered")).to_have_accessible_description("Answered")
     name = row("answered").locator(".lf-tab-name").bounding_box()
     assert answer("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
-    assert row("answered").bounding_box()["height"] == height
+    assert row("answered").bounding_box()["height"] == kept
 
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"element": "sent-ask"})
@@ -1625,7 +1594,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(answer("sent")).to_have_text("")
     expect(row("sent")).to_have_accessible_name("Sent")
     expect(row("sent")).to_have_accessible_description("On Claude")
-    assert row("sent").bounding_box()["height"] == height
+    assert row("sent").bounding_box()["height"] == kept
     one_column()
 
     row("reopened").click()
@@ -1635,7 +1604,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     undo(page)
     status("reopened", "inbox")
     expect(answer("reopened")).to_have_text("")
-    assert row("reopened").bounding_box()["height"] == height
+    assert row("reopened").bounding_box()["height"] == kept
 
     # The bar marks the active part. Opening the drawer reveals the same column of icons.
     resized(page, 390, 800)

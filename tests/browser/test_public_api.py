@@ -3,7 +3,8 @@
 import json
 
 import pytest
-from interact_support import add_test_widget
+from in_page import landing, public_api, widget_preparation
+from interact_support import WIDGET_FIXTURES, add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page
@@ -13,7 +14,9 @@ from leaf.source.render_probes import (
     HANDOVER_DEADLINE_MS,
     RENDER_VIEWPORT,
     SERVED_TIMEOUT_MS,
+    close_render_page,
     observe_output_documents,
+    output_values,
     rendered,
     wait_until_ready,
 )
@@ -38,68 +41,52 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
         assert problem["name"] == "SyntaxError"
         assert "setRuntimeRootStyle" in problem["message"]
     with subtests.test("formatted words"):
-        readings = page.evaluate("""async () => {
-          const {readAtom, says} = await import('/runtime/widget-api.js');
-          return lfUnwatched(() => {
-            const cases = {
-              divs: '<div>Step one</div><div>Step two</div>',
-              indented: '<div>Step one</div>\\n  <div>Step two</div>',
-              pre: '<p>Apply:</p><pre>a: 1\\n  b: 2</pre>',
-              preWrap: '<div style="white-space:pre-wrap">a: 1\\n  b: 2</div>',
-              preLine: '<div style="white-space:pre-line">a:  1  \\n  b: 2</div>',
-              table: '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>',
-              list: '<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>',
-              inline: '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
-              br: 'Line one<br>Line two',
-              island: '<div>Intro <span data-lf-markdown-words><strong>bold</strong> tail</span> rest</div>',
-              inlineDiv: '<div style="display:inline">Alpha</div><div style="display:inline">beta</div>',
-              blockSpan: '<span style="display:block">Alpha</span><span style="display:block">beta</span>',
-              ruby: '<p>Use <ruby>漢<rt>kan</rt></ruby> here.</p>',
-              chrome: '<p>Apply <b>these settings</b><span class="lf-ui">1 comment</span>.</p>',
-            };
-            return Object.fromEntries(Object.entries(cases).map(([name, html]) => {
-              const root = document.createElement('section');
-              root.innerHTML = html;
-              document.body.append(root);
-              const lines = says(readAtom, root, {format: 'lines'});
-              root.querySelectorAll('.lf-ui').forEach(node => node.remove());
-              const shown = root.innerText;
-              root.remove();
-              // Lines keeps boundaries, not the browser's extra paragraph spacing.
-              const normalize = text => text.replace(/\\n{2,}/g, '\\n');
-              return [name, {lines: normalize(lines), shown: normalize(shown)}];
-            }));
-          });
-        }""")
+        readings = public_api.formatted_lines(
+            page,
+            {
+                "divs": "<div>Step one</div><div>Step two</div>",
+                "indented": "<div>Step one</div>\n  <div>Step two</div>",
+                "pre": "<p>Apply:</p><pre>a: 1\n  b: 2</pre>",
+                "preWrap": '<div style="white-space:pre-wrap">a: 1\n  b: 2</div>',
+                "preLine": '<div style="white-space:pre-line">a:  1  \n  b: 2</div>',
+                "table": "<table><tr><td>a</td><td>b</td></tr>"
+                "<tr><td>c</td><td>d</td></tr></table>",
+                "list": "<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>",
+                "inline": '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
+                "br": "Line one<br>Line two",
+                "island": "<div>Intro <span data-lf-markdown-words><strong>bold</strong>"
+                " tail</span> rest</div>",
+                "inlineDiv": '<div style="display:inline">Alpha</div>'
+                '<div style="display:inline">beta</div>',
+                "blockSpan": '<span style="display:block">Alpha</span>'
+                '<span style="display:block">beta</span>',
+                "ruby": "<p>Use <ruby>漢<rt>kan</rt></ruby> here.</p>",
+                "chrome": '<p>Apply <b>these settings</b><span class="lf-ui">'
+                "1 comment</span>.</p>",
+            },
+        )
         assert {name: value["lines"] for name, value in readings.items()} == {
             name: value["shown"] for name, value in readings.items()
         }
     with subtests.test("landing room"):
-        initial = page.evaluate("""async () => {
-          const {landingInsets} = await window.__lfWidgetApi();
-          const before = landingInsets(document.documentElement).top;
+        # The room a landing leaves at the window's top (`landing.band`), which
+        # `landingInsets` states for the root.
+        initial = landing.band(page)["top"]
+        page.evaluate("""() => {
           const make = (id, height) => {
             const header = document.createElement('div');
             header.id = id;
             header.style.cssText = `position:fixed; height:${height}px`;
             header.toggleAttribute('data-lf-root-header', true);
             document.querySelector('main').append(header);
-            return header;
           };
-          const first = make('package-header-one', 19);
-          const second = make('package-header-two', 31);
-          return before;
+          make('package-header-one', 19);
+          make('package-header-two', 31);
         }""")
 
         def added():
             rendered(page)
-            return (
-                page.evaluate("""async () => {
-              const {landingInsets} = await window.__lfWidgetApi();
-              return landingInsets(document.documentElement).top;
-            }""")
-                - initial
-            )
+            return landing.band(page)["top"] - initial
 
         assert added() == pytest.approx(50)
         page.locator("#package-header-one").evaluate("el => el.style.height = '43px'")
@@ -120,7 +107,20 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
         assert added() == pytest.approx(0)
 
 
+OUTPUT_PROOF_MODULE = (WIDGET_FIXTURES / "output-proof.js").read_text()
+
+
+def output_proof(value):
+    """An `lf-output-proof` whose second output is `value`."""
+    return (
+        f"<lf-output-proof id=\"proof\" output='{json.dumps(value)}'>"
+        "Output example.</lf-output-proof>"
+    )
+
+
 def output_package(path, value):
+    """A package whose `lf-output-proof` declares a count output, with an example whose
+    second output is `value`."""
     tag = "lf-output-proof"
     add_test_widget(path, tag, upgrade=True)
     registry_path = path / "registry.json"
@@ -139,87 +139,21 @@ def output_package(path, value):
         }
     }
     registry[tag]["outputs"] = {"count": {"contract": "count"}}
-    registry[tag]["example"] = (
-        '<lf-output-proof id="proof">Output example.</lf-output-proof>'
-    )
+    registry[tag]["attributes"]["properties"]["output"] = {"type": "string"}
+    registry[tag]["example"] = output_proof(value)
     registry_path.write_text(json.dumps(registry))
-    module = f"""import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, Busy, drawRoot, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
-
-const STEPS = [{{count: 2}}, {json.dumps(value)}, null];
-const Msg = UiSchema.TaggedEnum({{ Step: {{}} }});
-const StepThrough = Mount.makeStream(
-  "test/OutputProofStep",
-  {{ args: {{}} }},
-  () =>
-    Stream.callback((out) =>
-      Effect.gen(function* () {{
-        let frame = 0;
-        let left = STEPS.length - 1;
-        const advance = () => {{
-          frame = 0;
-          Queue.offerUnsafe(out, Msg.Step());
-          left -= 1;
-          if (left > 0) frame = requestAnimationFrame(advance);
-        }};
-        frame = requestAnimationFrame(advance);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {{
-            if (frame) cancelAnimationFrame(frame);
-          }}),
-        );
-      }}),
-    ),
-);
-
-const OutputProof = Html.component({{
-  name: "OutputProof",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({{ step: Schema.Number }}),
-  message: Msg,
-  reads: {{
-    output: {{
-      provider: WidgetOutput,
-      optional: true,
-      report: (model) => ({{ count: STEPS[model.step] ?? null }}),
-    }},
-  }},
-}}).make({{
-  init: () => ({{ step: 0 }}),
-  update: {{
-    Step: ($) =>
-      $.model.step + 1 < STEPS.length
-        ? $.evolve({{ step: $.model.step + 1 }})
-        : $,
-  }},
-  view: (h, model) => drawRoot(h, (root) => root.children(h.span.onMount(StepThrough({{}})).children(
-    model.step + 1 < STEPS.length && Busy(h, {{}}),
-    "Output example.",
-  ))),
-}});
-
-export default defineWidget("lf-output-proof", OutputProof);
-"""
-    (path / "widgets/lf-output-proof.js").write_text(module)
-    return module
+    (path / "widgets/lf-output-proof.js").write_text(OUTPUT_PROOF_MODULE)
 
 
 def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
     tmp_path, browser, serve
 ):
     package = tmp_path / "output-package"
-    module = output_package(package, {"count": 2})
+    output_package(package, {"count": 2})
     url = serve(
-        leaf_page(
-            "Page output",
-            '<lf-output-proof id="proof">Output example.</lf-output-proof>',
-        ),
+        leaf_page("Page output", output_proof({"count": "wrong"})),
         packages=(package,),
-        page_files={
-            "widgets/lf-output-proof.js": module.replace(
-                '{"count": 2}', '{"count": "wrong"}'
-            )
-        },
+        page_files={"widgets/lf-output-proof.js": OUTPUT_PROOF_MODULE},
     )
     artifact = read_artifact(serve.page_dir, 1)
     pages = []
@@ -264,6 +198,39 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     )
     assert complete
     assert not [f for f in findings if f.severity == "error"]
+
+
+def test_output_capture_survives_navigation_during_the_entry_read(
+    browser, serve, monkeypatch, tmp_path
+):
+    package = tmp_path / "output-package"
+    output_package(package, {"count": 2})
+    url = serve(
+        leaf_page("Page output", output_proof({"count": 3})), packages=(package,)
+    )
+    replacement = url.partition("?")[0] + "?replacement"
+    page = browser.unwatched.new_page()
+    observe_output_documents(page)
+    frame = page.main_frame
+    evaluate = frame.evaluate
+
+    def replace_during_read(expression):
+        # Keep the first read pending until navigation destroys its context.
+        patch.undo()
+        return evaluate("url => new Promise(() => location.replace(url))", replacement)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(frame, "evaluate", replace_during_read)
+            page.goto(url, wait_until="commit")
+            page.wait_for_url(replacement)
+        wait_until_ready(page)
+        assert [report["value"] for report in output_values(page)] == [
+            {"count": 2},
+            {"count": 3},
+        ]
+    finally:
+        close_render_page(page)
 
 
 @pytest.mark.parametrize("reader", ["page", "widgets"])
@@ -372,10 +339,7 @@ def test_page_output_declaration_keeps_its_owner_beside_the_package_implementati
     if override == "contract":
         registry = {"$data": registry["$data"]}
     url = serve(
-        leaf_page(
-            "Page output contract",
-            '<lf-output-proof id="proof">Output example.</lf-output-proof>',
-        ),
+        leaf_page("Page output contract", output_proof({"count": 2})),
         packages=(package,),
         page_files={"registry.json": json.dumps(registry)},
     )
@@ -412,37 +376,7 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     tag = "lf-pending-proof"
     add_test_widget(package, tag, upgrade=True)
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        'import { PendingTaskEvent } from "/runtime/lib/pending-task.js";\n'
-        "const DrawLater = Mount.make(\n"
-        '  "test/PendingProof",\n'
-        "  { args: {} },\n"
-        "  (node) =>\n"
-        "    Effect.sync(() => {\n"
-        f'      const host = node.closest("{tag}");\n'
-        "      if (!host) return Component.noop;\n"
-        "      const held = Promise.withResolvers();\n"
-        "      window.releaseDrawing = held.resolve;\n"
-        "      const drawing = held.promise.then(() => { node.textContent = 'Drawn.'; });\n"
-        "      host.dispatchEvent(new PendingTaskEvent(drawing));\n"
-        "      return Component.noop;\n"
-        "    }),\n"
-        ");\n"
-        "const PendingProof = Html.component({\n"
-        '  name: "PendingProof",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.children(h.span.onMount(DrawLater({})).children("Drawing.")),\n'
-        "    ),\n"
-        "});\n"
-        f'export default defineWidget("{tag}", PendingProof);\n'
+        (WIDGET_FIXTURES / "pending-proof.js").read_text()
     )
     url = serve(
         leaf_page("Pending", f'<{tag} id="proof">Drawing.</{tag}>'),
@@ -451,14 +385,13 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     page = browser.new_page()
     page.goto(url)
     page.wait_for_function("() => typeof window.releaseDrawing === 'function'")
-    pending = """async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending
-        .some((region) => region.startsWith('widget:proof:render'))"""
-    assert page.evaluate(pending), "the page must hold the widget's drawing"
+    assert widget_preparation.drawings_pending(page, "proof"), (
+        "the page must hold the widget's drawing"
+    )
     page.evaluate("releaseDrawing()")
     wait_until_ready(page)
     assert page.locator("#proof").text_content() == "Drawn."
-    assert not page.evaluate(pending)
+    assert not widget_preparation.drawings_pending(page, "proof")
 
 
 # A widget that moves its authored children into its declared shadow tree as it mounts.
@@ -471,41 +404,7 @@ SHADOW_STAGE = {
         "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
     }
 }
-SHADOW_STAGE_MODULE = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageNow = Mount.make(
-  'test/ShadowStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-shadow-stage');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const ShadowStage = Html.component({
-  name: 'ShadowStage',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-shadow-stage', ShadowStage);
-"""
+SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 
 
 def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
@@ -532,14 +431,7 @@ def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
     expect(shadow_a).to_be_visible()
     expect(shadow_b).to_have_attribute("hidden", "")
     expect(shadow_b).to_be_hidden()
-    page.evaluate(
-        """async () => {
-          const {reveal} = await window.__lfCheckApi();
-          const {retainUserIntent} = await window.__lfWidgetApi();
-          const target = document.querySelector("#host").shadowRoot.querySelector("#shadow-target");
-          await reveal(target, retainUserIntent()).ready;
-        }"""
-    )
+    public_api.reveal(page.locator("#shadow-target"))
     expect(shadow_b).to_be_visible()
     expect(shadow_a).to_have_attribute("hidden", "")
     expect(shadow_a).to_be_hidden()

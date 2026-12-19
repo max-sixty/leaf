@@ -1,6 +1,7 @@
 """Opaque sample exposure uses current native clipping and parent admission."""
 
 import pytest
+from in_page import frame_visibility
 from playwright.sync_api import expect
 from render_harness import (
     leaf_page,
@@ -56,33 +57,28 @@ def test_sample_admission_follows_parent_inertness_and_native_modal(browser, ser
         '<dialog id="modal"><button>Modal action</button></dialog>',
         "",
     )
-    child.evaluate("""async () => {
-      const module = await window.__lfCheckApi();
-      window.sampleIsVisible = () => module.frameVisibility().visible;
-      window.sampleCurrentReading = module.readSampleVisibility;
-    }""")
-    child.wait_for_function("sampleIsVisible()")
+    frame_visibility.visible_is.wait(child, True)
 
     page.locator("#owner").evaluate("owner => owner.inert = true")
-    child.wait_for_function("!sampleIsVisible()")
+    frame_visibility.visible_is.wait(child, False)
     page.locator("#owner").evaluate("owner => owner.inert = false")
-    child.wait_for_function("sampleIsVisible()")
+    frame_visibility.visible_is.wait(child, True)
 
     page.locator("#owner").evaluate("owner => owner.style.visibility = 'hidden'")
-    assert not child.evaluate("sampleCurrentReading()")["visible"]
+    assert not frame_visibility.sample_reading(child)["visible"]
     page.locator("#owner").evaluate("owner => owner.style.visibility = ''")
-    assert child.evaluate("sampleCurrentReading()")["visible"]
+    assert frame_visibility.sample_reading(child)["visible"]
     page.locator("#owner").evaluate(
         "owner => owner.setAttribute('aria-hidden', 'true')"
     )
-    assert not child.evaluate("sampleCurrentReading()")["visible"]
+    assert not frame_visibility.sample_reading(child)["visible"]
     page.locator("#owner").evaluate("owner => owner.removeAttribute('aria-hidden')")
-    assert child.evaluate("sampleCurrentReading()")["visible"]
+    assert frame_visibility.sample_reading(child)["visible"]
 
     page.locator("#modal").evaluate("modal => modal.showModal()")
-    child.wait_for_function("!sampleIsVisible()")
+    frame_visibility.visible_is.wait(child, False)
     page.locator("#modal").evaluate("modal => modal.close()")
-    child.wait_for_function("sampleIsVisible()")
+    frame_visibility.visible_is.wait(child, True)
     _expect_news(child)
 
 
@@ -151,9 +147,7 @@ def test_a_turned_sample_reads_the_part_of_its_window_the_user_sees(browser, ser
       return { cut: -frame.getBoundingClientRect().top, width: frame.offsetWidth,
                height: frame.offsetHeight, left: frame.clientLeft, top: frame.clientTop };
     }""")
-    reading = child.evaluate(
-        "async () => (await window.__lfCheckApi()).readSampleVisibility()"
-    )
+    reading = frame_visibility.sample_reading(child)
     assert reading["visible"], reading
     assert [reading[edge] for edge in ("left", "top", "right", "bottom")] == (
         pytest.approx(

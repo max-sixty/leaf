@@ -20,18 +20,23 @@ import { servedActivity, servedReading } from "../served.mjs";
 // work it had in hand gone quiet, or stopped with its turn; away between turns, or away
 // with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
-const TERMINAL = { state: "running", reason: "terminal", next_actor: "user" };
-const READY = { presence: "here", state: "waiting", next_actor: "agent" };
+const TERMINAL = { state: "running", intervention: "terminal" };
+const READY = { presence: "here", state: "waiting" };
 const QUIET = {
   presence: "here",
   state: "stalled",
   reason: "quiet",
-  next_actor: "agent",
 };
 const STOPPED = { ...QUIET, reason: "stopped" };
-const AWAY = { presence: "away", state: "waiting", next_actor: "agent" };
-const STRANDED = { ...AWAY, state: "stalled", reason: "stopped", next_actor: "user" };
+const AWAY = { presence: "away", state: "waiting" };
+const STRANDED = {
+  ...AWAY,
+  state: "stalled",
+  reason: "stopped",
+  intervention: "nudge",
+};
 const GONE = { presence: "gone" };
+const RECLAIM = { ...GONE, state: "waiting", intervention: "reclaim" };
 const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
@@ -213,6 +218,14 @@ test("away asks for a nudge only once an update is stranded", () => {
     "Not answering — nudge the terminal",
     "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
   ]);
+  // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
+  assert.deepEqual(
+    said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
+    [
+      "Not answering — nudge the terminal",
+      "Last checked in 20m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+    ],
+  );
 });
 
 test("each reading the user acts on differently has a kind of its own", () => {
@@ -247,9 +260,9 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(idle.tone, "");
   assert.equal(idle.asks, false);
 
-  // Unanswered updates on an unheld local page raise the leaf to amber and ask; a
+  // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
-  const waiting = pageStatus(readAtom, state({ ...GONE, answers: [{ id: "u1" }] }));
+  const waiting = pageStatus(readAtom, state(RECLAIM));
   assert.equal(waiting.kind, "unheld");
   assert.equal(waiting.tone, "away");
   assert.equal(waiting.asks, true);
@@ -258,7 +271,7 @@ test("a page nobody holds says so without the agent", () => {
     "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
   );
   const hosted = pageStatus(readAtom, {
-    ...state({ ...GONE, answers: [{ id: "u1" }] }),
+    ...state(RECLAIM),
     agent: "Agent",
     publication: { agent: "Agent" },
   });
@@ -413,7 +426,7 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(asks({ ...READY, detail: "", counts: { undelivered: 1 } }), false);
   assert.equal(asks({ ...QUIET, ts: minutesAgo(20) }), false);
   assert.equal(asks(GONE), false);
-  assert.equal(asks({ ...GONE, answers: [{ id: "u1" }] }), true);
+  assert.equal(asks(RECLAIM), true);
   // A server that went away reconnects by itself; a refused key waits on the user.
   const reached = (reach) =>
     statusModel(pageStatus(readAtom, null, { reach }), NO_ON_LISTS, "Claude").asks;

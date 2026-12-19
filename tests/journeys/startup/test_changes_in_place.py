@@ -16,10 +16,10 @@ from browser.startup.test_changes_in_place import (
     visibility,
     wait_for_seen,
 )
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
-    RELEASE_FOCUS,
     compare_with,
     expect_panel_says,
     open_page,
@@ -214,7 +214,7 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
         f"a gap the walk is on is out of view: {stops}"
     )
     expect(page.locator("#more")).to_have_attribute("open", "")
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     # A bar stands only while its block is near the window.
     page.evaluate("() => scrollTo(0, 0)")

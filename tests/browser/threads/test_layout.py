@@ -7,7 +7,13 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from interact_support import PLUGIN_ROOT, append_carried_log_record, record_claim
+from in_page import threads_layout
+from interact_support import (
+    PLUGIN_ROOT,
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    record_claim,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -17,6 +23,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     LONG_PAGE,
+    allow_clipboard,
     example_media,
     holding,
     leaf_page,
@@ -45,7 +52,7 @@ from browser.threads import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, chromium_alone
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -217,7 +224,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     root = panel_comment(serve.page_dir, "Can it **wait**?", {"element": "lede"})
     source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away"
     append_agent_reply(serve.page_dir, root, source)
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
     page.locator(".lf-margin-marker").first.click()
     card = page.locator(".lf-margin-preview .lf-page-thread")
@@ -263,10 +270,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     selected = page.evaluate("getSelection().toString()")
     assert selected and selected != source
     page.keyboard.press("ControlOrMeta+c")
-    page.wait_for_function(
-        "words => navigator.clipboard.readText().then((now) => now === words)",
-        arg=selected,
-    )
+    assert page.evaluate("navigator.clipboard.readText()") == selected
 
 
 def test_touch_message_controls_show_without_replaying_a_fade(browser, serve):
@@ -818,6 +822,7 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     ]
     assert not reached, reached
     if engine == "browser":
+        chromium_alone(page, "draws a select with appearance: base-select")
         assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
             "chromeSelect"
         ]
@@ -980,41 +985,9 @@ def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(serve, tmp_path, b
     look = tmp_path / "look"
     (look / "widgets").mkdir(parents=True)
     (look / "registry.json").write_text(json.dumps({"lf-idiom-tree": declaration}))
-    (look / "widgets" / "lf-idiom-tree.js").write_text("""
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageIdioms = Mount.make(
-  'test/IdiomTreeStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-idiom-tree');
-      if (!host || host.shadowRoot) return Component.noop;
-      const facts = document.createElement('dl');
-      facts.className = 'lf-facts';
-      facts.append(document.createElement('dt'), document.createElement('dd'));
-      facts.firstChild.textContent = 'Owner';
-      facts.lastChild.textContent = 'Imani';
-      shadowStage(host, [facts]);
-      return Component.noop;
-    }),
-);
-
-const IdiomTree = Html.component({
-  name: 'IdiomTree',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageIdioms({})))),
-});
-
-export default defineWidget('lf-idiom-tree', IdiomTree);
-""")
+    (look / "widgets" / "lf-idiom-tree.js").write_text(
+        (WIDGET_FIXTURES / "idiom-tree.js").read_text()
+    )
     (look / "defaults.css").write_text(
         ".lf-tag { background-color: rgb(0, 128, 0); }\n"
         "dt { color: rgb(0, 0, 255); }\n"
@@ -1264,43 +1237,7 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
         browser,
         serve(leaf_page("t", "<h1>t</h1><section id=s><p>words</p></section>")),
     )
-    surface = page.evaluate("""async () => {
-        const {chromeSheet: sheet, chromeSharedClasses: declared} =
-            await window.__lfCheckApi();
-        const classes = sel => [...(sel || "").matchAll(/\\.([A-Za-z0-9_-]+)/g)].map(m => m[1]);
-        const scoped = new Set(), unscoped = new Set(), themed = new Set();
-        const collect = (rules, into, privateRules = null) => { for (const r of rules) {
-            if (r instanceof CSSScopeRule) {
-                if (privateRules) collect(r.cssRules, privateRules, privateRules);
-            }
-            else if (r.selectorText) classes(r.selectorText).forEach(c => into.add(c));
-            else if (r.cssRules) collect(r.cssRules, into, privateRules); } };
-        collect(sheet.cssRules, unscoped, scoped);
-        unscoped.delete("lf-chrome");
-        for (const other of [...document.styleSheets, ...document.adoptedStyleSheets]
-                 .filter(s => s !== sheet))
-            collect(other.cssRules, themed);
-        const probe = document.createElement("div"), plain = document.createElement("div");
-        const worn = [...scoped].filter(c => !declared.includes(c) && !themed.has(c));
-        probe.className = worn.join(" ");
-        probe.textContent = plain.textContent = "probe";
-        // A block after both, so neither twin stands at the section's edge, where the
-        // theme trims a margin whichever classes it wears.
-        const after = document.createElement("p");
-        after.textContent = "after";
-        document.getElementById("s").append(plain, probe, after);
-        const cs = el => { const c = getComputedStyle(el), out = {};
-                           for (const p of c) out[p] = c.getPropertyValue(p); return out; };
-        const a = cs(probe), b = cs(plain);
-        const body = document.createElement("div");
-        body.className = "lf-msg-body";
-        body.textContent = "Authored thread words";
-        document.getElementById("s").append(body);
-        return { worn, unscoped: [...unscoped], declared: [...declared],
-                 moved: Object.keys(a).filter(p => a[p] !== b[p]),
-                 bodySelection: getComputedStyle(body).userSelect,
-                 plainSelection: getComputedStyle(plain).userSelect };
-    }""")
+    surface = threads_layout.coined_class_reach(page)
     unscoped, declared = set(surface["unscoped"]), set(surface["declared"])
     assert not unscoped - declared, (
         "chrome rules outside its @scope block name classes the sheet does not declare "
@@ -1476,48 +1413,7 @@ def test_a_zoomed_window_places_floating_surfaces_by_their_held_edges(browser, s
     """Held insets use the surface's units in both window and element blocks."""
     page = open_page(browser, serve(leaf_page("Placement", "<p>Reference</p>")))
     resized(page, 605, 898)
-    readings = page.evaluate(
-        """async () => {
-          document.documentElement.style.zoom = '1.25';
-          const {floatingPlacement, floatingUi} = await window.__lfOverlayApi();
-          const {computePosition, shift} = await floatingUi();
-          const readings = [];
-          for (const [transform, border] of [
-            ['none', 0], ['scale(1.2,0.8)', 0], ['scale(1.2,0.8)', 8],
-          ]) {
-            const holder = document.createElement('div');
-            holder.style.cssText = 'position:fixed;left:10px;top:20px;width:500px;height:600px;'
-              + `transform:${transform};transform-origin:0 0;border:${border}px solid transparent`;
-            document.body.append(holder);
-            for (const left of [200, 440]) {
-              const reference = document.createElement('div');
-              reference.style.cssText = `position:fixed;left:${left}px;top:200px;width:20px;height:20px`;
-              holder.append(reference);
-              for (const zoom of [1, 1.2]) {
-                const floating = document.createElement('div');
-                floating.style.cssText = `position:fixed;width:100px;height:50px;zoom:${zoom}`;
-                holder.append(floating);
-                const driver = floatingPlacement({floating, update() {}});
-                const answer = await driver.position(computePosition, reference,
-                  {placement:'top-end', middleware:[shift({
-                    boundary:[], rootBoundary:new DOMRect(8,8,589,882), padding:0,
-                  })]}, () => 'window', reference);
-                driver.stand(answer);
-                await new Promise(requestAnimationFrame);
-                const target = reference.getBoundingClientRect();
-                const actual = floating.getBoundingClientRect();
-                readings.push({transform, border, left, zoom, right:actual.right, bottom:actual.bottom,
-                  targetRight:Math.min(target.right,597), targetTop:target.top});
-                driver.stop();
-                floating.remove();
-              }
-              reference.remove();
-            }
-            holder.remove();
-          }
-          return readings;
-        }"""
-    )
+    readings = threads_layout.zoomed_placements(page)
     for reading in readings:
         assert reading["right"] == pytest.approx(reading["targetRight"], abs=0.5), (
             reading

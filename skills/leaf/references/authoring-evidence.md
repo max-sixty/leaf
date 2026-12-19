@@ -39,8 +39,7 @@ your file tools; for a standalone draft outside a repository, keep the file unde
 directly, select a file-editor package (`leaf package list`) and pair its editor with a
 text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
 rather than reading the file on disk, so writes to the file never update them. When a claim or decision turns on an
-edit, show the exact patch beside its explanation (`wt step diff` often covers a branch;
-follow the patch widget's instructions).
+edit, show the exact patch beside its explanation, following the patch widget's instructions.
 
 Choose whether bound evidence tracks live edits or stays frozen for review: a bound widget
 always displays its source's current value across revisions and threads, so use embedded

@@ -12,28 +12,34 @@
    keeps the row, its Model and its nodes, and the layout is done once the rail has drawn
    where the pass stood each row (`homesDrawn`).
 
-   The rail draws every control in a row, faces included (`entryFace`): the marker, More,
-   the options group, each reading the options hold, the spill, and each contributed
-   control. The contribution owner writes their host attributes and receipts from one
-   Mount on each (`PresentEntry`, and for a contributed control the one every surface
-   draws, features/contribution-controls.js, `contributedControl`), as the Page Map's
-   rows take theirs, and a contributed control stands as the margin's control for its
-   entry while it is drawn.
+   The rail draws every control in a row, faces and attributes included (`entryFace`,
+   `entryAttributes`): the marker, More, the options group, each reading the options
+   hold, the spill, and each contributed control (features/contribution-controls.js,
+   `contributedControl`, as every surface draws one). One Mount on each keeps what the
+   contribution owner keeps for every surface's controls: the entry the control answers
+   for and its receipt's arrival (`PresentEntry`, and for a contributed control the
+   Mount `contributedControl` draws, where the control also stands as the margin's
+   control for its entry while it is drawn).
 
    The view decides every landing in the rail, in the draw that shows its target:
    - A gesture that names where the user goes, and whose own draw puts that control up,
      posts it (`landing`): More's press and a keyboard arrival at a folded toggle opening
      the options, the fold's Escape handing the user back to the toggle, the card carrying
-     its user to the control it now hangs from, and a surface that stood over the row
-     handing its user back to the control they left from. The row it names, and only
+     its user to the control it now hangs from, its own close handing them back to the
+     control it hung from, and a surface that stood over the row handing its user back
+     to the control they left from; to More where the draw folded that control behind it. The row it names, and only
      that row, reads it, and lands the user once its draw commits, while the gesture is
-     still their latest (`landed`). A close posts only the landing `closeLayer` runs, so
-     an outer close's landing still wins.
+     still their latest (`landed`).
    - A draw that takes away the control the user is on (`at`) puts them on what stands
      in its place: the same control where it moved, else the primary, else the first
      option or entry, or the marker where the row has no options left (`restore`). It
      moves no one whose control still stands, nobody focus has left for somewhere else,
-     and nobody a posted landing is taking on. */
+     and nobody a posted landing is taking on.
+   - A focus a contribution asked for one of its entries (features/contribution-controls.js,
+     `askedFocus`) lands from the rail as the draw that shows the entry's control commits
+     (`asked`): the projection reads which row shows it, so an option a closed group
+     hides takes the user once a draw opens the group, and the rail puts them there the
+     margin's way (`placeControl`). */
 import {
   Command,
   Component,
@@ -57,11 +63,13 @@ import {
 import {
   contributedControl,
   contributionTakesUserFrom,
-  withoutOffer,
+  entryAttributes,
   entryFace,
-  presentContributionHost,
-  presentContributionReceipts,
+  landAsked,
+  recordEntry,
+  syncAgentArrival,
   ContributionValue,
+
 } from "../../features/contribution-controls.js";
 import {
   awaitingUser,
@@ -70,6 +78,7 @@ import {
   hasDrafts,
   markerFace,
   primaryReading,
+  railChoices,
   readingBehavior,
   readingContext,
   readingFace,
@@ -87,7 +96,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -147,8 +156,16 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
+/** Where the rail shows the control a contribution's asked focus names (header): the
+ *  ask, whose identity tells one from the next, and the row whose draw shows it. */
+
+
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
+
+
+
+
 
 
 
@@ -249,7 +266,7 @@ export function rowFaces(reading            ) {
 // marker, while it shows a thread reading, else the thread reading among the options.
 export function threadControl(entry       , faces                             ) {
   if (faces.markerShown && primaryReading(entry)?.kind === "comment") return MARKER;
-  const choice = entry.choices.find((one) => one.kind === "comment");
+  const choice = railChoices(entry).find((one) => one.kind === "comment");
   return choice ? readingId(choice) : null;
 }
 
@@ -329,12 +346,10 @@ function relation(choice                           , opens         ) {
 }
 
 // The marks of one of the rail's own entries: its role's face, Leaf's generated mark and
-// the class every margin entry wears. The contribution owner writes its offer, role
-// and tab stop with the rest of its host attributes (`PresentEntry`).
+// the class every margin entry wears. Its offer, role and tab stop are its entry's
+// (`entryAttributes`), drawn after these.
 const readingAttributes = (className        ) =>
-  withoutOffer(
-    offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`),
-  );
+  offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`);
 
 // The user's place in the row, as its controls' focus moves (`Entered`): the control and
 // where it stood, which tells an option the draw dropped from the primary it took.
@@ -361,6 +376,7 @@ export function createMarginRail            (host                      ) {
   const Homes = UiAtom.share(host.homes, { name: "MarginRail.homes" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
   const Landings = UiAtom.family(host.landing, { name: "MarginRail.landing" });
+  const Asked = UiAtom.share(host.asked, { name: "MarginRail.asked" });
 
   const RowRef = Html.ref("MarginRow.row", "div");
   const MarkerRef = Html.ref("MarginRow.marker", "span");
@@ -401,10 +417,10 @@ export function createMarginRail            (host                      ) {
     },
   );
 
-  // One of the rail's own entries: the contribution owner's host attributes and receipts
-  // on it, before the draw commits so a landing in that draw finds them. The marker and a
-  // reading are told to the projection as they come and go (`drew`), which the card's
-  // opener and a reading entry read.
+  // One of the rail's own entries: the entry it answers for and the arrival of the receipt
+  // it shows (features/contribution-controls.js), before the draw commits so a landing in
+  // that draw finds it. The marker and a reading are told to the projection as they come
+  // and go (`drew`), which the card's opener and a reading entry read.
   const PresentEntry = Mount.make(
     "MarginRow.entry",
     {
@@ -412,12 +428,7 @@ export function createMarginRail            (host                      ) {
         entry: Schema.String,
         id: Schema.String,
         record: ContributionValue,
-        writesSeat: Schema.Boolean,
-        // The receipt and turn a reading shows, where it shows them.
-        receipts: Schema.Boolean,
         receipt: Schema.NullOr(ContributionValue),
-        awaitsUser: Schema.Boolean,
-        agent: Schema.String,
       },
       beforeCommit: true,
     },
@@ -425,16 +436,8 @@ export function createMarginRail            (host                      ) {
       const listed = first.id !== MORE && first.id !== SPILL;
       return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
-          presentContributionHost(control, args.record                     , {
-            writesRelation: false,
-            writesSeat: args.writesSeat,
-          });
-          if (args.receipts)
-            presentContributionReceipts(
-              control,
-              args.receipt                   ,
-              args.awaitsUser,
-            );
+          recordEntry(control, args.record                     );
+          syncAgentArrival(control, args.receipt                   );
           if (listed) host.drew(first.entry, first.id, control, true);
         }),
       ).pipe(
@@ -461,9 +464,11 @@ export function createMarginRail            (host                      ) {
   );
 
   // Lands the user on the row's control the commit put up, as a posted landing asks
-  // (`landed`). first and last take the first or last option standing, else that end
-  // of the whole row; the toggle hands the user back to More, letting go where it is
-  // gone; the thread takes them to the control the card hangs from.
+  // (`landed`). A control the commit folded behind More, into the options or past them
+  // into the Page Map, hands them to More; first and
+  // last take the first or last option standing, else that end of the whole row; the
+  // toggle hands the user back to More, letting go where it is gone; the thread takes
+  // them to the control the card hangs from.
   const Land = Command.make(
     "MarginRow.land",
     {
@@ -483,7 +488,9 @@ export function createMarginRail            (host                      ) {
           return Component.noop;
         if (to === "control") {
           const control = id === null ? null : yield* drawnControl(id);
+          const more = yield* found(MoreRef);
           if (control?.checkVisibility()) focusDestination(control, "return");
+          else if (more?.checkVisibility()) focusDestination(more, "return");
           return Component.noop;
         }
         if (to === "toggle") {
@@ -537,9 +544,7 @@ export function createMarginRail            (host                      ) {
         const found =                    (ref                 ) =>
           Effect.map(refs.lookup(ref), Option.getOrNull);
         const row = yield* found(RowRef);
-        const at = focused(readAtom);
-        const dropped =
-          !at || at === document.body || !at.isConnected || !at.checkVisibility();
+        const dropped = focusLost(readAtom);
         // A contributed control's own contribution places a user it owes a place
         // (features/contribution-controls.js, `contributionTakesUserFrom`).
         if (
@@ -722,6 +727,7 @@ export function createMarginRail            (host                      ) {
           offer: item.offered,
           record,
           receipt: item.receipt ?? null,
+          agent,
           id,
           attrs: {
             id: controlDomId(key, record),
@@ -757,6 +763,13 @@ export function createMarginRail            (host                      ) {
           .ref(ReadingRef.at(id))
           .attrs({
             ...readingAttributes("lf-margin-reading-option"),
+            ...entryAttributes(record, {
+              element: "span",
+              relation: false,
+              receipt: parts.receipt,
+              awaitsUser: parts.awaitsUser,
+              agent,
+            }),
             "data-lf-kinds": choice.kind,
             "data-lf-target-selected": parts.selected,
             ...parts.relation,
@@ -768,18 +781,7 @@ export function createMarginRail            (host                      ) {
               ? () => undefined
               : RowMessage.PressedReading({ reading: choice.key }),
           )
-          .onMount(
-            PresentEntry({
-              entry: key,
-              id,
-              record,
-              writesSeat: true,
-              receipts: true,
-              receipt: parts.receipt,
-              awaitsUser: parts.awaitsUser,
-              agent,
-            }),
-          )
+          .onMount(PresentEntry({ entry: key, id, record, receipt: parts.receipt }))
           .children(entryFace(h, record, parts.face));
       };
 
@@ -801,6 +803,15 @@ export function createMarginRail            (host                      ) {
         .ref(MarkerRef)
         .attrs({
           ...readingAttributes("lf-margin-marker"),
+          // The rail's roving holds the markers' one tab stop (margin-roving.js).
+          ...entryAttributes(markerRecord, {
+            element: "span",
+            relation: false,
+            seat: false,
+            receipt: markerParts.receipt,
+            awaitsUser: markerParts.awaitsUser,
+            agent,
+          }),
           [KEY_SCOPE]: "margin.marker",
           hidden: faces.markerShown ? undefined : "",
           "data-lf-kinds": faces.markerKinds.map(({ kind }) => kind).join(" "),
@@ -819,11 +830,7 @@ export function createMarginRail            (host                      ) {
             entry: key,
             id: MARKER,
             record: markerRecord,
-            writesSeat: false,
-            receipts: true,
             receipt: markerParts.receipt,
-            awaitsUser: markerParts.awaitsUser,
-            agent,
           }),
         )
         .children(entryFace(h, markerRecord, markerParts.face));
@@ -842,7 +849,8 @@ export function createMarginRail            (host                      ) {
         .key(MORE)
         .ref(MoreRef)
         .attrs({
-          ...withoutOffer(pressAttributes("entry", "lf-margin-more lf-margin-entry")),
+          ...pressAttributes("entry", "lf-margin-more lf-margin-entry"),
+          ...entryAttributes(moreRecord, { relation: false }),
           // Folded, the toggle stays while its options are open, after them: a pin
           // unfolds leftward from its right edge, so the toggle stays under the press.
           hidden: faces.moreShown ? undefined : "",
@@ -852,16 +860,7 @@ export function createMarginRail            (host                      ) {
         .on("focusin", entered(MORE, "more"))
         .on("click", RowMessage.PressedMore())
         .onMount(
-          PresentEntry({
-            entry: key,
-            id: MORE,
-            record: moreRecord,
-            writesSeat: true,
-            receipts: false,
-            receipt: null,
-            awaitsUser: false,
-            agent,
-          }),
+          PresentEntry({ entry: key, id: MORE, record: moreRecord, receipt: null }),
         )
         .children(entryFace(h, moreRecord));
 
@@ -897,9 +896,8 @@ export function createMarginRail            (host                      ) {
                 .key(SPILL)
                 .ref(SpillRef)
                 .attrs({
-                  ...withoutOffer(
-                    pressAttributes("entry", "lf-margin-spill lf-margin-entry"),
-                  ),
+                  ...pressAttributes("entry", "lf-margin-spill lf-margin-entry"),
+                  ...entryAttributes(spillRecord, { relation: false }),
                   "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
@@ -909,11 +907,7 @@ export function createMarginRail            (host                      ) {
                     entry: key,
                     id: SPILL,
                     record: spillRecord,
-                    writesSeat: true,
-                    receipts: false,
                     receipt: null,
-                    awaitsUser: false,
-                    agent,
                   }),
                 )
                 .children(entryFace(h, spillRecord))
@@ -1050,15 +1044,31 @@ export function createMarginRail            (host                      ) {
     },
   });
 
+  // Lands the focus a contribution asked for on the control the rail shows for it, the
+  // margin's way, once the draw that shows it has committed (header, `asked`).
+  const LandAsked = Command.make("MarginRail.landAsked", { args: {} }, () =>
+    Effect.sync(() => {
+      landAsked("margin", host.placeControl);
+      return Component.noop;
+    }),
+  );
+  const MarginRailMessage = UiSchema.TaggedEnum({ Asked: {} });
+
   const MarginRail = Html.component({
     name: "MarginRail",
     props: Schema.Struct({}),
     model: Schema.Null,
-    message: Schema.Never,
-    reads: { rows: Rows },
+    message: MarginRailMessage,
+    reads: {
+      rows: Rows,
+      asked: {
+        provider: Asked,
+        onChange: (asked) => (asked ? MarginRailMessage.Asked() : undefined),
+      },
+    },
   }).make({
     init: () => null,
-    update: {},
+    update: { Asked: ($) => $.run(LandAsked.make({})) },
     view: (h) => {
       const { keys, count } = h.reads.rows;
       return RailView(h, { key: "rail", props: { keys, count } });

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { placedMarkdownTokens, renderMarkdown } from "/runtime/lib/markdown.js";
 import { loadFieldEditor } from "/runtime/annotations/composing/field-editor.js";
@@ -21,7 +22,7 @@ async function enterAfterCode(source, { message, readOnly = false }) {
   const state = fieldState(
     { base: source, text: source, anchor: caret, head: caret, steps: [] },
     {
-      typed: (_native, insert) => insert(),
+      typed: (insert) => insert(),
       returned: () => true,
       oneLine: () => false,
       message: () => message,
@@ -89,7 +90,7 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
           steps: [],
         },
         {
-          typed: (_native, insert) => insert(),
+          typed: (insert) => insert(),
           returned: () => true,
           oneLine: () => false,
           message: () => message,
@@ -123,7 +124,7 @@ async function draftField(source, caret = source.length, message = true) {
     state: fieldState(
       { base: source, text: source, anchor: caret, head: caret, steps: [] },
       {
-        typed: (_native, insert) => insert(),
+        typed: (insert) => insert(),
         returned: () => true,
         oneLine: () => false,
         message: () => message,
@@ -140,6 +141,10 @@ async function draftField(source, caret = source.length, message = true) {
     lineBlockAt(at) {
       const line = view.state.doc.lineAt(at);
       return { from: line.from, to: line.to, top: line.number, height: 1 };
+    },
+    moveByChar(range, forward) {
+      const head = range.head + (forward ? 1 : -1);
+      return EditorSelection.cursor(Math.max(0, Math.min(head, view.state.doc.length)));
     },
     moveVertically(range, forward) {
       const { doc } = view.state;
@@ -1279,6 +1284,20 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
   assert.equal((await draftField("a\n\nb", 3, true)).type("⌫"), "a\nb");
   assert.equal((await draftField("a\n\nb", 1, true)).type("⌦"), "a\nb");
   assert.equal((await draftField("a\n    \n# H", 6, true)).type("⌦"), "a\n# H");
+  // A fence's empty first code line goes too, as after `>` and a paste whose last line
+  // opens a fence, though a message then shows the fence's one word as its code: the
+  // message showed it as code before the line was read as holding a word.
+  for (const language of ["py", "c++"]) {
+    const quoted = await draftField("", 0, true);
+    quoted.type(">");
+    quoted.paste(`See:\n\`\`\`${language}\n`);
+    assert.equal(quoted.type("⌫"), `>See:\n> \`\`\`${language}`, language);
+  }
+  assert.equal((await draftField("```\n", 4, true)).type("⌫"), "```");
+  // Where the rules take nothing, as below code, the key moves the caret over the edge.
+  const below = await draftField("```\nx\n```\n\nAfter.", 11, false);
+  below.type("⌫");
+  assert.equal(below.view.state.selection.main.head, 10);
   // Pasted paragraphs stand apart from those beside the gap, as does a pasted heading
   // from a paragraph a hard break ends, and a pasted item after a hard break stays its
   // list's.
@@ -1310,6 +1329,113 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
   // A list after a paragraph takes a blank line before the empty item opened above.
   const under = await draftField("Para\n- [x] Foo", 11, false);
   assert.equal(under.type("⏎"), "Para\n\n- \n- [x] Foo");
+});
+
+// Generate the line from the block the writer means. Comparing two readings of
+// the same Markdown would miss a mistake they share, and checking only the finished
+// word would miss a second bullet that flashes while typing `- *but*`.
+test("message line starts keep their promises through typing and Backspace", async () => {
+  const drawn = ({ view: { state } }) => {
+    const last = state.doc.line(state.doc.lines);
+    const { boxes, lines } = previewInfo(state);
+    return (
+      boxes.filter(({ from, to }) => from <= last.from && last.from <= to).length +
+      Number(/lf-md-heading/.test(lines.get(last.from) ?? ""))
+    );
+  };
+  const markers = ["- ", "* ", "+ ", "1. ", "1) ", "# ", "## "];
+  for (const before of ["", "Para\n", "Para\n  ", "- a\n", "- a\n\n", "> a\n"]) {
+    for (const marker of ["", ...markers]) {
+      const field = await draftField(before);
+      // Until the space, the marker itself is words.
+      for (const ch of marker) {
+        const source = field.type(ch);
+        assert.equal(drawn(field), Number(ch === " "), JSON.stringify(source));
+      }
+      const start = before + marker;
+      assert.equal(field.view.state.doc.toString(), start);
+      const opened = field.view.state;
+      const bodies = ["Para", "+1", "1.5", "#1", "*but*"];
+      if (marker && !marker.startsWith("#")) bodies.push("- again", "1. x");
+      for (const body of bodies) {
+        field.view.state = opened;
+        let was = start;
+        for (const ch of body) {
+          const source = field.type(ch);
+          assert.equal(source, was + ch);
+          assert.equal(drawn(field), Number(Boolean(marker)), JSON.stringify(source));
+          const typed = field.view.state;
+          assert.equal(field.type("⌫"), was, JSON.stringify(source));
+          field.view.state = typed;
+          was = source;
+        }
+      }
+      if (marker) {
+        field.view.state = opened;
+        // A marker carried from the preceding item goes with its line.
+        const left = before === "- a\n" && marker === "- " ? "- a" : before;
+        assert.equal(field.type("⌫"), left, JSON.stringify(start));
+      }
+    }
+  }
+  // Splitting at the first word adds an empty item above it. Count the bullets
+  // too, since a dash read as part of the paragraph would take the same space.
+  for (const [marker, split] of [
+    ["- ", "- \n- "],
+    ["1. ", "1. \n2. "],
+    ["- [x] ", "- \n- [x] "],
+  ]) {
+    const source = `Prose\n${marker}Start\n- `;
+    const field = await draftField(source, source.indexOf("Start"));
+    const after = field.type("⏎");
+    const { state } = field.view;
+    assert.equal(after, `Prose\n${split}Start\n- `);
+    assert.equal(state.selection.main.head, after.indexOf("Start"));
+    assert.equal(
+      previewInfo(state).boxes.filter((box) => box.cls.includes("lf-md-listed")).length,
+      3,
+      after,
+    );
+  }
+  // Removing the marker from either side leaves the words on their own line.
+  const table = "| a | b |\n| - | - |\n| c | d |";
+  for (const marker of [...markers, "> "]) {
+    const source = `First\n${marker}Middle\nLast`;
+    for (const [key, at, left] of [
+      ["Delete", 5, 5],
+      ["Backspace", 6 + marker.length, 6],
+    ]) {
+      const field = await draftField(source, at);
+      field.press(key);
+      assert.equal(field.view.state.doc.toString(), "First\nMiddle\nLast", source);
+      assert.equal(field.view.state.selection.main.head, left, source);
+    }
+    // A table takes any continuation as another row, even without pipes.
+    const prefix = `${table}\n${marker}`;
+    const below = await draftField(prefix + "Middle\nLast", prefix.length);
+    assert.equal(below.type("⌫"), `${table}\n\nMiddle\nLast`, marker);
+  }
+  // Only the following item needs a gap. Without it "2." becomes prose.
+  const numbered = await draftField("First\n1. Middle\n2. Next", 9);
+  assert.equal(numbered.type("⌫"), "First\nMiddle\n\n2. Next");
+  const carried = await draftField("- a");
+  assert.equal(carried.type("⏎- again"), "- a\n- - again");
+  assert.equal(drawn(carried), 1);
+  assert.equal((await draftField("Para\n\n> ")).type("⌫"), "Para\n\n");
+  assert.equal((await draftField("- > ")).type("⌫"), "- ");
+  // An item left for the next line of its own keeps the space that makes it one.
+  assert.equal((await draftField("- > ")).type("⏎x"), "- \n  x");
+});
+
+test("a message's draft shows the spaces its lines start with", async () => {
+  const hidden = ({ view: { state } }) =>
+    previewInfo(state).ranges.filter(({ replace }) => replace).length;
+  const field = await draftField("if x:\n");
+  assert.equal(field.type("   go"), "if x:\n   go");
+  assert.equal(hidden(field), 0);
+  assert.equal((await draftField("Para\n ")).type("⌫"), "Para\n");
+  // In a list item they place the line under its words.
+  assert.equal(hidden(await draftField("- item\n  more")), 1);
 });
 
 // The field redraws what an edit replaces, so Backspace and Delete on a message's
@@ -1469,16 +1595,20 @@ test("Shift+Tab un-bullets depth-1 items, un-quotes blockquotes, and stops at th
 //   HTML/ref-defs, revealed inline marks, line-opening markers, or message-mode newlines),
 //   and `"shown"` when editing formatted prose as displayed.
 // - R1 (Undo): every edit that changes text is reversed in one `Mod-z` (doc + selection).
-// - R2 (Source typing): plain word typing in non-settling source positions edits raw text.
+// - R2 (Source typing): typing preserves unselected source and adds the typed character.
+//   Plain word typing in non-settling source positions edits raw text.
 // - R3 (Conservation): shown-regime edits preserve non-whitespace characters and inline
 //   formats (structural keys conserve all; word typing adds one char; Backspace/Delete
 //   never leaks markup or drops more than one word char; file edits never leak `\`).
 // - R4 (Framing): untouched outer blocks strictly before/after an edit keep path, kind,
-//   text, and inline formats.
+//   text, and inline formats. In a message a single edit changes the number of lines
+//   on either side of the selection by at most one, apart from pasted line breaks.
 // - R5 (Caret offset): shown-regime structural keys keep `shownNonWsBefore(caret)` fixed
 //   and word typing advances it by 1.
-// - R6 (Liveness / focus): Enter and Shift+Enter are never silent no-ops; Shift+Tab at a
-//   plain margin stays in a file draft (`handled=true`) and leaves a message (`false`).
+// - R6 (Liveness / focus): Enter and Shift+Enter are never silent no-ops; Backspace and
+//   Delete at a collapsed caret change the words or move the caret, except at the
+//   draft's start and end; Shift+Tab at a plain margin stays in a file draft
+//   (`handled=true`) and leaves a message (`false`).
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
@@ -1668,6 +1798,9 @@ const blockSignature = (/** @type {RenderedBlock} */ b) =>
 /** Flattened non-whitespace character+format stream across all leaf blocks. */
 const nonSpaceStream = (/** @type {RenderedBlock[]} */ blocks) =>
   blocks.flatMap((b) => b.chars.filter((c) => !/\s/.test(c.ch)));
+
+const wordsOnly = (/** @type {StyledChar[]} */ s) =>
+  s.map((c) => c.ch).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
 
 const sameStream = (/** @type {StyledChar[]} */ a, /** @type {StyledChar[]} */ b) =>
   a.length === b.length && a.every((c, i) => c.ch === b[i].ch && c.fmt === b[i].fmt);
@@ -1965,8 +2098,8 @@ function classifyStep(state, key, message, blocks) {
   };
 }
 
-// A line holding only a bare list or task marker (which standalone `renderMarkdown` shows
-// literally until words follow; `field-editor-reading.ts`).
+// A list or task marker without words can read differently at the end of a draft,
+// where the editor anticipates the next word (`field-editor-reading.ts`).
 const BARE_ITEM = /(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?[ \t]*(\n|$)/;
 
 /** Check R1–R6 for a single executed step. */
@@ -2005,6 +2138,21 @@ function checkStepInvariants({
     field.view.state = after;
   }
 
+  // R4: Count from each end so replacing a selection costs nothing and a split
+  // between paired brackets can open one line on each side of the caret.
+  if (message) {
+    const above = (s) => s.doc.lineAt(s.selection.main.from).number - 1;
+    const below = (s) => s.doc.lines - s.doc.lineAt(s.selection.main.to).number;
+    const pasted = keyGroup === "paste" ? key.split("\n").length - 1 : 0;
+    const top = above(after) - above(before) - pasted;
+    const bottom = below(after) - below(before);
+    if (Math.abs(top) > 1 || Math.abs(bottom) > 1)
+      recordFailure(
+        "R4 message lines",
+        `${label}: ${top} above, ${bottom} below, left ${JSON.stringify(now)}`,
+      );
+  }
+
   // R6: Enter and Shift-Enter are never silent unhandled no-ops on an editable field.
   if (key === "Enter" || key === "Shift-Enter") {
     if (now === was) {
@@ -2018,8 +2166,34 @@ function checkStepInvariants({
     }
   }
 
+  // Typing can change the meaning of existing source. A second backslash
+  // can complete a link and hide its URL. Even then the source outside the
+  // selection survives in order, including spaces and half-typed marks.
+  const ch = key.slice(5);
+  const plain = was.slice(0, beforeSel.from) + ch + was.slice(beforeSel.to);
+  if (key.startsWith("type:") && now !== plain) {
+    // The field may add line breaks, prefixes or escapes, and can put the
+    // character before a hard break instead of after it.
+    const kept = was.slice(0, beforeSel.from) + was.slice(beforeSel.to);
+    let matched = 0;
+    for (let i = 0; i < now.length; i++) if (now[i] === kept[matched]) matched++;
+    if (matched !== kept.length || now.split(ch).length <= kept.split(ch).length)
+      recordFailure(
+        "R2 typing lost source",
+        `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
+      );
+  }
+
   // No-op checks on Backspace, Delete, Tab, Shift-Tab.
   if (now === was) {
+    const edge = key === "Backspace" ? 0 : before.doc.length;
+    if (
+      (key === "Backspace" || key === "Delete") &&
+      beforeSel.empty &&
+      beforeSel.head !== edge &&
+      after.selection.main.head === beforeSel.head
+    )
+      recordFailure("R6 dead key", `${label}: ${key} left ${JSON.stringify(was)}`);
     if (key === "Shift-Tab") {
       const inContainer = info.preview.boxes.some(
         (b) =>
@@ -2061,8 +2235,6 @@ function checkStepInvariants({
   // hard breaks, and blank lines; `field-editor-settling.ts`).
   if (info.regime === "source") {
     if (keyGroup === "type-word" && !info.selected && !info.restBlank) {
-      const ch = key.slice(5);
-      const plain = was.slice(0, beforeSel.head) + ch + was.slice(beforeSel.head);
       const lineText = before.doc.lineAt(beforeSel.head).text;
       const maySettle =
         info.isCodeLine ||
@@ -2084,37 +2256,18 @@ function checkStepInvariants({
   // Reference definitions are undrawn source whose neighbours can merge or split (`field-editor-preview.ts`).
   if (/^ {0,3}(?:>[ \t]*)*\[[^\]]*\]:/m.test(`${was}\n${now}`)) return;
 
-  // Syntax typing: never drops a source character when collapsed, never loses a shown letter/digit.
   if (keyGroup === "type-syntax") {
-    if (!info.selected) {
-      if (now.length < was.length)
+    // Only count a loss if the words were visible before the key AND the
+    // literal keystroke would keep them visible. Escaping a typed ">" can
+    // preserve a link whose URL the literal ">" would expose.
+    if (!info.selected && now !== plain) {
+      const count = (blocks) => wordsOnly(nonSpaceStream(blocks)).length;
+      const shown = count(blocksAfter);
+      if (shown < count(blocksBefore) && shown < count(renderedBlocks(plain, message)))
         recordFailure(
-          "R3 syntax-type shrank source",
+          "R3 syntax-type lost word chars",
           `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
         );
-      const lettersBefore = nonSpaceStream(blocksBefore)
-        .map((c) => c.ch)
-        .join("")
-        .replace(/[^\p{L}\p{N}]/gu, "");
-      const lettersAfter = nonSpaceStream(blocksAfter)
-        .map((c) => c.ch)
-        .join("")
-        .replace(/[^\p{L}\p{N}]/gu, "");
-      if (lettersAfter.length < lettersBefore.length) {
-        // Typing `[`, `` ` ``, or `~` can form a link, code span around an entity, or fence info string.
-        const formedConstruct =
-          (key === "type:[" || key === "type:`" || key === "type:~") &&
-          (/(?:\]\([^)]+\)|&[a-z]+;)/i.test(now) ||
-            /^ {0,3}(?:>[ \t]*)*(?:`{3,}|~{3,})\S/m.test(now));
-        // An ordered list starting past 1 cannot interrupt a paragraph (CommonMark).
-        const orderedDigitsOnly =
-          lettersBefore.replace(/\d/g, "") === lettersAfter.replace(/\d/g, "");
-        if (!formedConstruct && !orderedDigitsOnly)
-          recordFailure(
-            "R3 syntax-type lost word chars",
-            `${label}: ${JSON.stringify(lettersBefore)} -> ${JSON.stringify(lettersAfter)}`,
-          );
-      }
     }
     return;
   }
@@ -2221,7 +2374,6 @@ function checkStepInvariants({
   // R3 & R5 for word typing (`type:x`, `type:Q`, `type: `).
   if (keyGroup === "type-word") {
     if (info.selected) return;
-    const ch = key.slice(5);
     const besidePunct = /[!-/:-@[-`{-~]/.test(
       was.slice(Math.max(0, beforeSel.head - 1), beforeSel.head + 1),
     );
@@ -2229,14 +2381,22 @@ function checkStepInvariants({
       ? charDiff(streamBefore, streamAfter)
       : streamDiff(streamBefore, streamAfter);
     if (ch.trim()) {
+      const inserted = diff.inserted.map((c) => c.ch).join("");
       const trailingBreak =
         was.endsWith("\\\n") &&
         diff.removed.length === 1 &&
         diff.removed[0].ch === "\\" &&
-        diff.inserted.map((c) => c.ch).join("") === ch;
+        inserted === ch;
+      // A word on the line above an ordered list starting past 1 shows its number as
+      // words, since such a list cannot interrupt a paragraph (CommonMark).
+      const orderedAsWords =
+        !diff.removed.length &&
+        inserted.startsWith(ch) &&
+        /^\d+[.)]$/.test(inserted.slice(ch.length));
       if (
-        (diff.removed.length !== 0 || diff.inserted.map((c) => c.ch).join("") !== ch) &&
+        (diff.removed.length !== 0 || inserted !== ch) &&
         !trailingBreak &&
+        !orderedAsWords &&
         !besidePunct
       ) {
         recordFailure(
@@ -2252,10 +2412,12 @@ function checkStepInvariants({
         ? sameChars(streamBefore, streamAfter)
         : sameStream(streamBefore, streamAfter))
     ) {
-      // Typing a space at a list marker can widen indent; beside raw punctuation can reparse.
-      const markerIndentShift =
-        info.caretPlace === "block-start" && sameChars(streamBefore, streamAfter);
-      if (!besidePunct && !markerIndentShift)
+      // A literal space can split a URL or turn one into a link. The
+      // characters must survive even where Markdown changes their format.
+      const reparsed =
+        (now === plain || info.caretPlace === "block-start") &&
+        sameChars(streamBefore, streamAfter);
+      if (!besidePunct && !reparsed)
         recordFailure(
           "R3 type-space conservation",
           `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`,
@@ -2268,8 +2430,6 @@ function checkStepInvariants({
   if (key === "Backspace" || key === "Delete") {
     if (info.selected) return;
     const diff = charDiff(streamBefore, streamAfter);
-    const wordsOnly = (/** @type {StyledChar[]} */ s) =>
-      s.map((c) => c.ch).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
     const wBefore = wordsOnly(streamBefore);
     const wAfter = wordsOnly(streamAfter);
     let wPre = 0;
@@ -2403,6 +2563,7 @@ async function checkGeneratedEdit(n, next, label) {
 const ENUMERATED_DRAFTS = [
   "",
   "Alpha bravo",
+  "Para.\n- Start\n- ",
   "Alpha.\n\nBravo.",
   "Alpha.\n\n\nBravo.",
   "Alpha\\\nBravo",
@@ -2961,8 +3122,12 @@ test("the field's keys keep their promises over generated drafts", async () => {
   };
 
   for (let n = 0; n < drafts; n++) {
-    if (n % 40 === 0)
+    if (n % 40 === 0) {
+      // Let the previous batch's DOM nodes be collected. WeakRef targets stay
+      // alive through a whole JavaScript job, including its promise callbacks.
+      await setImmediate();
       await checkGeneratedEdit(n / 40, nextStructured, `seed ${start} draft ${n}`);
+    }
     const message = next() < 0.35;
     // Include empty starts alongside multi-line drafts.
     const length = next() < 0.05 ? 0 : 1 + Math.floor(next() * 7);

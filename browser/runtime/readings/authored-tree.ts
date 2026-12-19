@@ -40,6 +40,7 @@ import {
   Mount,
   Renderer,
   Schema,
+  type Scope,
   Stream,
   Subscription,
   UiAtom,
@@ -54,7 +55,6 @@ import {
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
-import { offlineInteractive } from "../state/context.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/work/source.js";
@@ -73,7 +73,7 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import { PanelTriggerFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import { LeafIconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -599,6 +599,25 @@ const drawText = (h: Html.H<never>, text: string) =>
         .children(text)
     : text;
 
+// What a Mount asks of the tree it is issued in; the Scope it runs in is its own.
+type MountRequirements<D> =
+  D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
+
+/** What the authored nodes a view draws ask of the tree they draw in: the seats of their
+ *  widgets and Leaf's icon (`SeatFeature`, `LeafIconFeature`), whose implementations the
+ *  document's root provides, and what the groups, regions and Mounts they draw need. The
+ *  drawers below recurse through untyped Source, so this names their pieces. */
+export type AuthoredRequirements =
+  | SeatFeature
+  | LeafIconFeature
+  | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
+  | MountRequirements<
+      | typeof CodeBlock
+      | typeof DeclaredShadow
+      | typeof OpaqueMount
+      | typeof ReadingRegion
+    >;
+
 /** Draw one `SourceElement` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
@@ -607,12 +626,17 @@ const drawText = (h: Html.H<never>, text: string) =>
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: readonly SourceNode[],
-): View.Children<Msg>;
-export function drawSource<Msg>(
+): View.Children<Msg, AuthoredRequirements>;
+export function drawSource<Msg, const C = never>(
+  h: Html.H<Msg>,
+  target: SourceElement,
+  overrides?: DrawOverrides & { readonly children?: C },
+): View.Content<Msg, AuthoredRequirements | View.Requirements<C>>;
+export function drawSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceNode,
-  overrides?: DrawOverrides,
-): never;
+  overrides?: DrawOverrides & { readonly children?: C },
+): View.Content<Msg, AuthoredRequirements | View.Requirements<C>> | string;
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode | readonly SourceNode[],
@@ -631,7 +655,7 @@ export function drawSource<Msg>(
 export const drawNodes = <Msg>(
   h: Html.H<Msg>,
   nodes: readonly SourceNode[],
-): View.Children<Msg> =>
+): View.Children<Msg, AuthoredRequirements> =>
   nodes.map((node) =>
     typeof node === "string" ? node : drawElement(h as Html.H<never>, node),
   ) as never;
@@ -660,17 +684,12 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
-  if (!node.opaque && node.tag === "lf-panel-trigger")
-    return offlineInteractive
-      ? drawPlainElement(h, node, {
-          ...overrides,
-          attrs: { ...overrides?.attrs, hidden: "" },
-        })
-      : PanelTriggerFeature.render(h, {
-          key: node.key,
-          props: { node, overrides },
-          fallback: () => drawPlainElement(h, node, overrides) as never,
-        });
+  if (!node.opaque && node.tag === "lf-leaf-icon")
+    return LeafIconFeature.render(h, {
+      key: node.key,
+      props: { node, overrides },
+      fallback: () => drawPlainElement(h, node, overrides) as never,
+    });
   return drawPlainElement(h, node, overrides);
 };
 
@@ -743,6 +762,29 @@ const drawPlainElement = (
     blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs)),
     overrides,
   );
+
+/** Leaf's icon on an exported page, which has no panel for it to open: the authored
+ *  element, hidden. The entry module provides it there (`offlineInteractive`) in place
+ *  of the panel's icon (panel/panel-host.js, `leafIconLayer`). */
+const HiddenLeafIcon = Html.component({
+  name: "leaf/HiddenLeafIcon",
+  props: LeafIconFeature.props,
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { node, overrides } = h.props;
+    return drawPlainElement(h, node, {
+      ...overrides,
+      attrs: { ...overrides?.attrs, hidden: "" },
+    });
+  },
+});
+
+/** Leaf's icon as an exported page draws it (`HiddenLeafIcon`). */
+export const hiddenLeafIconLayer = LeafIconFeature.toLayer(HiddenLeafIcon);
 
 const drawAttributed = (
   h: Html.H<never>,

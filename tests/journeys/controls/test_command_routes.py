@@ -5,242 +5,23 @@ offered native controls get."""
 import re
 
 import pytest
+from in_page import controls_command_routes
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
-from render_harness import TEST_KEYS, available_commands, leaf_page, open_page
+from render_harness import available_commands, leaf_page, open_page
 
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-# A widget that asks a question with twelve answers, each a button: the first nine answer
-# by their digit wherever the user is in the question, the tenth by F10, the eleventh by
-# no key, and the twelfth by F12 where the widget's own keys stand. Replace answers swaps
-# them for one answer by 2.
-CONTEXT_COMMAND_MODULE = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Message = UiSchema.TaggedEnum({
-  Applied: { action: Schema.String },
-  Replaced: {},
-});
-const ACTIONS = Array.from({ length: 12 }, (_, at) => at + 1);
-
-const ContextCommandProbe = Html.component({
-  name: 'ContextCommandProbe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ output: Schema.String, replaced: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ output: 'No action', replaced: false }),
-  update: {
-    Applied: ($, { action }) => $.evolve({ output: `${action} applied` }),
-    Replaced: ($) => $.evolve({ replaced: true }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {
-        title: 'In explicit actions',
-        rows: model.replaced
-          ? [{ id: 'probe.replacement', title: 'Replacement', decision: true,
-              contextKeys: ['2'], message: Message.Applied({ action: 'Replacement' }) }]
-          : ACTIONS.map((index) => ({
-              id: `probe.action-${index}`,
-              title: `Action ${index}`,
-              decision: true,
-              ...(index <= 9 && { contextKeys: [String(index)] }),
-              ...(index === 10 && { contextKeys: ['F10'] }),
-              ...(index === 12 && { keys: ['F12'] }),
-              message: Message.Applied({ action: `Action ${index}` }),
-            })),
-      },
-      (keys) =>
-        keys.scope(h.div.style({ display: 'contents' })).children(
-          ...ACTIONS.map((index) =>
-            h.button
-              .attrs(offerAttributes('button', ''))
-              .on('click', Message.Applied({ action: `Action ${index}` }))
-              .children(`Action ${index}`),
-          ),
-          h.output.attrs(offerAttributes('output', '')).children(model.output),
-          h.button
-            .attrs(offerAttributes('button', ''))
-            .on('click', Message.Replaced())
-            .children('Replace answers'),
-        ),
-    ))),
-});
-
-export default defineWidget('lf-keyboard-probe', ContextCommandProbe);
-"""
-
-
-def _keyboard_probe_module(*, decision: bool) -> str:
-    """A widget with an Apply button whose command a key runs, by `1` and `x` of its own,
-    or, as the answer to its question (`decision`), by `1` wherever the user is in the
-    question; a Quiet button by `q`, with no badge; a practice text box; and buttons that
-    disable Apply and withdraw its command while Apply stays enabled. Apply's badge shows
-    the key that runs it now."""
-    apply_keys = (
-        "decision: true, contextKeys: ['1']" if decision else "keys: ['1', 'x']"
-    )
-    return f"""\
-import {{ Html, Schema, UiSchema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawRoot, widgetProps, withKeys }} from '/runtime/effect-widget.js';
-import {{ offerAttributes }} from '/runtime/lib/controls.js';
-
-const Message = UiSchema.TaggedEnum({{
-  Applied: {{}},
-  ToggledDisabled: {{}},
-  ToggledAllowed: {{}},
-  QuietApplied: {{}},
-}});
-
-const KeyboardProbe = Html.component({{
-  name: 'lf-keyboard-probe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({{
-    count: Schema.Number,
-    allowed: Schema.Boolean,
-    disabled: Schema.Boolean,
-    quietLabel: Schema.String,
-  }}),
-  message: Message,
-}}).make({{
-  init: () => ({{ count: 0, allowed: true, disabled: false, quietLabel: 'Quiet action' }}),
-  update: {{
-    Applied: ($) => $.evolve({{ count: $.model.count + 1 }}),
-    ToggledDisabled: ($) => $.evolve({{ disabled: !$.model.disabled }}),
-    ToggledAllowed: ($) => $.evolve({{ allowed: !$.model.allowed }}),
-    QuietApplied: ($) => $.evolve({{ quietLabel: 'Quiet action applied' }}),
-  }},
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {{
-        title: 'In the command probe',
-        rows: [
-          {{ id: 'probe.apply', {apply_keys}, title: 'Apply the operation',
-            when: model.allowed && !model.disabled, message: Message.Applied() }},
-          {{ id: 'probe.quiet', keys: ['q'], title: 'Activate without an inline hint',
-            message: Message.QuietApplied() }},
-        ],
-      }},
-      (keys) =>
-        keys.scope(h.div.style({{ display: 'contents' }})).children(
-          h.span
-            .attrs(offerAttributes('span', ''))
-            .style({{ display: 'inline-block', position: 'relative', marginLeft: '24px' }})
-            .children(
-              keys.badge(h.kbd.style({{ right: 'calc(100% + 4px)', top: '0' }}), 'probe.apply'),
-              keys.control(
-                h.button
-                  .attrs(offerAttributes('button', 'apply-btn'))
-                  .attr('disabled', model.disabled ? '' : undefined)
-                  .on('click', Message.Applied()),
-                'probe.apply',
-              ).children('Apply'),
-            ),
-          h.input.attrs(offerAttributes('input', '')).attr('aria-label', 'Practice note'),
-          h.output.attrs(offerAttributes('output', '')).children(String(model.count)),
-          h.button
-            .attrs(offerAttributes('button', ''))
-            .on('click', Message.ToggledDisabled())
-            .children('Toggle disabled'),
-          h.button
-            .attrs(offerAttributes('button', ''))
-            .on('click', Message.ToggledAllowed())
-            .children('Toggle availability'),
-          keys.control(
-            h.button
-              .attrs(offerAttributes('button', 'quiet-btn'))
-              .on('click', Message.QuietApplied()),
-            'probe.quiet',
-          ).children(model.quietLabel),
-        ),
-    ))),
-}});
-
-export default defineWidget('lf-keyboard-probe', KeyboardProbe);
-"""
-
-
-# Two actions of one widget, by 1 and 2, each a button with its badge; the first's command
-# can't run, as its button is disabled.
-ROUTE_MODULE = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Message = UiSchema.TaggedEnum({ Applied: { which: Schema.String } });
-
-const RouteProbe = Html.component({
-  name: 'lf-keyboard-probe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ output: Schema.String, firstDisabled: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ output: 'No action', firstDisabled: true }),
-  update: {
-    Applied: ($, { which }) => $.evolve({ output: `${which} applied` }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {
-        title: 'In parameterized actions',
-        rows: [
-          { id: 'probe.first', keys: ['1'], title: 'Apply the first action',
-            when: !model.firstDisabled, message: Message.Applied({ which: 'First' }) },
-          { id: 'probe.second', keys: ['2'], title: 'Apply the second action',
-            message: Message.Applied({ which: 'Second' }) },
-        ],
-      },
-      (keys) =>
-        keys.scope(h.div.style({ display: 'contents' })).children(
-          ...[['first', 'First'], ['second', 'Second']].map(([id, word]) =>
-            h.span
-              .attrs(offerAttributes('span', ''))
-              .style({ display: 'inline-block', position: 'relative', marginLeft: '24px' })
-              .children(
-                keys.badge(
-                  h.kbd.class(`${id}-badge`).style({ right: 'calc(100% + 4px)', top: '0' }),
-                  `probe.${id}`,
-                ),
-                keys.control(
-                  h.button
-                    .attrs(offerAttributes('button', `${id}-btn`))
-                    .attr('disabled', id === 'first' && model.firstDisabled ? '' : undefined)
-                    .on('click', Message.Applied({ which: word })),
-                  `probe.${id}`,
-                ).children(`${word} action`),
-              ),
-          ),
-          h.output.attrs(offerAttributes('output', '')).children(model.output),
-        ),
-    ))),
-});
-
-export default defineWidget('lf-keyboard-probe', RouteProbe);
-"""
-
-
-# A page script's own disclosure or link, marked as Leaf marks the controls it builds
-# (`offerAttributes`), as a widget's own script would build one after load.
-OFFERED = """\
-import {offerAttributes} from '/runtime/lib/controls.js';
-const offered = (tag, words) => {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(offerAttributes(tag))) node.setAttribute(name, value);
-  node.textContent = words;
-  return node;
-};
-"""
+# The probe widgets, each served as `lf-keyboard-probe`.
+ANSWERS_PROBE = (WIDGET_FIXTURES / "command-answers-probe.js").read_text()
+APPLY_PROBE = (WIDGET_FIXTURES / "command-apply-probe.js").read_text()
+SIBLING_PROBE = (WIDGET_FIXTURES / "command-sibling-probe.js").read_text()
+ESCAPE_PROBE = (WIDGET_FIXTURES / "command-escape-probe.js").read_text()
 
 
 @pytest.mark.parametrize("touch", [False, True])
@@ -256,20 +37,19 @@ def test_native_disclosure_inherits_the_offered_control_target(browser, serve, t
                 "Native disclosure",
                 """<h1>Comparison</h1>
 <details id="comparison"><p>Inspection controls.</p></details>
-<details id="wrapped-comparison" style="width: 160px"><p>Wrapped controls.</p></details>
-<script type="module">
-"""
-                + OFFERED
-                + """const summary = offered('summary', 'Inspect comparison');
-summary.id = 'inspect';
-document.querySelector('#comparison').prepend(summary);
-const wrapped = offered('summary', 'A long disclosure label that wraps across several lines');
-wrapped.id = 'wrapped-inspect';
-document.querySelector('#wrapped-comparison').prepend(wrapped);
-</script>""",
+<details id="wrapped-comparison" style="width: 160px"><p>Wrapped controls.</p></details>""",
             )
         ),
         context=context,
+    )
+    # Each disclosure's summary is the page script's own, offered as a widget's is.
+    controls_command_routes.offer_summary(
+        page.locator("#comparison"), "inspect", "Inspect comparison"
+    )
+    controls_command_routes.offer_summary(
+        page.locator("#wrapped-comparison"),
+        "wrapped-inspect",
+        "A long disclosure label that wraps across several lines",
     )
     for control_id, detail_id in (
         ("inspect", "comparison"),
@@ -312,20 +92,15 @@ def test_offered_native_targets_keep_their_navigation_meaning(browser, serve):
                 "Native routes",
                 """<h1>Comparison</h1>
 <details id="comparison"><p>Inspection controls.</p></details>
-<p id="destination">Destination evidence.</p>
-<script type="module">
-"""
-                + OFFERED
-                + """const summary = offered('summary', 'Inspect comparison');
-summary.id = 'inspect';
-document.querySelector('#comparison').prepend(summary);
-const link = offered('a', 'Evidence');
-link.id = 'evidence';
-link.href = '#destination';
-document.querySelector('main').append(link);
-</script>""",
+<p id="destination">Destination evidence.</p>""",
             )
         ),
+    )
+    controls_command_routes.offer_summary(
+        page.locator("#comparison"), "inspect", "Inspect comparison"
+    )
+    controls_command_routes.offer_link(
+        page.locator("main"), "evidence", "Evidence", "#destination"
     )
     summary = page.locator("#inspect")
     go_to_address(page, "Fold", "inspect")
@@ -356,23 +131,13 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
         serve(
             source,
             layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={
-                "lf-keyboard-probe.js": _keyboard_probe_module(decision=False)
-            },
+            layer_widgets={"lf-keyboard-probe.js": APPLY_PROBE},
         ),
     )
     expect(page.locator(".lf-margin-projection")).to_have_count(
         int(annotation_mode == "overlay")
     )
-    page.evaluate(TEST_KEYS)
-    page.evaluate(
-        """() => {
-          window.outer = 0;
-          window.__lfKeys(document.querySelector('main'), { title: 'Outside the widget',
-            rows: [{ command: 'probe.outer', title: 'Outer digit', keys: ['1'],
-              run: () => { window.outer += 1; } }] });
-        }"""
-    )
+    controls_command_routes.give_outer_digit(page.locator("main"))
     widget = page.locator("#probe")
     result = widget.locator("output")
     badge = widget.locator("kbd")
@@ -381,7 +146,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     rendered(page)
     expect(badge).to_be_hidden()
     page.keyboard.press("1")
-    page.wait_for_function("() => window.outer === 1")
+    controls_command_routes.outer_runs.wait(page)
     page.keyboard.press("Tab")
     expect(widget.get_by_role("button", name="Apply", exact=True)).to_be_focused()
     page.keyboard.press("1")
@@ -405,7 +170,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     page.locator("#outside").focus()
     rendered(page)
     expect(badge).to_be_hidden()
-    assert page.evaluate("() => window.outer") == 1
+    assert controls_command_routes.outer_runs(page) == 1
 
 
 def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, serve):
@@ -425,9 +190,7 @@ def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, 
                 '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
             ),
             layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={
-                "lf-keyboard-probe.js": _keyboard_probe_module(decision=True)
-            },
+            layer_widgets={"lf-keyboard-probe.js": APPLY_PROBE},
         ),
     )
     widget = page.locator("#probe")
@@ -525,20 +288,10 @@ def test_an_unavailable_command_keeps_its_key_beside_an_enabled_sibling(browser,
                 '<lf-keyboard-probe id="probe"></lf-keyboard-probe></section>',
             ),
             layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": ROUTE_MODULE},
+            layer_widgets={"lf-keyboard-probe.js": SIBLING_PROBE},
         ),
     )
-    page.evaluate(TEST_KEYS)
-    page.evaluate(
-        """() => {
-          window.outer = 0;
-          window.__lfKeys(document.querySelector('section'), {
-            title: 'Outside parameterized actions',
-            rows: [{ command: 'probe.outer', keys: ['1'], title: 'Apply the outer action',
-              run: () => { window.outer += 1; } }],
-          });
-        }"""
-    )
+    controls_command_routes.give_outer_digit(page.locator("section"))
     first = page.get_by_role("button", name="First action")
     second = page.get_by_role("button", name="Second action")
     result = page.locator("#probe output")
@@ -556,7 +309,7 @@ def test_an_unavailable_command_keeps_its_key_beside_an_enabled_sibling(browser,
     page.keyboard.press("1")
     page.keyboard.press("2")
     expect(result).to_have_text("Second applied")
-    assert page.evaluate("() => window.outer") == 0
+    assert controls_command_routes.outer_runs(page) == 0
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(
@@ -588,7 +341,7 @@ def test_a_question_s_answers_take_the_digits_and_keys_their_widget_gives(
                 '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
             ),
             layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": CONTEXT_COMMAND_MODULE},
+            layer_widgets={"lf-keyboard-probe.js": ANSWERS_PROBE},
         ),
     )
     result = page.locator("#probe output")
@@ -632,44 +385,6 @@ def test_a_question_s_answers_take_the_digits_and_keys_their_widget_gives(
 def test_an_answer_by_escape_runs_by_its_key_and_from_the_reference(browser, serve):
     """An answer a widget gives Escape takes Escape's step wherever the user is in its
     question, and `?` lists it and runs it."""
-    module = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Message = UiSchema.TaggedEnum({ Applied: {} });
-
-const EscapeProbe = Html.component({
-  name: 'lf-keyboard-probe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ count: Schema.Number }),
-  message: Message,
-}).make({
-  init: () => ({ count: 0 }),
-  update: { Applied: ($) => $.evolve({ count: $.model.count + 1 }) },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {
-        title: 'In escape operation',
-        rows: [{ id: 'probe.escape', title: 'Apply operation', decision: true,
-          contextKeys: ['Escape'], message: Message.Applied() }],
-      },
-      (keys) =>
-        h.div.style({ display: 'contents' }).children(
-          keys.control(
-            h.button.attrs(offerAttributes('button', 'apply-btn')).on('click', Message.Applied()),
-            'probe.escape',
-          ).children('Apply operation'),
-          h.output
-            .attrs(offerAttributes('output', ''))
-            .children(model.count ? `Applied ${model.count}` : 'No action'),
-        ),
-    ))),
-});
-
-export default defineWidget('lf-keyboard-probe', EscapeProbe);
-"""
     page = open_page(
         browser,
         serve(
@@ -679,7 +394,7 @@ export default defineWidget('lf-keyboard-probe', EscapeProbe);
                 '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
             ),
             layer_registry=KEYBOARD_HINT_REGISTRY,
-            layer_widgets={"lf-keyboard-probe.js": module},
+            layer_widgets={"lf-keyboard-probe.js": ESCAPE_PROBE},
         ),
     )
     result = page.locator("#probe output")

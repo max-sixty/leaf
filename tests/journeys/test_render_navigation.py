@@ -11,6 +11,7 @@ from browser.navigation import (
     READING_REGIONS_PAGE,
 )
 from browser.threads import open_panel_thread
+from in_page import focus, notices, render_navigation
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -30,8 +31,6 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     PANEL,
-    RELEASE_FOCUS,
-    TEST_KEYS,
     available_commands,
     expect_open_threads,
     expect_panel_says,
@@ -79,7 +78,7 @@ def go_to_passage(page, page_dir, words):
 
 
 # A question's digits beside a command by 1 of its own around a sample note, which an
-# owner outside Effect UI gives it (`declare_sample_keys`).
+# owner outside Effect UI gives it (`render_navigation.giveSampleKeys`).
 QUICK_KEYS_PAGE = leaf_page(
     "quick keys",
     """
@@ -103,20 +102,6 @@ document.querySelector("#shortcut-focus-note").onclick = () => note.focus();
 )
 
 
-def declare_sample_keys(page):
-    """Give `QUICK_KEYS_PAGE`'s sample its command by 1, as an owner outside Effect UI
-    does, once its page has loaded."""
-    page.evaluate(TEST_KEYS)
-    page.evaluate(
-        """() => window.__lfKeys(document.querySelector('#local-shortcuts'), {
-          title: 'In the note sample',
-          rows: [{ command: 'note.focus', keys: ['1'], title: 'Write note',
-            description: 'Focus the sample note',
-            run: () => document.querySelector('#shortcut-note').focus() }],
-        })"""
-    )
-
-
 def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     """A let-go lands on what the user is reading in the page region they last acted
     in. It guards two failures: opening Threads over a pane replacing that region with
@@ -130,13 +115,11 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     closed surface."""
     tops = """() => ['left-reading', 'right-reading'].map((id) =>
       document.querySelector(`#${id} > :not(header, footer)`).scrollTop)"""
-    reading = """async () => (await window.__lfCheckApi()).userReadingRegion()?.host.id ?? null"""
     page = open_page(browser, serve(READING_REGIONS_PAGE))
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#left-reading"), "bounded")
 
     page.locator("#right-head").focus()
-    assert page.evaluate(reading) == "right-reading"
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     expect(page.locator(panel_view("threads"))).to_be_focused()
@@ -144,7 +127,6 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     panel_settled(page, open=False)
     # Closing the focused view leaves body active. It is no selected passage;
     # the landing must read the remembered pane rather than scan the whole page.
-    assert page.evaluate(reading) == "right-reading"
     page.keyboard.press("d")
     page.wait_for_function(f"() => ({tops})()[1] > 0")
 
@@ -153,7 +135,6 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     )
     page.locator("#left-head").focus()
     page.keyboard.press("Escape")
-    assert page.evaluate(reading) == "left-reading"
     page.keyboard.press("u")
     page.wait_for_function(f"() => ({tops})()[0] < 400")
 
@@ -350,24 +331,7 @@ def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus
         expect(box).not_to_have_attribute("data-lf-scrolls", "")
 
     resized(page, 1200, 800)
-    page.evaluate(
-        """async () => {
-        document.getElementById('holder').style.width = '400px';
-        const box = document.getElementById('by-script');
-        new ResizeObserver((entries, observer) => {
-            observer.disconnect();
-            box.classList.add('scrolls');
-            box.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        }).observe(box);
-        const inserted = document.createElement('div');
-        inserted.id = 'by-insert';
-        inserted.className = 'lf-scroll';
-        inserted.innerHTML = '<div class="wide">An inserted block.</div>';
-        document.querySelector('main').append(inserted);
-        inserted.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-        document.getElementById('meter').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-    }"""
-    )
+    render_navigation.scroll_late(page)
     boxes["insert"] = page.locator("#by-insert")
     for box in boxes.values():
         expect(box).to_have_attribute("data-lf-more-after", "")
@@ -489,12 +453,12 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
 def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, serve):
     """One persistent policy covers page keys, contextual digits and their hints."""
     page = open_page(browser, serve(QUICK_KEYS_PAGE))
-    declare_sample_keys(page)
     reference = page.locator(".lf-command-reference")
     setting = page.get_by_role("checkbox", name="Quick keyboard shortcuts", exact=True)
     note = page.locator("#shortcut-note")
     button = page.locator("#shortcut-focus-note")
     sample = page.locator("#local-shortcuts")
+    render_navigation.give_sample_keys(sample)
 
     def settings():
         panel_control(page, "keyboard").click()
@@ -593,7 +557,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
 
     page.reload()
     wait_until_ready(page)
-    declare_sample_keys(page)
+    render_navigation.give_sample_keys(sample)
     sample.focus()
     page.keyboard.press("1")
     rendered(page)
@@ -721,8 +685,8 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The gallery waits on the user, so the leaf opens On Me, and its name ends in the
-    # status.
+    # The gallery waits on the user, so the Leaf icon opens On Me, and its name ends in
+    # the status.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · .+ · \S")
     )
@@ -905,25 +869,19 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
     page.mouse.wheel(0, sample.bounding_box()["y"] - 100)
     expect(sample).to_be_in_viewport()
     child = sample.frame_locator("iframe")
-    # The receipt reads Sent, and Waiting for delivery two minutes after the gallery
-    # opened, which a slow runner can reach by now; either pins the same way.
+    # Without a rail, status-only receipts stay omitted off-rail while the floating Leaf
+    # badge carries delivery status and the board keeps its width.
     status = child.locator(
         '.lf-margin-entry:is([data-lf-kinds="sent"], [data-lf-kinds="waiting"])'
     )
-    expect(status).to_be_visible()
-    expect(status.locator("..")).to_have_attribute("data-lf-place", "pin")
     expect(child.locator(".lf-fp-leaf")).to_be_visible()
+    expect(status).to_be_hidden()
     for width in (720, 390):
         resized(page, width, 900)
         sample.scroll_into_view_if_needed()
-        expect(status).to_be_visible()
-        assert status.evaluate(
-            """el => {
-              const r = el.getBoundingClientRect();
-              const board = document.querySelector('lf-board');
-              return r.left >= 0 && r.right <= innerWidth && r.top >= 0
-                && r.bottom <= innerHeight && board.scrollWidth <= board.clientWidth;
-            }"""
+        expect(status).to_be_hidden()
+        assert child.locator("lf-board").evaluate(
+            "board => board.scrollWidth <= board.clientWidth"
         )
 
 
@@ -983,7 +941,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
         "node => node.open"
     ):
         disclosure.click()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     invariant = navigation.get_by_role("link", name="Review invariants", exact=True)
     for _ in range(30):
         page.keyboard.press("Tab")
@@ -1043,25 +1001,28 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         "els => els.every(el => el.textContent === el.dataset.lfHintCode)"
     ), "an inline hint repeated the sequence context"
 
-    mixed = page.locator(
+    # The question waits in the margin; the group's thread stands on its own Comment
+    # mark, a control the threads filter keeps as it keeps a margin thread.
+    question = page.locator(
         f'{CHIPS}[data-lf-go-to-kind="Margin entry"]'
         '[data-lf-go-to-target="opts-decision"]'
+    )
+    mark = page.locator(
+        f'{CHIPS}[data-lf-go-to-kind="Control"]'
+        '[data-lf-go-to-target="lf-margin-preview"]'
     )
     expect(
         page.locator(f'{CHIPS}[data-lf-go-to-target="revealed-link"]')
     ).to_have_count(0)
-    expect(mixed).to_have_count(2)
-    mixed_codes = mixed.evaluate_all(
-        "els => Object.fromEntries(els.map(el => "
-        "[el.dataset.lfGoToMarginEntry, el.dataset.lfHintCode]))"
-    )
-    thread_code = mixed_codes["reading:threadList"]
-    question_key = next(key for key in mixed_codes if key != "reading:threadList")
+    expect(question).to_have_count(1)
+    expect(mark).to_have_count(1)
+    question_key = question.get_attribute("data-lf-go-to-margin-entry")
+    thread_code = mark.get_attribute("data-lf-hint-code")
 
     page.keyboard.press("m")
     filtered = page.locator(f"{CHIPS}:visible")
-    expect(filtered).to_have_count(2)
-    assert address_codes(page) == list(mixed_codes.values())
+    expect(filtered).to_have_count(1)
+    assert address_codes(page) == [question.get_attribute("data-lf-hint-code")]
     page.keyboard.press("Escape")
 
     page.keyboard.press("t")
@@ -1124,7 +1085,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator(".lf-live")).to_have_text("No visible hyperlinks")
     expect_panel_says(page, "No visible hyperlinks")
     page.evaluate(
-        """async () => {
+        """() => {
           window.__liveChanges = [];
           new MutationObserver(() => {
             const words = document.querySelector('.lf-live').textContent;
@@ -1133,10 +1094,9 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
             childList: true,
             subtree: true,
           });
-          (await window.__lfCheckApi())
-            .notice('Agent replied — open Threads', {background: true});
         }"""
     )
+    notices.say_in_background(page, "Agent replied — open Threads")
     expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
     # The empty filter's word stands in the panel while Go-to does; the news waits.
     assert "No visible hyperlinks" in panel_says(page)
@@ -1511,7 +1471,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
     expect(thread).to_have_count(1)
     expect(markers).to_have_count(baseline)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(thread).to_be_focused()
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
@@ -1558,7 +1518,7 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
 
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.keyboard.press("t")
     card = page.locator(".lf-margin-preview")
     # Whichever thread the walk reaches first; the page's order decides that.
@@ -1656,13 +1616,18 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.keyboard.press("c")
     expect(reply).to_be_focused()
     page.wait_for_function(shown)
-    # A field keeps its keys scrolled away, since typing brings its box back, so Tab
-    # moves on from the reply to the card's next control, which the browser reveals.
+    # Tab types nothing, so at a reply the user has scrolled away from, it lets go of the
+    # field and goes on from the page's foot, where they read. The next stop is the
+    # margin's rail, which the browser reveals. The card stands right after the rail,
+    # so the next Tab goes into it.
     page.evaluate("() => scrollTo(0, document.scrollingElement.scrollHeight)")
     rendered(page)
     assert not page.evaluate(shown)
     page.keyboard.press("Tab")
     expect(reply).not_to_be_focused()
+    expect(page.locator(".lf-margin-marker:focus")).to_be_in_viewport()
+    rendered(page)
+    page.keyboard.press("Tab")
     assert page.evaluate(
         "() => document.activeElement.closest('.lf-margin-preview') !== null"
     )

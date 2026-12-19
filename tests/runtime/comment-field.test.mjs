@@ -404,7 +404,7 @@ test("a dictation listens on while an owner carries its session from one box to 
   assert.equal(recognizers.length, 1);
   assert.equal(recognizers[0].aborted, false);
 
-  // An owner carries the session, as a thread pass does, while the first box goes and
+  // An owner carries the session, as a reader's paint does, while the first box goes and
   // across a task: the dictation goes on listening.
   const sessions = getService(EditorSessions);
   const letGo = sessions.keep(session);
@@ -579,4 +579,59 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
   // One picture says no ordinal.
   assert.deepEqual(names(".lf-media-open[data-lf-media-url]"), ["View image"]);
   assert.deepEqual(names(".lf-compose-media-remove"), ["Remove image"]);
+});
+
+test("external field-end presses follow live keys across focus and hide key caps when keys are not advertised", async (t) => {
+  const originalHasFocus = document.hasFocus;
+  let windowFocused = true;
+  document.hasFocus = () => windowFocused;
+  window.dispatchEvent(new window.Event("focus"));
+  t.after(() => {
+    document.hasFocus = originalHasFocus;
+    window.dispatchEvent(new window.Event("focus"));
+  });
+
+  const field = box(t, "field-end-gate", "", {
+    hint: "Status",
+    enters: { word: "Next thread", keys: ["t"], tone: "thread" },
+  });
+  await drawn();
+  const press = () => field.box.querySelector(".lf-compose-press");
+  const key = () => press()?.querySelector("kbd")?.textContent ?? null;
+
+  // Focused keyboard surface with a live key: framed control + key cap.
+  assert.equal(
+    press()?.querySelector(".lf-compose-press-word")?.textContent,
+    "Next thread",
+  );
+  assert.equal(key(), "t");
+
+  // Unfocused window while focus is between actions (`keys: ["t"]`): framed control without key cap.
+  windowFocused = false;
+  window.dispatchEvent(new window.Event("blur"));
+  await drawn();
+  assert.equal(
+    press()?.querySelector(".lf-compose-press-word")?.textContent,
+    "Next thread",
+  );
+  assert.equal(key(), null);
+
+  // Caret in another box or modal (`keys: []`): stays cleared whether the window is unfocused or focused.
+  field.setProps({ enters: { word: "Next thread", keys: [], tone: "thread" } });
+  await drawn();
+  assert.equal(press(), null);
+  windowFocused = true;
+  window.dispatchEvent(new window.Event("focus"));
+  await drawn();
+  assert.equal(press(), null);
+
+  // Duplicate mode exit (`hint: true`, e.g. Close [esc]) shows only when keys are advertised.
+  field.setProps({ enters: { word: "Close", keys: ["esc"], hint: true } });
+  await drawn();
+  assert.equal(press()?.querySelector(".lf-compose-press-word")?.textContent, "Close");
+  assert.equal(key(), "esc");
+  windowFocused = false;
+  window.dispatchEvent(new window.Event("blur"));
+  await drawn();
+  assert.equal(press(), null);
 });

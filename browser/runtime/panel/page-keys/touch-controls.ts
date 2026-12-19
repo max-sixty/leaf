@@ -3,7 +3,8 @@
  * with `touch` (dom/keyboard/key-reading.ts) is a row of the menu, in the part of the
  * menu it names, and stands in the floating panel's menu. The innermost mode the
  * reading names, such as page search or Draw mode, is the panel's way out of it, drawn as
- * Close's ✕, and the panel names it beside the ✕ by its words (status-context.ts).
+ * Close's ✕, and the panel names it beside the ✕ by its words
+ * (dom/keyboard/shown-keys.ts, `modeSays`).
  * Words, availability and the press all come from the same reports as the keys, and a
  * press asks for the command by its address, as its key does.
  *
@@ -25,12 +26,15 @@ import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 
-/** The presses that reach the command `id` from where the user is now, each spelled as a
- *  key chip spells it: its own key, else the keys of the doors that lead to it, as `g T`
- *  leads to Threads. Empty where none does. */
+/** The presses that reach the command `id` from where the user is now, one after another,
+ *  each spelled as a key chip spells it: its first key, else the keys of the doors that
+ *  lead to it, as `g T` leads to Threads. Empty where none does, as while a text box
+ *  keeps the command's letter for its typing. A field's end and a menu row show these. */
 export const pressesOf = (get: AtomRead, id: string): readonly string[] => {
   const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
-  return (listed?.keys.length ? listed.keys : (listed?.through ?? [])).map(spell);
+  return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
+    spell,
+  );
 };
 // The page itself, with nothing on it focused.
 const ON_THE_PAGE: KeyLocation = {
@@ -45,9 +49,9 @@ const ON_THE_PAGE: KeyLocation = {
   },
   around: [],
 };
-// What `?` would list on the page itself: the page's controls are the page's commands, so
-// a menu row names the keys that run its command there, wherever in the panel the user
-// reads the menu, as its search box keeps every letter while they type in it.
+// What `?` would list on the page itself. `addressOf` falls back to it, so a click on one
+// of the page's controls reaches its command while focus sits in a box that keeps the
+// command's key.
 const onThePage = Atom.make((get) => {
   const mirrored = keyReading(get);
   return mirrored
@@ -57,14 +61,6 @@ const onThePage = Atom.make((get) => {
       ).commands
     : [];
 });
-/** The presses a menu row shows for the command `id`, as they work on the page: its first
- *  key, or the doors that lead to it one after another, as `g H`. */
-export const shortcutOf = (get: AtomRead, id: string): readonly string[] => {
-  const listed = get(onThePage).find(({ at }) => at.command === id);
-  return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
-    spell,
-  );
-};
 /** The address of the command `id` where the user is now, falling back to the page-level
  *  reading so clicking a panel control while focus sits inside a box still reaches it. */
 export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
@@ -88,12 +84,10 @@ function place(command: string) {
     key: `command:${command}`,
     rank: PAGE_CONTROL_RANK.commands,
     command,
+    // The row's tooltip says no description: its words say what pressing it does, and
+    // the command reference explains the command. The user chose that over the rows for
+    // Select mode and Design mode explaining the mode over the page on every hover.
     label: (get) => touchRow(get, command)?.words ?? "",
-    // The key that reaches it, which the menu shows beside the words. The row's tooltip
-    // says no description: its words say what pressing it does, and the command
-    // reference explains the command. The user chose that over the rows for Select mode
-    // and Design mode explaining the mode over the page on every hover.
-    shortcut: (get) => shortcutOf(get, command),
     group: (get) => touchRow(get, command)?.group ?? "page",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,

@@ -3,6 +3,7 @@
 import pytest
 from browser.margin import PANE_PIN_PAGE, _comment_on
 from browser.margin.test_scrollers import WIDENED_TABLE_PAGE, _outline_and_copy_stand_on
+from in_page import margin_scrollers
 from render_harness import margins_laid_out, open_page, pane_scroll_behavior, resized
 
 from leaf.source.render_probes import rendered
@@ -22,42 +23,16 @@ def test_rows_follow_a_pane_and_a_shadow_scroller_in_every_engine(
     page = open_page(browser, serve(PANE_PIN_PAGE, events=[_comment_on("pane-top")]))
     resized(page, 1280, 720)
     pane_scroll_behavior(page, page.locator("#pin-pane"), "bounded")
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          const host = document.createElement('div');
-          const root = host.attachShadow({mode: 'open'});
-          root.innerHTML = '<div id="inner" style="height: 100px; overflow: auto">'
-            + '<div style="height: 40px"></div><p id="deep">Deep target</p>'
-            + '<div style="height: 400px"></div></div>';
-          document.querySelector('#other-pane > div').prepend(host);
-          const target = root.getElementById('deep');
-          const margin = registerContribution({key: 'deep', target,
-            read: () => ({entries: [{
-              key: 'deep', glyph: '!', label: 'deep controls'}]}),
-            activate: () => {}});
-          window.__deep = {target, margin, inner: root.getElementById('inner')};
-        }"""
-    )
+    margin_scrollers.offer_deep_in_pane(page)
     margins_laid_out(page)
-    reading = """() => {
-      const pane = document.querySelector('[data-lf-margin-for="pane-top"]');
-      const {target, margin} = window.__deep;
-      const deep = margin.control('deep', 'margin').closest('.lf-margin-cluster');
-      const top = (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top;
-      return {pane: top(pane, document.getElementById('pane-top')),
-              deep: top(deep, target),
-              shown: !pane.classList.contains('lf-withheld')
-                && !deep.classList.contains('lf-withheld')};
-    }"""
-    before = page.evaluate(reading)
+    before = margin_scrollers.pane_and_deep(page)
     assert before["shown"], before
     page.evaluate("""() => {
       document.querySelector('#pin-pane > div').scrollTop = 40;
       window.__deep.inner.scrollTop = 20;
     }""")
     rendered(page)
-    after = page.evaluate(reading)
+    after = margin_scrollers.pane_and_deep(page)
     assert after["shown"], after
     assert after["pane"] == pytest.approx(before["pane"], abs=1), (before, after)
     assert after["deep"] == pytest.approx(before["deep"], abs=1), (before, after)

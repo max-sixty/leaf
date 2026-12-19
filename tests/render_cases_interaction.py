@@ -3,8 +3,13 @@
 import json
 from typing import Any
 
-from browser_sources import browser_source
-from interact_support import add_test_widget, append_carried_log_record, append_command
+from in_page import package_reader
+from interact_support import (
+    WIDGET_FIXTURES,
+    add_test_widget,
+    append_carried_log_record,
+    append_command,
+)
 from model_folds import CELLS
 from playwright.sync_api import expect
 from render_harness import (
@@ -469,11 +474,6 @@ HOLD_MOTION = """
     return motion;
   };
 """
-# The inline edge the comment box stands by (floating.js, `held`): its words widen it
-# away from that edge, and the card Send opens keeps it.
-HELD_EDGE = """() => document.querySelector("script[data-lf-entry]")
-  .lfFloatingSelections()
-  .find((selection) => selection.floating.matches(".lf-anchored-comment-box")).edges.left"""
 # Every shape the decision predicate has to tell apart, on one page: four things the page is
 # waiting on the user for, one the user has answered (`serve_questions` logs the pick,
 # since markup alone answers nothing), and, beneath them, one of each way of not being one.
@@ -1030,6 +1030,7 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 -    return "plastic"
 +    return "steel"
 </pre></lf-diff>
+<lf-fleet id="ab-fleet"></lf-fleet>
 """,
 )
 
@@ -1072,6 +1073,8 @@ ACTIONS_IN_FORCE = [
         },
         ANSWERED,
     ),
+    ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
+    ("ab-fleet", "launch", {"prompt": "Fit the baffles", "repo": "~/aviary"}, {}),
 ]
 RELATIVE_WIDGET_PAGE = leaf_page(
     "relative widget",
@@ -1086,7 +1089,7 @@ RELATIVE_WIDGET_PAGE = leaf_page(
 """,
 )
 
-RELATIVE_WIDGET_MODULE = browser_source("widgets/relative.js")
+RELATIVE_WIDGET_MODULE = (WIDGET_FIXTURES / "relative.js").read_text()
 # A widget that stands out of place and settles into it, for the two tests below. The
 # distance is more than the blocks under it are tall, so while it is out of place its
 # words are over a neighbour's — which is a page the gate reports, and the whole of
@@ -1105,7 +1108,7 @@ DRIFT_PAGE = leaf_page(
 """,
 )
 
-DRIFT_MODULE = browser_source("widgets/drift.js")
+DRIFT_MODULE = (WIDGET_FIXTURES / "drift.js").read_text()
 
 
 def drifting_widget(tmp_path, monkeypatch, deep=False, bare=False):
@@ -1301,10 +1304,7 @@ SEATED_QUESTION_ENTRY: dict[str, Any] = {
 # reason the browser door matters as much as the POST one: with the wrong list read here
 # the answer is already on the page, so a refusal is not a refusal the user can see —
 # the control flips, nothing is logged, and the next poll puts it back saying nothing.
-SEATED_QUESTION_MODULE = (
-    browser_source("widgets/seated-ask.js")
-    + "\nexport default defineSeatedQuestion();\n"
-)
+SEATED_QUESTION_MODULE = (WIDGET_FIXTURES / "seated-ask.js").read_text()
 SEATED_QUESTION_LAYER = {SEATED_QUESTION_TAG: SEATED_QUESTION_ENTRY}
 
 # The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of
@@ -1444,34 +1444,14 @@ WORKSHOP_THREAD_EVENTS = tuple(
 
 
 def package_workspace(serve, *, before_reader="", primary=True, control_reader=False):
-    """Run the shipped package reader, optionally exposing its registration to the test."""
+    """Run the shipped package reader. With `control_reader`, its module hands its
+    presentation to the test's scripts first (`package_reader.expose_reader`), which
+    needs the page to answer in-page imports before it navigates
+    (`primed(browser, route_modules)`)."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
-        module = (
-            """const __check = await window.__lfCheckApi();
-const { Layer } = await window.__lfVendorImport("effect-ui.js");
-const __prevThreads = __check.getService(__check.ThreadActions);
-__check.provideDocumentLayer(
-  document,
-  Layer.succeed(__check.ThreadActions, {
-    ...__prevThreads,
-    registerThreadPresentation: (owner, spec) => {
-      const reader = { ...spec, presentation: null };
-      window.packageReader = reader;
-      reader.presentation = __prevThreads.registerThreadPresentation(owner, {
-        ...spec,
-        parts: (get) => reader.parts(get),
-        held: (collection) => reader.held(collection),
-        reveal: (...args) => reader.reveal(...args),
-      });
-      return reader.presentation;
-    },
-  }),
-);
-"""
-            + module
-        )
+        module = f"await {package_reader.expose_reader.on_load()};\n" + module
     url = serve(
         leaf_page(
             "Package reader",

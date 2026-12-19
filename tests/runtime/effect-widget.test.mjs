@@ -98,7 +98,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // Accumulated registry and WidgetState store so multiple seated widgets coexist cleanly.
 const registrySnapshot = {
-  $layer: { generation: "effect-widget" },
+  $layer: { identity: "effect-widget" },
   $decisions: {},
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),
@@ -2752,6 +2752,106 @@ test("a question drawn twice is answered away from its widget through the drawin
   }
 });
 
+// `Asking` with the answer the page advises given by its view, as a widget's state gives
+// it.
+const Advised = Html.component({
+  name: "Advised",
+  props: Schema.Struct({ ...widgetProps, advised: Schema.String }),
+  model: Schema.Array(Schema.String),
+  message: Answering,
+}).make({
+  init: () => [],
+  update: { Picked: ($, { id }) => [...$.model, id] },
+  view: (h, picked) =>
+    drawRoot(h, (root) =>
+      root.children(
+        withKeys(
+          h,
+          {
+            title: "In the question",
+            rows: ["yes", "no"].map((id) => ({
+              id: `ask.${id}`,
+              title: id,
+              decision: true,
+              recommended: id === h.props.advised,
+              message: Answering.Picked({ id }),
+            })),
+          },
+          () => h.output.children(picked.join(" ")),
+        ),
+      ),
+    ),
+});
+
+test("a question's drawing that goes in the task that drew it offers nothing, and the one that stands offers its answers as they stand", async (t) => {
+  // As a widget's loading view gives way to the widget's own drawing when its code
+  // arrives: the question's first drawing goes before its task ends, and the drawing that
+  // stands changes what it offers in that task too.
+  const id = `asking-${++tags}`;
+  const item = /** @type {any} */ ({ id: `widget:${id}` });
+  const place = Atom.make(/** @type {string | null} */ (null));
+  const advice = Atom.make("yes");
+  const Place = UiAtom.share(place, { name: "Place" });
+  const Advice = UiAtom.share(advice, { name: "Advice" });
+  const Page = Html.component({
+    name: "Page",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { place: Place, advice: Advice },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        h.reads.place
+          ? Advised(h, { key: h.reads.place, props: { id, advised: h.reads.advice } })
+          : null,
+      ]),
+  });
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  t.after(async () => {
+    await Effect.runPromise(Fiber.interrupt(root));
+    at.remove();
+  });
+  // The question's next drawing, heard as it commits, in the task that drew it.
+  const nextDrawing = (/** @type {Element | null} */ was) =>
+    new Promise((resolve) => {
+      const watch = new MutationObserver(() => {
+        const output = at.querySelector("output");
+        if (!output || output === was) return;
+        watch.disconnect();
+        resolve(output);
+      });
+      watch.observe(at, { childList: true, subtree: true });
+    });
+  await settled();
+  documentRuntime.registry.set(place, "loading");
+  const loading = await nextDrawing(null);
+  documentRuntime.registry.set(place, "drawn");
+  await nextDrawing(/** @type {Element} */ (loading));
+  documentRuntime.registry.set(advice, "no");
+  await settled();
+  const offered = choicesOf(readAtom, item);
+  assert.ok(offered);
+  assert.deepEqual(
+    offered.map(({ id, recommended }) => [id, recommended]),
+    [
+      ["ask.yes", false],
+      ["ask.no", true],
+    ],
+  );
+  // An answer given away from the widget reaches the drawing that stands.
+  pressAnswer(/** @type {any} */ (offered[0]).to);
+  await settled();
+  assert.equal(at.querySelector("output")?.textContent, "yes");
+});
+
 test("a key pressed away from a page's questions and with no tooltip standing reaches none of them", async (t) => {
   /** @type {string[]} */
   const updated = [];
@@ -4588,7 +4688,6 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         announce: () => {},
         notice: () => {},
         answerStep: () => {},
-        setNoticeContext: () => {},
         gesture: () => {},
       }),
     ),
@@ -4991,6 +5090,65 @@ test("the render check's replay draws every widget's state again and waits for w
     drawings[1]?.resolve();
     while (!replayDrawn()) await settled();
     assert.deepEqual(relativeReplays(), []);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("the render check's replay waits for a widget that holds the page a flush after its copy arrives", async () => {
+  const { replayStates, replayDrawn } =
+    await import("../../src/leaf/source/render-probes/replay.js");
+  /** @type {PromiseWithResolvers<void>[]} */
+  const drawings = [];
+  const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
+  // Its update answers a new copy with a Command, whose answer places the `Busy` in the
+  // next flush.
+  const Start = Command.make("test/StartCopy", {}, () =>
+    Effect.succeed(Copy.Started()),
+  );
+  const Finish = Command.make("test/FinishCopy", {}, () =>
+    Effect.promise(async () => {
+      const drawing = Promise.withResolvers();
+      drawings.push(drawing);
+      await drawing.promise;
+      return Copy.Drew();
+    }),
+  );
+  const Late = Html.component({
+    name: "LateCopy",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ drawing: Schema.Boolean }),
+    message: Copy,
+  }).make({
+    init: () => ({ drawing: false }),
+    onPropsChange: (props, previous) =>
+      props.state === previous.state ? undefined : Copy.Arrived(),
+    update: {
+      Arrived: ($) => $.run(Start.make()),
+      Started: ($) => $.evolve({ drawing: true }).run(Finish.make()),
+      Drew: ($) => $.evolve({ drawing: false }),
+    },
+    view: (h, { drawing }) =>
+      drawRoot(h, (root) =>
+        root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Late, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+  const id = `late-${tags}`;
+  pushWidgetState({ [id]: "ship" });
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await settled();
+    await whenApplicationPresented();
+
+    replayStates();
+    await settled();
+    assert.equal(drawings.length, 1);
+    assert.equal(replayDrawn(), false);
+    drawings[0]?.resolve();
+    while (!replayDrawn()) await settled();
   } finally {
     mountedTree.close();
   }

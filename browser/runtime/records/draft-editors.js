@@ -210,7 +210,7 @@ export function shownIn(ctx        , get           ) {
 // The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled
 // out of the window. Leaf's grey draft marks show only these, so typing in a box marks
-// nothing, and closing the box with words in it marks the draft: the leaf's dot
+// nothing, and closing the box with words in it marks the draft: the Leaf icon's dot
 // (panel/floating-panel.js), a thread's margin entry and a new comment's own entry
 // (features/annotation-inventory.js). The draft the user is typing in counts as open
 // without asking `shownIn`, whose style read would otherwise run in the task of the

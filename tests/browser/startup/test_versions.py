@@ -4,6 +4,7 @@ what the diff marks, and the decision a thread follows."""
 import re
 
 import pytest
+from in_page import anchors, focus, gestures
 from interact_support import append_command, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -19,7 +20,6 @@ from render_cases_navigation import (
     actions,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     close_panel_menu,
     compare_with,
     expect_preview_words,
@@ -35,7 +35,6 @@ from render_harness import (
     stamp_page,
     told,
     undo,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -45,9 +44,6 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
 
 
 def expect_resolved(page, thread_id, resolved=True):
@@ -216,7 +212,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     page.mouse.move(
         done["x"] + done["width"] / 2, done["y"] + done["height"] / 2, steps=8
     )
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     before = page.locator("#draft-ops").bounding_box()["height"]
 
     foreign = "\n\n".join(
@@ -238,7 +234,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     expect(page.locator("#draft-ops .lf-draft-body")).to_contain_text(
         "Foreign paragraph 5"
     )
-    assert page.evaluate(DRAG_HELD), "the foreign edit ended the drag"
+    assert gestures.drag_is_held(page), "the foreign edit ended the drag"
     assert page.locator("#draft-ops").bounding_box()["height"] > before + 50, (
         "the draft above the board did not grow, so nothing moved under the drag"
     )
@@ -291,13 +287,10 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
         "reword the card",
     )
     page = open_page(browser, url.replace("v1.html", "v2.html"))
-    resolved = page.evaluate(
-        """async () => {
-          const {resolveAnchor} = await window.__lfCheckApi();
-          return resolveAnchor({section: "card-x", quote: "session delete One line"})?.kind;
-        }"""
+    at = anchors.resolved(
+        page, {"element": "card-x", "quote": "session delete One line"}
     )
-    assert resolved == "passage", resolved
+    assert at and at["passage"], at
     compare_with(page)
     expect(page.locator("#card-x")).to_have_attribute("data-lf-ins-block", "")
 
@@ -588,7 +581,7 @@ def test_the_thread_follows_the_decision_that_still_stands(browser, serve):
     # were in is not something the log records, and not something a withdrawal
     # could turn on. The widget goes back to the markup and the surviving log is
     # replayed onto it, so what the press restores is the accept, not a blank slate.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     expect(page.locator("#sug-fix")).to_have_attribute("data-lf-state", "accept")
     # The open thread says it is resolved, and Threads lists it under Resolved.

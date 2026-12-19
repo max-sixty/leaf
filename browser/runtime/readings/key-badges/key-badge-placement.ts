@@ -51,9 +51,10 @@ import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { Box } from "../../base/box.js";
 import type { ClipCache } from "../../dom/geometry.js";
-import type { chipSeats } from "./chip-seats.js";
+import { chipBox } from "./chip-seats.js";
 
 type BindingChip = {
+  key: string;
   seat: HTMLElement;
   owner: Element;
   corner: Pick<Box, "left" | "top" | "right" | "bottom">;
@@ -82,8 +83,8 @@ const rect = (
     : null;
 
 // The corner each binding chip's control was last placed at, as an index into `paint`'s
-// corners. Keyed on the control so leaving the question or blurring the window
-// (`seats.place([])`) preserves its corner when the chip returns.
+// corners. Keyed on the control so leaving the question or blurring the window, which
+// seats no chip, preserves its corner when the chip returns.
 const seatedCorner = new WeakMap<Element, number>();
 
 export function keyBadgePlacement() {
@@ -200,24 +201,24 @@ export function keyBadgePlacement() {
     });
   }
 
-  // Measure every rendered binding chip before seating or hiding any. Each names
-  // its seat (chip-seats.js), the control it labels, and the
+  // Where each binding chip the view drew goes, every one measured before any is
+  // placed. Each names its key and seat (chip-seats.js), the control it labels, and the
   // corner box the chip hangs off; a chip keeps the corner it was last placed at while
   // that place, pulled back inside the window, covers no other control and no chrome or
   // badge, and otherwise moves to the first corner whose place does, failing every one
-  // keeping the first corner's place where that is free. A
-  // chip with no room is hidden at its seat rather than removed (chip-seats.js,
-  // `place`), so a pass that changes nothing writes nothing.
-  function paint(seats: ReturnType<typeof chipSeats>, chips: readonly BindingChip[]) {
+  // keeping the first corner's place where that is free. A chip with no room is
+  // `withheld` at its place rather than left out, so a placement that changes nothing
+  // moves nothing.
+  function paint(chips: readonly BindingChip[]) {
     const { right, bottom } = layoutWindow();
     const measured = chips.map((one) => ({
       ...one,
-      ...seats.measure(one.seat, one.corner),
+      box: chipBox(one.seat, one.corner),
     }));
     const free = (box: Box, owner: Element) =>
       box.right > box.left && box.bottom > box.top && clear(box, owner);
     const seated = [];
-    for (const { seat, owner, corner, box: start } of measured) {
+    for (const { key, owner, corner, box: start } of measured) {
       const corners: [number, number][] = [
         [corner.left, corner.top],
         [corner.right, corner.top],
@@ -246,18 +247,18 @@ export function keyBadgePlacement() {
         placeAt([corner.left, corner.top]);
       seatedCorner.set(owner, Math.max(places.indexOf(box), 0));
       seated.push({
-        seat,
-        hidden: !reserve(box, owner),
+        key,
         target: owner,
+        withheld: !reserve(box, owner),
         at: corner,
         start,
         box,
         held: box.held,
       });
     }
-    // Written once every chip is placed: a chip takes no presses (chrome.css,
+    // Read before any chip is placed: a chip takes no presses (chrome.css,
     // `.lf-chip-seat`), so none is in the stack another chip's place reads.
-    seats.place(seated);
+    return seated;
   }
 
   return {

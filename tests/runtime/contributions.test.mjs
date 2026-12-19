@@ -1,6 +1,6 @@
 /* A margin contribution's registration (features/contributions.js): the focus it owns
-   across its controls, where two focuses asked in one script land, what its entries may
-   state, and a chosen offer's reading. */
+   across its controls, where two focuses asked in one script land as a surface lands
+   them, what its entries may state, and a chosen offer's reading. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Fiber, Stream } from "/vendor/effect-ui.js";
@@ -51,7 +51,6 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
   const letGo = await stand("map", control, offered, "inspect");
   try {
     inner.focus();
-    assert.equal(registration.contains(inner), true);
     assert.equal(registration.hasCurrentLocation(), true);
     outside.focus();
     assert.equal(registration.hasCurrentLocation(), false);
@@ -65,6 +64,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
 test("two focuses asked in one script land where the later one asks", async () => {
   const { registerContribution, contributionEntries } =
     await import("/runtime/features/contributions.js");
+  const { landAsked } = await import("/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
   const first = document.createElement("button");
   const second = document.createElement("button");
@@ -89,7 +89,8 @@ test("two focuses asked in one script land where the later one asks", async () =
   try {
     registration.update({ focus: "first" });
     registration.update({ focus: "second" });
-    await new Promise((resolve) => setTimeout(resolve));
+    // The margin's Command, as its draw of the controls commits.
+    landAsked("margin");
     assert.equal(document.activeElement, second);
   } finally {
     await letGoFirst();
@@ -100,7 +101,8 @@ test("two focuses asked in one script land where the later one asks", async () =
 });
 
 test("each contribution publication validates its current activation capability", async () => {
-  const { registerContribution } = await import("/runtime/features/contributions.js");
+  const { registerContribution, contributionEntries } =
+    await import("/runtime/features/contributions.js");
   const target = document.createElement("section");
   document.body.append(target);
   let action = false;
@@ -123,7 +125,10 @@ test("each contribution publication validates its current activation capability"
     () => registration.update(),
     /contribution action needs an activate function/,
   );
-  assert.equal(registration.entry("changing").behavior, "status");
+  const offered = [...contributionEntries()].find(
+    (item) => item.registration === registration,
+  );
+  assert.equal(offered.reading.entries[0].behavior, "status");
   registration.unregister();
   target.remove();
 });

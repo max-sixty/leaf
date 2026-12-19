@@ -871,7 +871,6 @@ def test_framed_loopback_cookie_headers(page_dir):
             server,
             page_dir=page_dir,
             token="page-secret",
-            layer_identity={"generation": "layer-1"},
         )
         endpoint.set_cookie = True
         return endpoint
@@ -1352,3 +1351,131 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
     #    while their process lives.
     assert service_model.claim_is_active(service_model.page_claim(cli_page))
     assert service_model.claim_is_active(service_model.page_claim(flaky_page))
+
+
+def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
+    agy_claimed, tmp_path, monkeypatch
+):
+    """When `vendoring.follow_copy` hits an unreadable page held by an idle
+    Antigravity session, `wake.queue_waking` nudges it directly with the queued
+    notice (reading only session and claim files) and clears the queue."""
+    from interact_support import HELD_LEASES, vendored_at_another_protocol
+
+    from leaf.agents import agent_queue as agent_queue_model
+    from leaf.base import leases as leases_model
+    from leaf.log import event_log as event_log_model
+    from leaf.pages import vendoring as vendoring_model
+
+    page_dir, sid = agy_claimed
+    # The fixture's fake server lease has no process watching `service.json`, so
+    # release it once `follow_copy`'s restart stops that server.
+    monkeypatch.setattr(
+        hosting_model.time,
+        "sleep",
+        lambda _seconds: (
+            leases_model.release_lease(HELD_LEASES.pop()) if HELD_LEASES else None
+        ),
+    )
+    fake_exe = tmp_path / "language_server"
+    fake_exe.write_text("#!/bin/sh\nexit 0\n")
+    fake_exe.chmod(0o755)
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid, "antigravity"),
+        {
+            "address": "127.0.0.1:58803",
+            "token": "tok",
+            "pid": os.getpid(),
+            "exe": str(fake_exe),
+        },
+    )
+    sessions_model.record_hook_seen(sid)
+    event_log_model.append_event(
+        page_dir,
+        {"kind": "unknown_past_kind", "author": "page", "attention": False},
+    )
+    vendored_at_another_protocol(page_dir)
+    sessions_model.close_session_turn(sid)
+
+    sent = []
+
+    def ok_popen(cmd, **kw):
+        sent.append(cmd)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(subprocess, "Popen", ok_popen)
+    vendoring_model.follow_copy(page_dir, "fixture-server")
+
+    assert len(sent) == 1
+    assert sent[0][1:6] == ["agentapi", "send-message", "--title", "Leaf: notice", sid]
+    assert sent[0][6].startswith("leaf wake: ")
+    assert "unknown_past_kind" in sent[0][6]
+    assert agent_queue_model.waking(sid) == []
+
+
+def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
+    agy_claimed, monkeypatch, capsys
+):
+    """A waking line queued mid-turn waits until `Stop` closes the turn and
+    `wake_session` nudges it. `wake_queued` skips when a live watch holds the
+    session lease, when a page claim already stands `nudged` for the same turn
+    ending, or when `Harness.input_wakes` is false."""
+    from leaf.agents import agent_queue as agent_queue_model
+    from leaf.base import leases as leases_model
+    from leaf.records import transaction as transaction_model
+
+    page_dir, sid = agy_claimed
+    nudged = []
+    can_wake = [True]
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "input_wakes",
+        lambda self: can_wake[0],
+    )
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "nudge",
+        lambda self, line, **kw: nudged.append((kw["title"], line())) or True,
+    )
+
+    # Mid-turn: `queue_waking` holds off; `Stop` closes the turn and wakes via `wake_session`.
+    notice = f"{page_dir}: server stays stopped"
+    assert wake_model.queue_waking(sid, [notice]) is False
+    assert nudged == []
+    hooks_model.cmd_hook(
+        "antigravity",
+        {
+            "hookEventName": "Stop",
+            "conversationId": sid,
+            "terminationReason": "NO_TOOL_CALL",
+        },
+    )
+    capsys.readouterr()
+    assert nudged == [("Leaf: notice", f"leaf wake: {notice}")]
+    assert agent_queue_model.waking(sid) == []
+
+    # Live watch lease suppresses `queue_waking`.
+    lease_path = leases_model.waiter_lease_path(None, sid)
+    assert lease_path is not None
+    lease = leases_model.take_wait_lease(lease_path)
+    assert lease is not None
+    try:
+        assert wake_model.queue_waking(sid, [notice]) is False
+        assert agent_queue_model.waking(sid) == [notice]
+    finally:
+        leases_model.release_lease(lease)
+
+    # `input_wakes() == False` leaves lines queued without dropping them.
+    can_wake[0] = False
+    assert wake_model.wake_queued(sid) is False
+    assert agent_queue_model.waking(sid) == [notice]
+    can_wake[0] = True
+
+    # A page claim already `nudged` for this turn ending lets the incoming turn's
+    # prompt hook carry the queued line instead of double-nudging.
+    with transaction_model.PageTransaction(page_dir) as txn:
+        claim = txn.active_claim
+        assert claim is not None
+        mark = wake_model.turn_ending(claim)
+        txn.update_wake(wake_model.mark_nudged(claim.get("wake"), mark))
+    assert wake_model.wake_queued(sid) is False
+    assert agent_queue_model.waking(sid) == [notice]

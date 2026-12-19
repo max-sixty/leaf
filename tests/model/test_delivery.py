@@ -1933,16 +1933,10 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_di
     assert reopen_digest["elided"] == {"messages": 0, "actions": 0}
 
 
-def test_page_state_omits_settled_history_and_stale_views_by_default(
-    page_dir, monkeypatch
-):
-    """Bare `leaf page state <page>` omits ended questions and tasks, resolved threads,
-    and stale browser tabs (recording counts under `omitted`); `--all` restores
-    the complete history and is refused when naming a thread or widget."""
-    from datetime import UTC, datetime, timedelta
-
-    from leaf.serving import user_views
-
+def test_page_state_omits_settled_history_by_default(page_dir):
+    """Bare `leaf page state <page>` omits ended questions and tasks and resolved
+    threads (recording counts under `omitted`); `--all` restores the complete
+    history and is refused when naming a thread or widget."""
     stamp_version(page_dir)
 
     # Open and finished tasks.
@@ -1987,61 +1981,8 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         {"kind": "resolve", "author": "user", "thread": resolved_thread["id"]},
     )
 
-    # Three browser tabs: two stale, one fresh.
-    now = datetime(2026, 10, 2, tzinfo=UTC)
-    monkeypatch.setattr(user_views, "_now", lambda: now)
-
-    def _view(tab: str) -> dict:
-        vp = {"width": 1000, "height": 700}
-        identity = {
-            "browser": {"user_agent": "Chrome/146.0", "webdriver": False},
-        }
-        return {
-            "identity": identity,
-            "tab": tab,
-            "sequence": 1,
-            "visible": True,
-            "revision": 1,
-            "through_seq": 1,
-            "viewport": vp,
-            "visual_viewport": {**vp, "offset_left": 0, "offset_top": 0, "scale": 1},
-            "shown_window": {"x": 0, "y": 0, **vp},
-            "color_scheme": "light",
-            "reduced_motion": False,
-            "pointer": "fine",
-            "scroll": {"x": 0, "y": 0},
-            "visible_regions": [],
-            "checks": {
-                "identity": identity,
-                "sequence": 1,
-                "revision": 1,
-                "through_seq": 1,
-                "viewport": vp,
-                "visual_viewport": {
-                    **vp,
-                    "offset_left": 0,
-                    "offset_top": 0,
-                    "scale": 1,
-                },
-                "shown_window": {"x": 0, "y": 0, **vp},
-                "color_scheme": "light",
-                "reading": {},
-            },
-        }
-
-    assert user_views.observe_user_view(page_dir, _view("a" * 32))
-    now += timedelta(seconds=10)
-    assert user_views.observe_user_view(page_dir, _view("b" * 32))
-    now += timedelta(seconds=60)
-    fresh = _view("c" * 32)
-    fresh["checks"]["reading"] = {
-        "layout": {"arrangement": [{"at": "<main>"}], "panes": []},
-        "checks": {"items": [{"at": "<div>", "place": {"id": "d"}}]},
-    }
-    assert user_views.observe_user_view(page_dir, fresh)
-
     # Default whole-page state keeps only open items (and resolved threads that
-    # still hold an open question or task) plus compacted fresh browser view(s).
+    # still hold an open question or task).
     compact = state_json(page_dir)
     assert done_promise["id"] not in {o["id"] for o in compact["tasks"]}
     assert open_promise["id"] in {o["id"] for o in compact["tasks"]}
@@ -2049,24 +1990,10 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         open_thread["id"],
         resolved_owed["id"],
     ]
-    assert [s["tab"] for s in compact["user_views"]["tabs"]] == ["c" * 32]
-    kept_checks = compact["user_views"]["tabs"][0]["checks"]
-    assert "identity" not in kept_checks
-    assert kept_checks["reading"] == {
-        "layout": {"panes": []},
-        "checks": {"items": [{"at": "<div>"}]},
-    }
     assert compact["omitted"] == {
         "ended_tasks": 2,
         "resolved_threads": 1,
-        "stale_user_views": 2,
     }
-
-    # Once every browser view is stale, default keeps the single newest load.
-    now += timedelta(seconds=60)
-    all_stale = state_json(page_dir)
-    assert [s["tab"] for s in all_stale["user_views"]["tabs"]] == ["c" * 32]
-    assert all_stale["omitted"]["stale_user_views"] == 2
 
     # `--all` restores everything and drops `omitted`.
     full = state_json(page_dir, "--all")
@@ -2077,10 +2004,6 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         resolved_owed["id"],
         resolved_thread["id"],
     }
-    assert len(full["user_views"]["tabs"]) == 3
-    full_c = next(s for s in full["user_views"]["tabs"] if s["tab"] == "c" * 32)
-    assert full_c["checks"]["identity"] == fresh["checks"]["identity"]
-    assert full_c["checks"]["reading"] == fresh["checks"]["reading"]
 
     # `--all` with a thread or widget target is refused.
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")

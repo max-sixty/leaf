@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 from conftest import LEAF_COMMAND
+from in_page import render_check, render_commands
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -19,6 +20,7 @@ from render_cases_layout import (
     shown_frames,
     solid_png,
 )
+from render_cases_widgets import UNLINKED_MODULE
 from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
@@ -42,7 +44,8 @@ from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
 from leaf.source import render_probes as render_probes_model
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.in_page import route_modules
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -156,32 +159,12 @@ UNLINKED = {
     "content": "empty",
     "example": '<lf-unlinked id="example"></lf-unlinked>',
 }
-UNLINKED_MODULE = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { notExported } from '/runtime/widget-api.js';
-const Unlinked = Html.component({
-  name: 'Unlinked',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
-});
-export default defineWidget('lf-unlinked', Unlinked);
-"""
 # The same module, imported only once a reader outside the page first asks how ready
-# it is (`lfReadiness`, which the render check's wait for the widget layer reads), so
-# the page declares it cannot start after the gate has seen the runtime start.
-LATE_MODULE = """
-const entry = document.querySelector('script[data-lf-entry]');
-const readiness = entry.lfReadiness;
-await new Promise((resolve) => {
-  entry.lfReadiness = (...asked) => (resolve(), readiness(...asked));
-});
-entry.lfReadiness = readiness;
+# it is (`render_check.readiness_asked`), so the page declares it cannot start after
+# the gate has seen the runtime start. The page routes the in-page modules before it
+# navigates (`primed(browser, route_modules)`).
+LATE_MODULE = f"""
+await {render_check.readiness_asked.on_load()};
 await import('./lf-unlinked-import.js');
 """
 
@@ -210,7 +193,7 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
         layer_registry={"lf-unlinked": UNLINKED},
         layer_widgets=widgets,
     )
-    gate = primed(browser.unwatched, lambda page: None)
+    gate = primed(browser.unwatched, route_modules)
     monkeypatch.setattr(
         render_command_model,
         "run_in_browser",
@@ -230,22 +213,6 @@ TOUCH_ONLY = UNLINKED | {
     "description": "A widget whose module throws on a device with touch input.",
     "example": '<lf-touch-only id="example"></lf-touch-only>',
 }
-TOUCH_ONLY_MODULE = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-if (navigator.maxTouchPoints > 0) throw new Error('This module refuses touch');
-const TouchOnly = Html.component({
-  name: 'TouchOnly',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children('Drawn without touch.'))),
-});
-export default defineWidget('lf-touch-only', TouchOnly);
-"""
 
 
 @pytest.mark.parametrize("touch", [False, True])
@@ -272,13 +239,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     shot = page.locator("lf-shot")
 
     def assert_source_words():
-        reading = shot.evaluate("""async node => {
-          const {readAtom, says} = await import('/runtime/widget-api.js');
-          const labels = [...node.querySelectorAll('.lf-shotcap')]
-            .filter(label => label.checkVisibility());
-          return {whole: says(readAtom, node), visible: labels.map(label =>
-            ({text: label.textContent, said: says(readAtom, label)}))};
-        }""")
+        reading = render_commands.source_words(shot)
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(
             label["text"] for label in reading["visible"]
@@ -602,7 +563,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
         viewport.scroll_into_view_if_needed()
         box = viewport.bounding_box()
         point = {"x": box["x"] + box["width"] * 0.75, "y": box["y"] + box["height"] / 2}
-        finger = page.context.new_cdp_session(page)
+        finger = devtools(page)
         for kind, points in (
             ("touchStart", [point]),
             ("touchMove", [point | {"x": point["x"] - 100}]),

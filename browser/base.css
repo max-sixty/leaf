@@ -1,5 +1,3 @@
-/* Web Awesome's theme, its custom properties only: the tokens its components read. */
-@import "./styles/vendor/webawesome-theme.css" layer(lf-vendor);
 @import "./styles/tokens.css";
 
 /* Leaf's core sheet, composed into each page's layer and served at /theme.css with the
@@ -179,8 +177,8 @@
 }
 /* What a mark drawn on a box is drawn with (element-marks.css): its gap, band, ink, the
  * room it keeps past the box and the edge its band ends at, its reach over a list
- * marker and the aim's veil. None inherits, so a box inside a marked one is marked only
- * as it is itself, and marking a box restyles that box alone: an inherited veil would
+ * marker and the aim's veil's. None inherits, so a box inside a marked one is marked only
+ * as it is itself, and marking a box restyles that box alone: one that inherited would
  * restyle every element of a long text document each time ⌥ aimed at it. The gap is a
  * length so a box's edge stated as `0` reaches the brackets' `calc` as `0px` (untyped,
  * a unitless `0` invalidates the clip polygon). The room is a length too, so scripts
@@ -238,10 +236,6 @@
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
-}
-@property --lf-aim-veil {
-  syntax: "*";
-  inherits: false;
 }
 @property --lf-aim-veil-shift {
   syntax: "<length>";
@@ -373,8 +367,9 @@ body {
  * lf-reset precede, so these declarations outrank every later layer, the page's and
  * Leaf's tiers above them, and every unlayered stylesheet declaration without reserving
  * a named layer custom CSS could append to. What ranks higher is what comes earlier: the
- * page's `reset`, lf-reset, markup's reading face (lf-theme.lf-reading-face, code-face.css and prose-face.css) and Web Awesome's
- * tokens (lf-theme.lf-vendor), which state nothing important; and inline importance.
+ * page's `reset`, lf-reset and markup's reading face (lf-theme.lf-reading-face,
+ * code-face.css and prose-face.css), which state nothing important; and inline
+ * importance.
  *
  * The same rank makes `hidden` hide whatever display another rule states for the
  * element, which the UA's own rule loses to, so no rule restores it per selector.

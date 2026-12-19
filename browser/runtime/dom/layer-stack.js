@@ -60,7 +60,7 @@
    past a layer (keyboard/key-reading.ts). */
 
 import { Effect, Stream, Subscription } from "/vendor/effect-ui.js";
-import { releaseFocus, closeLayer, handBack } from "./focus-layers.js";
+import { releaseFocus, handBack } from "./focus-layers.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { canPlaceFocus, deepFocus } from "./focus-targets.js";
 import {
@@ -266,9 +266,14 @@ export function showNativeLayer(
   }
 }
 
-// Closing a native layer may return focus to a remembered opener, including one
-// in another modal that escapes ancestor inertness. Inhibit those roots only for
-// an actual native close; generic disclosure closes have no native return to stop.
+// Closing a native layer hands the user back as the platform does: its return to where
+// they stood as it opened, which every reader of where the user is hears as a return
+// (focus.js, `onCurrentLocation`). Inside a live sample that return may take focus to a
+// remembered opener, including one in another modal that escapes ancestor inertness,
+// from the page around the frame. There the close inerts the sample's document and its
+// open modals for as long as the native close runs, which withholds the platform's
+// return, and itself hands back a user who was in the layer, without native scrolling.
+// Generic disclosure closes have no native return to stop.
 export function closeNativeLayer(layer             ) {
   // A dialog standing as a popover closes as one.
   const dialog =
@@ -288,23 +293,17 @@ export function closeNativeLayer(layer             ) {
           .map((entry) => entry.root),
       ].filter((node) => !node.inert)
     : [];
-  closeLayer(
-    () => {
-      for (const node of inhibited) node.inert = true;
-      try {
-        if (dialog) layer.close();
-        else layer.hidePopover();
-      } finally {
-        for (const node of inhibited) node.inert = false;
-      }
-    },
-    returnLocally &&
-      (() => {
-        if (!canPlaceFocus()) return;
-        if (returnTo) handBack(returnTo);
-        else releaseFocus();
-      }),
-  );
+  for (const node of inhibited) node.inert = true;
+  try {
+    if (dialog) layer.close();
+    else layer.hidePopover();
+  } finally {
+    for (const node of inhibited) node.inert = false;
+  }
+  if (returnLocally && canPlaceFocus()) {
+    if (returnTo) handBack(returnTo);
+    else releaseFocus();
+  }
   settle();
 }
 

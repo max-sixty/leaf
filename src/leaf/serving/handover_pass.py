@@ -265,7 +265,7 @@ def _unread(page_dir: Path) -> str | None:
 class HandoverPass:
     """One page server's reading of what its claimant hands over. `settled` is the
     source reading (`source_readings`) it needs to ask nothing more about, so a page
-    that hasn't moved costs a look its file stamps, as a neighbour's row does."""
+    that hasn't moved costs a look its file stamps, as a neighbour's listing does."""
 
     def __init__(self, page_dir: Path):
         self.page_dir = page_dir

@@ -138,6 +138,9 @@ force-exclude = true
 extend-exclude = [
   "browser/vendor",
   "packages/**/vendor",
+  # The callers build/typescript.mjs writes beside each in-page module.
+  "tests/in_page/*.py",
+  "dev/leaf_dev/in_page/[!_]*.py",
 ]
 
 [tool.ruff.lint]
@@ -221,7 +224,9 @@ faulthandler_exit_on_timeout = true
 # removed caller used gets deleted.
 [tool.vulture]
 paths = ["build", "dev", "evals", "hooks", "src", "packages", "skills", "tests", "worker"]
-exclude = ["vendor/", "node_modules/"]
+# The callers build/typescript.mjs writes beside each in-page module bind every export,
+# those only another in-page module imports included.
+exclude = ["vendor/", "node_modules/", "*/in_page/[!_]*.py"]
 min_confidence = 60
 ignore_decorators = [
   "@*.command",

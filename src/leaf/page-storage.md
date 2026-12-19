@@ -32,8 +32,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   version never moves as later saves go live. A static-site build may write these
   responses out as disposable delivery output, never an authority.
 
-- `layer.json` — the packages the page selects and its generation, in a `format`
-  that names its page protocol (`registry.storage.LAYER`,
+- `layer.json` — the packages the page selects, in a `format` that names its page
+  protocol (`registry.storage.LAYER`,
   [layer-registry.md](layer-registry.md)).
   Every Leaf that reads the page composes its registry, theme, instructions, widgets
   and package modules from it; none of them is a file in the page.
@@ -66,13 +66,11 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 - `observations/` — gzipped archives of older diagnostic traces rotated out of
   `observations.jsonl` (`observation_log.py`), read through `read_observations`.
 
-- `user-views.json` — replaceable observations of the user's browser views, and when a
-  document last showed the page (`user_views.py`). They are context for the author, not
-  history, and page freshness and activation ignore them
-  (`../../skills/leaf/references/conversation-loop.md`, "The user's view").
-
-- `user-views.lock` — the lock serializing writes to `user-views.json`, which freshness
-  and activation also ignore.
+- `reader.json` — replaceable snapshot of the last human browser that opened, focused,
+  resized, or changed the scheme of the page: that timestamp (`viewed`), its layout
+  viewport, color scheme, and user agent (`reader.py`). It is context for
+  `page check --render` and `page state` (`viewed`), not history, and page freshness
+  and activation ignore it.
 
 - `drafts.json` — the user's unsent message drafts, each draft's latest generation by
   its context (`drafts.py`), which every tab and device showing the page reads and
@@ -107,8 +105,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   labels (`service.PREVIEW`, `service.is_preview`). Its presence exempts the page from
   the Stop hook's watcher guard, prompt reconnect and hook-driven protocol renewal,
   keeps it off the Claude Code band (`hooks.cmd_pages`), and keeps its On Me out of its
-  row (`PageStateService.activity_row`), so no session's name or `leaf page list`
-  counts it.
+  page listing (`PageStateService.page_listing`), so no session's name or
+  `leaf page list` counts it.
 
 - `service.json` — the desired server address, enabled state, lifetime, runtime
   provenance and current serving incarnation (`server_id`) (`server.SERVICE`). `hosting.py`
@@ -140,8 +138,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   module header owns what a request may do. `page init` on a fresh page removes every
   stored grant for the path across shapes.
 
-- `<state-home>/rows/<page-key>.json` — disposable output of a serving page's own
-  activity, for its neighbours (`server_rows.py`). No page's fold reads it.
+- `<state-home>/page-listings/<page-key>.json` — disposable output of a serving
+  page's own activity and counts, for its neighbours and `leaf page list`
+  (`page_listing_publisher.py`). No page's fold reads it.
 
 - `<state-home>/render-readings/<page-key>.json` — the page's latest render check
   (`render_reading.py`), for its server (`handover_pass.py`), for the
@@ -211,5 +210,5 @@ query that needs it.
 `observation_log.py` writes and reads the trace. `leaf page observations` reads
 one page, `leaf-dev logs` answers timing and usage questions, and
 `leaf session-review` surveys the local state home. A snapshot such as
-`user-views.json` answers what is current. Its latest value cannot establish
+`reader.json` answers what is current. Its latest value cannot establish
 what was true at an earlier instant.

@@ -85,7 +85,6 @@ from leaf.log.events import (
     retractions,
     settle,
     turn_message,
-    widget_messages,
 )
 from leaf.log.projection import PageReading
 from leaf.records.tasks import TaskReading, update_task
@@ -274,7 +273,7 @@ def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]
         and done_item not in batches
         and _removed_page_action_unsettled(
             work.events,
-            work.log.withdrawn,
+            work.structure.withdrawn,
             work.page.document.by_id if work.page is not None else {},
             done_item,
         )
@@ -359,7 +358,7 @@ def handed_over(
 
     by_id = {event["id"]: event for event in events}
     holding_message = (
-        widget_messages(thread_reading.structure) if thread_reading is not None else {}
+        thread_reading.structure.message_by_widget if thread_reading is not None else {}
     )
     records: dict[str, dict] = {}
     workflows = []

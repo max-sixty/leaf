@@ -6,6 +6,7 @@ import re
 from io import BytesIO
 
 import pytest
+from in_page import motion_timing, walk_words, widget_preparation
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -52,6 +53,7 @@ from render_harness import (
     hold_selection,
     holding,
     leaf_page,
+    margins_laid_out,
     open_page,
     panel_control,
     regions_side_by_side,
@@ -309,10 +311,7 @@ def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
     page.keyboard.press("ArrowUp")
     expect(page.locator("#opt-strict .lf-pick")).to_be_focused()
     # The options stand whole around the ring, so a step says no position.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     page.keyboard.press("ArrowDown")
     expect(page.locator("#opt-bearer .lf-pick")).to_be_focused()
     page.keyboard.press(" ")
@@ -485,10 +484,6 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
           window.optionIdentityHeld = () =>
             authoredHeld() &&
             authoredOption.querySelector('.lf-pick') === optionControl;
-
-          const presentation = await window.__lfCheckApi();
-          window.whenOptionsPresented = presentation.whenApplicationPresented;
-          window.readOptionsPresentation = presentation.readApplicationPresentation;
         }""",
         group.element_handle(),
     )
@@ -497,11 +492,11 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
     page.route("**/api/event", lambda route: held.append(route))
     strict.click()
     holding(page, held, 1, "the choice whose delivery is held")
-    page.evaluate("() => whenOptionsPresented()")
+    widget_preparation.application_presented.wait(page)
     expect(mark).to_have_attribute("aria-checked", "true")
     expect(mark).to_have_text("selected")
-    assert "widget:transport:render" not in page.evaluate(
-        "readOptionsPresentation().pending"
+    assert "widget:transport:render" not in widget_preparation.presentation_pending(
+        page
     )
     expect(strict).to_have_attribute("selected", "")
     assert page.evaluate("optionIdentityHeld()") is True
@@ -533,13 +528,9 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
         """() => {
           const [parent, next] = window.optionsReturn;
           parent.insertBefore(optionGroup, next);
-          window.reconnectedOptionsReady = false;
-          void whenOptionsPresented().then(() => {
-            reconnectedOptionsReady = true;
-          });
         }"""
     )
-    page.wait_for_function("reconnectedOptionsReady")
+    widget_preparation.application_presented.wait(page)
     assert page.evaluate("authoredHeld()") is True
     expect(mark).to_have_attribute("aria-checked", "false")
     expect(strict).to_contain_text("Tighter, but a session")
@@ -1379,7 +1370,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert page.locator('#quoted-settled .lf-pick[role="img"]').count() == 1
 
     # So a quoted suggestion stands as the page wrote it, the old words and the proposed
-    # ones both, with nothing to settle it with. It is not the leaf's menu's to count
+    # ones both, with nothing to settle it with. It is not the Leaf menu's to count
     # or Accept all's to decide either.
     expect(page.locator("#quoted-suggestion")).not_to_have_attribute(
         "data-lf-state", re.compile(".")
@@ -2788,7 +2779,11 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     projects the claim away."""
     work_page = TWICE_PAGE.replace(
         '<lf-diff id="patch">',
-        '<lf-board id="shadow-work"><lf-column id="shadow-now" label="Now">\n'
+        # A board left at its own width is wider than the column, so its card's row
+        # would be a pin, which a status-only row never is; one within the column
+        # stands its row in the rail.
+        '<lf-board id="shadow-work" style="max-width: 20rem">'
+        '<lf-column id="shadow-now" label="Now">\n'
         '  <lf-card id="shadow-card" label="Check the shard"><strong>Check the shard</strong></lf-card>\n'
         "</lf-column></lf-board>\n"
         '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>\n'
@@ -2807,7 +2802,11 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     told(page)
     work_button = page.locator('[data-lf-margin-for="shadow-card"] > .lf-margin-marker')
     expect(work_button).to_have_attribute("data-lf-kinds", "activity")
-    display = work_button.evaluate("el => getComputedStyle(el).display")
+    expect(work_button).to_be_visible()
+    face = work_button.evaluate(
+        "el => [getComputedStyle(el).display, getComputedStyle(el).borderRadius,"
+        " getComputedStyle(el).height]"
+    )
 
     # The visual takes the card where it stood, and grows to show it rather than clip
     # its stage to its own drawing, so the card keeps its width and its row its place.
@@ -2822,10 +2821,11 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     )
     expect(work_button).to_have_count(1)
     with subtests.test("it keeps its button's face across the boundary"):
+        expect(work_button).to_be_visible()
+        display, radius, height = face
         expect(work_button).to_have_css("display", display)
-        # The page opens with pins (`pin=True`), so the marker wears the pin's face.
-        expect(work_button).to_have_css("border-radius", "6px 6px 6px 0px")
-        expect(work_button).to_have_css("height", "26px")
+        expect(work_button).to_have_css("border-radius", radius)
+        expect(work_button).to_have_css("height", height)
 
     with subtests.test("it leaves with its task"):
         end_work_on(d, "shadow-card")
@@ -2895,13 +2895,8 @@ def test_a_sample_holds_a_wide_exhibit_inside_the_column(browser, serve):
         "</div></lf-sample>",
     )
     page = open_page(browser, serve(source))
-    page.evaluate(
-        """() => document.addEventListener('lf-margin-layout', () => {
-          window.lfMarginLayoutWidth = innerWidth;
-        })"""
-    )
     resized(page, 380, 900)
-    page.wait_for_function("() => window.lfMarginLayoutWidth === 380")
+    margins_laid_out(page)
     wide = page.evaluate(
         "() => [document.documentElement.clientWidth,"
         " Math.round(document.getElementById('spec').getBoundingClientRect().width),"
@@ -3110,21 +3105,48 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
 def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     """A titled card's pick mark and the digit the question walk puts in its place share one
     seat in the card's corner, and a margin pin standing in that corner steps below the
-    controls it finds there. Finding the mark alone, once an answer brought the pin it
-    would stand over the lower edge of the first card's digit. The mark takes the
+    controls it finds there. Finding the mark alone, the pin would stand over the lower
+    edge of the first card's digit. The mark takes the
     digit's box, and every card wears its own digit. A chosen card is filled
     in the tint of an ok chip, so its "recommended" chip keeps a ground of its own there."""
     url = serve(named_source("alert-review"))
     record_claim(serve.page_dir)
+    # A thread on the first card brings a pin to its corner, where the seats are: the
+    # answer's own receipt is a status-only row, which never stands as a pin.
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Three probes in a row would still have caught the March outage.",
+            "anchor": {"element": "ar-canary-consecutive"},
+        },
+    )
     page = open_page(browser, url)
     resized(page, 1440, 900)
     page.keyboard.press("m")
     expect(page.locator("#ar-canary-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#ar-canary-suppress")).to_have_attribute("selected", "")
-    # The answer's pin stands in the first card's corner, where the seats are.
-    expect(page.locator('.lf-margin-entry[aria-label^="Queued for "]')).to_be_visible()
+    pin = page.locator('[data-lf-margin-for="ar-canary-consecutive"]')
+    expect(pin).to_have_attribute("data-lf-place", "pin")
+    expect(pin).to_be_visible()
     rendered(page)
+    clear = page.evaluate(
+        """() => {
+          const pin = document.querySelector(
+            '[data-lf-margin-for="ar-canary-consecutive"] .lf-margin-entry'
+          ).getBoundingClientRect();
+          const card = document.getElementById('ar-canary-consecutive');
+          return ['.lf-pick', '.lf-key-badge'].map((seat) => {
+            const box = card.querySelector(seat).getBoundingClientRect();
+            return pin.right <= box.left || box.right <= pin.left
+              || pin.bottom <= box.top || box.bottom <= pin.top;
+          });
+        }"""
+    )
+    assert clear == [True, True], "the pin stands over the first card's seat"
     seats = page.evaluate(
         """() => [...document.querySelectorAll('#ar-canary-choice lf-option')].map((o) => {
           const badge = o.querySelector('.lf-key-badge');
@@ -3213,7 +3235,7 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
 def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serve):
     """The user's own option reads as the inline Markdown they typed, on arrival and
     after a reload, and the log keeps the words as typed."""
-    page = open_page(browser, serve(QUESTION_PAGE))
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
     group = page.locator("#jobs")
     write(text_field(group, name="Another option"), "Keep **both** routes")
     group.get_by_role("button", name="Add and select option").click()
@@ -3230,10 +3252,22 @@ def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serv
         for event in events_model.read_events(serve.page_dir)
         if event.get("kind") == "action" and event.get("verb") == "add"
     ]
-    assert adds == [
-        {"option": added.get_attribute("id"), "text": "Keep **both** routes"}
-    ]
+    option = added.get_attribute("id")
+    assert adds == [{"option": option, "text": "Keep **both** routes"}]
     expect(added.locator("strong")).to_have_text("both")
+
+    # A revision can supply the row for the user's pick. Only that row stays.
+    (serve.page_dir / "index.html").write_text(
+        QUESTION_PAGE.replace(
+            "</lf-options>",
+            f'<lf-option id="{option}">Keep both routes open</lf-option></lf-options>',
+            1,
+        )
+    )
+    expect(group.get_by_text("Keep both routes open", exact=True)).to_be_visible()
+    row = group.locator(f'lf-option[id="{option}"]')
+    expect(row).to_have_count(1)
+    expect(row).to_have_attribute("selected", "")
 
 
 def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
@@ -3716,13 +3750,10 @@ def test_picking_an_option_pops_its_check_only_on_live_picks(browser, serve):
     # Live picks across titled cards, single-pick bare rows, multiple bare rows, and an
     # opened settled group all pop the check mark on `::before` using `--lf-motion-mark`
     # and `--lf-motion-ease`, animating only `transform` and `opacity`.
-    expected_timing = page.evaluate("""async () => {
-      const { motionTime, motionEasing } = await import('/runtime/lib/motion-timing.js');
-      return {
-        duration: motionTime('--lf-motion-mark'),
-        easing: motionEasing('--lf-motion-ease'),
-      };
-    }""")
+    expected_timing = {
+        "duration": motion_timing.motion_time(page, "--lf-motion-mark"),
+        "easing": motion_timing.motion_easing(page, "--lf-motion-ease"),
+    }
     for index, option_id in enumerate(("card-b", "rep-b", "m-b", "done-b")):
         page.locator(f"#{option_id}").click()
         expect(page.locator(f"#{option_id}")).to_have_attribute("selected", "")

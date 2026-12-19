@@ -25,7 +25,7 @@
    What gets past by accident in practice is a page's state face on a bare element rule
    (`button:hover`, `button:focus`, `button:disabled`), which few pages write, and — for
    in-content `.lf-chrome` wrappers that sit inside page containers (such as
-   `<lf-panel-trigger>` and modal-in-authored-popover layers in `dom/layer-stack.js`) —
+   `<lf-leaf-icon>` and modal-in-authored-popover layers in `dom/layer-stack.js`) —
    container-scoped element rules such as `.rail-footer button` `(0,1,1)`. Two
    stronger boundaries were weighed and set aside as costing more than that, and both
    would also narrow the routes for restyling on purpose. A shadow root would stop every

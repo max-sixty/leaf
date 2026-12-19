@@ -50,6 +50,7 @@ from leaf_dev.browser import (
     unfold_row,
 )
 from leaf_dev.eval_cases import definition
+from leaf_dev.in_page import drawn_quotes
 from leaf_dev.sandbox import scratch
 from leaf_dev.serving import PageClient
 from leaf_dev.sessions import run_agent
@@ -64,56 +65,6 @@ CLIPBOARD_PERMISSIONS = ["clipboard-read", "clipboard-write"]
 OPENERS = (
     "a, button, summary, label, li, tr, [role=button], [role=tab], [role=option], "
     "[role=link], [role=row], [role=treeitem], [tabindex]"
-)
-
-# The words a reader can comment on that the browser draws, each mapped back to its
-# text node, with runs of space collapsed as rendering collapses them. `quotable` is
-# the set of text nodes in the page's own reading (`pageText`, readings/passages.js), which
-# keeps a tab label or a board's column heading and leaves out Leaf's chrome and the
-# copies its routes echo, such as a contents outline's copy of a heading; hidden text
-# is skipped too.
-DRAWN = """(quotable) => {
-  const chars = [], map = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  let space = true;
-  for (let node; (node = walker.nextNode()); ) {
-    const parent = node.parentElement;
-    if (!parent || !quotable.has(node)) continue;
-    if (!parent.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-      continue;
-    for (let i = 0; i < node.data.length; i++) {
-      const blank = /\\s/.test(node.data[i]);
-      if (blank && space) continue;
-      chars.push(blank ? " " : node.data[i]);
-      map.push([node, i]);
-      space = blank;
-    }
-  }
-  return { text: chars.join(""), map };
-}"""
-
-SELECT = (
-    """async (quotes) => {
-  const { pageText } = await import("/runtime/check-api.js");
-  const quotable = new Set(pageText().segments.map((segment) => segment.node));
-  const { text, map } = ("""
-    + DRAWN
-    + """)(quotable);
-  for (const quote of quotes) {
-    const at = text.indexOf(quote);
-    if (at < 0) continue;
-    const [start, from] = map[at], [end, to] = map[at + quote.length - 1];
-    const range = document.createRange();
-    range.setStart(start, from);
-    range.setEnd(end, to + 1);
-    if (!range.getClientRects().length) continue;
-    start.parentElement.scrollIntoView({ block: "center", behavior: "instant" });
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
-    return quote;
-  }
-  return null;
-}"""
 )
 
 SHOWS = """(pattern) => new RegExp(pattern).test(
@@ -234,17 +185,17 @@ def comment_on_passage(
             each.tap() if window.touch else each.click()
 
         load(view, url)
-        # Unfold before `reveal` so pressing the leaf does not dismiss a
+        # Unfold before `reveal` so pressing the Leaf icon does not dismiss a
         # light-dismiss popover `reveal` opens; re-check after `reveal` in case
         # `giveWay` re-folded the panel while clicking a control near the foot.
         unfold_row(view, press)
-        quote = view.evaluate(SELECT, list(quotes))
+        quote = drawn_quotes.select(view, list(quotes))
         opened = None
         if quote is None and target:
             opened = reveal(view, target, "|".join(map(re.escape, quotes)))
             if view.locator(PANEL).get_attribute("data-lf-rest") == "mark":
                 unfold_row(view, press)
-            quote = view.evaluate(SELECT, list(quotes))
+            quote = drawn_quotes.select(view, list(quotes))
         if quote is not None:
             # A finger's selection is offered in the panel's field, which the next
             # press takes; a mouse's selection ends in a release first.

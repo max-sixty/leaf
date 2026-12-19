@@ -204,32 +204,13 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   assert.equal(reducePanel(clearedField, { _tag: "ClearFieldExpanded" }), clearedField);
 });
 
-test("unfolded allocates a fresh Set on change and SettleThreads / SelectOnListTab / OpenThreadsSearch behave cleanly", () => {
+test("unfolded allocates a fresh Set on change and SelectOnListTab / OpenThreadsSearch behave cleanly", () => {
   const s1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "SettleThreads",
-    keys: ["t1"],
-    unfoldResolved: true,
+    _tag: "ToggleFoldGroup",
+    key: "resolved",
   });
   assert.notEqual(s1.unfolded, INITIAL_PANEL_STATE.unfolded);
   assert.equal(s1.unfolded.has("resolved"), true);
-  assert.deepEqual(s1.threadsSettle, {
-    gen: 1,
-    keys: ["t1"],
-    carried: false,
-    coarse: false,
-  });
-  const s1b = reducePanel(s1, {
-    _tag: "SettleThreads",
-    keys: ["t2"],
-    unfoldResolved: true,
-  });
-  assert.equal(s1b.unfolded, s1.unfolded);
-  assert.deepEqual(s1b.threadsSettle, {
-    gen: 2,
-    keys: ["t2"],
-    carried: false,
-    coarse: false,
-  });
 
   const s2 = reducePanel(s1, { _tag: "ToggleFoldGroup", key: "resolved" });
   assert.notEqual(s2.unfolded, s1.unfolded);

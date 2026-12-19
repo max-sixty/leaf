@@ -4,6 +4,7 @@ goes on a press elsewhere is held to that one press, so a drag between it and th
 leaves it standing, a finger's tap away and a mouse's click away both put it away, a
 finger scrolling the page does not, and Escape, its keyboard route, puts it away too."""
 
+from in_page import drafts_reply_sessions
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -15,10 +16,10 @@ from render_harness import (
     write,
 )
 
-from browser.drafts.test_reply_sessions import open_reply, reply_is_editing
+from browser.drafts.test_reply_sessions import open_reply
 from browser.margin.test_pins import FOLDING_PAGE
 from leaf.log import event_log as events_model
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import devtools, open_on_me
 
 PHONE = {
     "viewport": {"width": 390, "height": 844},
@@ -35,7 +36,7 @@ def centre(locator):
 def tap(page, at):
     """A finger's tap, which a mouse-driven page hears as a touch press, where the
     browser's touch emulation would also make the pointer coarse."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     x, y = at
     cdp.send(
         "Input.dispatchTouchEvent",
@@ -47,7 +48,7 @@ def tap(page, at):
 
 def swipe(page, start, end):
     """A finger dragging the page, which the browser takes for a scroll and cancels."""
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
     cdp.send(
         "Input.dispatchTouchEvent",
         {"type": "touchStart", "touchPoints": [dict(zip("xy", start, strict=True))]},
@@ -149,7 +150,7 @@ def test_a_press_away_ends_a_reply_s_composition(browser, serve):
     # The press ends the reply's composition. The resolved thread still stands while it
     # holds the unsent words, so its card stays beside the passage until a press away
     # from the card puts it away.
-    assert not reply_is_editing(page, root)
+    assert not drafts_reply_sessions.reply_editing(page, root)
     expect(field).not_to_be_focused()
     expect(field).to_have_js_property("value", "A reply still being written.")
     tap(page, centre(page.locator("#p4")))

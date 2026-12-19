@@ -23,7 +23,7 @@ asking the agent to pass `--title` on `leaf thread reply`:
   for a running one to end. Its page server cannot: the page has no claim before the
   first turn, and the claim does not say how to reach that server;
 - lazily (`title_untitled_threads`, `start_title_inference`) from a live page server's
-  row publisher (`server_rows.RowPublisher`) whenever an active claiming harness can
+  `page_listing_publisher.PageListingPublisher` whenever an active claiming harness can
   answer now: on Claude Code and Pi once the session's follower is up (including on a
   session's first page once its follower starts after `leaf server start` or `leaf
   page claim`), or when a long-lived Codex adapter captures a delivery batch

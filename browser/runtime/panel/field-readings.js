@@ -54,33 +54,37 @@
  *   mode). The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
- *   else the page's own press, Open latest on an older revision, or Next On Me, else
- *   Next thread, while its walk would take the user anywhere: to a stop where they are
- *   on none, or to another, since on a walk's only stop its press leaves them where they
- *   are (field-controller.ts, `pagePress`); else Comment… and its key. In a
- *   thread, in a mode its Close; else the thread's own press (Reopen and R on a
- *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
+ *   else the page's own press, Open latest on an older revision, or Next On Me while its
+ *   walk would take the user anywhere (to a stop where they are on none, or to another,
+ *   since on a walk's only stop its press leaves them where they are;
+ *   field-controller.ts, `pagePress`); else Comment… and its key. The user chose On Me
+ *   alone at rest over Next thread, which an active `t` walk and a Resolve's notice still
+ *   offer. In a thread, in a mode its Close; else the thread's own press (Reopen and R on
+ *   a resolved thread), else Reply… and its key, after whose turn it is or a notice's
  *   words;
  * - "none": nothing.
- * The end shows the page's shortcuts, so a press stands
- * there only while one of its keys would make it now, as the dispatcher reads it, and
- * otherwise the end shows nothing: with the caret in a card's reply, `m` types a letter,
- * so Next On Me leaves the end (records/comment-field.js, `enters`). A finger,
- * which is shown no keys, is shown no press there: the user judged that a word alone at
- * the end reads as status rather than a control, and the panel's menu and lists reach
- * each press's result, as the ✕ beside a mode's name is Close's (field-controller.ts,
- * `modeClose`). The user chose this, since the end is there to show shortcuts, over a
- * press standing without its key wherever the caret stood. An open thread's field
- * says its one word at rest, Reply…, at its end, so to a finger it would say nothing.
- * Under a finger the field says at rest the words it says once tapped (`turn`):
- * Reply…, or Reply to reopen… on a resolved thread, as a card's reply box does. The
- * user chose this over a field that showed a finger only a rule above blank space until
- * tapped. It keeps the rule for presses: these words name what a tap anywhere on the
- * field does, and the field's end still offers a finger no press. They chose a notice's press, so a Resolve that moves the
- * panel on says which thread it resolved and offers its next step there, over Undo and
- * ⌘Z after a Resolve. They chose Next On Me at rest, while `m` would take them anywhere,
- * over Comment and c, since from reading or backing out `m` is the press they most often
- * make next; `c` still enters the field, and Comment and c stand again once nothing waits.
+ *
+ * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
+ * (`data-lf-control`). On every surface, a press stands only while one of its keys would
+ * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
+ * otherwise the end clears: a caret in a text box, a type-ahead widget, or a modal clears
+ * the field end (`records/comment-field.js`, `enters`), and Send or Escape returning
+ * focus restores it (`records/thread/landing.ts`). Key caps paint only when the surface
+ * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
+ * control stays clickable without a key cap while focus sits between actions, and stays
+ * hidden across window blur while the caret sits in a box. Self-entry strings
+ * (`Comment… [c]`, `Reply… [c]`, `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside
+ * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only when keys are
+ * advertised, since clicking the field or `✕` already performs them.
+ *
+ * Under a finger an open thread's field says at rest the words it says once tapped
+ * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
+ * does. The user chose this over a field that showed a finger only a rule above blank
+ * space until tapped. They chose a notice's press, so a Resolve that moves the panel on
+ * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
+ * Resolve. They chose Next On Me at rest, while `m` would take them anywhere, over
+ * Comment and c, since from reading or backing out `m` is the press they most often make
+ * next; `c` still enters the field, and Comment and c stand again once nothing waits.
  * Rejected: Next On Me only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.
@@ -89,13 +93,6 @@
  * selected words do or at its end as a thread's Reply does, keeps the room of that
  * press's key while the key stands elsewhere (floating-panel.css); a thread's in a
  * mode offers the mode's Close at its end, so it names no press.
- * Trial (pointer-control field end): external actions (`BoxPress` without `hint: true`,
- * such as Next On Me, Next thread, Next change, Open latest, Undo, Show changes, Reopen)
- * are rendered as clickable pointer controls (`data-lf-control`) across mouse and touch,
- * showing their key cap where keys apply. Self-entry strings (`Comment… [c]`, `Reply… [c]`,
- * `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside `✕`, marked `hint: true`) stay
- * quiet placeholder/key hints gated on live keys, since clicking the field or `✕` already
- * performs them.
  *
  * Every reading is said by the agent or by Leaf, each in its face (base/voice.js). The field carries the agent's words, so nothing in it is nobody's: Leaf
  * says a mode's name, where the user stands and the words quoted, since the
@@ -111,9 +108,10 @@ import {
 } from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
 /** A press a field offers at its end (records/comment-field.js, `enters`):
- *  its word, the keys that make it now, what it does, whether it is a quiet shortcut hint
- *  (duplicate mode exit `Close [esc]`), and an optional tone. */
-
+ *  its word, the keys that make it now, what it does (`run`), or that it is the open
+ *  thread's Reopen, which the panel's view presses itself as its head line's
+ *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
+ *  and an optional tone. */
 
 
 
@@ -242,7 +240,7 @@ export const FIELD_READINGS                          = Object.freeze([
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
   // An open thread's reply box, while the thread stands open, says whose turn it is and
-  // a walk's position beside the leaf (field-controller.ts, `replyTurn`), since the field
+  // a walk's position beside the Leaf icon (field-controller.ts, `replyTurn`), since the field
   // there says no status they would hide, and its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the
@@ -276,7 +274,7 @@ export const FIELD_READINGS                          = Object.freeze([
 ]);
 
 /** What passes in the panel's one seat for words that pass, which the field says
- * (`notice`) and the folded leaf's peek, where no field shows (field-controller.js,
+ * (`notice`) and the folded Leaf icon's peek, where no field shows (field-controller.js,
  * `passing`): a notice for its moment, and past it until the user's next input
  * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
  * waits for a key; else on the page a walk's position for a notice's moment from each

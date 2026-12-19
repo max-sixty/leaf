@@ -26,10 +26,10 @@ export class SeatFeature extends Feature.Service             ()("leaf/Seat", {
   props: ElementProps,
 }) {}
 
-/** Built-in `<lf-panel-trigger>` feature contract, provided by `panel/panel-host.ts`
- *  so `authored-tree` (`readings/`) renders the trigger inside the single document root
+/** Built-in `<lf-leaf-icon>` feature contract, provided by `panel/panel-host.ts`
+ *  so `authored-tree` (`readings/`) renders the Leaf icon inside the single document root
  *  without importing upward into `panel/`. */
-export class PanelTriggerFeature extends Feature.Service                     ()(
-  "leaf/PanelTrigger",
+export class LeafIconFeature extends Feature.Service                 ()(
+  "leaf/LeafIcon",
   { props: ElementProps },
 ) {}

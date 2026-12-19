@@ -2,11 +2,10 @@
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
  * the writing place's (`localStorage`), scoped to the page, and the user's preferences
  * (`localStorage`), which are theirs on every page. An entry of each is an atom
- * (`tabEntry` or `tabValue`, `writingValue`, `preference`) whose backing is chosen as its
- * store is
- * acquired: memory where the browser refuses web storage, so a refusal costs the user the
- * keeping and never the page, and in a live sample, whose state stays in its disposable
- * realm and apart from the reader's even in a tab of its own. */
+ * (`tabEntry` or `tabValue`, `writingEntry`, `preference`) whose backing is chosen as its
+ * store is acquired: memory where the browser refuses web storage, so a refusal costs the
+ * user the keeping and never the page, and in a live sample, whose state stays in its
+ * disposable realm and apart from the reader's even in a tab of its own. */
 import {
   AsyncResult,
   Atom,
@@ -144,40 +143,38 @@ export const tabEntry =                                                     (
   options                 ,
 ) => entry(tabStore, options);
 
-// The JSON value `store` keeps under `key`, or undefined where it keeps none, which a
-// write of undefined removes. A value is kept as `JSON.stringify` writes it, so a field
-// that holds `undefined` is no field, and one that holds `null` holds it. It lives as
-// long as the entry it wraps, so a key keeps one entry and one `storage` listener.
-const jsonEntry = (
-  at       ,
-  key        ,
-)                                                  => {
-  const kept = entry(at, {
-    key,
-    schema: Schema.UndefinedOr(Schema.Json),
-    defaultValue: () => undefined,
-  });
-  return Atom.writable(
-    (get) => get(kept),
-    (ctx, value         ) =>
-      ctx.set(
-        kept,
-        value === undefined ? undefined : JSON.parse(JSON.stringify(value)),
-      ),
-  ).pipe(Atom.keepAlive);
-};
+/** What this browser keeps for the page under `key` across tabs (`entry`): where the
+ *  user was writing (records/drafts.js). */
+export const writingEntry =                                                     (
+  options                 ,
+) => entry(writingStore, options);
 
 /** The JSON value the tab keeps for the page under `key` until the tab closes, or
- *  undefined where it keeps none (`jsonEntry`). */
-export const tabValue = Atom.family((key        ) => jsonEntry(tabStore, key));
-
-/** The JSON value this browser keeps for the page under `key` across tabs, or undefined
- *  where it keeps none (`jsonEntry`): where the user was writing (records/drafts.js). */
-export const writingValue = (key        ) => jsonEntry(writingStore, key);
+ *  undefined where it keeps none (`tabEntry`). A value is kept as `JSON.stringify`
+ *  writes it, so a field that holds `undefined` is no field, and one that holds `null`
+ *  holds it. It lives as long as the entry it wraps, so a key keeps one entry and one
+ *  `storage` listener. */
+export const tabValue = Atom.family(
+  (key        )                                                  => {
+    const kept = tabEntry({
+      key,
+      schema: Schema.UndefinedOr(Schema.Json),
+      defaultValue: () => undefined,
+    });
+    return Atom.writable(
+      (get) => get(kept),
+      (ctx, value         ) =>
+        ctx.set(
+          kept,
+          value === undefined ? undefined : JSON.parse(JSON.stringify(value)),
+        ),
+    ).pipe(Atom.keepAlive);
+  },
+);
 
 // The floating panel's resting size (`row` or `mark`). Only reading-column pages
 // (`layout-column`, without `layout-workspace`) start as the row; workspaces and
-// custom-layout pages start folded to the leaf so the panel clears full-viewport panes
+// custom-layout pages start folded to the Leaf icon so the panel clears full-viewport panes
 // and custom arrangements.
 const CHROME_RESTS = ["row", "mark"]         ;
 

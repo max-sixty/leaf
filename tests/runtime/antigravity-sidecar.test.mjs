@@ -192,9 +192,9 @@ EOF
 
       let clock = 1000;
       const xdg = join(root, "xdg");
-      const rowsDir = join(xdg, "leaf", "rows");
+      const listingsDir = join(xdg, "leaf", "page-listings");
       const claimsDir = join(xdg, "leaf", "claims");
-      mkdirSync(rowsDir, { recursive: true });
+      mkdirSync(listingsDir, { recursive: true });
       mkdirSync(claimsDir, { recursive: true });
       const opts = {
         launcher: fakeLauncher,
@@ -215,15 +215,17 @@ EOF
       assert.equal(s1.pages[0].title, "First");
       assert.equal(s2.pages[0].title, "Second");
 
-      // While rows/ and claims/ stay quiet, polls reuse the snapshot up to quietCacheMs.
+      // While page-listings/ and claims/ stay quiet, polls reuse the snapshot up to
+      // quietCacheMs.
       clock = 6_000;
       await readSessionPages("conv-1", opts);
       assert.equal(invocations(), 1);
 
-      // A write in rows/ invalidates via fs.watch, so the next poll past cacheMs refreshes.
+      // A write in page-listings/ invalidates via fs.watch, so the next poll past
+      // cacheMs refreshes.
       // Poll until the watcher's event arrives; the suite's deadline
       // (`run.mjs`) bounds a lost one.
-      writeFileSync(join(rowsDir, "p1.json"), "{}");
+      writeFileSync(join(listingsDir, "p1.json"), "{}");
       while (invocations() < 2) {
         await new Promise((r) => setTimeout(r));
         await readSessionPages("conv-1", opts);
@@ -243,7 +245,8 @@ EOF
       assert.equal(refreshed.pages[0].title, "First");
 
       // A snapshot with a restarting page uses cacheMs instead of quietCacheMs so
-      // restart completion or failure settles promptly even without a rows/ write.
+      // restart completion or failure settles promptly even without a write under
+      // page-listings/.
       const restartingLauncher = join(root, "leaf-restarting");
       const restartCountFile = join(root, "restart-count");
       writeFileSync(

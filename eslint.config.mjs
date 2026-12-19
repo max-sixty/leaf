@@ -35,7 +35,6 @@ const publicRuntimeModules = publicRuntimeEntries
 // but import no owner, which the rule naming them below holds.
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
-  "base/chrome.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
   "dom/dom-children.js",
@@ -54,7 +53,6 @@ const runtimePrimitives = [
   "base/frame-visibility.js",
   "base/sample-port.js",
   "base/embed-host.js",
-  "dom/repaint.js",
   "dom/arrivals.js",
   "dom/layer-stack.js",
   "state/root-state.js",
@@ -307,6 +305,55 @@ const publicRuntimeSyntax = [
       "Dynamic module paths hide dependency edges; declare a literal public import.",
   },
 ];
+
+/** A pattern refusing every runtime import but `entries` and the shared library, for
+ * page-side diagnostics: render probes, and a test's page code, which also reads the
+ * effect services and the overlay's adapter. */
+const diagnosticEntries = ["widget-api.js", "threads.js", "check-api.js"];
+const runtimeImportsBesides = (entries) =>
+  `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
+// What a test's page code imports of the runtime, statically or by a literal
+// `import()`: the public entries, the library, the overlay's diagnostic adapter and the
+// client that speaks to the page's server; every other owner stays private.
+const inPageEntries = [
+  ...diagnosticEntries,
+  "effect-widget.js",
+  "annotations/annotation-overlay/check-api.js",
+  "transport/server-client.js",
+];
+const inPageRuntime = runtimeImportsBesides(inPageEntries);
+const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
+const inPageImports = (runtime) => ({
+  paths: [
+    {
+      name: "/leaf.js",
+      message: "Import Leaf capabilities from /runtime/widget-api.js.",
+    },
+  ],
+  patterns: [
+    {
+      regex: runtime,
+      message:
+        "A test's page code uses the public API, the library or a diagnostic adapter.",
+    },
+    {
+      regex: inPageRelativeRuntime,
+      message: "A test's page code imports the runtime by its served path.",
+    },
+  ],
+});
+// The one dynamic import in-page code makes: a module by its full address,
+// `new URL(path, base).href`, with the path spelled out, as the body of a
+// loader whose return type names the module (`(): Promise<typeof Checks> => …`), which
+// is what holds the reads of what it loads to the module's declarations.
+const pageAddressed =
+  "ArrowFunctionExpression[returnType] > ImportExpression.body" +
+  '[source.type="MemberExpression"][source.property.name="href"]' +
+  '[source.object.type="NewExpression"][source.object.callee.name="URL"]' +
+  '[source.object.arguments.0.type="Literal"]' +
+  "[source.object.arguments.1]";
+// esquery's regex takes no `/`, which `\x2F` spells.
+const esqueryRegex = (regex) => `/${regex.replaceAll("/", "\\x2F")}/`;
 
 const publicRuntimeBoundary = {
   "no-restricted-imports": ["error", publicRuntimeImports],
@@ -811,22 +858,18 @@ export const movesRule = {
 // else is a layer return beside it, which readers hear as a second move and holds read
 // as a newer word. The rule admits `handBack(...)` only in a landing's own body: the
 // function a view passes as `handOn`'s `land` (records/dialog-opening.js), which runs
-// once the draw that closed the layer has committed, or, for a closer the view form has
-// yet to reach, the function passed as `closeLayer(close, land)`'s `land` or one
-// `layerLanding(...)` wraps (dom/focus-layers.js). Lint can't tell a Command issued for
-// the user's gesture from one issued for a reading or a mount, so the frame is
+// once the draw that closed the layer has committed. Lint can't tell a Command issued
+// for the user's gesture from one issued for a reading or a mount, so the frame is
 // `handOn` by name rather than any Command's body. A landing is synchronous, since what
-// it does after an await or in a callback happens beside the close. The `close` argument
-// hides the layer and places nothing, so a placement written there is refused too. So is a
-// `focusDestination(..., "return")` outside a landing where a statement before it in its
-// function hides something by the platform's means, a layer return spelled out by hand;
-// a hide through an owner's own function, as `showBox(null)`, is out of the rule's
-// sight. `letGo` lands the user on the page by a route, as `g p` does, so it is no layer
-// return of itself. The option names the files that may still return the user directly.
+// it does after an await or in a callback happens beside the close. A
+// `focusDestination(..., "return")` outside a landing is refused too where a statement
+// before it in its function hides something by the platform's means: a layer return
+// spelled out by hand. A hide through an owner's own function, as `showBox(null)`, is
+// out of the rule's sight. `letGo` lands the user on the page by a route, as `g p`
+// does, so it is no layer return of itself. The option names the files that may still
+// return the user directly.
 const LAYER_RETURN_MESSAGE =
-  "Hand the user back as the layer closes, in the body of handOn's land (runtime/records/dialog-opening.js), closeLayer(close, land)'s land or a layerLanding (runtime/dom/focus-layers.js): a return beside it reaches readers as a second move.";
-const CLOSE_PLACES_MESSAGE =
-  "closeLayer's close hides the layer and places nothing; put the user in its land (runtime/dom/focus-layers.js).";
+  "Hand the user back as the layer closes, in the body of handOn's land (runtime/records/dialog-opening.js): a return beside it reaches readers as a second move.";
 const HIDING_CALLS = new Set(["hide", "hidePopover", "close"]);
 // Whether `node` hides something by the platform's own means: a dialog's or popover's
 // close, `hidden = true`, or a style that takes the box out of view. A function it
@@ -868,43 +911,17 @@ const enclosingFunction = (node) => {
   for (let at = node.parent; at; at = at.parent) if (isFunction(at)) return at;
   return null;
 };
-// The argument a function value is passed as, through the choices that pick it
-// (`open && (() => …)`, `currentLocation ? () => … : letGo`).
-const argumentOf = (fn) => {
-  let at = fn;
-  while (
-    at.parent.type === "LogicalExpression" ||
-    (at.parent.type === "ConditionalExpression" && at.parent.test !== at)
-  )
-    at = at.parent;
-  const call = at.parent;
-  return call.type === "CallExpression"
-    ? { call, index: call.arguments.indexOf(at) }
-    : null;
-};
 export const layerReturnsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
     const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
-    // Whether the function `node` runs in is a landing, `handOn`'s or a close's `land` or a
-    // function `layerLanding` wraps, and synchronous.
+    // Whether the function `node` runs in is `handOn`'s `land`, and synchronous.
     const landing = (node) => {
       const fn = enclosingFunction(node);
-      if (!fn || fn.async) return false;
-      const passed = argumentOf(fn);
       return Boolean(
-        passed &&
-        ((isCall(passed.call, "handOn") && passed.index === 2) ||
-          (isCall(passed.call, "closeLayer") && passed.index === 1) ||
-          (isCall(passed.call, "layerLanding") && passed.index === 0)),
+        fn && !fn.async && isCall(fn.parent, "handOn") && fn.parent.arguments[2] === fn,
       );
-    };
-    // Whether the function `node` runs in is a close's `close`.
-    const inClose = (node) => {
-      const fn = enclosingFunction(node);
-      const passed = fn && argumentOf(fn);
-      return Boolean(passed && isCall(passed.call, "closeLayer") && passed.index === 0);
     };
     // Whether a statement before `node` in its own function hides something.
     const afterHide = (node) => {
@@ -927,7 +944,6 @@ export const layerReturnsRule = {
     const names = {
       handBack: new Set(["handBack"]),
       focusDestination: new Set(["focusDestination"]),
-      letGo: new Set(["letGo"]),
     };
     const calls = (node, which) =>
       (node.callee.type === "Identifier" && names[which].has(node.callee.name)) ||
@@ -940,12 +956,6 @@ export const layerReturnsRule = {
       },
       CallExpression(node) {
         const handsBack = calls(node, "handBack");
-        const places =
-          handsBack || calls(node, "focusDestination") || calls(node, "letGo");
-        if (places && inClose(node)) {
-          context.report({ node, message: CLOSE_PLACES_MESSAGE });
-          return;
-        }
         const returnsAfterHide =
           calls(node, "focusDestination") &&
           node.arguments[1]?.value === "return" &&
@@ -1298,7 +1308,7 @@ export default [
       ".venv/**",
       "browser/vendor/**",
       "packages/*/vendor/**",
-      "browser/types/**/*.d.ts",
+      "**/*.d.ts",
       // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
       // the browser/packages Babel ESLint config below.
       "hooks/**/*.ts",
@@ -1313,7 +1323,14 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    files: [
+      "browser/**/*.ts",
+      "packages/*/**/*.ts",
+      "tests/in_page/*.ts",
+      "tests/fixtures/widgets/*.ts",
+      "tests/fixtures/packages/*/widgets/*.ts",
+      "dev/leaf_dev/in_page/*.ts",
+    ],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1371,33 +1388,12 @@ export default [
       "tests/fixtures/**/*.js",
       "tests/*_watch.js",
       "tests/watch_platform.js",
+      "tests/motion_frames.js",
       "dev/leaf_dev/main_thread.js",
       "dev/leaf_dev/frames.js",
       "dev/leaf_dev/animations.js",
     ],
     languageOptions: { globals: globals.browser },
-  },
-  {
-    // render_harness.shift_watch_source binds these runtime readings around the sensor.
-    files: ["tests/shift_watch.js"],
-    languageOptions: {
-      globals: Object.fromEntries(
-        [
-          "interactive",
-          "pressControls",
-          "caretKeys",
-          "carriedBy",
-          "clippingAxes",
-          "renderedParent",
-          "skipped",
-          "elementAxes",
-          "scrollAxes",
-          "nativePerformance",
-          "nativeFrame",
-          "nativeTask",
-        ].map((name) => [name, "readonly"]),
-      ),
-    },
   },
   {
     files: ["**/*.{js,mjs,cjs}", "browser/**/*.ts", "packages/*/**/*.ts"],
@@ -1455,33 +1451,8 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    // Python executes these test expressions and modules inside the browser. Their
-    // source is linted here rather than hidden inside Python string literals.
-    files: [
-      "tests/page_scripts/**/*.js",
-      "dev/leaf_dev/geometry.js",
-      "dev/leaf_dev/focus_rings.js",
-      "dev/leaf_dev/control_name.js",
-    ],
-    languageOptions: { globals: browserGlobals },
-  },
-  {
-    files: ["dev/leaf_dev/startup.js", "dev/leaf_dev/painted.js"],
+    files: ["dev/leaf_dev/startup.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
-  },
-  {
-    // Browser diagnostics resolve published runtime entries from the page under
-    // test. Those scoped URLs are data rather than static dependency edges.
-    files: ["dev/leaf_dev/website.js", "dev/leaf_dev/painted.js"],
-    languageOptions: { globals: browserGlobals, sourceType: "script" },
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...publicRuntimeSyntax.filter(
-          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
-        ),
-      ],
-    },
   },
   {
     files: ["src/leaf/source/render-probes/*.js"],
@@ -1527,8 +1498,7 @@ export default [
           ],
           patterns: [
             {
-              regex:
-                "^/runtime/(?!widget-api\\.js$|threads\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
+              regex: runtimeImportsBesides(diagnosticEntries),
               message:
                 "Render probes use the public API, the library or the diagnostic adapter.",
             },
@@ -1542,6 +1512,67 @@ export default [
             },
           ],
         },
+      ],
+    },
+  },
+  {
+    files: [
+      "tests/in_page/*.ts",
+      "dev/leaf_dev/in_page/*.ts",
+      "tests/fixtures/widgets/*.ts",
+      "tests/fixtures/packages/*/widgets/*.ts",
+    ],
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      // What the type check holds a test's page code to stays held: no suppression,
+      // no `any`, and no cast through `unknown` (dev/leaf_dev/in_page/__init__.py).
+      "architecture/no-ts-suppression": "error",
+      "architecture/no-unsafe-cast": "error",
+      "no-restricted-syntax": [
+        "error",
+        { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
+        {
+          // A script a page runs before its modules can't import a module by its
+          // rooted path, which WebKit resolves against the script's own address, so it
+          // imports the full address of a path it spells out (`pageAddressed`).
+          selector: `ImportExpression:not(${pageAddressed})`,
+          message:
+            "Import statically, or before the page's modules through a typed loader of new URL(path, base).href (dev/leaf_dev/in_page/__init__.py).",
+        },
+        {
+          selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRuntime)}]`,
+          message:
+            "A test's page code uses the public API, the library or a diagnostic adapter.",
+        },
+        {
+          selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRelativeRuntime)}]`,
+          message: "A test's page code imports the runtime by its served path.",
+        },
+        {
+          selector: 'ImportExpression[source.object.arguments.0.value="/leaf.js"]',
+          message: "Import Leaf capabilities from /runtime/widget-api.js.",
+        },
+      ],
+      // A test's page code reads the page through Leaf's public entries, as a probe
+      // does; every other owner stays private.
+      "no-restricted-imports": ["error", inPageImports(inPageRuntime)],
+    },
+  },
+  {
+    // The health watches run before the page's modules, so they carry a copy of each
+    // rule of the runtime's they apply, from its owner: an entry would carry the whole
+    // runtime.
+    files: ["tests/in_page/watch_runtime.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        inPageImports(
+          runtimeImportsBesides([
+            ...inPageEntries,
+            "dom/control-selectors.js",
+            "dom/element-axes.js",
+          ]),
+        ),
       ],
     },
   },
@@ -1654,6 +1685,9 @@ export default [
         [
           // The owner of the hand-back and the let-go.
           "browser/runtime/dom/focus-layers.js",
+          // The native close, whose hand-back inside a live sample stands in for the
+          // platform's return the sample withholds, so it is the close's only one.
+          "browser/runtime/dom/layer-stack.js",
         ],
       ],
       "architecture/current-location-reads": [
@@ -1878,7 +1912,6 @@ export default [
     // Sheets that own theme colour definitions and raw palette tokens.
     files: [
       "browser/styles/tokens.css",
-      "browser/styles/webawesome-tokens.css",
       "packages/reading/theme.css",
       "packages/ui/theme.css",
     ],
@@ -1886,7 +1919,7 @@ export default [
   },
   {
     // Sheets that own corner-radius token definitions.
-    files: ["browser/styles/tokens.css", "browser/styles/webawesome-tokens.css"],
+    files: ["browser/styles/tokens.css"],
     rules: { "leaf-css/theme-radii": "off" },
   },
   {
@@ -1907,11 +1940,7 @@ export default [
   },
   {
     // Sheets that define elevation heights (`--lf-raise-*`) or focus/visual mark halos.
-    files: [
-      "browser/styles/tokens.css",
-      "browser/styles/webawesome-tokens.css",
-      "browser/styles/components/element-marks.css",
-    ],
+    files: ["browser/styles/tokens.css", "browser/styles/components/element-marks.css"],
     rules: { "leaf-css/theme-lifts": "off" },
   },
   {
@@ -1944,17 +1973,6 @@ export default [
     ignores: ["browser/styles/vendor/**"],
     rules: {
       "leaf-css/kernel-no-package-tag": "error",
-      "leaf-css/kernel-no-coined-class": "error",
-    },
-  },
-  {
-    // Native Web Awesome controls sheet reaches page markup and obeys the kernel's
-    // coined-class boundary.
-    files: ["browser/styles/vendor/webawesome-native.css"],
-    plugins: { css, "leaf-css": cssPlugin },
-    language: "css/css",
-    languageOptions: cssLanguageOptions,
-    rules: {
       "leaf-css/kernel-no-coined-class": "error",
     },
   },

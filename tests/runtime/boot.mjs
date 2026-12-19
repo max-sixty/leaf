@@ -7,6 +7,7 @@
    (`pageInputsLayer`). A test that first declares its document, such as the canonical
    link a page's server adds, imports them only after. */
 import { Layer } from "/vendor/effect-ui.js";
+import { getService } from "/runtime/base/document-context.js";
 import { AgeElement } from "/runtime/age.js";
 import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
@@ -21,8 +22,12 @@ import { coreServicesLayer, pageInputsLayer } from "/runtime/document-root.js";
 provideDocumentLayer(
   document,
   Layer.mergeAll(
-    createDataProjection({ invalidateDom: () => {}, refuse: refuseData }),
-    AnchorPlacement.layer,
+    createDataProjection({ placeAgain: () => {}, refuse: refuseData }),
+    // A comment box that stays shut, as no test drawing a widget opens one.
+    AnchorPlacement.layer({
+      pending: () => null,
+      placed: () => {},
+    }),
     AgeElement,
     Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
@@ -34,3 +39,8 @@ provideDocumentLayer(
     pageInputsLayer,
   ).pipe(Layer.provideMerge(coreServicesLayer)),
 );
+
+/** Place `input`'s threads, comment box draft and saved drafts as the page stands now, as
+ *  placement does with what it follows (`AnchorPlacementService["read"]`), for a test
+ *  that places anchors the application's state doesn't hold. */
+export const placeThreads = (input) => getService(AnchorPlacement).read(input);

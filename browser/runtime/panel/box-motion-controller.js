@@ -1,4 +1,4 @@
-/* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box container transitions, leaf gestures, cover registration, and view-height holds for
+/* Compiled from box-motion-controller.ts by build/typescript.mjs; edit that file. */ /* Box container transitions, the Leaf icon's gestures, cover registration, and view-height holds for
    the floating panel (`floating-panel.js`):
 
    - Container transitions (synchronized WAAPI `width`/`left` on the host,
@@ -6,14 +6,18 @@
      expanding): smoothly animates panel fold/unfold, More room, view switches,
      list refits, and sends while leaving `height: auto` at rest so typing lands
      in one frame.
-   - Leaf gestures (`gestureLeaf`): plays brief keyframe motions on the leaf mark when
+   - Leaf gestures (`gestureLeaf`): plays brief keyframe motions on the Leaf icon's mark when
      `transport/notifications.js` emits a moment.
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage click and
      rewrite-focus holds): keeps controls under the pointer and holds standing lists'
-     heights while news arrives. */
-import { afterScript, afterSettling } from "../base/rendering.js";
+     heights while news arrives. Each hold of a thread's view takes the height the
+     view stood at before the change it guards, and `holdThread` writes it at once,
+     before any frame shows that change; a press on the head line holds before the
+     draw it causes, so a landing after that draw scrolls the view at the height it
+     holds. `syncRoom` is the one writer of a view's height. */
+import { afterSettling } from "../base/rendering.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { onCurrentLocation } from "../dom/focus.js";
@@ -28,7 +32,7 @@ import { holdPlaceOf } from "../readings/user-place.js";
 
 
 
-// The leaf answers the moments transport/notifications.js passes on (`gesture`) with a
+// The Leaf icon answers the moments transport/notifications.js passes on (`gesture`) with a
 // motion each, once per moment, its length on the panel's sheet (`--lf-motion-leaf-nod`
 // and its siblings, named for each motion). A new one takes over from one still playing,
 // which stops where it is rather than carrying on once the new one ends. Each turns,
@@ -37,8 +41,8 @@ import { holdPlaceOf } from "../readings/user-place.js";
 // (floating-panel.css, `data-lf-tone="away"`). The nod answers the user's own key, so a
 // press shows it landed although the field's words, quiet and already standing on a
 // repeat, may not; the user picked it over the words brightening and the panel tinting,
-// and picked each other moment's motion too, leaving the leaf still while the agent
-// works. The leaf's personality is still evolving
+// and picked each other moment's motion too, leaving the Leaf icon still while the agent
+// works. The Leaf icon's personality is still evolving
 // (browser/AGENTS.md, "Motion is brief and keeps the user oriented"). Each motion moves
 // the whole mark, since the panel draws it as the layer's icon.svg masking a filled
 // square (chrome.css), which leaves it no parts to move. Parts, such as a blade flexing
@@ -215,9 +219,10 @@ export function createBoxMotionController({
   let waitRoom = false;
   const heightMotion = createHeightTransition(card, {
     onTarget: (h) => {
+      if (h === null) endExpandMotion();
       announceReach();
       if (h === null) {
-        syncExpandMotion();
+        holdWriting();
         if (waitRoom) {
           waitRoom = false;
           holdRoom();
@@ -251,14 +256,16 @@ export function createBoxMotionController({
     return field instanceof HTMLElement ? field.scrollTop : null;
   };
 
-  const syncExpandMotion = () => {
-    if (!boxMotion && !heightMotion.active() && innerMotions.length === 0) {
-      delete host.dataset.lfExpandMotion;
-    }
+  // `data-lf-expand-motion` lifts the field's own cap while the motion holds the card's
+  // height. The motion's animations end together, so the first to end drops it, before
+  // the card lets go: an uncapped field in a card at its natural height fits its whole
+  // draft, and loses its scroll.
+  const endExpandMotion = () => {
+    delete host.dataset.lfExpandMotion;
   };
 
   const clearBoxMotion = () => {
-    delete host.dataset.lfExpandMotion;
+    endExpandMotion();
     boxMotion?.cancel();
     boxMotion = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
@@ -326,28 +333,29 @@ export function createBoxMotionController({
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
     const toRow = readRowHeight();
-    const widthChanged =
-      !anchored &&
-      Boolean(
-        fromBox &&
-        toBox &&
-        (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
-          Math.abs(toBox.left - fromBox.left) >= 0.5),
-      );
+    const widthChanged = Boolean(
+      fromBox &&
+      toBox &&
+      (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
+        (!anchored && Math.abs(toBox.left - fromBox.left) >= 0.5)),
+    );
+    // A panel seated in an `<lf-leaf-icon>` takes its edges from the seat at each width
+    // (floating-panel.css, `justify-self`), so its width alone moves.
+    const box = ({ width, left }                                 ) => ({
+      width: `${width}px`,
+      ...(anchored ? {} : { left: `${left}px` }),
+    });
     const duration = motionTime(durationToken, host);
     const easing = motionEasing(easingToken, host);
     if (widthChanged && fromBox && toBox) {
       const anim = tweenMotion(
         host,
-        [
-          { width: `${fromBox.width}px`, left: `${fromBox.left}px` },
-          { width: `${toBox.width}px`, left: `${toBox.left}px` },
-        ],
+        [box(fromBox), box(toBox)],
         { duration, easing },
         (finished) => {
           if (boxMotion === finished) {
             boxMotion = null;
-            syncExpandMotion();
+            endExpandMotion();
             announceReach();
           }
         },
@@ -360,14 +368,15 @@ export function createBoxMotionController({
         if (!el) return;
         const anim = tweenMotion(el, frames, { duration, easing }, (finished) => {
           const at = innerMotions.indexOf(finished);
-          if (at >= 0) innerMotions.splice(at, 1);
-          syncExpandMotion();
+          if (at < 0) return;
+          innerMotions.splice(at, 1);
+          endExpandMotion();
         });
         if (anim) innerMotions.push(anim);
       };
       // A widening shell clips the view as it opens. Lay its contents out at their
       // destination width throughout, so a card keeps the height of its answers
-      // in the open panel, even when mounted inside the folded leaf. A narrowing
+      // in the open panel, even when mounted inside the folded Leaf icon. A narrowing
       // shell clips nothing, and holding its contents at the narrower width would
       // jump its end-aligned controls, such as Close, to their destination at once.
       if (fromBox && toBox && toBox.width > fromBox.width) {
@@ -412,6 +421,7 @@ export function createBoxMotionController({
       }
     }
     announceReach();
+    holdWriting();
     return animateInner;
   }
 
@@ -487,7 +497,7 @@ export function createBoxMotionController({
 
   // The box's cover changed (`declareCover` above), which no scroll or resize tells
   // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
-  // one line moves only the box's left edge and width, since the leaf is as tall as
+  // one line moves only the box's left edge and width, since the Leaf icon is as tall as
   // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
   // to rest as its motion starts, and comes again as the motion ends, since a reading
   // of where the box is drawn now, such as what a message under the closing panel
@@ -579,12 +589,20 @@ export function createBoxMotionController({
     if (view.style.height !== next) view.style.height = next;
   }
 
-  const holdThread = (height               , { immediate = false } = {})          => {
+  const holdThread = (height               )          => {
     const opening = getOpening();
     if (!getTop()?.thread || opening.room !== null || height === null) return false;
     opening.room = height;
-    if (immediate) syncRoom(openView());
+    syncRoom(openView());
     return true;
+  };
+
+  // The hold a reply the user is in takes (`onCurrentLocation` below), at the height the
+  // view stands at once no container motion is moving it: the caret can land in the
+  // reply as the view opens.
+  const holdWriting = () => {
+    if (getOpening().writing && !pendingHeight && !heightMotion.active())
+      holdThread(heightOf(openView()));
   };
 
   // The view's head line stands on the edge its growth carries, so a press on any of
@@ -594,7 +612,9 @@ export function createBoxMotionController({
   // showed (`landing`); news that changed messages in place shows in place. The
   // presses beside it stay under the pointer.
   // A press on the name holds nothing, as words in the view don't, and Expand lets the
-  // view refit its height at the new width, moving the panel as the header says.
+  // view refit its height at the new width, moving the panel as the header says. A
+  // press that leaves the thread, as Back does, holds the view it leaves, which goes
+  // before any frame shows it.
   // Rejected: the news growing the view, which carried Resolve and Close up from beside
   // the notice.
   function headPress(target                    ) {
@@ -602,12 +622,7 @@ export function createBoxMotionController({
     const route = getTop();
     if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
       return;
-    const view = openView();
-    // Written once the script that made the press ends, still before the frame: a
-    // press that leaves the thread, as Back does, takes the hold with the view, so
-    // the hold never writes a height the view going away would lose in the same
-    // script.
-    if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
+    holdThread(heightOf(openView()));
   }
 
   // The press being judged: the control pressed, where it stood in the view's content,
@@ -644,7 +659,7 @@ export function createBoxMotionController({
     if (Math.abs(holding(view) - press.holds) < 0.5) return;
     const above = contentTop(press.node, view) - press.at;
     if (Math.abs(above) < 0.5) {
-      holdThread(press.height, { immediate: true });
+      holdThread(press.height);
       return;
     }
     press.keep();
@@ -678,13 +693,25 @@ export function createBoxMotionController({
     const top = getTop();
     if (!top?.thread || cause === "drop" || overPanel(node)) return;
     const view = openView();
-    const writing = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    // A panel opening down from its seat has its top edge fixed, so the view's growth
+    // carries the reply under it. With the user in the reply the view holds its height,
+    // and the answer they wait for goes on below its fold, behind New reply. New reply
+    // stands at that fold, so it keeps the hold too, and stays under the press that
+    // takes the user on to the answer.
+    const replying =
+      isFlipped() &&
+      Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
+    const writing = rewriting || replying;
     const opening = getOpening();
-    if (writing === opening.rewriting) return;
-    if (writing) {
-      opening.rewriting = holdThread(stood, { immediate: true });
+    if (writing === opening.writing) return;
+    if (rewriting) {
+      opening.writing = holdThread(stood);
+    } else if (writing) {
+      opening.writing = opening.room === null;
+      holdWriting();
     } else {
-      opening.rewriting = false;
+      opening.writing = false;
       opening.room = null;
       syncRoom(view);
     }

@@ -441,7 +441,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     assert batch["page"] == str(page_dir.resolve())
     assert [event["id"] for event in shown] == [comment["id"]]
     copied = activity_reading(copy)
-    assert (copied["presence"], copied["state"]) == ("here", "done")
+    assert (copied["presence"], copied["state"]) == ("here", "idle")
 
 
 @pytest.mark.parametrize("wait", ["named", "session"])

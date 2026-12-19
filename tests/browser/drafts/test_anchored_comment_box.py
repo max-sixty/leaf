@@ -5,6 +5,7 @@ import base64
 import re
 
 import pytest
+from in_page import drafts_anchored_comment_box
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -17,6 +18,8 @@ from render_cases_navigation import compose, pending_text
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    PASTE_PNG,
+    allow_clipboard,
     available_commands,
     draft_control,
     example_media,
@@ -48,6 +51,7 @@ from browser.margin import MARGIN_EDITOR_ROOTS
 from browser.threads import clear_of_the_panel, paste_image
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -118,25 +122,12 @@ def test_a_caret_moving_in_a_comment_field_moves_what_keys_read_of_it(browser, s
     field = page.locator(".lf-response-control")
     page.locator("#first").click(modifiers=["Alt"])
     write(field, "abc def")
-    # A reading that follows the field's caret through `get`, counting each time it is
-    # read again.
-    field.evaluate("""async (field) => {
-      const { fieldCaret } = await window.__lfCheckApi();
-      const { Atom } = await import("/vendor/effect-ui.js");
-      const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-      window.caretReads = 0;
-      const reading = Atom.make((get) => {
-        fieldCaret(get, field);
-        return ++window.caretReads;
-      });
-      window.stopCaretReads = documentRuntime.registry.mount(reading);
-    }""")
-    moves = "() => window.caretReads"
-    typed = page.evaluate(moves)
+    drafts_anchored_comment_box.count_caret_reads(field)
+    typed = drafts_anchored_comment_box.caret_reads(page)
     page.keyboard.press("ArrowLeft")
-    stepped = page.evaluate(moves)
+    stepped = drafts_anchored_comment_box.caret_reads(page)
     page.keyboard.press("Home")
-    assert typed < stepped < page.evaluate(moves)
+    assert typed < stepped < drafts_anchored_comment_box.caret_reads(page)
 
 
 def test_words_typed_over_formatted_words_replace_them_in_firefox(
@@ -225,7 +216,7 @@ def test_picture_paste_belongs_to_the_anchored_comment_box_not_the_shared_text_f
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     pixels = base64.b64encode(
         (example_media() / "051bee487bfb5d13.png").read_bytes()
     ).decode()
@@ -306,17 +297,7 @@ def _a_picture_uploading(browser, serve):
     compose(page, "#p3")
     box = page.locator(".lf-response-control")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
-    box.evaluate(
-        """(box, encoded) => {
-          const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-          const transfer = new DataTransfer();
-          transfer.items.add(new File([bytes], 'pasted.png', {type: 'image/png'}));
-          box.dispatchEvent(new ClipboardEvent('paste', {
-            bubbles: true, cancelable: true, clipboardData: transfer,
-          }));
-        }""",
-        base64.b64encode(pixels).decode(),
-    )
+    box.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     holding(page, held, 1, "the pasted image")
     return page, box, held
 
@@ -383,7 +364,7 @@ def test_a_picture_still_uploading_stays_out_of_the_next_passages_draft(browser,
     expect(box).not_to_have_attribute("aria-busy", "true")
     expect(page.locator(".lf-compose-media img")).to_have_count(0)
     # The error is about the anchored comment box, so it stands over the box the paste was made in,
-    # and waits in the leaf's menu once the user writes there.
+    # and waits in the Leaf menu once the user writes there.
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text(
         "Image not added — the comment moved before it finished uploading"
@@ -552,12 +533,7 @@ def test_resume_writing_reveals_page_editor_from_a_covering_panel_and_keeps_back
     page.keyboard.press("i")
     if hidden_tab:
         expect(page.locator("#writing-view")).to_be_visible()
-        first_view = page.locator("#editable").evaluate("""async draft => {
-          const {landingBand} = await window.__lfCheckApi();
-          const rect = draft.getBoundingClientRect();
-          const band = landingBand(document.scrollingElement);
-          return {top: rect.top, bottom: rect.bottom, low: band.top, high: band.bottom};
-        }""")
+        first_view = drafts_anchored_comment_box.against_band(page.locator("#editable"))
         assert first_view["top"] >= first_view["low"], first_view
         assert first_view["bottom"] <= first_view["high"], first_view
     expect(edit).to_be_focused()
@@ -877,7 +853,7 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
     source = "> - # Heading\n\n````\n```\nbody\n````\n\n**end**"
     write(field, source)
     expect(field).to_have_js_property("value", source)
-    cdp = page.context.new_cdp_session(page)
+    cdp = devtools(page)
 
     def reading():
         focused = cdp.send(

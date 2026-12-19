@@ -4,10 +4,12 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import aims, render_files
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    NO_ANSWER_CONSOLE,
     consume_browser_errors,
     hold_routes,
     holding,
@@ -21,9 +23,10 @@ from render_harness import (
     wait_until_ready,
 )
 
-from browser.test_render_check import AIM_BOXES, aim_selectors
+from browser.test_render_check import aim_selectors
 from leaf.source.file_bindings import bind_file
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
+from leaf_dev.browser import devtools
 
 
 def test_file_editor_page_navigation_preserves_the_caret_position(
@@ -184,7 +187,7 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
     follow.click()
     expect(preview.get_by_role("heading", name="New Title")).to_be_focused()
     assert preview.locator("td").evaluate_all(
-        "cells => cells.map((cell) => getComputedStyle(cell).textAlign.replace('-webkit-', ''))"
+        "cells => cells.map((cell) => getComputedStyle(cell).textAlign.replace(/^-(webkit|moz)-/, ''))"
     ) == ["center", "right", "right"]
     fields = preview.locator("input")
     expect(fields).to_have_count(2)
@@ -350,12 +353,7 @@ def test_file_editor_keeps_the_user_typing_through_a_move(browser, serve, tmp_pa
     page.keyboard.type("Half")
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
-    page.evaluate(
-        """async () => {
-          const { setChildLists } = await import('/runtime/dom/dom-children.js');
-          setChildLists([[document.querySelector('#destination'), [document.querySelector('lf-file-editor')]]]);
-        }"""
-    )
+    render_files.move_into(page.locator("lf-file-editor"), "destination")
     rendered(page)
     expect(editor).to_be_focused()
     page.keyboard.type("X")
@@ -452,6 +450,35 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
     page.keyboard.press("d")
     expect(tree.locator("input")).to_have_value("d")
     consume_browser_errors(page, http_error_console(409))
+
+
+def test_design_mode_names_the_file_tree_row_a_press_comments_on(
+    browser, serve, tmp_path
+):
+    """Over a row of a navigator drawn in its shadow tree, Design mode's hover names the
+    row a press there comments on, not the widget the document's hit test stops at."""
+    (tmp_path / "runbook.md").write_text("# Runbook\n")
+    url = serve(
+        leaf_page(
+            "Design files",
+            '<h1 id="t">Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
+            '<lf-file-editor id="config" binding="runbook"></lf-file-editor>',
+        ),
+        packages=["file-editor", "file-tree"],
+    )
+    bind_file(serve.page_dir, "runbook", tmp_path / "runbook.md")
+    page = open_page(browser, live_url(url))
+    row = page.locator("lf-file-tree").get_by_role("treeitem", name="runbook.md")
+    expect(row).to_have_count(1)
+    page.keyboard.press("l")
+    row.hover()
+    expect(page.locator(".lf-inspect")).to_have_text(
+        "runbook.md · lf-file-tree · files"
+    )
+    row.click()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "design · runbook.md · lf-file-tree · files"
+    )
 
 
 def test_words_typed_after_the_tab_returns_twice_reach_the_file(
@@ -865,7 +892,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     assert file.read_text() == last
     consume_browser_errors(
         page,
-        "Failed to load resource: net::ERR_FAILED",
+        NO_ANSWER_CONSOLE,
         *([http_error_console(409)] if typed == "on" else []),
     )
 
@@ -957,7 +984,7 @@ def test_a_retry_while_saves_lose_their_answers_keeps_the_typing_after_them(
     expect(retry).to_be_hidden()
     expect(editor).to_have_text(last.replace("\n", ""))
     assert file.read_text() == last
-    consume_browser_errors(page, "Failed to load resource: net::ERR_FAILED")
+    consume_browser_errors(page, NO_ANSWER_CONSOLE)
 
 
 def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
@@ -1031,7 +1058,7 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     page.evaluate("lfWordsJudged()")
     consume_browser_errors(
         page,
-        "Failed to load resource: net::ERR_FAILED",
+        NO_ANSWER_CONSOLE,
         {"code": "words-left-screen", "words": "Baseline notes.Draft."},
     )
 
@@ -1147,9 +1174,7 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     # met the finger only when it was measured would shift as the finger arrived.
     def phone(page):
         page.set_viewport_size({"width": 390, "height": 844})
-        page.context.new_cdp_session(page).send(
-            "Emulation.setTouchEmulationEnabled", {"enabled": True}
-        )
+        devtools(page).send("Emulation.setTouchEmulationEnabled", {"enabled": True})
 
     page = open_page(primed(browser, phone), live_url(url))
     widget = page.locator("lf-file-editor")
@@ -1158,8 +1183,8 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
 
     def short_aims(control):
         expect(widget.locator(control)).to_be_visible()
-        return widget.evaluate_all(
-            AIM_BOXES, {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS}
+        return aims.floored_aims.all(
+            widget, {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS}
         )["short"]
 
     def fail_write(route):
@@ -1175,8 +1200,8 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     assert short_aims(".lf-file-editor-conflict") == []
     consume_browser_errors(
         page,
-        "Failed to load resource: net::ERR_FAILED",
-        "Failed to load resource: the server responded with a status of 409 (Conflict)",
+        NO_ANSWER_CONSOLE,
+        http_error_console(409),
     )
 
 

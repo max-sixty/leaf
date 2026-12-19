@@ -10,9 +10,11 @@ from browser.drafts import (
 )
 from browser.drafts.test_revisions import editing_read
 from browser.threads import open_panel_thread
+from in_page import tab_drafts
 from playwright.sync_api import expect
 from render_harness import (
     holding,
+    open_latest,
     open_page,
     panel_field,
     restarting,
@@ -156,9 +158,7 @@ def test_executable_revision_whose_reply_another_tab_cleared_returns_to_the_entr
     editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     expect(editor).to_be_focused()
     write(editor, "Words another tab clears.")
-    reply = page.evaluate(
-        "async()=> (await window.__lfCheckApi()).captureDraftEditing().context"
-    )
+    reply = tab_drafts.focused_draft(page)["context"]
     written = stored_draft(page, reply)
     assert written and written["text"] == "Words another tab clears."
     # The reload's document waits until the words are cleared, so it is served the
@@ -179,11 +179,9 @@ def test_executable_revision_whose_reply_another_tab_cleared_returns_to_the_entr
             serve.page_dir, editing_revision_source("after"), "Change the module"
         )
         told(page)
-        # Open latest, as `open_latest` runs it, without waiting on the reload it
-        # starts, which waits here on the held document.
-        page.evaluate(
-            "async () => { void (await window.__lfCheckApi()).versionPicker.latest(); }"
-        )
+        # Open latest, which returns without waiting on the reload it starts, which
+        # waits here on the held document.
+        open_latest(page)
         holding(page, held, 1, "the reload's document")
         write_draft_elsewhere(page, reply, "", over=written)
         page.unroute("**/*", hold_reload)

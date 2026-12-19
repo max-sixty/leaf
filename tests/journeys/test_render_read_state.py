@@ -3,13 +3,12 @@
 import time
 
 import pytest
+from in_page import focus, widget_preparation
 from interact_support import served_thread
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
-    RELEASE_FOCUS,
-    Traffic,
     _traffic,
     expect_preview_words,
     leaf_page,
@@ -46,8 +45,8 @@ def _leaf(page):
     return page.locator(".lf-fp-leaf")
 
 
-# The page's one standing sign of unread messages: a dot on the leaf, whose name counts
-# the threads holding news, whatever view is open or however the panel stands.
+# The page's one standing sign of unread messages: a dot on the Leaf icon, whose name
+# counts the threads holding news, whatever view is open or however the panel stands.
 def _expect_news(page, news=True):
     dot = page.locator(".lf-fp-news-dot")
     if news:
@@ -66,7 +65,7 @@ def _first_unread(page):
     page.keyboard.press("u")
 
 
-# What the panel's chrome says now: the leaf's peek.
+# What the panel's chrome says now: the Leaf icon's peek.
 def _said(page):
     return " ".join(page.locator(".lf-fp-peek").all_text_contents())
 
@@ -128,7 +127,7 @@ def _sample_reading_page(browser, serve, body, style):
     """A page holding one live sample whose child page is taller than the window and
     carries one agent message, so the thread panel it opens stands the message near the
     frame's top. `style` places the sample; the returned child is its page, which keeps
-    a log and a ledger of trips of its own (`Traffic`)."""
+    a log and a ledger of trips of its own (`_traffic`)."""
     page = open_page(
         browser,
         serve(
@@ -159,7 +158,6 @@ def _sample_reading_page(browser, serve, body, style):
     )
     frame = page.locator("#read-practice iframe")
     child = frame.element_handle().content_frame()
-    child.lf_traffic = Traffic(child)
     _expect_news(child)
     return page, frame, child
 
@@ -214,10 +212,8 @@ def _settled(page, child):
     work settled until it becomes visible; a visible child drains its reading pass.
     """
     rendered(page)
-    child.wait_for_function(
-        "() => Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)",
-        polling=PROBE_POLL_MS,
-        timeout=SERVED_TIMEOUT_MS,
+    widget_preparation.rendering_settled.wait(
+        child, polling=PROBE_POLL_MS, timeout=SERVED_TIMEOUT_MS
     )
 
 
@@ -250,7 +246,10 @@ def test_clipped_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-clip">{sample}</div>',
         "#read-clip { height: 100px; overflow: auto; }",
     )
+    # Firefox scrolls the box to the focused Leaf icon, so the box is put back at its
+    # top.
     _leaf(child).focus()
+    page.locator("#read-clip").evaluate("clip => clip.scrollTo(0, 0)")
     _open_first_unread(page, child)
     _still_unread(page, child)
 
@@ -272,7 +271,7 @@ def test_offscreen_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-gap"></div>{sample}',
         "#read-gap { height: 2000px; }",
     )
-    # Below the first screen it shows nothing: the user focuses its leaf and
+    # Below the first screen it shows nothing: the user focuses its Leaf icon and
     # scrolls the containing page back to the top first.
     _leaf(child).focus()
     page.evaluate("scrollTo(0, 0)")
@@ -502,7 +501,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
     # The user lets go of the thread the send left them on and scrolls back up, so the
     # whole thread stands below the window and the answer joining it moves nothing they
     # see: it is drawn at once rather than held.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     page.evaluate(
         """thread => scrollBy(0, thread.getBoundingClientRect().top - innerHeight - 40)""",
         page.locator("lf-diff .lf-page-thread").element_handle(),

@@ -12,12 +12,12 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import focus, startup_changes_in_place, widget_preparation
 from interact_support import append_command, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
-    RELEASE_FOCUS,
     compare_with,
     expect_panel_says,
     open_page,
@@ -376,6 +376,24 @@ def test_what_lands_while_the_user_works_elsewhere_counts_when_they_return(
     assert marked_ids(page) == ["d"]
 
 
+def test_a_return_says_what_changed_while_other_work_still_draws(browser, serve):
+    """A return to a page that has shown says what changed at once, even while a task
+    the page announced with `pending-task` is still drawing. The count needs only the
+    page's first showing."""
+    url = live_url(serve(PAGE))
+    d = serve.page_dir
+    page = open_page(browser, url)
+    attention(page, False)
+    wait_for_seen(d, [1], "losing focus named no revision the user saw")
+    revise(d, DELTA)
+    wait_for_revision(page, 2)
+    widget_preparation.prepare(page.locator("#c"), "drawing")
+
+    attention(page, True)
+    expect(page.locator(".lf-live")).to_have_text("1 change since v1")
+    widget_preparation.finish(page, "drawing")
+
+
 def test_a_draft_the_user_watched_land_is_no_news_when_they_return(browser, serve):
     """A draft after the version the user last saw differs from it, but once they
     watched it land a return counts nothing; what lands while they are away is news.
@@ -515,7 +533,7 @@ def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     expect(page.locator("#lf-change-card")).to_have_count(0)
     page.keyboard.press("h")
     expect(page.locator("#a")).to_be_focused()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     removal.hover()
     outline = page.locator(".lf-change-outline")
@@ -706,11 +724,9 @@ def test_the_agent_at_work_on_a_passage_marks_its_place(browser, serve):
     _start(d, comment["id"], "Rewriting Beta")
     expect(bars).to_have_count(1)
     expect(bars).to_have_attribute("data-lf-for", "b")
-    stalled = page.evaluate(
-        """async () => (await (await fetch('/api/state')).json()).workflows
-          .filter(w => w.state === 'stalled' && w.reason === 'quiet').length"""
+    assert startup_changes_in_place.gone_quiet(page) == 1, (
+        "the quiet start was not read as work gone quiet"
     )
-    assert stalled == 1, "the quiet start was not read as work gone quiet"
     # The bar stands in the margin beside its block and takes no room from it.
     beside = page.evaluate(
         """() => {

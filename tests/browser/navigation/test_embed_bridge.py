@@ -5,11 +5,13 @@ distinct localhost ports."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from interact_support import append_carried_log_record, running_http_server
+import pytest
+from interact_support import append_carried_log_record, running_http_server, serving
 from playwright.sync_api import expect
 from render_harness import leaf_page
 
 from leaf.log import event_log as events_model
+from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.source.render_probes import wait_until_ready
 
 
@@ -204,3 +206,91 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
             {"origin": leaf_origin, "data": {"type": "leaf-embed", "kind": "return"}}
         ]
         assert page.evaluate("() => window.__loads") == 1
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
+    engine, request, serve
+):
+    """`<lf-fleet>` shifts its focus surface and keeps `<lf-leaf-icon>` in sync
+    when clicking into a cross-port framed page (from unfocused body or a hub control),
+    clicking back to a non-focusable document area or hub control, pressing Enter into
+    the frame, and pressing Escape to return."""
+    child_url = serve(
+        leaf_page(
+            "Framed child",
+            "<h1>Framed child</h1><p id='child-copy'>Click target inside the frame.</p>",
+        )
+    )
+    child_port = urlsplit(child_url).port
+    assert child_port is not None
+    serving(serve.page_dir, child_port)
+    PageListingPublisher(serve.page_dir, "fixture-server").refresh()
+
+    fleet_html = (
+        '<!doctype html><html lang="en"><head>'
+        '<meta charset="utf-8"><title>Fleet Focus</title></head><body>'
+        '<main class="layout-full">'
+        '<p id="outside">Outside fleet copy</p>'
+        '<lf-fleet id="f"><lf-leaf-icon id="t"></lf-leaf-icon></lf-fleet>'
+        "</main></body></html>"
+    )
+    fleet_url = serve(fleet_html, packages=["ui", "fleet"], reading=False)
+
+    browser = request.getfixturevalue(engine)
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    fleet = page.locator("lf-fleet")
+    leaf_btn = page.locator(".lf-fp-leaf")
+    outside = page.locator("#outside")
+    frame_el = page.locator('lf-fleet iframe[data-lf-active="1"]')
+    expect(frame_el).to_be_visible()
+    child = frame_el.element_handle().content_frame()
+    wait_until_ready(child)
+
+    frame_box = frame_el.bounding_box()
+    head_box = page.locator("lf-fleet .lf-fleet-total").bounding_box()
+    assert frame_box is not None and head_box is not None
+
+    # Clicking straight into the framed page from an unfocused `document.body` (no
+    # `focusout`) shifts focus through `dom/focus.ts`'s `window` `blur` listener. Fleet
+    # takes focus as the page arrives, so a press on the page's own words lets go of it.
+    expect(page.locator("lf-fleet .lf-fleet-shell")).to_be_focused()
+    outside.click()
+    page.wait_for_function("() => document.activeElement === document.body")
+    page.mouse.click(frame_box["x"] + 200, frame_box["y"] + 200)
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "page")
+    expect(leaf_btn).to_have_attribute("data-lf-unfocused", "")
+
+    # Clicking back onto non-focusable document text restores hub focus and clears
+    # `data-lf-unfocused`.
+    outside.click()
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
+    expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")
+    page.wait_for_function("() => document.activeElement === document.body")
+
+    # Clicking a hub rail area focuses the hub shell; clicking into the framed page from
+    # a focused hub control shifts both the focus surface and `<lf-leaf-icon>`.
+    page.mouse.click(head_box["x"] + 4, head_box["y"] + 4)
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
+    expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")
+    page.mouse.click(frame_box["x"] + 200, frame_box["y"] + 200)
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "page")
+    expect(leaf_btn).to_have_attribute("data-lf-unfocused", "")
+
+    # Return to hub, then Enter moves real focus into the framed page (including Firefox,
+    # where cross-origin `iframe.focus()` during a keydown task retries on the next task).
+    page.mouse.click(head_box["x"] + 4, head_box["y"] + 4)
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
+    page.keyboard.press("Enter")
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "page")
+    expect(leaf_btn).to_have_attribute("data-lf-unfocused", "")
+    page.wait_for_function("() => document.activeElement?.localName === 'iframe'")
+
+    # Escape at the framed page's floor returns focus to the hub via `leaf-embed`.
+    child.wait_for_function("() => document.hasFocus()")
+    page.keyboard.press("Escape")
+    expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
+    expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")

@@ -6,6 +6,7 @@ from time import monotonic
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus, margin_opening_threads
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -17,7 +18,6 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     comment_note,
     expect_design_mode,
     leaf_page,
@@ -31,7 +31,6 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
-    ticked,
     told,
     undo,
     wait_for_revision,
@@ -60,7 +59,11 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, text_field
+from leaf_dev.browser import (
+    PANEL_THREAD,
+    text_field,
+    ticked,
+)
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -70,22 +73,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     """Page Map reveals a spilled thread's reading control before anchoring its card."""
     page = open_page(browser, serve(SUGGESTION_PAGE, events=[COMMENT_ON_SUGGESTION]))
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const entries = [];
-          const registration = registerContribution({
-            key: 'details', target: document.getElementById('sug-refill'),
-            read: () => ({entries, state: 'engaged'}), activate: () => {}});
-          window.lfGrowThreadPeers = () => {
-            const index = entries.length;
-            entries.push({key: `detail-${index}`, icon: 'dot',
-              label: `Detail ${index}`, rank: 'secondary'});
-            registration.update();
-          };
-        }"""
-    )
+    margin_opening_threads.offer_details(page)
     item = page.locator('[data-lf-margin-for="sug-refill"]')
     expect(
         item.locator('.lf-margin-reading-option[data-lf-kinds="comment"]')
@@ -97,7 +85,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
             ?.checkVisibility()"""
     ):
         assert monotonic() < deadline, "the thread never spilled as peers were added"
-        page.evaluate("window.lfGrowThreadPeers()")
+        margin_opening_threads.grow_details(page)
         rendered(page)
     item.locator(".lf-margin-spill").click()
     dialog = page.locator(".lf-page-map-dialog")
@@ -120,8 +108,11 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile(""))
 
 
-def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(browser, serve):
-    """A visible SVG stroke remains a usable comment target despite its zero-height box."""
+def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(
+    chromium_browser, serve
+):
+    """A visible SVG stroke remains a usable comment target despite its zero-height box.
+    Chromium gives a horizontal line that box; Firefox's box holds the stroke."""
     source = leaf_page(
         "Horizontal line comment",
         """
@@ -140,7 +131,7 @@ def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(browser,
         "text": "Check this line.",
         "anchor": {"element": "hline"},
     }
-    page = open_page(browser, serve(source, events=[comment]))
+    page = open_page(chromium_browser, serve(source, events=[comment]))
     margins_laid_out(page)
 
     line = page.locator("#hline")
@@ -208,34 +199,7 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     }
     page = open_page(browser, serve(PANEL_PAGE, events=[comment]))
     resized(page, 1440, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          let primaryVisible = true;
-          let peers = [];
-          const registration = registerContribution({
-            key: 'fixture', target: document.querySelector('#how-cap'),
-            read: () => ({entries: [{
-              key: 'act', glyph: 'A', label: 'Act', behavior: 'action',
-              visible: primaryVisible
-            }, ...peers]}), activate: () => {}
-          });
-          window.lfThreadOwner = {
-            registration,
-            showPrimary(visible) {
-              primaryVisible = visible;
-              registration.update();
-            },
-            addPeers() {
-              peers = [1, 2, 3].map(i => ({
-                key: `peer-${i}`, glyph: 'P', label: `Peer ${i}`, behavior: 'action'
-              }));
-              registration.update();
-            }
-          };
-        }"""
-    )
+    margin_opening_threads.offer_action(page)
     item = page.locator('[data-lf-margin-for="how-cap"]')
     marker = item.locator(":scope > .lf-margin-marker")
     more = item.locator(":scope > .lf-margin-more")
@@ -250,22 +214,14 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     page.mouse.move(0, 0)
 
     thread.focus()
-    page.evaluate(
-        """() => {
-          window.lfThreadOwner.showPrimary(false);
-        }"""
-    )
+    margin_opening_threads.show_primary(page, False)
     expect(marker).to_be_visible()
     expect(marker).to_be_focused()
     expect(marker).to_have_attribute("aria-controls", "lf-margin-preview")
     expect(marker).to_have_attribute("aria-expanded", "true")
     expect(page.locator(".lf-margin-preview")).to_be_visible()
 
-    page.evaluate(
-        """() => {
-          window.lfThreadOwner.showPrimary(true);
-        }"""
-    )
+    margin_opening_threads.show_primary(page, True)
     expect(options).to_be_visible()
     expect(thread).to_be_focused()
     expect(thread).to_have_attribute("aria-expanded", "true")
@@ -319,21 +275,11 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     leave_card(page)
     expect(thread).to_have_attribute("aria-expanded", "false")
 
-    page.evaluate("window.lfThreadOwner.addPeers()")
+    margin_opening_threads.add_peers(page)
     expect(options).to_be_hidden()
     comment_note(page, "#how-cap").press("Enter")
     expect(options).to_be_visible()
-    assert page.evaluate(
-        """async id => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          const { getService, ThreadActions } = await window.__lfCheckApi();
-          const {open: openThread} = getService(ThreadActions).threadActions;
-          const thread = readThreads(readAtom).threads.find(thread => thread.id === id);
-          return Boolean(await openThread(thread.key, {part: 'thread'}));
-        }""",
-        second["id"],
-    )
+    assert margin_opening_threads.open_thread(page, second["id"], "travel") is True
     expect(options).to_be_visible()
     expect(thread).to_have_attribute("aria-expanded", "true")
     page.locator(".lf-margin-preview-close").click()
@@ -353,11 +299,9 @@ HIDDEN_TAB_PAGE = leaf_page(
 
 
 @pytest.mark.parametrize(
-    "options",
-    [{"focus": False, "travel": False, "flash": False}, {"part": "thread"}],
-    ids=["where-the-user-stands", "travelling"],
+    "route", ["stay", "travel"], ids=["where-the-user-stands", "travelling"]
 )
-def test_opening_a_thread_reveals_its_closed_tab(browser, serve, options):
+def test_opening_a_thread_reveals_its_closed_tab(browser, serve, route):
     """Opening a thread reveals its passage whether or not the page travels to it: its
     card stands beside the passage's margin row, which a closed tab hides. Opened where
     the user is located (`travel: false`), the card never placed and the opening never
@@ -367,21 +311,7 @@ def test_opening_a_thread_reveals_its_closed_tab(browser, serve, options):
     )
     resized(page, 1440, 900)
     expect(page.locator("#view-closed")).to_be_hidden()
-    opened = page.evaluate(
-        """async options => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          const { getService, ThreadActions } = await window.__lfCheckApi();
-          const {open: openThread} = getService(ThreadActions).threadActions;
-          const [thread] = readThreads(readAtom).threads;
-          const opening = openThread(thread.key, options);
-          const late = new Promise(resolve => setTimeout(() => resolve('late'), 5000));
-          const shown = await Promise.race([opening, late]);
-          return shown === 'late' ? shown : Boolean(shown);
-        }""",
-        options,
-    )
-    assert opened is True
+    assert margin_opening_threads.open_thread(page, "closed-words", route) is True
     expect(page.locator("#closed-words")).to_be_visible()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
 
@@ -403,26 +333,6 @@ LONG_STRIP_PAGE = leaf_page(
 )
 
 
-def open_where_the_user_stands(page, section, **options):
-    """Open the thread about `section` without travel, as the render check does, and
-    say whether it opened, or "late" where it had not answered within five seconds."""
-    return page.evaluate(
-        """async ([section, options]) => {
-          const {readThreads} = await window.__lfThreadsApi();
-          const {readAtom} = await window.__lfWidgetApi();
-          const { getService, ThreadActions } = await window.__lfCheckApi();
-          const {open: openThread} = getService(ThreadActions).threadActions;
-          const thread = readThreads(readAtom).threads.find(t => t.anchor.element === section);
-          const opening = openThread(
-            thread.key, {focus: false, travel: false, ...options});
-          const late = new Promise(resolve => setTimeout(() => resolve('late'), 5000));
-          const shown = await Promise.race([opening, late]);
-          return shown === 'late' ? shown : Boolean(shown);
-        }""",
-        [section, options],
-    )
-
-
 def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
     """Where the passage stays hidden, its card has no row to stand beside, so the
     floating panel shows the thread. A thread opened with `scroll: false` reveals no
@@ -442,12 +352,17 @@ def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
     resized(page, 390, 844)
     strip = page.locator("#views > .lf-tabstrip")
     assert strip.evaluate("s => s.scrollWidth > s.clientWidth"), "the strip fits"
-    assert open_where_the_user_stands(page, "last-words", scroll=False) is True
+    assert (
+        margin_opening_threads.open_thread(page, "last-words", "stay unscrolled")
+        is True
+    )
     expect(page.locator(PANEL)).to_have_attribute("data-lf-open", re.compile(".+"))
     expect(page.locator("#view-last")).to_be_hidden()
     assert strip.evaluate("s => s.scrollLeft") == 0
     for section in ("hidden-words", "unseen-words"):
-        assert open_where_the_user_stands(page, section) is True, section
+        assert margin_opening_threads.open_thread(page, section, "stay") is True, (
+            section
+        )
 
 
 def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
@@ -460,7 +375,7 @@ def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
     strip = page.locator("#views > .lf-tabstrip")
     left = strip.evaluate("s => (s.scrollLeft = s.scrollWidth, s.scrollLeft)")
     assert left > 0, "the strip fits, so it proves nothing"
-    assert open_where_the_user_stands(page, "open-words") is True
+    assert margin_opening_threads.open_thread(page, "open-words", "stay") is True
     expect(page.locator(".lf-fp-view .lf-page-thread")).to_be_visible()
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     assert strip.evaluate("s => s.scrollLeft") == left
@@ -469,8 +384,8 @@ def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
 def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     """On a phone the thread shows in the floating panel, and its Show on page takes the
     user to the passage: the panel folds away and the user lands on the passage's
-    marker, whose focus traces the passage after a pointer's press too, so they can see
-    where they arrived; Enter there opens the thread again."""
+    marker, whose focus marks the passage's thread after a pointer's press too, so they
+    can see where they arrived; Enter there opens the thread again."""
     page = open_page(
         browser, serve(LONG_STRIP_PAGE, events=[_comment_on("open-words")])
     )
@@ -482,7 +397,9 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     page.locator(".lf-fp-on-page").click()
     expect(view).to_have_count(0)
     expect(marker).to_be_focused()
-    expect(page.locator("#open-words")).to_have_attribute("data-lf-traced", "")
+    expect(page.locator("#open-words")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhover\b")
+    )
     page.keyboard.press("Enter")
     expect(view.locator(".lf-page-thread")).to_be_visible()
 
@@ -514,7 +431,7 @@ def test_a_card_open_across_a_revision_opens_where_its_passage_stands(
         live_url(serve(MOVED_PASSAGE_PAGE, events=[_comment_on("moved-words")])),
     )
     resized(page, 1440, 900)
-    assert open_where_the_user_stands(page, "moved-words") is True
+    assert margin_opening_threads.open_thread(page, "moved-words", "stay") is True
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
     page.locator(".lf-margin-preview-close").focus()
@@ -573,7 +490,7 @@ def test_a_card_quotes_the_words_a_revision_rewrote_under_its_head_line(
         page.keyboard.press("t")
         expect(thread).to_be_focused()
     else:
-        assert open_where_the_user_stands(page, "plan") is True
+        assert margin_opening_threads.open_thread(page, "plan", "stay") is True
     head = card.locator(".lf-thread-quote-head")
     expect(card.locator(".lf-msg").first).to_be_visible()
     expect(head).to_be_hidden()
@@ -770,10 +687,10 @@ def test_design_mode_retires_and_suppresses_the_top_layer_margin_preview(
     expect_design_mode(page)
     expect(preview).to_be_hidden()
     page.mouse.move(4, 200)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     marker.hover()
     expect(preview).to_be_hidden()
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     marker.focus()
     expect(preview).to_be_hidden()
     page.keyboard.press("Enter")

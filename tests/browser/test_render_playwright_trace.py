@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+from in_page import landing, render_playwright_trace
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
@@ -14,11 +15,13 @@ from render_harness import (
     open_page,
     preview_text,
     resized,
+    tab_onto,
     told,
 )
 
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
@@ -262,20 +265,31 @@ STILL = """
   }
 """
 STILL_TREE = f"async () => {{ {STILL} return tree.scrollTop; }}"
-LANDED_ROW = (
+_LANDED_ROW = (
     "async () => {"
     + STILL
     + """
-  const {landingBand} = await window.__lfCheckApi();
   const rows = tree.querySelectorAll('.lf-trace-node');
   const row = rows[rows.length - 1].getBoundingClientRect();
   const box = tree.getBoundingClientRect();
-  const band = landingBand(document.scrollingElement);
-  const top = Math.max(band.top, box.top + tree.querySelector('summary').offsetHeight);
-  const bottom = Math.min(band.bottom, box.top + tree.clientTop + tree.clientHeight);
-  return {open: tree.open, row: [row.top, row.bottom], shown: [top, bottom]};
+  return {open: tree.open, row: [row.top, row.bottom],
+          inner: [box.top + tree.querySelector('summary').offsetHeight,
+                  box.top + tree.clientTop + tree.clientHeight]};
 }"""
 )
+
+
+def landed_row(page):
+    """Where the trace tree's last row stands once every scroller has stood still, and
+    the part of the tree the reader sees then: below its summary and inside the band the
+    page lands targets in (`landing.band`), read after the stillness too."""
+    tree = page.evaluate(_LANDED_ROW)
+    band = landing.band(page)
+    top, bottom = tree.pop("inner")
+    return {
+        **tree,
+        "shown": [max(band["top"], top), min(band["bottom"], bottom)],
+    }
 
 
 def scrolled_closed_tree(browser, serve, motion):
@@ -374,7 +388,7 @@ def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
         " row.scrollIntoView({block: 'nearest'});"
         " const {top, bottom} = row.getBoundingClientRect(); return [top, bottom]; }"
     )
-    landed = user.evaluate(LANDED_ROW)
+    landed = landed_row(user)
     user.context.close()
     assert landed["open"]
     assert landed["row"] == pytest.approx(revealed, abs=1), (landed, revealed)
@@ -860,22 +874,13 @@ def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
     wait_until_ready(user)
     widget = user.locator("lf-trace")
     armed = True
-    widget.evaluate(
-        """async (trace, key) => {
-          const { askWidget } = await window.__lfCheckApi();
-          window.revealed = "waiting";
-          askWidget({ id: trace.id, scope: { kind: "page" } }, key).then(() => {
-            window.revealed = "settled";
-          });
-        }""",
-        key,
-    )
+    render_playwright_trace.reveal(widget, key)
     holding(user, held, 1, "the revealed capture's image")
-    assert user.evaluate("window.revealed") == "waiting"
+    assert render_playwright_trace.reveal_is(user, "waiting")
     timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
     timeline.focus()
     timeline.press("Home")
-    user.wait_for_function("window.revealed === 'settled'")
+    render_playwright_trace.reveal_is.wait(user, "settled")
     armed = False
     for route in held:
         route.continue_()
@@ -1020,9 +1025,9 @@ def test_trace_pointer_annotation_stays_inside_the_panned_image_viewport(
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
     canvas = widget.locator(".lf-trace-image-viewport")
-    canvas.focus()
+    tab_onto(canvas)
     # Leave window above the capture, where the marker goes once panned out of it;
-    # focusing the canvas scrolls it to the window's top.
+    # arriving on the canvas scrolls it to the window's top.
     user.evaluate(
         "() => scrollBy(0, document.querySelector('lf-trace .lf-trace-image-viewport')"
         ".getBoundingClientRect().top - 160)"
@@ -1097,7 +1102,10 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
     wait_until_ready(user)
     after = shown()
     assert after["top"] == before["top"], (before, after)
-    assert [before["end"], after["end"]] == [before["foot"], after["foot"]]
+    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
+    assert [before["end"], after["end"]] == pytest.approx(
+        [before["foot"], after["foot"]], abs=0.01
+    )
 
     # A source switch after inspecting a moment must keep the chooser reachable
     # when its controls wrap. Moving its focused native radio into the other view
@@ -1394,7 +1402,7 @@ def test_trace_reveal_of_a_part_it_lacks_draws_playback_stopped(browser, serve):
     widget.get_by_role("button", name="Play", exact=True).click()
     play = widget.locator(".lf-trace-play")
     expect(play).to_have_attribute("data-lf-playing", "")
-    widget.evaluate("widget => widget.lfParts.reveal('trace-0000-action-missing')")
+    render_playwright_trace.reveal_part(widget, "trace-0000-action-missing")
     expect(play).not_to_have_attribute("data-lf-playing", "")
     expect(play).to_have_attribute("aria-label", "Play")
 
@@ -1522,7 +1530,7 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
     # Fractional coordinate inside the image under the pinch midpoint before zooming.
     rel_x = (mx - initial["x"]) / initial["width"]
     rel_y = (my - initial["y"]) / initial["height"]
-    cdp = context.new_cdp_session(phone)
+    cdp = devtools(phone)
     cdp.send(
         "Input.dispatchTouchEvent",
         {

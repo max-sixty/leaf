@@ -311,7 +311,7 @@
     @container style(--lf-allocates-space: 1) {
       /* A table with a breakout is only as wide as its columns need, up to its room,
        * where a breakout's width would spread two short columns across the whole room.
-       * Editorial scrolling tables supply their own column minimum in prose-face.css. */
+       * Themed tables supply their own column minimum in prose-face.css. */
       > table[data-lf-space] {
         contain: none;
         inline-size: max-content;
@@ -329,7 +329,7 @@
          * them as round a wide block (`declared-marks.ts`), so a comment's card beside
          * the flow stands clear of the block. A table that states no width sizes so
          * only in a flow that shares the column's measure (`--lf-prose-measure`), where
-         * the reading face keeps it at least the column wide (prose-face.css); in a
+         * the flow face keeps it at least the column wide (prose-face.css); in a
          * flow a wrapper holds, it keeps its block's width. */
         > pre:not([data-lf-space]),
         > table:not([data-lf-space="available"]) {

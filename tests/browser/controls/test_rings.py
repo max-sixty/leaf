@@ -6,7 +6,12 @@ import re
 from html import escape
 
 import pytest
-from interact_support import append_carried_log_record, element_declaration
+from in_page import controls_rings
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    element_declaration,
+)
 from journeys.test_render_controls import seen_stop
 from PIL import Image
 from playwright.sync_api import expect
@@ -25,16 +30,13 @@ from render_harness import (
     scroll_settled,
 )
 
-from browser.controls import (
-    RING_NEW_STOP,
-)
 from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from browser.threads import open_panel_thread
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import control_name, focus_rings
 from leaf_dev.rings import (
-    NAMED,
     current_location_ring,
     ring_faults,
     ring_rule,
@@ -86,7 +88,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         serve(
             leaf_page(
                 "Read a diff",
-                '<h1>Read a diff</h1><lf-diff id="patch" overflow="scroll"><pre>'
+                '<h1>Read a diff</h1><lf-diff id="patch"><pre>'
                 + escape(patch)
                 + "</pre></lf-diff>",
             ),
@@ -327,46 +329,7 @@ def _button_pairs(serve):
             "lf-button-pairs": element_declaration("lf-button-pairs", upgrade=True)
         },
         layer_widgets={
-            "lf-button-pairs.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAction } from '/runtime/lib/controls.js';
-
-const MountPairs = Mount.make(
-  'test/ButtonPairsMount',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      for (const [id, role, icon] of [
-        ['quiet-back', 'symbol', 'previous'],
-        ['quiet-next', 'symbol', 'next'],
-        ['plain-back', 'word'],
-        ['plain-next', 'word'],
-        ['mode-on', 'word'],
-        ['mode-off', 'word'],
-      ]) {
-        const button = offerAction(role, '', id, { action: icon });
-        button.id = id;
-        if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
-        node.append(button);
-      }
-      return Component.noop;
-    }),
-);
-
-const ButtonPairs = Html.component({
-  name: 'ButtonPairs',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(MountPairs({})))),
-});
-
-export default defineWidget('lf-button-pairs', ButtonPairs);
-"""
+            "lf-button-pairs.js": (WIDGET_FIXTURES / "button-pairs.js").read_text()
         },
     )
 
@@ -449,19 +412,25 @@ def test_choice_rings_fit_clipped_edges_and_follow_native_visibility(browser, se
         expect(control).to_be_focused()
         rendered(page)
         assert label.evaluate("n => getComputedStyle(n).outlineStyle") == "none"
-        # A key changes visibility even when focus stays on the same control.
+        # A key changes visibility even when focus stays on the same control, where the
+        # browser's own `:focus-visible` does, as Chromium's does and Firefox's doesn't.
         page.keyboard.press("Space")
         rendered(page)
-        assert label.evaluate("n => getComputedStyle(n).outlineStyle") == "solid"
+        shown = control.evaluate("n => n.matches(':focus-visible')")
+        assert label.evaluate("n => getComputedStyle(n).outlineStyle") == (
+            "solid" if shown else "none"
+        )
         assert not ring_faults(rings_drawn(page), "choice inside a clipped toolbar")
-        geometry = label.evaluate("""n => {
-          const r=n.getBoundingClientRect(), c=n.querySelector('input').getBoundingClientRect();
-          const s=getComputedStyle(n);
-          return {offset:parseFloat(s.outlineOffset), width:parseFloat(s.outlineWidth),
-                  room:c.left-r.left};
-        }""")
-        assert geometry["offset"] + geometry["width"] <= 0, geometry
-        assert geometry["room"] > geometry["width"], geometry
+        if shown:
+            # The ring drawn stands inside the label, clear of the clip around it.
+            geometry = label.evaluate("""n => {
+              const r=n.getBoundingClientRect(), c=n.querySelector('input').getBoundingClientRect();
+              const s=getComputedStyle(n);
+              return {offset:parseFloat(s.outlineOffset), width:parseFloat(s.outlineWidth),
+                      room:c.left-r.left};
+            }""")
+            assert geometry["offset"] + geometry["width"] <= 0, geometry
+            assert geometry["room"] > geometry["width"], geometry
         page.keyboard.press("Tab")
 
 
@@ -533,13 +502,13 @@ def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, e
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
-def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
+def test_a_key_after_a_press_shows_the_press_s_focus_at_once(chromium_browser, serve):
     """Clicking an option inside a decision keeps focus visually quiet while recording
     the decision (`data-lf-question`). The first key after it, Shift alone, makes
     Chromium show the delegated row's focus ring with no move of focus. Firefox doesn't
     start matching `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
     page = open_page(
-        browser,
+        chromium_browser,
         serve(
             leaf_page(
                 "Decision",
@@ -611,14 +580,7 @@ def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, 
         viewport={"width": 420, "height": 800}, forced_colors="active"
     )
     page = open_page(browser, serve(LONG_PAGE), context=context)
-    box = page_comment(page)
-    focus = box.evaluate(
-        """async el => {
-          const s = getComputedStyle(
-            (await window.__lfCheckApi()).ringBox(el), '::after');
-          return {style: s.outlineStyle, width: s.outlineWidth};
-        }"""
-    )
+    focus = controls_rings.ring_outline(page_comment(page))
     assert focus["style"] != "none" and focus["width"] != "0px", focus
 
 
@@ -807,7 +769,7 @@ def test_the_ring_reading_distinguishes_target_brackets_from_focus(browser, serv
     assert (
         aim and aim["style"] == "solid" and aim["width"] in (1, 1.5) and aim["brackets"]
     ), aim
-    aimed = target.evaluate(NAMED)
+    aimed = control_name.named(target)
     assert not any(seen["who"] == aimed for seen in rings_drawn(page))
     page.keyboard.up("Alt")
     page.keyboard.press("Tab")
@@ -1207,7 +1169,7 @@ def test_a_user_who_asked_for_no_motion_gets_a_ring_that_does_not_arrive(
     user who asked for no motion would get a medium currentColor ring at offset nought
     animating into the real one, on every focus, on every page. It is also what a
     computed-style reading of a ring taken in those frames would be told, so
-    `RINGS_DRAWN` would invent one.
+    `ringsDrawn` would invent one.
 
     So this asks the user's own question — is anything moving — of the control they
     just landed on, in the one setting where the answer has to be no."""
@@ -1319,17 +1281,22 @@ def test_the_ring_reading_sees_a_neighbour_paint_over_a_ring_drawn_inside_its_bo
     )
 
 
-def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(browser):
-    page = browser.new_page()
-    page.set_content(
-        '<iframe srcdoc="<button id=first>First</button>'
-        '<button id=second>Second</button>"></iframe>'
+def test_the_focus_sweep_distinguishes_stops_inside_a_live_frame(browser, serve):
+    # A Leaf page, whose runtime the sweep's reading imports.
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Frame stops",
+                '<h1>Frame stops</h1><iframe srcdoc="<button id=first>First</button>'
+                '<button id=second>Second</button>"></iframe>',
+            )
+        ),
     )
-    page.evaluate("() => { window.__lfSeen = new WeakSet(); }")
     page.frame_locator("iframe").locator("#first").focus()
-    assert page.evaluate(RING_NEW_STOP) == "new"
+    assert focus_rings.new_stop(page) == "new"
     page.frame_locator("iframe").locator("#second").focus()
-    assert page.evaluate(RING_NEW_STOP) == "new"
+    assert focus_rings.new_stop(page) == "new"
 
 
 def test_the_ring_reading_measures_a_displaced_pseudo_element(browser, serve):
@@ -1435,7 +1402,7 @@ def test_a_questions_margin_marker_keeps_its_location_ring_whole(browser, serve)
     trace = decision.evaluate(MARK)
     assert trace and trace["width"] in (1, 1.5) and trace["brackets"], trace
     drawn = rings_drawn(page)
-    assert any(ring["who"] == marker.evaluate(NAMED) for ring in drawn), drawn
+    assert any(ring["who"] == control_name.named(marker) for ring in drawn), drawn
     assert not ring_faults(drawn, "on the question's margin marker")
 
 
@@ -1474,10 +1441,10 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
 
-    aim_ink = tuple(
+    # The aim and the draft it becomes both wear the comment's violet.
+    comment_ink = tuple(
         int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-mark-ink"))
     )
-    ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     room = deck.evaluate(
         "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-band-room'))"
     )
@@ -1489,7 +1456,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(deck).to_have_attribute("data-lf-aimed", "")
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
-    aimed_edges = mark_edges(page, "deck", aim_ink, {"left": room, "right": room})
+    aimed_edges = mark_edges(page, "deck", comment_ink, {"left": room, "right": room})
     assert min(aimed_edges["left"]) >= 1 and min(aimed_edges["right"]) >= 1, aimed_edges
 
     page.mouse.click(*at)
@@ -1498,7 +1465,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
-    pending_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
+    pending_edges = mark_edges(page, "deck", comment_ink, {"left": room, "right": room})
     assert min(pending_edges["left"]) >= 1 and min(pending_edges["right"]) >= 1, (
         pending_edges
     )
@@ -1508,3 +1475,84 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     expect(deck).not_to_have_attribute("data-lf-mark", re.compile(".*"))
     expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"
+
+
+def test_projected_focus_mark_suppresses_browser_ring_without_blocking_its_own(
+    browser, serve
+):
+    """A focused element whose mark projects onto another node drops the browser's
+    default focus ring, while an element carrying its own focus mark still paints it
+    and a page's own `:focus-visible` rule keeps precedence."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Projected focus",
+                """
+      <style>
+        #authored:focus-visible { outline: 3px dashed rgb(120, 40, 160); }
+      </style>
+      <h1>Projected focus</h1>
+      <svg class="lf-drawing" width="320" viewBox="0 0 320 90">
+        <g id="box">
+          <rect x="10" y="10" width="300" height="70" rx="7"
+            fill="var(--lf-card)" stroke="var(--lf-border)" />
+          <text x="24" y="50" fill="var(--lf-ink)">Widget corner bars</text>
+        </g>
+      </svg>
+      <p id="note">Plain paragraph whose focus mark stands on itself.</p>
+      <p id="authored">Author-styled paragraph whose focus ring stays its own.</p>
+    """,
+            )
+        ),
+    )
+    ok_ink = token_colour(page, "--lf-ok")
+    draft_field = page.locator(".lf-anchored-comment-box-draft leaf-text")
+
+    # 1. SVG group projected onto its frame rect: no leaking UA outline on `<g>`,
+    #    crisp 2px `--lf-ok` contour on `<rect>`.
+    box = page.locator("#box")
+    frame = box.locator("rect")
+    box.click(modifiers=["Alt"])
+    expect(draft_field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(box).to_be_focused()
+    expect(box).to_have_attribute("data-lf-projected-mark", "")
+    expect(frame).to_have_attribute("data-lf-mark", "focus")
+    rendered(page)
+    assert box.evaluate("el => getComputedStyle(el).outlineStyle") == "none"
+    assert not rings_drawn(page)
+    assert frame.evaluate(
+        "el => [getComputedStyle(el).stroke, getComputedStyle(el).strokeWidth]"
+    ) == [ok_ink, "2px"]
+
+    # 2. HTML element wearing both `data-lf-projected-mark` and `data-lf-mark="focus"`:
+    #    `:where([data-lf-mark])` still paints the 2px solid `--lf-ok` ring.
+    note = page.locator("#note")
+    note.click(modifiers=["Alt"])
+    expect(draft_field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(note).to_be_focused()
+    expect(note).to_have_attribute("data-lf-projected-mark", "")
+    expect(note).to_have_attribute("data-lf-mark", "focus")
+    rendered(page)
+    assert note.evaluate(
+        "el => [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineColor]"
+    ) == ["solid", ok_ink]
+    drawn = rings_drawn(page)
+    assert len(drawn) == 1 and drawn[0]["focused"], drawn
+    assert not ring_faults(drawn, "on #note")
+
+    # 3. Page's own `:focus-visible` rule keeps precedence over `element-marks.css`.
+    authored = page.locator("#authored")
+    authored.click(modifiers=["Alt"])
+    expect(draft_field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(authored).to_be_focused()
+    expect(authored).to_have_attribute("data-lf-projected-mark", "")
+    expect(authored).to_have_attribute("data-lf-mark", "focus")
+    rendered(page)
+    assert authored.evaluate(
+        "el => [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineWidth,"
+        " getComputedStyle(el).outlineColor]"
+    ) == ["dashed", "3px", "rgb(120, 40, 160)"]

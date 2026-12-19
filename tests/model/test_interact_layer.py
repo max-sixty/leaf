@@ -354,7 +354,7 @@ def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claime
         "format": "leaf-layer/36",
         "packages": record["packages"],
         "theme": {"name": "reading", "source": "default"},
-        "generation": record["generation"],
+        "generation": "an older Leaf's token",
         "protocol": 53,
     }
     cleanup_model.write_json(path, older)
@@ -365,10 +365,8 @@ def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claime
     renewed = leaf("page", "init", claimed)
     assert renewed.exit_code == 0, renewed.output
     assert write_refusal(claimed) is None
-    layer = registry_storage.layer_record(claimed)
-    assert layer is not None
-    assert layer["packages"] == record["packages"]
-    assert layer["generation"] != record["generation"]
+    # This Leaf's record, holding the packages and nothing else of the older one.
+    assert registry_storage.layer_record(claimed) == record
 
 
 def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
@@ -389,7 +387,6 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
     newer = {
         "format": f"leaf-layer/{registry_storage.LAYER.since + 1}",
         "selection": {"packages": record["packages"]},
-        "generation": record["generation"],
     }
     cleanup_model.write_json(path, newer)
     recorded = path.read_bytes()
@@ -1131,11 +1128,11 @@ def test_init_and_revendoring_preserve_the_page_owned_contribution(
 
     initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
-    generation = registry_storage.layer_metadata(page)["generation"]
+    identity = vocabulary_model.page_layer(page, None)["identity"]
     revendored = leaf("page", "init", page)
 
     assert revendored.exit_code == 0, revendored.output
-    assert registry_storage.layer_metadata(page)["generation"] == generation
+    assert vocabulary_model.page_layer(page, None)["identity"] == identity
     assert {name: (authored / name).read_text() for name in files} == files
     assert "lf-local" not in vocabulary_model.load_registry(page)
     composed = vocabulary_model.read_page_registry(page)
@@ -1382,7 +1379,7 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     names `page check` refuses an author, so a page's CSS for its own names never
     reaches Leaf's elements (browser/AGENTS.md, "Leaf's elements wear only Leaf's
     names"). Unprefixed, a page rule for `.hi` would turn lf-code's highlighted line
-    blue, and one for `.away` the panel's away leaf red; a rule for `.choice` would
+    blue, and one for `.away` the away Leaf icon red; a rule for `.choice` would
     outline a playground's own choices the same way.
 
     The names Leaf writes without its prefix are a library's or standard's, on an element
@@ -1399,7 +1396,6 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
         "data-code",
         "data-final-focus",
         "data-line-type",
-        "data-overflow",
         "language-json",
         "task-list-item-checkbox",
     }
@@ -1623,18 +1619,15 @@ def _role_classes():
     return faces, placed - faces
 
 
-# The sheets a role's own rules stand in: Leaf's, and the library's generated onto the
-# faces it takes from Web Awesome (build/styles.mjs).
-FACE_HOMES = ("controls.css", "webawesome-native.css")
+# The sheet a role's own rules stand in.
+FACE_HOMES = ("controls.css",)
 
 
 def test_a_press_wears_its_role_s_face_alone():
     """A press built by a role (`architecture/press-role`) looks as its role
     draws it, and two presses of one role differ only by a variant the role declares
     (browser/AGENTS.md, "A control wears its role's face"). Every face is drawn in
-    controls.css, and the word, symbol and commit in the library's rules generated for
-    them (styles/vendor/webawesome-native.css, build/styles.mjs), keyed by the role's
-    face class and the attributes a press declares,
+    controls.css, keyed by the role's face class and the attributes a press declares,
     such as a tone (`data-lf-tone`) or news (`data-lf-news`); `js_facts.mjs dressings`
     reads the classes builders write beside a role, which place a press and never
     restyle it. The reading sees the classes a builder's call spells. A class a wrapper
@@ -1656,7 +1649,7 @@ def test_a_press_wears_its_role_s_face_alone():
         sheet
         for root in (schema_model.ASSETS, schema_model.BUNDLED_PACKAGES)
         for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts or sheet.name in FACE_HOMES
+        if "vendor" not in sheet.parts
     ]
     refused = _face_overrides(sheets, faces, placed, FACE_HOMES)
     assert not refused, (
@@ -3276,9 +3269,7 @@ def test_a_reinit_names_what_its_own_write_dropped(tmp_path, monkeypatch):
     with page_locked(page):
         init.start()
         assert waiting.wait(STATED_TIMEOUT), "the init never waited on the page lock"
-        registry_storage.write_layer(
-            page, {"packages": ["diagram", "diff"], "generation": "other"}
-        )
+        registry_storage.write_layer(page, {"packages": ["diagram", "diff"]})
     init.join(timeout=STATED_TIMEOUT)
     assert not init.is_alive(), "the init never finished"
     [result] = printed

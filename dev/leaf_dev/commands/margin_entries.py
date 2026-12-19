@@ -39,25 +39,25 @@ import json
 import os
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from html import escape
 from io import BytesIO
 from pathlib import Path
 
 import click
-from PIL import Image, ImageChops
+from PIL import Image
 
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import Arm, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
     Window,
-    contribute,
     headless_shell,
     linux_font_environment,
     screenshot,
     settle,
 )
+from leaf_dev.in_page import contributions
 from leaf_dev.states import State, as_agent, watched
 from leaf_dev.visits import Visit, visits
 
@@ -78,12 +78,12 @@ BELOW = 12
 class Face:
     """A face, `says` naming what it shows: a thread or a receipt its `events` seed,
     the agent at work on the update `working` names, or a control a contribution
-    registers with `entry`."""
+    registers, as the `control` choices `contributions.contribute_controls` takes."""
 
     name: str
     says: str
     events: tuple[dict, ...] = ()
-    entry: dict = field(default_factory=dict)
+    control: dict | None = None
     working: str | None = None
 
 
@@ -189,20 +189,20 @@ CHOICES = (
     Face(
         "queued",
         "A choice queued for the agent (Sent, in the old catalogue)",
-        (choice("queued-1", "queued"),),
+        (choice("queued-1", "queued-options"),),
     ),
     Face(
         "stale",
         "A choice no agent took in, gone stale: the clock every stalled receipt wears,"
         " as Waiting for delivery and Turn ended did",
         # Old enough that no agent would still take it in.
-        (choice("stale-1", "stale", ts="2026-01-01T00:00:00Z"),),
+        (choice("stale-1", "stale-options", ts="2026-01-01T00:00:00Z"),),
     ),
     Face(
         "on-it",
         "A choice the agent is at work on: its dot in the accent (Working · fallback,"
         " in the old catalogue)",
-        (choice("on-it-1", "on-it"),),
+        (choice("on-it-1", "on-it-options"),),
         working="on-it-1",
     ),
 )
@@ -218,25 +218,24 @@ def control(
     *,
     says: str | None = None,
     expanded: bool = False,
-    **entry,
+    glyph: str | None = None,
+    count: int | None = None,
 ) -> Face:
     """A contributed control's face: its entry, an open disclosure where `expanded`.
     It says its rank, tone and behavior unless `says` says more."""
     return Face(
         name,
         says or f"{rank} · {tone} · {behavior}",
-        entry={
+        control={
+            "id": name,
             "label": label,
+            "icon": icon,
+            "glyph": glyph,
             "behavior": behavior,
             "rank": rank,
             "tone": tone,
-            **({"icon": icon} if icon else {}),
-            **(
-                {"relation": {"kind": "element", "id": name, "expanded": True}}
-                if expanded
-                else {}
-            ),
-            **entry,
+            "expanded": expanded,
+            "count": count,
         },
     )
 
@@ -295,9 +294,9 @@ SPACED = (
 
 def fixture() -> str:
     """The page every face's row stands beside: a labelled question the user is asked
-    and one for each choice, whose rows are their group's and their options' own, and
-    a paragraph for each thread and each contributed control. The question comes
-    first, ahead of the thread that waits on the user's answer."""
+    and one for each choice, each standing on its group, and a paragraph for each thread
+    and each contributed control. The question comes first, ahead of the thread that
+    waits on the user's answer."""
 
     def question(group: str, options: str, says: str) -> str:
         return (
@@ -310,7 +309,7 @@ def fixture() -> str:
 
     blocks = [
         question(ASKED.name, f"{ASKED.name}-options", ASKED.says),
-        *(question(f"{face.name}-ask", face.name, face.says) for face in CHOICES),
+        *(question(face.name, f"{face.name}-options", face.says) for face in CHOICES),
         *(f'<p id="{face.name}">{escape(face.says)}</p>' for face in THREADS),
         *(f'<p id="{face.name}">{escape(face.says)}</p>' for face in CONTRIBUTED),
     ]
@@ -349,7 +348,8 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
     crops: dict[str, tuple[str, dict[str, Path]]] = {}
 
     def stage(page) -> None:
-        contribute(page, {face.name: face.entry for face in CONTRIBUTED})
+        contributions.contribute_controls(page, [face.control for face in CONTRIBUTED])
+        contributions.drawn.wait(page, [face.name for face in CONTRIBUTED])
         # The page held, as an agent session holds it, so the agent's start stands.
         client = watched()
         for update in WORKING:
@@ -420,15 +420,6 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
     return crops
 
 
-def differs(one: Path, other: Path) -> bool:
-    with Image.open(one) as a, Image.open(other) as b:
-        return (
-            a.size != b.size
-            or ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox()
-            is not None
-        )
-
-
 # Each face's figure, wide enough for two crops side by side, in rows that span the
 # width the page has.
 STYLE = """<style>
@@ -464,16 +455,9 @@ def report(crops: dict[str, tuple[str, dict[str, Path]]]) -> Path:
         source = gallery.media(media, path.read_bytes())
         return f'<img src="{source}" width="{width}" height="{height}" alt="{alt}">'
 
-    changed = {
-        face.name
-        for _, faces in SECTIONS
-        for face in faces
-        if base is not None
-        and (
-            (face.name in head) != (face.name in base)
-            or (face.name in head and differs(head[face.name], base[face.name]))
-        )
-    }
+    changed, summary = gallery.compared(
+        (face.name for _, faces in SECTIONS for face in faces), head, base
+    )
     sections = "\n".join(
         f"<section><h2>{title}</h2>\n"
         '<div class="faces" data-width="available">\n'
@@ -496,15 +480,6 @@ def report(crops: dict[str, tuple[str, dict[str, Path]]]) -> Path:
         if base is None
         else f", beside the base, {base_commit[:10]}: a face the base draws otherwise"
         " shows the base's crop on its right"
-    )
-    summary = (
-        ""
-        if base is None
-        else "<p>No face changed.</p>"
-        if not changed
-        else "<p>Changed: "
-        + ", ".join(f'<a href="#{name}">{name}</a>' for name in sorted(changed))
-        + ".</p>"
     )
     page = REPORT / "index.html"
     page.write_text(

@@ -9,7 +9,12 @@ command writes it.
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, append_command
+from in_page import plain_elements
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -139,26 +144,15 @@ def test_an_event_that_reaches_nobody_is_its_elements_failure(browser, serve):
     the stage."""
     url = live_url(serve(leaf_page("Release 4.2", QUESTION), packages=(VERDICT,)))
     page = open_page(browser, url)
-    hold = """async ([options, staged]) => {
-      let origin = document.getElementById("verdict");
-      if (staged) {
-        const {shadowStage} = await window.__lfWidgetApi();
-        origin = document.createElement("lf-part");
-        shadowStage(document.getElementById("verdict"), [origin]);
-      }
-      const event = Object.assign(new Event("lf-hold", options), {
-        complete: Promise.resolve(),
-      });
-      origin.dispatchEvent(event);
-    }"""
+    verdict = page.locator("#verdict")
 
-    page.evaluate(hold, [{"bubbles": True, "composed": True}, False])
-    page.evaluate(hold, [{}, False])
+    plain_elements.dispatch_hold(verdict, {"bubbles": True, "composed": True}, False)
+    plain_elements.dispatch_hold(verdict, {}, False)
     [reported] = consume_browser_errors(page, '<lf-verdict id="verdict"> failed: ')
     assert "`lf-hold` did not reach Leaf" in said(reported)
 
-    page.evaluate(hold, [{"bubbles": True, "composed": True}, True])
-    page.evaluate(hold, [{"bubbles": True}, True])
+    plain_elements.dispatch_hold(verdict, {"bubbles": True, "composed": True}, True)
+    plain_elements.dispatch_hold(verdict, {"bubbles": True}, True)
     [reported] = consume_browser_errors(page, "<lf-part> failed: ")
     assert "`lf-hold` did not reach Leaf" in said(reported)
 
@@ -503,25 +497,6 @@ WORKER = {
         },
     }
 }
-WORKER_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const PlainWorker = Html.component({
-  name: "PlainWorker",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const state = h.props.state?.state;
-    const text = `${state?.value ?? ""}: ${state?.detail?.text ?? "no report yet"}`;
-    return drawRoot(h, (root) => root.children(h.output.children(text)));
-  },
-});
-
-export default defineWidget("lf-plain-worker", PlainWorker);"""
 
 
 def roster(serve):
@@ -532,7 +507,9 @@ def roster(serve):
                 "Roster", '<lf-plain-worker id="wren" state="idle"></lf-plain-worker>'
             ),
             layer_registry=WORKER,
-            layer_widgets={"lf-plain-worker.js": WORKER_MODULE},
+            layer_widgets={
+                "lf-plain-worker.js": (WIDGET_FIXTURES / "plain-worker.js").read_text()
+            },
         )
     )
 

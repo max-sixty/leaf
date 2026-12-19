@@ -1,7 +1,7 @@
 /* The delivery gate, the event and media doors, the page's JSON requests, and the
    page's error channel to the agent.
 
-   A document speaks the generation of the layer record it was served under, and runs
+   A document speaks the identity of the layer it was served under, and runs
    the runtime of the Leaf that served it (`runtime_selection.py`), both of which its
    server names in the document (`DELIVERY`). `admitResponse` observes the session
    metadata of every answer from the page's server and checks every successful payload
@@ -32,8 +32,11 @@
    failure neither rolls back accepted semantic state nor proves pending receipts were
    shown. The window error listener, module load failures, a failure a widget shows
    (`ShowFailure`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render check all
-   report through the same page-level evidence. Do not catch an error merely to stamp
-   readiness or continue accounting for pending attempts.
+   report through the same page-level evidence. The log keeps the first report of each
+   fault, told by its context, message and throw site (`exceptionSite`), up to 20, so
+   a failure that repeats each tick adds one event however its stack grows. Do not
+   catch an error merely to stamp readiness or continue accounting for pending
+   attempts.
 
    A fault that leaves part of the page not working as authored, such as the tab icon,
    an interaction demo that fails to load or run a command, or a code block that fails
@@ -41,7 +44,7 @@
    leaf.page a passive session reads the published page, so the Worker answers that
    report at the edge and logs it for the site's maintainers instead
    (`worker/src/index.ts`, `recordPageFault`). A failed
-   user-view observer stays silent: that context is optional and must not become agent
+   reader snapshot stays silent: that context is optional and must not become agent
    work. Code running inside a sample's child page reports to the child's own
    disposable log, not the page that embeds it. */
 
@@ -59,7 +62,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
-import { exceptionText } from "../lib/exception.js";
+import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
@@ -263,7 +266,7 @@ export type ServerClientService = Readonly<{
     init: RequestInit,
     what: string,
   ) => Effect.Effect<T, unknown>;
-  sameLayer: (generation: string) => boolean;
+  sameLayer: (identity: string) => boolean;
   admitResponse: (response: Response) => boolean;
   admitReading: (response: Response) => boolean;
   sessionIsActive: () => boolean;
@@ -321,7 +324,7 @@ function createServerClient({
   const logInteraction = interactionLog.record;
   const holdWaiting = errors.holdingError();
   const {
-    layer: layerGeneration,
+    layer: layerIdentity,
     release,
     probe,
     runtime: runtimeIdentity,
@@ -345,8 +348,8 @@ function createServerClient({
       Effect.sync(() => {
         if (!response.ok) return undefined;
         if (!sameRuntime(response)) return true;
-        const generation = response.headers.get("Leaf-Layer");
-        return generation ? generation !== layerGeneration : undefined;
+        const identity = response.headers.get("Leaf-Layer");
+        return identity ? identity !== layerIdentity : undefined;
       }),
     ).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -407,7 +410,7 @@ function createServerClient({
 
   function layerHeadersFn(headers?: HeadersInit) {
     const result = new Headers({
-      ...(layerGeneration && { "Leaf-Layer": layerGeneration }),
+      ...(layerIdentity && { "Leaf-Layer": layerIdentity }),
       ...(runtime.currentRevision && {
         "Leaf-View-Revision": String(runtime.currentRevision),
       }),
@@ -438,11 +441,12 @@ function createServerClient({
     runtime.keyRefused = response.status === KEY_REFUSED;
   }
 
-  function sameLayerFn(generation: string) {
-    if (generation === layerGeneration) return true;
+  function sameLayerFn(identity: string) {
+    if (identity === layerIdentity) return true;
     // Say what is about to happen before it happens. The user is looking at a page
-    // that `page init` has moved out from under, and a tab that reloads itself with
-    // nothing said is a page that appears to have lost their place for no reason.
+    // whose packages `page init` or `package install` has moved out from under it, and
+    // a tab that reloads itself with nothing said is a page that appears to have lost
+    // their place for no reason.
     reloadDelivery("Leaf has been updated — reloading this page.");
     return false;
   }
@@ -462,8 +466,8 @@ function createServerClient({
       reloadNow("Leaf has been updated — reloading this page.");
       return false;
     }
-    const generation = response.headers.get("Leaf-Layer");
-    if (ofThisLayer && generation && !sameLayerFn(generation)) return false;
+    const identity = response.headers.get("Leaf-Layer");
+    if (ofThisLayer && identity && !sameLayerFn(identity)) return false;
     if (!sameRuntime(response)) {
       reloadDelivery("Leaf has been updated — reloading this page.");
       return false;
@@ -663,11 +667,12 @@ function createServerClient({
     if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
     else reportedPrimitives.add(String(reason));
     const text = exceptionText(reason, context);
-    window.lfDocumentLifetime.whenActive(`report ${text}`, () => {
+    const site = exceptionSite(reason, context);
+    window.lfDocumentLifetime.whenActive(`report ${site}`, () => {
       console.error(`leaf: ${text}`);
       if (config.offlineInteractive) return;
-      if (reportedErrors.has(text) || reportedErrors.size >= 20) return;
-      reportedErrors.add(text);
+      if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
+      reportedErrors.add(site);
       postEventFn({
         kind: "error",
         text,

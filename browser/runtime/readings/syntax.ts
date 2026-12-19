@@ -77,7 +77,7 @@ function textNodes(parent: Node, out: Text[] = []): Text[] {
   return out;
 }
 
-const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
+export const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
 
 // Partition the whole-source token stream over `nodes`, registering one `StaticRange`
 // per text-node slice on its colour's `lf-syntax-*` `Highlight`. Authored nodes stay

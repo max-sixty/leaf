@@ -19,13 +19,14 @@ from browser.navigation.test_comment_marks import (
     _drawn,
     _point_at,
 )
+from in_page import focus
 from playwright.sync_api import expect
 from render_cases_navigation import (
     pending_text,
     wait_current_location,
     wait_for_pending_mark,
 )
-from render_harness import CHROME_ROOT, RELEASE_FOCUS, open_page, select
+from render_harness import CHROME_ROOT, open_page, select
 
 from leaf.source.render_probes import rendered
 
@@ -37,12 +38,13 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
     """A mark on words is the user's notice that somebody said something about them,
     and each state a gesture puts it in is the answer to that gesture: the words the
     pointer rests on, those of the thread the user opened, and those their draft is on.
+    The last three are lit alike (marks.css).
 
     The wash alone can't be that notice: --lf-mark composites to 1.13:1 over the light
     paper, and no alpha of its hue reaches 1.5:1. So the words take the mark's ink, and
     each state's paint, read off the drawn page in both schemes, is seen against the
     words' own colour, keeps its words legible on its ground, and differs from every
-    other state's in its ground or its ink.
+    other state's in its ground or its ink, the lit ones aside.
 
     Read from screenshots rather than computed styles, because what a highlight
     pseudo may carry is the browser's to decide, and a declaration that stopped
@@ -63,17 +65,19 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
         drawn = {state: _drawn(page, PASSAGES[state]) for state in ("mark", "unmarked")}
 
         page.mouse.move(*_point_at(page, PASSAGES["pointed at"]))
-        page.wait_for_function("() => (CSS.highlights.get('lf-mark-hover')?.size ?? 0)")
+        page.wait_for_function("() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0)")
         drawn["pointed at"] = _drawn(page, PASSAGES["pointed at"])
 
         page.mouse.click(*_point_at(page, PASSAGES["open thread"]))
         wait_current_location(page, PASSAGES["open thread"][1])
         page.mouse.move(0, 0)
-        page.wait_for_function("() => !CSS.highlights.get('lf-mark-hover')?.size")
         drawn["open thread"] = _drawn(page, PASSAGES["open thread"])
-        # Out of the thread to its passage, then off the passage, so the card stands
-        # over nothing the next gesture aims at.
+        # Out of the reply onto the thread, then off it, so the card stands over nothing
+        # the next gesture aims at. A key is read where the page last drew the user, so
+        # an Escape sent before the first one's move is drawn is read in the reply again
+        # (#5758); the second waits for the thread to hold the focus.
         page.keyboard.press("Escape")
+        expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
         page.keyboard.press("Escape")
         expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
@@ -102,6 +106,8 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
                 f"{_contrast(words, ground):.2f}:1: {drawn}"
             )
         for one, other in itertools.combinations(drawn, 2):
+            if "mark" not in (one, other):
+                continue
             assert (
                 max(
                     _apart(drawn[one][0], drawn[other][0]),
@@ -176,7 +182,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
                 f"the {scheme} {name} wears {words} under its mark, its own colour "
                 f"{owed.get(name, own)}: {shown}"
             )
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("g")
         page.keyboard.press("Shift+H")
         expect(page.locator(CHROME_ROOT)).to_have_attribute(
@@ -211,7 +217,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
         page.keyboard.press("Escape")
         wait_current_location(page, "")
         expect(page.locator(".lf-margin-preview")).to_be_hidden()
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("g")
         page.keyboard.press("Shift+H")
         expect(page.locator(CHROME_ROOT)).not_to_have_attribute(

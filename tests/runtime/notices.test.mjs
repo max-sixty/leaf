@@ -21,19 +21,22 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   NOTICE_MS,
   Notifications,
+  announcementAtom,
   answeringStepAtom,
   gestureAtom,
-  liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 
 /** @type {ReturnType<typeof getService<typeof Notifications>>} */
 let notifications;
+// Words of the user's own the seat gives way to while they stand, as Go-to's.
+const usersWords = createStateAtom(false);
 test.beforeEach((t) => {
+  usersWords.set(false);
   t.after(
     provideDocumentLayer(
       document,
-      Notifications.layer.pipe(
+      Notifications.layer((get) => get(usersWords.atom)).pipe(
         Layer.provide(
           Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         ),
@@ -44,7 +47,6 @@ test.beforeEach((t) => {
 });
 const notice = (...args) => notifications.notice(...args);
 const answerStep = () => notifications.answerStep();
-const setNoticeContext = (active) => notifications.setNoticeContext(active);
 const gesture = (moment) => notifications.gesture(moment);
 
 const press = {
@@ -163,17 +165,19 @@ test("a notice whose press or premise does not stand is skipped without speaking
   t.after(() => newsValid.dispose());
   notice("Active news", { background: true, stands: (get) => get(newsValid.atom) });
   t.mock.timers.tick(30);
-  liveEl.replaceChildren();
+  const said = readAtom(announcementAtom);
+  assert.equal(said?.words, "Active news");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Active news");
 
   // Foreground notice whose press.stands() is already false must be skipped cleanly,
-  // must not speak to liveEl, and must not corrupt the active notice's premise watch.
+  // must not speak in the live region, and must not corrupt the active notice's premise
+  // watch.
   notice("Stale action", {
     press: { action: "undo", command: null, run: () => {}, stands: () => false },
   });
   t.mock.timers.tick(30);
-  assert.equal(liveEl.textContent, "");
+  assert.equal(readAtom(announcementAtom), said);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Active news");
 
@@ -202,25 +206,25 @@ test("a notice whose press or premise does not stand is skipped without speaking
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
-test("setNoticeContext yields active background news without dropping a foreground notice", (t) => {
+test("the user's own words yield active background news without dropping a foreground notice", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
   notice("Background news", { background: true });
   assert.equal(readAtom(noticeReadingAtom).visible, true);
 
-  setNoticeContext(true);
+  usersWords.set(true);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 
-  // Foreground notice still appears during active command context.
+  // A foreground notice still shows while the user's words stand.
   notice("Foreground confirmation");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Foreground confirmation");
   t.mock.timers.tick(NOTICE_MS);
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 
-  // Leaving command context restores the yielded background news.
-  setNoticeContext(false);
+  // The user's words going restores the yielded background news.
+  usersWords.set(false);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Background news");
   t.mock.timers.tick(NOTICE_MS);
@@ -296,7 +300,7 @@ test("gestureAtom notifies document-registry subscribers on repeated identical m
   const isolatedScope = Scope.makeUnsafe();
   const isolatedCtx = Effect.runSync(
     Layer.buildWithScope(
-      Notifications.layer.pipe(Layer.provideMerge(AtomRegistry.layer)),
+      Notifications.layer(() => false).pipe(Layer.provideMerge(AtomRegistry.layer)),
       isolatedScope,
     ),
   );
@@ -352,15 +356,14 @@ test("retiring notices with premise watches leaves no extra registry nodes behin
 test("overlapping announcements deliver each announcement instead of cancelling the earlier one", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
-  liveEl.replaceChildren();
 
+  // Each announcement the live region draws in a node of its own (`LiveRegion`).
   const spoken = [];
-  const observer = new MutationObserver(() => {
-    const words = liveEl.textContent;
-    if (words) spoken.push(words);
-  });
-  observer.observe(liveEl, { childList: true, subtree: true });
-  t.after(() => observer.disconnect());
+  t.after(
+    documentRuntime.registry.subscribe(announcementAtom, (said) => {
+      if (said?.words) spoken.push(said.words);
+    }),
+  );
 
   notifications.announce("First");
   t.mock.timers.tick(10);

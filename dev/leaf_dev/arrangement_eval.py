@@ -29,7 +29,7 @@ from leaf.log.event_log import read_events
 from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.records.transaction import requires_agent_attention
-from leaf.serving.user_views import read_user_views
+from leaf.serving.reader import read_reader
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 from leaf_dev import ROOT, plain_html
 from leaf_dev.arms import environment
@@ -57,7 +57,7 @@ from leaf_dev.traces import (
     phase_traces,
     read_trace,
     resumed,
-    trace_summary,
+    token_usage,
 )
 
 TASKS = ROOT / "evals"
@@ -192,17 +192,16 @@ def open_as_user(run: Run, url: str) -> None:
     checks the user's window. Without this view the browser user first opens the
     page in the comment phase, and until then every render check reads the fixed
     laptop window rather than the user's stated one: authors can hunt for a way to
-    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. The check
-    passes over a browser a script drives (`render_check.command._reader_view`), as
-    this one is, so the tab says it is not driven, standing in for the user's own
-    browser."""
+    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. Browsers
+    driven by a script send no reader snapshot (`runtime/panel/reader.js`), so the
+    tab says it is not driven, standing in for the user's own browser."""
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
         view.add_init_script(
             "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
         )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not read_user_views(run.authored_page, None)["tabs"]:
+        while read_reader(run.authored_page) is None:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)
@@ -564,7 +563,7 @@ def execute_scenario(
     session = dict(
         zip(
             order,
-            resumed([trace_summary(split.get(p, [])) for p in order]),
+            resumed([split.get(p, []) for p in order]),
             strict=True,
         )
     )
@@ -600,10 +599,14 @@ def execute_scenario(
     checks["completed"] = all(session[phase]["completed"] for phase in order)
     checks["page"] = run.page(order[-1]) is not None
     authoring = [session[p]["cost_usd"] for p in order]
+    author_cost = observed_sum(authoring)
+    harness_cost = observed_sum(harness_costs)
+    total_cost = observed_sum([*authoring, *harness_costs])
     diagnostics["cost"] = {
-        "author": observed_sum(authoring),
-        "harness": observed_sum(harness_costs),
+        "author": round(author_cost, 6) if author_cost is not None else None,
+        "harness": round(harness_cost, 6) if harness_cost is not None else None,
     }
+    usage = token_usage(session[p] for p in order)
     failure = failure or next(
         (error for phase in order if (error := author_failure(split.get(phase, [])))),
         None,
@@ -612,9 +615,6 @@ def execute_scenario(
         "output": brief(case, answer, viewports),
         "metadata": {"checks": checks, "diagnostics": diagnostics},
         **({"error": failure} if failure else {}),
-        **(
-            {"cost": cost}
-            if (cost := observed_sum([*authoring, *harness_costs])) is not None
-            else {}
-        ),
+        **({"cost": round(total_cost, 6)} if total_cost is not None else {}),
+        **({"tokenUsage": usage} if usage else {}),
     }

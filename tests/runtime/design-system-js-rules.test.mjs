@@ -103,7 +103,7 @@ test("motion-plays keeps prefers-reduced-motion in dom/motion.ts and routes gate
   );
   assert.deepEqual(
     ruleReports(motionPlaysRule, "const state = { reduced_motion: reducedMotion() };", {
-      filename: file("browser/runtime/panel/user-view.js"),
+      filename: file("browser/runtime/panel/inspection-view.js"),
     }),
     [],
   );

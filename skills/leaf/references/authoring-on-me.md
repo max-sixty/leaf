@@ -47,10 +47,14 @@ inside that option, where the user picks it, showing today in the option that ke
 (or above the options when none does); give multi-capture option tables the same columns
 in the same order (`authoring-evidence.md`, "Source files and media").
 
-When the user compares options on a page through controls they share, such as stepping
-every option through the same states, select a playground package (`leaf package list`) to
-ask with a playground—or pair a non-submitting exploratory playground with a choice widget
-when each option needs its own rich prose.
+When the user tries the options by operating them, such as stepping each through the same
+states or dragging a width across a threshold, let the control that tries an option also
+record the pick: ask with a playground (`leaf package list`), whose fields are the pick and
+whose local controls change only the scene, such as a width or a colour scheme. A separate
+choice widget beside those controls makes the user select each option twice, and the
+preview can then show one option while the record holds another. So when you make an
+existing question's comparison interactive, move the question into the playground under
+the same id rather than adding controls beside its choice widget.
 
 When the page exists to compare approaches, ask the question in the title and headings
 without prejudging it: develop each alternative to the same depth on the same example,

@@ -11,13 +11,13 @@ the website's App Server client to `worker/leaf_website`.
 ## Page activity
 
 `activity` (`activity.py`) is the one fold of the agent's current state on a page. It
-reads the agent's declarations, the log's `status` and `start` events, against
+reads the agent's declarations, the log's `handover` and `start` events, against
 stronger evidence: claim and turn identity, watcher leases, pickup events and
 unsettled updates. `/api/state`, agent-facing page state, the hooks and
 `leaf page close` all read this fold. The browser paints it and asks for another
 reading at its next deadline; it never folds the evidence itself. Another page reads
-it only from the row the page's server publishes (`server_rows.py`), beside that
-server's lease.
+it only from the listing the page's server publishes (`page_listing_publisher.py`),
+beside that server's lease.
 
 The table lists each fact the fold reads, and when it stops being believed.
 
@@ -42,12 +42,14 @@ The table lists each fact the fold reads, and when it stops being believed.
 
 ### Activity
 
-Activity says where the agent's side of the page stands in the words every record
-uses (`standing.py`): `state` is `running`, `stalled`, `waiting`, or `done` once
-it owes nothing, with the `reason` a stalled or terminal-waiting one is and the
-`next_actor` whose turn it is to change it. Beside it, `presence` says whether anyone is
-there to take input: `here`, `away` between turns, or `gone` when no session holds the
-page. It describes the claimant and its watcher, not any one message.
+Activity says where the agent's side of the page stands (`activity.py`): `state` is
+`running`, `stalled`, `waiting`, or `idle` once no current work is owed (including
+pages whose only open own tasks are `later`). A `stalled` reading adds a `reason`
+(`stopped`, `quiet`, or `undelivered`), and `intervention` names the operational action
+asked of the user (`terminal`, `nudge`, `reclaim`, or `null`), independent of On Me.
+Beside it, `presence` says whether anyone is there to take input: `here`, `away`
+between turns, or `gone` when no session holds the page. It describes the claimant and
+its watcher, not any one message.
 
 Every rule that asks whether the claimant's turn is running reads one answer,
 `activity.claimant_turn`, which dates each piece of evidence and lets the newest
@@ -71,16 +73,17 @@ starts no longer hold: the claimant's when its generation ends, another session'
 once it goes quiet. An update's task is stranded when it stalled
 with the agent to act: `undelivered` past the pickup grace, or `stopped` by a turn
 that ended before answering. Where nobody is `here`, a stranded
-update makes the page `stalled` with the user as its next actor, and the status asks
-them to nudge the session.
+update makes the page `stalled`; when the claimant is `away`, `intervention` is `nudge`
+and the status asks the user to nudge the session. When no session holds the page
+(`presence` is `gone`) and updates remain owed, `intervention` is `reclaim`.
 
 What the harness's own record observes (`working`, or `terminal` for a dialog in the
 agent's own terminal) refines the page's work and never a message's, since no harness
 binds a step to an input. A current authored declaration keeps the page's sentence and
 date; the observation is served beside it as `observed` and `observed_kind`, and
 supplies the sentence only where the declaration has none. A dialog in the agent's own
-window keeps the page, and whatever that turn has in hand, `running` with reason
-`terminal`.
+window keeps the page `running` with `intervention: "terminal"`, and keeps whatever
+that turn has in hand `running` with `reason: "terminal"`.
 
 ### Workflows and tasks
 
@@ -227,11 +230,14 @@ tool-boundary and Stop hooks hand into a turn:
   session's next step in `sessions/<session>.agent_queue`, such as what a command the
   agent ran noted beside its result, and take each off the queue once printed
   (`agent_queue.py`). Pi's extension runs no tool-boundary hook, so there the lines
-  wait for its next hand-off of input. Only `vendoring.follow_copy` queues a
-  line that wakes the session: what the follow noted, such as what held back a page's
-  renewal, a server it left stopped, or why it refused the page. The watch wakes the
-  session with such a line once the turn has closed, whether or not a page the session holds reads, and follows the queue's file
-  itself, since no page's reading stamps it.
+  wait for its next hand-off of input. Only `vendoring.follow_copy` queues a line that
+  wakes the session: what the follow noted, such as what held back a page's renewal, a
+  server it left stopped, or why it refused the page. Once the turn has closed, a
+  between-turn watch wakes the session with such a line, whether or not a page the
+  session holds reads (following the queue's file itself, since no page's reading
+  stamps it); where no watch holds the session lease and `Harness.input_wakes` is true,
+  `wake.wake_queued` nudges the session with it directly, whether or not any held page
+  reads.
 
 `delivery.py` owns the ack: when each harness's hook output counts as read, and how a
 handover the turn never confirmed becomes input again. Session death is neither
@@ -369,7 +375,7 @@ would (`vendoring.follow_copy`), and the renewal restarts the server itself; the
 successor adapter or watch delivers the page's input once the renewal lands. What
 the follow notes, such as what held the renewal back, a server it left stopped, or
 why it refused the page, is queued for the session's next step, and wakes an idle
-session where a watch runs between turns.
+session through its between-turn watch or an unwatched nudge (`wake.queue_waking`).
 
 A server whose service is persistent, or whose page a live session holds, has the copy
 at its path restart it at the same address, for the session holding the page where

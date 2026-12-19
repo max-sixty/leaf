@@ -1,5 +1,5 @@
-/* Compiled from focus-layers.ts by build/typescript.mjs; edit that file. */ /* Closing a layer and handing the user back (`openLayer`, `openerOf`, `closeLayer`,
-   `layerLanding`, `handBack`), and landing the user in the document's reading block
+/* Compiled from focus-layers.ts by build/typescript.mjs; edit that file. */ /* Handing the user back as a layer closes (`openLayer`, `openerOf`, `handBack`), and
+   landing the user in the document's reading block
    (`declareReading`, `releaseFocus`, `declareRelease`, `release`, `onLetGo`, `letGo`,
    `onLanding`, `landAtReading`).
 
@@ -20,9 +20,6 @@ import {
   focused,
   getPlacements,
   publishReadingLanding,
-  publishReturn,
-  withoutFocusEvents,
-  withoutFocusIn,
 } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 
@@ -35,77 +32,6 @@ export function openLayer(layer        , opener                 = focused(readAt
   openers.set(layer, opener && opener !== document.body ? opener : null);
 }
 export const openerOf = (layer        ) => openers.get(layer) ?? null;
-
-// Closing a layer the user may be in and handing them on, as one act. `close` hides
-// the layer and places nothing itself; whatever focus does while it runs, the platform's
-// own hand-back as a dialog or popover closes included, reaches no reader of where the
-// user is and is no placement. `land`, where the closer names one, then puts the
-// user where the close takes them: `handBack(...)`, `letGo`, a route; that placement is
-// heard and counted as any is. Where `land` names none and the close left the user on
-// another node, as a platform hand-back does, readers hear it once as a `return`, which
-// is the layer's own and no newer word to a hold. One the close hid them under and no
-// landing put right is a drop, as any is.
-//
-// A close inside another, as the card closing inside the close a press on a margin
-// control makes, is part of that act: it lands nobody and tells nobody. The outer
-// close's landing takes the user on, or where it names none, the first inner landing
-// does. A layer a view draws closes by its draw instead, and lands the user from the
-// update that closed it (records/dialog-opening.js, `handOn`).
-let closing = 0;
-let deferredLanding                         = null;
-let landingLayer = false;
-// A landing a closer builds away from its `closeLayer` call, as a surface's landing on
-// an entry, which several closes share. It runs only as a close's landing: called at any
-// other time it would be a layer return beside the close, which readers hear as a
-// second move and holds read as a newer word, so it throws. Lint lets `handBack` stand
-// only in a close's `land` argument or in a function this wraps (`layer-returns`).
-export function layerLanding                        (
-  land                   ,
-)                    {
-  return (...args) => {
-    if (!landingLayer)
-      throw new Error("A layer's landing runs only as the layer closes");
-    return land(...args);
-  };
-}
-export function closeLayer(
-  close               ,
-  land                                 = null,
-) {
-  closing += 1;
-  let deferred = null;
-  // A close inside a landing is no landing of its own while it hides.
-  const landingAround = landingLayer;
-  landingLayer = false;
-  try {
-    try {
-      withoutFocusIn(close);
-    } finally {
-      landingLayer = landingAround;
-      closing -= 1;
-      // The outermost close takes what an inner one deferred, whether or not it threw,
-      // so no landing outlives the act it belonged to.
-      if (!closing) [deferred, deferredLanding] = [deferredLanding, null];
-    }
-    if (closing) {
-      if (land) deferredLanding ??= land;
-      return;
-    }
-    const landing = land || deferred;
-    if (landing) {
-      const outer = landingLayer;
-      landingLayer = true;
-      try {
-        landing();
-      } finally {
-        landingLayer = outer;
-      }
-    }
-  } finally {
-    // A close or a landing that throws has still left the user somewhere.
-    if (!closing) publishReturn(deepFocus());
-  }
-}
 
 // Landing the user in the document. One act at both ends of the ladder, and for every
 // step that would otherwise leave them on Leaf's own apparatus, because being on an
@@ -139,14 +65,12 @@ let readingBlock                                                = () => null;
 export function declareReading(read                     ) {
   readingBlock = read;
 }
-//
-// It is the same pair on the body, which carries no tab stop of its own. A permanent
-// `tabindex` on body was once how the let-go worked on a page too short to scroll, but it
-// also made the body the focusable ancestor of every word: a click on a pane's text
-// focused the body, and Chrome starts Space, PageDown and the arrows from the focused
-// element before the node last pressed, so they scrolled the root, which a held
-// workspace keeps still, and never the pane under the click. So the body borrows the stop
-// for the focus that moves the starting point to the top, and gives it back on the blur.
+
+// `releaseFocus` is the same pair on the body, which carries no tab stop of its own. The
+// body borrows the stop for the focus that moves the starting point to the top and gives
+// it back on the blur, so it never becomes the focusable ancestor of every word: Chrome
+// starts Space, PageDown and the arrows from the focused element, and a click on a pane's
+// text would then scroll the root, which a held workspace keeps still, not the pane.
 export function releaseFocus() {
   focusDestination(document.body, "move");
   document.body.blur();
@@ -160,13 +84,9 @@ let released = () => {};
 export function declareRelease(release               ) {
   released = release;
 }
-// Once: what the release ends may have let go already, as the thread card does when it
-// closes with the focus inside it, and a second let-go would land the user again.
-let letGoes = 0;
 export function release() {
-  const before = letGoes;
   released();
-  if (letGoes === before) letGo();
+  letGo();
 }
 // A landing on the page is the user going on to it, a `move`. It leaves them at nothing,
 // beside what they let go of rather than anywhere else, and each reader `onLetGo` names
@@ -179,7 +99,6 @@ export const onLetGo = (read                            ) => {
   return () => letGoReaders.delete(read);
 };
 export function letGo(from                 = focused(readAtom)) {
-  letGoes++;
   landAtReading(from);
   if (from && from !== document.body) for (const read of letGoReaders) read(from);
 }
@@ -199,32 +118,26 @@ export const onLanding = (read                          ) => {
 export function landAtReading(from                 = null) {
   const held = focused(readAtom)                      ;
   const block = readingBlock(from);
-  // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
-  // nothing, as a move. They hear neither half: let through, the passing arrival
-  // reaches every reader of where the user is, and the walk cursor
-  // (records/current-target.js) takes it for an arrival at a target and drops a parked
-  // walk, so the next `t` starts over. No platform call sets where Tab starts without a
-  // focus: a selection collapsed into the block moves it in Firefox alone, and drops
-  // the user's selection there.
+  // Focus `block` so Tab starts there, then blur it. The readers hear only the script's
+  // last move, the user at nothing (dom/focus.js, `onCurrentLocation`). No platform
+  // call sets where Tab starts without a focus: a selection collapsed into the block
+  // moves it in Firefox alone, and drops the user's selection there.
   let landedAt                 = null;
   try {
-    withoutFocusEvents(() => {
-      const landed = block?.isConnected ? focusDestination(block, "move") : null;
-      if (landed) {
-        nativeFocusTarget(landed).blur();
-        landedAt = block ;
-      } else {
-        releaseFocus();
-        landedAt = document.body;
-      }
-      // A page an open modal holds inert takes no focus, so the landing above moved
-      // nothing.
-      held?.blur();
-    });
+    const landed = block?.isConnected ? focusDestination(block, "move") : null;
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block ;
+    } else {
+      releaseFocus();
+      landedAt = document.body;
+    }
+    // A page an open modal holds inert takes no focus, so the landing above moved
+    // nothing.
+    held?.blur();
   } finally {
-    // A landing that throws still moves the readings to where it left the user, as a
-    // close that throws does (`closeLayer`), and tells the landing's readers only where
-    // it landed.
+    // A landing that throws still moves the readings to where it left the user, and
+    // tells the landing's readers only where it landed.
     publishReadingLanding(landingReaders, landedAt);
   }
 }

@@ -204,9 +204,11 @@ function gapOf({ at, gap }        , rect     ) {
   }
   return after ? { top: rect.bottom, bottom: far } : { top: far, bottom: rect.top };
 }
-// Where a scroll finds a gap: from the last words before it to the first after it, so
-// the gap shows with a line either side, and within the scroller holding it, so that
-// scroller is the one that moves; or the element a gap is in.
+// Where a scroll finds a gap: from the last character before it to the first after it,
+// so the gap shows with a line either side, and within the scroller holding it, so that
+// scroller is the one that moves; or the element a gap is in. The range holds those two
+// characters because Firefox gives a range that holds none no box at all, where
+// Chromium gives one at each end, and a landing reads a box of nothing as shown.
 function gapRange(change        )                  {
   const { at, gap } = change;
   if (gap === "in") return at;
@@ -231,9 +233,9 @@ function gapRange(change        )                  {
   words.currentNode = edge;
   const after = words.nextNode();
   const range = document.createRange();
-  if (before instanceof Text) range.setStart(before, before.length);
+  if (before instanceof Text) range.setStart(before, before.data.search(/\S\s*$/));
   else range.setStartBefore(at);
-  if (after instanceof Text) range.setEnd(after, 0);
+  if (after instanceof Text) range.setEnd(after, after.data.search(/\S/) + 1);
   else range.setEndAfter(at);
   return range;
 }

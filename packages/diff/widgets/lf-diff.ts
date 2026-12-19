@@ -909,7 +909,6 @@ export function expansionForLine(
 // Rendering: Pierre's highlighted rows as data
 // ---------------------------------------------------------------------------
 
-type Overflow = "wrap" | "scroll";
 type Attributes = Readonly<Record<string, string>>;
 type LineRow = {
   readonly kind: "line";
@@ -939,10 +938,9 @@ type ChromeRow = {
   readonly html: string;
 };
 type Row = LineRow | SeparatorRow | ChromeRow;
-/** A file's drawn rows, and the parse, reading mode and expansions they were drawn from. */
+/** A file's drawn rows, and the parse and expansions they were drawn from. */
 type Rendering = {
   readonly fileKey: string;
-  readonly overflow: Overflow;
   readonly expandedKey: string;
   readonly digits: number;
   readonly columns: 1 | 2;
@@ -1018,7 +1016,6 @@ function markSyntax(nodes: readonly HastContent[], foreground: string): void {
 }
 
 type PreparedFile = {
-  readonly overflow: Overflow;
   readonly renderer: PierreDiffHunksRenderer;
   readonly attributeFor: PierreModule["attributeFor"];
   readonly hastToHtml: PierreModule["hastToHtml"];
@@ -1026,10 +1023,9 @@ type PreparedFile = {
   readonly digits: number;
 };
 
-// Each parsed file's highlighted Pierre renderer for each way it wraps, kept beside its
-// parse so expanding hidden lines re-slices the cached highlight synchronously without
-// re-tokenizing, and two diffs that read one source and wrap it differently keep both.
-const prepared = new WeakMap<ParsedFile, Partial<Record<Overflow, PreparedFile>>>();
+// Each parsed file's highlighted Pierre renderer, kept beside its parse so expanding
+// hidden lines re-slices the cached highlight synchronously without re-tokenizing.
+const prepared = new WeakMap<ParsedFile, PreparedFile>();
 
 function lineFromAttrs(
   attrs: Attributes,
@@ -1084,7 +1080,6 @@ function hasNestedLine(
 
 function extractRendering(
   source: ParsedSource,
-  overflow: Overflow,
   expandedMap: ExpandedHunksMap,
   expandedKey: string,
   highlighted: HunksRenderResult,
@@ -1173,7 +1168,7 @@ function extractRendering(
   // second column and shifts the code.
   const columns: 1 | 2 =
     file.deletionLines.length > 0 && file.additionLines.length > 0 ? 2 : 1;
-  return { fileKey, shown, overflow, expandedKey, digits, columns, rows };
+  return { fileKey, shown, expandedKey, digits, columns, rows };
 }
 
 function resliceFile(
@@ -1187,7 +1182,6 @@ function resliceFile(
   if (!highlighted) return null;
   return extractRendering(
     source,
-    cached.overflow,
     expandedMap,
     fileExpandedKey(source.file, expanded),
     highlighted,
@@ -1205,11 +1199,10 @@ function resliceFile(
 // resize manager.
 async function renderFile(
   source: ParsedSource,
-  overflow: Overflow,
   expanded: FileExpansion,
 ): Promise<Rendering> {
   const { file } = source;
-  const cached = prepared.get(file)?.[overflow];
+  const cached = prepared.get(file);
   if (cached) {
     const resliced = resliceFile(source, cached, expanded);
     if (resliced) return resliced;
@@ -1219,7 +1212,6 @@ async function renderFile(
     await Promise.all([pierre(), ensureSyntaxLanguage(lang)]);
   const renderer = new DiffHunksRenderer({
     ...OPTIONS,
-    overflow,
     theme: themeName,
     useTokenTransformer: false,
   });
@@ -1239,12 +1231,14 @@ async function renderFile(
     : Math.max(file.deletionLines.length, file.additionLines.length, hunkLargest);
   const digits = String(largest).length;
   prepared.set(file, {
-    ...prepared.get(file),
-    [overflow]: { overflow, renderer, attributeFor, hastToHtml, foreground, digits },
+    renderer,
+    attributeFor,
+    hastToHtml,
+    foreground,
+    digits,
   });
   return extractRendering(
     source,
-    overflow,
     expandedMap,
     fileExpandedKey(file, expanded),
     highlighted,
@@ -1278,7 +1272,6 @@ const DiffProps = Schema.Struct({
   refusal: Schema.NullOr(Schema.String),
   singleFile: Schema.Boolean,
   collapsed: Schema.Boolean,
-  overflow: Schema.NullOr(Schema.Literals(["scroll", "wrap"])),
   pinned: Schema.Boolean,
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
@@ -1421,7 +1414,6 @@ type Entry = {
   readonly error: string | null;
   /** The failure Leaf hears of, which stands whether or not the view shows it yet. */
   readonly failure: string | null;
-  readonly overflow: Overflow;
   /** Hidden-line regions expanded for this file (user clicks, reveals, notes, and
    *  unresolved threads). */
   readonly expanded: FileExpansion;
@@ -1513,7 +1505,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     const { path } = source;
     const parsed = "file" in source ? source : null;
     const record: FileSummary = parsed ? parsed.file.record : { path };
-    const overflow = props.overflow ?? "wrap";
     const failure = model.refused[path];
     const refused =
       parsed && failure && failure.fileKey === parsed.fileKey ? failure.message : null;
@@ -1545,7 +1536,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     const current =
       drawn !== null &&
       drawn.fileKey === parsed?.fileKey &&
-      drawn.overflow === overflow &&
       drawn.expandedKey === expKey;
     const wanted =
       parsed !== null &&
@@ -1559,7 +1549,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       textual,
       error,
       failure: error,
-      overflow,
       expanded,
       expandedKey: expKey,
       open,
@@ -2419,7 +2408,11 @@ function fileRows(
     ([, after]) => after,
   );
   let chrome = 0;
-  const rows = rendering.rows.flatMap((row): (View.Content<DiffMessage> | null)[] => {
+  type Row = View.Content<
+    DiffMessage,
+    View.Requirements<ReturnType<typeof drawNote> | ReturnType<typeof threadOutlet>>
+  >;
+  const rows = rendering.rows.flatMap((row): (Row | null)[] => {
     if (row.kind === "separator") return [h.lazy(separatorRow, row, path)];
     if (row.kind === "chrome")
       return [
@@ -2457,7 +2450,6 @@ function fileRows(
   return h.pre
     .key("rows")
     .attr("data-lf-focus-face", "over")
-    .attr("data-overflow", rendering.overflow)
     .children(
       h.code
         .attr("data-code", "")
@@ -3172,12 +3164,12 @@ function view(h: H, props: DiffProps, model: DiffModel) {
 // text and expansion state are missing, in a Subscription named by that text
 // (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
 // it lands.
-const renderOne = ({ overflow, expanded, expandedKey }: Entry, source: ParsedSource) =>
+const renderOne = ({ expanded, expandedKey }: Entry, source: ParsedSource) =>
   Subscription.make(
-    `render:${source.fileKey}:${overflow}:${expandedKey}`,
+    `render:${source.fileKey}:${expandedKey}`,
     Stream.fromEffect(
       Effect.tryPromise({
-        try: () => renderFile(source, overflow, expanded),
+        try: () => renderFile(source, expanded),
         catch: (error) => error,
       }).pipe(
         Effect.match({
@@ -3689,14 +3681,13 @@ const DiffHost = Html.component({
     const props = h.props;
     const attrs = props.attrs ?? {};
     const authored = Object.hasOwn(attrs, "overflow") ? (attrs.overflow ?? null) : null;
-    const overflow = authored === "scroll" || authored === "wrap" ? authored : null;
     const hasPre = (props.children ?? []).some(
       (child) => typeof child !== "string" && child.tag === "pre",
     );
     const refusal =
       Object.hasOwn(attrs, "before") && hasPre
         ? "a diff comparing two texts holds no patch <pre>"
-        : authored !== overflow
+        : authored !== null && authored !== "wrap"
           ? `Unsupported diff overflow: ${authored}`
           : null;
     const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
@@ -3707,7 +3698,6 @@ const DiffHost = Html.component({
         refusal,
         singleFile: attrs.view === "file",
         collapsed: Object.hasOwn(attrs, "collapsed"),
-        overflow,
         // Pin file headers only on the page (`styles/diff-drawn.css`).
         pinned: (props.surface ?? "page") !== "message",
         commentable,

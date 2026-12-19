@@ -775,8 +775,8 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
     ]
 
 
-def test_a_pages_row_names_the_rows_on_me_holds():
-    """The row a page publishes names a widget's On Me row by its group's prompt and
+def test_a_page_listing_names_the_rows_on_me_holds():
+    """The listing a page publishes names a widget's On Me row by its group's prompt and
     target, and a thread's by the thread's title (null while untitled) and thread id,
     never by the Markdown it was asked in; names go whole for callers to cut at their
     own width. Unread open threads travel beside them without message bodies."""
@@ -820,8 +820,8 @@ def test_a_pages_row_names_the_rows_on_me_holds():
     plain = model.leaf_page("Questions", '<p id="intro">Context.</p>')
 
     def on_me(document, events):
-        row = model.served_row(document, events)
-        return row["on_user_items"], row["unread_threads"]
+        listing = model.served_page_listing(document, events)
+        return listing["on_user_items"], listing["unread_threads"]
 
     assert on_me(page(context="route"), asked) == (
         [
@@ -840,7 +840,7 @@ def test_a_pages_row_names_the_rows_on_me_holds():
                 "thread": "t",
             },
         ],
-        [{"id": "t", "title": None}],
+        [{"id": "t", "title": None, "last_unread": "r1"}],
     )
     assert on_me(page(context="route"), [*asked, titled]) == (
         [
@@ -859,7 +859,7 @@ def test_a_pages_row_names_the_rows_on_me_holds():
                 "thread": "t",
             },
         ],
-        [{"id": "t", "title": "Poll interval"}],
+        [{"id": "t", "title": "Poll interval", "last_unread": "r1"}],
     )
     # Read and resolved threads stay out of unread_threads.
     assert (

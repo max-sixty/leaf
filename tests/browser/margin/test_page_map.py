@@ -6,6 +6,7 @@ import re
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from click.testing import CliRunner
+from in_page import commands_ran, focus, margin_page_map
 from interact_support import (
     append_carried_log_record,
     append_command,
@@ -29,7 +30,6 @@ from render_cases_navigation import (
 )
 from render_harness import (
     PANEL,
-    RELEASE_FOCUS,
     compare_with,
     consume_browser_errors,
     draft_control,
@@ -46,6 +46,7 @@ from render_harness import (
     resized,
     scroll_settled,
     sending,
+    tab_onto,
     told,
 )
 
@@ -58,6 +59,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -200,56 +202,7 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
 ):
     """Frozen replacement records retain one keyed view and one activation command."""
     page = open_page(browser, serve(PANEL_PAGE))
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          let state = {state: 'engaged', expanded: true, popup: 'dialog',
-            pressed: true, disabled: false, behavior: 'disclosure'};
-          const read = () => ({entries: [{
-            key: 'inspect', icon: 'inbox', label: 'Inspect source',
-            context: 'Patch ready', behavior: state.behavior, tone: 'negative',
-            rank: 'reading', state: state.state, disabled: state.disabled,
-            pressed: state.pressed,
-            relation: state.behavior === 'disclosure'
-              ? {kind: 'element', id: 'how-cap', expanded: state.expanded,
-                  popup: state.popup}
-              : null,
-            activation: 'inspect-source'
-          }]});
-          window.lfCanonicalActivations = [];
-          const registration = registerContribution({
-            key: 'fixture', target: document.querySelector('#how-cap'), read,
-            activate: token => window.lfCanonicalActivations.push(token)
-          });
-          const initial = registration.entry('inspect');
-          window.lfCanonicalMarginEntry = {
-            registration,
-            update() {
-              state = {...state, state: 'busy', expanded: false, popup: 'menu',
-                pressed: null};
-              registration.update();
-            },
-            disable(disabled) {
-              state = {...state, disabled};
-              registration.update();
-            },
-            behavior(behavior) {
-              state = {...state, behavior, state: 'idle', disabled: false,
-                pressed: null};
-              registration.update();
-            },
-            recordProof() {
-              const current = registration.entry('inspect');
-              return {initialFrozen: Object.isFrozen(initial)
-                  && Object.isFrozen(initial.relation),
-                currentFrozen: Object.isFrozen(current)
-                  && Object.isFrozen(current.relation),
-                replaced: current !== initial};
-            }
-          };
-        }"""
-    )
+    margin_page_map.offer_inspector(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -284,11 +237,11 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
     proxy.evaluate("button => button.dataset.stableProof = 'same-proxy'")
     proxy.focus()
     focused_key = proxy.get_attribute("data-lf-map-margin-entry")
-    page.evaluate("() => window.lfCanonicalMarginEntry.update()")
+    margin_page_map.busy_inspector(page)
     expect(proxy).to_be_focused()
     expect(proxy).to_have_attribute("data-stable-proof", "same-proxy")
     expect(proxy).to_have_attribute("data-lf-map-margin-entry", focused_key)
-    assert page.evaluate("() => window.lfCanonicalMarginEntry.recordProof()") == {
+    assert margin_page_map.inspector_records(page) == {
         "initialFrozen": True,
         "currentFrozen": True,
         "replaced": True,
@@ -298,9 +251,9 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
     expect(proxy).to_have_attribute("aria-expanded", "false")
     expect(proxy).to_have_attribute("aria-haspopup", "menu")
     expect(proxy).not_to_have_attribute("aria-pressed", re.compile(".+"))
-    page.evaluate("() => window.lfCanonicalMarginEntry.disable(true)")
+    margin_page_map.disable_inspector(page, True)
     expect(proxy).to_be_disabled()
-    page.evaluate("() => window.lfCanonicalMarginEntry.disable(false)")
+    margin_page_map.disable_inspector(page, False)
     expect(proxy).to_be_enabled()
     assert (
         page.locator(
@@ -309,7 +262,7 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
         == 0
     ), "the contribution left a hidden source control beside its projections"
     proxy.evaluate("button => window.lfPriorMapControl = button")
-    page.evaluate("() => window.lfCanonicalMarginEntry.behavior('status')")
+    margin_page_map.inspector_behaves(page, "status")
     status = dialog.locator(
         '[data-lf-margin-entry-owner="fixture"][data-lf-margin-entry-key="inspect"]'
     )
@@ -326,15 +279,15 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
     page.keyboard.press("Enter")
     page.keyboard.press(" ")
     expect(dialog).to_be_visible()
-    assert page.evaluate("() => window.lfCanonicalActivations") == []
+    assert contributions.presses(page, "fixture") == []
     # Nor does a key on the status itself: it is no press.
     status.focus()
     page.keyboard.press("Enter")
     page.keyboard.press(" ")
     expect(status).to_be_focused()
-    assert page.evaluate("() => window.lfCanonicalActivations") == []
+    assert contributions.presses(page, "fixture") == []
 
-    page.evaluate("() => window.lfCanonicalMarginEntry.behavior('action')")
+    margin_page_map.inspector_behaves(page, "action")
     action = dialog.get_by_role(
         "button", name="Inspect source, Patch ready", exact=True
     )
@@ -345,10 +298,10 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
     box = icon.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
-    page.evaluate("() => window.lfCanonicalMarginEntry.update()")
+    margin_page_map.busy_inspector(page)
     page.mouse.up()
     expect(dialog).to_be_hidden()
-    assert page.evaluate("() => window.lfCanonicalActivations") == ["inspect-source"]
+    assert contributions.presses(page, "fixture") == ["inspect-source"]
 
 
 def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
@@ -358,53 +311,13 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     keys retain both controls in the margin and the Map, and relations target unique
     stable hosts."""
     page = open_page(browser, serve(PANEL_PAGE))
-    readings = page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const target = document.querySelector('#how-cap');
-          window.lfIdentityActivations = [];
-          const register = (owner, key, label) => registerContribution({
-            key: owner, target,
-            read: () => ({entries: [{key, icon: 'dot', label}]}),
-            activate: activation => window.lfIdentityActivations.push(activation),
-          });
-          const first = register('a:b', 'c', 'First opaque action');
-          const second = register('a', 'b:c', 'Second opaque action');
-          window.lfIdentityMargins = {first, second};
-          // The margin draws a registration on its presentation pass, at the task's end.
-          await new Promise((resolve) => setTimeout(resolve));
-          return {
-            first: Boolean(first.control('c', 'margin', true)),
-            second: Boolean(second.control('b:c', 'margin', true)),
-          };
-        }"""
-    )
+    readings = margin_page_map.offer_opaque_keys(page)
     assert readings == {"first": True, "second": True}
     host = page.locator('[data-lf-margin-for="how-cap"]')
     expect(host.get_by_role("button", name="First opaque action")).to_be_visible()
     expect(host.get_by_role("button", name="Second opaque action")).to_be_visible()
 
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const target = document.querySelector('#how-cap');
-          window.lfIdentityMargins.related = registerContribution({
-            key: 'relations', target,
-            read: () => ({entries: [
-              {key: 'open-colon', icon: 'more', label: 'Open colon',
-                behavior: 'disclosure',
-                relation: {kind: 'entries', keys: ['a:b'], expanded: true}},
-              {key: 'a:b', icon: 'dot', label: 'Colon target'},
-              {key: 'open-slash', icon: 'more', label: 'Open slash',
-                behavior: 'disclosure',
-                relation: {kind: 'entries', keys: ['a/b'], expanded: true}},
-              {key: 'a/b', icon: 'dot', label: 'Slash target'},
-            ]}), activate: () => {},
-          });
-        }"""
-    )
+    margin_page_map.offer_keyed_relations(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -415,10 +328,7 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     first.evaluate("node => { node.dataset.identityProbe = 'first'; }")
     second.evaluate("node => { node.dataset.identityProbe = 'second'; }")
 
-    page.evaluate(
-        """() => Object.values(window.lfIdentityMargins)
-          .forEach(registration => registration.update())"""
-    )
+    margin_page_map.republish_opaque_keys(page)
     expect(first).to_have_attribute("data-identity-probe", "first")
     expect(second).to_have_attribute("data-identity-probe", "second")
     assert first.get_attribute("data-lf-map-margin-entry") != second.get_attribute(
@@ -442,11 +352,14 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
 
     first.click()
     expect(dialog).to_be_hidden()
+    assert contributions.presses(page, "a:b") == ["c"]
+    assert contributions.presses(page, "a") == []
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     second.click()
     expect(dialog).to_be_hidden()
-    assert page.evaluate("() => window.lfIdentityActivations") == ["c", "b:c"]
+    assert contributions.presses(page, "a") == ["b:c"]
+    assert contributions.presses(page, "a:b") == ["c"]
 
 
 def test_enter_in_the_page_map_s_search_says_its_row_then_runs_the_action(
@@ -458,31 +371,7 @@ def test_enter_in_the_page_map_s_search_says_its_row_then_runs_the_action(
     page = open_page(
         browser, serve(leaf_page("Map action", '<p id="target">Target</p>'))
     )
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          window.applied = [];
-          registerContribution({
-            key: 'probe', target: document.querySelector('#target'),
-            read: () => ({entries: [{
-              key: 'apply', icon: 'dot', label: 'Apply probe', activation: 'probe.apply',
-            }]}),
-            activate: (activation) => window.applied.push([
-              activation,
-              document.querySelector('dialog[aria-label="Page Map"]')?.open ?? false,
-              window.keyTaskEnded === window.keyTask ? 'later task' : 'same task',
-            ]),
-          });
-          // A message posted as the key goes down is heard once the key's task ends.
-          addEventListener('keydown', ({key}) => {
-            if (key !== 'Enter') return;
-            const task = window.keyTask = (window.keyTask ?? 0) + 1;
-            const channel = new MessageChannel();
-            channel.port1.onmessage = () => { window.keyTaskEnded = task; };
-            channel.port2.postMessage(null);
-          }, {capture: true});
-        }"""
-    )
+    margin_page_map.offer_probe(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -491,18 +380,14 @@ def test_enter_in_the_page_map_s_search_says_its_row_then_runs_the_action(
     )
     search.fill("Apply probe")
     expect(dialog.get_by_role("button", name="Apply probe", exact=True)).to_be_visible()
-    page.evaluate(
-        """() => {
-          window.said = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.said.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
+    commands_ran.record(page)
     page.keyboard.press("Enter")
-    page.wait_for_function("() => window.applied.length > 0")
+    margin_page_map.probe_applied.wait(page)
     rendered(page)
-    assert page.evaluate("window.said") == [["map.search.open", "Enter"]]
-    assert page.evaluate("window.applied") == [["probe.apply", False, "same task"]]
+    assert commands_ran.said(page) == [["map.search.open", "Enter"]]
+    assert margin_page_map.applied_presses(page) == [
+        ["probe.apply", False, "same task"]
+    ]
 
 
 def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, serve):
@@ -514,49 +399,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
         "".join(f'<p id="keyed-{index}">Target {index}</p>' for index in range(15)),
     )
     page = open_page(browser, serve(fixture))
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          let swapped = false;
-          const ordinary = index => registerContribution({
-            key: `keyed-${index}`,
-            target: document.querySelector(`#keyed-${index}`),
-            read: () => ({entries: [{
-              key: 'action', icon: 'dot', label: `Action ${index}`,
-            }]}),
-            activate: () => {},
-          });
-          const registrations = Array.from({length: 13}, (_, offset) =>
-            ordinary(offset + 1));
-          const retained = registrations[11];
-          retained.unregister();
-          const reordered = registerContribution({
-            key: 'keyed-12', target: document.querySelector('#keyed-12'),
-            read: () => ({entries: [
-              {key: 'keep', icon: 'dot', label: 'Action 12',
-                rank: swapped ? 'secondary' : 'primary'},
-              {key: 'peer', icon: 'dot', label: 'Action 12 peer',
-                rank: swapped ? 'primary' : 'secondary'},
-            ]}), activate: () => {},
-          });
-          let movingTarget = 14;
-          registerContribution({
-            key: 'moving-group',
-            target: () => document.querySelector(`#keyed-${movingTarget}`),
-            read: () => ({entries: [{
-              key: 'action', icon: 'dot', label: 'Moving action',
-            }]}), activate: () => {},
-          });
-          window.lfKeyedMap = {
-            reordered,
-            change() {
-              movingTarget = 0;
-              swapped = true;
-              reordered.update();
-            },
-          };
-        }"""
-    )
+    margin_page_map.offer_keyed(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -566,34 +409,11 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
     search.fill("Action")
     retained = dialog.get_by_role("button", name="Action 12", exact=True)
     retained.focus()
-    retained.evaluate("node => window.lfRetainedMapNode = node")
-    dialog.locator(".lf-page-map-list").evaluate(
-        "list => { list.scrollTop = list.scrollHeight - list.clientHeight; "
-        "window.lfRetainedMapScroll = list.scrollTop; }"
+    scroll = dialog.locator(".lf-page-map-list").evaluate(
+        "list => (list.scrollTop = list.scrollHeight - list.clientHeight, list.scrollTop)"
     )
 
-    result = page.evaluate(
-        """async () => {
-          window.lfKeyedMap.change();
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-          const current = window.lfKeyedMap.reordered.control('keep', 'map', true);
-          const actions = [...current.parentElement.children]
-            .map(node => node.dataset.lfMarginEntryKey);
-          const words = [...document.querySelectorAll(
-            '.lf-page-map-list .lf-page-map-action-label-word')]
-            .map(node => node.textContent);
-          return {
-            sameNode: current === window.lfRetainedMapNode,
-            focused: document.activeElement === current,
-            connected: current.isConnected,
-            actions,
-            firstWord: words[0],
-            query: document.querySelector('.lf-page-map-search input').value,
-            scroll: document.querySelector('.lf-page-map-list').scrollTop,
-            expectedScroll: window.lfRetainedMapScroll,
-          };
-        }"""
-    )
+    result = margin_page_map.reorder_keyed(retained)
     assert result == {
         "sameNode": True,
         "focused": True,
@@ -601,10 +421,9 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
         "actions": ["peer", "keep"],
         "firstWord": "Moving action",
         "query": "Action",
-        "scroll": result["expectedScroll"],
-        "expectedScroll": result["expectedScroll"],
+        "scroll": scroll,
     }
-    assert result["expectedScroll"] > 0
+    assert scroll > 0
     page.keyboard.press("ArrowUp")
     expect(
         dialog.get_by_role("button", name="Action 12 peer", exact=True)
@@ -864,20 +683,10 @@ def test_g_hints_reach_a_late_visible_action_only_location(browser, serve):
     )
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
-    page.evaluate("""async () => {
-      const {registerContribution} =
-        await window.__lfCheckApi();
-      for (let index = 0; index < 30; index++) {
-        registerContribution({key: `capture-${index}`,
-          target: document.querySelector(`#action-${index}`),
-          read: () => ({entries: [{key: 'review', glyph: 'R',
-            label: 'Review capture'}]}), activate: () => {},
-        });
-      }
-    }""")
+    margin_page_map.offer_captures(page, 30)
     page.locator("#action-29").scroll_into_view_if_needed()
     margins_laid_out(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     review = page.locator('[data-lf-margin-for="action-29"]').get_by_role(
         "button", name="Review capture", exact=True
     )
@@ -1118,11 +927,9 @@ def test_a_marker_scrolled_near_and_focused_at_once_answers_the_walk_keys(
     resized(page, 1440, 300)
     page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
     page_at_rest(page)
+    commands_ran.record(page)
     away = page.evaluate(
         """() => {
-          window.ran = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.ran.push(detail.id));
           const [top] = [...document.querySelectorAll('.lf-margin-marker')]
             .filter(marker => marker.checkVisibility({visibilityProperty: true}))
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
@@ -1135,7 +942,7 @@ def test_a_marker_scrolled_near_and_focused_at_once_answers_the_walk_keys(
     assert away > 2, f"the first marker stood only {away:.1f} windows above"
     page.keyboard.press("End")
     expect(page.locator(".lf-margin-marker:focus")).to_have_count(1)
-    assert page.evaluate("() => window.ran") == ["margin.last"]
+    assert commands_ran.ids(page) == ["margin.last"]
 
 
 def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
@@ -1228,9 +1035,9 @@ def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
 
 
 def test_a_mouse_finds_page_map_under_navigate_beside_pins_and_rail(browser, serve):
-    """The leaf's Navigate offers the whole map to a mouse, with its count and keys,
-    where a window too narrow for the margin's rail draws its markers as pins and where
-    the rail stands beside the page alike."""
+    """The Leaf menu's Navigate offers the whole map to a mouse, with its count and
+    keys, where a window too narrow for the margin's rail draws its markers as pins and
+    where the rail stands beside the page alike."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -1260,7 +1067,7 @@ def test_a_mouse_finds_page_map_under_navigate_beside_pins_and_rail(browser, ser
 def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, opener):
     """Where the rail falls the markers are pins, small targets over the content, and
     the whole map opens as a touch-sized index beside them: by `g Shift+P`, or for a
-    finger, which has no keys, from the leaf's menu under Navigate, which runs the same
+    finger, which has no keys, from the Leaf menu under Navigate, which runs the same
     command and says so under no key."""
     context = (
         browser.new_context(
@@ -1281,16 +1088,10 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ).to_be_visible()
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
-    # The finger's route opens the leaf's menu first; that press says it ran the
-    # leaf's own command, so the reading starts at the menu's row.
+    # The finger's route opens the Leaf menu first; that press says it ran the
+    # Leaf icon's own command, so the reading starts at the menu's row.
     row = panel_control(page, "map", at="navigate") if opener == "finger" else None
-    page.evaluate(
-        """() => {
-          window.said = [];
-          document.addEventListener('lf-command-invoked', ({detail}) =>
-            window.said.push([detail.id, detail.binding ?? null]));
-        }"""
-    )
+    commands_ran.record(page)
     if opener == "keyboard":
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
@@ -1300,7 +1101,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     expect(dialog).to_be_visible()
     sheet = dialog.bounding_box()
     assert abs(sheet["x"] - (390 - (sheet["x"] + sheet["width"]))) <= 1, sheet
-    assert page.evaluate("window.said") == (
+    assert commands_ran.said(page) == (
         [["navigation.go-to.open", "g"], ["navigation.page-map", "Shift+p"]]
         if opener == "keyboard"
         else [["navigation.page-map", None]]
@@ -1334,7 +1135,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ] == []
 
     # Escape hands the user back where they opened the dialog: the page for `g
-    # Shift+P`, the leaf for its menu's row, which went with the menu. The menu the
+    # Shift+P`, the Leaf icon for its menu's row, which went with the menu. The menu the
     # finger went through folds with the dialog rather than standing open behind it,
     # promising a door the user has already been through.
     page.keyboard.press("Escape")
@@ -1349,7 +1150,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     # A finger's keys, from a keyboard it has to hand, open it on the first row too:
     # focusing the search would raise the soft keyboard over the list.
     if opener == "finger":
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
         expect(dialog.locator("button.lf-page-map-action").first).to_be_focused()
@@ -1408,7 +1209,9 @@ def test_an_open_small_screen_map_reconciles_arriving_meanings(browser, serve):
     assert dialog.locator(".lf-page-map-list").evaluate(
         "list => list.scrollHeight > list.clientHeight"
     ), "the short dialog must exercise focus through an overflowing list"
-    page.keyboard.press("Tab")
+    # By keyboard, wherever the engine stops on the way: Firefox makes the overflowing
+    # list a Tab stop of its own between the search field and its first row.
+    tab_onto(actions.first)
     expect(actions.first).to_be_focused()
 
     append_carried_log_record(
@@ -1543,27 +1346,7 @@ def test_page_map_disclosure_arrival_yields_to_newer_search(
     page = open_page(
         browser, serve(leaf_page("Map disclosure", '<p id="target">Review.</p>'))
     )
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          let expanded = false;
-          const registration = registerContribution({
-            key: 'disclosure', target: document.querySelector('#target'),
-            read: () => ({entries: [
-              {key: 'open', label: 'Expand choices', icon: 'more',
-                behavior: 'disclosure',
-                relation: {kind: 'entries', keys: ['child'], expanded}},
-              {key: 'child', label: 'Revealed choice', icon: 'dot',
-                visible: expanded},
-            ]}),
-            activate: () => {
-              expanded = true;
-              registration.update();
-            },
-          });
-        }"""
-    )
+    margin_page_map.offer_disclosure(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -1637,7 +1420,7 @@ def test_going_back_under_the_page_map_lands_where_going_back_does(
     def back(mapping):
         page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
         page.wait_for_url(re.compile(r"#second$"))
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         if mapping:
             _open_page_map(page)
         page.go_back()
@@ -1672,7 +1455,7 @@ def test_words_a_move_takes_from_the_page_map_come_back_with_its_next_opening(
 
     page.evaluate(
         """() => {
-          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() });
+          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() ?? null });
           window.cancelled = 0;
           const cancel = (event) => {
             if (event.navigationType !== 'traverse' || !event.cancelable) return;
@@ -1722,17 +1505,7 @@ def test_a_map_opened_on_an_entry_shows_it_whatever_a_move_left_in_the_search(
     consume_browser_errors(
         page, {"code": "words-left-screen", "words": "no row says this"}
     )
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          registerContribution({
-            key: 'details', target: document.getElementById('p1'),
-            read: () => ({state: 'engaged', entries: Array.from({length: 24}, (_, index) => ({
-              key: `detail-${index}`, icon: 'dot', label: `Detail ${index}`,
-              rank: 'secondary'}))}),
-            activate: () => {}});
-        }"""
-    )
+    margin_page_map.offer_details(page, 24, True)
     page.locator(".lf-margin-spill:visible").first.click()
     expect(dialog).to_be_visible()
     expect(search).to_have_value("")

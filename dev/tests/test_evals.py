@@ -368,7 +368,13 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     asked = tmp_path / "prompt"
     answer, checks, judged = REPLAYED[case]
     answer = json.loads(json.dumps(answer).replace("{page}", str(work / "page")))
-    result = {"type": "result", "subtype": "success", "result": json.dumps(answer)}
+    result: dict = {
+        "type": "result",
+        "subtype": "success",
+        "result": json.dumps(answer),
+    }
+    if case == "ask-choice":
+        result["usage"] = {"input_tokens": 1000, "output_tokens": 500}
     program = (
         f"import sys; open({str(asked)!r}, 'w').write(sys.stdin.read()); "
         f"print({json.dumps(result)!r})"
@@ -406,6 +412,11 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     response = fork_eval.execute_scenario(case, ROOT, work)
     metadata = response["metadata"]
     assert metadata["checks"] == checks
+    if case == "ask-choice":
+        # Both fork and writer run on claude-opus-5-5 ($4/M in, $20/M out -> $0.014 each).
+        assert response["cost"] == 0.028
+    else:
+        assert "cost" not in response
     opening = {"turn-end": turn_end_check.OPENING, "line": forks.LINE_OPENING}
     assert opening[fork_eval.CASES[case]["fork"]] in asked.read_text()
     records = [
@@ -1297,10 +1308,22 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
         for col, cond in ((leaf_col, "leaf"), (html_col, "html"))
     ]
     tasks = [
-        ("alpha-leaf-win", "alpha leaf win", {"desktop": [1280, 800]}, True),
-        ("beta-html-win", "beta html win", {"phone": [390, 844]}, True),
-        ("gamma-mixed", "gamma mixed", {"desktop": [1280, 800]}, True),
-        ("delta-missing", "delta missing", {"desktop": [1280, 800]}, False),
+        (
+            "alpha-leaf-win",
+            "alpha leaf win",
+            {"desktop": [1280, 800]},
+            True,
+            (1.0, 0.7),
+        ),
+        ("beta-html-win", "beta html win", {"phone": [390, 844]}, True, (1.4, 0.9)),
+        ("gamma-mixed", "gamma mixed", {"desktop": [1280, 800]}, True, (0.9, None)),
+        (
+            "delta-missing",
+            "delta missing",
+            {"desktop": [1280, 800]},
+            False,
+            (None, None),
+        ),
     ]
     results = []
     sample_ids: dict[tuple[str, str], tuple[str, str]] = {}
@@ -1308,7 +1331,13 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     color = 0
 
     def add_sample(
-        subject: str, title: str, col: str, cond: str, widths: dict, save_shot: bool
+        subject: str,
+        title: str,
+        col: str,
+        cond: str,
+        widths: dict,
+        save_shot: bool,
+        cost: float | None = None,
     ) -> None:
         nonlocal color, alpha_leaf_first
         slug = f"{subject}-{cond}"
@@ -1326,6 +1355,9 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
                     shots / f"p1-{vname}-1.png"
                 )
                 alpha_leaf_first = first
+        phase = {"page": str(work / "page-phase1")}
+        if cost is not None:
+            phase["trace"] = {"completed": True, "cost_usd": cost}
         results.append(
             {
                 "id": result_id,
@@ -1341,9 +1373,10 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
                             "comparison": {
                                 "brief": title,
                                 "phases": {"": "1"},
+                                "author_phases": [1],
                                 "widths": widths,
                             },
-                            "phases": {"1": {"page": str(work / "page-phase1")}},
+                            "phases": {"1": phase},
                         },
                     },
                 },
@@ -1351,9 +1384,9 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
         )
         sample_ids[(subject, cond)] = (result_id, slug)
 
-    for subject, title, widths, has_html in tasks:
-        add_sample(subject, title, leaf_col, "leaf", widths, True)
-        add_sample(subject, title, html_col, "html", widths, has_html)
+    for subject, title, widths, has_html, (leaf_cost, html_cost) in tasks:
+        add_sample(subject, title, leaf_col, "leaf", widths, True, leaf_cost)
+        add_sample(subject, title, html_col, "html", widths, has_html, html_cost)
     add_sample(
         "epsilon-unpaired",
         "epsilon unpaired",
@@ -1410,6 +1443,22 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     assert len(delta_row.select("td img")) == 1
     assert "No desktop capture." in delta_row.select("td")[1].text
     assert "phone · 390 × 844" in one(rows[1], "th").text
+    assert (
+        "mean cost (2/4 pairs): Leaf $1.20 vs. Plain HTML $0.80 (1.50×)"
+        in one(tab, "#visual-pairs-overview > .report-meta").text
+    )
+    assert "Leaf $1.00 · Plain HTML $0.70" in one(rows[0], "th").text
+    assert "Leaf $1.40 · Plain HTML $0.90" in one(rows[1], "th").text
+    assert "$" not in one(rows[2], "th").text
+    assert "Leaf $0.90 · Plain HTML —" in one(rows[3], "th").text
+    assert sorted(
+        el.text.strip()
+        for el in doc.select('[id$="-compare"] > section > p.report-meta')
+    ) == [
+        "Author cost: Leaf $0.90 · Plain HTML —",
+        "Author cost: Leaf $1.00 · Plain HTML $0.70",
+        "Author cost: Leaf $1.40 · Plain HTML $0.90",
+    ]
     # First retained screen (p1-desktop-0.png) is chosen over later scrolled screens.
     assert alpha_leaf_first is not None
     alpha_leaf_src = str(one(rows[0].select("td")[0], "img").attrs["src"])
@@ -2055,8 +2104,9 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
             },
         },
     ]
-    normalizer = StreamNormalizer()
+    normalizer = StreamNormalizer(model="gemini-4-neon-medium")
     trace = [record for event in events for record in normalizer.feed(event)]
+    assert trace[-1]["model"] == "gemini-4-neon-medium"
     log = check_log(trace)
     assert len(log) == 2
     assert log[0]["tool"] == "Bash"
@@ -2092,8 +2142,9 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
     assert summary["reply"] == "Built the page."
     assert summary["input_tokens"] == 10000
     assert summary["cache_read_input_tokens"] == 7000
-    assert summary["cache_creation_input_tokens"] is None
+    assert summary["cache_creation_input_tokens"] == 0
     assert summary["output_tokens"] == 250
+    assert summary["cost_usd"] == 0.0138
     cc_summary = trace_summary(
         [
             {
@@ -2123,6 +2174,7 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
     assert codex_summary["input_tokens"] == 5000
     assert codex_summary["cache_read_input_tokens"] is None
     assert codex_summary["cache_creation_input_tokens"] is None
+    assert codex_summary["cost_usd"] is None
     from leaf_dev.traces import token_usage
 
     assert token_usage([summary], include_total=True) == {
@@ -2259,6 +2311,7 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
         "cached": 50,
         "total": 170,
     }
+    assert result["cost"] == round((100 * 3.0 + 50 * 0.15 + 20 * 15.0) / 1e6, 6)
     recorded = json.loads(seen.read_text())
     assert recorded["home"] != str(Path.home())
     assert recorded["has_gemini_key"] is False
@@ -2369,6 +2422,7 @@ def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch
         },
     )
     assert json.loads(result["output"])["pass"] is True
+    assert "cost" not in result
     recorded = json.loads(seen.read_text())
     assert recorded["body"] == prompt
     allow = recorded["settings"]["permissions"]["allow"]
@@ -2475,7 +2529,19 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
             }
         )
         say("wer")
-        child._hear({"id": 1, "result": {"stopReason": "end_turn"}})
+        child._hear(
+            {
+                "id": 1,
+                "result": {
+                    "stopReason": "end_turn",
+                    "usage": {
+                        "inputTokens": 2000,
+                        "cachedReadTokens": 8000,
+                        "outputTokens": 500,
+                    },
+                },
+            }
+        )
         emitted = list(child.queue)
         child.queue.clear()
         assert [r["type"] for r in emitted] == [
@@ -2490,6 +2556,13 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
             "Answer",
         ]
         assert emitted[-1]["result"] == "Answer"
+        assert emitted[-1]["model"] == child.model
+        assert emitted[-1]["usage"] == {
+            "input_tokens": 2000,
+            "cache_read_input_tokens": 8000,
+            "cache_creation_input_tokens": 0,
+            "output_tokens": 500,
+        }
 
         # Polling while summary stays RUNNING emits nothing without a new turn.
         child._poll_woken_state()
@@ -2513,6 +2586,7 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
             "result",
         ]
         assert child.queue[-1]["result"] == "Handled."
+        assert child.queue[-1]["model"] == child.model
         child.queue.clear()
 
         # A trailing tool call keeps the last flushed block once and never leaks.
@@ -2705,10 +2779,35 @@ def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path)
             },
             "response": {
                 "output": json.dumps({"model": "gpt-6-luna", "turns": []}),
+                "cost": 1.084,
                 "metadata": {
                     "model": "gpt-6-luna",
                     "checks": {"completed": True, "replied": True},
                     "work": str(run / "samples" / "sample-luna"),
+                    "diagnostics": {
+                        "subject": "website-replies",
+                        "condition": "leaf",
+                        "comparison": {
+                            "brief": "Answer the user.",
+                            "phases": {"": "1"},
+                            "author_phases": [1],
+                            "widths": {},
+                        },
+                        "phases": {
+                            "1": {
+                                "trace": {
+                                    "completed": True,
+                                    "turns": 1,
+                                    "cost_usd": 1.084,
+                                    "minutes": 2.5,
+                                    "input_tokens": 11002,
+                                    "cache_read_input_tokens": 8320,
+                                    "cache_creation_input_tokens": 0,
+                                    "output_tokens": 322,
+                                }
+                            }
+                        },
+                    },
                 },
             },
             "gradingResult": {
@@ -2817,6 +2916,8 @@ def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path)
     assert eval_report.grade_summary(control) == "Opening addresses user: passed"
     assert eval_report.grade_summary(reader) == "Count defect detected: passed"
 
+    import turbohtml
+
     table = eval_report.overview(found)
     assert "<small>gpt-6-luna</small>" in table
     assert "gpt-6.2-sol" not in table
@@ -2824,16 +2925,54 @@ def test_report_attributes_observed_model_controls_and_negated_rubrics(tmp_path)
     assert "<small>Judge calibration</small>" in table
     assert "judge/antigravity" not in table
     assert "No individual assessment" not in table
+    parsed = turbohtml.parse_fragment(table, context="main")
+    assert "Cost" in [th.text for th in parsed.select("thead th")]
+    assert [td.text for td in parsed.select('td[data-label="Cost"]')] == [
+        "$1.08",
+        "—",
+        "—",
+    ]
+    assert eval_report.shown_cost(0.004) == "$0.004"
+    assert eval_report.shown_cost(0.0099) == "$0.01"
 
+    report_page = tmp_path / "report"
+    report_page.mkdir()
+    priced_section = eval_report.sample_section(report_page, hosted, "Leaf", None)
+    assert priced_section.index("<dt>Cost</dt>") < priced_section.index(
+        "<dt>Tokens</dt>"
+    )
+    assert "<dt>Cost</dt><dd>$1.08</dd>" in priced_section
+    assert (
+        "<dt>Tokens</dt><dd>2,682 uncached · 8,320 cached · 322 output</dd>"
+        in priced_section
+    )
+
+    # Legacy saved phase without cache_read_input_tokens or cost_usd degrades cleanly.
     reader["diagnostics"] = {
         "condition": "leaf",
-        "comparison": {"brief": "triage", "phases": {"": "1"}, "widths": {}},
-        "phases": {},
+        "comparison": {
+            "brief": "triage",
+            "phases": {"": "1"},
+            "author_phases": [1],
+            "widths": {},
+        },
+        "phases": {
+            "1": {
+                "trace": {
+                    "completed": True,
+                    "turns": 1,
+                    "cost_usd": None,
+                    "minutes": 1.2,
+                    "input_tokens": 12000,
+                    "output_tokens": 400,
+                }
+            }
+        },
     }
-    section = eval_report.sample_section(
-        tmp_path / "report", reader, "judge/antigravity", None
-    )
+    section = eval_report.sample_section(report_page, reader, "judge/antigravity", None)
     assert "Criterion (expects rejection):" in section
+    assert "<dt>Cost</dt><dd>unavailable</dd>" in section
+    assert "<dt>Tokens</dt><dd>12,000 input · 400 output</dd>" in section
     assert "<p>Judge calibration.</p>" in section
 
     # Regrading preserves the default judge harness without crashing on author=None.
@@ -3173,7 +3312,29 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     monkeypatch.setattr(
         delivery_eval, "capture_measurements", lambda *_a: {"samples": []}
     )
+    (work / "stream.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "result",
+                "is_error": False,
+                "model": "gpt-6.2-sol",
+                "usage": {
+                    "input_tokens": 1000,
+                    "cache_read_input_tokens": 5000,
+                    "cache_creation_input_tokens": 0,
+                    "output_tokens": 200,
+                },
+            }
+        )
+        + "\n"
+    )
     delivered = delivery_eval.execute_scenario("idle", ROOT, work)
+    assert delivered["cost"] == round((1000 * 2.0 + 5000 * 0.1 + 200 * 10.0) / 1e6, 6)
+    assert delivered["tokenUsage"] == {
+        "prompt": 6000,
+        "completion": 200,
+        "cached": 5000,
+    }
     assert delivered["metadata"]["texts"]["1"] == "edited delivery answer"
     assert delivered["metadata"]["texts"]["2"] == ""
     assert delivered["metadata"]["texts"]["3"] == "👍"
@@ -3184,6 +3345,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     import shlex
 
     from leaf_dev import ROOT, eval_pages
+    from leaf_dev.eval_user import COMMAND_LIMIT
 
     leaf_page, html_page = tmp_path / "leaf", tmp_path / "html"
     arms.run_leaf(
@@ -3199,7 +3361,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     (leaf_page / "index.html").write_text(
         "<!doctype html><html><head><title>L</title></head>"
         '<body><main class="layout-column"><h1 id="h">Hi</h1>'
-        '<lf-panel-trigger id="seat"></lf-panel-trigger>'
+        '<lf-leaf-icon id="seat"></lf-leaf-icon>'
         '<lf-group id="g"><h2 id="gh">Pick</h2>'
         '<lf-options id="o"><lf-option id="a" label="Alpha">Alpha</lf-option>'
         '<lf-option id="b" label="Beta">Beta</lf-option></lf-options></lf-group>'
@@ -3210,7 +3372,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     html_page.mkdir()
     (html_page / "index.html").write_text(
         '<!doctype html><div class="lf-floating-panel">Keep</div>'
-        "<lf-panel-trigger>Keep</lf-panel-trigger>"
+        "<lf-leaf-icon>Keep</lf-leaf-icon>"
         '<div class="lf-margin-projection">Keep</div>'
         "<script>const sheet = 1; window.__ok = sheet;</script>"
     )
@@ -3222,17 +3384,17 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
         "() => new Promise((r) => {"
         " const f = () => {"
         "  const panel = document.querySelector('.lf-floating-panel');"
-        "  const trigger = document.querySelector('lf-panel-trigger');"
+        "  const icon = document.querySelector('lf-leaf-icon');"
         "  const margin = document.querySelector('.lf-margin-projection');"
         "  const controls = document.querySelector('.lf-group-controls');"
         "  const comment = document.querySelector('.lf-group-comment');"
         "  const opt = document.querySelector('lf-option#a');"
         "  const gutter = document.querySelector('lf-diff .lf-gutter');"
         "  const diffComment = document.querySelector('lf-diff .lf-diff-file-comment');"
-        "  if (!panel || !trigger || !margin || !controls || !comment || !opt || !gutter || !diffComment) return 0;"
+        "  if (!panel || !icon || !margin || !controls || !comment || !opt || !gutter || !diffComment) return 0;"
         "  const disp = (el) => el ? getComputedStyle(el).display : null;"
         "  const gs = getComputedStyle(gutter);"
-        "  const before = {panel: disp(panel), trigger: disp(trigger), margin: disp(margin),"
+        "  const before = {panel: disp(panel), icon: disp(icon), margin: disp(margin),"
         "    controls: disp(controls), comment: disp(comment), opt: disp(opt),"
         "    diffComment: disp(diffComment),"
         "    gutterDisplay: gs.display, gutterPointer: gs.pointerEvents,"
@@ -3251,7 +3413,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     )
     read_html = (
         "() => ({panel: getComputedStyle(document.querySelector('.lf-floating-panel')).display,"
-        " trigger: getComputedStyle(document.querySelector('lf-panel-trigger')).display,"
+        " icon: getComputedStyle(document.querySelector('lf-leaf-icon')).display,"
         " margin: getComputedStyle(document.querySelector('.lf-margin-projection')).display,"
         " ok: window.__ok ?? null})"
     )
@@ -3267,14 +3429,34 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
             urls = json.loads(instructions.split("Pages:\n", 1)[1].splitlines()[0])
 
             def run(*args: str) -> str:
-                return subprocess.run(
-                    [*cmd, "-s=p", *args],
-                    cwd=cwd,
-                    env=arms.environment(**env),
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout
+                # A call that fails or hangs records the CLI's output and its
+                # daemon's error log, which the temporary directory loses. The
+                # record outlives an error from judge_pages' own close-all.
+                try:
+                    done = subprocess.run(
+                        [*cmd, "-s=p", *args],
+                        cwd=cwd,
+                        env=arms.environment(**env),
+                        capture_output=True,
+                        text=True,
+                        timeout=COMMAND_LIMIT,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    outcome, out, err = "timed out", error.stdout, error.stderr
+                else:
+                    if not done.returncode:
+                        return done.stdout
+                    outcome = f"exited {done.returncode}"
+                    out, err = done.stdout, done.stderr
+                logs = "".join(
+                    f"\n{log}:\n{log.read_text(errors='replace')}"
+                    for log in sorted((cwd / "daemon").glob("**/*.err"))
+                )
+                observed["failure"] = (
+                    f"browser CLI {args[0]} {outcome}\nstdout: {out!r}\n"
+                    f"stderr: {err!r}{logs}"
+                )
+                raise AssertionError(observed["failure"])
 
             run("open", urls["leaf"], "--config", str(cwd / "browser.json"))
             out = run("eval", read_leaf).split("### Result\n", 1)[1]
@@ -3289,9 +3471,10 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
         res = eval_pages.judge_pages(
             pages, {}, "Check.", {}, tmp_path / name, hide_session_chrome=hide
         )
+        assert "failure" not in observed, observed["failure"]
         assert res["error"] == "probed"
     assert observed["leaf"]["before"]["panel"] == "none"
-    assert observed["leaf"]["before"]["trigger"] == "none"
+    assert observed["leaf"]["before"]["icon"] == "none"
     assert observed["leaf"]["before"]["margin"] == "none"
     assert observed["leaf"]["before"]["controls"] == "none"
     assert observed["leaf"]["before"]["comment"] == "none"
@@ -3308,8 +3491,444 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     assert observed["leaf"]["ok"] is None
     assert observed["html"] == {
         "panel": "block",
-        "trigger": "inline",
+        "icon": "inline",
         "margin": "block",
         "ok": 1,
     }
     assert "initScript" not in observed["cfg"]
+
+
+def test_model_pricing_covers_all_pins_and_handles_cache_tiers_and_unknowns():
+    """Every pinned author and judge model resolves to list rates; effort and context
+    suffixes normalize cleanly; unknown models or incomplete usage stay None."""
+    from leaf_dev.arms import JUDGE_MODELS, MODELS, model_prices, price_usage
+
+    for pin in (*MODELS.values(), *JUDGE_MODELS.values()):
+        assert model_prices(pin) is not None, f"missing price entry for pinned {pin}"
+        cost = price_usage({"input_tokens": 1000, "output_tokens": 100}, pin)
+        assert cost is not None and cost > 0
+
+    for variant in (
+        "gemini-4-neon-low",
+        "gemini-4-neon-medium",
+        "gemini-4-neon-high",
+        "gemini-4-neon-xhigh",
+        "gemini-4-neon-tiered-high",
+        "gemini-4-neon-high[1m]",
+    ):
+        assert model_prices(variant) == model_prices("gemini-4-neon")
+    assert model_prices("claude-opus-5-5[1m]") == model_prices("claude-opus-5-5")
+    assert model_prices("claude-opus-5-5-max") == model_prices("claude-opus-5-5")
+    for extra in ("claude-fable-5-2", "claude-haiku-5-5", "gpt-6-luna"):
+        assert model_prices(extra) is not None
+
+    # Matches Claude Code's list-basis total_cost_usd to the micro-dollar (1h cache write).
+    assert (
+        price_usage(
+            {
+                "input_tokens": 42,
+                "cache_creation_input_tokens": 70929,
+                "cache_creation": {
+                    "ephemeral_1h_input_tokens": 70929,
+                    "ephemeral_5m_input_tokens": 0,
+                },
+                "cache_read_input_tokens": 1211035,
+                "output_tokens": 17703,
+            },
+            "claude-opus-5-5",
+        )
+        == 1.163867
+    )
+    # 5m cache creation fallback when `cache_creation` breakdown is omitted.
+    assert (
+        price_usage(
+            {
+                "input_tokens": 1000,
+                "cache_creation_input_tokens": 2000,
+                "cache_read_input_tokens": 10000,
+                "output_tokens": 500,
+            },
+            "claude-opus-5-5",
+        )
+        == 0.026
+    )
+    assert price_usage({"input_tokens": 1000, "output_tokens": 100}, "unknown") is None
+    assert price_usage({"input_tokens": 1000, "output_tokens": 100}, None) is None
+    assert price_usage({"input_tokens": 1000}, "gpt-6.2-sol") is None
+    assert price_usage({}, "claude-opus-5-5") is None
+
+
+def test_codex_usage_normalization_and_resumed_phase_cost_accounting(tmp_path):
+    """Codex splits and clamps cached/write tokens per turn, emits unconditional
+    `cache_creation_input_tokens`, and stamps `model`; `resumed()` differences only
+    cumulative `total_cost_usd` (guarding 0-cost errors) and preserves incremental
+    Codex/Antigravity phase costs."""
+    from leaf_dev.eval_codex import CodexChild
+    from leaf_dev.traces import resumed, token_usage, trace_summary
+
+    def token_event(total: tuple[int, int, int, int], last: tuple[int, int, int, int]):
+        keys = (
+            "inputTokens",
+            "cachedInputTokens",
+            "cacheWriteInputTokens",
+            "outputTokens",
+        )
+        return {
+            "method": "thread/tokenUsage/updated",
+            "params": {
+                "tokenUsage": {
+                    "total": dict(zip(keys, total, strict=True)),
+                    "last": dict(zip(keys, last, strict=True)),
+                }
+            },
+        }
+
+    child = CodexChild(
+        tmp_path,
+        "hello",
+        stderr=tmp_path / "err.txt",
+        limit=60,
+        timed_out=tmp_path / "timed-out",
+        model="gpt-6.2-sol",
+    )
+    child.raw = (tmp_path / "err.codex.jsonl").open("w")
+    try:
+
+        def run_turn(tid: str, total, last):
+            child._hear({"method": "turn/started", "params": {"turn": {"id": tid}}})
+            child._hear(token_event(total, last))
+            child._hear(
+                {
+                    "method": "turn/completed",
+                    "params": {"turn": {"id": tid, "status": "completed"}},
+                }
+            )
+            records = list(child.queue)
+            child.queue.clear()
+            return records
+
+        phase1 = run_turn("t1", (11002, 8320, 0, 322), (11002, 8320, 0, 322))
+        # Turn 2 continues cumulative thread totals with cache writes and costs LESS
+        # than Turn 1 to prove resumed() never subtracts incremental phases.
+        phase2 = run_turn("t2", (16002, 12320, 400, 422), (5000, 4000, 400, 100))
+        # Turn 3 exercises clamping when cached + write exceeds total input.
+        phase3 = run_turn("t3", (16102, 12500, 450, 422), (100, 180, 50, 0))
+    finally:
+        child.raw.close()
+
+    r1 = next(r for r in phase1 if r["type"] == "result")
+    r2 = next(r for r in phase2 if r["type"] == "result")
+    r3 = next(r for r in phase3 if r["type"] == "result")
+    assert r1["model"] == "gpt-6.2-sol"
+    assert r1["usage"] == {
+        "input_tokens": 2682,
+        "cache_read_input_tokens": 8320,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 322,
+    }
+    assert r2["usage"] == {
+        "input_tokens": 600,
+        "cache_read_input_tokens": 4000,
+        "cache_creation_input_tokens": 400,
+        "output_tokens": 100,
+    }
+    assert r3["usage"] == {
+        "input_tokens": 0,
+        "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 0,
+    }
+
+    # Combining a 0-write turn and a nonzero-write turn preserves cache_creation_input_tokens.
+    combined = trace_summary(phase1 + phase2)
+    assert combined["cache_creation_input_tokens"] == 400
+
+    codex_phases = resumed([phase1, phase2])
+    expected_p1 = round((2682 * 2.0 + 8320 * 0.1 + 322 * 10.0) / 1e6, 6)
+    expected_p2 = round((600 * 2.0 + 400 * 2.5 + 4000 * 0.1 + 100 * 10.0) / 1e6, 6)
+    assert expected_p2 < expected_p1
+    assert [p["cost_usd"] for p in codex_phases] == [expected_p1, expected_p2]
+    assert token_usage(codex_phases, include_total=True) == {
+        "prompt": 16002,
+        "completion": 422,
+        "cached": 12320,
+        "total": 16424,
+    }
+
+    # Claude Code's cumulative total_cost_usd is differenced across phases; missing
+    # results stay None and a 0.0 errored turn never yields negative cost or resets before.
+    cc_phases = resumed(
+        [
+            [{"type": "result", "is_error": False, "total_cost_usd": 1.35}],
+            [],
+            [{"type": "result", "is_error": True, "total_cost_usd": 0.0}],
+            [{"type": "result", "is_error": False, "total_cost_usd": 2.4}],
+        ]
+    )
+    assert [p["cost_usd"] for p in cc_phases] == [1.35, None, 0.0, 1.05]
+
+
+def test_providers_surface_cost_and_cached_tokens(tmp_path, monkeypatch):
+    """`judge_pages` and `arrangement_eval` return `cost` and `tokenUsage.cached`
+    (omitting empty `tokenUsage`) across incremental phases."""
+    from leaf_dev import ROOT, arrangement_eval, eval_pages
+
+    html_page = tmp_path / "html-page"
+    html_page.mkdir()
+    (html_page / "index.html").write_text("<!doctype html><p>hi</p>")
+    monkeypatch.setattr(eval_pages.subprocess, "run", lambda *_a, **_kw: None)
+
+    monkeypatch.setattr(
+        eval_pages,
+        "run_agent",
+        lambda *_a, **_kw: [
+            {
+                "type": "result",
+                "is_error": False,
+                "model": "gemini-4-neon-high",
+                "structured_output": {"status": "pass", "reason": "ok"},
+                "usage": {
+                    "input_tokens": 2000,
+                    "cache_read_input_tokens": 8000,
+                    "cache_creation_input_tokens": 0,
+                    "output_tokens": 500,
+                },
+            }
+        ],
+    )
+    judged = eval_pages.judge_pages(
+        {"page": {"page": html_page, "payload": ROOT, "condition": "html"}},
+        {"desktop": [1280, 800]},
+        "Judge it.",
+        {"type": "object"},
+        tmp_path / "judge-ev",
+        harness="antigravity",
+    )
+    assert judged["cost"] == round((2000 * 3.0 + 8000 * 0.15 + 500 * 15.0) / 1e6, 6)
+    assert judged["tokenUsage"] == {
+        "prompt": 10000,
+        "completion": 500,
+        "cached": 8000,
+        "total": 10500,
+    }
+
+    # Empty usage omits both `cost` and `tokenUsage`.
+    monkeypatch.setattr(
+        eval_pages,
+        "run_agent",
+        lambda *_a, **_kw: [
+            {
+                "type": "result",
+                "is_error": False,
+                "structured_output": {"status": "pass", "reason": "ok"},
+            }
+        ],
+    )
+    unmeasured = eval_pages.judge_pages(
+        {"page": {"page": html_page, "payload": ROOT, "condition": "html"}},
+        {"desktop": [1280, 800]},
+        "Judge it.",
+        {"type": "object"},
+        tmp_path / "judge-empty",
+        harness="antigravity",
+    )
+    assert "cost" not in unmeasured and "tokenUsage" not in unmeasured
+
+    def fake_author(run, _cwd):
+        (run.directory / "stream.jsonl").write_text(
+            "\n".join(
+                json.dumps(rec)
+                for rec in (
+                    {"type": "eval_phase", "phase": 1},
+                    {
+                        "type": "result",
+                        "is_error": False,
+                        "model": "gemini-4-neon-medium",
+                        "result": "built",
+                        "usage": {
+                            "input_tokens": 10000,
+                            "cache_read_input_tokens": 90000,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": 2000,
+                        },
+                    },
+                    {"type": "eval_phase", "phase": 2},
+                    {
+                        "type": "result",
+                        "is_error": False,
+                        "model": "gemini-4-neon-medium",
+                        "result": "resized",
+                        "usage": {
+                            "input_tokens": 4000,
+                            "cache_read_input_tokens": 60000,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": 1000,
+                        },
+                    },
+                )
+            )
+            + "\n"
+        )
+        for p in (1, 2):
+            dest = run.directory / f"page-phase{p}"
+            dest.mkdir()
+            (dest / "index.html").write_text(f"<p>p{p}</p>")
+
+    monkeypatch.setattr(arrangement_eval, "author", fake_author)
+    monkeypatch.setattr(arrangement_eval, "capture", lambda _run: {})
+    monkeypatch.setitem(
+        arrangement_eval.CASES,
+        "cost-smoke",
+        arrangement_eval.Scenario(request="document"),
+    )
+    arr = arrangement_eval.execute_scenario(
+        "cost-smoke",
+        ROOT,
+        tmp_path / "arr-work",
+        shots=tmp_path / "arr-shots",
+        harness="antigravity",
+        condition="html",
+    )
+    expected_p1 = round((10000 * 3.0 + 90000 * 0.15 + 2000 * 15.0) / 1e6, 6)
+    expected_p2 = round((4000 * 3.0 + 60000 * 0.15 + 1000 * 15.0) / 1e6, 6)
+    assert arr["cost"] == round(expected_p1 + expected_p2, 6)
+    assert arr["tokenUsage"] == {
+        "prompt": 164000,
+        "completion": 3000,
+        "cached": 150000,
+    }
+
+
+def test_regrade_preserves_origin_cost_without_double_counting(tmp_path):
+    """Passing a `--from` regrade beside its original run keeps origin cost on
+    non-phase rows and counts each authored pair once in Visual pairs mean cost."""
+    import turbohtml
+
+    from leaf_dev.commands.eval import report as eval_report
+
+    leaf_col, html_col = "antigravity/head", "antigravity/html"
+
+    def write(name: str, providers: list[dict], results: list[dict]) -> Path:
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        (run_dir / "results.json").write_text(
+            json.dumps(
+                {"config": {"providers": providers}, "results": {"results": results}}
+            )
+        )
+        return run_dir
+
+    def sample(run_dir: Path, subject: str, col: str, cond: str, cost: float) -> dict:
+        slug = f"{subject}-{col.replace('/', '-')}"
+        work = run_dir / "samples" / slug
+        return {
+            "id": f"res-{slug}",
+            "provider": {"label": col},
+            "testCase": {"description": subject, "metadata": {"case": subject}},
+            "response": {
+                "output": f"{subject} {col}",
+                "cost": cost,
+                "metadata": {
+                    "work": str(work),
+                    "diagnostics": {
+                        "subject": subject,
+                        "condition": cond,
+                        "comparison": {
+                            "brief": subject,
+                            "phases": {"": "1"},
+                            "author_phases": [1],
+                            "widths": {"desktop": [1280, 800]},
+                        },
+                        "phases": {
+                            "1": {
+                                "page": str(work / "page"),
+                                "trace": {"completed": True, "cost_usd": cost},
+                            }
+                        },
+                    },
+                },
+            },
+        }
+
+    orig_dir = tmp_path / "orig"
+    orig_leaf_a = sample(orig_dir, "task-a", leaf_col, "leaf", 3.00)
+    orig_html_a = sample(orig_dir, "task-a", html_col, "html", 1.00)
+    orig_leaf_b = sample(orig_dir, "task-b", leaf_col, "leaf", 1.00)
+    orig_html_b = sample(orig_dir, "task-b", html_col, "html", 1.00)
+    non_phase = {
+        "id": "res-delivery",
+        "provider": {"label": leaf_col},
+        "testCase": {"description": "delivery", "metadata": {"case": "delivery"}},
+        "response": {
+            "output": "{}",
+            "cost": 0.42,
+            "metadata": {
+                "work": str(orig_dir / "samples" / "delivery"),
+                "diagnostics": {"subject": "delivery", "condition": "leaf"},
+            },
+        },
+    }
+    orig = write(
+        "orig",
+        [
+            {
+                "label": col,
+                "config": {"harness": "antigravity", "model": "m", "condition": cond},
+            }
+            for col, cond in ((leaf_col, "leaf"), (html_col, "html"))
+        ],
+        [orig_leaf_a, orig_html_a, orig_leaf_b, orig_html_b, non_phase],
+    )
+
+    def regrade_of(entry: dict, col: str, new_id: str) -> dict:
+        return {
+            "id": new_id,
+            "provider": {"label": col},
+            "testCase": {
+                **entry["testCase"],
+                "metadata": {
+                    **entry["testCase"]["metadata"],
+                    "saved": [
+                        {
+                            "run": str(orig),
+                            "result": entry["id"],
+                            "column": col,
+                            "sample": Path(entry["response"]["metadata"]["work"]).name,
+                        }
+                    ],
+                },
+            },
+            # `regrade.replay()` omits top-level `cost`.
+            "response": {
+                "output": entry["response"]["output"],
+                "metadata": entry["response"]["metadata"],
+            },
+        }
+
+    regraded = write(
+        "regraded",
+        [{"label": col, "config": {}} for col in (leaf_col, html_col)],
+        [
+            regrade_of(orig_leaf_a, leaf_col, "re-leaf-a"),
+            regrade_of(orig_html_a, html_col, "re-html-a"),
+            regrade_of(non_phase, leaf_col, "re-delivery"),
+        ],
+    )
+    page = tmp_path / "report"
+    res = CliRunner().invoke(
+        eval_report.eval_report, [str(page), str(orig), str(regraded)]
+    )
+    assert res.exit_code == 0, res.output
+    doc = turbohtml.parse((page / "index.html").read_text())
+    # Regrading task-a ($3 vs $1) must not skew the 2-pair mean ($2.00 vs $1.00 = 2.00×).
+    vp_meta = doc.select_one("#visual-pairs-overview > .report-meta")
+    assert vp_meta is not None
+    assert "mean cost: Leaf $2.00 vs. Plain HTML $1.00 (2.00×)" in vp_meta.text
+    # Non-phase regrade alone still carries its origin cost ($0.42).
+    page_re = tmp_path / "report-re"
+    res_re = CliRunner().invoke(eval_report.eval_report, [str(page_re), str(regraded)])
+    assert res_re.exit_code == 0, res_re.output
+    re_doc = turbohtml.parse((page_re / "index.html").read_text())
+    assert "$0.42" in [
+        td.text.strip() for td in re_doc.select("#overview .sample-cost")
+    ]

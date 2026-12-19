@@ -31,9 +31,8 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { ComposeThread } from "/runtime/threads.js";
+import { ThreadMark } from "/runtime/threads.js";
 import { focusDestination, readUndo } from "/runtime/widget-api.js";
-import { Commentable, commentMark } from "./comment-mark.js";
 
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
@@ -67,7 +66,7 @@ export const GroupUndo = UiAtom.family(
   { name: "Group.undo" },
 );
 
-const CommentRef = Html.ref("Group.comment", "button");
+const ControlsRef = Html.ref("Group.controls", "div");
 
 // When taking back the group's last undoable action unmounts the Undo mark, hand focus
 // to the sibling Comment mark so focus never drops to `body`, without stealing focus
@@ -85,11 +84,12 @@ export const ReturnFocus = Command.make(
       )
         return Component.noop;
       const refs = yield* Renderer.Refs;
-      const comment = Option.getOrNull(yield* refs.lookup(CommentRef));
+      const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
+      const comment = controls?.querySelector<HTMLElement>(".lf-group-comment") ?? null;
       const active = document.activeElement;
       if (
         comment &&
-        (!active || active === document.body || comment.parentElement?.contains(active))
+        (!active || active === document.body || controls?.contains(active))
       )
         focusDestination(comment, "return");
       return Component.noop;
@@ -97,7 +97,6 @@ export const ReturnFocus = Command.make(
 );
 
 const GroupMessage = UiSchema.TaggedEnum({
-  PressedComment: {},
   PressedUndo: {},
 });
 
@@ -107,10 +106,6 @@ export const Group = Html.component({
   model: Schema.Null,
   message: GroupMessage,
   reads: {
-    commentable: {
-      provider: Commentable,
-      select: (_model, props) => props.id ?? "",
-    },
     undo: {
       provider: GroupUndo,
       select: (_model, props) => props.id ?? "",
@@ -119,7 +114,6 @@ export const Group = Html.component({
 }).make({
   init: () => null,
   update: {
-    PressedComment: ($) => $.run(ComposeThread.make({})),
     PressedUndo: ($) =>
       $.run(
         TakeBack.make({}).pipe(Command.asNoop),
@@ -130,14 +124,6 @@ export const Group = Html.component({
     const children = h.props.children ?? [];
     const live =
       hasOpeningHeading(children) && !h.props.exhibit && h.props.surface !== "message";
-    const comment = live
-      ? commentMark(h, {
-          commentable: h.reads.commentable,
-          className: "lf-group-comment",
-          onPress: GroupMessage.PressedComment(),
-          configure: (press) => press.ref(CommentRef),
-        })
-      : null;
     const undo =
       live && h.reads.undo !== null
         ? actionPress(
@@ -152,12 +138,19 @@ export const Group = Html.component({
     return drawRoot(h, (root) =>
       root.children(
         drawSource(h, children),
-        undo || comment
+        live && (Boolean(h.props.id) || undo !== null)
           ? h.div
+              .ref(ControlsRef)
               .attrs(offerAttributes("div", "lf-group-controls lf-mark-bar"))
               .attr("data-lf-bar", "")
               .attr("data-lf-joined", "")
-              .children(undo, comment)
+              .children(
+                undo,
+                ThreadMark(h, {
+                  key: "comment",
+                  props: { class: "lf-group-comment" },
+                }),
+              )
           : null,
       ),
     );

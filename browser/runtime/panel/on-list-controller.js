@@ -25,6 +25,7 @@ import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
 import { answerWordsWith, questionEndingWith } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
+import { shownWalk } from "../records/walk-position.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import {
@@ -49,7 +50,6 @@ import {
 
 import { agentAtom } from "../state/semantic-state.js";
 import { preference } from "../state/storage.js";
-import { statusContextAtom } from "./page-keys/status-context.js";
 
 import {
 
@@ -252,12 +252,12 @@ const emptyListText = (name        , get           = readAtom) => {
 export const tabLabel = (tab           , agent        ) =>
   onList(tab === "agent" ? agent : "me");
 
-// The stop the `m` walk stands on while the field says its position
-// (page-keys/status-context.js): its row in On Me wears the ring a focused row wears,
-// and the list brings it into view as the walk reaches it (`landWalked`), so the list
-// follows the walk rather than standing where it was.
+// The stop the `m` walk stands on while the field shows it (records/walk-position.js,
+// `shownWalk`): its row in On Me wears the ring a focused row wears, and the list brings
+// it into view as the walk reaches it (`landWalked`), so the list follows the walk
+// rather than standing where it was.
 const walkedStop = (get           = readAtom) => {
-  const { walk } = get(statusContextAtom);
+  const walk = shownWalk(get);
   return walk?.kind === "on-list" ? walk.target : null;
 };
 

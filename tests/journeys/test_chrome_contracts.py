@@ -39,7 +39,8 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import choose_threads_in_panel, text_field
+from leaf_dev.browser import text_field
+from leaf_dev.in_page import threads_in_panel
 
 
 # Each scheme and each pointer once: the faces compared are the same scheme's, and a
@@ -126,7 +127,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     panel_settled(page, open=False)
     # Reading the thread in the panel chose the panel for threads, so the tab opens
     # them beside their passages again before the marker opens the card.
-    choose_threads_in_panel(page, on=False)
+    threads_in_panel.choose(page, False)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     write(text_field(margin, name="Reply", exact=True), "Sent beside the page.")
     with sending(page, "the anchored follow-up"):
@@ -277,8 +278,7 @@ def test_shift_enter_and_tab_keep_a_draft_in_the_containers_the_message_will_hol
         left = type_drafts(page, field, NESTING)
         assert left == {name: draft for name, (_, draft) in NESTING.items()}
         expect(field).to_be_focused()
-        # The nested item wears the nested bullet with its words and before them, though
-        # the message reads an empty nested item as words of the item above.
+        # The nested bullet stays when the writer erases the item's last word.
         bullets = """box => [...window.__lfRoots.get(box).querySelectorAll('.cm-line')]
           .map(line => [...line.closest('.lf-md-item').classList]
             .find(name => /^lf-md-(disc|circle|square)$/.test(name)))"""

@@ -291,7 +291,7 @@ export const threadsListView =      (
           .children(
             searched
               ? "Nothing matches."
-              : `${NO_OPEN_THREADS}. Comment below to start one.`,
+              : `${NO_OPEN_THREADS}. Comment on the page to start one.`,
           );
   const phaseEl = inventoried
     ? null

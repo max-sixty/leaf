@@ -89,7 +89,7 @@ Commands:
   events        Print the event log as JSON lines.
   export        Export a stamped version or the saved source to one HTML file.
   init          Create a page directory or change its packages.
-  inspect       Read page source metrics and browser views.
+  inspect       Read page source metrics and prose word counts.
   list          List this machine's pages and who holds each.
   media         Add images, video, or audio and print their page paths.
   observations  Read observations: browser interactions and request diagnostics.

@@ -166,6 +166,7 @@ import { inlineText,             } from "../lib/inline.js";
 
 
 
+
 const RESTING_MARGIN_ENTRY_BUDGET = 2;
 // The options toggle uses the shared kind face when folded; each face retains identity.
 const TOGGLE = Object.freeze({ action: "more", label: "More options" });
@@ -291,15 +292,53 @@ const deriveReadingChoices = (
       ),
   );
 };
+/** The `<ThreadMark />` outlet owning `choice` when every item in the choice stands on
+ *  that widget mark instead of the margin rail, else null. */
+export function markedOutletOf(
+  choice                                  ,
+)                {
+  if (!choice || !choice.items.length) return null;
+  const outlet = choice.items[0].markOutlet;
+  if (!outlet) return null;
+  return choice.items.every((item) => item.markOutlet === outlet) ? outlet : null;
+}
 export const readingChoices =                  (entry              ) => entry.choices;
+/** The reading choices that stand in the margin rail (excluding choices owned by a
+ *  widget's `<ThreadMark />`, which stay in `entry.choices` for thread lookup and Page Map). */
+export const railChoices =                  (entry              ) =>
+  entry.choices.filter((choice) => markedOutletOf(choice) === null);
+// Status-only margin kinds (`On Me`, `Queued`, `Delivered`, `Stale`, `Working`):
+// drawn in the open desktop right rail and omitted when a row would fall back to
+// pinning over content off-rail (phone, narrow panes, workspaces, wide cards).
+const STATUS_KINDS = new Set      (["on-me", "sent", "pickup", "waiting", "activity"]);
+/** Whether `entry` carries only status/attention readings that draw in the open desktop
+ *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
+ *  threads, drafts, changes, and package readings still pin off-rail. */
+export function railOnlyRow                 (entry              )          {
+  if (
+    entry.controls.length > 0 ||
+    entry.afterControls.length > 0 ||
+    noticeItems(entry).length > 0
+  )
+    return false;
+  const choices = railChoices(entry);
+  return (
+    choices.length > 0 &&
+    choices.every(
+      (choice) =>
+        STATUS_KINDS.has(choice.kind) &&
+        choice.items.every((item) => item.act?.kind !== "reading"),
+    )
+  );
+}
 export const primaryReading =                  (entry              ) =>
-  readingChoices(entry)[0] ?? null;
+  railChoices(entry)[0] ?? null;
 export const threadReading =                  (entry              ) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
 const secondaryReadings =                  (
   entry              ,
   primaryControl                   ,
-) => readingChoices(entry).slice(primaryControl ? 0 : 1);
+) => railChoices(entry).slice(primaryControl ? 0 : 1);
 
 export const secondaryCount =                  (
   entry              ,
@@ -385,7 +424,7 @@ export const unreadIn = (items                           ) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
 // Whether any unread thread a reading carries also waits on the user: kept per item
 // so a read On Me thread beside an unread non-On-Me thread on the same target leaves
-// the unread dot blue, matching the leaf.
+// the unread dot blue, matching the Leaf icon.
 export const unreadOnUser = (items                           ) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether any thread a reading carries holds a reply or rewrite draft the user put
@@ -465,7 +504,7 @@ function kindsIn(
 ) {
   const counts = new Map              ();
   for (const item of entry.items) {
-    if (!markerOnly || item.marker !== false)
+    if (!markerOnly || (item.marker !== false && !item.markOutlet))
       counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
   }
   return [...counts].map(([kind, count]) => ({ kind, count, ...KINDS[kind] }));
@@ -515,7 +554,7 @@ function optionGroupProjection                 (
   const peerCapacity = Math.max(
     0,
     EXPANDED_MARGIN_ENTRY_BUDGET -
-      (!focusedOffer && (primary || entry.choices.length) ? 1 : 0),
+      (!focusedOffer && (primary || railChoices(entry).length) ? 1 : 0),
   );
   const needsSpill = items.length > peerCapacity;
   // The spill route consumes the last visible margin entry; it does not increase the
@@ -573,7 +612,7 @@ export function canFold                 (
   return (
     Boolean(primary) &&
     secondaryCount(entry, primary) > 0 &&
-    entry.choices.length === 0 &&
+    railChoices(entry).length === 0 &&
     noticeItems(entry).length === 0 &&
     !entryEngaged(entry)
   );
@@ -689,7 +728,7 @@ export function marginRow                 (
     hasMarginHost:
       controls.length > 0 ||
       afterControls.length > 0 ||
-      items.some((item) => item.marker !== false),
+      items.some((item) => item.marker !== false && !item.markOutlet),
     workflowCarrier,
   });
 }

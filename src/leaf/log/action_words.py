@@ -266,20 +266,19 @@ class ActionWords:
         in_force = InForce(enclosing_of(document.spoken))
         picks = {}
         for event in self.events:
-            if event["kind"] == "undo":
-                in_force.withdraw(event["undoes"])
-            elif "restated" in event:
-                if document.revision is not None and (
-                    event["revision"] <= document.revision
-                ):
-                    in_force.restate(event)
-            elif event["kind"] == "action" and event["id"] in classified:
+            if event["kind"] == "action":
+                if event["id"] not in classified:
+                    continue
                 if self._document(event) is document and (
                     verb := self._value_verb(event)
                 ):
                     widget = event["widget"]
                     picks[event["id"]] = in_force.winner((widget, widget, verb))
-                in_force.admit(event)
+            elif "restated" in event and (
+                document.revision is None or event["revision"] > document.revision
+            ):
+                continue
+            in_force.step(event)
         return picks
 
     def _pick(self, done: dict) -> tuple[dict, list] | None:

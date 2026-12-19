@@ -1,6 +1,7 @@
 /* This module owns captured presses for modifier aim, Design mode, and the target
- * picker, together with their synchronous aim, crosshair, and Design inspect paint.
- * Each claims a complete press before authored controls can act on it. */
+ * picker, together with their synchronous aim and crosshair paint and what the Design
+ * label names (annotations/design.js, `inspected`). Each claims a complete press before
+ * authored controls can act on it. */
 import { spell } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
@@ -15,12 +16,12 @@ import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { inspected } from "../design.js";
 import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
-import { clearAim, paintAim } from "../../readings/target-paint.js";
+import { paintAim } from "../../readings/target-paint.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, innermostAt } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { createDesignMode } from "../design.js";
@@ -66,12 +67,15 @@ export function createAim({
   };
 }) {
   let aiming = false;
-  const pointerModeActive = () => drawModeActive(readAtom) || captureActive(readAtom);
+  // Draw mode and Capture area take every press on the page, for ink or for the area, so
+  // nothing aims while either stands, Design mode underneath Capture area included.
+  const pointerModeActive = (get: AtomRead) =>
+    drawModeActive(get) || captureActive(get);
   // Select mode selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
-  // map, Design owns its own presses. Draw keeps the page for ink in either case.
+  // map, Design owns its own presses.
   const aimIsAvailable = (get: AtomRead) =>
-    !drawModeActive(get) && (!designMode.active(get) || selectMode.active(get));
+    !pointerModeActive(get) && (!designMode.active(get) || selectMode.active(get));
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.
@@ -109,12 +113,17 @@ export function createAim({
     return pointedTarget(designMode.active() ? at : onPage(at));
   }
   function aimTarget() {
+    if (pointerModeActive(readAtom)) return null;
     if (aimIsOn()) return aimedTarget();
     // Design mode's box and name follow a hovering pointer. A finger does not hover: its
-    // last tap is not where it stands, and a box left there follows every scroll.
+    // last tap is not where it stands, and a box left there follows every scroll. The
+    // hover reads the node a press there would (claimPress, `eventSource`), inside every
+    // open shadow root, so a widget's row the press comments on is the one it names.
     const at = pointerAt();
     if (designMode.active() && at.x >= 0 && !coarsePointer.matches)
-      return designMode.target(document.elementFromPoint(at.x, at.y));
+      return designMode.target(
+        innermostAt(document.elementFromPoint(at.x, at.y), at.x, at.y),
+      );
     return null;
   }
   // Aim paint is synchronous: the keydown that arms the page and the press that follows
@@ -132,22 +141,15 @@ export function createAim({
   function refreshCrosshair() {
     const at = pointerAt();
     const under =
-      pointerModeActive() && at.x >= 0 ? elementFromPointAcross(at.x, at.y) : null;
+      pointerModeActive(readAtom) && at.x >= 0
+        ? elementFromPointAcross(at.x, at.y)
+        : null;
     paintCrosshair(under && !leafSurface(under) ? under : null);
   }
-  // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
-  // `labelAim`), and again at each placement of the aim.
-  let placements = 0;
-  function paintInspect(target: ReturnType<typeof aimTarget>) {
-    if (!target) {
-      inspected.set(null);
-      return;
-    }
-    const name = target.anchor.name
-      ? `${target.anchor.name} · ${designName(target.element)}`
-      : designName(target.element);
-    inspected.set({ name, placed: ++placements });
-  }
+  // The design name stands at the aim box's corner, from where the aim stands
+  // (annotations/design.js, `AimLabel`), so each placement of the aim places it again.
+  const nameOf = ({ anchor, element }: AimTarget) =>
+    anchor.name ? `${anchor.name} · ${designName(element)}` : designName(element);
   function refreshAim() {
     refreshCrosshair();
     const target = aimTarget();
@@ -155,13 +157,10 @@ export function createAim({
     const at = pointerAt();
     const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
     paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-    const shown = target && paintAim(target.element, target.surface);
-    if (!shown) {
-      clearAim();
-      paintInspect(null);
-      return;
-    }
-    paintInspect(designMode.active() ? target : null);
+    const placed = paintAim(aimed, target?.surface);
+    inspected.set(
+      target && placed && designMode.active() ? { name: nameOf(target), placed } : null,
+    );
   }
   // The target a press names, with the row inside it the press landed on: a comment on a
   // target taller than the window stands where the user pointed (readings/pointed-place.js).

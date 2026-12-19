@@ -6,7 +6,9 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import adopted_state, focus, gestures, render_outbox
 from interact_support import (
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -35,11 +37,9 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
-    RELEASE_FOCUS,
     REPLAYED_PAGE,
     SETTLED_PAGE,
     CutOff,
-    Traffic,
     _traffic,
     available_commands,
     await_browser_errors,
@@ -50,6 +50,8 @@ from render_harness import (
     expect_panel_says,
     expect_questions_answered,
     fetch_whole_state,
+    heard_draft,
+    heard_draft_settled,
     held_frames,
     hold_routes,
     holding,
@@ -79,7 +81,6 @@ from render_harness import (
     told,
     undo,
     undo_offered,
-    wait_for_check_api,
     wait_for_revision,
     write,
 )
@@ -89,11 +90,10 @@ from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import console_finding
+from leaf.records import page_data as page_data_model
 from leaf.source.registry.contract import RANK
-from leaf.source.render_probes import rendered
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
-
-DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -124,7 +124,9 @@ def fail_reading_commit(page, reading, fault):
 def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     serve, held_events
 ):
-    """The rejection publication owes new chrome, even without any widget renderer."""
+    """The rejection publication owes new chrome, even without any widget renderer: from
+    the first task after it, a page that reads as presented no longer draws the refused
+    thread, since the document's root draws the refusal before any task runs."""
     browser, held = held_events
     page = open_page(browser, serve(INLINE_PAGE))
     field = page_comment(page)
@@ -134,31 +136,16 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     expect(page.locator(PANEL_THREAD)).to_contain_text(
         "A message the server will refuse"
     )
-    # Observe the instant after the immutable rejection publishes and seals, before
-    # its queued imperative application. A later settled read cannot see an overclaim.
-    page.evaluate("""async () => {
-      const {watchSemantic, readApplication, readApplicationPresentation, applicationPresented} =
-        await window.__lfCheckApi();
-      let previous = readApplication().effective.thread.collection.threads.length;
-      watchSemantic(root => {
-          const count = root.effective.thread.collection.threads.length;
-          if (previous > 0 && count === 0) queueMicrotask(() => {
-            window.rejectionPresentation = {
-              ...readApplicationPresentation(), presented: applicationPresented(),
-            };
-          });
-          previous = count;
-        });
-    }""")
+    # Observe the first task after the immutable rejection publishes and seals, as a
+    # reader outside the page first can.
+    render_outbox.watch_rejection(page, PANEL_THREAD)
     held.pop().fulfill(
         status=200, json={"ok": False, "final": True, "error": "refused"}
     )
     round_trip(page)
-    page.wait_for_function("window.rejectionPresentation !== undefined")
-    reading = page.evaluate("window.rejectionPresentation")
+    reading = render_outbox.rejection_presentation.wait(page).json_value()
     assert reading["sealed"] is True, reading
-    assert reading["presented"] is False, reading
-    assert "thread" in reading["pending"], reading
+    assert not (reading["presented"] and reading["shown"]), reading
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
 
 
@@ -213,7 +200,7 @@ def test_bare_z_takes_nothing_back_and_undo_still_does(browser, serve):
     with sending(page, "the pick"):
         page.locator("#opt-a").click()
     picked = actions(serve.page_dir)[-1]
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo_offered(page)
 
     page.keyboard.press("z")
@@ -288,7 +275,7 @@ def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
 
 def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve):
     """A page opened weeks after the user's last gesture still says what ⌘Z would
-    take back, read from the log rather than from the tab that made it: the leaf's
+    take back, read from the log rather than from the tab that made it: the Leaf
     menu names the thread they resolved and how long ago, and so does the undo's
     notice. An action is named in its own document's words, under the name the page
     gives its widget. However long the words, the row stands on one line beside its
@@ -413,8 +400,8 @@ def test_undo_takes_an_old_resolve_out_of_view_then_opens_its_thread(
     browser, serve, route
 ):
     """A thread resolved weeks ago below the fold is reopened by one press of ⌘Z or of
-    the leaf's menu row, which then opens the thread, so the user sees what the press
-    took back, and the notice says what it was and how old."""
+    its row in the Leaf menu, which then opens the thread, so the user sees what the
+    press took back, and the notice says what it was and how old."""
     url, thread, resolve = _old_resolve_below_the_fold(serve)
     page = open_page(browser, url)
     if route == "key":
@@ -568,9 +555,7 @@ def test_an_undo_tints_what_it_took_back_and_its_notice_waits_for_the_next_input
     page.evaluate("() => __lfHeld.slice().forEach(motion => motion.finish())")
     said = "Undone: chose “Keep the mounts”"
     expect_panel_says(page, said)
-    page.clock.run_for(
-        page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS") + 1000
-    )
+    page.clock.run_for(render_outbox.notice_ms(page) + 1000)
     expect_panel_says(page, said)
     page.keyboard.press("Shift")
     expect_panel_says(page, said, says=False)
@@ -910,26 +895,16 @@ def test_one_supplied_attempt_cannot_name_two_queued_actions(browser, serve):
     the first by token alone would otherwise resolve both callers with the first
     event and silently discard the second payload before it reached the server."""
     page = open_page(browser, serve(BOARD_PAGE))
-    outcome = page.evaluate(
-        """async () => {
-          const {dispatchWidget} = await window.__lfCheckApi();
-          const board = document.querySelector('#sprint');
-          const attempt = 'one-attempt-two-actions';
-          const first = dispatchWidget(board, {
-            kind: 'action', verb: 'move', attempt,
-            detail: {unit: 'card-heater', value: 'col-done', rank: '0i'},
-          });
-          const second = dispatchWidget(board, {
-            kind: 'action', verb: 'move', attempt,
-            detail: {unit: 'card-baffle', value: 'col-done', rank: '0i'},
-          });
-          return Promise.all([first?.delivery ?? null, second?.delivery ?? null]);
-        }"""
+    taken = render_outbox.move(
+        page.locator("#sprint"),
+        [["card-heater", "col-done", "0i"], ["card-baffle", "col-done", "0i"]],
+        "one-attempt-two-actions",
+        False,
     )
+    assert taken == [True, False]
+    assert render_outbox.moved(page) == ["card-heater"]
     round_trip(page)
 
-    assert outcome[0]["detail"]["unit"] == "card-heater"
-    assert outcome[1] is None
     assert [event["detail"]["unit"] for event in actions(serve.page_dir)] == [
         "card-heater"
     ]
@@ -1115,10 +1090,7 @@ def test_a_failed_background_presentation_keeps_the_new_undo_authority(browser, 
         )
 
     round_trip(page)
-    commit = page.evaluate("""async () => {
-      const root = (await window.__lfCheckApi()).readApplication();
-      return {accepted: root.authoritative.reading, committed: document.body.dataset.lfReading};
-    }""")
+    commit = render_outbox.readings(page)
     assert commit["committed"] != commit["accepted"], commit
     undo_offered(page)
     with page.expect_response(
@@ -1427,13 +1399,8 @@ def test_a_refused_position_restores_the_complete_sibling_order(browser, serve):
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     with page.expect_request("**/api/event"):
-        page.evaluate(
-            """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
-              const widget = document.querySelector('#sprint');
-              const detail = {unit: 'card-baffle', value: 'col-todo', rank: 's'};
-              document.getElementById(detail.value).append(document.getElementById(detail.unit));
-              dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
-            }); }"""
+        render_outbox.move(
+            page.locator("#sprint"), [["card-baffle", "col-todo", "s"]], None, True
         )
     expect(page.locator("#col-todo > lf-card")).to_have_count(3)
     assert page.eval_on_selector_all("#col-todo > lf-card", cards) == [
@@ -1497,52 +1464,7 @@ def test_an_outer_refusal_preserves_a_different_nested_widgets_state(
     declarations["lf-column"]["owners"].append("lf-outer-board")
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-outer-board.js").write_text(
-        """import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const syncColumns = (state) => {
-  const value = state?.move?.value ?? {};
-  for (const [id, order] of Object.entries(value)) {
-    const column = document.getElementById(id);
-    if (!column) continue;
-    for (const cardId of order) {
-      const card = document.getElementById(cardId);
-      if (card && card.parentElement !== column) column.append(card);
-    }
-  }
-};
-
-const SyncColumns = Mount.make(
-  "test/OuterBoardSync",
-  { args: { state: Schema.Any } },
-  (_node, initial, changes) =>
-    Effect.sync(() => syncColumns(initial.state)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-          Effect.sync(() => syncColumns(state)),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
-const OuterBoard = Html.component({
-  name: "OuterBoard",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(SyncColumns({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget("lf-outer-board", OuterBoard);
-"""
+        (WIDGET_FIXTURES / "outer-board.js").read_text()
     )
     nested = leaf_page(
         "nested owners",
@@ -1561,20 +1483,12 @@ export default defineWidget("lf-outer-board", OuterBoard);
     page.route("**/api/event", lambda route: held.append(route))
 
     with page.expect_request("**/api/event"):
-        page.evaluate(
-            """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
-              const widget = document.querySelector('#outer');
-              const detail = {unit: 'outer-card', value: 'outer-done', rank: '0i'};
-              dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
-            }); }"""
+        render_outbox.move(
+            page.locator("#outer"), [["outer-card", "outer-done", "0i"]], None, False
         )
     holding(page, held, 1, "the outer-board move")
-    page.evaluate(
-        """() => { void window.__lfCheckApi().then(({dispatchWidget}) => {
-          const widget = document.querySelector('#inner');
-          const detail = {unit: 'inner-card', value: 'inner-done', rank: '0i'};
-          dispatchWidget(widget, {kind: 'action', verb: 'move', detail});
-        }); }"""
+    render_outbox.move(
+        page.locator("#inner"), [["inner-card", "inner-done", "0i"]], None, False
     )
     expect(page.locator("#inner-done #inner-card")).to_have_count(1)
 
@@ -1777,9 +1691,11 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
-    with page.expect_event("requestfailed", lambda request: request == held[0].request):
-        cut.restore()
-        told(page)  # a complete state accounts A and projects A+B before release
+    cut.restore()
+    told(page)  # a complete state accounts A and projects A+B before release
+    # The route still holds A's answer, so the trip ends only once the page has ended
+    # A's POST without it.
+    round_trip(page)
     assert page.eval_on_selector_all(
         "#col-done > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]
@@ -1849,7 +1765,6 @@ def test_widget_actions_wait_for_the_first_complete_read(
 ):
     """A widget cannot decide from authored state alone while history is unavailable."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.lf_traffic = Traffic(page)
     cut = CutOff().hold(page)
     page.goto(serve(source), wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
@@ -1875,7 +1790,6 @@ def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, 
     "Connection and Effect lifetimes"), so that read is let through and every later one is
     held until the undo is in the log."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.lf_traffic = Traffic(page)
     cut = CutOff(lets_through=1).hold(page)
     page.goto(serve(SUGGESTION_PAGE), wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
@@ -2078,7 +1992,7 @@ def test_a_refused_action_waits_for_a_live_gesture_before_reconciling(browser, s
 
     baffle.focus()
     page.keyboard.press("Enter")
-    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    gestures.drag_is_held.wait(page)
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
         held[0].fulfill(
@@ -2341,27 +2255,14 @@ def test_an_undo_reveals_the_prior_winner_before_its_send_finishes(
         cut.restore()
         told(page)
         cut.cut()
-        assert (
-            page.evaluate("""async () => {
-          const {readApplication} = await window.__lfCheckApi();
-          return readApplication().authoritative.taken;
-        }""")
-            > refusal["state"]["taken"]
-        )
-    page.evaluate("""async () => {
-      const {watchSemantic} = await window.__lfCheckApi();
-      const widget = document.querySelector('#opt-a').closest('lf-options').id;
-      window.refusalValues = [];
-      watchSemantic(root => {
-        window.refusalValues.push(root.effective.widgets.get(widget).state.choose.value);
-      });
-    }""")
+        assert adopted_state.taken(page) > refusal["state"]["taken"]
+    render_outbox.watch_chosen(page.locator("lf-options:has(#opt-a)"))
     held[0].fulfill(response=response)
     page.unroute("**/api/event")
     round_trip(page)
 
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
-    values = page.evaluate("window.refusalValues")
+    values = render_outbox.chosen_seen(page)
     assert len(values) > 1 and all(value == ["opt-a"] for value in values), values
     consume_browser_errors(page, http_error_console(400))
     cut.restore()
@@ -2449,7 +2350,7 @@ def test_undo_leaves_a_user_located_elsewhere_where_they_are(browser, serve):
     page = open_page(browser, serve(SUGGESTION_PAGE))
     suggestion_control(page, "sug-refill", "accept").click()
     round_trip(page)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
 
     undo(page)
     expect(page.locator("#sug-refill lf-old")).to_be_visible()
@@ -2475,6 +2376,10 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     one.keyboard.press("Meta+Enter")
     round_trip(one)
     expect(two.locator(body)).to_have_text("Rewritten.")
+    # The second tab hears the save from the log and the settled edit from its drafts
+    # in two reads; an editor opened between them stands on the generation the second
+    # read settles, which closes it.
+    heard_draft_settled(two, "widget:edit:note-cli")
 
     draft_control(two, "edit", "note-cli").click()
     editor = two.locator("lf-draft leaf-text")
@@ -2491,6 +2396,40 @@ def test_a_withdrawal_reaches_a_draft_whose_editor_stands_and_keeps_its_words(
     press_draft_control(two, "cancel", "note-cli")
     expect(editor).to_have_count(0)
     assert two.locator(body).inner_text() == authored
+
+
+def test_an_editor_opened_before_the_drafts_read_settles_the_save_stays_open(
+    browser, serve
+):
+    """A tab hears another tab's save of a draft edit in two reads: the log's, which
+    draws the saved words, and its drafts', which settles the sent generation. An editor
+    opened between them opens on the saved words, and the settlement of what was already
+    saved takes nothing from it: the editor stays open until the user closes it."""
+    url = serve(UNDO_PAGE)
+    one = open_page(browser, url)
+    two = open_page(browser, url)
+    body = "lf-draft .lf-draft-body"
+
+    draft_control(one, "edit", "note-cli").click()
+    write(one.locator("lf-draft leaf-text"), "Rewritten.")
+    heard_draft(two, "widget:edit:note-cli", "Rewritten.")
+    held = []
+    two.route("**/api/drafts", held.append)
+    one.keyboard.press("Meta+Enter")
+    round_trip(one)
+    expect(two.locator(body)).to_have_text("Rewritten.")
+
+    draft_control(two, "edit", "note-cli").click()
+    editor = two.locator("lf-draft leaf-text")
+    expect(editor).to_be_focused()
+    two.unroute("**/api/drafts")
+    for route in held:
+        route.continue_()
+    heard_draft_settled(two, "widget:edit:note-cli")
+    told(two)
+    expect(editor).to_have_count(1)
+    expect(editor).to_have_js_property("value", "Rewritten.")
+    expect(editor).to_be_focused()
 
 
 def test_a_withdrawal_is_heard_by_a_tab_reading_a_later_version(browser, serve):
@@ -2912,9 +2851,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     page.mouse.move(*start)
     page.mouse.down()
     page.mouse.move(start[0], start[1] + 24, steps=8)  # past fallbackTolerance
-    wait_for_check_api(
-        page, "(api) => api.dragHeld(api.readAtom)"
-    )  # the gesture is live in the page
+    gestures.drag_is_held.wait(page)  # the gesture is live in the page
     # Read once, on the frame the paint coalesces to, rather than through `expect`:
     # a heartbeat two seconds out repaints the line whatever this drag did, so an
     # assertion that re-decisions passes on the poll and says nothing about the edge.
@@ -2923,7 +2860,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     )
 
     page.mouse.up()
-    assert not page.evaluate(DRAG_HELD)
+    assert gestures.drag_is_released(page)
     assert "Mod+z" in available_commands(page).get("history.undo", []), (
         "the drop that sent nothing left ⌘Z running no Undo"
     )
@@ -2946,62 +2883,85 @@ def _serve_preparing_thread(serve, page=SUGGESTION_PAGE):
             }
         },
         layer_widgets={
-            "lf-preparation.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
-
-const Prepare = Mount.make(
-  'test/Preparation',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-preparation');
-      if (!host) return Component.noop;
-      host.dispatchEvent(new PendingTaskEvent(fetch('/preparation-content').then(() => {
-        host.dataset.ready = 'yes';
-      })));
-      return Component.noop;
-    }),
-);
-
-const Preparation = Html.component({
-  name: 'Preparation',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(Prepare({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-preparation', Preparation);
-"""
+            "lf-preparation.js": (
+                WIDGET_FIXTURES / "pending-preparation.js"
+            ).read_text()
         },
     )
+
+
+# A feed whose view holds each new value's drawing until `/feed-hold` answers.
+HOLDING_FEED_MODULE = (WIDGET_FIXTURES / "holding-feed.js").read_text()
+
+
+def _serve_holding_data(serve):
+    """SUGGESTION_PAGE with a feed of the page's `deployments` data that holds each new
+    value's drawing (`HOLDING_FEED_MODULE`)."""
+    feed = {
+        "description": "A project-supplied feed that draws each value once it may.",
+        "attributes": {
+            "properties": {"source": {"type": "string"}},
+            "required": ["id", "source"],
+        },
+        "content": "empty",
+        "inputs": {
+            "rows": {
+                "contract": "deployment-rows",
+                "source": "source",
+                "property": "value",
+            }
+        },
+        "example": '<lf-feed id="feed-example" source="deployments"></lf-feed>',
+    }
+    contract = {
+        "description": "Current deployment status rows.",
+        "schema": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "key": {"type": "string", "minLength": 1},
+                    "value": {"type": "string"},
+                },
+                "required": ["key", "value"],
+                "additionalProperties": False,
+            },
+        },
+    }
+    url = serve(
+        SUGGESTION_PAGE.replace(
+            '<h1 id="h">Feeder notes</h1>',
+            '<h1 id="h">Feeder notes</h1>'
+            '<lf-feed id="feed" source="deployments"></lf-feed>',
+        ),
+        layer_registry={
+            "lf-feed": feed,
+            "$data": {"contracts": {"deployment-rows": contract}},
+        },
+        layer_widgets={"lf-feed.js": HOLDING_FEED_MODULE},
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "deployments", [{"key": "api", "value": "Ready"}]
+    )
+    return url
 
 
 def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     browser, serve
 ):
-    """Undo waits during application, then reads accepted truth after a paint fault."""
-    url = _serve_preparing_thread(serve)
+    """Undo waits while a reading is applied, its data still being delivered to the
+    widgets that draw it, then reads accepted truth after a fault in its readiness
+    stamp."""
+    url = _serve_holding_data(serve)
     page = open_page(browser, url)
+    expect(page.locator("#feed output")).to_contain_text("Ready")
     suggestion_control(page, "sug-refill", "accept").click()
     round_trip(page)
-    long_thread(serve.page_dir, "question", "Please add the supporting detail.")
-    told(page)
-    open_panel_thread(page, "question")
     before = page.locator("body").get_attribute("data-lf-reading")
     held_states = []
     page.route("**/api/state*", lambda route: held_states.append(route))
-    preparations = []
-    page.route("**/preparation-content", lambda route: preparations.append(route))
+    drawings = []
+    page.route("**/feed-hold", lambda route: drawings.append(route))
     posts = []
 
     def record_post(route):
@@ -3009,6 +2969,78 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
         route.continue_()
 
     page.route("**/api/event", record_post)
+    page_data_model.cmd_data_set(
+        serve.page_dir, "deployments", [{"key": "api", "value": "Draining"}]
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "sug-thistle",
+            "verb": "decide",
+            "detail": {"outcome": "accept"},
+            "answered": True,
+        },
+    )
+    holding(page, held_states, 1, "candidate read")
+    _, candidate = fetch_whole_state(held_states[0])
+    head = candidate["browser"]["views"]["1"]["undo"][0]
+    assert head["event"]["widget"] == "sug-thistle"
+    with page.expect_request("**/feed-hold"):
+        held_states.pop(0).fulfill(json=candidate)
+    holding(page, drawings, 1, "the feed's drawing of the new data")
+    focus.release_focus(page)
+    page.keyboard.press("ControlOrMeta+z")
+    page.title()
+    assert not [event for event in posts if event.get("kind") == "undo"]
+
+    # Fail the candidate's readiness stamp once. This is a required DOM write after
+    # the data's delivery, so accepted truth is already published even though the
+    # application cannot finish.
+    fail_reading_commit(page, candidate["reading"], "injected candidate commit fault")
+    with page.expect_console_message(
+        lambda message: "injected candidate commit fault" in message.text
+    ):
+        drawings[0].fulfill(status=204)
+    expect(page.locator("body")).to_have_attribute("data-lf-reading", before)
+    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
+    assert not [event for event in posts if event.get("kind") == "undo"]
+
+    undo(page)
+    expect(page.locator("#sug-thistle")).not_to_have_attribute(
+        "data-lf-state", "accept"
+    )
+    undo_posts = [event for event in posts if event.get("kind") == "undo"]
+    assert [event["undoes"] for event in undo_posts] == [head["event"]["id"]]
+    page.unroute("**/api/state*")
+    for route in held_states:
+        route.continue_()
+    reported_browser_errors(
+        page,
+        "leaf: State presentation failed: injected candidate commit fault",
+    )
+
+
+def test_undo_takes_back_the_applied_head_while_a_thread_widget_still_prepares(
+    browser, serve
+):
+    """A reading counts as applied once its state and data stand, whatever its views
+    have still to draw (host/state-application.js), so ⌘Z pressed while a widget in a
+    thread's new message still prepares takes back the head that reading made, at once,
+    with no wait."""
+    url = _serve_preparing_thread(serve)
+    page = open_page(browser, url)
+    suggestion_control(page, "sug-refill", "accept").click()
+    round_trip(page)
+    long_thread(serve.page_dir, "question", "Please add the supporting detail.")
+    told(page)
+    open_panel_thread(page, "question")
+    held_states = []
+    page.route("**/api/state*", lambda route: held_states.append(route))
+    preparations = []
+    page.route("**/preparation-content", lambda route: preparations.append(route))
     append_carried_log_record(
         serve.page_dir,
         {
@@ -3038,41 +3070,24 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     with page.expect_request("**/preparation-content"):
         held_states.pop(0).fulfill(json=candidate)
     holding(page, preparations, 1, "thread preparation")
-    page.evaluate(RELEASE_FOCUS)
-    page.keyboard.press("ControlOrMeta+z")
-    page.title()
-    assert not [event for event in posts if event.get("kind") == "undo"]
-
-    # Fail the completed candidate's readiness stamp once. This is a required DOM
-    # write after the preparation await, so accepted truth is already published even
-    # though the presentation proof cannot advance.
-    fail_reading_commit(page, candidate["reading"], "injected candidate commit fault")
-    with page.expect_console_message(
-        lambda message: "injected candidate commit fault" in message.text
-    ):
-        preparations[0].fulfill(status=204)
-    expect(page.locator("body")).to_have_attribute("data-lf-reading", before)
-    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
-    assert not [event for event in posts if event.get("kind") == "undo"]
-
-    # With the thread put away, one press takes the decision back.
-    page.keyboard.press("Escape")
-    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+    # The page has applied the candidate's reading, or one the server took later, as the
+    # answer to one of the page's own gestures can carry (render_probes.py,
+    # `wait_until_ready`).
+    wait_until_ready(page, candidate, through="state")
+    focus.release_focus(page)
     undo(page)
     expect(page.locator("#sug-thistle")).not_to_have_attribute(
         "data-lf-state", "accept"
     )
-    undo_posts = [event for event in posts if event.get("kind") == "undo"]
-    assert [event["undoes"] for event in undo_posts] == [
-        candidate["browser"]["views"]["1"]["undo"][0]["event"]["id"]
-    ]
+    assert [
+        event["undoes"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "undo"
+    ] == [head["event"]["id"]]
+    preparations[0].fulfill(status=204)
     page.unroute("**/api/state*")
     for route in held_states:
         route.continue_()
-    reported_browser_errors(
-        page,
-        "leaf: State presentation failed: injected candidate commit fault",
-    )
 
 
 def test_an_optimistic_presentation_fault_does_not_change_delivery_result(
@@ -3142,7 +3157,7 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     )
 
     # Claude ships a version that rewrites the passage out. The page holds still — a
-    # draft is mid-composition — and offers the new version in the leaf's menu, which
+    # draft is mid-composition — and offers the new version in the Leaf menu, which
     # the user takes.
     d = serve.page_dir
     rewritten = INLINE_PAGE.replace(

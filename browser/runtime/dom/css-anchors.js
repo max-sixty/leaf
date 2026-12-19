@@ -8,7 +8,7 @@
  * (`carriedAnchor`), or the target's own box where a sticky, fixed or absolute box stands
  * between the two (`scrollsWith`). The browser then moves it in the frame that scrolls
  * the target, and no script answers the scroll. Where the box must be cut at a scroller's
- * edge it stands in one frame per such scroller (`cutFrames`), outermost first, each
+ * edge it stands in one frame per such scroller (`cutFrameStyle`), outermost first, each
  * `position: fixed`, anchored to its scroller, which the scrolls around that scroller
  * carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
  * path does not make a frame the containing block of the fixed boxes inside it, as a
@@ -27,7 +27,7 @@
  * since they are where the user is writing.
  *
  * The maintainer approved the user-visible sticky-header clipping behavior
- * (`headerLevels`, `cutFrames`) that passes margin rows and Copy under sticky headers
+ * (`headerLevels`, `cutFrameStyle`) that passes margin rows and Copy under sticky headers
  * and footers. That approval covers the user-visible outcome, not the implementation; a
  * simpler design that preserves the same behavior can replace this code.
  *
@@ -58,8 +58,6 @@ import {
   shadowHost,
 } from "../lib/shadow-tree.js";
 import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
-import { move } from "./dom-move.js";
-import { chromeRoot } from "../base/chrome.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 
 
@@ -194,7 +192,7 @@ function outsideScopes(target         ) {
   for (; isElement(at); at = renderedParent(at))
     if (
       at.getRootNode() === document &&
-      !at.contains(chromeRoot) &&
+      !at.contains(document.body) &&
       getComputedStyle(at).anchorScope === "all"
     )
       el = renderedParent(at) ?? at;
@@ -408,13 +406,16 @@ function anchorDropsTransforms() {
   const probe = document.createElement("div");
   const moved = document.createElement("div");
   const anchored = document.createElement("div");
-  probe.style.cssText = "position: fixed; left: 0; top: 0; contain: layout";
+  // Leaf's own, so no reading of the page hears it, and clear of the page's rules.
+  probe.dataset.lfRuntime = "";
+  probe.style.cssText =
+    "all: initial; position: fixed; left: 0; top: 0; contain: layout";
   moved.style.cssText =
-    "position: fixed; left: 0; top: 0; translate: 8px 0; anchor-name: --lf-moved";
+    "all: initial; position: fixed; left: 0; top: 0; translate: 8px 0; anchor-name: --lf-moved";
   anchored.style.cssText =
-    "position: fixed; top: 0; position-anchor: --lf-moved; left: anchor(left, 8px)";
+    "all: initial; position: fixed; top: 0; position-anchor: --lf-moved; left: anchor(left, 8px)";
   probe.append(moved, anchored);
-  chromeRoot.append(probe);
+  document.body.append(probe);
   dropsTransforms = anchored.getBoundingClientRect().left < 4;
   probe.remove();
   return dropsTransforms;
@@ -563,56 +564,10 @@ export function headerLevels(item         , clips            = new Map()) {
   });
 }
 
-// The frames that cut a box at the edges of what holds it, one per level of `levels`,
-// outermost first, each nested in the one before: `{anchor, band, axes, at}`, the box the
-// frame is anchored to, null for the window's frame, its band in client coordinates, the
-// axes it cuts, where the anchor stood as the band was measured, read here where it is
-// not given, and the anchor's name as read before any write (`anchorReading`), given
-// here where it is. `frames` are the ones the levels stood in before, kept from the innermost
-// out, so what stands in the last keeps its frame while the frames around it change, and
-// `make` makes a missing one. A new outermost frame takes the old one's place. Answers
-// each level paired with its frame; the caller places the outermost and stands what
-// is cut in the last.
-
-
-
-
-
-
-
-
-
-
-export function cutFrames                    (
-  levels     ,
-  frames               ,
-  make                   ,
-) {
-  const remaining = [...frames];
-  const placed = levels
-    .toReversed()
-    .map((level) => ({
-      level,
-      frame: remaining.pop() ?? make(),
-    }))
-    .reverse();
-  const chain = placed.map(({ frame }) => frame);
-  const first = chain[0];
-  const was = frames[0];
-  if (first && was && first !== was && was.parentNode) move(was.parentNode, first, was);
-  let parent                     = null;
-  for (const frame of chain) {
-    if (parent && frame.parentNode !== parent) move(parent, frame, null);
-    parent = frame;
-  }
-  for (const dropped of remaining) dropped.remove();
-  for (const { level, frame } of placed)
-    Object.assign(frame.style, cutFrameStyle(level));
-  return placed;
-}
-/** The style of the frame that cuts at `level` (`cutFrames`), for a view that draws the
- *  frames itself: anchored to the box its band is cut from, its anchor named as it is
- *  read (`anchorReading`), and clipped to the band. */
+/** The style of the frame that cuts a box at `level`, one of the edges of what holds it
+ *  (`CutLevel`), for a view that draws the frames itself: anchored to the box its band
+ *  is cut from, its anchor named as it is read (`anchorReading`), and clipped to the
+ *  band. */
 export function cutFrameStyle({ anchor, band, axes, at, reading }          ) {
   if (reading) nameAnchor(reading);
   return {

@@ -4,6 +4,8 @@ passes its height on, and where a bounded log keeps its reader."""
 import re
 
 import pytest
+from in_page import reading_regions, shown_geometry, widgets_workspaces_and_bounds
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
@@ -321,18 +323,14 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
     assert readings["frame"] == "1px", readings
     assert readings["holderEnd"] - readings["gridEnd"] < 24, readings
     # The render check's reading of how the workspace holds its panes finds the grid.
-    held = page.evaluate("async () => (await import('/probes/layout.js')).heldPanes()")
-    assert [(g["at"], g["held"], g["panes"], g["beside"]) for g in held] == [
-        ("<div id=review-regions>", True, 2, 2)
-    ], held
+    assert widgets_workspaces_and_bounds.pane_grids(page) == [
+        {"at": "<div id=review-regions>", "held": True, "panes": 2, "beside": 2}
+    ]
     # A tab the user leaves holds no grid on the screen.
     if opening.startswith("<lf-tabs"):
         page.get_by_role("tab", name="Open items").click()
         page.wait_for_function("() => document.getElementById('work').hidden !== false")
-        assert (
-            page.evaluate("async () => (await import('/probes/layout.js')).heldPanes()")
-            == []
-        )
+        assert widgets_workspaces_and_bounds.pane_grids(page) == []
 
 
 def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(
@@ -494,40 +492,17 @@ def test_a_table_at_a_pane_top_is_under_no_sticky_header(browser, serve):
         ),
     )
     resized(page, 1280, 720)
-    read = page.evaluate(
-        """async () => {
-        const geometry = await window.__lfCheckApi();
-        const body = document.querySelector('#p1 > div');
-        const cell = document.querySelector('#c1');
-        const band = geometry.shownBand(body);
-        body.scrollTop += cell.getBoundingClientRect().top - band.top - 5;
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        return {
-            band: geometry.shownBand(body).top,
-            cell: cell.getBoundingClientRect().top,
-            shown: geometry.shownRect(cell, new Map())?.top,
-        };
-    }"""
+    body = page.locator("#p1 > div")
+    cell = page.locator("#c1")
+    band = shown_geometry.shown_band_top(body)
+    body.evaluate(
+        "(body, by) => { body.scrollTop += by; }",
+        cell.evaluate("cell => cell.getBoundingClientRect().top") - band - 5,
     )
+    rendered(page)
+    read = widgets_workspaces_and_bounds.cell_under_band(body, "c1")
     assert read["cell"] == pytest.approx(read["band"] + 5, abs=1), read
     assert read["shown"] == pytest.approx(read["cell"], abs=0.5), read
-
-
-def clear_of_the_bottom_chrome(page, selector):
-    """Scroll the target's reading box to its end and measure it against the panel's
-    row, which a page's end clears only by the end padding its Layout keeps."""
-    return page.evaluate(
-        """async selector => {
-          const {scrollerFor} = await window.__lfWidgetApi();
-          const target = document.querySelector(selector);
-          const scroller = scrollerFor(target) ?? document.scrollingElement;
-          scroller.scrollTop = scroller.scrollHeight;
-          const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
-          const box = target.getBoundingClientRect();
-          return {bottom: box.bottom, row: row.top, clear: box.bottom <= row.top + 1};
-        }""",
-        selector,
-    )
 
 
 LONG_PANE = """<lf-pane id="workspace-pane" label="Long reading"><div>
@@ -571,23 +546,13 @@ def test_a_pane_inside_a_plain_section_of_a_workspace_flows(browser, serve):
     resized(page, 1280, 720)
     pane = page.locator("#workspace-pane")
     pane_scroll_behavior(page, pane, "flow")
-    assert pane.evaluate(
-        """async node => {
-          const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
-          return leaf.regionScrollBehavior(node) === 'flow'
-            && leaf.scrollerFor(node) === document.getElementById('cells');
-        }"""
-    )
+    read = reading_regions.reading_of(pane)
+    assert (read["behavior"], read["scrollerId"]) == ("flow", "cells"), read
     fills_the_window(page, page.locator("main"), True)
     # Every reader asks one owner which box scrolls a node, so the body that now scrolls
     # is the answer for the pane it carries: page steps and reading-place recovery move
     # the box the user sees move.
-    carrier = page.evaluate(
-        """async () => {
-          const {scrollerFor} = await window.__lfWidgetApi();
-          return scrollerFor(document.getElementById('pane-end'))?.id ?? null;
-        }"""
-    )
+    carrier = reading_regions.reading_of(page.locator("#pane-end"))["scrollerId"]
     assert carrier == "cells", carrier
 
 
@@ -967,24 +932,32 @@ def test_regions_inside_a_bounded_pane_body_flow_within_the_body_that_scrolls(
     pane_scroll_behavior(page, page.locator("#host"), "bounded")
     for inner in ("#inner-pane", "#loose-pane"):
         pane_scroll_behavior(page, page.locator(inner), "flow")
-    readings = page.evaluate(
-        """async () => {
-          const leaf = await Promise.all([window.__lfWidgetApi(), window.__lfCheckApi()]).then(parts => Object.assign({}, ...parts));
-          const host = document.querySelector('#host-body');
-          return Object.fromEntries(['inner-pane', 'loose-pane'].map(id => {
-            const body = document.querySelector(`#${id} > div`);
-            const pane = leaf.readingRegions().find(region => region.body === body);
-            return [id, {scroll_behavior: pane && leaf.regionScrollBehavior(pane),
-                         scroller: leaf.scrollerFor(document.getElementById(id)) === host,
-                         fits: body.scrollHeight <= body.clientHeight}];
-          }).concat([['host', host.scrollHeight > host.clientHeight]]));
-        }"""
-    )
-    assert readings == {
-        "inner-pane": {"scroll_behavior": "flow", "scroller": True, "fits": True},
-        "loose-pane": {"scroll_behavior": "flow", "scroller": True, "fits": True},
-        "host": True,
+    fits = "body => body.scrollHeight <= body.clientHeight"
+    readings = {
+        id: {
+            "scroll_behavior": reading_regions.reading_of(page.locator(f"#{id} > div"))[
+                "behavior"
+            ],
+            "scroller": reading_regions.reading_of(page.locator(f"#{id}"))[
+                "scrollerId"
+            ],
+            "fits": page.locator(f"#{id} > div").evaluate(fits),
+        }
+        for id in ("inner-pane", "loose-pane")
     }
+    assert readings == {
+        "inner-pane": {
+            "scroll_behavior": "flow",
+            "scroller": "host-body",
+            "fits": True,
+        },
+        "loose-pane": {
+            "scroll_behavior": "flow",
+            "scroller": "host-body",
+            "fits": True,
+        },
+    }
+    assert not page.locator("#host-body").evaluate(fits)
 
 
 def test_a_release_page_is_wide_and_keeps_the_log_on_its_newest_line(browser, serve):
@@ -1273,24 +1246,10 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
         # The wheel across holds the keeper's writes until its scroll ends, and the log
         # is emptied and refilled as the wheel is heard, inside that scroll: the clamp
         # to its top is layout's, not the reader's.
-        page.evaluate(
-            """async () => { const log = document.getElementById('wheeled-log');
-              log.addEventListener('wheel', async () => {
-                const entries = [...log.children];
-                log.replaceChildren();
-                await Promise.resolve();
-                log.append(...entries);
-              }, {once: true, passive: true});
-              const { watchScrollEnds } = await window.__lfCheckApi();
-              const stop = watchScrollEnds((box) => {
-                if (box !== log) return;
-                stop();
-                window.lfWheelEnded = true;
-              }); }"""
-        )
+        widgets_workspaces_and_bounds.refill_on_wheel(page.locator("#wheeled-log"))
         page.locator("#wheeled-log").hover()
         page.mouse.wheel(-300, 0)
-        page.wait_for_function("() => window.lfWheelEnded")
+        widgets_workspaces_and_bounds.wheel_scroll_ended.wait(page)
         assert page.evaluate(at_end, "wheeled-log")
 
 
@@ -1319,13 +1278,11 @@ def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
           document.getElementById('listing').setAttribute('data-lf-bound-box', '');
         }"""
     )
-    regions = """async () => {
-      const { readingRegions } = await window.__lfCheckApi();
-      return Object.fromEntries(readingRegions()
-        .filter(({host}) => ['outer', 'inner'].includes(host.id))
-        .map(({host, body}) => [host.id, body.id]));
-    }"""
-    assert page.evaluate(regions) == {"outer": "listing", "inner": "nested-listing"}
+    hosts = ["outer", "inner"]
+    assert reading_regions.region_bodies(page, hosts) == {
+        "outer": "listing",
+        "inner": "nested-listing",
+    }
     styles = page.evaluate(
         """() => {
           const read = (id) => {
@@ -1369,7 +1326,10 @@ def test_a_declared_inner_scroller_can_be_rebuilt_without_taking_a_nested_bound(
           return box.scrollHeight > box.clientHeight &&
             box.scrollHeight - box.scrollTop - box.clientHeight <= 2; }"""
     )
-    assert page.evaluate(regions) == {"outer": "replacement", "inner": "nested-listing"}
+    assert reading_regions.region_bodies(page, hosts) == {
+        "outer": "replacement",
+        "inner": "nested-listing",
+    }
 
 
 def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):
@@ -1452,19 +1412,11 @@ def test_closed_details_region_is_not_sampled_until_open(browser, serve):
         )
     )
     page = open_page(browser, live_url(url))
-    region_ids = """async () => {
-      const { readingRegions, unconcealedReadingRegions } =
-        await window.__lfCheckApi();
-      return {
-        registered: readingRegions().map(({ id }) => id),
-        sampled: unconcealedReadingRegions().map(({ id }) => id),
-      };
-    }"""
-    closed = page.evaluate(region_ids)
+    closed = reading_regions.region_ids(page)
     assert "lf-region:log:bound" in closed["registered"]
     assert "lf-region:log:bound" not in closed["sampled"]
     page.locator("#history summary").click()
-    assert "lf-region:log:bound" in page.evaluate(region_ids)["sampled"]
+    assert "lf-region:log:bound" in reading_regions.region_ids(page)["sampled"]
 
 
 def revised_log(first, last):
@@ -1559,9 +1511,11 @@ def test_a_revision_that_rebounds_a_log_changes_how_it_follows(browser, serve):
       && log.scrollHeight - log.scrollTop - log.clientHeight <= 2"""
     append = """(log, count) => log.append(...Array.from({length: count}, (_, n) =>
       Object.assign(document.createElement('p'), {textContent: `Arrived ${n}`})))"""
-    region = """async () => (await window.__lfCheckApi())
-      .readingRegion('lf-region:log:bound')?.body.id ?? null"""
-    assert page.evaluate(region) == "log"
+
+    def region():
+        return reading_regions.region_body(page, "lf-region:log:bound")
+
+    assert region() == "log"
     log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
     scroll_settled(page, "#log")
     log.evaluate(append, 10)
@@ -1579,30 +1533,19 @@ def test_a_revision_that_rebounds_a_log_changes_how_it_follows(browser, serve):
     stamp_page(serve.page_dir, source(None), "unbound the log")
     wait_for_revision(page, 3)
     expect(log).not_to_have_attribute("data-lf-bound", re.compile(".*"))
-    assert page.evaluate(region) is None
+    assert region() is None
 
     stamp_page(serve.page_dir, source("end"), "bound the log again")
     wait_for_revision(page, 4)
     expect(log).to_have_attribute("data-lf-bound", "end")
-    assert page.evaluate(region) == "log"
+    assert region() == "log"
 
 
 def test_a_log_a_widget_bounds_under_a_slow_provider_opens_at_its_end(browser, serve):
     """A widget whose provider is yet to be built draws its log at once, and a log bounded
     at its end shows its newest entry in the first frame it is drawn in, rather than its
     first entries until the provider is built and then a jump."""
-    module = """import {Component, Effect, Html, Layer, Schema} from '/vendor/effect-ui.js';
-import {defineWidget, drawRoot, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
-const Log = Html.component({
-  name: 'SlowLog', props: Schema.Struct(widgetProps), model: Schema.Null,
-  message: Schema.Never,
-}).make({init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(
-  h.div.attr('id', 'log')
-    .style({'max-block-size': '120px', overflow: 'auto'})
-    .pipe(asReadingRegion({name: '', bound: 'end'}))
-    .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))))});
-export default defineWidget('lf-slow-log',
-  Log.pipe(Component.provide(Layer.effectDiscard(Effect.promise(() => window.lfBuilt)))));"""
+    module = (WIDGET_FIXTURES / "slow-provider-log.js").read_text()
     entry = {
         "description": "A log under a provider that takes a while to build.",
         "attributes": {"properties": {}, "required": ["id"]},
@@ -1659,15 +1602,10 @@ def test_a_bound_a_revision_gives_a_log_s_part_takes_its_box_from_the_log(
     page.evaluate(
         "() => document.getElementById('listing').setAttribute('data-lf-bound-box', '')"
     )
-    page.evaluate("async () => { window.regionsApi = await window.__lfCheckApi(); }")
-    body = """id => window.regionsApi.readingRegions()
-      .find(({host}) => host.id === id)?.body.id ?? null"""
-    page.wait_for_function(f"() => ({body})('outer') === 'listing'")
+    reading_regions.region_bodies_are.wait(page, {"outer": "listing"})
     stamp_page(serve.page_dir, source(True), "bound the part")
     wait_for_revision(page, 2)
-    page.wait_for_function(
-        f"() => ({body})('outer') === 'outer' && ({body})('part') === 'listing'"
-    )
+    reading_regions.region_bodies_are.wait(page, {"outer": "outer", "part": "listing"})
     page.wait_for_function(
         """() => { const box = document.getElementById('listing');
           const above = box.scrollTop > 2;

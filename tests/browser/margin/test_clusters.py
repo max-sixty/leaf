@@ -6,6 +6,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
+from in_page import focus, margin_clusters, walk_words
 from interact_support import append_carried_log_record, newest_move, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -15,7 +16,6 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
-    RELEASE_FOCUS,
     _traffic,
     _until,
     consume_browser_errors,
@@ -43,6 +43,7 @@ from browser.margin import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
+from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -164,7 +165,7 @@ def test_suggestion_actions_stay_reachable_through_a_decision_and_its_undo(
     for width in MARGIN_PLACEMENT_WIDTHS:
         # Let go of the pin the last width left unfolded, so it folds back.
         page.mouse.move(0, 0)
-        page.evaluate(RELEASE_FOCUS)
+        focus.release_focus(page)
         resized(page, width, 900)
         margins_laid_out(page)
         _decide_and_undo_each_suggestion(page)
@@ -298,7 +299,7 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
     expect(page.locator("body")).to_have_attribute("data-lf-applied", str(applied + 2))
     render_probes_model.wait_until_ready(page)
     page.mouse.move(0, 0)
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     news_leaves_the_pin("News after the undo.")
 
 
@@ -444,25 +445,12 @@ def test_keyboard_arrival_at_a_cluster_shows_all_its_entries_for_the_keys_to_wal
     page.keyboard.press("ArrowRight")
     expect(reject).to_be_focused()
     # The entries stand side by side, so the step declares no walk for the panel to say.
-    assert (
-        page.evaluate("async () => (await window.__lfCheckApi()).walkPosition()")
-        is None
-    )
+    assert walk_words.position(page) is None
     page.keyboard.press("ArrowLeft")
     expect(accept).to_be_focused()
     page.locator("#after-margin-entries").focus()
 
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          registerContribution({key: 'extra', target: document.querySelector('#sug-refill'),
-            read: () => ({entries: [{
-              key: 'details', icon: 'comment', label: 'Details',
-              behavior: 'disclosure', rank: 'reading'
-            }]}), activate: () => {}});
-        }"""
-    )
+    margin_clusters.offer_details(page)
     more = item.locator(":scope > .lf-margin-more")
     options = item.locator(":scope > .lf-margin-options")
     expect(more).to_be_visible()
@@ -860,20 +848,11 @@ def test_a_contribution_registered_again_keeps_its_user_on_its_one_control(
     fixture = leaf_page("Registered again", '<p id="spot">A target paragraph.</p>')
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
-    register = """async () => {
-      const {registerContribution} = await window.__lfCheckApi();
-      window.__again?.unregister();
-      window.__again = registerContribution({key: 'again',
-        target: document.getElementById('spot'),
-        read: () => ({entries: [{key: 'act', icon: 'check', label: 'Act on it',
-          rank: 'primary'}]}),
-        activate: () => {}});
-    }"""
-    page.evaluate(register)
+    margin_clusters.offer_again(page)
     control = page.locator('[data-lf-margin-for="spot"] [data-lf-margin-entry-key=act]')
     control.focus()
     expect(control).to_be_focused()
-    page.evaluate(register)
+    margin_clusters.offer_again(page)
     expect(control).to_have_count(1)
     expect(control).to_be_focused()
 
@@ -883,47 +862,7 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
 ):
     """Proxy presses preserve a user's explicit fold until they leave or close it."""
     page = open_page(browser, serve(PANEL_PAGE))
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          let visible = {act: true, backup: true, locked: true, details: true};
-          window.lfPrimaryClicks = 0;
-          window.lfBackupClicks = 0;
-          window.lfRequestedMarginFocus = null;
-          const registration = registerContribution({
-            key: 'fixture', target: document.querySelector('#how-cap'),
-            read: () => ({entries: [
-              {key: 'act', glyph: 'A', label: 'Act',
-                behavior: 'action', visible: visible.act},
-              {key: 'backup', glyph: 'B', label: 'Backup',
-                behavior: 'action', rank: 'secondary', visible: visible.backup},
-              {key: 'locked', glyph: 'L', label: 'Locked',
-                behavior: 'action', rank: 'secondary', disabled: true,
-                visible: visible.locked},
-              {key: 'details', glyph: 'D', label: 'Details',
-                behavior: 'disclosure', rank: 'reading', visible: visible.details,
-                relation: {kind: 'element', id: 'how-cap', expanded: true}},
-            ]}),
-            // A contributor hands the user on from a press with the update it
-            // publishes (features/contributions.js, `update`).
-            activate: (token) => {
-              if (token === 'act') window.lfPrimaryClicks += 1;
-              if (token === 'backup') window.lfBackupClicks += 1;
-              if (window.lfRequestedMarginFocus)
-                registration.update({focus: window.lfRequestedMarginFocus});
-            }
-          });
-          window.lfMarginEntryFixture = {
-            registration,
-            hide(...keys) {
-              visible = {...visible};
-              keys.forEach(key => visible[key] = false);
-              registration.update();
-            }
-          };
-        }"""
-    )
+    margin_clusters.offer_proxies(page)
     item = page.locator('[data-lf-margin-for="how-cap"]')
     more = item.locator(":scope > .lf-margin-more")
     options = item.locator(":scope > .lf-margin-options")
@@ -937,14 +876,14 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
     primary = item.locator("[data-lf-margin-entry-primary]")
     primary.focus()
     page.keyboard.press("Enter")
-    assert page.evaluate("() => window.lfPrimaryClicks") == 1
+    assert contributions.presses(page, "fixture") == ["act"]
     expect(options).to_be_hidden()
     expect(primary).to_be_focused()
 
     more.click()
     backup.focus()
     page.keyboard.press("Enter")
-    assert page.evaluate("() => window.lfBackupClicks") == 1
+    assert contributions.presses(page, "fixture") == ["act", "backup"]
     expect(options).to_be_visible()
     expect(backup).to_be_focused()
     page.keyboard.press("Escape")
@@ -953,25 +892,14 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
 
     more.click()
     backup.focus()
-    page.evaluate(
-        """() => {
-          window.lfMarginEntryFixture.hide('backup', 'details');
-        }"""
-    )
+    margin_clusters.hide_proxies(page, ["backup", "details"])
     expect(options.get_by_role("button", name="Locked")).to_be_visible()
     expect(more).to_be_hidden()
     expect(primary).to_be_focused()
 
     # An activation that hands the user on lands on the primary's control, as a
     # press of the primary itself leaves them there.
-    page.evaluate(
-        """() => {
-          document.activeElement.blur();
-          window.lfRequestedMarginFocus = 'act';
-          window.lfMarginEntryFixture.registration.activate('act');
-          window.lfRequestedMarginFocus = null;
-        }"""
-    )
+    margin_clusters.press_handing_on(page, "act")
     expect(primary).to_be_focused()
 
     page.evaluate("() => document.activeElement.blur()")
@@ -980,11 +908,7 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
     expect(options.get_by_role("button", name="Locked")).to_be_visible()
     primary.focus()
 
-    page.evaluate(
-        """() => {
-          window.lfMarginEntryFixture.hide('locked');
-        }"""
-    )
+    margin_clusters.hide_proxies(page, ["locked"])
     expect(more).to_be_hidden()
     expect(primary).to_be_focused()
 
@@ -1000,63 +924,7 @@ def test_margin_entry_order_and_page_map_actions_are_stable_at_both_widths(
     )
     page = open_page(browser, serve(fixture))
     resized(page, width, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          window.contributionEntryFixtures = [];
-          for (const [index, id] of ['first', 'second'].entries()) {
-            const target = document.getElementById(id);
-            const fixture = {engaged: true, saveState: 'engaged', registrations: []};
-            const ordinary = () => {
-              const entries = [
-                {key: 'act', icon: 'check', label: `Act ${id}`,
-                  rank: 'primary'},
-                ...Array.from({length: 5}, (_, n) => ({
-                  key: `detail-${n + 1}`, icon: 'dot',
-                  label: `Detail ${n + 1} ${id}`,
-                  rank: 'secondary', visible: fixture.engaged || n === 0
-                }))
-              ];
-              return index ? entries.reverse() : entries;
-            };
-            const editor = () => {
-              const entries = [
-                {key: 'cancel', icon: 'cross', label: `Cancel ${id}`,
-                  rank: 'escape', state: 'engaged', visible: fixture.engaged},
-                {key: 'save', icon: 'check',
-                  label: `Save ${id} with a longer explanation that must remain inside its tooltip`,
-                  rank: 'complete', tone: 'positive', state: fixture.saveState,
-                  visible: fixture.engaged}
-              ];
-              return index ? entries.reverse() : entries;
-            };
-            const offers = [
-              {key: 'ordinary', target, read: () => ({entries: ordinary()}),
-                activate: token => {
-                  if (token.startsWith('detail-'))
-                    target.dataset.lastAction = token.slice('detail-'.length);
-                }},
-              {key: 'editor', target,
-                read: () => ({entries: editor(),
-                  state: fixture.engaged ? 'engaged' : 'idle'}), activate: () => {}}
-            ];
-            for (const offered of index ? offers.reverse() : offers)
-              fixture.registrations.push(registerContribution(offered));
-            // One state change reaches both contributions, and the margin paints it
-            // once rather than once with each of them.
-            fixture.rest = () => {
-              fixture.engaged = false;
-              fixture.registrations.forEach(registration => registration.update());
-            };
-            fixture.busy = () => {
-              fixture.saveState = 'busy';
-              fixture.registrations.forEach(registration => registration.update());
-            };
-            window.contributionEntryFixtures.push(fixture);
-          }
-        }"""
-    )
+    margin_clusters.offer_dense(page)
     margins_laid_out(page)
     for target in ("first", "second"):
         item = page.locator(f'[data-lf-margin-for="{target}"]')
@@ -1112,7 +980,7 @@ def test_margin_entry_order_and_page_map_actions_are_stable_at_both_widths(
     save.hover()
     expect(page.locator("#first")).to_have_attribute("data-lf-traced", "")
     ring = save.evaluate("button => getComputedStyle(button).borderTopWidth")
-    page.evaluate("() => window.contributionEntryFixtures[0].busy()")
+    margin_clusters.save_busy(page, "first")
     expect(save).to_have_attribute("aria-busy", "true")
     expect(save).to_have_attribute("data-lf-tone", "positive")
     assert save.evaluate("button => getComputedStyle(button).borderTopWidth") == ring
@@ -1122,9 +990,7 @@ def test_margin_entry_order_and_page_map_actions_are_stable_at_both_widths(
     )
     page.emulate_media(forced_colors="none")
 
-    page.evaluate(
-        "() => window.contributionEntryFixtures.forEach(fixture => fixture.rest())"
-    )
+    margin_clusters.rest_dense(page)
     for target in ("first", "second"):
         item = page.locator(f'[data-lf-margin-for="{target}"]')
         expect(item.locator(".lf-margin-entry:visible")).to_have_count(2)
@@ -1142,19 +1008,7 @@ def test_a_reading_marker_remains_visible_beside_offered_actions(browser, serve)
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "Keep this thread visible.", {"element": "how-cap"})
     page = open_page(browser, url)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          registerContribution({
-            key: 'reading-actions', target: document.querySelector('#how-cap'),
-            read: () => ({entries: Array.from({length: 2}, (_, index) =>
-              ({key: `peer-${index}`, icon: 'dot',
-                label: `Peer ${index}`, rank: 'secondary'})), side: 'after'}),
-            activate: () => {}
-          });
-        }"""
-    )
+    margin_clusters.offer_peers_after(page)
     item = page.locator('[data-lf-margin-for="how-cap"]')
     item.locator(":scope > .lf-margin-more").click()
     expect(item.locator(":scope > .lf-margin-marker")).to_be_visible()

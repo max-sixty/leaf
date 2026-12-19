@@ -598,8 +598,7 @@ PACKAGES_DIR = "packages"
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
 PREVIEW_FILE = "preview.json"
-USER_VIEWS_FILE = "user-views.json"
-USER_VIEWS_LOCK = "user-views.lock"
+READER_FILE = "reader.json"
 DRAFTS_FILE = "drafts.json"
 DRAFTS_LOCK = "drafts.lock"
 RENDER_PROBES_DIR = "probes"
@@ -619,8 +618,7 @@ SERVING_LOCK = "serving.lock"
 SESSION_FILES = (
     WAITER_LOCK,
     SERVING_LOCK,
-    USER_VIEWS_FILE,
-    USER_VIEWS_LOCK,
+    READER_FILE,
     DRAFTS_LOCK,
     SERVICE_FILE,
     SERVER_LOCK,

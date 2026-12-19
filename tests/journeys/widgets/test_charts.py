@@ -8,6 +8,7 @@ from browser.widgets.test_charts import (
     _picked,
     _says_plot_s_rows,
 )
+from in_page import widgets_charts
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import PREVIEW, consume_browser_errors, open_page
@@ -33,19 +34,25 @@ def test_merge_film_inspection_has_touch_and_keyboard_routes(browser, serve):
     first, last = commits.first, commits.last
     labels = [first.get_attribute("data-label"), last.get_attribute("data-label")]
     assert labels[0] != labels[1]
-    # Read at the end of the actual click, before later provider work can turn an
-    # initially empty response into an eventual success.
+    # Read at the frame after the click, which the click's result has to reach
+    # (AGENTS.md, "Responsiveness"), before later provider work can turn an initially
+    # empty response into an eventual success. A read in the click itself would see
+    # nothing in Firefox: Playwright's Firefox dispatches a tap's events from its own
+    # script, so the handlers' microtasks run only once the whole tap has dispatched.
     inspect_next.evaluate("""button => button.addEventListener('click', () => {
-      const inspector = button.closest('lf-merge-film').querySelector('.film-inspect');
-      window.firstInspection = {
-        hidden: inspector.hidden,
-        title: inspector.querySelector('strong').textContent,
-      };
+      requestAnimationFrame(() => {
+        const inspector = button.closest('lf-merge-film').querySelector('.film-inspect');
+        window.firstInspection = {
+          hidden: inspector.hidden,
+          title: inspector.querySelector('strong').textContent,
+        };
+      });
     }, {once: true})""")
     inspect_next.scroll_into_view_if_needed()
     inspection_top = inspect_next.bounding_box()["y"]
     inspect_next.tap()
     assert inspect_next.bounding_box()["y"] == pytest.approx(inspection_top, abs=1)
+    page.wait_for_function("window.firstInspection !== undefined")
     assert page.evaluate("firstInspection") == {"hidden": False, "title": labels[0]}
     inspect_next.press("Escape")
     expect(inspector).to_be_hidden()
@@ -67,9 +74,7 @@ def test_merge_film_inspection_has_touch_and_keyboard_routes(browser, serve):
     expect(inspector.locator("strong")).to_have_text("worktree ~/repo.feature")
     details = inspector.bounding_box()
     assert details["y"] >= 0
-    reading_bottom = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).shownWindow().bottom"
-    )
+    reading_bottom = widgets_charts.shown_foot(page)
     assert details["y"] + details["height"] <= reading_bottom
     assert inspect_next.bounding_box()["y"] >= 0
     play = film.locator(".film-play")

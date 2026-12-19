@@ -55,7 +55,7 @@ export const KeyRow = Schema.Struct({
   last: Schema.optional(Schema.Boolean),
   // The browser answers the same press too, as Tab goes on from a list the command closes.
   native: Schema.optional(Schema.Boolean),
-  // It takes the user somewhere (bindings.ts, `travels`).
+  // It takes the user somewhere (key-scopes.ts, `sayRan`).
   travels: Schema.optional(Schema.Boolean),
   // Only where the user is on the scope's own element, not on something within it.
   itself: Schema.optional(Schema.Boolean),

@@ -1,5 +1,4 @@
 import {
-  USER_VIEW_RESTORE_CASES,
   ThreadActions,
   declarationFor,
   getService,
@@ -100,7 +99,6 @@ export const busyWidgets = () =>
 // moves every box it scrolls, and no widget `aria-busy`.
 export const pageSettled = () =>
   moving().length === 0 && !scrolling() && busyWidgets().length === 0;
-export const userViewRestoreCases = () => USER_VIEW_RESTORE_CASES;
 
 const formControl = (/** @type {Element} */ node) =>
   node.ownerDocument.defaultView?.customElements.get(node.localName)?.formAssociated ===
@@ -130,21 +128,14 @@ export function issueNode(initial) {
   return { at: at(node), owned };
 }
 
-/** @param {(typeof USER_VIEW_RESTORE_CASES)[number]} restoreCase */
-export function applyRestoreCase(restoreCase) {
-  localStorage.clear();
-  sessionStorage.clear();
-  const store = restoreCase.store === "session" ? sessionStorage : localStorage;
-  store.setItem(restoreCase.key, restoreCase.value);
-}
-
 // Every post this tab has made to /api/event has ended, the page's error reports
-// among them (`runtime/transport/traffic.js`). A page that has posted nothing paints no ledger.
+// among them, and no gesture's attempt waits to be sent behind one that has
+// (`runtime/transport/traffic.js`). A page that has posted nothing paints no ledger.
 export function sendsAcked() {
   const traffic = document.documentElement.dataset.lfTraffic;
   if (traffic === undefined) return true;
-  const { sends, acked } = JSON.parse(traffic);
-  return sends === acked;
+  const { sends, acked, pending } = JSON.parse(traffic);
+  return sends === acked && pending.length === 0;
 }
 
 // The threads whose messages carry authored markup, whose widgets render only where the

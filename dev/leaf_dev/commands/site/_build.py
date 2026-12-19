@@ -365,7 +365,7 @@ def publish_live_shells(
             "directory": page_dir.relative_to(out).as_posix(),
             "assets": asset_root,
             "kind": kind,
-            "layer": state["layer"]["generation"],
+            "layer": state["layer"]["identity"],
             "state": state_path,
             "states": states,
             # The revision files published beside this release's runtime, which a

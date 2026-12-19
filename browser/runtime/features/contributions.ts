@@ -3,20 +3,21 @@
    as a view (contribution-controls.js). Every change publishes at once to whatever reads
    the contributions through `get` (`followContributions`): the margin's inventory and the
    seats beside widgets in thread messages, which draw it with the rest of the root's
-   draw. A focus asked with an update, or by `focus`, lands on the control a surface
-   stands for the entry once the script that asked has run (`requestControlFocus`). A
-   control lookup in the same script finds the controls already drawn and none about to
-   be. */
+   draw. A focus asked with an update, or by `focus`, is state the surfaces read, and
+   lands on the control a surface shows for the entry once the draw that shows it has
+   committed (`requestControlFocus`). A control lookup in the same script finds the
+   controls already drawn and none about to be. */
 import { followKeys, invalidateKeys, type AtomRead } from "../base/state-atom.js";
 import {
   contributionControl,
-  contributionContains,
   contributionHasCurrentLocation,
   forgetContributionControls,
   requestControlFocus,
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
 import { normalizeContributionReading } from "../base/contribution-model.js";
+import { declarationFor } from "../state/registry.js";
+import { questionScope } from "../state/work/source.js";
 import type {
   ContributionModel,
   ContributionReading,
@@ -31,6 +32,9 @@ type ActivationContext = ActivationRequest & { entry: OwnedEntry };
 type Activate = (activation: string, context: ActivationContext) => unknown;
 export type ContributionOffer = ContributionModel & {
   source: () => ContributionSource;
+  // The key scope of the question the contribution's source asks, where it asks one
+  // (`askedBy`), which every control drawn for it carries among its key scopes.
+  question: string | null;
 };
 export type ContributionSource = {
   key: string;
@@ -44,13 +48,11 @@ export type ContributionSource = {
   registration: ContributionRegistration;
 };
 type ContributionRegistration = {
-  entry: (key: string) => OwnedEntry | null;
   control: (
     key: string,
     surface?: ContributionSurface | null,
     visible?: boolean,
   ) => Element | null;
-  contains: (node: Node | null) => boolean;
   hasCurrentLocation: () => boolean;
   activate: (key: string, context?: ActivationRequest) => boolean;
   activateReading: (id: string) => boolean;
@@ -63,8 +65,19 @@ type ContributionRegistration = {
   unregister: () => void;
 };
 const text = (value: unknown) => String(value ?? "").trim();
+// The question a contribution's source asks, where it is a widget that declares it asks
+// (`awaits`): the scope of that widget's question, `widget:<id>`.
+const askedBy = (source: Element | null) =>
+  source?.id && declarationFor(source)?.awaits
+    ? questionScope(`widget:${source.id}`)
+    : null;
 function readPublication(
-  offered: { key: string; read: () => ReadingOptions; activate: Activate | undefined },
+  offered: {
+    key: string;
+    read: () => ReadingOptions;
+    activate: Activate | undefined;
+    source: () => Element | null;
+  },
   source: () => ContributionSource,
 ) {
   const declared = offered.read();
@@ -79,6 +92,7 @@ function readPublication(
     key: offered.key,
     reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
     source,
+    question: askedBy(offered.source()),
   });
   return { reading, readingActions, model };
 }
@@ -121,7 +135,10 @@ export function registerContribution({
   const sourceOf =
     source === target ? targetOf : typeof source === "function" ? source : () => source;
   const sourceCapability = () => offered;
-  const publication = readPublication({ key: owner, read, activate }, sourceCapability);
+  const publication = readPublication(
+    { key: owner, read, activate, source: sourceOf },
+    sourceCapability,
+  );
 
   const entry = (entryKey: string) =>
     offered.reading.entries.find((candidate) => candidate.key === entryKey) ?? null;
@@ -131,13 +148,7 @@ export function registerContribution({
     visible: boolean = false,
   ) => contributionControl(offered, entryKey, surface, visible);
   const registration: ContributionRegistration = Object.freeze({
-    entry(entryKey) {
-      return entry(text(entryKey));
-    },
     control,
-    contains(node) {
-      return contributionContains(offered, node);
-    },
     hasCurrentLocation() {
       return contributionHasCurrentLocation(offered);
     },
@@ -162,15 +173,14 @@ export function registerContribution({
       return true;
     },
     // Puts the user on the entry's control, saying what moved them (dom/focus.js,
-    // `focusDestination`), once a surface stands it.
+    // `focusDestination`), once a surface shows it.
     focus(entryKey, cause, surface = null) {
-      changed();
       requestControlFocus(offered, text(entryKey), cause, surface);
     },
-    // A focus asked for with an update lands on the control the script's render leaves:
-    // two updates in one script (an undo shown pending, then its publication) render
-    // once rather than painting the step between them. The user is handed across from
-    // what the update replaced, a return.
+    // A focus asked for with an update lands on the control the script's draw leaves:
+    // two updates in one script (an undo shown pending, then its publication) draw once
+    // rather than painting the step between them, and the later ask replaces the
+    // earlier. The user is handed across from what the update replaced, a return.
     update({ focus = null } = {}) {
       publishReading(offered);
       changed();

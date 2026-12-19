@@ -4,8 +4,10 @@ saving and its controls, Enter, and comparing versions."""
 import html
 import re
 import shutil
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import copy_outcomes, draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -13,11 +15,12 @@ from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
     DRAFT_BOXES,
-    DRAWN_GLYPHS,
+    allow_clipboard,
     available_commands,
     caret_truthful_probe,
     compare_with,
     consume_browser_errors,
+    copied_text,
     draft_box_parity_diffs,
     draft_control,
     example_media,
@@ -147,12 +150,11 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
         f"the box opened on {selected!r} rather than the word selected"
     )
 
-    # Closing states both properties in reverse, and the focus half is a question
-    # only because the ✎ is CSS-hidden for as long as the editor is there: #close
-    # reaches for it the instant the editor goes, so a style that hadn't caught up
-    # would drop a keyboard user back at the top of the page.
+    # Closing states both properties in reverse, returning focus to the draft itself so
+    # keyboard users stay in place (Enter copies, Tab reaches Edit) without pinning the
+    # toolbar over line 1.
     page.keyboard.press("Escape")
-    expect(pencil).to_be_focused()
+    expect(page.locator("#draft-ops")).to_be_focused()
     expect(pencil).to_have_attribute("aria-expanded", "false")
     assert page.locator("#draft-ops").bounding_box() == host, (
         "the draft came back from an edit a different shape than it went in"
@@ -620,12 +622,14 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     own, and the buffer CodeMirror puts after a widget let Chromium hang the mark past
     the line's end, where the prose carries the link's words to the next line with
     their mark. With the draft as wide as the link's words but not their mark, opening
-    it leaves the link and the word after it where the prose drew them."""
+    it leaves the link and the word after it where the prose drew them. Chromium
+    carries the whole address to the next line and Firefox only its last part, since
+    Firefox may break an address after a slash."""
     url = serve(
         leaf_page(
             "Draft link mark",
             '<h1>Draft link mark</h1><lf-draft id="ending">'
-            "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
+            "<pre>Read on at https://foo.net/a/bravo tail</pre></lf-draft>"
             '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
             "</pre></lf-draft>",
         )
@@ -643,9 +647,9 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
       const over = body.getBoundingClientRect().right - (end + mark / 2);
       draft.style.width = `${draft.getBoundingClientRect().width - over}px`;
     }""")
-    words = ["Read", "https", "tail"]
+    words = ["Read", "https", "bravo", "tail"]
     shown = draft.evaluate(DRAFT_AS_DRAWN, words)
-    assert shown["https"][1] > shown["Read"][1], shown
+    assert shown["bravo"][1] > shown["Read"][1], shown
     draft_control(page, "edit", "ending").click()
     expect(draft.locator("leaf-text")).to_be_focused()
     rendered(page)
@@ -723,7 +727,7 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
             "images => Promise.all(images.map(image => image.decode()))"
         )
         rendered(page)
-        drawn = draft.evaluate(DRAWN_GLYPHS)
+        drawn = draft_drawing.drawn_glyphs(draft)
         saved_boxes = draft.evaluate(DRAFT_BOXES)
 
         draft.hover()
@@ -736,11 +740,11 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
             arg=draft.element_handle(),
         )
         rendered(page)
-        reopened_end = draft.evaluate(DRAWN_GLYPHS)
+        reopened_end = draft_drawing.drawn_glyphs(draft)
         opened_boxes = draft.evaluate(DRAFT_BOXES)
         editor.evaluate("field => field.setSelectionRange(0, 0)")
         rendered(page)
-        reopened_start = draft.evaluate(DRAWN_GLYPHS)
+        reopened_start = draft_drawing.drawn_glyphs(draft)
 
         assert drawn["glyphs"]
         assert moved_glyphs(drawn, reopened_end, reopened_start) == []
@@ -1136,6 +1140,33 @@ def test_ime_selection_and_blank_line_caret_truthfulness(engine, request, serve)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_caret_before_a_code_chip_stands_where_the_next_letter_lands(
+    engine, request, serve
+):
+    """A collapsed caret just before an inline code span is drawn outside the chip's
+    padding, where the next typed letter lands, mid-line and at a line's start."""
+    source = "Rate `alpha` next.\n\n`beta` opens this line."
+    url = serve(
+        leaf_page(
+            "Draft chip edge",
+            f'<h1>Draft chip edge</h1><lf-draft id="chips"><pre>{source}</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    draft_control(page, "edit", "chips").click()
+    field = page.locator("#chips leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    for at in (source.index("`alpha`"), source.index("`beta`")):
+        field.evaluate("(f, at) => f.setSelectionRange(at, at)", at)
+        rendered(page)
+        assert caret_truthful_probe(page, page.locator("#chips")) is None, at
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_arrow_keys_visit_every_blank_line_of_a_draft(engine, request, serve):
     """Up from a draft's last line visits every line on the way to its first, each
     blank line among them."""
@@ -1262,6 +1293,62 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
         page.keyboard.press("Home")
         landed.append(editor.evaluate("field => field.selectionStart"))
     assert landed == [10, 10, 10]
+
+
+# The source offsets of the code spans whose first letter opens a wrapped row, read from
+# where the editor draws the last letter of the word before each span and the span's
+# first letter.
+ROW_OPENING_SPANS = """async field => {
+  const { EditorView } = await import('/vendor/codemirror.esm.js');
+  const root = window.marginEditorRoots.get(field);
+  const view = EditorView.findFromDOM(root.querySelector('.cm-editor'));
+  const text = view.state.doc.toString();
+  const out = [];
+  for (const { index } of text.matchAll(/ `/g)) {
+    const before = view.coordsAtPos(index - 1, 1), first = view.coordsAtPos(index + 2, 1);
+    if (before && first && first.top >= before.bottom - 2) out.push(index + 1);
+  }
+  return out;
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_end_on_a_row_stops_before_a_code_span_the_next_row_opens(
+    engine, request, serve
+):
+    """The preview hides a code span's opening backtick, so where a span opens the next
+    row, the row's end and the span's first letter stand at the same spot. End took
+    either, by the engine's measure of the row, and a letter typed after the backtick
+    went into the code. End stops before the backtick, so the letter goes before the
+    code."""
+    # Equal-width pairs can put a word at the start of nearly every row.
+    # Vary the span lengths so several wraps land just before a backtick.
+    words = " ".join(f"word{i} `{'x' * i}`" for i in range(1, 25))
+    url = serve(
+        leaf_page(
+            "End", f'<h1>End</h1><lf-draft id="spans"><pre>{words}</pre></lf-draft>'
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    page.set_viewport_size({"width": 900, "height": 1000})
+    draft_control(page, "edit", "spans").click()
+    editor = page.locator("#spans leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+    opens = editor.evaluate(ROW_OPENING_SPANS)
+    assert len(opens) >= 3, opens
+    for tick in opens:
+        # In the word before the span, where the caret reveals no syntax to rewrap the row.
+        editor.evaluate("(field, at) => field.setSelectionRange(at, at)", tick - 3)
+        page.keyboard.press("End")
+        rendered(page)
+        assert editor.evaluate("field => field.selectionStart") == tick
+        page.keyboard.type("Z")
+        assert editor.evaluate("field => field.value").startswith(f"{words[:tick]}Z`")
+        page.keyboard.press("ControlOrMeta+z")
+        expect(editor).to_have_js_property("value", words)
 
 
 def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, serve):
@@ -1414,9 +1501,9 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     browser, serve
 ):
     """A draft lends its question no digits, so a digit typed while focused on the question
-    or in the editor is not a command; the user Tabs to Edit and saves with
-    Mod+Enter. Edit shows before the pointer or a key reaches the box, since it is the
-    way to answer."""
+    or in the editor is not a command; its toolbar stays hidden at rest even on a required
+    draft until hovered or focused via Tab, hides again when opened by keyboard, and
+    Mod+Enter saves cleanly."""
     original = "Keep **this** source editable."
     page = open_page(
         browser,
@@ -1431,8 +1518,9 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     )
     question = page.locator("#note-decision")
     editor = page.locator("#note leaf-text")
+    tools = page.locator("#note .lf-draft-tools")
     edit = draft_control(page, "edit", "note")
-    expect(page.locator("#note .lf-draft-tools")).to_have_css("opacity", "1")
+    expect(tools).to_have_css("opacity", "0")
 
     page.keyboard.press("m")
     expect(question).to_be_focused()
@@ -1442,8 +1530,10 @@ def test_a_draft_in_a_question_takes_no_digits_and_answers_from_its_controls(
     expect(editor).to_have_count(0)
     page.keyboard.press("Tab")
     expect(edit).to_be_focused()
+    expect(tools).to_have_css("opacity", "1")
     page.keyboard.press("Enter")
     expect(editor).to_be_focused()
+    expect(tools).to_have_css("opacity", "0")
     write(editor, "Keep **these** digits: ")
     page.keyboard.type("12")
     saved = "Keep **these** digits: 12"
@@ -1552,11 +1642,21 @@ def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, ser
     page.mouse.up()
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "Keep this source editable. Now")
-    # A move over the words leaves it away; the pointer coming to it brings it back.
+    # A move over the words leaves it away; entering the corner keeps it hidden during
+    # the 150 ms dwell so it never appears before it takes presses, then reveals and arms
+    # it once the pointer has rested there.
     words = page.locator("#note").bounding_box()
     page.mouse.move(words["x"] + 30, words["y"] + words["height"] / 2)
     assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    rendered(page)
+    page.clock.install()
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.mouse.move(box["x"] + box["width"] / 2 + 2, box["y"] + box["height"] / 2)
+    page.clock.run_for(50)
+    assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
+    page.clock.run_for(120)
+    page.clock.resume()
     expect(tools).to_have_css("opacity", "1")
     expect(tools).to_have_css("pointer-events", "auto")
 
@@ -1707,9 +1807,9 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
         f"generated chrome inside the draft dresses as a press: {inside}"
     )
 
-    # Escape returns focus to Edit, which reopens the editor cleanly.
+    # Escape returns focus to the draft itself, and Edit still reopens cleanly.
     page.keyboard.press("Escape")
-    expect(pencil).to_be_focused()
+    expect(draft).to_be_focused()
     pencil.click()
     expect(editor).to_be_visible()
 
@@ -1767,9 +1867,7 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
     )
     expect(second.locator("leaf-text")).to_be_focused()
     assert "Draft kept" not in panel_says(page)
-    # Chromium says so on the console; Firefox says nothing of a refused request.
-    if engine == "browser":
-        consume_browser_errors(page, http_error_console(400))
+    consume_browser_errors(page, http_error_console(400))
 
 
 COPIED_DRAFT = leaf_page(
@@ -1783,49 +1881,49 @@ def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
     """Copy pressed at once after typing takes every word typed, by whichever route the
     user reaches it: the pointer, Tab and then Enter or Space, or a finger."""
     finger = route == "finger"
-    context = browser.new_context(
-        permissions=["clipboard-read", "clipboard-write"],
-        **(
-            {"viewport": {"width": 390, "height": 844}, "has_touch": True}
-            | {"is_mobile": True}
-            if finger
-            else {}
-        ),
+    context = allow_clipboard(
+        browser.new_context(
+            **(
+                {"viewport": {"width": 390, "height": 844}, "has_touch": True}
+                | {"is_mobile": True}
+                if finger
+                else {}
+            ),
+        )
     )
     page = open_page(browser, serve(COPIED_DRAFT), context=context)
     draft_control(page, "edit", "note").click()
     editor = page.locator("#note leaf-text")
     expect(editor).to_be_focused()
-    page.keyboard.type(" Typed now")
-    expect(editor).to_have_js_property("value", "Saved words. Typed now")
     copy = page.locator("#note").get_by_role("button", name="Copy Markdown")
-    if route == "pointer":
-        # Typing put the toolbar away; the pointer comes to Copy and rests there, which
-        # brings it back with its presses (draft.css), and presses at once.
-        box = copy.bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        expect(page.locator("#note .lf-draft-tools")).to_have_css(
-            "pointer-events", "auto"
-        )
-        copy.click()
-    elif finger:
-        copy.tap()
-    else:
-        while not copy.evaluate("c => c === document.activeElement"):
-            page.keyboard.press("Tab")
-        page.keyboard.press("Enter" if route == "Tab, Enter" else " ")
-    wait_for(
-        lambda: page.evaluate("navigator.clipboard.readText()"),
-        lambda text: text == "Saved words. Typed now",
-        failure="Copy never took the words just typed",
-    )
+
+    def type_and_copy():
+        page.keyboard.type(" Typed now")
+        expect(editor).to_have_js_property("value", "Saved words. Typed now")
+        if route == "pointer":
+            # Typing put the toolbar away; the pointer comes to Copy and rests there, which
+            # brings it back with its presses (draft.css), and presses at once.
+            box = copy.bounding_box()
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            expect(page.locator("#note .lf-draft-tools")).to_have_css(
+                "pointer-events", "auto"
+            )
+            copy.click()
+        elif finger:
+            copy.tap()
+        else:
+            while not copy.evaluate("c => c === document.activeElement"):
+                page.keyboard.press("Tab")
+            page.keyboard.press("Enter" if route == "Tab, Enter" else " ")
+
+    assert copied_text(copy, type_and_copy) == "Saved words. Typed now"
 
 
 def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
     """Where Leaf returns the user to a draft after its save, Enter copies its Markdown,
     as Copy does, and Enter in its open editor still starts a new line."""
     page = open_page(browser, serve(COPIED_DRAFT))
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     draft = page.locator("#note")
     draft_control(page, "edit", "note").click()
     editor = draft.locator("leaf-text")
@@ -1845,12 +1943,9 @@ def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
     expect(draft).to_be_focused()
     saved = draft.locator(".lf-draft-body")
     expect(saved).to_contain_text("Second line.")
-    page.keyboard.press("Enter")
-    wait_for(
-        lambda: page.evaluate("navigator.clipboard.readText()"),
-        lambda text: text == saved.get_attribute("data-lf-source-words"),
-        failure="Enter on the draft never copied its Markdown",
-    )
+    copy = draft.get_by_role("button", name="Copy Markdown")
+    copied = copied_text(copy, lambda: page.keyboard.press("Enter"))
+    assert copied == saved.get_attribute("data-lf-source-words")
 
 
 def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
@@ -1866,16 +1961,12 @@ def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
             )
         ),
     )
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    allow_clipboard(page.context)
     block = page.locator("#note .lf-draft-body pre")
     expect(block).to_have_attribute("tabindex", "0")
     block.focus()
-    page.keyboard.press("Enter")
-    wait_for(
-        lambda: page.evaluate("navigator.clipboard.readText()"),
-        lambda text: text.strip() == "print(1)",
-        failure="Enter on the draft's code block never copied just its code",
-    )
+    copy = page.get_by_role("button", name="Copy code", exact=True)
+    assert copied_text(copy, lambda: page.keyboard.press("Enter")).strip() == "print(1)"
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -1899,16 +1990,14 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     write(draft.locator("leaf-text"), "Changed words.")
     # The open editor defers the draft's own drawing, which is no hold of the user's
     # on the page.
-    assert not page.evaluate(
-        "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
-    )
+    assert gestures.drag_is_released(page)
     before = page.locator("#following").bounding_box()
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     press_draft_control(page, "save", "first-draft")
     holding(page, held, 1, "the refused first draft Save")
     expect(draft.locator(".lf-draft-body")).to_have_text("Changed words.")
-    # Edit can't act while the save travels, so the user waits on the draft itself.
+    # Closing the editor returns focus to the draft itself.
     expect(draft).to_be_focused()
     held[0].fulfill(
         status=400, json={"ok": False, "final": True, "error": "refused first edit"}
@@ -1922,10 +2011,9 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     expect(draft_control(page, "cancel", "first-draft")).to_be_visible()
     assert page.locator("#following").bounding_box() == before
     # The refusal is about the editor the words came back to, which no panel field
-    # stands for, so its reason waits in the leaf's menu.
+    # stands for, so its reason waits in the Leaf menu.
     expect_error_waits_in_menu(page, "Update not saved — refused first edit")
-    if engine == "browser":
-        consume_browser_errors(page, http_error_console(400))
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, serve):
@@ -1935,7 +2023,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     unchanged editor without saving, while Discard throws unsent edits away. The box's
     Copy control copies the Markdown source the box shows, the open editor's while it
     stands."""
-    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    context = allow_clipboard(browser.new_context())
     page = open_page(
         browser,
         serve(
@@ -1964,8 +2052,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     expect(draft_control(page, "cancel", "local")).to_be_visible()
     expect(draft.locator("[data-lf-draft-action]:visible")).to_have_count(2)
     copy = draft.get_by_role("button", name="Copy Markdown")
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
+    assert copied_text(copy) == "Unsent `source`."
     draft_control(page, "save", "local").focus()
     with sending(page, "the escape save"):
         page.keyboard.press("Escape")
@@ -1976,13 +2063,12 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     expect(editor).to_have_js_property("value", "Unsent `source`.")
     write(editor, "Changed again.")
     press_draft_control(page, "cancel", "local")
-    expect(edit).to_be_focused()
+    expect(draft).to_be_focused()
     edit.click()
     expect(editor).to_have_js_property("value", "Unsent `source`.")
     page.keyboard.press("Escape")
-    expect(edit).to_be_focused()
-    copy.click()
-    assert page.evaluate("navigator.clipboard.readText()") == "Unsent `source`."
+    expect(draft).to_be_focused()
+    assert copied_text(copy) == "Unsent `source`."
     expect(editor).to_have_count(0)
     edits = [
         e["detail"]["value"]
@@ -2039,10 +2125,10 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     expect_panel_says(page, "Undone: discarded an edit of the draft")
     expect_panel_says(page, "Edit discarded", says=False)
 
-    # Discard, then ⌘Z from the Edit control it lands on.
+    # Discard, then ⌘Z from the draft it lands on.
     press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
-    expect(edit).to_be_focused()
+    expect(page.locator("#note")).to_be_focused()
     page.keyboard.press("ControlOrMeta+z")
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", typed)
@@ -2273,10 +2359,15 @@ def test_unsent_draft_restores_saved_caret_in_a_new_tab_and_save_clears_it(
     assert reopened_editor.evaluate(caret) == [end, end]
 
 
-@pytest.mark.parametrize("android", [False, True])
+# Chrome for Android: its user agent puts CodeMirror on EditContext, which only
+# Chromium has, so Firefox would take Android's paths without it.
+@pytest.mark.parametrize(
+    ("engine", "android"), [("browser", False), ("chromium_browser", True)]
+)
 def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
-    browser, serve, android
+    engine, request, serve, android
 ):
+    browser = request.getfixturevalue(engine)
     context = browser.new_context(
         user_agent=(
             "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 "
@@ -2352,7 +2443,7 @@ def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
     # On the one blank line between two paragraphs.
     editor.evaluate("field => field.setSelectionRange(7, 7)")
     editor.press("Enter")
-    page.keyboard.insert_text("x")
+    page.keyboard.type("x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
     # Before a paragraph's first words: pushes down one line, and Backspace reverses it.
     editor.evaluate("field => field.setSelectionRange(11, 11)")
@@ -2409,9 +2500,7 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(
     browser, serve, subtests
 ):
-    """Copy runs on its shadow button's press, so its reach is the button's: under a
-    finger, a press just past its face copies. A reach on the host would stand over the
-    button and take every press from it.
+    """Under a finger, Copy's reach takes a press just past its face, and it copies.
 
     Under a finger the toolbar stands on the box's bottom border, and each mark's reach
     half a finger's floor above it. The box's padding keeps that reach off the words, so
@@ -2452,10 +2541,7 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         copy = page.locator("#note .lf-draft-tools").get_by_role(
             "button", name="Copy Markdown"
         )
-        copy.evaluate(
-            """c => { window.draftCopy = c; c.presses = 0;
-            for (const t of ['lf-copy', 'lf-copy-error']) c.addEventListener(t, () => c.presses++); }"""
-        )
+        copy_outcomes.hear(copy)
         x, top, bottom = copy.evaluate(
             """c => { const b = c.getBoundingClientRect();
             return [b.left + b.width / 2, b.top, b.bottom]; }"""
@@ -2463,7 +2549,8 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         assert bottom - top < 44, "the face already meets a finger's floor"
         # A mouse press, which Chrome's touch adjustment doesn't move onto the button.
         page.mouse.click(x, top - 4)
-        page.wait_for_function("() => window.draftCopy.presses === 1")
+        copy_outcomes.count.wait(page)
+        assert copy_outcomes.count(page) == 1
         expect(page.locator("#note .lf-draft-edit")).to_have_count(0)
 
 
@@ -2576,7 +2663,7 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     press_draft_control(page, "cancel", "copy")
     expect(editor).to_have_count(0)
     expect(draft.locator(".lf-draft-body")).to_have_text("Original short text.")
-    expect(draft_control(page, "edit", "copy")).to_be_focused()
+    expect(draft).to_be_focused()
     assert draft.bounding_box()["height"] == pytest.approx(before, abs=1)
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=1)
     assert draft.evaluate("d => getComputedStyle(d).clipPath").startswith("inset(")

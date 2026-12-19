@@ -8,8 +8,8 @@
  * boxes to position annotations and shared headers without rearranging the document.
  *
  * `layoutSizes` watches `document.body`'s content-box size without deriving a posture
- * from it. A width change schedules document layout, floating chrome placement,
- * `pageShifted` and `repaint()` in the following animation frame — outside
+ * from it. A width change schedules document layout, floating chrome placement and
+ * `pageShifted` in the following animation frame — outside
  * `ResizeObserver` delivery so a placement changing another watched box cannot create an
  * undelivered-notification loop. A height-only content reflow calls `pageShifted` during
  * observer delivery so page paint follows targets that moved (an image or font landing
@@ -19,14 +19,13 @@
  *
  * `pageScrolled` runs on every scroll event, so each capability it calls writes only
  * what changed (lib/keeps.js). Target paint and the design legend stand in the planes of
- * what carries their targets (readings/target-paint-geometry.js, `paintStand`), where the browser
+ * what carries their targets (readings/target-paint-geometry.js, `paintHomes`), where the browser
  * moves them with every scroll, so a scroll finds nothing to write unless it changed
  * what the paint stands over. `pageShifted` answers layout, which moves the legend's
  * targets too.
  */
 
 import { watchScrolls } from "../dom/arrivals.js";
-import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
@@ -40,7 +39,7 @@ export function createPageGeometry({
   activeActionAnchor,
   refreshBox,
   scheduleMarginCardPosition,
-  syncReactLayout,
+  reactArmed,
 }
 
 
@@ -61,7 +60,7 @@ export function createPageGeometry({
       actionFrame = 0;
     }
     scheduleMarginCardPosition?.();
-    if (syncReactLayout()) return;
+    if (reactArmed()) return;
     refreshBox();
   }
 
@@ -69,7 +68,7 @@ export function createPageGeometry({
     if (actionFrame) return;
     actionFrame = nextRender(() => {
       actionFrame = 0;
-      if (!syncReactLayout()) refreshBox();
+      if (!reactArmed()) refreshBox();
     });
   }
 
@@ -109,22 +108,14 @@ export function createPageGeometry({
           widthFrame = nextRender(() => {
             widthFrame = 0;
             scheduleDocumentLayout();
-            refreshFloatingChrome();
-            shiftPage(true);
+            refreshLayout();
           });
         }
-        repaint();
       } else if (moved) {
         shiftPage();
       }
     }
   });
-
-  const onResize = () => {
-    refreshFloatingChrome();
-    shiftPage(true);
-    repaint();
-  };
 
   function mount() {
     if (mounted) return;
@@ -132,7 +123,7 @@ export function createPageGeometry({
     // boards and code blocks, and scrollers inside a widget's shadow stage.
     mounted = watchScrolls(() => pageScrolled());
     document.addEventListener(LAYOUT, pageShifted);
-    addEventListener("resize", onResize, { passive: true });
+    addEventListener("resize", refreshLayout, { passive: true });
     layoutSizes.observe(document.body);
   }
 
@@ -141,7 +132,7 @@ export function createPageGeometry({
     mounted();
     mounted = null;
     document.removeEventListener(LAYOUT, pageShifted);
-    globalThis.removeEventListener("resize", onResize);
+    globalThis.removeEventListener("resize", refreshLayout);
     layoutSizes.disconnect();
     if (actionFrame) cancelRender(actionFrame);
     actionFrame = 0;

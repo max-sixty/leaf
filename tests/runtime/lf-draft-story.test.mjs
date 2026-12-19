@@ -15,7 +15,6 @@ import {
   FocusDraft,
   RestTyping,
 } from "../../packages/default/widgets/lf-draft.js";
-import { settleHtmlCommands } from "./story-commands.mjs";
 
 const props = {
   id: "plan",
@@ -31,7 +30,6 @@ const rest = {
   failed: false,
   confirming: false,
   typing: false,
-  pointed: false,
   hovering: false,
   armed: false,
   fold: null,
@@ -68,8 +66,8 @@ const opened = {
 const type = (/** @type {any} */ s, /** @type {string} */ text) =>
   s.send({ _tag: "TypedInEditor", text }).keepPending(RestTyping);
 
-/** The user saves "New words" from the editor they are in, which closes. Edit can't
- *  act while the save travels, so they wait on the draft itself. */
+/** The user saves "New words" from the editor they are in, which closes and returns
+ *  focus to the draft itself. */
 const save = (/** @type {any} */ s) =>
   open(s)
     .send({
@@ -130,9 +128,7 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
     type(open(s), "Old word");
     assert.deepEqual(s.model, { ...opened, text: "Old word", typing: true });
-    s.send({ _tag: "PointedAtTools" });
-    assert.equal(s.model.pointed, true);
-    // Resting on the tools gives them presses, and the output the words typed.
+    // Resting on the tools reveals and arms them, and gives the output the words typed.
     s.send({ _tag: "KeptTools" });
     assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
@@ -261,18 +257,17 @@ test("the saved confirmation clears on reopen, refusal, or timer and skips uncha
 test("closing the editor gives the toolbar back at rest", () =>
   story((s) => {
     type(open(s), "Old word")
-      .send({ _tag: "PointedAtTools" })
       .send({ _tag: "ClosedEditor", focused: false, fold: null })
       .resolve(RestTyping, { _tag: "RestedTyping" });
     assert.deepEqual(s.model, rest);
   }));
 
-test("closing the editor the user is in puts them on Edit", () =>
+test("closing the editor the user is in returns focus to the draft", () =>
   story((s) => {
-    open(s).send({ _tag: "ClosedEditor", focused: true, fold: null });
-    assert.deepEqual(settleHtmlCommands(s), [
-      ["HtmlCommand.focus", "Draft.mark[edit]"],
-    ]);
+    open(s)
+      .send({ _tag: "ClosedEditor", focused: true, fold: null })
+      .expectExact(FocusDraft.make())
+      .resolve(FocusDraft, Component.noop);
   }));
 
 test("a discard by pointer folds the draft back from the height the editor took", () =>

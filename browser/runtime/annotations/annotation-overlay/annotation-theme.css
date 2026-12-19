@@ -121,20 +121,30 @@
   --lf-margin-entry: max(26px, var(--lf-aim-floor));
 }
 @media (pointer: coarse) {
-  .lf-margin-cluster[data-lf-place="pin"] .lf-margin-marker {
+  /* Under a finger each pin's reach margin already reserves 44px around its 26px face,
+     so an extra cluster gap only pushes paired pins (such as Accept/Reject) apart. */
+  .lf-margin-cluster[data-lf-place="pin"],
+  .lf-margin-cluster[data-lf-place="pin"] > .lf-margin-options {
+    gap: 0;
+  }
+  .lf-margin-cluster[data-lf-place="pin"] .lf-margin-entry {
     --lf-margin-entry: 26px;
     position: relative;
     --lf-pin-reach-room: calc((var(--lf-aim-floor) - var(--lf-margin-entry)) / 2);
     margin: var(--lf-pin-reach-room);
-    /* At the row's end, its focus-ring padding already reserves part of the reach. */
-    &:nth-last-child(1 of :not([hidden])) {
-      margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
-    }
     min-width: var(--lf-margin-entry);
     min-height: var(--lf-margin-entry);
     &::after {
       content: "";
     }
+  }
+  /* At the row's end, its focus-ring padding already reserves part of the reach. */
+  .lf-margin-cluster[data-lf-place="pin"]
+    > .lf-margin-entry:nth-last-child(1 of :not([hidden])),
+  .lf-margin-cluster[data-lf-place="pin"]
+    > .lf-margin-options:nth-last-child(1 of :not([hidden]))
+    > .lf-margin-entry:nth-last-child(1 of :not([hidden])) {
+    margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
   }
 }
 .lf-margin-receipt {

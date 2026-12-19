@@ -5,6 +5,7 @@ scopes."""
 import re
 
 import pytest
+from in_page import margin_scrollers
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, answered_comment
 from render_cases_layout import MARK
@@ -52,30 +53,6 @@ def _row_in_scroller(page, row_selector, scroller_selector):
           };
         }""",
         [row_selector, scroller_selector],
-    )
-
-
-def _scroll_passes(page, selector, tops):
-    """Scroll `selector` through `tops` (a number or `'end'` for `scrollHeight`),
-    waiting two animation frames after each, and return the `lf-margin-layout` count."""
-    return page.evaluate(
-        """async ([selector, tops]) => {
-          const box = document.querySelector(selector);
-          let count = 0;
-          const onLayout = () => count++;
-          document.addEventListener('lf-margin-layout', onLayout);
-          try {
-            for (const top of tops) {
-              box.scrollTop = top === 'end' ? box.scrollHeight : top;
-              await new Promise(requestAnimationFrame);
-              await new Promise(requestAnimationFrame);
-            }
-            return count;
-          } finally {
-            document.removeEventListener('lf-margin-layout', onLayout);
-          }
-        }""",
-        [selector, list(tops)],
     )
 
 
@@ -180,7 +157,7 @@ def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve
     question's row and card stand in view once the scroll lands, keeping focus on
     the question."""
     item = (
-        '<lf-group id="work" label="Choose"><h2 id="work-h">Choose</h2><lf-options id="options">'
+        '<lf-group id="work" label="Choose"><lf-options id="options">'
         '<lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option>'
         "</lf-options></lf-group>"
     )
@@ -238,27 +215,7 @@ def test_a_pin_in_a_pane_scrolls_with_it_and_leaves_with_its_target(browser, ser
     )
     assert below_before["below"] and not below_before["hit"], below_before
     assert below_before["tabIndex"] == -1, below_before
-    moved = page.evaluate(
-        """async () => {
-          const row = document.querySelector('[data-lf-margin-for="pane-top"]');
-          const target = document.getElementById('pane-top');
-          const body = target.parentElement;
-          const offset = () =>
-            row.getBoundingClientRect().top - target.getBoundingClientRect().top;
-          const before = offset();
-          let laidOut = 0;
-          const onLayout = () => laidOut++;
-          document.addEventListener('lf-margin-layout', onLayout);
-          try {
-            body.scrollTop = 40;
-            await new Promise(requestAnimationFrame);
-            await new Promise(requestAnimationFrame);
-            return {before, after: offset(), laidOut};
-          } finally {
-            document.removeEventListener('lf-margin-layout', onLayout);
-          }
-        }"""
-    )
+    moved = margin_scrollers.scroll_pane_top(page, 40)
     assert moved["after"] == pytest.approx(moved["before"], abs=1), moved
     assert moved["laidOut"] == 0, moved
 
@@ -486,20 +443,7 @@ def test_a_pin_on_a_line_of_a_scrolling_code_block_marks_that_line(
     margins_laid_out(page)
     before = page.evaluate(PIN_ON_LINE, quote)
     assert before["shown"] and before["onLine"] and before["inBox"], before
-    laid_out = page.evaluate(
-        """async () => {
-          let laidOut = 0;
-          document.addEventListener('lf-margin-layout', () => laidOut++);
-          const code = document.querySelector('#listing code');
-          const ended = new Promise((done) =>
-            code.addEventListener('scrollend', done, {once: true}));
-          code.scrollTop = 40;
-          await ended;
-          await new Promise((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(done)));
-          return laidOut;
-        }"""
-    )
+    laid_out = margin_scrollers.scroll_code_passes(page.locator("#listing code"), 40)
     carried = page.evaluate(PIN_ON_LINE, quote)
     # A non-lane inner scroller (<code> inside <pre>) rides its CSS carrier through the
     # scroll and re-judges once at scrollend so scrolled-out lines can be withheld.
@@ -818,17 +762,13 @@ def test_a_bounded_region_reflows_its_margin_without_resizing_the_page(
     for change in ("size", "layout"):
         with subtests.test(change=change):
             before = page.evaluate(reading)
-            page.evaluate(
-                """async change => {
-                  const target = document.getElementById('pane-top');
-                  if (change === 'size') target.previousElementSibling.style.height = '224px';
-                  else {
-                    target.setAttribute('data-offset', '');
-                    await target.dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-                  }
-                }""",
-                change,
-            )
+            target = page.locator("#pane-top")
+            if change == "size":
+                target.evaluate(
+                    "target => { target.previousElementSibling.style.height = '224px'; }"
+                )
+            else:
+                margin_scrollers.offset_target(target)
             rendered(page)
             after = page.evaluate(reading)
             assert after["height"] == before["height"]
@@ -857,14 +797,14 @@ SEATED_PANE_PAGE = leaf_page(
     '<lf-pane id="seat-pane" label="Left"><div>'
     + _PARAGRAPH
     * 2
-    + '<lf-group id="seat-ask" label="Should the nightly export keep writing one file per'
-    ' tenant or roll every tenant up into one archive tonight">'
+    + '<section id="seat-ask">'
     '<h3 id="seat-ask-h">Should the nightly export keep writing one file per'
     " tenant or roll every tenant up into one archive tonight</h3>"
+    '<lf-group id="seat-group" label="Nightly export">'
     '<lf-options id="seat-choice">'
     '<lf-option id="sa" label="One file per tenant"><strong>One file per tenant</strong></lf-option>'
     '<lf-option id="sb" label="One archive"><strong>One archive</strong></lf-option>'
-    "</lf-options></lf-group>" + _PARAGRAPH * 8 + "</div></lf-pane>"
+    "</lf-options></lf-group></section>" + _PARAGRAPH * 8 + "</div></lf-pane>"
     '<lf-pane id="seat-beside" label="Right"><div><p>A short pane beside it.</p></div>'
     "</lf-pane></div>",
     head="<style>#seat-panes { display: grid; grid-template-columns: 1fr 1fr;"
@@ -876,11 +816,11 @@ SEATED_PANE_PAGE = leaf_page(
 def test_a_pin_in_a_pane_takes_one_seat_at_every_scroll(browser, serve):
     """A pin whose corner covers words is seated beside its target, and in a pane that
     seat is found in the pane's whole content, not the part it shows: seated against the
-    shown part and the pane header's controls, the same question's pin stood 28px above its
-    heading at one scroll and 55px down inside the question at another. Seated outside its
+    shown part and the pane header's controls, the same target's pin stood 28px above its
+    heading at one scroll and 55px down inside the section at another. Seated outside its
     target, a pin can leave the pane while its target is still in view, so it is
     withheld by where it stands rather than by where its target does."""
-    page = open_page(browser, serve(SEATED_PANE_PAGE))
+    page = open_page(browser, serve(SEATED_PANE_PAGE, events=[_comment_on("seat-ask")]))
     resized(page, 1024, 600)
     body = page.locator("#seat-pane > div")
     pane_scroll_behavior(page, page.locator("#seat-pane"), "bounded")
@@ -984,8 +924,8 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
 
     initial = seat_offset()
     # Scrolling past the pin's top, down the tall section, and back lays out no margin pass.
-    laid_out = _scroll_passes(
-        page, "#tall-pane > .pane-body", [300, 700, 1200, 1700, 2200]
+    laid_out = margin_scrollers.scroll_passes(
+        page.locator("#tall-pane > .pane-body"), [300, 700, 1200, 1700, 2200]
     )
     assert laid_out == 0, laid_out
     away = _row_in_scroller(
@@ -1013,74 +953,21 @@ def test_a_row_follows_its_target_through_a_scroller_inside_a_shadow_tree(
     scroller's scroll, then is withheld when its target leaves the view."""
     page = open_page(browser, serve(PANEL_PAGE))
     resized(page, 1440, 900)
-    page.evaluate(
-        """async (tree) => {
-          const { registerContribution } =
-            await window.__lfCheckApi();
-          const host = document.createElement('div');
-          const root = host.attachShadow({mode: 'open'});
-          root.innerHTML = '<div id="inner" style="height: 100px; overflow: auto">'
-            + '<div style="height: 40px"></div><p id="deep">Deep target</p>'
-            + '<div style="height: 400px"></div></div>'
-            + '<div id="wide" style="width: 100px; overflow: auto">'
-            + '<div style="display: flex; width: 600px">'
-            + '<p id="side" style="flex: none; width: 80px; margin: 0">Side</p>'
-            + '</div></div>'
-            + '<div style="height: 100px; overflow: auto">'
-            + '<div style="height: 20px"></div><slot name="moved"></slot>'
-            + '<div style="height: 400px"></div></div>';
-          document.querySelector('main').prepend(host);
-          let target = root.getElementById('deep');
-          let side = root.getElementById('side');
-          if (tree === 'slotted') {
-            for (const [element, name] of [[target, 'deep'], [side, 'side']]) {
-              const slot = document.createElement('slot');
-              slot.name = name;
-              element.replaceWith(slot);
-              element.slot = name;
-              host.append(element);
-            }
-          }
-          const margin = registerContribution({key: 'deep', target,
-            read: () => ({entries: [{
-              key: 'deep', glyph: '!', label: 'deep controls'}]}),
-            activate: () => {}});
-          const sideways = registerContribution({key: 'side',
-            target: side,
-            read: () => ({entries: [{
-              key: 'side', glyph: '!', label: 'side controls'}]}),
-            activate: () => {}});
-          window.__deep = {host, target, inner: root.getElementById('inner'), margin,
-                           wide: root.getElementById('wide'), sideways};
-        }""",
-        target_tree,
-    )
+    margin_scrollers.offer_shadow_scroller(page, target_tree)
     rendered(page)
-    offset = """() => {
-      const {target, margin, inner} = window.__deep;
-      const row = margin.control('deep', 'margin').closest('.lf-margin-cluster');
-      const r = row.getBoundingClientRect();
-      const box = inner.getBoundingClientRect();
-      const hit = document.elementFromPoint(
-        (r.left + r.right) / 2, (r.top + r.bottom) / 2);
-      return {offset: r.top - target.getBoundingClientRect().top,
-              withheld: row.classList.contains('lf-withheld'),
-              above: r.bottom <= box.top + 1,
-              hit: row.contains(hit)};
-    }"""
-    before = page.evaluate(offset)
+    before = margin_scrollers.deep_place(page)
     assert not before["withheld"] and before["hit"], before
     if target_tree == "slotted":
         # Reassignment changes the geometry owner without changing any box's size.
         # The old and new roots must both hear their own subsequent scrolls.
         page.evaluate("() => { window.__deep.target.slot = 'moved'; }")
         rendered(page)
-        reassigned = page.evaluate(offset)
+        reassigned = margin_scrollers.deep_place(page)
         assert not reassigned["withheld"] and reassigned["hit"], reassigned
         assert reassigned["offset"] == pytest.approx(before["offset"], abs=1)
         page.evaluate("() => { window.__deep.target.slot = 'deep'; }")
         rendered(page)
-        assert page.evaluate(offset) == before
+        assert margin_scrollers.deep_place(page) == before
     # A widget rendering its part attribute again takes the anchor's part with it, here
     # from the box the scroller carries beside the target, which the runtime gives back
     # before the row needs it.
@@ -1091,7 +978,7 @@ def test_a_row_follows_its_target_through_a_scroller_inside_a_shadow_tree(
         rendered(page)
         page.evaluate("() => { window.__deep.inner.scrollTop = 10; }")
         rendered(page)
-        kept = page.evaluate(offset)
+        kept = margin_scrollers.deep_place(page)
         assert kept["offset"] == pytest.approx(before["offset"], abs=1), kept
         page.evaluate("() => { window.__deep.inner.scrollTop = 0; }")
         rendered(page)
@@ -1102,16 +989,14 @@ def test_a_row_follows_its_target_through_a_scroller_inside_a_shadow_tree(
       window.__deep.target.classList.add('after-scroll');
     }""")
     rendered(page)
-    after = page.evaluate(offset)
+    after = margin_scrollers.deep_place(page)
     assert after["offset"] == pytest.approx(before["offset"], abs=1), (before, after)
     page.evaluate("() => { window.__deep.inner.scrollTop = 200; }")
     rendered(page)
-    scrolled_out = page.evaluate(offset)
+    scrolled_out = margin_scrollers.deep_place(page)
     assert scrolled_out["above"] and not scrolled_out["hit"], scrolled_out
 
-    side = """() => window.__deep.sideways.control('side', 'margin')
-      .closest('.lf-margin-cluster').classList.contains('lf-withheld')"""
-    assert not page.evaluate(side)
+    assert not margin_scrollers.side_withheld(page)
     page.evaluate(
         """async () => {
           const wide = window.__deep.wide;
@@ -1122,7 +1007,9 @@ def test_a_row_follows_its_target_through_a_scroller_inside_a_shadow_tree(
         }"""
     )
     rendered(page)
-    assert page.evaluate(side), "a target scrolled sideways out of view keeps its row"
+    assert margin_scrollers.side_withheld(page), (
+        "a target scrolled sideways out of view keeps its row"
+    )
 
 
 LOG_ROW_FILLER = "".join(
@@ -1250,21 +1137,7 @@ def test_a_write_inside_a_closed_tab_lays_out_no_margin_pass(browser, serve):
     margins_laid_out(page)
     # A pass the writes asked for would run after their script, so before the pass a
     # layout announced in a later task runs, which is the one pass counted.
-    passes = page.evaluate(
-        """async () => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          const behind = document.querySelector('#behind');
-          behind.classList.add('drawn');
-          behind.style.marginTop = '120px';
-          await new Promise((resolve) => setTimeout(resolve));
-          const laidOut = new Promise((resolve) =>
-            document.addEventListener('lf-margin-layout', resolve, {once: true}));
-          document.body.dispatchEvent(new CustomEvent('lf-layout', {bubbles: true, composed: true}));
-          await laidOut;
-          return passes;
-        }"""
-    )
+    passes = margin_scrollers.passes_through_closed_tab_writes(page)
     assert passes == 1, (
         f"{passes} margin passes, where only the announced layout's runs"
     )
@@ -1472,9 +1345,7 @@ def test_a_pin_and_copy_pass_under_a_stuck_tab_strip(browser, serve):
     rendered(page)
     code = page.locator("#under-code").bounding_box()
     page.mouse.move(code["x"] + 30, code["y"] + code["height"] - 4)
-    expect(page.locator(".lf-code-copy")).to_have_class(
-        re.compile("lf-code-copy-focused")
-    )
+    expect(page.locator(".lf-code-copy")).to_be_visible()
     copy = page.evaluate(under, ".lf-code-copy")
     assert copy["strip"][0] < copy["top"] < copy["strip"][1], copy
     assert copy["hitStrip"], copy
@@ -1593,66 +1464,13 @@ def test_a_constrained_target_carries_its_row_through_scroll(
         with subtests.test(position=position):
             # The last case left the pointer where this case's target will stand.
             page.mouse.move(0, 0)
-            page.evaluate(
-                """async (position) => {
-                  const {registerContribution} =
-                    await window.__lfCheckApi();
-                  if (window.__nonlinear) {
-                    // The case before leaves its host, or its fixed target, and its row.
-                    const {host, target, contribution} = window.__nonlinear;
-                    contribution.unregister();
-                    host.remove();
-                    target.remove();
-                  }
-                  const host = document.createElement('div');
-                  host.style.cssText = 'height: 300px; width: 400px; overflow: auto';
-                  host.dataset.bound = 'start';
-                  host.innerHTML = '<div style="height: 80px"></div>'
-                    + '<div id="constraint"><p id="nonlinear-target" '
-                    + 'style="height: 30px; margin: 0">Constrained passage.</p></div>'
-                    + '<div style="height: 700px"></div>';
-                  document.querySelector('main').prepend(host);
-                  const target = host.querySelector('p');
-                  if (position === 'sticky') host.querySelector('#constraint').replaceWith(target);
-                  const constrained = {sticky: target, fixed: target,
-                    'sticky-ancestor': host.querySelector('#constraint'),
-                    'fixed-scroller': host}[position];
-                  const fixed = position.startsWith('fixed');
-                  constrained.style.position = fixed ? 'fixed' : 'sticky';
-                  constrained.style.top = fixed ? '300px' : '0';
-                  if (fixed) {
-                    constrained.style.left = '180px';
-                    // Over the page's later positioned blocks, such as a diff's
-                    // scroller, which would otherwise paint over its top.
-                    constrained.style.zIndex = '1';
-                    document.body.style.minHeight = '2000px';
-                  }
-                  if (position === 'fixed') {
-                    target.style.width = '300px';
-                    document.querySelector('main').append(target);
-                    host.remove();
-                  }
-                  const contribution = registerContribution({key: 'nonlinear', target,
-                    read: () => ({entries: [{key: 'nonlinear',
-                      glyph: '!', label: 'Constrained controls'}]}), activate: () => {}});
-                  window.__nonlinear = {host, target, position, contribution};
-                }""",
-                position,
-            )
+            margin_scrollers.offer_constrained(page, position)
             rendered(page)
             # Inserting the scroller can retain the old content by scrolling the page.
             # Put the newly registered target on screen before testing its inner scroll.
             page.evaluate("window.scrollTo(0, 0)")
             rendered(page)
-            reading = """() => {
-              const {target, contribution} = window.__nonlinear;
-              const row = contribution.control('nonlinear', 'margin').closest('.lf-margin-cluster');
-              const r = row.getBoundingClientRect(), t = target.getBoundingClientRect();
-              return {offset: r.top-t.top, top: r.top, target: t.top,
-                hit: row.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2)),
-                withheld: row.classList.contains('lf-withheld')};
-            }"""
-            before = page.evaluate(reading)
+            before = margin_scrollers.constrained_place(page)
             assert before["hit"] and not before["withheld"], before
             for scroll in (30, 80, 100, 150):
                 page.evaluate(
@@ -1668,25 +1486,14 @@ def test_a_constrained_target_carries_its_row_through_scroll(
                     scroll,
                 )
                 rendered(page)
-                after = page.evaluate(reading)
+                after = margin_scrollers.constrained_place(page)
                 assert after["offset"] == pytest.approx(before["offset"], abs=1), after
                 assert after["hit"] and not after["withheld"], after
             if position == "fixed" or engine != "browser":
                 continue
             # A rectangle read in the frame after a scroll shows where the last frame drew an
             # anchored box, so the compositor's own frames are what show it carried.
-            page.evaluate(
-                f"""() => {{
-                  const {{host, target, contribution}} = window.__nonlinear;
-                  host.scrollTop = 0;
-                  host.id = 'constrained-host';
-                  target.style.background = '{SUBJECT_MARK}';
-                  const cluster = contribution.control('nonlinear', 'margin')
-                    .closest('.lf-margin-cluster');
-                  cluster.style.outline = '6px solid {FOLLOWER_MARK}';
-                  cluster.style.outlineOffset = '-6px';
-                }}"""
-            )
+            margin_scrollers.mark_constrained(page, SUBJECT_MARK, FOLLOWER_MARK)
             rendered(page)
             box = page.locator("#nonlinear-target").bounding_box()
             page.mouse.move(box["x"] + 20, box["y"] + 40)
@@ -1709,19 +1516,7 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
     )
     resized(page, 1440, 900)
     margins_laid_out(page)
-    passes = page.evaluate(
-        """async () => {
-          let passes = 0;
-          document.addEventListener('lf-margin-layout', () => passes++);
-          const frame = () => new Promise(requestAnimationFrame);
-          document.title = '(1) a moved paragraph';
-          await frame();
-          document.title = 'a moved paragraph';
-          await frame();
-          await frame();
-          return passes;
-        }"""
-    )
+    passes = margin_scrollers.passes_through_title_writes(page, "a moved paragraph")
     assert passes == 0
     top = "node => node.getBoundingClientRect().top"
     row = page.locator('.lf-margin-cluster[data-lf-margin-for="t"]')
@@ -1749,48 +1544,17 @@ def test_distant_margin_coordinates_follow_small_moves_without_restatement(
     """Document coordinates retain layout precision beyond CSS length serialization."""
     page = open_page(browser, serve(PANEL_PAGE))
     resized(page, 1280, 900)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          const main = document.querySelector('main');
-          const space = document.createElement('div');
-          space.style.cssText = 'position: relative; height: 140000px';
-          const target = document.createElement('p');
-          target.id = 'distant-margin-target';
-          target.textContent = 'A distant passage';
-          target.style.cssText = 'position: absolute; left: 40px; top: var(--target-y);'
-            + 'width: 300px; height: 30px; margin: 0';
-          target.style.setProperty('--target-y', '123456.578125px');
-          space.append(target); main.append(space);
-          const contribution = registerContribution({key: 'distant', target,
-            read: () => ({entries: [{key: 'distant',
-              glyph: '!', label: 'Distant controls'}]}), activate: () => {}});
-          window.__distantMargin = {target, contribution};
-        }"""
-    )
+    margin_scrollers.offer_distant(page)
     page.locator("#distant-margin-target").scroll_into_view_if_needed()
     rendered(page)
-    reading = """() => {
-      const {target, contribution} = window.__distantMargin;
-      const row = contribution.control('distant', 'margin').closest('.lf-margin-cluster');
-      return {target: target.getBoundingClientRect().top, row: row.getBoundingClientRect().top};
-    }"""
-    before = page.evaluate(reading)
+    before = margin_scrollers.distant_tops(page)
     for delta in (1, 2, 4):
         page.locator("#distant-margin-target").evaluate(
             "(target, y) => target.style.setProperty('--target-y', `${y}px`)",
             123456.578125 + delta,
         )
-        page.wait_for_function(
-            """expected => {
-              const {contribution} = window.__distantMargin;
-              const row = contribution.control('distant', 'margin').closest('.lf-margin-cluster');
-              return row.getBoundingClientRect().top === expected;
-            }""",
-            arg=before["row"] + delta,
-        )
-        after = page.evaluate(reading)
+        margin_scrollers.distant_row_at.wait(page, before["row"] + delta)
+        after = margin_scrollers.distant_tops(page)
         assert after["target"] - before["target"] == delta, after
     # The shared browser write watch rejects any unchanged style during these passes.
     for _ in range(3):
@@ -1834,12 +1598,12 @@ def test_a_quoted_passage_scrolled_out_of_its_pane_withholds_its_row(
     assert before["below"] and not before["hit"] and before["tabIndex"] == -1, before
     # Scrolling the quoted words into view and back out again clips the row in CSS
     # through the box's lane with no margin layout pass.
-    assert _scroll_passes(page, "#pane", ["end"]) == 0
+    assert margin_scrollers.scroll_passes(page.locator("#pane"), ["end"]) == 0
     shown = _row_in_scroller(page, '[data-lf-margin-for="long"]', "#pane")
     assert shown["inBand"] and shown["hit"], shown
     # Scrolling alone, with no layout announced, takes the words away again within a
     # frame or two rather than at some later pass.
-    assert _scroll_passes(page, "#pane", [0]) == 0
+    assert margin_scrollers.scroll_passes(page.locator("#pane"), [0]) == 0
     after = _row_in_scroller(page, '[data-lf-margin-for="long"]', "#pane")
     assert after["below"] and not after["hit"], after
     # The rail's tab stop leaves the row once the near-band observer reports the

@@ -22,14 +22,16 @@ import {
   PanelSearchField,
   PanelWalk,
   PresentView,
-  ReturnToLeaf,
   panelWalkModel,
+  SettleThreads,
 } from "/runtime/panel/panel-view.js";
+import { drawPanel, FloatingPanel } from "/runtime/panel/panel-host.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
-import { PanelSeat } from "/runtime/panel/panel-trigger.js";
+import { PanelSeat } from "/runtime/panel/leaf-icon.js";
+import { settled } from "./keyboard-host.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
@@ -105,11 +107,10 @@ const scene = (props, steps) =>
     s.expectMount(
       PanelWalk({
         openingKey: props.stage?.openingKey ?? null,
-        stops: walkModel.stops,
+        walkable: walkModel.stops.length > 0,
         rovingKeys: walkModel.rovingKeys,
         defaultAtKey: walkModel.defaultAtKey,
-        landingKeys: props.stage?.landingKeys ?? [],
-        walk: null,
+        walkTo: null,
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
@@ -124,6 +125,17 @@ const story = (props, steps) =>
   Effect.gen(function* () {
     return steps(yield* Story.make(FloatingPanelView, props));
   }).pipe(Effect.scoped, Effect.runSync);
+
+// The stops the list walk's steps sent so far land on (`LandOnStop`), each settled.
+const landings = (s) =>
+  [...s.pending].flatMap(({ command }) => {
+    if (command.name !== "FloatingPanel.landOnStop") return [];
+    s.resolve(command, Component.noop);
+    return [command.args.key];
+  });
+// The stop a step of the list walk lands on, or undefined where it lands nowhere.
+const walked = (s, binding, from) =>
+  landings(s.send({ _tag: "Walked", binding, from }))[0];
 
 test("initial drawing renders the panel host, empty editor seat, and dock row", () =>
   scene(baseProps(), (s) => {
@@ -421,7 +433,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.emitted({ _tag: "ToggledExpand" });
       s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
       s.emitted({ _tag: "PressedLeaf" });
-      s.click(HtmlLocator.role("button", { name: "Fold to the leaf" }));
+      s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
       s.emitted({ _tag: "PressedMinimize" });
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       s.emitted({ _tag: "PressedTab", tab: "threads" });
@@ -463,7 +475,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
   );
   try {
     const headBtn = host.querySelector(".lf-fp-head-expand");
-    const rowBtn = host.querySelector(".lf-fp-row > .lf-fp-expand");
+    const rowBtn = host.querySelector(".lf-fp-expand");
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
     assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
     assert.equal(
@@ -678,8 +690,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
       });
     },
   );
-  // Mounted root renders an open view and the notice of joining threads, which a press
-  // shows, and runs PresentView's mountView cleanup.
+  // Mounted root renders an open view and the notice of joining threads, whose press
+  // settles Threads' list as the notice says (`SettleThreads`), and runs PresentView's
+  // mountView cleanup.
   const host = document.createElement("div");
   let mountedViews = 0;
   let unmountedViews = 0;
@@ -695,7 +708,12 @@ test("renders Menu and Threads views inline and emits their events directly", as
     baseProps({
       resolved: true,
       callbacks,
-      joinedNotice: { text: "1 new", label: "1 new thread" },
+      joinedNotice: {
+        text: "1 new",
+        label: "1 thread resolved",
+        keys: ["t-1"],
+        inResolved: true,
+      },
       stage: {
         openingKey: "4",
         route: "errors",
@@ -709,9 +727,18 @@ test("renders Menu and Threads views inline and emits their events directly", as
     }),
   );
   const emitted = [];
-  const root = mountChrome(FloatingPanelView, host, props.atom, {
-    onEmit: (event) => emitted.push(event._tag),
-  });
+  const settles = [];
+  const root = mountChrome(
+    Component.provide(
+      FloatingPanelView,
+      SettleThreads.toLayer(({ inResolved }) =>
+        Effect.sync(() => settles.push(inResolved)),
+      ),
+    ),
+    host,
+    props.atom,
+    { onEmit: (event) => emitted.push(event._tag) },
+  );
   try {
     assert.equal(mountedViews, 1);
     assert.equal(unmountedViews, 0);
@@ -719,7 +746,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
     const joined = host.querySelector(".lf-fp-joined .lf-thread-news");
     assert.equal(joined?.textContent, "1 new");
     joined.click();
-    assert.deepEqual(emitted, ["PressedJoined"]);
+    await root.committed();
+    assert.deepEqual(settles, [true]);
+    assert.deepEqual(emitted, []);
     // Switching to another opening unmounts the previous view.
     props.set(
       baseProps({
@@ -780,6 +809,31 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
   );
 });
 
+test("leaf cleared confirmation reuses the count badge for a check mark", () => {
+  scene(
+    baseProps({
+      badges: {
+        unseen: false,
+        news: 0,
+        newsOnUser: false,
+        kept: 0,
+        onUser: 0,
+        cleared: true,
+      },
+    }),
+    (s) => {
+      const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      const badge = s.get(Locator.attr("class", "lf-fp-badge lf-badge-count"));
+      assert.equal(leaf.attrs["data-lf-cleared"], "");
+      assert.equal(badge.attrs["data-lf-shown"], "");
+      assert.equal(
+        s.get(Locator.attr("data-lf-icon", "check")).attrs["data-lf-icon"],
+        "check",
+      );
+    },
+  );
+});
+
 test("story: list walk skips rules, disabled menu rows, and folded items", () => {
   story(
     baseProps({
@@ -832,8 +886,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
       },
     }),
     (s) => {
-      const walk = (binding, from) =>
-        s.send({ _tag: "Walked", binding, from }).model.walk?.key;
+      const walk = (binding, from) => walked(s, binding, from);
       assert.deepEqual(
         [
           walk("ArrowDown", null),
@@ -912,10 +965,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
       "t-open",
       "group:resolved",
     ]);
-    assert.equal(
-      s.send({ _tag: "Walked", binding: "End", from: null }).model.walk?.key,
-      "group:resolved",
-    );
+    assert.equal(walked(s, "End", null), "group:resolved");
   });
   story(baseProps({ stage: threadsStage(true) }), (s) => {
     assert.deepEqual(panelWalkModel(threadsStage(true)).stops, [
@@ -924,10 +974,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
       "group:resolved",
       "t-done",
     ]);
-    assert.equal(
-      s.send({ _tag: "Walked", binding: "End", from: null }).model.walk?.key,
-      "t-done",
-    );
+    assert.equal(walked(s, "End", null), "t-done");
   });
 
   // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
@@ -1038,10 +1085,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   ]) {
     story(baseProps({ stage: emptyStage }), (s) => {
       assert.deepEqual(panelWalkModel(emptyStage).stops, []);
-      assert.equal(
-        s.send({ _tag: "Walked", binding: "ArrowDown", from: null }).model.walk,
-        null,
-      );
+      assert.equal(walked(s, "ArrowDown", null), undefined);
     });
   }
 });
@@ -1088,34 +1132,20 @@ test("story: Versions walks normalize from Compare and Left/Right switch columns
       },
     }),
     (s) => {
+      const switched = (direction, from) =>
+        settleHtmlCommands(s.send({ _tag: "SwitchedVersionColumn", direction, from }));
       // Stepping forward from a comparable version moves to its Compare column.
-      s.send({
-        _tag: "SwitchedVersionColumn",
-        direction: "forward",
-        from: "version:1",
-      });
-      assert.deepEqual(s.model.walk, {
-        key: "compare:version:1",
-        step: 1,
-        kind: "column",
-      });
+      assert.deepEqual(switched("forward", "version:1"), [
+        ["HtmlCommand.focus", "FloatingPanel.row[compare:version:1]"],
+      ]);
       // Stepping back from Compare returns to its version row.
-      s.send({
-        _tag: "SwitchedVersionColumn",
-        direction: "back",
-        from: "compare:version:1",
-      });
-      assert.deepEqual(s.model.walk, { key: "version:1", step: 2, kind: "column" });
+      assert.deepEqual(switched("back", "compare:version:1"), [
+        ["HtmlCommand.focus", "FloatingPanel.row[version:1]"],
+      ]);
       // Non-comparable row is a no-op.
-      s.send({
-        _tag: "SwitchedVersionColumn",
-        direction: "forward",
-        from: "version:2",
-      });
-      assert.equal(s.model.walk.step, 2);
+      assert.deepEqual(switched("forward", "version:2"), []);
       // Walking up from Compare normalizes to that version row first, landing on v2.
-      s.send({ _tag: "Walked", binding: "ArrowUp", from: "compare:version:1" });
-      assert.deepEqual(s.model.walk, { key: "version:2", step: 3, kind: "walk" });
+      assert.equal(walked(s, "ArrowUp", "compare:version:1"), "version:2");
     },
   ));
 
@@ -1246,11 +1276,6 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
         "find-commands",
         [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
       ]);
-
-      s.send({ _tag: "LeftField" });
-      const [{ command: leaveCmd }] = [...s.pending];
-      assert.equal(leaveCmd.name, "FloatingPanel.returnToLeaf");
-      s.resolve(ReturnToLeaf, undefined);
     },
   );
 
@@ -1698,27 +1723,94 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
       }),
     ),
   );
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   let root = mountChrome(view, host, props.atom);
   try {
-    await settle();
+    await settled();
     const search = () => host.querySelector("input.lf-fp-search");
     tell(PanelAct.PageSearchAsked());
-    await settle();
+    await settled();
     assert.equal(document.activeElement, search());
     search()?.blur();
     root.close();
     root = mountChrome(view, host, props.atom);
-    await settle();
+    await settled();
     assert.notEqual(document.activeElement, search());
     // Told as one view goes and another draws, it reaches neither.
     tell(PanelAct.PageSearchAsked());
     root.close();
     root = mountChrome(view, host, props.atom);
-    await settle();
+    await settled();
     assert.notEqual(document.activeElement, search());
   } finally {
     root.close();
+    host.remove();
+  }
+});
+
+// A press of Threads' notice settles the list through the panel's host alone
+// (panel-host.js, `SettleThreads`), and the view lands on the first row the notice named
+// once the draw that shows it has committed, at every join: from the notice the keyboard
+// stands on, then from the row the first landing left the user on, with no
+// floating-panel controller behind the host.
+test("each press of Threads' notice settles the list through the panel's host and lands on the row it named", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const noticeOf = (names) => ({
+    text: `${names.length} new`,
+    label: `${names.length} new thread`,
+    keys: names.map(([key]) => key),
+    inResolved: false,
+  });
+  // The list as the controller reads it: the rows it draws, and those its notice holds.
+  let listed = [["t-1", "First"]];
+  let held = [["t-2", "Second"]];
+  const propsOf = () =>
+    baseProps({
+      joinedNotice: held.length ? noticeOf(held) : null,
+      stage: threadsStage("1:", listed),
+    });
+  const props = createStateAtom(propsOf());
+  const settles = [];
+  drawPanel({
+    props: props.atom,
+    before: () => {},
+    after: () => {},
+    heard: () => {},
+    settleThreads: (inResolved) => {
+      settles.push(inResolved);
+      listed = [...held, ...listed];
+      held = [];
+      props.set(propsOf());
+    },
+    thread: {
+      drawn: () => undefined,
+      resolving: () => ({ node: null, landing: null }),
+    },
+  });
+  const root = mountChrome(FloatingPanel, host, Atom.make({}));
+  const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
+  const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
+  try {
+    await settled();
+    notice().focus();
+    await settled();
+    notice().click();
+    await settled();
+    assert.deepEqual(settles, [false]);
+    assert.equal(notice(), null);
+    assert.equal(document.activeElement, row("t-2"));
+
+    held = [["t-3", "Third"]];
+    props.set(propsOf());
+    await settled();
+    notice().click();
+    await settled();
+    assert.deepEqual(settles, [false, false]);
+    assert.equal(document.activeElement, row("t-3"));
+    assert.equal(row("t-3")?.getAttribute("tabindex"), "0");
+  } finally {
+    root.close();
+    props.dispose();
     host.remove();
   }
 });

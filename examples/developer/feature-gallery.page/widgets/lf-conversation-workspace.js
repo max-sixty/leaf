@@ -277,21 +277,22 @@ export const ConversationWorkspace = Html.component({
           ),
         )
         .children(
-          outlets.map(({ part, key, turn }) =>
-            h.div
-              .key(JSON.stringify([part, key, turn]))
+          outlets.map(({ part, key, turn }) => {
+            const outlet = JSON.stringify([part, key, turn]);
+            return h.div
+              .key(outlet)
               .attrs(offerAttributes("div"))
               .children(
                 ThreadPart(h, {
-                  key: "part",
+                  key: outlet,
                   props: {
                     kind: part,
                     thread: key,
                     ...(turn !== null && { message: turn }),
                   },
                 }),
-              ),
-          ),
+              );
+          }),
         );
     return drawRoot(h, (root) =>
       root

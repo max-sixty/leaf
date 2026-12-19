@@ -47,8 +47,6 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
-from leaf.log import projection as projection_model
-from leaf.log.events import ThreadStructure
 from leaf.records import activity as activity_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
@@ -946,10 +944,7 @@ def test_served_workflows_list_the_strongest_first():
             ["opened", "sent"],
         ),
     ]
-    empty = projection_model.StateProjection({}, {}, {}, {}, {}, {})
-    thread_reading = projection_model.ThreadMarkupReading(
-        ThreadStructure(set(), {}, {}, {}, {}), {}, {}, {}, empty
-    )
+    thread_reading = work_reading_model.WorkReading([], {}).thread
     records = standing_model.collection([handed_back])
     for workflows, expected in cases:
         served = work_state_model.served_workflows(workflows, thread_reading, records)
@@ -1626,7 +1621,7 @@ def test_a_pick_the_server_admits_folds_the_log_once(
             assert status == 200, answer
             assert answer["event"]["attention"] is attention
             answered = server.page_state()
-            server.activity_row()
+            server.page_listing()
         held = len(events_model.read_events(page_dir))
         assert folds == [held - 1] * (1 if attention else 2) + [held] * (
             1 if attention else 2

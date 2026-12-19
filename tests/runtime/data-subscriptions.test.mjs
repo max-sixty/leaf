@@ -58,7 +58,7 @@ const adopt = (entries) => {
   adoptRegistry({
     ...entries,
     $modules: { ...modules },
-    $layer: { generation: `gen-${++seq}` },
+    $layer: { identity: `gen-${++seq}` },
     $data: { contracts: { rows: { records: { items: "", key: "key" } } } },
   });
 };

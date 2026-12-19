@@ -261,7 +261,7 @@ pnpm exec wrangler tail --config worker/wrangler.toml
 
 ### Find a session's records
 
-A user reports the 12-digit session reference the leaf's menu copies, the session's
+A user reports the 12-digit session reference the Leaf menu copies, the session's
 public `reference`. It is a support handle, stable for the browser identity's lifetime, and no
 endpoint accepts it as identity. Start from it:
 
@@ -490,7 +490,7 @@ body failed its `Leaf-Body-SHA256` digest check across the container TCP relay;
 `unclassified` means a 5xx answer without Python's stamp. A `start`, `disconnected`
 or `corrupted` record's `detail` is the runtime's error message or digest mismatch
 summary, such as `Network connection lost.` for a connection lost mid-request. A
-`disconnected` or `corrupted` `GET`, `HEAD` or `POST` to `api/user-view` is sent
+`disconnected` or `corrupted` `GET`, `HEAD` or `POST` to `api/reader` is sent
 once more (`retried: true`), and the visitor sees the second answer; no other
 write is resent. Apart from `detail`, these records retain no URL or response
 body. A `component=leaf-container`, `event=container_stopped` record notes each

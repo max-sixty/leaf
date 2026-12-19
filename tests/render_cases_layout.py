@@ -7,6 +7,8 @@ import struct
 import zlib
 
 from axe_playwright_python.sync_playwright import Axe
+from in_page import restore_cases
+from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -25,7 +27,6 @@ from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
-from leaf_dev.rings import NAMED
 
 CUSTOM_WIDGET_PAGE = leaf_page(
     "custom widget",
@@ -43,19 +44,36 @@ RESIZE_LOOP_EVENT = """dispatchEvent(new ErrorEvent('error', {
 }));"""
 ARRIVAL_TRANSITIONS = """window.lfArrivalTransitions = [];
 const lfSeenTransitions = new Set();
-addEventListener("transitionrun", (event) => {
-  if (document.body?.hasAttribute("data-lf-presented")) return;
-  if (!(event.target instanceof Element) || !event.target.closest("main")) return;
-  const id = event.target.id ? `#${event.target.id}` : "";
-  const target = `${event.target.localName}${id}${event.pseudoElement ?? ""}`;
-  const key = `${target}:${event.propertyName}`;
+function lfArrivalTransition(target, pseudoElement, property) {
+  if (!(target instanceof Element) || !target.closest("main")) return;
+  const id = target.id ? `#${target.id}` : "";
+  const name = `${target.localName}${id}${pseudoElement ?? ""}`;
+  const key = `${name}:${property}`;
   if (lfSeenTransitions.has(key)) return;
   lfSeenTransitions.add(key);
-  window.lfArrivalTransitions.push({
-    target,
-    property: event.propertyName,
-  });
-}, true);"""
+  window.lfArrivalTransitions.push({ target: name, property });
+}
+addEventListener("transitionrun", (event) => {
+  if (document.body?.hasAttribute("data-lf-presented")) return;
+  lfArrivalTransition(event.target, event.pseudoElement, event.propertyName);
+}, true);
+// A transition's run event waits for the next frame, and the page can present before
+// one comes, so a transition still running at the stamp started during arrival too.
+new MutationObserver((_, observer) => {
+  if (!document.body?.hasAttribute("data-lf-presented")) return;
+  observer.disconnect();
+  for (const animation of document.getAnimations())
+    if (animation instanceof CSSTransition)
+      lfArrivalTransition(
+        animation.effect?.target,
+        animation.effect?.pseudoElement,
+        animation.transitionProperty,
+      );
+}).observe(document, {
+  attributes: true,
+  subtree: true,
+  attributeFilter: ["data-lf-presented"],
+});"""
 
 
 def resize_notice_after_last_probe(page):
@@ -68,16 +86,6 @@ def resize_notice_after_last_probe(page):
         return evaluate(expression, *args, **kwargs)
 
     page.evaluate = with_notice
-
-
-def user_view_restore_cases(page):
-    """The return states declared by the runtime that restores them."""
-    return render_probes_model.evaluate_probe(page, "userViewRestoreCases")
-
-
-def apply_restore_case(page, restore_case):
-    """Put exactly one declared return state into this user's stores."""
-    render_probes_model.evaluate_probe(page, "applyRestoreCase", restore_case)
 
 
 def arrival_transition_findings(page, arrival):
@@ -154,8 +162,8 @@ def arrival_findings(browser, url):
             )
         ]
     found += arrival_transition_findings(page, "first visit")
-    for restore_case in user_view_restore_cases(page):
-        apply_restore_case(page, restore_case)
+    for restored in [case["name"] for case in restore_cases.declared(page)]:
+        restore_cases.arrange(page, restored)
         # A console the last restore case dirtied is not this one's news.
         errors.clear()
         notices.clear()
@@ -164,17 +172,17 @@ def arrival_findings(browser, url):
             render_probes_model.wait_until_ready(page)
         except (PlaywrightTimeout, render_probes_model.PageNotReady):
             found.append(
-                f"[{restore_case['name']}] the page never finished coming up — "
+                f"[{restored}] the page never finished coming up — "
                 + (
                     "; ".join(map(str, [*errors, *notices]))
                     or "and no console error says why"
                 )
             )
             continue
-        found += arrival_transition_findings(page, restore_case["name"])
+        found += arrival_transition_findings(page, restored)
         # A ResizeObserver notice is the gate's to adjudicate over two attempts on
         # the same document; one seen here says nothing on its own.
-        found += [f"[{restore_case['name']}] console: {e}" for e in errors]
+        found += [f"[{restored}] console: {e}" for e in errors]
     return found
 
 
@@ -244,8 +252,8 @@ WIDE_TABLE_PAGE = leaf_page(
 
 
 # Prose beside long identifiers in `<code>`, which is the table a plan or PR walkthrough
-# writes. The names run past ninety characters so they exceed any share of the measure
-# and must break inside their cells rather than scrolling the table.
+# writes. The names run past ninety characters so they exceed the column and scroll
+# inside the table rather than pushing the document past the viewport.
 IDENTIFIERS_IN_CODE_PAGE = leaf_page(
     "held",
     """
@@ -427,27 +435,9 @@ DRAWING_CONTROL_LAYER = {
     }
 }
 DRAWING_CONTROL_WIDGETS = {
-    "lf-test-drawing-control.js": """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-const DrawingControl = Html.component({
-  name: 'DrawingControl',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.button
-      .attrs(offerAttributes('button', 'drawing-control'))
-      .attr('id', `${h.props.id ?? ''}-control`)
-      .style({ width: '100%' })
-      .children('Inspect'))),
-});
-export default defineWidget('lf-test-drawing-control', DrawingControl);
-"""
+    "lf-test-drawing-control.js": (
+        WIDGET_FIXTURES / "drawing-viewport-control.js"
+    ).read_text()
 }
 # A scroller the page wrote and did not position, beside one it did. The commented
 # words stand at the far end of the first, since a word laid out against the page from
@@ -526,8 +516,8 @@ def with_one_question(html):
 
 
 def toggle_on_me(page, open=True):
-    """Open the panel's On Me view from the leaf, or close it by its ✕, and wait for it
-    to stand or go."""
+    """Open the panel's On Me view from the Leaf icon, or close it by its ✕, and wait
+    for it to stand or go."""
     if open:
         open_on_me(page)
     else:
@@ -618,60 +608,6 @@ NEIGHBOUR = (
 # nothing here to disturb.
 PRESS = "[data-lf-offer], [role=tab], [role=button], .lf-btn, .lf-pick, button, summary"
 
-# The controls a press is aimed *past*: the ones sharing its row, standing on the same
-# line, and rendered at both ends of the gesture. A target margin entry's row is its cluster;
-# contribution and options wrappers do not split the visible row. The playground's action
-# group can wrap in a narrow rail, but its controls still share that group. Other controls
-# use their parent. Hold identity across the press and measure on the screen: moving
-# the containing row carries every neighbour out from under the user's aim too.
-#
-# Being rendered is the load-bearing half. A control inside a fold the press opens was nowhere
-# the user could aim, and one the press puts away — a suggestion's ✗ Reject, once ✓
-# Accept has settled the pair — is not a control that moved. Both are the press doing what
-# it was pressed for. `[hidden]` is asked separately because hidden="until-found", which is
-# what a fold wears, measures zero and still reports itself visible.
-RENDERED = "(n) => n.checkVisibility() && !n.closest('[hidden]') && n.offsetWidth > 0"
-NEIGHBOURHOOD = f"""(el, sel) => {{
-  const band = el.getBoundingClientRect();
-  const sameLine = (n) => {{
-    const r = n.getBoundingClientRect();
-    return Math.min(r.bottom, band.bottom) - Math.max(r.top, band.top) > 1;
-  }};
-  window.__lfRendered = {RENDERED};
-  const cluster = el.closest('.lf-margin-cluster, .lf-diff-file, .lf-playground-actions');
-  const candidates = cluster ? [...cluster.querySelectorAll(sel)]
-      : [...el.parentElement.children]
-          .filter((n) => n !== el && !n.contains(el))
-          .flatMap((n) => (n.matches(sel) ? [n] : [...n.querySelectorAll(sel)]));
-  window.__lfNeighbours = candidates
-      .filter((n) => n !== el && !n.contains(el) && !el.contains(n))
-      .filter((n) => window.__lfRendered(n) &&
-          (cluster?.matches('.lf-playground-actions') || sameLine(n)));
-  return {{ names: window.__lfNeighbours.map({NAMED}), boxes: window.__lfBoxes() }};
-}}"""
-# The same capture, of the floating panel rather than of one control's line: every
-# control the chrome is showing, held by identity so the news can rewrite their words
-# without changing who they are.
-CHROME_WATCH = f"""(sel) => {{
-  window.__lfRendered = {RENDERED};
-  window.__lfNeighbours = [...document.querySelector(".lf-floating-panel")
-      .querySelectorAll(sel)].filter(window.__lfRendered);
-  return {{ names: window.__lfNeighbours.map({NAMED}), boxes: window.__lfBoxes() }};
-}}"""
-# One reading, named once, so the rendered-frame wait and the assertion cannot measure
-# differently. The words ride along so `displaced` can tell a box whose own content
-# changed from one that was pushed. The edges stay fractional, so an edge that holds
-# still reads equal and one that moves by any amount reads moved. Read every edge from the screen rectangle;
-# ancestor movement and transforms are part of what the user sees, not an origin to
-# subtract. A rendered control carried beyond the viewport still moved.
-DEFINE_BOXES = """() => { window.__lfBoxes = () => window.__lfNeighbours.map(
-    (n) => {
-      if (!window.__lfRendered(n)) return null;
-      const box = n.getBoundingClientRect();
-      return [box.left, box.top, box.right, box.bottom,
-              (n.textContent || '').trim()];
-    }); }"""
-
 
 def unfolded_button(control):
     """Return a secondary margin entry, opening `…` only for a larger peer set.
@@ -714,13 +650,19 @@ def displaced(before, boxes, news=False):
     leftward into the room before it, and the edge that holds still is its place. A box that grew by pushing its neighbours still fails, as
     they do."""
 
+    # Either engine moves a box by at least its layout unit, 1/64 px in Chromium and
+    # 1/60 px in Firefox, but Firefox reads an edge through float32, so an edge that holds
+    # still while its box's width changes can read a hundred-thousandth of a pixel off.
+    def same(a, b):
+        return abs(a - b) < 0.01
+
     def moved(was, now):
         if now is None:
             return False
         if news and was[4] != now[4]:
-            held = was[0] == now[0] or was[2] == now[2]
-            return not held or was[1] != now[1] or was[3] != now[3]
-        return any(a != b for a, b in zip(was[:4], now[:4], strict=True))
+            held = same(was[0], now[0]) or same(was[2], now[2])
+            return not held or not same(was[1], now[1]) or not same(was[3], now[3])
+        return not all(same(a, b) for a, b in zip(was[:4], now[:4], strict=True))
 
     return [
         f"{name} moved by "
@@ -744,9 +686,9 @@ def aim_targets(page_dir):
 
 # Where in a target to aim, asked of the rendered page rather than assumed: near its
 # leading corner, since the middle of a container is usually one of its children, and only
-# where the point is really the target's, read through open shadow roots as AIM_CURSOR
-# reads it — an element under the panel or clipped to nothing is somewhere no aim can
-# land, which is a skip rather than a failure.
+# where the point is really the target's, read through open shadow roots as
+# `render_aim.cursor_at` reads it — an element under the panel or clipped to nothing is
+# somewhere no aim can land, which is a skip rather than a failure.
 AIM_POINT = """(el) => {
   const r = el.getBoundingClientRect();
   const spots = [[r.left + Math.min(8, r.width / 2), r.top + Math.min(8, r.height / 2)],
@@ -819,21 +761,6 @@ def assert_drawn_in(part, ink, width):
 # vacuously, the outline sitting on a wrapper that draws nothing.
 DRAFT_MARK = """() =>
   document.querySelector("[data-lf-mark~=pending]")?.closest("[id]")?.id ?? null"""
-# What the arm says about the next press, in the one property that is on screen before
-# the box is read: the cursor of the deepest element at the point, where the aim stands
-# its hand, and whether that element is in a control, which keeps a cursor of its own
-# (panel/page-geometry.js).
-AIM_CURSOR = """async ([x, y]) => {
-  const {WORKS} = await window.__lfCheckApi();
-  let el = document.elementFromPoint(x, y);
-  for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el;
-       inner = el.shadowRoot?.elementFromPoint(x, y))
-    el = inner;
-  let control = false;
-  for (let at = el; at && !control; at = at.parentElement ?? at.getRootNode().host)
-    control = at.matches(WORKS);
-  return {cursor: el ? getComputedStyle(el).cursor : null, control};
-}"""
 # Where focus ended up, which is the effect a press has that leaves no mark in the markup:
 # every press Leaf builds takes focus, a native control by itself and a selectable span
 # by the tabindex its view gives it, so a press the page received lands on the control,
@@ -841,53 +768,6 @@ AIM_CURSOR = """async ([x, y]) => {
 FOCUS_IN_PAGE = """() => {
   const at = document.activeElement;
   return !!at && at !== document.body && !at.closest(".lf-chrome");
-}"""
-# The page as against the layer over it, which is where an effect nobody asked for shows.
-# Read as markup because a widget acting states itself there however it renders — an
-# attribute picked, a panel hidden, an editor opened — and a sweep that knew which to look
-# for would be a sweep that stops at the widgets it was taught.
-#
-# Except for an emptied class attribute, which is the outline coming off an element that
-# had no class of its own: DOMTokenList leaves `class=""` behind, and that is a residue of
-# the runtime's paint rather than anything the page says.
-# Generated text is blanked before the compare, because a widget may render a clock and
-# a clock is not a press: a generated line saying how long ago something happened
-# re-renders as the minute turns, so the minute turning during a long sweep would read
-# as a press that had reached a widget.
-# What the check is for survives untouched — a stray pick writes `selected` on the option
-# and a stray tab switch moves the panels' attributes, both of them authored rather than
-# generated, and structure is compared either way.
-# The page as a press leaves it. The runtime's paint (`RUNTIME_PAINT_ATTRIBUTE`,
-# base/page-paint.js), such as where the pointer rests, the marks Leaf has a box draw
-# round itself and the room it reads for them, is read from the runtime's own list, as
-# source snapshots read it. The generated binding seat is not authored state either, so
-# neither belongs in this reading.
-PAGE_MARKUP = r"""async () => {
-  const {RUNTIME_PAINT_ATTRIBUTE} = await import("/runtime/base/page-paint.js");
-  const paints = Object.values(RUNTIME_PAINT_ATTRIBUTE);
-  return [...document.body.children]
-    .filter((n) => !n.classList.contains("lf-chrome"))
-    .map((n) => {
-        const c = n.cloneNode(true);
-        for (const g of c.querySelectorAll("[data-lf-gen]")) g.textContent = "";
-        if (c.dataset && c.dataset.lfGen !== undefined) c.textContent = "";
-        for (const el of [c, ...c.querySelectorAll("*")]) {
-            el.classList?.remove(
-                "lf-binding-seat",
-            );
-            for (const paint of paints) el.removeAttribute?.(paint);
-            // Leaf names the box a comment stands against in its inline style
-            // (`nameAnchor`, css-anchors.ts), which is presentation state too. That
-            // write goes through the CSSOM, which reserializes the whole attribute
-            // (`--a:1px` reads back `--a: 1px;`), so inline style is compared by the
-            // declarations it holds, in the browser's own serialization.
-            el.style?.removeProperty("anchor-name");
-            if (el.style?.cssText) el.setAttribute("style", el.style.cssText);
-            else el.removeAttribute("style");
-        }
-        return c.outerHTML;
-    })
-    .join("").replaceAll(' class=""', "");
 }"""
 # Every legend box stands on its addressable element: same corner, one pixel out, for every element wholly
 # on screen. Items partly off it are clipped to the scroller (shownRect) and are not
@@ -1188,7 +1068,7 @@ WIDE_DIFF_PAGE = leaf_page(
     "wide diff",
     """
 <h1 id="t">A diff wider than the column</h1>
-<lf-diff id="wide-diff" overflow="scroll"><pre>
+<lf-diff id="wide-diff"><pre>
 diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 --- a/client/offline/merge.ts
 +++ b/client/offline/merge.ts
@@ -1205,8 +1085,8 @@ PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
     WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
     + len("</lf-diff>")
 ].replace(
-    '<lf-diff id="wide-diff" overflow="scroll"><pre>',
-    '<lf-diff id="rp-diff" overflow="scroll">\n<pre>',
+    '<lf-diff id="wide-diff"><pre>',
+    '<lf-diff id="rp-diff">\n<pre>',
 )
 
 
@@ -1453,16 +1333,6 @@ def shown_frames(page):
         .map(f => f.dataset.lfState)""")
 
 
-# A module making the mistake the scaffold's own header warns about: words injected
-# into the widget wearing the chrome face, with nothing said about whose they are.
-# It has to be a module, because a page may not author `.lf-ui` — `reserved_marker_errors`
-# refuses it at the door — and no shipped widget makes the mistake, the gate being green.
-# It replaces the scaffold's view, drawing a chrome row after the authored words.
-BADGE_CHROME = """  view: (h) =>
-    drawRoot(h, (root) => root.children(
-      drawAuthored(h, h.props.children ?? []),
-      h.div.class("lf-ui").children("Sent by the reviewer"),
-    )),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

@@ -3,10 +3,14 @@
    destination. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
-import { chromeRoot } from "/runtime/base/chrome.js";
+import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import {
+  MediaKeys,
   isZoomableImage,
   readAttachedMedia,
   viewerOpening,
@@ -14,6 +18,25 @@ import {
 } from "/runtime/records/media.js";
 
 const opened = () => documentRuntime.registry.get(viewerOpening);
+
+/** Hear presses on images as the chrome does while it draws `MediaKeys`, once its
+ *  subscription has started, until the returned call. */
+async function hearPresses() {
+  const scope = Scope.makeUnsafe();
+  const host = document.createElement("div");
+  document.body.append(host);
+  Effect.runSync(
+    mountRoot(MediaKeys, {}, host, { key: "media-keys" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
+      Scope.provide(scope),
+    ),
+  );
+  await setImmediate();
+  return () => {
+    Effect.runSync(Scope.close(scope, Exit.void));
+    host.remove();
+  };
+}
 
 test("a stored draft preserves its exact text through the attached-media projection", () => {
   const images = ["/media/051bee487bfb5d13.png", "/media/aaaaaaaaaaaaaaaa.png"];
@@ -37,10 +60,9 @@ test("a stored draft preserves its exact text through the attached-media project
 });
 
 test("an image link pressed before the viewer has a home keeps its own destination", () => {
-  // The document's root draws the chrome, where the viewer stands, after the module
-  // registers its press handler; a press between the two follows the link rather than
-  // opening nothing.
-  assert.equal(chromeRoot.isConnected, false);
+  // The chrome, which draws the viewer, hears presses on images while it stands
+  // (`MediaKeys`); a press before it stands follows the link rather than opening
+  // nothing.
   const link = document.createElement("a");
   link.href = "/media/051bee487bfb5d13.png";
   const image = document.createElement("img");
@@ -63,7 +85,7 @@ test("an image link pressed before the viewer has a home keeps its own destinati
   assert.equal(opened(), null);
 });
 
-test("standalone authored /media/ images are zoomable and non-standalone or decorative ones are not", () => {
+test("standalone authored /media/ images are zoomable and non-standalone or decorative ones are not", async () => {
   const host = document.createElement("div");
   host.innerHTML = `
     <img id="standalone" src="/media/051bee487bfb5d13.png" alt="Chart screenshot">
@@ -83,7 +105,8 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     <img id="page-asset" src="/page/logo.png" alt="Page asset">
     <img id="external" src="https://example.com/media/051bee487bfb5d13.png" alt="External">
   `;
-  document.body.append(host, chromeRoot);
+  document.body.append(host);
+  const stopHearing = await hearPresses();
   try {
     assert.equal(isZoomableImage(host.querySelector("#standalone")), true);
     assert.equal(isZoomableImage(host.querySelector("#in-outlet")), true);
@@ -123,15 +146,16 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     });
     host.querySelector("#standalone").dispatchEvent(standaloneClick);
     assert.equal(standaloneClick.defaultPrevented, true);
+    await setImmediate();
     assert.equal(opened()?.image.from, host.querySelector("#standalone"));
   } finally {
     documentRuntime.registry.set(viewerOpening, null);
-    chromeRoot.remove();
+    stopHearing();
     host.remove();
   }
 });
 
-test("figure captions split a leading bold title at a word boundary, keep plain captions muted, and preserve inline markup", () => {
+test("figure captions split a leading bold title at a word boundary, keep plain captions muted, and preserve inline markup", async () => {
   const host = document.createElement("div");
   host.innerHTML = `
     <figure><img id="lead-period" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption><strong>Panel and rail.</strong> On wide screens the panel floats.</figcaption></figure>
@@ -143,33 +167,35 @@ test("figure captions split a leading bold title at a word boundary, keep plain 
     <figure><img id="plain" src="/media/051bee487bfb5d13.png" alt="Diagram"><figcaption>Plain single sentence.</figcaption></figure>
     <button id="explicit" class="lf-media-open" data-lf-media-url="/media/051bee487bfb5d13.png" data-lf-media-caption="before: the rail">Open</button>
   `;
-  document.body.append(host, chromeRoot);
+  document.body.append(host);
+  const stopHearing = await hearPresses();
   try {
-    const click = (id) => {
+    const click = async (id) => {
       host
         .querySelector(`#${id}`)
         .dispatchEvent(
           new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
         );
+      await setImmediate();
       return { title: opened()?.image.title, detail: opened()?.image.detail };
     };
-    assert.deepEqual(click("lead-period"), {
+    assert.deepEqual(await click("lead-period"), {
       title: "Panel and rail.",
       detail: "On wide screens the panel floats.",
     });
-    assert.deepEqual(click("lead-inner-space"), {
+    assert.deepEqual(await click("lead-inner-space"), {
       title: "Title",
       detail: "trailing space inside bold",
     });
-    assert.deepEqual(click("lead-only"), {
+    assert.deepEqual(await click("lead-only"), {
       title: "Only strong",
       detail: "",
     });
-    assert.deepEqual(click("lead-midword"), {
+    assert.deepEqual(await click("lead-midword"), {
       title: "",
       detail: [{ tag: "strong", children: ["Pre"] }, "fix stays plain"],
     });
-    assert.deepEqual(click("inline-code"), {
+    assert.deepEqual(await click("inline-code"), {
       title: "",
       detail: [
         "1280×720 (what ",
@@ -177,21 +203,21 @@ test("figure captions split a leading bold title at a word boundary, keep plain 
         " shows — fits)",
       ],
     });
-    assert.deepEqual(click("lead-and-code"), {
+    assert.deepEqual(await click("lead-and-code"), {
       title: ["Check ", { tag: "code", children: ["--render"] }, "."],
       detail: ["Keeps ", { tag: "em", children: ["emphasis"] }, " too."],
     });
-    assert.deepEqual(click("plain"), {
+    assert.deepEqual(await click("plain"), {
       title: "",
       detail: "Plain single sentence.",
     });
-    assert.deepEqual(click("explicit"), {
+    assert.deepEqual(await click("explicit"), {
       title: "",
       detail: "before: the rail",
     });
   } finally {
     documentRuntime.registry.set(viewerOpening, null);
-    chromeRoot.remove();
+    stopHearing();
     host.remove();
   }
 });

@@ -107,7 +107,8 @@ class StreamNormalizer:
     mid-turn `agent_response` blocks into `result.response`.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, model: str | None = None) -> None:
+        self._model = model
         self._text_chunks: dict[int, list[str]] = {}
         self._last_response = ""
 
@@ -167,6 +168,9 @@ class StreamNormalizer:
                 {
                     "input_tokens": int(usage["input_tokens"]),
                     "cache_read_input_tokens": int(usage.get("cache_read_tokens") or 0),
+                    "cache_creation_input_tokens": int(
+                        usage.get("cache_write_tokens") or 0
+                    ),
                     "output_tokens": int(usage["output_tokens"]),
                 }
                 if isinstance(usage, dict)
@@ -183,6 +187,8 @@ class StreamNormalizer:
                 "num_turns": res.get("num_turns") or 1,
                 "duration_ms": int(float(res.get("duration_seconds") or 0) * 1000),
             }
+            if model := res.get("model") or self._model:
+                record["model"] = model
             if normalized_usage is not None:
                 record["usage"] = normalized_usage
             if res.get("structured_output") is not None:
@@ -281,7 +287,7 @@ def run_antigravity_stream(
     (`.agy.jsonl`), and kills the process group on `limit`.
     """
     dirs_list = list(dirs)
-    normalizer = StreamNormalizer()
+    normalizer = StreamNormalizer(model=model)
     timed_out = threading.Event()
     with (
         err.open("w") as stderr_file,
@@ -497,6 +503,7 @@ class AntigravityChild:
             self.transcript_offset = handle.tell()
         input_tokens = 0
         cache_read = 0
+        cache_write = 0
         output_tokens = 0
         saw = False
         for line in chunk.splitlines():
@@ -513,12 +520,14 @@ class AntigravityChild:
             saw = True
             input_tokens += int(entry["input_tokens"])
             cache_read += int(entry.get("cache_read_tokens") or 0)
+            cache_write += int(entry.get("cache_write_tokens") or 0)
             output_tokens += int(entry["output_tokens"])
         if not saw:
             return None
         return {
             "input_tokens": input_tokens,
             "cache_read_input_tokens": cache_read,
+            "cache_creation_input_tokens": cache_write,
             "output_tokens": output_tokens,
         }
 
@@ -563,6 +572,7 @@ class AntigravityChild:
         record: dict = {
             "type": "result",
             "session_id": self.session,
+            "model": self.model,
             "is_error": False,
             "result": reply,
             "num_turns": 1,
@@ -598,6 +608,7 @@ class AntigravityChild:
             record: dict = {
                 "type": "result",
                 "session_id": self.session,
+                "model": self.model,
                 "is_error": bool(error),
                 "result": reply,
                 "error": error,
@@ -612,6 +623,9 @@ class AntigravityChild:
                 record["usage"] = {
                     "input_tokens": int(usage["inputTokens"]),
                     "cache_read_input_tokens": int(usage.get("cachedReadTokens") or 0),
+                    "cache_creation_input_tokens": int(
+                        usage.get("cachedWriteTokens") or 0
+                    ),
                     "output_tokens": int(usage["outputTokens"]),
                 }
             self._snapshot_transcript_offset()

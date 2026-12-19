@@ -3,7 +3,13 @@ a seat retires, an outlet a script moves or takes away, late seat mounting, unad
 widgets, and moving a datum seat while composing."""
 
 import pytest
-from interact_support import append_carried_log_record, wait_for
+from in_page import (
+    aims,
+    drafts_reply_sessions,
+    startup_thread_surfaces,
+    thread_reading,
+)
+from interact_support import WIDGET_FIXTURES, append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS
@@ -21,7 +27,7 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_check import AIM_BOXES, aim_selectors, under_a_finger
+from browser.test_render_check import aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
@@ -57,16 +63,10 @@ def test_a_moved_thread_outlet_continues_the_pointer_opened_reply(browser, serve
     input = broken.locator(".lf-page-thread leaf-text").first
     write(input, "Keep this unsent reply.")
     broken.locator(".lf-react-trigger").first.click()
-    broken.evaluate(
-        """async widget => {
-          const main = document.querySelector('main');
-          for (const outlet of widget.querySelectorAll('.test-outlet')) main.append(outlet);
-          await (await window.__lfCheckApi()).presentDocument();
-        }"""
-    )
+    startup_thread_surfaces.move_outlets(broken)
     rendered(page)
     page.evaluate("lfWordsJudged()")
-    assert page.evaluate(EDITING, roots[0])
+    assert drafts_reply_sessions.reply_editing(page, roots[0])
     assert "Keep this unsent reply." in page.locator("leaf-text:visible").evaluate_all(
         "fields => fields.map(field => field.value)"
     )
@@ -96,12 +96,7 @@ def test_a_thread_whose_outlet_a_script_took_away_opens_from_threads_with_its_dr
             "place": input.evaluate("field => window.lfPlace(field)"),
         },
     )
-    broken.evaluate(
-        """async widget => {
-          for (const outlet of widget.querySelectorAll('.test-outlet')) outlet.remove();
-          await (await window.__lfCheckApi()).presentDocument();
-        }"""
-    )
+    startup_thread_surfaces.remove_outlets(broken)
     rendered(page)
     page.evaluate("lfWordsJudged()")
     assert page.lf_errors.count(gone) == 1, page.lf_errors
@@ -109,12 +104,6 @@ def test_a_thread_whose_outlet_a_script_took_away_opens_from_threads_with_its_dr
     fallback = open_panel_thread(page, roots[0])
     expect(fallback).to_contain_text("Discuss broken")
     expect(panel_field(page)).to_have_js_property("value", "Keep this unsent reply.")
-
-
-EDITING = """async key => {
-  const replies = await window.__lfCheckApi();
-  return replies.replyIsEditing(replies.readAtom, key);
-}"""
 
 
 def _open_seat_page(browser, serve):
@@ -139,65 +128,6 @@ def _open_seat_page(browser, serve):
         },
         "example": '<lf-test-surface id="surface-example"></lf-test-surface>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ThreadCards } from '/runtime/threads.js';
-
-const Message = UiSchema.TaggedEnum({
-  SetSeated: { seated: Schema.Boolean },
-});
-
-const SurfaceControl = Mount.makeStream(
-  'TestSurfaceControl',
-  { args: {} },
-  (node) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        const host = node.closest('lf-test-surface');
-        if (!host) return;
-        Object.defineProperty(host, 'seated', {
-          configurable: true,
-          set(seated) {
-            Queue.offerUnsafe(queue, Message.SetSeated({ seated: Boolean(seated) }));
-          },
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.seated; }));
-      }),
-    ),
-);
-
-const TestSurface = Html.component({
-  name: 'TestSurface',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ seated: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ seated: true }),
-  update: {
-    SetSeated: ($, { seated }) => ({ seated }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(SurfaceControl({}))
-      .children(
-        ['first', 'second'].map((key) =>
-          h.section
-            .key(key)
-            .attrs(datumMarks(key, null))
-            .children(
-              h.p.key('words').children(`${h.props.id ?? ''} ${key} datum`),
-              model.seated
-                ? ThreadCards(h, { key: `cards-${key}`, props: { datum: key, class: 'test-outlet' } })
-                : null,
-            ),
-        ),
-      ))),
-});
-
-export default defineWidget('lf-test-surface', TestSurface);
-"""
     roots = [f"{index:032x}" for index in range(1, 4)]
     page = open_page(
         browser,
@@ -210,7 +140,11 @@ export default defineWidget('lf-test-surface', TestSurface);
                     '<lf-test-surface id="healthy"></lf-test-surface>',
                 ),
                 layer_registry={"lf-test-surface": entry},
-                layer_widgets={"lf-test-surface.js": module},
+                layer_widgets={
+                    "lf-test-surface.js": (
+                        WIDGET_FIXTURES / "thread-surface.js"
+                    ).read_text()
+                },
                 events=[
                     {
                         "id": root,
@@ -264,8 +198,11 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     expect(markers).to_have_count(0)
     input = broken.locator(".lf-page-thread leaf-text").first
     write(input, "Keep this unsent reply.")
-    editing = EDITING
-    assert page.evaluate(editing, roots[0])
+
+    def editing(key):
+        return drafts_reply_sessions.reply_editing(page, key)
+
+    assert editing(roots[0])
     retired_words = Finding(
         "words-left-screen",
         values={
@@ -278,14 +215,14 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     if activation == "pointer":
         # Exercise retirement of a saved draft separately from active continuations.
         input.press("Escape")
-        assert not page.evaluate(editing, roots[0])
+        assert not editing(roots[0])
     if activation.startswith("pointer"):
         trigger.click()
     else:
         trigger.focus()
         page.keyboard.press("Enter")
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    assert page.evaluate(editing, roots[0]) == (activation != "pointer")
+    assert editing(roots[0]) == (activation != "pointer")
     assert stored_draft_text(page, f"reply:{roots[0]}") == "Keep this unsent reply."
 
     broken.evaluate(
@@ -298,17 +235,17 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     rendered(page)
     page.evaluate("lfWordsJudged()")
     if activation == "pointer" and failure == "disconnect":
-        assert not page.evaluate(editing, roots[0])
+        assert not editing(roots[0])
         assert page.lf_errors.count(retired_words) == 1, page.lf_errors
         page.lf_errors.remove(retired_words)
     elif activation == "pointer":
         # The user stood on the thread as its outlet went, so they go on with it where
         # it stands now, its margin card, which shows the draft
         # (records/thread/destination.js, `seatWork`).
-        assert not page.evaluate(editing, roots[0])
+        assert not editing(roots[0])
         assert retired_words not in page.lf_errors, page.lf_errors
     else:
-        assert page.evaluate(editing, roots[0])
+        assert editing(roots[0])
         assert "Keep this unsent reply." in page.locator(
             "leaf-text:visible"
         ).evaluate_all("fields => fields.map(field => field.value)")
@@ -417,62 +354,6 @@ def test_a_thread_surface_without_an_id_reports_its_failure(browser, serve):
         "attributes": {"properties": {}},
         "example": '<lf-test-card id="card-example">A card.</lf-test-card>',
     }
-    module = """
-import { Atom, Html, Schema, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ComposeThread, ThreadCards, readThreads } from '/runtime/threads.js';
-import { actionPress, offerAttributes } from '/runtime/lib/controls.js';
-
-const CardCommentable = UiAtom.family(
-  Atom.family((id) =>
-    Atom.make((get) => (id ? Boolean(readThreads(get, id).commentable) : false)),
-  ),
-  { name: 'TestCard.commentable' },
-);
-
-const Message = UiSchema.TaggedEnum({
-  PressedComment: {},
-});
-
-const TestCard = Html.component({
-  name: 'TestCard',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({}),
-  message: Message,
-  reads: {
-    commentable: {
-      provider: CardCommentable,
-      select: (_model, props) => props.id ?? '',
-    },
-  },
-}).make({
-  init: () => ({}),
-  update: {
-    PressedComment: ($) => $.run(ComposeThread.make({})),
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).children(
-      drawAuthored(h, h.props.children ?? []),
-      h.div
-        .key('threads')
-        .attrs(offerAttributes('div', 'lf-test-threads'))
-        .children(ThreadCards(h, { key: 'cards', props: {} })),
-      actionPress(
-        h,
-        'symbol',
-        'lf-test-comment',
-        undefined,
-        { key: 'comment', action: 'comment' },
-        (press) =>
-          press
-            .attr('hidden', h.reads.commentable ? undefined : '')
-            .on('click', Message.PressedComment()),
-      ),
-    ))),
-});
-
-export default defineWidget('lf-test-card', TestCard);
-"""
     page = open_page(
         browser,
         serve(
@@ -483,7 +364,9 @@ export default defineWidget('lf-test-card', TestCard);
                 "<lf-test-card>A card without one.</lf-test-card>",
             ),
             layer_registry={"lf-test-card": entry},
-            layer_widgets={"lf-test-card.js": module},
+            layer_widgets={
+                "lf-test-card.js": (WIDGET_FIXTURES / "commentable-card.js").read_text()
+            },
         ),
     )
     said = (
@@ -519,51 +402,6 @@ def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
         "content": "empty",
         "example": '<lf-test-seat id="seat-example"></lf-test-seat>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ThreadCards } from '/runtime/threads.js';
-
-const Message = UiSchema.TaggedEnum({
-  SetSeated: { seated: Schema.Boolean },
-});
-
-const SeatControl = Mount.makeStream('test/SeatControl', { args: {} }, (node) =>
-  Stream.callback((queue) =>
-    Effect.gen(function* () {
-      const host = node.closest('lf-test-seat');
-      if (!host) return;
-      Object.defineProperty(host, 'seated', {
-        configurable: true,
-        set(seated) {
-          Queue.offerUnsafe(queue, Message.SetSeated({ seated: Boolean(seated) }));
-        },
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.seated; }));
-    }),
-  ),
-);
-
-const Seat = Html.component({
-  name: 'Seat',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ seated: Schema.Boolean }),
-  message: Message,
-}).make({
-  init: () => ({ seated: false }),
-  update: {
-    SetSeated: ($, { seated }) => ({ seated }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div
-      .key('outlet')
-      .class('test-outlet')
-      .onMount(SeatControl({}))
-      .children(model.seated ? ThreadCards(h, { key: 'cards', props: {} }) : null))),
-});
-
-export default defineWidget('lf-test-seat', Seat);
-"""
     page = open_page(
         browser,
         live_url(
@@ -573,7 +411,11 @@ export default defineWidget('lf-test-seat', Seat);
                     '<h1 id="title">Seats</h1><lf-test-seat id="seat"></lf-test-seat>',
                 ),
                 layer_registry={"lf-test-seat": entry},
-                layer_widgets={"lf-test-seat.js": module},
+                layer_widgets={
+                    "lf-test-seat.js": (
+                        WIDGET_FIXTURES / "late-thread-seat.js"
+                    ).read_text()
+                },
                 events=[
                     {
                         "id": f"{1:032x}",
@@ -619,64 +461,6 @@ def test_moving_a_datum_seat_keeps_the_active_anchored_comment_box_focus_and_car
         },
         "example": '<lf-test-seat id="seat"></lf-test-seat>',
     }
-    module = """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { ComposeThread, ThreadCards } from '/runtime/threads.js';
-
-const Message = UiSchema.TaggedEnum({
-  SetSide: { side: Schema.NullOr(Schema.Literals(['a', 'b'])) },
-  Compose: {},
-});
-
-const MoveSeatControl = Mount.makeStream('MoveSeatControl', { args: {} }, (node) =>
-  Stream.callback((queue) =>
-    Effect.gen(function* () {
-      const host = node.closest('lf-test-seat');
-      if (!host) return;
-      Object.defineProperty(host, 'side', {
-        configurable: true,
-        set(side) {
-          Queue.offerUnsafe(queue, Message.SetSide({ side }));
-        },
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.side; }));
-    }),
-  ),
-);
-
-const MoveSeat = Html.component({
-  name: 'MoveSeat',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ side: Schema.NullOr(Schema.Literals(['a', 'b'])) }),
-  message: Message,
-}).make({
-  init: () => ({ side: 'a' }),
-  update: {
-    SetSide: ($, { side }) => ({ side }),
-    Compose: ($) => $.run(ComposeThread.make({ datum: 'row' })),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.section
-      .attrs(datumMarks('row', null))
-      .style({ display: 'block', height: '360px', overflow: 'auto' })
-      .onMount(MoveSeatControl({}))
-      .children(
-        h.p.key('label').children('Source row'),
-        h.button.key('open').class('open-compose').on('click', Message.Compose()).children('Comment'),
-        ...(['a', 'b']).map((name) =>
-          h.div
-            .key(`seat-${name}`)
-            .attr('data-seat', name)
-            .children(
-              model.side === name ? ThreadCards(h, { key: `cards-${name}`, props: { datum: 'row' } }) : null,
-            ),
-        ),
-      ))),
-});
-
-export default defineWidget('lf-test-seat', MoveSeat);
-"""
     page = open_page(
         browser,
         serve(
@@ -685,7 +469,11 @@ export default defineWidget('lf-test-seat', MoveSeat);
                 '<h1>Seat handoff</h1><lf-test-seat id="seat"></lf-test-seat>',
             ),
             layer_registry={"lf-test-seat": entry},
-            layer_widgets={"lf-test-seat.js": module},
+            layer_widgets={
+                "lf-test-seat.js": (
+                    WIDGET_FIXTURES / "moving-thread-seat.js"
+                ).read_text()
+            },
             events=[
                 {
                     "id": f"{1:032x}",
@@ -796,11 +584,8 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     )
 
     def composing_section():
-        return page.evaluate("""async () => {
-          const { readThreads } = await window.__lfThreadsApi();
-          const { readAtom } = await window.__lfWidgetApi();
-          return readThreads(readAtom).composing?.anchor?.element ?? null;
-        }""")
+        about = thread_reading.composing_about(page)
+        return about and about["element"]
 
     editor = page.locator(".lf-response-control")
 
@@ -890,15 +675,11 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     }""")
     page.keyboard.press("c")
     expect(editor).to_be_focused()
-    anchor = page.evaluate("""async () => {
-      const { readThreads } = await window.__lfThreadsApi();
-      const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).composing?.anchor ?? null;
-    }""")
-    assert anchor and anchor.get("element") == "ship-q", anchor
-    assert not anchor.get("detached"), anchor
-    assert "recordings" in (anchor.get("quote") or ""), anchor
-    assert "regression" in (anchor.get("quote") or ""), anchor
+    about = thread_reading.composing_about(page)
+    assert about and about["element"] == "ship-q", about
+    assert not about["detached"], about
+    assert "recordings" in about["quote"], about
+    assert "regression" in about["quote"], about
     editor.press("Escape")
 
     # 4. Compact opening headings keep `.lf-group-controls` inside the heading box,
@@ -994,11 +775,8 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
     )
 
     def composing_section():
-        return page.evaluate("""async () => {
-          const { readThreads } = await window.__lfThreadsApi();
-          const { readAtom } = await window.__lfWidgetApi();
-          return readThreads(readAtom).composing?.anchor?.element ?? null;
-        }""")
+        about = thread_reading.composing_about(page)
+        return about and about["element"]
 
     editor = page.locator(".lf-response-control")
 
@@ -1194,8 +972,8 @@ def test_lf_group_undo_button(browser, serve):
     round_trip(page)
     expect(undo_btn).to_be_visible()
     with under_a_finger(page):
-        measured = page.locator("#ship-q > .lf-group-controls").evaluate_all(
-            AIM_BOXES,
+        measured = aims.floored_aims.all(
+            page.locator("#ship-q > .lf-group-controls"),
             {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS},
         )
         assert measured["floor"] == 44, measured
@@ -1220,3 +998,193 @@ def test_lf_group_undo_button(browser, serve):
           };
         }""")
         assert reaches["undo"]["right"] <= reaches["comment"]["left"] + 0.5, reaches
+
+
+def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser, serve):
+    """`ThreadMark` on `lf-group` and `lf-shot` unifies Comment + thread state:
+    neutral at rest; owns 1+ standing threads with accent/user-turn color, unread/draft
+    dot, count badge, card toggle, Escape/Close focus return, and zero duplicate margin
+    pin (alone or beside `On Me`); quoted passages stay in the margin; resolving returns
+    the button to neutral Comment."""
+    before, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    url = serve(
+        leaf_page(
+            "ThreadMark lifecycle",
+            f"""<h1>ThreadMark lifecycle</h1>
+            <lf-group id="notes-g">
+              <h2>Release notes</h2>
+              <p id="notes-p">Keep the release notes concise and verifiable.</p>
+            </lf-group>
+            <lf-group id="ship-q">
+              <h2>Ship the patch?</h2>
+              <lf-options id="ship-choice">
+                <lf-option id="opt-a" value="ship">Ship now</lf-option>
+                <lf-option id="opt-b" value="wait">Wait</lf-option>
+              </lf-options>
+            </lf-group>
+            <lf-shot id="shot-compare" before="{before}" after="{after}" alt="rail"></lf-shot>""",
+        ),
+        media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+    )
+    page = open_page(browser, url)
+
+    notes_mark = page.locator("#notes-g > .lf-group-controls > .lf-group-comment")
+    ship_mark = page.locator("#ship-q > .lf-group-controls > .lf-group-comment")
+    shot_mark = page.locator("#shot-compare .lf-shot-comment")
+    editor = page.locator(".lf-response-control")
+    preview = page.locator("#lf-margin-preview")
+
+    # 1. Rest state: neutral Comment buttons, no thread badge, no margin row on notes-g/shot.
+    expect(notes_mark).to_have_attribute("aria-label", "Comment")
+    expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+    expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
+    expect(page.locator('[data-lf-margin-for="ship-q"]')).to_have_count(1)
+
+    # 2. 0 -> 1 thread on #notes-g: mark owns thread state and suppresses margin pin.
+    notes_mark.click()
+    expect(editor).to_be_focused()
+    write(editor, "First note on release notes")
+    editor.press("ControlOrMeta+Enter")
+    round_trip(page)
+
+    expect(notes_mark).to_have_attribute("data-lf-has-threads", "")
+    expect(notes_mark).to_have_attribute("aria-controls", "lf-margin-preview")
+    expect(notes_mark).to_have_attribute("aria-expanded", "true")
+    expect(preview).to_be_visible()
+    expect(preview).to_contain_text("First note on release notes")
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+
+    # Clicking the mark toggles the thread card closed, and clicking again reopens it.
+    notes_mark.click()
+    expect(preview).not_to_be_visible()
+    expect(notes_mark).to_have_attribute("aria-expanded", "false")
+
+    notes_mark.click()
+    expect(preview).to_be_visible()
+    expect(notes_mark).to_have_attribute("aria-expanded", "true")
+
+    # Clicking card Close returns focus straight to the ThreadMark button.
+    preview.get_by_role("button", name="Close").click()
+    expect(preview).not_to_be_visible()
+    expect(notes_mark).to_be_focused()
+
+    # Opening and pressing Escape while focused on the mark dismisses the card.
+    notes_mark.click()
+    expect(preview).to_be_visible()
+    notes_mark.focus()
+    page.keyboard.press("Escape")
+    expect(preview).not_to_be_visible()
+
+    # 3. Agent unread reply asking the user lights up user turn + unread dot; a second
+    #    thread adds count pill "2" — still zero margin row on #notes-g.
+    first_thread_id = next(
+        (thread["id"] for thread in thread_reading.threads_in(page, "notes-g")), None
+    )
+    assert first_thread_id is not None
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": first_thread_id,
+            "revision": 1,
+            "text": "Should we include the benchmark numbers?",
+            "question": True,
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Second note on release notes",
+            "anchor": {"element": "notes-g"},
+        },
+    )
+    told(page)
+
+    expect(notes_mark).to_have_attribute("data-lf-turn", "user")
+    expect(notes_mark.locator(".lf-badges > .lf-unread-dot")).to_be_visible()
+    expect(notes_mark.locator(".lf-badges > .lf-badge-count")).to_have_text("2")
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+
+    # 4. Alongside On Me on #ship-q: when a standing thread is on #ship-q while its
+    #    question still waits on the user, ThreadMark owns the thread while the margin
+    #    row keeps only On Me (no thread entry or More toggle).
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Context on shipping timing",
+            "anchor": {"element": "ship-q"},
+        },
+    )
+    told(page)
+    expect(ship_mark).to_have_attribute("data-lf-has-threads", "")
+    ship_row = page.locator('[data-lf-margin-for="ship-q"]')
+    expect(ship_row).to_have_count(1)
+    expect(ship_row.locator(".lf-margin-marker")).to_have_attribute(
+        "data-lf-kinds", "on-me"
+    )
+    expect(ship_row.locator(".lf-margin-more")).not_to_be_visible()
+
+    # 5. Quoted passage inside #notes-g stays in the margin (only widget-level threads
+    #    belong to ThreadMark).
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Word choice check",
+            "anchor": {"element": "notes-p", "quote": "concise and verifiable"},
+        },
+    )
+    told(page)
+    expect(page.locator('[data-lf-margin-for="notes-p"]')).to_have_count(1)
+    expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
+
+    # 6. Resolving every thread on #notes-g returns its mark to neutral Comment.
+    thread_ids = [
+        thread["id"]
+        for thread in thread_reading.threads_in(page, "notes-g")
+        if thread["element"] == "notes-g"
+    ]
+    for tid in thread_ids:
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "resolve", "author": "user", "thread": tid, "revision": 1},
+        )
+    told(page)
+    expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
+    expect(notes_mark).to_have_attribute("aria-label", "Comment")
+    expect(notes_mark.locator(".lf-badges")).to_have_count(0)
+
+    # 7. Put-away draft on lf-shot shows a draft dot on the shot's ThreadMark with zero
+    #    margin pin, resumes on click, and transitions cleanly to an open thread on send.
+    shot_mark.click()
+    expect(editor).to_be_focused()
+    write(editor, "Draft about screenshot contrast")
+    editor.press("Escape")
+    expect(editor).not_to_be_visible()
+    expect(
+        shot_mark.locator(".lf-badges > .lf-unread-dot[data-lf-drafts]")
+    ).to_be_visible()
+    expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
+
+    shot_mark.click()
+    expect(editor).to_be_focused()
+    assert (
+        stored_draft_text(page, 'comment:[["element","shot-compare"]]')
+        == "Draft about screenshot contrast"
+    )
+    editor.press("ControlOrMeta+Enter")
+    round_trip(page)
+    expect(shot_mark).to_have_attribute("data-lf-has-threads", "")
+    expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
+    expect(preview).to_be_visible()
+    expect(preview).to_contain_text("Draft about screenshot contrast")

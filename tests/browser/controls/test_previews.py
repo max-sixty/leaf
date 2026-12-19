@@ -7,6 +7,7 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from in_page import controls_previews
 from interact_support import append_carried_log_record, declare_work, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -868,12 +869,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
         "iOS reconnect stall"
     )
     page.mouse.move(1, 1)
-    page.evaluate(
-        """async () => {
-          const {documentRuntime, chosenGrouping} = await window.__lfCheckApi();
-          documentRuntime.registry.set(chosenGrouping, 'place');
-        }"""
-    )
+    controls_previews.group_on_me_by(page, "place")
     page.locator(".lf-fp-leaf").click()
     card = page.locator(".lf-fp-on-item").filter(
         has_text="Should this wait for the vendor's release?"
@@ -895,15 +891,11 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
     page.locator('[data-lf-margin-for="stall"] .lf-margin-marker').click()
     card = page.locator(".lf-margin-preview")
     expect(card.locator(".lf-msg-body")).to_contain_text("Original paragraph.")
-    part = """async (words) => {
-      const {partOver} = await import('/runtime/records/thread/placement.js');
-      const {readAtom} = await import('/runtime/base/state-atom.js');
-      const said = [...document.querySelectorAll('.lf-margin-preview .lf-msg-body p')]
-        .find((p) => p.textContent.includes(words));
-      const over = partOver(readAtom, said);
-      return over?.isConnected ? over.textContent.trim() : null;
-    }"""
-    assert page.evaluate(part, "Original paragraph.") == "Original heading"
+
+    def part(words):
+        return controls_previews.part_over_words(page, ".lf-margin-preview", words)
+
+    assert part("Original paragraph.") == "Original heading"
     post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -917,20 +909,15 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
     told(page)
     news = card.locator(".lf-thread-news")
     expect(news).to_be_visible()
-    assert page.evaluate(part, "Original paragraph.") == "Original heading"
+    assert part("Original paragraph.") == "Original heading"
     news.click()
     expect(card.locator(".lf-msg-body")).to_contain_text("Changed paragraph.")
-    assert page.evaluate(part, "Changed paragraph.") == "Changed heading"
+    assert part("Changed paragraph.") == "Changed heading"
     # A place in the message's text is named as the message reads: by its heading.
-    named = page.evaluate(
-        """async () => {
-          const {readPlace} = await import('/runtime/annotations/place-preview.js');
-          const said = [...document.querySelectorAll('.lf-margin-preview .lf-msg-body p')]
-            .find((p) => p.textContent.includes('Changed paragraph.'));
-          return readPlace(said)?.name ?? null;
-        }"""
+    assert (
+        controls_previews.place_name(page, ".lf-margin-preview", "Changed paragraph.")
+        == "Changed heading"
     )
-    assert named == "Changed heading"
 
 
 @pytest.mark.parametrize("theme", ["reading", "ui"])
@@ -1098,7 +1085,7 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
         == authored
     )
 
-    # 6. On Me open question title, offered choice button, and answered ending (`queueTitleWith`, `OfferAnswers`, `answerWords`)
+    # 6. On Me open question title, offered choice button, and answered ending (`onListTitleWith`, `OfferAnswers`, `answerWords`)
     page.locator(".lf-fp-exit").click()
     panel_control(page, "on-list").click()
     card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-open"]')

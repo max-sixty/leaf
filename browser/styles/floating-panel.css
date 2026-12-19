@@ -11,8 +11,10 @@
    it shares with the other lists. Three inks: the ink, the muted (`--lf-muted`, tokens.css)
    for what qualifies a line, as every list's does, and the
    accent for what is on the user, with the empty field's words a step dimmer
-   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status, so
-   it stays the dimmest words in the panel. Every row is one line. */
+   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status,
+   so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
+   report of trouble that the page retries on its own reads red, dimmer than an error
+   (`data-lf-tone="blocked"`, below). Every row is one line. */
 @scope (.lf-chrome) {
   .lf-floating-panel {
     --lf-fp-surface: light-dark(
@@ -29,10 +31,10 @@
        (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
-    /* The leaf's tile: square, and as tall as a row of one line, so folding and
+    /* The Leaf icon's tile: square, and as tall as a row of one line, so folding and
        unfolding that row move the box's left edge and width and never its top. */
     --lf-fp-folded: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
-    /* The narrowest the leaf or the row's ✕ stands, larger under a finger. */
+    /* The narrowest the Leaf icon or the row's ✕ stands, larger under a finger. */
     --lf-fp-aim: 32px;
     /* A press's face: as tall as a line of answers holding only words, so a press
        arriving in one moves nothing. Under a finger it is the row's line. */
@@ -41,7 +43,7 @@
        The words keep its room, less the field's 6px end padding (`.lf-fp-field`). */
     --lf-fp-corner: max(var(--lf-line), var(--lf-aim-floor));
     /* Where the panel's words start: the row's padding in from the panel's edge, then
-       the words' inset, as the field's stand beside the leaf. A view's name, its tabs,
+       the words' inset, as the field's stand beside the Leaf icon. A view's name, its tabs,
        its messages and the line over the row all start there. */
     --lf-fp-text-edge: calc(var(--lf-thread-pad) + var(--lf-thread-text-inset));
     /* The panel is as wide as its measure (`--lf-fp-max`, wider while the field has
@@ -59,10 +61,13 @@
        the window while the page still shows over it. */
     --lf-fp-view-height: calc(100dvh - var(--lf-foot-room) - 160px);
     --lf-fp-head-height: calc(8px + var(--lf-msg-head-height));
+    /* The room a shelf of attached images takes beside the box: the height a picture may
+       take and its gap on either side. */
+    --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The leaf's gestures (`panel/box-motion-controller.ts`,
+     (`height: auto` at rest). The Leaf icon's gestures (`panel/box-motion-controller.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
      pose a tone holds settles in as long. */
   .lf-floating-panel {
@@ -104,7 +109,7 @@
   /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
      so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc
-     never stack over the leaf's menu. */
+     never stack over the Leaf menu. */
   .lf-fp-card {
     --lf-fp-card-max-height: calc(
       100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
@@ -237,21 +242,7 @@
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       100% 1px no-repeat;
   }
-  /* The more-room mark stands over the leaf, in the corner a long
-     draft leaves free beside the field's first line (panel/floating-panel.js, `expand`). A
-     widened field may hold fewer lines than the two that corner needs, so the wide row
-     keeps their height. Only the wide row does, so the mark standing at the fourth line
-     resizes nothing and stands in the frame the line arrives. */
-  .lf-fp-row > .lf-fp-expand {
-    --lf-icon-action-face: var(--lf-line);
-    position: absolute;
-    inset-block-start: var(--lf-thread-pad);
-    inset-inline-end: var(--lf-thread-pad);
-  }
-  .lf-floating-panel[data-lf-expanded][data-lf-long] .lf-fp-row:has(> .lf-fp-expand) {
-    min-height: calc(2 * var(--lf-line) + 2 * var(--lf-thread-pad) + 4px);
-  }
-  /* The leaf is a symbol (controls.css), a line tall, its mark a size up from an
+  /* The Leaf icon is a symbol (controls.css), a line tall, its mark a size up from an
      action's symbol. It stands centred in the room the field leaves at the row's end,
      the row's padding from the field's edge as from the panel's, its margin making up
      the row's gap. So its dots, which hang past its top-left corner (below), stay
@@ -269,11 +260,11 @@
   .lf-fp-leaf > svg[data-lf-icon="leaf"] {
     inline-size: 19px;
     block-size: 19px;
-    transition-property: rotate, scale;
-    transition-duration: var(--lf-motion-leaf-pose);
-    transition-timing-function: ease-in-out;
+    transition:
+      rotate var(--lf-motion-leaf-pose) ease-in-out,
+      scale var(--lf-motion-leaf-pose) ease-in-out;
   }
-  /* While the agent is away the leaf droops, a pose it holds as long as the tone does.
+  /* While the agent is away the Leaf icon droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
      (panel/box-motion-controller.ts, `MOTIONS`), and under reduced motion it stands without settling
      in (state.css). The user picked it. */
@@ -281,9 +272,9 @@
     rotate: 18deg;
     scale: 0.92;
   }
-  /* An error waiting unseen in the leaf's menu (panel/field-controller.ts, `errorsWaiting`):
-     one dot, on the leaf's corner and at the corner of the menu's Errors, so the row
-     the dotted leaf opens to is the one it marks. */
+  /* An error waiting unseen in the Leaf menu (panel/field-controller.ts, `errorsWaiting`):
+     one dot, on the Leaf icon's corner and at the corner of the menu's Errors, so the row
+     the dotted Leaf icon opens to is the one it marks. */
   .lf-fp-error-dot {
     display: none;
     width: 7px;
@@ -295,16 +286,16 @@
   .lf-fp-error-dot[data-lf-shown] {
     display: inline-block;
   }
-  /* The leaf's badges (`.lf-badges`, controls.css): its count of what waits on the
+  /* The Leaf icon's badges (`.lf-badges`, controls.css): its count of what waits on the
      user, a dot for news, faint grey for a put-away draft where nothing has news, and a
-     dot for an error. Folded, they stand on the corners of the leaf's tile (below). In
+     dot for an error. Folded, they stand on the corners of the Leaf icon's tile (below). In
      the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
-     line past the leaf's top edge and the count over its mark: the panel's card clips
+     line past the Leaf icon's top edge and the count over its mark: the panel's card clips
      what crosses its edge, which an open view's corners rely on. A fold or an unfold
-     moves them between the two places with the leaf. The row stands in
-     the leaf's padding box, so each inset also takes back the leaf's 1px border. The
-     user chose the folded leaf's badge for the row too, over the count beside the mark
-     in room the leaf kept for it, which crowded the row's end. */
+     moves them between the two places with the Leaf icon. The row stands in
+     the Leaf icon's padding box, so each inset also takes back the Leaf icon's 1px border. The
+     user chose the folded Leaf icon's badge for the row too, over the count beside the mark
+     in room the Leaf icon kept for it, which crowded the row's end. */
   .lf-fp-leaf > .lf-badges {
     position: absolute;
     pointer-events: none;
@@ -314,8 +305,8 @@
       calc(var(--lf-clear) - var(--lf-thread-pad) - 1px) auto;
     --lf-badge-reach: 0px;
   }
-  /* On a right-to-left page the row's leaf stands at the panel's left edge, so badges
-     wider than the leaf run past its right end, into the panel, rather than its left. */
+  /* On a right-to-left page the row's Leaf icon stands at the panel's left edge, so badges
+     wider than the Leaf icon run past its right end, into the panel, rather than its left. */
   .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-leaf:dir(rtl) > .lf-badges {
     justify-content: flex-start;
   }
@@ -417,9 +408,9 @@
      Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
      hidden at narrow widths where the panel already spans the window), widening the panel
      to 61 of the message face's ems and unlocking full viewport headroom while keeping an
-     empty reply box one line tall. Outside a thread view, past three lines of a draft,
-     `.lf-fp-expand` stands over the leaf beside the field's first line; pressed with no
-     view open, the field stands at least six lines tall and grows up to three quarters of
+     empty reply box one line tall. With no view open, past three lines of a draft,
+     `.lf-fp-expand` rides the box's top corner (below); pressed, the field stands at
+     least six lines tall, or a fifth of a short window, and grows up to three quarters of
      the window. The measure is in the field's em rather than `ch`, the width of a 0,
      since the system sans sets a 0 a third wider than its average letter, so a width in
      `ch` holds about a third more characters than it names; in ems it follows the face,
@@ -427,21 +418,7 @@
      157 characters a line, too wide to write in; and a writing measure's 88 stingy
      beside the 73 at rest. The window's whole width is wider still.
      The user found that the field standing half the window tall however little it
-     held left a thread's message above it too little room.
-     The row mark stands in its corner whether or not it shows, fades in when a long
-     draft offers it, and hides at once when the offer ends so a collapsing send never
-     trails a fading mark across the row. Rejected: drawing it
-     only once the draft ran long, when it was new to the box, which uncovered it where
-     it stood as the top edge rose past it. */
-  .lf-fp-expand {
-    opacity: 0;
-    visibility: hidden;
-  }
-  .lf-floating-panel[data-lf-long] .lf-fp-expand {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity var(--lf-motion-disclosure);
-  }
+     held left a thread's message above it too little room. */
   .lf-floating-panel[data-lf-expanded] {
     --lf-fp-max: calc(61 * var(--lf-msg-size));
   }
@@ -449,7 +426,7 @@
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
-    min-height: calc(6lh + var(--lf-line) - 1lh);
+    min-height: min(6lh + var(--lf-line) - 1lh, 19dvh);
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
@@ -478,7 +455,7 @@
      band inside them, the card's ground inside it, lighter than the panel's. It wears
      the panel's rounding at the panel's corners it shares and stands square at the
      others (browser/AGENTS.md, "Visual treatment carries meaning"). Its right side
-     stands between the words and the leaf, so the leaf stays outside the box. A key that moves the caret there, `c` among them, shows where
+     stands between the words and the Leaf icon, so the Leaf icon stays outside the box. A key that moves the caret there, `c` among them, shows where
      the words will go. The box's padding takes back the room its margins give, and its
      words stand as far in as that box's at rest too, so the caret arriving moves none
      of them. With a view open the box reaches the panel's sides and foot, and the line
@@ -489,9 +466,9 @@
      single contour: the field's words stood 6px inside a ring 4px inside the panel's
      hairline, on the panel's own ground. Rejected: the
      ring round the field inside the panel, two contours where the anchored
-     box has one; the ring round the whole panel, edge to edge, which stood the leaf
-     inside the box being written in, and open at the leaf's side; the panel parting
-     into a box for the leaf and one for the words, which left a gap and changed the
+     box has one; the ring round the whole panel, edge to edge, which stood the Leaf icon
+     inside the box being written in, and open at the Leaf icon's side; the panel parting
+     into a box for the Leaf icon and one for the words, which left a gap and changed the
      panel's shape; the field's 6px corners, which against the panel's edge read square;
      the panel's rounding at every corner, which curled the box's top away from the
      view's straight edge under an open thread; and the panel's hairline and shadow giving way while the user writes, which in the
@@ -531,19 +508,23 @@
   .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
   }
-  /* What the field's draft carries, its attached images, stands just over the box
-     rather than in it: the shelf stands its gap over the row's top edge, which is the
-     box's top edge while it wears the ring, from the panel's start edge, where the box
-     starts. So attaching neither grows the box nor moves a word, in the page's field,
-     an open thread's reply and the comment box seated in the field's place
+  /* What the field's draft carries, its attached images, stands just outside the box
+     rather than in it, on the side away from the panel's foot or the seat it hangs
+     from, as an anchored comment box's stand away from its passage
+     (annotation-chrome.css): over the box, or under it where the panel opens down from
+     its seat (`data-lf-flipped`). The shelf stands its gap clear of the row's edge,
+     which is the box's edge while it wears the ring, from the panel's start edge, where
+     the box starts. So attaching neither grows the box nor moves a word, in the page's
+     field, an open thread's reply and the comment box seated in the field's place
      (`.lf-fp-response`) alike, one of which shows at a time. With no view open the
-     row's top is the panel's, so the shelf hangs over the panel. With a view open, and
+     row's edge is the panel's, so the shelf hangs outside the panel. With a view open, and
      the editors holding the shelf showing, which a search hides, the row stands a band
-     below the view, the height a picture may take (`--lf-media-h`, tokens.css) and its
-     gap on either side, and the shelf stands in it, covering neither the view nor the box. The panel grows by the
-     band; where it already reaches the window's top, the view gives the band up at its
+     clear of the view (`--lf-fp-media-band`), and the shelf stands in it, covering
+     neither the view nor the box. The panel grows by the band; where it already reaches the window's top, the view gives the band up at its
      top and keeps its foot (dom/scrolling.js, `keepFoot`), so the message being answered
-     stays in view. A shorter picture stands at the band's foot, by the box.
+     stays in view. A shorter picture stands at the band's side nearer the box. A thread's
+     reply stands under its messages whichever way the panel opens, so its band stands
+     over the box in both.
 
      The user chose the band, which matches the page's field, over four others: the
      shelf hanging over the view's head, which kept the thread still but stood the
@@ -569,7 +550,7 @@
   }
   .lf-floating-panel[data-lf-open]:not([data-lf-search])
     .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
-    margin-block-start: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
+    margin-block-start: var(--lf-fp-media-band);
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
      so the offsets take that padding back. */
@@ -581,6 +562,25 @@
     width: max-content;
     max-width: calc(anchor-size(--lf-fp-field width) + 2 * var(--lf-media-room));
     margin: 0;
+  }
+  /* Under the box, the marks on the pictures' top corners face it, so the pictures stand
+     clear of it by the marks' reach too (annotation-chrome.css, the same shelf). */
+  .lf-floating-panel[data-lf-flipped]:not([data-lf-open="thread"])
+    :is(.lf-fp-field, .lf-fp-response)
+    .lf-compose-media:not([hidden]) {
+    inset-block: calc(
+        anchor(bottom) + max(var(--lf-media-gap), var(--lf-media-room)) -
+          var(--lf-media-room)
+      )
+      auto;
+    align-items: flex-start;
+  }
+  .lf-floating-panel[data-lf-open][data-lf-flipped]:not(
+      [data-lf-open="thread"],
+      [data-lf-search]
+    )
+    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
+    margin-block: 0 var(--lf-fp-media-band);
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
      field's place while its anchored comment box is open and no view is open above the row
@@ -772,15 +772,18 @@
     --lf-sheen-ink: var(--lf-ink);
     animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
   }
-  /* A status that asks the user to act reads in its tone's ink, the leaf's colour made
-     legible as words, so a request stands apart from a report. It stays quiet, at the
-     words' own weight and short of full strength: the user found full-strength
-     medium-weight green bold for a line that stands at rest. */
+  /* A status that asks the user to act reads in its tone's ink, the Leaf icon's colour made
+     legible as words, at full strength as the menu's line does, so a request stands
+     apart from a report. The theme sets each tone's ink to meet text contrast on its
+     ground (tokens.css, `--lf-warn-ink`), and a translucent mix of an ink meets it only
+     where the theme chose that ink darker than it needs. The words keep their own
+     weight: the user found full-strength medium-weight green bold for a line that
+     stands at rest. */
   .lf-floating-panel[data-lf-asks]
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-fp-asks) 84%, transparent);
+    color: var(--lf-fp-asks);
   }
   /* Where the user stands, before the status (panel/field-controller.ts, `fieldHint`), keeps
      the empty field's quiet face when the status wears an asks or blocked ink: the user's
@@ -945,7 +948,7 @@
   }
   /* News's dot stands off its stop's corner, and shrinks with the stop's share until a
      long walk, where it would read as noise between the stops, draws none; Threads
-     and the leaf still mark the news. */
+     and the Leaf icon still mark the news. */
   .lf-fp-field .lf-stop > .lf-unread-dot {
     position: absolute;
     inset-block-start: -4px;
@@ -976,13 +979,16 @@
     --lf-fp-asks: var(--lf-danger-ink);
   }
   /* A report in the blocked tone, a server the page can't reach or one answering with
-     its own error, reads in the danger's ink at the quiet face's strength: red, so the
-     words agree with the leaf, and dim, since the page retries on its own. */
+     its own error, reads in the danger's ink mixed with the quiet face. The words are
+     red, so they agree with the Leaf icon, and greyer and dimmer than an error, since the
+     page retries on its own. Mixing with the quiet face rather than with transparency
+     keeps them above AA's 4.5:1 on the panel's ground. Rejected: the danger's ink at
+     the quiet face's 62% strength, which read 3.0:1. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-danger-ink) 62%, transparent);
+    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-quiet));
   }
   /* Leaf's words are set in italic, as a stage direction stands apart from the lines
      spoken: its account of the agent's state, an error, a notice, or an instruction
@@ -1014,7 +1020,7 @@
      anchored comment box decides: Dictate while the user writes in the empty field, Send while it
      holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
      such as Reply or Next On Me and its key, stands only while neither shows, so it
-     stands as far from the leaf in a thread as on the page. */
+     stands as far from the Leaf icon in a thread as on the page. */
   .lf-fp-field
     .lf-compose-field:has(> :is(.lf-compose-submit, .lf-compose-dictate):not([hidden]))
     > leaf-text {
@@ -1036,9 +1042,9 @@
     }
   }
 
-  /* The way out of a search or a mode, between the field and the leaf
+  /* The way out of a search or a mode, between the field and the Leaf icon
      (panel/floating-panel.js, `fieldExit`), a symbol (controls.css) a line tall and the
-     leaf's width, so its ✕ stands as close to the field's end as the leaf does. */
+     Leaf icon's width, so its ✕ stands as close to the field's end as the Leaf icon does. */
   .lf-fp-row > .lf-fp-exit {
     --lf-icon-action-face: var(--lf-line);
     flex: none;
@@ -1050,13 +1056,19 @@
   .lf-fp-head-expand {
     flex: none;
   }
+  /* Where the panel already spans the window, widening does nothing, so neither press is
+     offered, and the page's field has the height More room gives without one. */
   @media (width <= 37.5rem) {
-    .lf-fp-head-expand {
+    .lf-fp-head-expand,
+    .lf-fp-expand {
       display: none;
+    }
+    .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
+      max-height: 75dvh;
     }
   }
 
-  /* ---------- folded to the leaf, in the window's corner ---------- */
+  /* ---------- folded to the Leaf icon, in the window's corner ---------- */
   .lf-floating-panel[data-lf-rest="mark"] {
     --lf-fp-fold-pad-inline: calc((var(--lf-fp-folded) - var(--lf-fp-aim)) / 2);
     --lf-fp-width: var(--lf-fp-folded);
@@ -1069,14 +1081,17 @@
     .lf-fp-opened {
       display: none;
     }
-    /* The leaf keeps its face and status marks through the move. The card supplies
+    /* The Leaf icon keeps its face and status marks through the move. The card supplies
        the folded surround; the button's hit area still reaches every edge of it.
        Let the badges overhang, and avoid clipping the native focus ring a second time
        when the moving surface hands back to the resting card. */
     .lf-fp-card {
       overflow: visible;
+      transition:
+        background-color var(--lf-motion-disclosure),
+        box-shadow var(--lf-motion-disclosure);
     }
-    /* The card is the leaf's tile, and its badges stand on the tile's corners, as on an
+    /* The card is the Leaf icon's tile, and its badges stand on the tile's corners, as on an
        icon's (`.lf-badges`, controls.css). */
     .lf-fp-leaf > .lf-badges {
       --lf-badge-corner: var(--lf-r-l);
@@ -1087,6 +1102,12 @@
        tile's top edge. */
     .lf-fp-leaf > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
       margin-block-start: calc(-1 * var(--lf-badge-arc));
+    }
+    /* When folded, the card itself is the Leaf icon's tile, so the brief cleared confirmation
+       washes the tile rather than drawing a second frame inside it. */
+    &[data-lf-cleared] .lf-fp-card {
+      background: var(--lf-ok-wash);
+      --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
       min-height: 0;
@@ -1120,15 +1141,45 @@
       transition: opacity var(--lf-motion-disclosure);
     }
   }
+  /* More room, offered while a draft is long (`data-lf-long`): a corner mark on the box's
+     top right, standing out past it as the fold does on the other end. It shows as an
+     attachment's removal does (response.css): to a pointer over the box, to a key on it,
+     and under a finger for as long as it is offered. Riding the box's edge, it takes no
+     room from the words, so the line that brings the offer rewraps nothing. It hides at
+     once when the offer ends, so a collapsing send trails no fading mark. */
+  .lf-fp-expand {
+    top: calc(-1 * var(--lf-mark-overhang));
+    right: calc(-1 * var(--lf-mark-overhang));
+    visibility: hidden;
+  }
+  .lf-floating-panel[data-lf-long] .lf-fp-expand {
+    visibility: visible;
+  }
+  @media (hover: hover) {
+    .lf-floating-panel[data-lf-long] .lf-fp-expand {
+      transition: opacity var(--lf-motion-disclosure);
+    }
+    .lf-floating-panel:not(:hover) .lf-fp-expand:not(:focus-visible) {
+      opacity: 0;
+    }
+  }
   .lf-fp-leaf > .lf-badges > .lf-fp-badge,
   .lf-fp-leaf > .lf-badges > .lf-fp-news-dot {
     display: none;
   }
   /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's
-     own marks"): the green's ink as its ground, with the paper's words on it. */
+     own marks"): the green's ink as its ground, with the paper's words on it. The
+     brief check shown when On Me empties reuses the same pill in the same corner. */
   .lf-fp-leaf > .lf-badges > .lf-fp-badge {
     background: var(--lf-ok-ink);
     color: var(--lf-paper);
+  }
+  .lf-fp-leaf[data-lf-cleared] > .lf-badges > .lf-fp-badge {
+    padding: 0;
+  }
+  .lf-fp-leaf[data-lf-cleared] > .lf-badges > .lf-fp-badge > svg {
+    inline-size: 11px;
+    block-size: 11px;
   }
   .lf-fp-leaf > .lf-badges > .lf-fp-news-dot[data-lf-shown],
   .lf-fp-leaf > .lf-badges > .lf-fp-badge[data-lf-shown] {
@@ -1182,7 +1233,7 @@
      the name's part, so news arriving never sends the presses to that line. */
   .lf-fp-name {
     flex: 1 1 0;
-    min-width: max(var(--lf-icon-action-face), var(--lf-aim-floor));
+    min-width: var(--lf-fp-press);
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1195,9 +1246,6 @@
     flex: none;
     margin-inline-start: auto;
   }
-  .lf-fp-name > .lf-fp-facts {
-    margin-inline-start: auto;
-  }
   /* A list's tabs stand on the row, which their growing view never moves, and read
      with the view they steer, above the row's hairline. Their reach stops short of the
      row's own presses' (`--lf-reach-room`), so a press between the two lands on the
@@ -1205,7 +1253,7 @@
   .lf-fp-controls {
     --lf-line: var(--lf-fp-press);
     /* The room the line keeps for a press and Close after the tabs (below). */
-    --lf-fp-aux-room: calc(2 * max(var(--lf-fp-press), var(--lf-aim-floor)) + 2px);
+    --lf-fp-aux-room: calc(2 * var(--lf-fp-press) + 2px);
     --lf-fp-controls-gap: 4px;
     display: flex;
     align-items: center;
@@ -1213,6 +1261,15 @@
     min-height: 40px;
     padding: 3px var(--lf-thread-pad) var(--lf-reach-room) var(--lf-fp-text-edge);
     box-sizing: border-box;
+  }
+  /* Under a finger the bars' icons are a press wide and the floor tall, with no
+     sideways reach so neighbours' reaches never meet across the gap (maintainer choice;
+     credited in `offeredAims`, tests/in_page/aims.ts). */
+  :is(.lf-fp-head, .lf-fp-controls) .lf-icon-action {
+    --lf-icon-action-hit: var(--lf-fp-press);
+  }
+  :is(.lf-fp-head, .lf-fp-controls) .lf-icon-action::after {
+    inset-inline: min(0px, (100% - var(--lf-icon-action-hit)) / 2);
   }
   .lf-fp-crumb {
     flex: 1 1 0;
@@ -1233,7 +1290,7 @@
      unread and Show on page, the news keeps its one count ("1 new"; held-news.js,
      `newsCount`) rather than be cut off. */
   .lf-fp-name > .lf-fp-title {
-    flex-shrink: 1000;
+    flex: 1 1 0;
   }
   .lf-fp-facts {
     flex: 0 1 auto;
@@ -1284,7 +1341,7 @@
      wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
      scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
      with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
-     9↔10 and Menu scrolling off-screen below ~406px for `On Claude`). Each tab's view
+     9↔10 and Menu scrolling off-screen below ~386px for `On Claude`). Each tab's view
      keeps room for one press before Close, Menu's none included, so turning between tabs
      keeps the strip width and Close fixed. */
   .lf-fp-controls > .lf-fp-crumb {
@@ -1349,7 +1406,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    min-width: max(var(--lf-fp-press), var(--lf-aim-floor));
+    min-width: var(--lf-fp-press);
     min-height: var(--lf-fp-press);
     border-radius: var(--lf-r);
     color: var(--lf-muted);
@@ -1363,7 +1420,7 @@
   }
   .lf-fp-chooser > select {
     position: absolute;
-    inset: 0;
+    inset: min(0px, (100% - var(--lf-aim-floor)) / 2) 0;
     opacity: 0;
     cursor: pointer;
   }
@@ -1782,10 +1839,14 @@
   }
   /* The message a card quotes from its thread stands as a quote, a stripe in the
      ring's ink down its start edge, so its author's line reads as part of the card
-     rather than the start of the next one. */
+     rather than the start of the next one. Messages a decision's card carries from
+     several threads stand as separate quotes. */
   .lf-fp-on-item .lf-fp-asked:not(:empty) {
     border-inline-start: 2px solid var(--lf-fp-ring);
     padding-inline-start: 10px;
+  }
+  .lf-fp-asked + .lf-fp-asked {
+    margin-block-start: calc(var(--lf-msg-gap) / 2);
   }
   .lf-fp-on-place {
     margin: 0 0 2px;
@@ -1817,7 +1878,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: max(6px, 2 * var(--lf-reach-room)) 6px;
-    margin-top: 9px;
+    margin-top: max(9px, 2 * var(--lf-reach-room));
     min-height: var(--lf-fp-press);
   }
   /* Keep the result beside the question. The card itself retains the height
@@ -1860,10 +1921,16 @@
       max-inline-size: none;
     }
   }
-  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
+  .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
-    margin-block: calc((1lh - var(--lf-fp-press)) / 2);
+    margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
+    /* Under a finger, stop the negative end margin from pushing the icon's reach
+       into `.lf-fp-answers` below a one-line question. */
+    margin-block-end: min(
+      0px,
+      calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
+    );
   }
   /* A commit among the answers, a group's Done (panel/floating-panel.js, `commits`), stands
      as tall as the answers beside it, inside its one-pixel contour. */
@@ -1872,7 +1939,7 @@
   }
   /* Discuss and Reply are words in the qualifying size, as Compare and Dismiss are,
      which stands them the line's height exactly (`--lf-line`, above). */
-  :is(.lf-fp-discuss, .lf-fp-reply) {
+  .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
   }
   /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
@@ -2145,7 +2212,7 @@
   }
   /* The line reads as the row's status does: in its tone's ink where it asks the user
      to act (`--lf-fp-asks`, above), in the danger's where it reports a server the page
-     can't reach, so it agrees with the leaf, and in ink where it only reports. */
+     can't reach, so it agrees with the Leaf icon, and in ink where it only reports. */
   .lf-floating-panel[data-lf-asks] .lf-fp-summary {
     color: var(--lf-fp-asks);
   }
@@ -2153,7 +2220,7 @@
     color: var(--lf-danger-ink);
   }
 
-  /* The folded leaf's passing notices, since there is no field to show them; its status
+  /* The folded Leaf icon's passing notices, since there is no field to show them; its status
      is in its tooltip. */
   .lf-fp-leaf {
     anchor-name: --lf-fp-leaf;
@@ -2204,10 +2271,10 @@
       --lf-fp-press: var(--lf-line);
     }
   }
-  /* ---------- anchored to a page-owned `<lf-panel-trigger>` seat ---------- */
-  /* The active `<lf-panel-trigger>` owns the trigger's outer box (`idioms.css`,
-     `panel/panel-trigger.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
-     the real `.lf-fp-leaf` button (`panel/panel-host.js`, `PanelTrigger`), so the button
+  /* ---------- anchored to a page-owned `<lf-leaf-icon>` seat ---------- */
+  /* The active `<lf-leaf-icon>` owns the seat's outer box (`idioms.css`,
+     `panel/leaf-icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
+     the real `.lf-fp-leaf` button (`panel/panel-host.js`, `LeafIcon`), so the button
      sits as a descendant of `.lf-chrome` (matching this `@scope`, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */
@@ -2219,6 +2286,10 @@
     min-block-size: 0;
     border-radius: inherit;
     color-scheme: inherit;
+    transition: background-color var(--lf-motion-disclosure);
+  }
+  :scope.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
+    background: var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated] {
     position: relative;
@@ -2230,6 +2301,9 @@
     color-scheme: inherit;
     --lf-ring-at: var(--lf-focus-ring-inset);
     transition: opacity var(--lf-motion-disclosure);
+  }
+  .lf-fp-leaf[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
+    box-shadow: 0 0 0 2px var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;
@@ -2249,16 +2323,20 @@
   .lf-fp-leaf[data-lf-seated] > .lf-badges > * {
     box-shadow: none;
   }
+  /* The panel and its passing notices stand on whichever side of the seat has more of
+     the window (`position-try-order`), so the side follows where the seat is and never
+     what the panel holds: opening a view, typing a long draft or attaching an image
+     leaves the panel on the side it stood. */
   .lf-floating-panel[data-lf-anchored] {
-    position-anchor: --lf-panel-trigger;
+    position-anchor: --lf-leaf-icon;
     .lf-fp-rest-box {
       display: none;
     }
     .lf-fp-peek {
       inset: auto;
-      position-anchor: --lf-panel-trigger;
+      position-anchor: --lf-leaf-icon;
       position-area: top span-all;
-      position-try-fallbacks: flip-block;
+      position-try: most-block-size flip-block;
       justify-self: anchor-center;
       margin: var(--lf-floating-gap) 16px;
     }
@@ -2271,28 +2349,40 @@
       display: none;
     }
   }
-  /* `position-area` makes the remaining viewport strip above (or below on `flip-block`)
-     the containing block so `max-height` keeps long views and the comment row inside the
-     viewport without `anchor()` in `max-height`. Flooring the cap at half the space
-     outside the trigger stops a narrow strip above a wrapped header from qualifying as
-     fitting, so all three engines flip to the larger side. */
+  /* `position-area` makes the window's strip above the seat, or below it on
+     `flip-block`, the containing block, so `max-height` keeps long views and the comment
+     row inside the window without `anchor()` in `max-height`. An open panel keeps its
+     side while the page scrolls its seat along, until that side holds less than the
+     panel and less than half the window outside the seat. The cap's floor at that half
+     is what lets the panel overflow there, so the browser chooses its side again. */
   .lf-floating-panel[data-lf-anchored]:not([data-lf-rest="mark"]) {
     inset: auto;
     position-area: top span-all;
-    position-try-fallbacks: flip-block;
+    position-try: most-block-size flip-block;
     justify-self: anchor-center;
     align-self: end;
     margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
       var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left));
     width: var(--lf-fp-width);
-    max-height: max(
-      100% - 2 * var(--lf-floating-gap) - var(--lf-safe-top) - var(--lf-safe-bottom),
-      (
-          100dvh - anchor-size(height, var(--lf-fp-folded)) - var(--lf-safe-top) -
-            var(--lf-safe-bottom)
-        ) /
-        2 - 2 * var(--lf-floating-gap)
+    max-height: calc(
+      max(
+          100% - var(--lf-safe-top) - var(--lf-safe-bottom),
+          (
+              100dvh - anchor-size(height, var(--lf-fp-folded)) - var(--lf-safe-top) -
+                var(--lf-safe-bottom)
+            ) /
+            2
+        ) -
+        2 * var(--lf-floating-gap) - var(--lf-fp-shelf-room, 0px)
     );
+    /* The pictures hanging outside the box keep their room inside the window too. */
+    &:not([data-lf-open]):has(.lf-fp-row .lf-compose-media:not([hidden])) {
+      --lf-fp-shelf-room: var(--lf-fp-media-band);
+    }
+    /* A page can scroll its seat, and the browser carries the panel with it but not a
+       fixed box anchored inside the panel, as the images' shelf is. Containing its
+       layout makes the panel the shelf's frame, so the two move as one. */
+    contain: layout;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -2305,6 +2395,31 @@
       min-height: 0;
       max-height: 100%;
     }
+    &[data-lf-expand-motion] .lf-fp-inner {
+      flex: 1 1 0%;
+    }
+    /* Beside a seat the panel can have less than half the window, which the field's
+       own cap allows it. An open view gives way first, down to its head line, and then
+       the field, whose words scroll, down to a line. */
+    .lf-fp-opened {
+      flex-shrink: 1000000;
+      min-height: var(--lf-fp-head-height);
+    }
+    .lf-fp-row {
+      flex-shrink: 1;
+      min-height: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    }
+    :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-reply-outlet),
+    .lf-fp-reply-outlet .lf-thread-reply,
+    .lf-fp-field .lf-compose-field,
+    .lf-fp-field .lf-compose-field > leaf-text {
+      align-self: stretch;
+    }
+    /* An attached shelf makes a reply box wrap (response.css), which a placed shelf
+       doesn't need, and a wrapping box lets the field keep its own height. */
+    .lf-fp-reply-outlet .lf-thread-reply {
+      flex-wrap: nowrap;
+    }
     .lf-fp-row:not(:has(> .lf-fp-exit)) > .lf-fp-field:has(leaf-text:focus) {
       margin-inline-end: calc(-1 * var(--lf-thread-pad));
       padding-inline-end: var(--lf-thread-pad);
@@ -2316,10 +2431,7 @@
       > .lf-fp-field:has(leaf-text:focus) {
       border-start-end-radius: 0;
     }
-    &[data-lf-long] .lf-fp-row {
-      padding-inline-end: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
-    }
-    /* When `flip-block` places the panel below a top trigger, keep the top edge fixed
+    /* When `flip-block` places the panel below a seat at the top, keep the top edge fixed
        during height changes so controls and row stay stationary while switching views. */
     &[data-lf-flipped] {
       .lf-fp-card,
@@ -2332,16 +2444,6 @@
         }
         .lf-fp-controls {
           padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
-        }
-        &[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
-          border-start-start-radius: var(--lf-r-l);
-          border-end-start-radius: 0;
-        }
-        &[data-lf-open]
-          .lf-fp-row:not(:has(> .lf-fp-exit))
-          > .lf-fp-field:has(leaf-text:focus) {
-          border-start-end-radius: var(--lf-r-l);
-          border-end-end-radius: 0;
         }
       }
     }

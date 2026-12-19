@@ -1,6 +1,7 @@
 """Browser tests of comment marks, Go-to addresses and keyboard navigation, with the
 page constants and helpers their modules share."""
 
+from in_page import walk_words
 from render_harness import leaf_page, regions_side_by_side
 
 READING_REGIONS_PAGE = leaf_page(
@@ -53,25 +54,14 @@ def color_cue_markup():
     )
 
 
-# The keyboard walk's position, the reading the panel says in its field's place
-# (records/walk-position.js, `walkPosition`): `{text, kind, target}`, or null with no walk
-# under way. Evaluating it leaves a synchronous reader for `wait_for_function`.
-WALK_POSITION = """async () => {
-  const {walkPosition} = await window.__lfCheckApi();
-  window.__lfWalkPosition = () => walkPosition();
-  return walkPosition();
-}"""
-
-
 def walk_position(page):
-    """The walk's current position, or None with no walk."""
-    return page.evaluate(WALK_POSITION)
+    """The keyboard walk's position in words, as the panel says it in its field's place
+    (records/walk-position.js, `walkPosition`), such as "1 of 4 waiting on me", or None
+    with no walk under way."""
+    return walk_words.position(page)
 
 
 def expect_walk_position(page, text):
     """Wait until the walk says `text` ("1 of 4 waiting on me"), or, with None,
     until no walk is under way."""
-    page.evaluate(WALK_POSITION)
-    page.wait_for_function(
-        "text => (window.__lfWalkPosition()?.text ?? null) === text", arg=text
-    )
+    walk_words.position_is.wait(page, text)

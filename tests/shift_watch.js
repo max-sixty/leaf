@@ -1,3 +1,5 @@
+// @ts-nocheck: in_page/watch_runtime.ts checks what it hands this watch, by name.
+//
 // Checks that the page holds still under the user's aim (browser/AGENTS.md), using
 // protected reading/control landmarks.
 //
@@ -111,8 +113,9 @@
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
 // own box, such as the label a growing button centres, by an amount between the moves
-// of that box's two edges (`innerReflow`). Its continued lifetime never owns unrelated
-// page movement. A script re-times motion by cancelling
+// of that box's two edges (`innerReflow`). A mark pinned to a frame that the box sizes
+// is credited with the move of the edge it keeps its distance from (`frameOf`). Its
+// continued lifetime never owns unrelated page movement. A script re-times motion by cancelling
 // an effect and beginning another in its place in the same task. The new effect
 // continues that motion where it has the cancelled effect's target and moving
 // properties, ends at the same values in its last keyframe, and starts within a pixel
@@ -170,9 +173,11 @@
 // Its moves in that frame stand only where Chrome reports painting them, as every move
 // did before runs. A scroll moves a landmark on screen and not in layout, and these
 // comparisons read a move as the landmark's own where both its screen and its layout
-// positions changed. In a frame that scrolls, the two can change for different
-// reasons: a sticky track whose own scroller scrolls as the page scrolls past it
-// moves on screen by its scroll and in layout by its sticking. Chrome removes
+// positions changed by more than the credits explain. In a frame that scrolls, the two
+// can change for different reasons: a sticky track whose own scroller scrolls as the
+// page scrolls past it moves on screen by its scroll and in layout by its sticking, and
+// words in a scroller an animation shrinks move in layout with the box and on screen by
+// the scroll that keeps their end in view (`uncredited`). Chrome removes
 // scrolling from what it reports. Scroll anchoring, holding the page still as content
 // above grows, changes the root's offset too, so it puts every landmark the root holds
 // on Chrome's report for that frame.
@@ -268,11 +273,11 @@
 // before they credit travel, and credit nothing when no travel is left, so sub-pixel
 // drift of a box that stayed put is never excused (`laggedTravel`, `native_anchor`,
 // `native_camera`). A credit taken from scroll never exceeds the travel it follows or
-// runs against it (`clampTravel`). A floating surface's run is credited reading by
-// reading of its holder against its frame's scroll travel, so travel the surface
-// already followed cannot excuse a point written after it, a point written before the
-// surface follows the travel it answers is paid by that travel, and a scroll that
-// reverses keeps its credit (`native_camera`). A native
+// runs against it (`clampTravel`). A floating surface's run is credited in steps. Each
+// step ends at a reading of its holder that has followed its frame's scroll travel.
+// Travel the surface already followed cannot excuse a point written after it, a point
+// written before the surface follows the travel it answers is paid by that travel, and
+// a scroll that reverses keeps its credit (`native_camera`). A native
 // transition counts as the user's only when an open gesture or landing owns it, by the
 // rule `tick` uses, so a script that closes a `<details>` on its own fails while a fold
 // the user made is credited (`nativeClosures`). A new credit branch comes with two tests
@@ -284,10 +289,37 @@
 // serialize that evidence; healthy frames emit nothing. Passive chains keep their
 // individual comparisons instead of inventing an aggregate credit after the fact.
 //
-// Every finding fails the ordinary browser fixture. It installs this sensor after
-// write_watch.js and binds the canonical control and clipping vocabulary.
-(() => {
-  const { listen, microtask: endOfTask } = window.lfWatchPlatform;
+// Every finding fails the ordinary browser fixture, which installs this sensor after
+// write_watch.js.
+export function watchShifts({
+  interactive,
+  pressControls,
+  caretKeys,
+  carriedBy,
+  clippingAxes,
+  elementAxes,
+  scrollAxes,
+  renderedParent,
+  skipped,
+  updatesSettled,
+  floatingSelections,
+  anchorBox,
+  modalRoot,
+  onPreparations,
+  onCommandRan,
+  followReading,
+}) {
+  const {
+    listen,
+    onDocument,
+    whileShown,
+    microtask: endOfTask,
+    performance: nativePerformance,
+    later: nativeTask,
+  } = window.lfWatchPlatform;
+  // Asked of the platform at each call, since a test holds the watch's frames by
+  // replacing the platform's `frame` once the page has loaded.
+  const nativeFrame = (callback) => window.lfWatchPlatform.frame(callback);
   // Whether an IntersectionObserver delivery is running: the browser's report of the
   // rendering before it, which no callback source carries (Each trusted gesture, above).
   let reportingIntersections = 0;
@@ -384,9 +416,7 @@
   const pixels = (value) => (/^-?[\d.]+px$/.test(value) ? parseFloat(value) : null);
   // A preparation owns only its source-bound landing below. Waiting for its full
   // settlement here would give the input every unrelated move while it waits.
-  const settled = () =>
-    document.querySelector("script[data-lf-entry]")?.lfRenderingState?.()
-      .updatesSettled ?? true;
+  const settled = updatesSettled;
   // An animation that can move a box: one of its keyframes sets a geometric property.
   const moves = (animation) =>
     animationProperties(animation).length > 0 ||
@@ -845,6 +875,32 @@
   };
   const boxes = (nodes) =>
     new Map([...nodes].map((node) => [node, node.getBoundingClientRect()]));
+  // What a `clip-path` leaves of a box on screen, which it clips with all it holds,
+  // out-of-flow boxes included: an `inset()` cuts the border box by its insets, so a
+  // visually hidden box's `inset(50%)` leaves nothing, and any other shape is read as
+  // the border box, which holds it. Null where no clip-path stands.
+  const shapeClip = (style, rect, scaleX, scaleY) => {
+    if (style.clipPath === "none") return null;
+    const inset = /^inset\(([^)]*)\)/.exec(style.clipPath);
+    const sides = inset
+      ? inset[1]
+          .split(/\s+round\s/)[0]
+          .trim()
+          .split(/\s+/)
+      : [];
+    const [top = "0", right = top, bottom = top, left = right] = sides;
+    const cut = (value, size, scale) => {
+      const length = parseFloat(value);
+      if (!Number.isFinite(length)) return 0;
+      return value.endsWith("%") ? (length / 100) * size : length * scale;
+    };
+    return {
+      left: rect.left + cut(left, rect.width, scaleX),
+      top: rect.top + cut(top, rect.height, scaleY),
+      right: rect.right - cut(right, rect.width, scaleX),
+      bottom: rect.bottom - cut(bottom, rect.height, scaleY),
+    };
+  };
   // A field's painted holder is a surface in its own right. Pure coordinate
   // containers paint no box; their children keep their independently protected
   // controls and reading landmarks even when carrier coordinates are rebased.
@@ -976,12 +1032,10 @@
     for (const type of EVENTS)
       listen(tree, type, announce, { capture: true, passive: true });
   };
-  watchTree(document);
   for (const type of ["resize", "hashchange", "pageshow", "focus", "blur"])
     listen(window, type, announce, { capture: true, passive: true });
   for (const type of ["resize", "scroll"])
     window.visualViewport?.addEventListener(type, announce);
-  document.fonts?.addEventListener("loadingdone", announce);
   // Emulated media changes style with no event but its query's.
   const presentationMedia = [
     "print",
@@ -1153,7 +1207,17 @@
       if (camera.style.positionAnchor !== style.positionAnchor)
         camera.style.positionAnchor = style.positionAnchor;
       if (camera.parentElement !== owner.parentElement) owner.before(camera);
-      readings.set(owner, camera.getBoundingClientRect());
+      // The camera stands where `anchor()` resolves its frame, which in Firefox leaves
+      // out the frame's transforms; the runtime measures that box (`lfAnchorBox`) to
+      // place the surface. Read the camera in the frame's drawn coordinates, so its
+      // distance from the drawn frame is lag alone in every engine.
+      const point = camera.getBoundingClientRect();
+      const drawn = selection.frame.getBoundingClientRect();
+      const resolved = anchorBox(selection.frame);
+      readings.set(owner, {
+        left: point.left + drawn.left - resolved.left,
+        top: point.top + drawn.top - resolved.top,
+      });
     }
     return readings;
   };
@@ -1762,9 +1826,7 @@
     // is kept separately to associate Chrome's painted shift with that frame.
     const at = nativePerformance.now();
     const selections = new Map(
-      (
-        document.querySelector("script[data-lf-entry]")?.lfFloatingSelections?.() ?? []
-      ).map((selection) => [selection.floating, selection]),
+      floatingSelections().map((selection) => [selection.floating, selection]),
     );
     for (const owner of new Set([...floatingOwners, ...selections.keys()])) {
       const readings = floating.get(owner) ?? [];
@@ -1879,10 +1941,7 @@
       for (const name of given)
         register(outer.has(name) ? tree.host.getRootNode() : tree, name, node);
     }
-    const modal = document
-      .querySelector("script[data-lf-entry]")
-      ?.lfNativeLayers?.()
-      .findLast((entry) => entry.kind === "modal")?.root;
+    const modal = modalRoot();
     // Native modal dialogs escape ancestor inertness and own the current reading;
     // an explicit inert node within that dialog still excludes its descendants.
     const exposed = (element) => {
@@ -1976,6 +2035,7 @@
       const hasBox = !range && node.getClientRects().length > 0;
       const position = hasBox ? style.position : "static";
       const clipping = clippingAxes(style);
+      const shape = hasBox ? shapeClip(style, rect, scaleX, scaleY) : null;
       const axes =
         node instanceof Element &&
         (node.scrollLeft ||
@@ -2054,6 +2114,10 @@
         opacity: style.opacity,
         clipsX: hasBox && clipping.x,
         clipsY: hasBox && clipping.y,
+        shapeLeft: shape?.left ?? null,
+        shapeTop: shape?.top ?? null,
+        shapeRight: shape?.right ?? null,
+        shapeBottom: shape?.bottom ?? null,
         scrollportY: hasBox && ["auto", "scroll", "hidden"].includes(style.overflowY),
         paddingTop: range ? null : pixels(style.paddingTop),
         paddingBottom: range ? null : pixels(style.paddingBottom),
@@ -2245,21 +2309,20 @@
   // began each preparation; sharing a widget or overlapping its rendering is no cause.
   const landing = new Set();
   const preparing = new WeakMap();
-  const prepared = (phase, preparation) => {
-    if (phase === "begin") {
-      const source = window.lfInputWork.current();
-      const owner = source
-        ? inputRenderings.get(source.event)
-        : reportingIntersections && open && !open.told
-          ? open
-          : null;
-      if (owner) preparing.set(preparation, owner);
-      return;
-    }
+  const began = (preparation) => {
+    const source = window.lfInputWork.current();
+    const owner = source
+      ? inputRenderings.get(source.event)
+      : reportingIntersections && open && !open.told
+        ? open
+        : null;
+    if (owner) preparing.set(preparation, owner);
+  };
+  const ended = (preparation, landed) => {
     const owner = preparing.get(preparation);
     if (!owner) return;
     preparing.delete(preparation);
-    if (phase === "cancel") return;
+    if (!landed) return;
     const rendering = {
       start: nativePerformance.now(),
       first: true,
@@ -2280,18 +2343,7 @@
   // until this reads false.
   window.lfInputRenderingOpen = () => open !== null || landing.size > 0;
   // The runtime publishes its observer on its entry script after this script runs.
-  Object.defineProperty(HTMLScriptElement.prototype, "lfObserveWidgetPreparations", {
-    configurable: true,
-    set(observe) {
-      Object.defineProperty(this, "lfObserveWidgetPreparations", {
-        value: observe,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-      observe(prepared);
-    },
-  });
+  onPreparations(began, ended);
   // Shifts whose frame has no reading after it yet.
   const waiting = [];
   const tick = (time) => {
@@ -2340,7 +2392,6 @@
     judge(waiting.splice(0));
     nativeFrame(tick);
   };
-  nativeFrame(tick);
   window.lfInputWork.subscribeEdits(({ node: field, event }) => {
     const holding = [];
     for (let at = field; at instanceof Element; at = up(at)) holding.push(at);
@@ -2406,11 +2457,11 @@
   listen(window, "resize", presentationChanged);
   for (const query of presentationMedia) listen(query, "change", presentationChanged);
   // When the page adopted each server reading.
-  new MutationObserver(() => {
+  const readings = new MutationObserver(() => {
     unwatch();
     if (open) open.told = true;
     for (const rendering of landing) rendering.told = true;
-  }).observe(document, { subtree: true, attributeFilter: ["data-lf-reading"] });
+  });
   // A gesture's aim: the control it was made on, which a scroll during the gesture's
   // rendering may not carry on screen (Scrolls a gesture makes, above). A press aims
   // at the control under the pointer, a key at whatever holds focus. A link's
@@ -2642,8 +2693,8 @@
   // A command that takes the user somewhere declares it on its register row
   // (`travels`, dom/keyboard/bindings.js), which Leaf says once the gesture's run ends,
   // before any frame the watch judges.
-  listen(document, "lf-command-invoked", ({ detail }) => {
-    if (detail?.travels && open) open.aim = null;
+  onCommandRan(listen, (travels) => {
+    if (travels && open) open.aim = null;
   });
   // So does a gesture that adds a history entry, as a followed link or a root tab
   // set's switch does; renaming the entry the user is on (`replaceState`) takes them
@@ -2702,13 +2753,13 @@
   // stops hearing it, so its renderings, which no frame of its own retires any more,
   // don't keep each later gesture's Event and the nodes it reached. A back-forward
   // cache return hears the ancestors again.
-  let ancestors = null;
   const hearAncestors = () => {
-    ancestors = new AbortController();
+    const ancestors = new AbortController();
     for (let view = window.parent; ; view = view.parent) {
       if (!hear(view, { capture: true, signal: ancestors.signal })) break;
       if (view === view.parent) break;
     }
+    return () => ancestors.abort();
   };
   const hear = (view, options) => {
     let held;
@@ -2731,14 +2782,7 @@
     listen(held, "pointercancel", (event) => presses.delete(event.pointerId), options);
     return true;
   };
-  hear(window, true);
-  if (window.parent !== window) {
-    hearAncestors();
-    listen(window, "pagehide", () => ancestors.abort());
-    listen(window, "pageshow", (event) => {
-      if (event.persisted) hearAncestors();
-    });
-  }
+  if (window.parent !== window) whileShown(hearAncestors);
   // An embedding page this document cannot read, as an opaque sample's host is, sends
   // its input here only as work its port carries under that input's source, which
   // input_work_watch.js marks `carried`. The first such work opens the input's
@@ -2779,7 +2823,7 @@
   // `data-lf-presented` on a page that has one (runtime/readings/presentation.js). Fixing the
   // defect deletes this.
   let presented = null;
-  new MutationObserver(() => {
+  const presentationStamp = new MutationObserver(() => {
     if (presented !== null || !document.body?.hasAttribute("data-lf-presented")) return;
     connectContinuity();
     presented = Infinity;
@@ -2788,7 +2832,7 @@
         presented = at;
       }),
     );
-  }).observe(document, { subtree: true, attributeFilter: ["data-lf-presented"] });
+  });
   // A hidden-tab return deliberately replaces the layout the reader left. Its
   // first refreshed presentation belongs to that return, even when the network
   // answer arrives later. Consume the runtime's boundary, never a timed grace.
@@ -2821,22 +2865,13 @@
       continuityAttached ||
       !document.body?.hasAttribute("data-lf-presented") ||
       // A test page may stamp presentation without a runtime to import from.
-      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry ||
-      typeof window.__lfCheckApi !== "function"
+      !document.querySelector("script[data-lf-entry]")?.dataset.lfEntry
     )
       return;
     continuityAttached = true;
-    // A navigation can cut this import off. The harness reports an import the browser
-    // could not complete from its failed load (`render_harness.py`,
-    // `_MODULE_LOAD_FAILED`), so the rejection itself is no finding.
-    connected = window.__lfCheckApi().then(
-      ({ typesText, watchReadingContinuity, readingIsContinuous }) => {
-        checkTypesText = typesText;
-        if (!readingIsContinuous()) onContinuity(false);
-        watchReadingContinuity(onContinuity);
-      },
-      () => {},
-    );
+    connected = followReading(onContinuity).then((typesText) => {
+      checkTypesText = typesText;
+    });
   };
   // Any page, Leaf's or not, presents first while the HTML parser is still adding its
   // markup: Chrome may paint a half-parsed document, such as a select before its
@@ -3386,6 +3421,12 @@
     ) {
       const style = paintAt(parent, at);
       if (style.opacity === "0") return { paintable: false, visible: false };
+      if (style.shapeLeft !== null) {
+        left = Math.max(left, style.shapeLeft);
+        right = Math.min(right, style.shapeRight);
+        top = Math.max(top, style.shapeTop);
+        bottom = Math.min(bottom, style.shapeBottom);
+      }
       if (escaped && parent === containing) escaped = false;
       if (!escaped && parent !== node) {
         if (style.clipsX) {
@@ -3407,8 +3448,9 @@
       }
     }
     const visible = right > left && bottom > top;
-    // What the node paints, which a clipping ancestor such as an ellipsis's box cuts:
-    // the glyphs past it are not painted, so they cannot leave a region.
+    // What the node paints, which a clipping ancestor such as an ellipsis's box cuts,
+    // and a clip-path on it or any box holding it (`shapeClip`): the glyphs past it are
+    // not painted, so they cannot leave a region.
     return {
       paintable: true,
       visible,
@@ -3559,15 +3601,32 @@
         // Step through the holder's own readings rather than every frame's: a limiter
         // that writes its point in answer to a scroll before or after the frame that
         // drew it, but no later than the holder follows that scroll, lands in the same
-        // step as the travel it answers.
-        const times = [
-          from,
-          ...(placed.get(owner) ?? [])
-            .filter((reading) => reading.at > from && reading.at < to)
-            .map((reading) => reading.at),
-          to,
-        ];
+        // step as the travel it answers. Chrome can scroll the frame a frame or two
+        // before it carries the anchored holder, and a change of the holder's own,
+        // such as a card growing into place, can give it a reading in between. At that
+        // reading the holder's camera still stands apart from its frame, so the step
+        // stays open until the camera follows the scroll. A camera within a pixel of
+        // its frame has followed it: layout can round the two a fraction apart.
+        const readings = (placed.get(owner) ?? []).filter(
+          (reading) => reading.at > from && reading.at < to,
+        );
+        const follows = (reading, axis) => {
+          const camera = reading.nativeOrigin?.[axis];
+          const frame = boxAt(was.frame, reading.at)?.[axis];
+          return (
+            !Number.isFinite(camera) ||
+            !Number.isFinite(frame) ||
+            Math.abs(camera - frame) < 1
+          );
+        };
         for (const axis of ["left", "top"]) {
+          const times = [
+            from,
+            ...readings
+              .filter((reading) => follows(reading, axis))
+              .map((reading) => reading.at),
+            to,
+          ];
           if (
             !Number.isFinite(before?.[axis]) ||
             !Number.isFinite(after?.[axis]) ||
@@ -4076,6 +4135,44 @@
   // credited too. `boxes` keeps each
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.
+  //
+  // A frame sized by the animated box inside it moves what is pinned to its edges, as a
+  // panel's corner mark rides the edge its card grows (`frameOf`). A pinned box keeps its
+  // distance from one edge, so its move must match that edge's.
+  const frameOf = (target, element, axis, from, to) => {
+    const size = axis === "left" ? "width" : "height";
+    const change = (box) => {
+      const before = boxAt(box, from),
+        after = boxAt(box, to);
+      return before && after ? after[size] - before[size] : NaN;
+    };
+    const holding = ancestryAt(element, to);
+    const grown = change(target);
+    let box = target;
+    while (box && !holding.includes(box)) {
+      const parent = boxParent(box, to);
+      if (
+        !parent ||
+        !inFlow(box, from) ||
+        !inFlow(box, to) ||
+        parent !== boxParent(box, from) ||
+        !(Math.abs(change(parent) - grown) < 1)
+      )
+        return null;
+      box = parent;
+    }
+    const pinned = (at) => {
+      const path = ancestryAt(element, at);
+      const inside = path.slice(0, Math.max(0, path.indexOf(box)));
+      const outermost = inside.findLast(
+        (held) => paintAt(held, at).position !== "static",
+      );
+      return outermost && paintAt(outermost, at).position === "absolute";
+    };
+    return box && paintAt(box, to).position !== "static" && pinned(from) && pinned(to)
+      ? box
+      : null;
+  };
   const innerReflow = (motion, node, element, from, to, animations, boxes) => {
     const resizing = [...new Set(animations.map(continued))].filter(
       (animation) =>
@@ -4085,15 +4182,14 @@
     if (!resizing.length) return;
     const held = ancestryAt(element, from),
       holding = ancestryAt(element, to);
-    const holders = resizing.filter(
+    const sources = resizing.filter(
       ({ effect: { target } }) =>
         target !== node &&
-        held.includes(target) &&
-        holding.includes(target) &&
+        held.includes(target) === holding.includes(target) &&
         paintAt(target, from)?.display !== "contents" &&
         paintAt(target, to)?.display !== "contents",
     );
-    if (!holders.length) return;
+    if (!sources.length) return;
     const first = restingLayout(node, from),
       last = restingLayout(node, to);
     if (!first || !last) return;
@@ -4105,16 +4201,19 @@
     ]) {
       const moved = last[axis] - first[axis] - motion[axis];
       if (Math.abs(moved) < 1) continue;
-      for (const animation of holders) {
-        const target = animation.effect.target;
+      for (const animation of sources) {
+        const source = animation.effect.target;
         const inline =
-          (paintAt(target, to)?.writingMode === "horizontal-tb") === (axis === "left");
+          (paintAt(source, to)?.writingMode === "horizontal-tb") === (axis === "left");
         const sizes = [
           axis === "left" ? "width" : "height",
           inline ? "inlineSize" : "blockSize",
         ];
         const properties = effectProperties(animation);
         if (!properties.some((property) => sizes.includes(property))) continue;
+        const pinned = !holding.includes(source);
+        const target = pinned ? frameOf(source, element, axis, from, to) : source;
+        if (!target) continue;
         const before = layoutAt(target, from),
           after = layoutAt(target, to);
         if (!before || !after) continue;
@@ -4131,9 +4230,12 @@
         // `change` farther.
         const own = boxes.get(target)[axis];
         const head = after[axis] - before[axis] - own;
+        const rides = pinned
+          ? [head, head + change].some((edge) => Math.abs(moved - edge) < 1)
+          : between(moved, head, head + change);
         const rejection = !between(head, 0, -change)
           ? { reason: "source-carried" }
-          : !between(moved, head, head + change)
+          : !rides
             ? { reason: "receiver-movement-mismatch" }
             : unplacedBy(element, target, to, axis);
         if (rejection) {
@@ -4445,6 +4547,14 @@
     width: rect.width,
     height: rect.height,
   });
+  // Whether a landmark moved, in layout (`laid`) and on screen (`drawn`), by a pixel more
+  // than the credits explain in each. Layout coordinates remove scrolling, so there the
+  // animation credit alone answers for a landmark an animated box carries while its
+  // scroller scrolls.
+  const uncredited = (laid, drawn, scroll, motion) =>
+    Math.abs(laid) >= 1 &&
+    Math.abs(laid - motion) >= 1 &&
+    Math.abs(drawn - scroll - motion) >= 1;
   // Compares each protected node read at frame `to` with its reading at the frame
   // `from` gives it, crediting `animations` across them, less the displacement
   // `permitted` holds for it, and keeps each uncredited move of a node `judged` accepts
@@ -4490,8 +4600,9 @@
             prior.paint.labelText !== next.paint.labelText)
         )
           continue;
-        // A changed text node is a new reading, even when Lit retained its DOM
-        // identity. Its old and new glyph fragments are not the same landmark.
+        // A changed text node is a new reading, even when its renderer kept the node
+        // and replaced its words. Its old and new glyph fragments are not the same
+        // landmark.
         if (node.nodeType === Node.TEXT_NODE && prior.words !== next.words) continue;
         const scroll = scrollMotion(
           node,
@@ -4519,7 +4630,14 @@
             !drawnRect.height
           )
             continue;
-          const shift = permitted?.get(node)?.[i] ?? { left: 0, top: 0 };
+          // Inner reflow proves the node's whole layout move on its axis. A step
+          // already in that move (such as the last fraction of an unfolding reply)
+          // cannot be taken away a second time by the run's append permission.
+          const permission = permitted?.get(node)?.[i];
+          const shift = { left: 0, top: 0, ...permission };
+          if (permission)
+            for (const { branch, axis } of motion.terms)
+              if (branch === "animation_inner_reflow") shift[axis] = 0;
           const currentRect = unmoved(drawnRect, shift);
           const permit = (step) => {
             if (!permits || reported(node)) return;
@@ -4570,14 +4688,20 @@
             continue;
           const x =
             carriedBy(previousRect, currentRect, "x") !== 0 &&
-            Math.abs(layoutLeft - nextLeft) >= 1 &&
-            Math.abs(
-              currentRect.left - previousRect.left - scroll.left - motion.left,
-            ) >= 1;
+            uncredited(
+              nextLeft - layoutLeft,
+              currentRect.left - previousRect.left,
+              scroll.left,
+              motion.left,
+            );
           const y =
             carriedBy(previousRect, currentRect, "y") !== 0 &&
-            Math.abs(layoutTop - nextTop) >= 1 &&
-            Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
+            uncredited(
+              nextTop - layoutTop,
+              currentRect.top - previousRect.top,
+              scroll.top,
+              motion.top,
+            );
           if (!x && !y) continue;
           const fromPaint = paintState(node, previousRect, around[before].at);
           const toPaint = paintState(node, drawnRect, around[after].at);
@@ -4847,12 +4971,15 @@
       const motion = animationMotion(node, typing.at, painted, typing.moving);
       const x =
         carriedBy(before, after, "x") !== 0 &&
-        Math.abs(from.left - to.left) >= 1 &&
-        Math.abs(after.left - before.left - scroll.left - motion.left) >= 1;
+        uncredited(
+          to.left - from.left,
+          after.left - before.left,
+          scroll.left,
+          motion.left,
+        );
       const y =
         carriedBy(before, after, "y") !== 0 &&
-        Math.abs(from.top - to.top) >= 1 &&
-        Math.abs(after.top - before.top - scroll.top - motion.top) >= 1;
+        uncredited(to.top - from.top, after.top - before.top, scroll.top, motion.top);
       if (!x && !y) continue;
       const field = name(typing.field),
         place = name(node);
@@ -5049,7 +5176,20 @@
       ),
     );
   };
-  checkpoint();
+  // A new document also has its own animation frame queue. The browser
+  // discarded the old document's scheduled readings along with its DOM.
+  onDocument((doc) => {
+    watchTree(doc);
+    doc.fonts?.addEventListener("loadingdone", announce);
+    hear(window, true);
+    readings.observe(doc, { subtree: true, attributeFilter: ["data-lf-reading"] });
+    presentationStamp.observe(doc, {
+      subtree: true,
+      attributeFilter: ["data-lf-presented"],
+    });
+    nativeFrame(tick);
+    checkpoint();
+  });
   // The fixture awaits actual paint and observer drainage. An outer hang watchdog
   // may fail this wait; no elapsed-time fallback can turn unfinished paint green.
   window.lfShiftsJudged = () => {
@@ -5066,9 +5206,12 @@
       read(nativePerformance.now());
       drained(through);
     };
-    // Firefox stops both requestAnimationFrame and IntersectionObserver in a hidden
-    // child frame (`display: none`), leaving it zero-sized.
-    if (document.hidden || (window !== top && (!innerWidth || !innerHeight))) {
+    // Firefox stops requestAnimationFrame, IntersectionObserver and resize in a child
+    // frame its embedding page hides (`display: none`) and tells the frame nothing, so
+    // only the frame's size, zero, says it is hidden: read here, and on a task while
+    // the judgement waits.
+    const unsized = () => window !== top && (!innerWidth || !innerHeight);
+    if (document.hidden || unsized()) {
       unseen();
       return Promise.resolve();
     }
@@ -5107,6 +5250,13 @@
           if (!entries.at(-1).isIntersecting) leftScreen();
         });
         onScreen.observe(screen);
+        // The interval bounds only how soon a frame hidden meanwhile ends its wait.
+        const sized = () => {
+          if (complete) return;
+          if (unsized()) leftScreen();
+          else nativeTask(sized, 100);
+        };
+        nativeTask(sized, 100);
       }
       const finish = () => {
         if (complete) return;
@@ -5131,4 +5281,4 @@
       );
     });
   };
-})();
+}

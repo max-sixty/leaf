@@ -7,6 +7,7 @@ import shutil
 from itertools import combinations
 
 import pytest
+from in_page import widget_preparation
 from interact_support import wait_for
 from PIL import Image
 from playwright.sync_api import expect
@@ -44,6 +45,7 @@ from leaf.log import event_log as events_model
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.in_page import raised_errors
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -483,21 +485,17 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
     viewer = page.get_by_role("dialog", name="Image viewer")
     image = viewer.locator("img.pswp__img")
     close = viewer.get_by_role("button", name="Close image viewer")
-    preparations_settled = (
-        "document.querySelector('script[data-lf-entry]')"
-        ".lfRenderingState().preparationsSettled"
-    )
 
     first.click()
     page.wait_for_function("Boolean(window.finishOldDecode)")
     expect(image).to_have_count(0)
-    assert not page.evaluate(preparations_settled)
+    assert not widget_preparation.preparations_settled(page)
 
     # Replace this opening through the second link while the same dialog is open.
     second.evaluate("link => link.click()")
     expect(image).to_have_attribute("src", second_url)
     rendered(page, facts=("updatesSettled",))
-    assert page.evaluate(preparations_settled), (
+    assert widget_preparation.preparations_settled(page), (
         "the replaced decode still holds rendering"
     )
     page.evaluate("window.finishOldDecode()")
@@ -1077,12 +1075,7 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
     page.keyboard.press("c")
     box = page.locator(".lf-response-control")
     write(box, "Words a refusal handed back.")
-    page.evaluate(
-        """async () => (await window.__lfCheckApi()).raiseError(
-          "Not taken — refused before append",
-          { subject: document.querySelector('.lf-response-control')
-              .closest('[data-lf-draft]').dataset.lfDraft })"""
-    )
+    raised_errors.raise_about(box, "Not taken — refused before append")
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_be_visible()
     page.keyboard.press("Escape")

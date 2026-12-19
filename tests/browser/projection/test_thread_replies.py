@@ -2,7 +2,12 @@
 widgets' initial state and replay, undo, refusals and the Done press."""
 
 import pytest
-from interact_support import append_carried_log_record, append_command
+from in_page import focus, projection_thread_replies
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import (
     MARKDOWN_REPLY,
@@ -12,7 +17,6 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import actions
 from render_harness import (
-    RELEASE_FOCUS,
     REPLY_HOST_PAGE,
     SAMPLE_MARKUP,
     SAMPLE_TEXT,
@@ -182,55 +186,7 @@ def test_thread_body_initial_state_comes_from_source_before_upgrade(
                 },
             },
             "layer_widgets": {
-                f"{tag}.js": """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { keepsText } from '/runtime/lib/keeps.js';
-import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
-
-const DelayedSync = Mount.make(
-  'test/DelayedBodySync',
-  { args: { value: Schema.Any } },
-  (node, _initial, changes) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-delayed-body');
-      if (!host) return;
-      host.dispatchEvent(new PendingTaskEvent(
-        new Promise((resolve) => requestAnimationFrame(() => {
-          const pre = node.querySelector('pre');
-          if (pre) pre.textContent = 'Presentation-only rewrite.';
-          resolve();
-        })),
-      ));
-    }).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
-          Effect.sync(() => {
-            keepsText(node.querySelector('pre'), value);
-          }),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
-const DelayedBody = Html.component({
-  name: 'DelayedBody',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(DelayedSync({ value: h.props.state?.edit?.value ?? '' }))
-      .children(drawSource(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-delayed-body', DelayedBody);
-"""
+                f"{tag}.js": (WIDGET_FIXTURES / "delayed-body.js").read_text()
             },
         }
     url = serve(REPLY_HOST_PAGE, **layer)
@@ -280,7 +236,7 @@ export default defineWidget('lf-delayed-body', DelayedBody);
     told(page)
     assert body.text_content() == "User's exact words.\n"
     # The thread opened with the caret in its reply, which keeps ⌘Z for its words.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     expect(body).to_have_text("First line. Second line.")
     if asynchronous:
@@ -337,19 +293,9 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
         )
     holding(page, held, 1, "the reply's draft module")
     assert len(held) == 1
-    reply_reading = """async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const root = readApplication();
-      return {
-        descriptor: root.document.descriptors.has('crossed-draft'),
-        authored: root.document.authored.has('crossed-draft'),
-        body: root.effective.widgets.get('crossed-draft')?.state.edit?.value ?? null,
-        mounted: Boolean(document.getElementById('crossed-draft')),
-      };
-    }"""
     # The reply's state stands in the reading while its module loads.
-    held_reading = page.evaluate(reply_reading)
-    assert held_reading["descriptor"] and held_reading["authored"], held_reading
+    held_reading = projection_thread_replies.reply_widget(page, "crossed-draft")
+    assert held_reading["described"] and held_reading["authored"], held_reading
     with page.expect_response("**/api/event") as newer:
         page.locator("#delivery-now").click()
     assert newer.value.ok
@@ -360,9 +306,9 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
     told(page)
     # The reply's widget mounts where its thread is drawn, which is the panel's view
     # once the user opens it there.
-    reading = page.evaluate(reply_reading)
-    assert {key: reading[key] for key in ("descriptor", "authored", "body")} == {
-        "descriptor": True,
+    reading = projection_thread_replies.reply_widget(page, "crossed-draft")
+    assert {key: reading[key] for key in ("described", "authored", "body")} == {
+        "described": True,
         "authored": True,
         "body": "    First line.\n    Second line.\n",
     }
@@ -383,7 +329,7 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
     round_trip(page)
     assert body.text_content() == "A user's exact words.\n"
     # The thread opened with the caret in its reply, which keeps ⌘Z for its words.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     expect(body).to_have_text("First line. Second line.")
     expect(body).to_have_attribute(
@@ -488,7 +434,7 @@ def test_a_reply_widget_replays_and_withdraws_its_action(browser, serve):
     expect(page.locator("#rp-shim")).to_have_attribute("selected", "")
 
     # The thread opened with the caret in its reply, which keeps ⌘Z for its words.
-    page.evaluate(RELEASE_FOCUS)
+    focus.release_focus(page)
     undo(page)
     assert [
         event["undoes"]
@@ -683,7 +629,9 @@ def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
     page.keyboard.press("m")
-    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    # The walk counts the next press from where this one arrives, and the panel's thread
+    # draws before the arrival's focus lands in it.
+    expect(page.locator("#tq-one-decision")).to_be_focused()
     page.keyboard.press("m")
     expect(page.locator("#tq-set-decision")).to_be_focused()
     done = page.locator("#tq-set .lf-done")

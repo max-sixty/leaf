@@ -8,8 +8,8 @@ the ones listed before it:
 - `readings/key-badges/`: the hint codes and key chips painted over the page, and where
   they stand.
 - `panel/page-keys/`: the keys the page itself answers, such as a link's or a
-  disclosure's, and the features built on the reading: Go-to, the command reference, the
-  status context and the touch rows.
+  disclosure's, and the features built on the reading: Go-to, the command reference and
+  the touch rows.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
@@ -23,7 +23,7 @@ a key that invokes it; a scope says where the binding applies. The owner of a co
 reports it as data from the state that draws its control: its keys, its words, whether it
 can run now, and the address that names what it acts on (`of`), never a callback or an
 element. The listener, the close request, `?`, tooltips, key chips, announcements, the
-leaf's menu rows and `aria-keyshortcuts` all read one reading of those reports, so a
+Leaf menu's rows and `aria-keyshortcuts` all read one reading of those reports, so a
 control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner
@@ -60,10 +60,9 @@ scopes follow the DOM tree, a thread rendered in the margin, the panel, or a wid
 inherits whatever scopes surround it, and moving focus notifies only the scopes entered
 or left. When one logical scope appears in several places (such as a question whose
 number keys work from its thread, its On Me card, and the authored group around the
-widget), each of those elements names that scope in `data-lf-key-scope`. One
-maintainer-approved exception (not ideal, but useful) reaches outside the DOM climb: a
-focused selected tab activates the sole live widget question in its controlled panel when
-both sit in the same native layer (`key-location.ts`, `declareContainerScope`).
+widget), each of those elements names that scope in `data-lf-key-scope`. One exception
+reaches outside the DOM climb, from a selected tab to its panel's question
+(`key-location.ts` header).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
 slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s
@@ -116,7 +115,7 @@ have had the key, so a popup open on that control closes first.
   inside a mode close before the mode does. Interrupts stack over what is open and give
   it back; arming Go-to disturbs nothing.
 - A surface's own state, such as Threads' search, clears before the surface closes.
-  Page-side selections, targets and margin clusters coexist beside a view the floating
+  Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for

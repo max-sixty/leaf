@@ -287,8 +287,15 @@ def execute(
                 for source, reading in sources.items()
             }
             summary = trace_summary(trace)
+            usage = token_usage([summary])
             response = {
                 "output": output,
+                **(
+                    {"cost": summary["cost_usd"]}
+                    if summary["cost_usd"] is not None
+                    else {}
+                ),
+                **({"tokenUsage": usage} if usage else {}),
                 "metadata": {
                     "checks": {
                         "completed": completed(trace),
@@ -356,7 +363,6 @@ def execute(
                         else {}
                     ),
                 },
-                "tokenUsage": token_usage([summary]),
             }
             if error := author_failure(trace):
                 response["error"] = error

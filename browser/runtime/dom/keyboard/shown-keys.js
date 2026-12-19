@@ -35,6 +35,11 @@ export const KeyboardMirror = UiAtom.share(keyboardWritable, {
 });
 /** The keyboard's reading, or null before the document's root stands. */
 export const keyReading = (get          ) => get(keyboardWritable);
+/** The words of the mode the user is in ("Draw"), the innermost the reading names in
+ *  the one order of its places (key-reading.ts, `mode`), or null where none stands: the
+ *  panel's field takes no words while one stands, and its row names the mode beside the
+ *  mode's ✕. */
+export const modeSays = (get          ) => keyReading(get)?.reading.mode?.says ?? null;
 
 /** What a listener hears of the keys that run the commands `said` names, where the user is
  *  now, read through `get`, which an announcement is given as it is said

@@ -144,9 +144,11 @@
    stands it taller than the room, unless it has stood that tall: in a card that
    fills the room, the transcript gives way to the draft and the line rises. One
    that `rises` (`size-rises`, decided in margin-card.js)
-   holds its top but has the boundary's whole height, so the boundary
-   lifts it as it outgrows the room below; its held top is the spot before that lift,
-   so shrinking brings it back down to where it stood. Against
+   holds its line but has the boundary's whole height, so the boundary
+   holds it in as it outgrows the room on that line's side: it lifts one held by its
+   top, whose held top is the spot before that lift, so shrinking brings it back down
+   to where it stood, and holds one held by its foot at its head, so it grows down
+   from there. Against
    the window's foot the boundary keeps a card's foot, so content that shrinks it, a
    rewrite opening over long words, a fold, an edit, lowers its top, and growing back
    raises it again to where it stood. A scroll moves the line and keeps only the
@@ -850,8 +852,8 @@ export const attachedEdge = (side: Side): "top" | "foot" =>
    adopted frame's offsets are the ones held. `under` reads, at each placement and
    landing, how far above its foot the surface's own line stands, in client pixels,
    whichever line it keeps, so the line it keeps next is known from its last landing.
-   `rises` offers a surface keeping its top the boundary's whole height for `fit`,
-   rather than the room below.
+   `rises` offers the surface the boundary's whole height for `fit`, rather than the
+   room on its kept line's side.
 
    `fit({ side, width, height, room, stood, scale, stationary })` sizes the surface for the room its
    side gives, in its positioning space; `room` is the client rectangle that room stands

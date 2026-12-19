@@ -1,5 +1,5 @@
 /* What the comment marks read of the user's focus (annotations/comment-marks.js,
-   `located`): a page control's own ring is drawn when it is not delegated to an
+   `moves`): a page control's own ring is drawn when it is not delegated to an
    enclosing `data-lf-focus-face`, and `ringBox` resolves that from the DOM without
    reading computed styles. */
 import assert from "node:assert/strict";
@@ -41,12 +41,15 @@ test("the marks emit ring only for non-delegated page focus and resolve faces wi
     document.body.innerHTML = "";
   });
   const marks = getService(CommentMarkSurface);
-  const located = () => Effect.runPromise(Stream.runHead(marks.located));
+  const located = () =>
+    Effect.runPromise(Stream.runHead(marks.moves)).then((head) =>
+      head._tag === "Some" ? head.value.located : undefined,
+    );
 
   // Chrome focus holds no page focus ring.
   focusDestination(document.getElementById("box"), "move");
   const chromeLoc = await located();
-  assert.equal(chromeLoc._tag === "Some" ? chromeLoc.value.ring : undefined, null);
+  assert.equal(chromeLoc?.ring, null);
 
   // Delegated focus resolves to its enclosing face with zero getComputedStyle reads,
   // so comment marks leave the ring to the face.
@@ -57,10 +60,7 @@ test("the marks emit ring only for non-delegated page focus and resolve faces wi
   assert.equal(ringBox(delegated), face);
   assert.equal(styleReads, 0);
   const delegatedLoc = await located();
-  assert.equal(
-    delegatedLoc._tag === "Some" ? delegatedLoc.value.ring : undefined,
-    null,
-  );
+  assert.equal(delegatedLoc?.ring, null);
 
   // A standalone page control wears its own focus ring.
   const control = document.getElementById("control");
@@ -69,5 +69,5 @@ test("the marks emit ring only for non-delegated page focus and resolve faces wi
   assert.equal(ringBox(control), control);
   assert.equal(styleReads, 0);
   const pageLoc = await located();
-  assert.equal(pageLoc._tag === "Some" ? pageLoc.value.ring : undefined, control);
+  assert.equal(pageLoc?.ring, control);
 });

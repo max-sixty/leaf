@@ -38,6 +38,7 @@ from render_harness import (
     sending,
     stamp_page,
     suggestion_control,
+    tab_onto,
     take_browser_errors,
     told,
     wait_for_revision,
@@ -50,7 +51,7 @@ from browser.threads import (
     thread_row,
 )
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import choose_threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -794,11 +795,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     # never on the control that reopens it. What is asserted here is the band the ring
     # is drawn in while they stand there.
     toggle = page.locator(".lf-fp-leaf")
-    toggle.focus()
-    # Return by keyboard to exercise the same focus band through sequential navigation.
-    page.keyboard.press("Tab")
-    page.keyboard.press("Shift+Tab")
-    expect(toggle).to_be_focused()
+    tab_onto(toggle)
     assert toggle.evaluate(RING) == row_ring, (
         "the user located in the chrome is drawn in some other band than the "
         f"one a decision uses: {toggle.evaluate(RING)} against {row_ring}"
@@ -868,7 +865,7 @@ def test_a_thread_about_an_ask_stands_at_the_ask_from_the_panel(browser, serve):
     ask = page.locator("#store-ask")
     card = page.locator(".lf-margin-preview")
 
-    choose_threads_in_panel(page)
+    threads_in_panel.choose(page)
     row = thread_row(page, "t-open")
     row.focus()
     page.keyboard.press("Enter")

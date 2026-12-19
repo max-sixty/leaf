@@ -425,14 +425,14 @@ have landed. "Completed items" below lists the PRs.
 - **2d. What Milestone 1's largest ports left beside their views** (maintainer-approved,
   19 Dec). Each kept a supporting mechanism its new owner makes unnecessary; each goes
   with no visible change, and Gate 2 checks they went.
-  - **The drawing thumbnail: done (#PRNUM).** A drawing's picture is data: the ink's
+  - **The drawing thumbnail: done (#10366).** A drawing's picture is data: the ink's
     frozen geometry and the crop as the URL of its image
     (`annotations/composing/drawing-context.ts`, `drawingPicture`), made once for each
     drawing by the box's drawing reading, which revokes the URL as it lets the picture
     go (`anchored-comment-box.ts`, `drawingShelf`). The canvas each box draws paints it
     from a Mount (`records/comment-field.ts`, `PaintDrawing`), so a box drawn afresh
     shows the same crop. The root adopts no nodes.
-  - **Editing sessions' fields: done (#PRNUM).** A field holds its session's `RcMap`
+  - **Editing sessions' fields: done (#10366).** A field holds its session's `RcMap`
     entry in its Mount's scope (`records/editor-sessions.ts`, `attach`;
     `records/comment-field.ts`, `AttachEditor`), and hands the session on as that scope
     closes. An upload holds the session while it runs, and engagement is a `FiberMap`

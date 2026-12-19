@@ -118,6 +118,10 @@ export function caretProbe(
         : row;
     if (!coords) return { skipped: "unmeasured" };
     const content = view.contentDOM.getBoundingClientRect();
+    // The room a typed letter has before it rewraps the row: past the row's last
+    // character, not past the caret, since the word the caret stands in grows with
+    // the letter and wraps whole when it no longer fits.
+    const rowEnd = view.coordsAtPos(view.moveToLineBoundary(sel, true).head, -1);
     const prev = sel.head > line.from ? charRect(sel.head - 1) : null;
     // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
     view.dispatch({ annotations: isolateHistory.of("full") });
@@ -130,7 +134,7 @@ export function caretProbe(
       top: coords.top - box.top,
       bottom: coords.bottom - box.top,
       prevWidth: prev?.width ?? null,
-      roomRight: content.right - coords.left,
+      roomRight: content.right - Math.max(coords.left, rowEnd?.right ?? coords.left),
       blankLine: !line.text.trim(),
       decos,
     };

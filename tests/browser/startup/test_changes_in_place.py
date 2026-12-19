@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from in_page import focus, startup_changes_in_place
+from in_page import focus, startup_changes_in_place, widget_preparation
 from interact_support import append_command, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -387,16 +387,11 @@ def test_a_return_says_what_changed_while_other_work_still_draws(browser, serve)
     wait_for_seen(d, [1], "losing focus named no revision the user saw")
     revise(d, DELTA)
     wait_for_revision(page, 2)
-    page.evaluate("""async () => {
-      const { PendingTaskEvent } = await import('/runtime/lib/pending-task.js');
-      const task = Promise.withResolvers();
-      window.__finishTask = task.resolve;
-      document.getElementById('c').dispatchEvent(new PendingTaskEvent(task.promise));
-    }""")
+    widget_preparation.prepare(page.locator("#c"), "drawing")
 
     attention(page, True)
     expect(page.locator(".lf-live")).to_have_text("1 change since v1")
-    page.evaluate("window.__finishTask()")
+    widget_preparation.finish(page, "drawing")
 
 
 def test_a_draft_the_user_watched_land_is_no_news_when_they_return(browser, serve):

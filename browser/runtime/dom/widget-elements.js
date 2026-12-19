@@ -147,7 +147,10 @@ export function reveal(el                , mayReveal               ) {
           const drawn = getService(Views).reveal(holder, a);
           if ("hidden" in a && a.hidden) {
             // A seated view: the member shows once its holder draws it, after the
-            // reveal returns, and once a holder still loading has drawn.
+            // reveal returns, and once a holder still loading has drawn. A widget the
+            // member holds may still be drawing what an earlier reveal opened in it,
+            // which the reveal of the rest of the chain finds open.
+            widgetDraws = true;
             if (shown.some((sibling) => sibling !== a)) {
               replacedView = true;
               swapped.set(a, inputCount());

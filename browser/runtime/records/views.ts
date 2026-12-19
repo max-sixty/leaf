@@ -206,25 +206,29 @@ export const viewsLayer = Layer.effect(
     // widget with no `id` has no region a reveal can name, and a loaded widget that
     // follows no reveals has already presented its region.
     const following = new WeakMap<Element, number>();
+    // The reveal each holder's followers were last told of, and its wait for their draw.
+    const revealing = new WeakMap<Element, { member: Element; drawn: Promise<void> }>();
 
     // Waits for the holder's draw of `member`: a flush of the widget's tree that shows
     // it, or that ends the wait without it, as the holder keeps another member or
     // `member` leaves the document. A holder with no id keeps nothing, so its wait ends
-    // once `member` is drawn. `drawn` hears, in that flush, whether `member` shows. Run
-    // from inside the widget's tree, in a Command, Mount or stream of the widget's own,
-    // as `Renderer.onFlush` needs; the wait belongs to the document, beside the widget's
-    // own work, which goes on, and its scope ends the flush's registration.
+    // once `member` is drawn. In that flush it calls `shown` where `member` shows, then
+    // resolves `drawn`. Run from inside the widget's tree, in a Command, Mount or stream
+    // of the widget's own, as `Renderer.onFlush` needs; the wait belongs to the
+    // document, beside the widget's own work, which goes on, and its scope ends the
+    // flush's registration.
     const drawing = (
       holder: Element,
       member: Element,
-      drawn: (shown: boolean) => void,
+      drawn: PromiseWithResolvers<void>,
+      shown: () => void = () => {},
     ) => {
       // A member already drawn, as by a holder Leaf shows members of, needs no wait.
       if (member.isConnected && !member.hasAttribute("hidden")) {
-        drawn(true);
+        shown();
+        drawn.resolve();
         return Effect.void;
       }
-      const ended = Promise.withResolvers<void>();
       return Effect.scoped(
         Effect.gen(function* () {
           yield* Renderer.onFlush({
@@ -234,11 +238,11 @@ export const viewsLayer = Layer.effect(
                   registry.get(lastShownAtom(holder.id)) !== memberIdOf(member)) ||
                 !member.isConnected;
               if (!superseded && member.hasAttribute("hidden")) return;
-              drawn(!superseded);
-              ended.resolve();
+              if (!superseded) shown();
+              drawn.resolve();
             },
           });
-          yield* Effect.promise(() => ended.promise);
+          yield* Effect.promise(() => drawn.promise);
         }),
       ).pipe(Effect.forkIn(owner, { startImmediately: true }), Effect.asVoid);
     };
@@ -319,10 +323,7 @@ export const viewsLayer = Layer.effect(
           // a tab. A later switch before that flush supersedes this one, and the wait
           // ends without restoring.
           const restored = Promise.withResolvers<void>();
-          yield* drawing(holder, member, (shown) => {
-            if (shown) restore();
-            restored.resolve();
-          });
+          yield* drawing(holder, member, restored, restore);
           begin(holder, member, switching, false, restored.promise);
         }),
       reveal: (holder, member) => {
@@ -333,12 +334,18 @@ export const viewsLayer = Layer.effect(
         if (!from && !member.hasAttribute("hidden")) return Promise.resolve();
         const switching = plan(holder, member, from);
         // A reveal of the member the holder already keeps, which its widget hasn't
-        // drawn yet while another still shows, as one link's travel asks twice, keeps
-        // nothing more, and its widget hears it again, so it waits for the same draw.
-        if (!from || switching.changes) begin(holder, member, switching, true);
+        // drawn yet while another still shows, as one link's travel asks twice for its
+        // destination and its focus, waits for the draw the first asked for.
+        if (from && !switching.changes) {
+          const asked = revealing.get(holder);
+          return asked?.member === member ? asked.drawn : Promise.resolve();
+        }
+        begin(holder, member, switching, true);
         const drawn = Promise.withResolvers<void>();
         PubSub.publishUnsafe(hub, { holder, member, drawn });
-        return following.get(holder) ? drawn.promise : Promise.resolve();
+        if (!following.get(holder)) return Promise.resolve();
+        revealing.set(holder, { member, drawn: drawn.promise });
+        return drawn.promise;
       },
       reveals: (holder) =>
         Stream.unwrap(
@@ -355,9 +362,7 @@ export const viewsLayer = Layer.effect(
             );
             return Stream.fromSubscription(revealed).pipe(
               Stream.filter((reveal) => reveal.holder === holder),
-              Stream.tap(({ member, drawn }) =>
-                drawing(holder, member, () => drawn.resolve()),
-              ),
+              Stream.tap(({ member, drawn }) => drawing(holder, member, drawn)),
               Stream.map(({ member }) => member),
             );
           }),

@@ -1139,6 +1139,33 @@ def test_ime_selection_and_blank_line_caret_truthfulness(engine, request, serve)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_caret_before_a_code_chip_stands_where_the_next_letter_lands(
+    engine, request, serve
+):
+    """A collapsed caret just before an inline code span is drawn outside the chip's
+    padding, where the next typed letter lands, mid-line and at a line's start."""
+    source = "Rate `alpha` next.\n\n`beta` opens this line."
+    url = serve(
+        leaf_page(
+            "Draft chip edge",
+            f'<h1>Draft chip edge</h1><lf-draft id="chips"><pre>{source}</pre></lf-draft>',
+        )
+    )
+    page = open_page(
+        request.getfixturevalue(engine), url, init_script=MARGIN_EDITOR_ROOTS
+    )
+    draft_control(page, "edit", "chips").click()
+    field = page.locator("#chips leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    for at in (source.index("`alpha`"), source.index("`beta`")):
+        field.evaluate("(f, at) => f.setSelectionRange(at, at)", at)
+        rendered(page)
+        assert caret_truthful_probe(page, page.locator("#chips")) is None, at
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_arrow_keys_visit_every_blank_line_of_a_draft(engine, request, serve):
     """Up from a draft's last line visits every line on the way to its first, each
     blank line among them."""

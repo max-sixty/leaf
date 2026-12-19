@@ -80,7 +80,7 @@
 // didn't cause. And the watch's own delivery of a shallow box let the page's observers
 // deliver boxes that, without the watch, would have raised a loop error.
 export function watchSwaps({ followReading }) {
-  const { frame, listen } = window.lfWatchPlatform;
+  const { frame, listen, onDocument } = window.lfWatchPlatform;
   const sizes = new WeakMap();
   // The height each element had when it last appeared, inserted or shown.
   const appeared = new WeakMap();
@@ -165,20 +165,18 @@ export function watchSwaps({ followReading }) {
     });
   };
   let presented = false;
+  const watchDocument = () => {
+    for (const element of elementsOf(document.documentElement)) watchArrival(element);
+  };
   const presentation = new MutationObserver(() => {
     if (!document.body?.hasAttribute("data-lf-presented")) return;
     connectContinuity();
     presentation.disconnect();
     presented = true;
     exempt("presentation");
-    frame(() => {
-      for (const element of elementsOf(document.documentElement)) watchArrival(element);
-    });
+    frame(watchDocument);
   });
-  presentation.observe(document, {
-    subtree: true,
-    attributeFilter: ["data-lf-presented"],
-  });
+
   const judged = () =>
     exemptions.size === 0 &&
     !returning &&
@@ -554,7 +552,6 @@ export function watchSwaps({ followReading }) {
     "input",
   ])
     listen(window, type, notice, true);
-  document.fonts.addEventListener("loadingdone", notice);
   const changes = new MutationObserver((records) =>
     take(records, window.lfInputWork.current()),
   );
@@ -564,7 +561,16 @@ export function watchSwaps({ followReading }) {
     attributes: true,
     characterData: true,
   };
-  changes.observe(document, options);
+  onDocument((doc) => {
+    presentation.observe(doc, {
+      subtree: true,
+      attributeFilter: ["data-lf-presented"],
+    });
+    doc.fonts.addEventListener("loadingdone", notice);
+    changes.observe(doc, options);
+    // A frame can already have parsed its first row when its document arrives.
+    if (doc.documentElement) watchDocument();
+  });
   // Records belong to the input whose callback made them: read them at each of its
   // checkpoints, before the observer would deliver them without it.
   window.lfInputWork.subscribe((from) => take(changes.takeRecords(), from));

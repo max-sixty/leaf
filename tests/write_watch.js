@@ -1,6 +1,7 @@
 // Watches every DOM write a page makes, in its document and in each shadow root, and
-// every scroll write (at the end), from before the first byte parses. The browser
-// fixture installs it on every page a test opens (render_harness.watched).
+// every scroll write (at the end). The browser fixture installs it before parsing
+// (render_harness.watched). In a frame reusing its initial window it starts at
+// the first ready state change, before deferred modules but after inline scripts.
 //
 // A write that changes nothing is reported as an `unchanged-write` record through the
 // fixture's `__leafWatchFinding` binding, a browser problem that fails the test like any
@@ -363,7 +364,7 @@
   // roundtrips that changed eligibility; unrelated restatements remain failures.
   // Enumeration must not keep a discarded component's shadow tree alive. Detached
   // trees still retained by the page remain observable, including closed roots.
-  const trees = new Set([new WeakRef(document)]);
+  const trees = new Set();
   function* liveTrees() {
     for (const reference of trees) {
       const tree = reference.deref();
@@ -513,7 +514,11 @@
     attributeOldValue: true,
     characterDataOldValue: true,
   };
-  observer.observe(document, options);
+  const watchTree = (tree) => {
+    trees.add(new WeakRef(tree));
+    observer.observe(tree, options);
+  };
+  window.lfWatchPlatform.onDocument(watchTree);
   // An instrument reads a page by changing it and putting it back: the render check
   // resolves a paint through a custom property set on the element and renders a widget
   // at its authored baseline before restoring it, and a test lifts a state off a control
@@ -633,8 +638,7 @@
   const attachShadow = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (init) {
     const root = attachShadow.call(this, init);
-    trees.add(new WeakRef(root));
-    observer.observe(root, options);
+    watchTree(root);
     return root;
   };
 })();

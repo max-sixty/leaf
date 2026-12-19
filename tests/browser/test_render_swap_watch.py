@@ -2,6 +2,7 @@
 forbids (`swap_watch.js`): a place that changes size as one occupant gives way to
 another."""
 
+from html import escape
 from urllib.parse import quote
 
 import pytest
@@ -10,6 +11,8 @@ from render_harness import (
     WATCH_PLATFORM_SOURCE,
     consume_browser_errors,
     judge_watches,
+    leaf_page,
+    open_page,
     reported_browser_errors,
     watches_source,
 )
@@ -82,6 +85,26 @@ def test_an_occupant_that_grows_its_place_fails(browser, swap):
             "input": "click",
         },
     )
+
+
+def test_a_frame_watches_its_initial_row_and_subsequent_writes(browser, serve):
+    """A frame can replace about:blank without Playwright running its scripts again."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Frame", f'<iframe title="Row" srcdoc="{escape(ROW)}"></iframe>')
+        ),
+    )
+    frame = page.frame_locator("iframe")
+    frame.locator("body").evaluate(
+        "body => Object.assign(body.dataset, {swap: 'replace', tall: 'true'})"
+    )
+    frame.locator("#swap").click()
+    judge_watches()
+    reported_browser_errors(page, {"code": "place-resized", "place": ["div#row"]})
+    row = frame.locator("#row")
+    row.evaluate("row => { row.id = row.id; }")
+    reported_browser_errors(page, {"code": "unchanged-write", "node": ["div#row"]})
 
 
 def test_a_row_drawn_in_one_frame_that_its_next_occupant_grows_fails(browser):

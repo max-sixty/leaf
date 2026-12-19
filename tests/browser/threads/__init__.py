@@ -472,7 +472,6 @@ def paste(page, text):
     allow_clipboard(page.context)
     page.evaluate("text => navigator.clipboard.writeText(text)", text)
     page.keyboard.press("ControlOrMeta+v")
-    rendered(page)
 
 
 def to_window_foot(page, locator, gap):
@@ -489,6 +488,7 @@ def to_window_foot(page, locator, gap):
 def clear_of_the_panel(page, locator):
     """Whether the node is wholly in the window and clear of the floating panel, which
     stands over the window's foot across the columns it spans."""
+    rendered(page)
     return page.evaluate(
         """([node, card]) => {
           const box = node.getBoundingClientRect();

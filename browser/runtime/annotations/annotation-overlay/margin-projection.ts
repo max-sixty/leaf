@@ -647,10 +647,9 @@ export function createMarginProjection({
   );
 
   // Where the rail shows the control a contribution's asked focus names
-  // (features/contribution-controls.js, `askedFocus`): the row whose draw shows it and the
-  // control's id, while that row shows it, which the rail lands as the draw commits
-  // (margin-rail.js, `asked`). So an option a closed group hides takes the user once a
-  // draw opens the group.
+  // (features/contribution-controls.js, `askedFocus`): the row whose draw shows it, while
+  // it does, which the rail lands as the draw commits (margin-rail.js, `asked`). So an
+  // option a closed group hides takes the user once a draw opens the group.
   const askedOnRail = Atom.make((get): AskedRow | null => {
     const asked = get(askedFocus);
     if (!asked) return null;
@@ -663,18 +662,13 @@ export function createMarginProjection({
       const reading = get(rowReading(row));
       const faces = reading && rowFaces(reading);
       if (faces && (faces.direct.includes(id) || faces.options.includes(id)))
-        return { ask: asked.ask, row, id };
+        return { ask: asked.ask, row };
     }
     return null;
   }).pipe(
     Atom.withEquality(
       (a: AskedRow | null, b: AskedRow | null) =>
-        a === b ||
-        (a !== null &&
-          b !== null &&
-          a.ask === b.ask &&
-          a.row === b.row &&
-          a.id === b.id),
+        a === b || (a !== null && b !== null && a.ask === b.ask && a.row === b.row),
     ),
   );
 

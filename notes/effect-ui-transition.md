@@ -840,7 +840,7 @@ consumers left on `whenDocumentPresented`:
     draw has committed, its own way (`landAsked`): the rail reads which row shows the
     asked control (`asked`), so an option a closed group hides takes the user once a
     draw opens the group, and the Page Map and an inline group read whether their draw
-    stands it. The Page Map's disclosure asks for the first entry it reveals. It deleted
+    stands it. A press that opens the Page Map's disclosure asks for the first entry it relates to. It deleted
     the four `afterScript` hand-offs (a requested focus, its retry as a surface stands
     the control, and a following user's hand-offs from the control that goes and to the
     one that comes), the request map and `handing`, the surfaces' placement registry

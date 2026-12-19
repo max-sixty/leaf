@@ -157,13 +157,8 @@ export type Landing = {
 };
 
 /** Where the rail shows the control a contribution's asked focus names (header): the
- *  ask, whose identity tells one from the next, the row whose draw shows the control and
- *  the control's id (`controlId`). */
-export type AskedRow = {
-  readonly ask: object;
-  readonly row: string;
-  readonly id: string;
-};
+ *  ask, whose identity tells one from the next, and the row whose draw shows it. */
+export type AskedRow = { readonly ask: object; readonly row: string };
 
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */

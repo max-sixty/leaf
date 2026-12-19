@@ -434,8 +434,8 @@ export const askedFocus = Atom.make((get)                    => {
   if (!ask) return null;
   followKeys(get, [ASKED_STANDS]);
   const stands = SURFACES.flatMap((surface) => {
-    const control = presented.get(ask.offered)?.get(surface)?.get(ask.key);
-    return control?.isConnected ? [{ surface, control }] : [];
+    const control = contributionControl(ask.offered, ask.key, surface);
+    return control ? [{ surface, control }] : [];
   });
   return { ask, stands };
 }).pipe(Atom.withEquality(sameAsked));

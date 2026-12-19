@@ -157,12 +157,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 /** Where the rail shows the control a contribution's asked focus names (header): the
- *  ask, whose identity tells one from the next, the row whose draw shows the control and
- *  the control's id (`controlId`). */
-
-
-
-
+ *  ask, whose identity tells one from the next, and the row whose draw shows it. */
 
 
 /** What the rail asks of the projection that draws it, `Registered` being what a row

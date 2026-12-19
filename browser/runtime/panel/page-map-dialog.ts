@@ -49,9 +49,10 @@
    than from the list as drawn, so nothing but the search hides a row. A
    finger opens the map on its first row rather than in the search, since focusing the
    search raises a soft keyboard over the list the finger came to tap. A focus a
-   contribution asks for an entry whose row the map stands, as a disclosure's press asks
-   for the first entry it reveals, lands once the draw that stands the row has committed
-   (`LandAsked`, features/contribution-controls.js), unless the user has acted since. */
+   contribution asks for an entry whose row the map stands, as a press opening a
+   disclosure asks for the first entry it relates to, lands once the draw that stands the
+   row has committed (`LandAsked`, features/contribution-controls.js), unless the user
+   has acted since. */
 
 import {
   Atom,
@@ -471,10 +472,12 @@ export const pressMapItemLayer = ({
 
 /** Press a contributed row. A disclosure that owns another contributed control unfolds
  *  within the map: the first press can then reveal the exact second action without
- *  closing the only surface where a spilled contribution is reachable, and asks for the
- *  user on the first entry it reveals, else on itself, which the map lands as its draw
- *  shows it (`LandAsked`). Any other press runs the contribution as the map closes,
- *  handing the user back to `returnTo`. */
+ *  closing the only surface where a spilled contribution is reachable. A press that
+ *  opens it asks for the user on the first entry it relates to, which the map lands as
+ *  the draw that shows that entry commits (`LandAsked`), however late its contributor
+ *  publishes it, as a widget does on its next draw; a press that closes it leaves the
+ *  user on it. Any other press runs the contribution as the map closes, handing the user
+ *  back to `returnTo`. */
 const PressMapControl = UiCommand.make(
   "PageMap.control",
   { args: { action: ActionSchema, returnTo: Schema.NullOr(ElementRefSchema) } },
@@ -488,8 +491,9 @@ const PressMapControl = UiCommand.make(
       const relation = record.relation;
       if (relation?.kind === "entries") {
         registration.activate(record.key, { origin: control });
-        const revealed = relation.keys.find((key) => registration.entry(key)?.visible);
-        registration.focus(revealed ?? record.key, "move", "map");
+        const [first] = relation.keys;
+        if (!relation.expanded && first !== undefined)
+          registration.focus(first, "move", "map");
         return Component.noop;
       }
       yield* handOn(readAtom, DialogRef, () => handBack(returnTo));

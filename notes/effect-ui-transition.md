@@ -637,13 +637,15 @@ thread stage. Finish them before replacing the boot runners in 2a.
   try omitting the view's entire Command Layer. That can still compile because
   `contents` erases child requirements and `mountRoot` assumes the document
   supplies them.
-- **Change notice (2a, #10227).** In `host/since-seen.ts`, wait for first display
-  as `traverse` in `records/history.ts` does. If the page hasn't presented yet,
-  await `afterPresentation(() => undefined)`. Start the comparison after that
-  wait. The count is background news, so `arrived` and the final scroll to a
-  fragment must be free to finish while it runs. Refocus a page showing a newer
-  revision with an unrelated task still pending. The notice must be able to
-  appear before the task finishes.
+- **Change notice (2a, #10227): done (#10250).** The count of changes since the
+  version the user last saw waits only for the page's first showing, as `traverse` in
+  `records/history.ts` does (`host/since-seen.ts`, the header is the contract). A
+  return to a page already shown counts at once, even while a widget or a page's task
+  is still drawing, and a load's arrival, its landing on the URL's fragment included,
+  doesn't wait for the count. A return to a newer revision while a task the page
+  announced with `pending-task` still draws says what changed
+  (`tests/browser/startup/test_changes_in_place.py`). It deleted the count's wait for
+  whole-app presentation (`whenApplicationPresented`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. 2a takes apart the
@@ -663,9 +665,6 @@ consumers left on `whenDocumentPresented`:
 - `records/thread/folding.ts`, two waits: the gesture's presentation before a
   resolution's landing starts, which waits for the log's answer where that came first,
   and the refusal's presentation before the way back to the thread.
-- `records/thread/read.ts` with `records/thread/presentation.ts`: `read.present()`
-  starts its deferred wait inside the pass, before reader widgets finish, so awaiting
-  that pass inline would deadlock.
 - `records/thread/primary-reader.ts`: a package reader's reply part lands its send once
   the reader has painted the sent turn as a message part of its own.
 - `check-api.ts`, which hands the wait to checks (`tests/browser/test_render_anchors.py`,
@@ -701,45 +700,103 @@ consumers left on `whenDocumentPresented`:
      room a press held as it hears the send (`ReplySent`), before the draw its landing
      scrolls in. It deleted the reply box's own landing with its `lands` mode, the
      card and seat sends' wait for the document pass, and the panel's queued room
-     release. The change notice still needs the correction above.
-  2. **The thread stage goes with every consumer still on it.** The stage is
-     placement (`placeThreads`), the primary reader's prepare and paint, and read
-     tracking; no 1d step owns them. These consumers move with it, onto what replaces
-     it:
-     - `host/state-application.ts`'s two waits. Seats and margin entries draw from
-       placement, which only the stage hands the application's state
-       (`records/thread/anchor-placement.ts`, header; `records/thread/outlets.ts`,
-       `seatedIn`), and a package's reader paints in the stage. They also carry the
-       pass's failure: `passed()` rejects with the first paint failure, which
-       `applyState` reports before it accounts the reading. A coordinator region wait
-       never rejects, so on it a failed paint would leave `applyState` waiting inside
-       its admission semaphore.
-     - `records/undo.ts`. What ⌘Z shows and tints is drawn by whichever surface draws
-       its place (a widget, a seat, a margin card, the panel, a package's reader), none
-       of them the issuer (`UndoKeys`), so the issuer holds no Ref to land on; a
-       package's reader draws in a root of its own, and a card draws a changed reading
-       a flush after the commit that changed it, once its update has shown it
-       (`records/thread/card.ts`, `Measured`).
-     - `records/thread/folding.ts`'s two waits. Three surfaces hand in their landings
-       as closures taken at the press: a card, the panel's head line, and the field
-       end's Reopen, pressed outside any view. So no one view's update issues them, and
-       the refusal's way back waits for the pass `settleRejected` claims. Once the
-       views draw the gesture with no stage after them, that draw runs before any
-       answer can arrive, so the landing can follow the surface's draw and then the
-       answer, without `landGesture`'s two queued continuations.
-     - A package reader's reply part (`records/thread/primary-reader.ts`,
-       `landPartSend`). The part holds only the box; its sent turn is a message part
-       the reader paints inside the stage, so its landing waits for the pass.
-     - `records/thread/read.ts` with `presentation.ts`, `check-api.ts` with its test
-       users, the scheduler's double microtask (`createDocumentPass`, `enqueue`), and
-       the document-stage place hold (`holdsPasses`, `invalidateDom`).
+     release.
+  2. **The thread stage goes with every consumer still on it**, in two steps, since
+     a wait still on the pass once the reader leaves it resolves before a package
+     reader's parts commit.
+     1. **Placement and read tracking leave the stage.** _Done (#10246):_ placement
+        follows the application's state it places itself
+        (`records/thread/anchor-placement.ts`, the header is the contract): the threads,
+        the anchor the comment box is open on and the saved comment drafts, as a stream
+        of the atom on Effect UI's sync Scheduler, placing against the page as it stands
+        in the task that moved one, as `carry` and `PageWalk` follow theirs. So a draft
+        saved in another tab, which nothing on the page draws before placement places
+        it, gets its margin row (`tests/browser/drafts/test_shared_drafts.py`). Each
+        move placement finds itself tells the page's geometry directly (`placed`, the
+        Layer's; `pageShifted`), and a caller asking it to place again tells it once,
+        itself. Read
+        tracking reads the live collection, each body read in the version its view drew
+        (`records/thread/read.ts`). Until step 2 below, the stage still has placement
+        place every anchor again after it paints the reader, whether or not a reader
+        painted (`placeAgain`): what a reader draws can hold an element an anchor names,
+        as the floating panel's card of a thread holds its messages' elements, and the
+        whole-pass claims that need a draw first, a revision's, a widget's, a shadow
+        root's and data's, reach placement only through it. It deleted the stage
+        handing placement its inputs (`placeThreads`), the reading's fields and atoms
+        only placement read (draft, composing, saved, settled, outlets), the stage's
+        pass as placement moved a thread an outlet offered, placement's `changes`
+        PubSub and `hearPlacements`, and read tracking's `begin`, `present`, `abort` and
+        committed threads.
+     2. **The reader leaves the stage, and the pass goes with every wait on it.** The
+        stage is the primary reader's prepare and paint and the `placeAgain` after it.
+        The reader paints in its own Mount after the flush that drew its outlets
+        (`threads.ts`, `PrimaryReader`, which holds `Renderer.onFlush`), and so does what
+        asks it to find its outlets again: an `lf-layout` (`asksForPass`) and a part's
+        news or reply changing (`primary-reader.ts`). The whole-pass claims that only
+        make placement place again tell placement (`placeAgain`): a seat turning
+        rendered (`host/widget-seat.ts`, `PresentDocument`), a shadow root joining
+        (`readings/passages.ts`), a revision drawn (`features/version.ts`), data
+        changed (`records/projection/data.ts`). The step settles:
+        - **Each wait moves onto what it needs**: the waits on `whenDocumentPresented`
+          (Gate 1's map, above), the claims that await the stage's own promise, and the
+          receipts' "drawn". The claims are a route into a primary reader
+          (`destination.ts`, `taken`, on `reader.update()`), anchor travel
+          (`features/anchor-travel.ts`, `drawThread` and `arrive`'s `present`), version
+          continuity (`features/version-continuity.ts`), a comment's send
+          (`annotations/composing/selection.ts`), a widget's thread start and a refusal
+          (`application.ts`, `startThread`, `settleRejected`), the state feed's three
+          recoveries (`host/state-feed.ts`), startup and a saved draft's placement
+          (`browser/leaf.ts`, `presentThread`), and a part's arrivals
+          (`primary-reader.ts`, `followPartArrivals`). The receipts are a gesture's
+          answer read and its thread kept gestured until a pass drew it
+          (`records/pending/state.ts`, `present`; `state/semantic-application.ts`,
+          `markDrawn`), as an applied reading and a refusal mark them. A site moves onto
+          the root's drawn reading only where it needs the root's commit: a card draws
+          a changed reading a flush after the commit that changed it
+          (`records/thread/card.ts`, `Measured`), and a package's reader draws in roots
+          of its own, so for them "the root drew it" isn't "it drew". One common wait
+          doesn't become the proof for unrelated work again (Gate 1). Per wait:
+          - `host/state-application.ts`'s two. A package's reader paints in the stage,
+            and the waits carry the pass's failure: `passed()` rejects with the first
+            paint failure, which `applyState` reports before it accounts the reading. A
+            coordinator region wait never rejects, so on it a failed paint would leave
+            `applyState` waiting inside its admission semaphore.
+          - `records/undo.ts`. What ⌘Z shows and tints is drawn by whichever surface
+            draws its place (a widget, a seat, a margin card, the panel, a package's
+            reader), none of them the issuer (`UndoKeys`), so the issuer holds no Ref
+            to land on.
+          - `records/thread/folding.ts`'s two. Three surfaces hand in their landings as
+            closures taken at the press: a card, the panel's head line, and the field
+            end's Reopen, pressed outside any view. So no one view's update issues
+            them, and the refusal's way back waits for the pass `settleRejected`
+            claims. Once the views draw the gesture with no stage after them, that draw
+            runs before any answer can arrive, so the landing can follow the surface's
+            draw and then the answer, without `landGesture`'s two queued
+            continuations.
+          - A package reader's reply part (`primary-reader.ts`, `landPartSend`). The
+            part holds only the box; its sent turn is a message part the reader paints,
+            so it lands in the reader's run that paints the turn, as a card lands in
+            `CardWork`.
+        - **A package reader's parts keep the user's reading position as they grow**,
+          as SOUL.md promises ("Incoming updates preserve their reading position").
+          The applier's place hold (`host/state-application.ts`, `holdUserPlace`)
+          covers what draws in the pass, and `ReadingPlace` (`readings/user-place.ts`)
+          what the root draws; a reader's parts draw in roots of their own, outside
+          both once the pass goes. So the reader's Mount holds the place around its
+          paint, or the parts draw under `ReadingPlace`.
+        - **Whole-app presentation doesn't resolve before a package reader's parts
+          commit.** The stage's `thread` region stands until the widgets of the
+          messages the reader drew present (`presentation.ts`, `whenWidgetsPresented`).
+        - **Each deleted mechanism test names where its user-facing assertion moved**:
+          `tests/runtime/document-stage.test.mjs`, the `createDocumentPass` cases of
+          `framework-presentation.test.mjs` and `mount-chrome.test.mjs`,
+          `tests/in_page/render_words_watch.ts` (`test_render_words_watch.py`), and the
+          stage cases of `thread-presentation.test.mjs` and `effect-runtime.test.mjs`.
 
-     Preserve the order of `renderReading` (`records/thread/presentation.ts`): place
-     the targets, prepare and paint the reader, place again since the reader can
-     create anchors, then complete reader widgets and publish read readiness. Preserve
-     cancellation, current-generation checks, failure propagation and publication
-     sealing (`state/semantic-state.ts`, `documentPassAtom`; `base/presentation.ts`,
-     `stage`).
+        Preserve the reader's order: prepare and paint the reader, have placement place
+        again, then complete reader widgets. Preserve cancellation, current-generation
+        checks, failure propagation and publication sealing (`state/semantic-state.ts`,
+        `documentPassAtom`; `base/presentation.ts`, `stage`).
 
   3. **Boot and readiness.** Keep an explicit owner for the wait before authored
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
@@ -755,8 +812,8 @@ consumers left on `whenDocumentPresented`:
     (`records/thread/presentation.ts`, `present`) by a route before it lands in a
     primary reader (`destination.ts`, `taken`), a package's reader as it draws
     (`threads.ts`, `PrimaryReader`), the primary reader as its parts' news or reply
-    change (`primary-reader.ts`), placement after a script and an `lf-layout`
-    (`asksForPass`), a reader registering and leaving (`attachPresentation`), startup
+    change (`primary-reader.ts`), an `lf-layout` (`asksForPass`), a reader
+    registering and leaving (`attachPresentation`), startup
     and a saved draft's placement (`browser/leaf.ts`, `presentThread`), and version
     continuity, anchor travel, the comment box and a widget's thread start through
     `refreshThread` (`application.ts`). The floating panel's view asks for none itself; its

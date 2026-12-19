@@ -1,13 +1,28 @@
-/* What the health watches read of the runtime, held to its declarations: the readings
-   and observers its entry script publishes (browser/types/runtime-globals.d.ts,
-   `HTMLScriptElement`), the events it says, and its check API once the page presents.
-   The browser fixture installs this script before the page loads, after
-   input_work_watch.js, whose carrier it hands the runtime's queued work and private
-   ports, and before the watches that read it as `window.lfWatchRuntime`
-   (render_harness.watch_sources).
+/* The health watches, each handed what it reads of the runtime: the readings and
+   observers the runtime's entry script publishes (browser/types/runtime-globals.d.ts,
+   `HTMLScriptElement`), the events it says, its check API once the page presents, and
+   the runtime's own geometry, tree and control rules, which a watch applies to a page
+   before any module of it runs, so this carries a copy of them.
 
-   It imports only types, so it compiles to a script a page runs before any module. */
+   The watches are JavaScript the type check leaves alone, but each takes what it reads
+   by name, as one destructured parameter, so `tsc` refuses a call below that leaves
+   out a name the watch takes, and eslint a name the watch uses without taking it.
+
+   The browser fixture installs this before the page loads, bundled with what it
+   imports into one script, after input_work_watch.js, whose carrier it hands the
+   runtime's queued work and private ports (render_harness.watches_source). */
 import type * as Checks from "/runtime/check-api.js";
+import { CARET_KEYS, PRESSES, WORKS } from "/runtime/dom/control-selectors.js";
+import { elementAxes, scrollAxes } from "/runtime/dom/element-axes.js";
+import { carriedBy, clippingAxes } from "/runtime/lib/rect.js";
+import { renderedParent, skipped } from "/runtime/lib/shadow-tree.js";
+import { watchShifts } from "../shift_watch.js";
+import { watchSwaps } from "../swap_watch.js";
+import { watchWords } from "../words_watch.js";
+
+// Whether the test surveys shifts (render_harness.watches_shifts), which the harness
+// defines as it bundles.
+declare const SURVEY_SHIFTS: boolean;
 
 const entry = () => {
   const script = document.querySelector("script[data-lf-entry]");
@@ -113,96 +128,121 @@ type Listen = (
 
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
-// its address on the page, which the page's import map answers with its own instance.
+// its address beside the page's runtime entry, which the page's import map answers with
+// its own instance. A served page's entry shares the page's origin; an export's is
+// `leaf:/leaf.js`, which its import map answers under `leaf:/`.
 const checkApi = (): Promise<typeof Checks> =>
-  import(new URL("/runtime/check-api.js", document.baseURI).href);
+  import(
+    new URL(
+      "/runtime/check-api.js",
+      new URL(entry()?.dataset.lfEntry ?? "", location.href),
+    ).href
+  );
 
-// A script that imports only types holds each name it spells to the runtime's own.
+// Each name this spells is held to the runtime's own, whose owners it would carry into
+// the page by importing them.
 const COMMAND_RAN: typeof Checks.COMMAND_INVOKED = "lf-command-invoked";
 const BEFORE_EDIT: typeof Checks.BEFORE_EDIT = "lf-before-edit";
 
-Object.assign(window, {
-  lfWatchRuntime: {
-    /** Whether the runtime's rendering has no update queued; true without a runtime. */
-    updatesSettled: () => entry()?.lfRenderingState?.().updatesSettled ?? true,
-    /** Where each box the runtime floats stands, by the owner's last-written placement
-     *  (annotation-overlay/floating.ts, `floatingSelections`). */
-    floatingSelections: () =>
-      (entry()?.lfFloatingSelections?.() ?? []).map(
-        ({ floating, subject, anchor, frame, plane, tenure, edges, point, size }) => ({
-          floating,
-          subject,
-          anchor,
-          frame,
-          plane,
-          tenure,
-          edges: { left: edges.left, top: edges.top },
-          point: { left: point.left, top: point.top },
-          size: { width: size.width, height: size.height },
-        }),
-      ),
-    /** Where the runtime measures `frame` to place a surface anchored to it, which in
-     *  Firefox leaves out the frame's transforms as `anchor()` does
-     *  (dom/css-anchors.ts, `anchorBox`); the box it draws where nothing publishes one. */
-    anchorBox: (frame: Element) => {
-      const { left, top } =
-        entry()?.lfAnchorBox?.(frame) ?? frame.getBoundingClientRect();
-      return { left, top };
-    },
-    /** The root of the native modal layer open last, which owns the current reading,
-     *  or null. */
-    modal: () =>
-      entry()
-        ?.lfNativeLayers?.()
-        .findLast(({ kind }) => kind === "modal")?.root ?? null,
-    /** Call `begin(preparation)` as each widget preparation begins and
-     *  `end(preparation, landed)` as it lands or is cancelled, from the runtime's
-     *  publication on (base/rendering.ts, `observePreparations`). */
-    onPreparations(
-      begin: (preparation: object) => void,
-      end: (preparation: object, landed: boolean) => void,
-    ) {
-      published("lfObserveWidgetPreparations", (observe) =>
-        observe((phase, preparation) => {
-          switch (phase) {
-            case "begin":
-              return begin(preparation);
-            case "settle":
-              return end(preparation, true);
-            case "cancel":
-              return end(preparation, false);
-            default:
-              phase satisfies never;
-          }
-        }),
-      );
-    },
-    /** Call `ran(travels)` through `listen` as each command's run ends, with whether
-     *  the command takes the user somewhere (dom/keyboard/key-scopes.ts, `sayRan`). */
-    onCommandRan(listen: Listen, ran: (travels: boolean) => void) {
-      listen(document, COMMAND_RAN, (event: DocumentEventMap[typeof COMMAND_RAN]) =>
-        ran(event.detail.travels),
-      );
-    },
-    /** Call `editing()` through `listen`, in the capture phase on the window, as a
-     *  text field takes an edit of its own (annotations/composing/text-field.ts). */
-    onBeforeEdit(listen: Listen, editing: () => void) {
-      listen(window, BEFORE_EDIT, editing, true);
-    },
-    /** Once the page presents its runtime, follow whether the reader has seen its
-     *  layout throughout: `update(false)` now if not, and `update` at each change
-     *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
-     *  takes typed text, or to null where a navigation cut the import off, which the
-     *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
-     *  anything else that fails rejects. */
-    async followReading(
-      update: Parameters<typeof Checks.watchReadingContinuity>[0],
-    ): Promise<typeof Checks.typesText | null> {
-      const checks = await checkApi().catch(() => null);
-      if (!checks) return null;
-      if (!checks.readingIsContinuous()) update(false);
-      checks.watchReadingContinuity(update);
-      return checks.typesText;
-    },
+const readings = {
+  /** Whether the runtime's rendering has no update queued; true without a runtime. */
+  updatesSettled: () => entry()?.lfRenderingState?.().updatesSettled ?? true,
+  /** Where each box the runtime floats stands, by the owner's last-written placement
+   *  (annotation-overlay/floating.ts, `floatingSelections`). */
+  floatingSelections: () =>
+    (entry()?.lfFloatingSelections?.() ?? []).map(
+      ({ floating, subject, anchor, frame, plane, tenure, edges, point, size }) => ({
+        floating,
+        subject,
+        anchor,
+        frame,
+        plane,
+        tenure,
+        edges: { left: edges.left, top: edges.top },
+        point: { left: point.left, top: point.top },
+        size: { width: size.width, height: size.height },
+      }),
+    ),
+  /** Where the runtime measures `frame` to place a surface anchored to it, which in
+   *  Firefox leaves out the frame's transforms as `anchor()` does
+   *  (dom/css-anchors.ts, `anchorBox`); the box it draws where nothing publishes one. */
+  anchorBox: (frame: Element) => {
+    const { left, top } =
+      entry()?.lfAnchorBox?.(frame) ?? frame.getBoundingClientRect();
+    return { left, top };
   },
-});
+  /** The root of the native modal layer open last, which owns the current reading,
+   *  or null. */
+  modalRoot: () =>
+    entry()
+      ?.lfNativeLayers?.()
+      .findLast(({ kind }) => kind === "modal")?.root ?? null,
+  /** Call `begin(preparation)` as each widget preparation begins and
+   *  `end(preparation, landed)` as it lands or is cancelled, from the runtime's
+   *  publication on (base/rendering.ts, `observePreparations`). */
+  onPreparations(
+    begin: (preparation: object) => void,
+    end: (preparation: object, landed: boolean) => void,
+  ) {
+    published("lfObserveWidgetPreparations", (observe) =>
+      observe((phase, preparation) => {
+        switch (phase) {
+          case "begin":
+            return begin(preparation);
+          case "settle":
+            return end(preparation, true);
+          case "cancel":
+            return end(preparation, false);
+          default:
+            phase satisfies never;
+        }
+      }),
+    );
+  },
+  /** Call `ran(travels)` through `listen` as each command's run ends, with whether
+   *  the command takes the user somewhere (dom/keyboard/key-scopes.ts, `sayRan`). */
+  onCommandRan(listen: Listen, ran: (travels: boolean) => void) {
+    listen(document, COMMAND_RAN, (event: DocumentEventMap[typeof COMMAND_RAN]) =>
+      ran(event.detail.travels),
+    );
+  },
+  /** Call `editing()` through `listen`, in the capture phase on the window, as a
+   *  text field takes an edit of its own (annotations/composing/text-field.ts). */
+  onBeforeEdit(listen: Listen, editing: () => void) {
+    listen(window, BEFORE_EDIT, editing, true);
+  },
+  /** Once the page presents its runtime, follow whether the reader has seen its
+   *  layout throughout: `update(false)` now if not, and `update` at each change
+   *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
+   *  takes typed text, or to null where a navigation cut the import off, which the
+   *  harness reports from the failed load (render_harness.py, `_MODULE_LOAD_FAILED`);
+   *  anything else that fails rejects. */
+  async followReading(
+    update: Parameters<typeof Checks.watchReadingContinuity>[0],
+  ): Promise<typeof Checks.typesText | null> {
+    const checks = await checkApi().catch(() => null);
+    if (!checks) return null;
+    if (!checks.readingIsContinuous()) update(false);
+    checks.watchReadingContinuity(update);
+    return checks.typesText;
+  },
+};
+
+// What the shift watch reads of an axis rule's answer, by field.
+type Axes<Value> = Record<"x" | "y", Value>;
+
+watchWords(readings);
+watchSwaps(readings);
+if (SURVEY_SHIFTS)
+  watchShifts({
+    ...readings,
+    interactive: WORKS,
+    pressControls: PRESSES,
+    caretKeys: CARET_KEYS,
+    carriedBy,
+    clippingAxes: clippingAxes satisfies (style: CSSStyleDeclaration) => Axes<boolean>,
+    elementAxes: elementAxes satisfies (source: Element) => Axes<Axes<number>>,
+    scrollAxes: scrollAxes satisfies (source: Element) => Axes<Axes<number>>,
+    renderedParent,
+    skipped,
+  });

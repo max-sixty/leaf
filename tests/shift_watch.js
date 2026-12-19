@@ -1,3 +1,5 @@
+// @ts-nocheck: in_page/watch_runtime.ts checks what it hands this watch, by name.
+//
 // Checks that the page holds still under the user's aim (browser/AGENTS.md), using
 // protected reading/control landmarks.
 //
@@ -287,12 +289,35 @@
 // serialize that evidence; healthy frames emit nothing. Passive chains keep their
 // individual comparisons instead of inventing an aggregate credit after the fact.
 //
-// Every finding fails the ordinary browser fixture. It installs this sensor after
-// write_watch.js and binds the canonical control and clipping vocabulary.
-(() => {
-  const { listen, microtask: endOfTask } = window.lfWatchPlatform;
-  // What the watch reads of the runtime, held to its declarations (in_page/watch_runtime.ts).
-  const runtime = window.lfWatchRuntime;
+// Every finding fails the ordinary browser fixture, which installs this sensor after
+// write_watch.js.
+export function watchShifts({
+  interactive,
+  pressControls,
+  caretKeys,
+  carriedBy,
+  clippingAxes,
+  elementAxes,
+  scrollAxes,
+  renderedParent,
+  skipped,
+  updatesSettled,
+  floatingSelections,
+  anchorBox,
+  modalRoot,
+  onPreparations,
+  onCommandRan,
+  followReading,
+}) {
+  const {
+    listen,
+    microtask: endOfTask,
+    performance: nativePerformance,
+    later: nativeTask,
+  } = window.lfWatchPlatform;
+  // Asked of the platform at each call, since a test holds the watch's frames by
+  // replacing the platform's `frame` once the page has loaded.
+  const nativeFrame = (callback) => window.lfWatchPlatform.frame(callback);
   // Whether an IntersectionObserver delivery is running: the browser's report of the
   // rendering before it, which no callback source carries (Each trusted gesture, above).
   let reportingIntersections = 0;
@@ -389,7 +414,7 @@
   const pixels = (value) => (/^-?[\d.]+px$/.test(value) ? parseFloat(value) : null);
   // A preparation owns only its source-bound landing below. Waiting for its full
   // settlement here would give the input every unrelated move while it waits.
-  const settled = () => runtime.updatesSettled();
+  const settled = updatesSettled;
   // An animation that can move a box: one of its keyframes sets a geometric property.
   const moves = (animation) =>
     animationProperties(animation).length > 0 ||
@@ -1188,7 +1213,7 @@
       // distance from the drawn frame is lag alone in every engine.
       const point = camera.getBoundingClientRect();
       const drawn = selection.frame.getBoundingClientRect();
-      const resolved = runtime.anchorBox(selection.frame);
+      const resolved = anchorBox(selection.frame);
       readings.set(owner, {
         left: point.left + drawn.left - resolved.left,
         top: point.top + drawn.top - resolved.top,
@@ -1801,7 +1826,7 @@
     // is kept separately to associate Chrome's painted shift with that frame.
     const at = nativePerformance.now();
     const selections = new Map(
-      runtime.floatingSelections().map((selection) => [selection.floating, selection]),
+      floatingSelections().map((selection) => [selection.floating, selection]),
     );
     for (const owner of new Set([...floatingOwners, ...selections.keys()])) {
       const readings = floating.get(owner) ?? [];
@@ -1916,7 +1941,7 @@
       for (const name of given)
         register(outer.has(name) ? tree.host.getRootNode() : tree, name, node);
     }
-    const modal = runtime.modal();
+    const modal = modalRoot();
     // Native modal dialogs escape ancestor inertness and own the current reading;
     // an explicit inert node within that dialog still excludes its descendants.
     const exposed = (element) => {
@@ -2318,7 +2343,7 @@
   // until this reads false.
   window.lfInputRenderingOpen = () => open !== null || landing.size > 0;
   // The runtime publishes its observer on its entry script after this script runs.
-  runtime.onPreparations(began, ended);
+  onPreparations(began, ended);
   // Shifts whose frame has no reading after it yet.
   const waiting = [];
   const tick = (time) => {
@@ -2669,7 +2694,7 @@
   // A command that takes the user somewhere declares it on its register row
   // (`travels`, dom/keyboard/bindings.js), which Leaf says once the gesture's run ends,
   // before any frame the watch judges.
-  runtime.onCommandRan(listen, (travels) => {
+  onCommandRan(listen, (travels) => {
     if (travels && open) open.aim = null;
   });
   // So does a gesture that adds a history entry, as a followed link or a root tab
@@ -2852,7 +2877,7 @@
     )
       return;
     continuityAttached = true;
-    connected = runtime.followReading(onContinuity).then((typesText) => {
+    connected = followReading(onContinuity).then((typesText) => {
       checkTypesText = typesText;
     });
   };
@@ -5244,4 +5269,4 @@
       );
     });
   };
-})();
+}

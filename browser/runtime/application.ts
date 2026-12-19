@@ -79,6 +79,7 @@ import {
   commentSeatAtom,
   anchoredCommentBoxDraft,
   anchoredCommentBoxOpen,
+  pendingAnchor,
 } from "./annotations/composing/anchored-comment-box.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
@@ -542,8 +543,6 @@ function createApplication({
   threadPresenter = createThreadPresentation({
     surfaceView,
     pageGeometry,
-    readDraft: anchoredCommentBoxDraft,
-    read,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
   const stateApplicationLayer = StateApplication.layer({
@@ -924,7 +923,16 @@ function createApplication({
     Layer.mergeAll(
       commentMarks.pipe(Layer.provide(threadActionsLayer)),
       threadPresenter.layer,
-    ).pipe(Layer.provideMerge(AnchorPlacement.layer)),
+    ).pipe(
+      Layer.provideMerge(
+        AnchorPlacement.layer({
+          pending: (get) =>
+            get(anchoredCommentBoxOpen.atom) ? get(pendingAnchor.atom) : null,
+          // The paint and aim that stand on the targets placement moves.
+          placed: pageGeometry.pageShifted,
+        }),
+      ),
+    ),
     threadDestinations.layer,
     endGoneReplies,
     stateFeedLayer,

@@ -2,8 +2,9 @@
    its view (panel-view.ts, `FloatingPanelView`) in a foreground box of its own, drawn
    from the props its controller derives (floating-panel.ts, `drawPanel`), which hears
    each event the view says (`HearPanel`), does its work around each draw
-   (`PanelFlush`), gives the open thread's card its place in the view (`PanelThread`)
-   and tells the view what happened outside it (`tellPanel`, `PanelActs`).
+   (`PanelFlush`), gives the open thread's card its place in the view (`PanelThread`),
+   settles Threads' list as the view asks (`SettleThreads`) and tells the view what
+   happened outside it (`tellPanel`, `PanelActs`).
 
    The view draws the panel's shell from the props it starts with (`INITIAL`) at the
    root's first draw, so the controller, made once the document's services stand,
@@ -44,6 +45,7 @@ import {
 
   PanelActs,
   panelLeafView,
+  SettleThreads,
 } from "./panel-view.js";
 import { LEAF_PRESSES } from "./panel-routes.js";
 
@@ -100,8 +102,10 @@ const INITIAL                     = {
 
 /** What the controller draws the panel by: its props; what it does before each draw of
  *  the document's root writes anything (`before`, told whether it draws new props) and
- *  once it has (`after`); each event the view says (`heard`); and the open thread's
- *  place in the view, which its card reads (records/thread/card.js, `PanelThread`). */
+ *  once it has (`after`); each event the view says (`heard`); how it settles Threads'
+ *  list (`settleThreads`, panel-view.js, `SettleThreads`); and the open thread's place
+ *  in the view, which its card reads (records/thread/card.js, `PanelThread`). */
+
 
 
 
@@ -196,9 +200,13 @@ const panelThread = Layer.succeed(PanelThread, {
   resolving: (key, reopen) =>
     drawing?.thread.resolving(key, reopen) ?? { node: null, landing: null },
 });
+// The view settles Threads' list through the controller drawing it.
+const settleThreads = SettleThreads.toLayer(({ unfold }) =>
+  Effect.sync(() => drawing?.settleThreads(unfold)),
+);
 const PanelView = Component.provide(
   FloatingPanelView,
-  Layer.mergeAll(panelThread, threadResolution, panelActs),
+  Layer.mergeAll(panelThread, threadResolution, panelActs, settleThreads),
 );
 
 const PanelMessage = UiSchema.TaggedEnum({ Heard: { event: FloatingPanelEvents } });

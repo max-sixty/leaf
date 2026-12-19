@@ -243,7 +243,6 @@ import {
 
   PanelAct,
 
-  isInPanelList,
 
 
 
@@ -525,9 +524,6 @@ export function createFloatingPanel({
       case "PressedNews":
         showNews(event.thread);
         return;
-      case "PressedJoined":
-        showJoined();
-        return;
       case "OfferedUnread":
         store.dispatch({ _tag: "OfferUnread", opening: getOpening().id });
         return;
@@ -603,7 +599,7 @@ export function createFloatingPanel({
         return;
       case "PressedTab":
         refit();
-        store.dispatch({ _tag: "SettleThreads", keys: [] });
+        settleThreads(false);
         onTab(event.tab);
         return;
       case "TurnedTab":
@@ -920,8 +916,6 @@ export function createFloatingPanel({
         : state.searching && showing({ view: "threads" }, state)
           ? "threads"
           : "";
-  const isListSearch = (search             = activeSearch()) =>
-    search === "menu" || search === "threads";
   const readRow = (state               = store.peek(), get           = readAtom) => {
     const anchored = get(panelAnchoredAtom);
     const search = activeSearch(state, get);
@@ -1143,21 +1137,12 @@ export function createFloatingPanel({
     get          ,
   )                  {
     const thread = route.thread ? threadOf(route, get(threadStateAtom)) : null;
-    const { gen, keys, carried, coarse } = state.threadsSettle;
     return {
       openingKey: state.opening,
       route: route.view,
       threadId: thread?.id ?? null,
       question: threadQuestion(get, thread),
       rises: Boolean(route.thread),
-      ...(route.view === "threads" && keys.length
-        ? {
-            landingGen: gen,
-            landingKeys: keys,
-            landingCarried: carried,
-            landingCoarse: coarse,
-          }
-        : {}),
       entry: route.thread ? null : state.entry,
       body: stageBody(route, get),
     };
@@ -1476,26 +1461,18 @@ export function createFloatingPanel({
     refit();
     store.dispatch({ _tag: "ToggleFoldGroup", key });
   }
-  const { joinedNoticeProps, showJoined, threadsProps, heardThreads } =
-    createThreadsController({
-      stateAtom: store.atom,
-      toggleFoldGroup,
-      settleThreads: (keys, unfoldResolved, carried) => {
-        store.dispatch({
-          _tag: "SettleThreads",
-          keys,
-          unfoldResolved,
-          carried,
-          coarse: coarsePointer.matches,
-        });
-      },
-      resumeDraft,
-      refit,
-      openRow,
-      putAwayThen,
-      inList: () =>
-        !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
-    });
+  const {
+    joinedNoticeProps,
+    settle: settleThreads,
+    threadsProps,
+    heardThreads,
+  } = createThreadsController({
+    stateAtom: store.atom,
+    toggleFoldGroup,
+    resumeDraft,
+    openRow,
+    putAwayThen,
+  });
 
   // The view standing open.
   const shownView = ()                     =>
@@ -2117,6 +2094,7 @@ export function createFloatingPanel({
         afterCommit();
       },
       heard: heardPanel,
+      settleThreads,
       thread: {
         drawn: (key) => threadDrawn(key),
         resolving: (key, reopen) => resolving(key, reopen),

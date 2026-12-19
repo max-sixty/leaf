@@ -23,7 +23,9 @@ import {
   PanelWalk,
   PresentView,
   panelWalkModel,
+  SettleThreads,
 } from "/runtime/panel/panel-view.js";
+import { drawPanel, FloatingPanel } from "/runtime/panel/panel-host.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
@@ -107,7 +109,7 @@ const scene = (props, steps) =>
         walkable: walkModel.stops.length > 0,
         rovingKeys: walkModel.rovingKeys,
         defaultAtKey: walkModel.defaultAtKey,
-        landingKeys: props.stage?.landingKeys ?? [],
+        walkTo: null,
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
@@ -687,8 +689,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
       });
     },
   );
-  // Mounted root renders an open view and the notice of joining threads, which a press
-  // shows, and runs PresentView's mountView cleanup.
+  // Mounted root renders an open view and the notice of joining threads, whose press
+  // settles Threads' list as the notice says (`SettleThreads`), and runs PresentView's
+  // mountView cleanup.
   const host = document.createElement("div");
   let mountedViews = 0;
   let unmountedViews = 0;
@@ -704,7 +707,12 @@ test("renders Menu and Threads views inline and emits their events directly", as
     baseProps({
       resolved: true,
       callbacks,
-      joinedNotice: { text: "1 new", label: "1 new thread" },
+      joinedNotice: {
+        text: "1 new",
+        label: "1 thread resolved",
+        keys: ["t-1"],
+        unfolds: true,
+      },
       stage: {
         openingKey: "4",
         route: "errors",
@@ -718,9 +726,16 @@ test("renders Menu and Threads views inline and emits their events directly", as
     }),
   );
   const emitted = [];
-  const root = mountChrome(FloatingPanelView, host, props.atom, {
-    onEmit: (event) => emitted.push(event._tag),
-  });
+  const settles = [];
+  const root = mountChrome(
+    Component.provide(
+      FloatingPanelView,
+      SettleThreads.toLayer(({ unfold }) => Effect.sync(() => settles.push(unfold))),
+    ),
+    host,
+    props.atom,
+    { onEmit: (event) => emitted.push(event._tag) },
+  );
   try {
     assert.equal(mountedViews, 1);
     assert.equal(unmountedViews, 0);
@@ -728,7 +743,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
     const joined = host.querySelector(".lf-fp-joined .lf-thread-news");
     assert.equal(joined?.textContent, "1 new");
     joined.click();
-    assert.deepEqual(emitted, ["PressedJoined"]);
+    await root.committed();
+    assert.deepEqual(settles, [true]);
+    assert.deepEqual(emitted, []);
     // Switching to another opening unmounts the previous view.
     props.set(
       baseProps({
@@ -1724,6 +1741,72 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
     assert.notEqual(document.activeElement, search());
   } finally {
     root.close();
+    host.remove();
+  }
+});
+
+// A press of Threads' notice settles the list through the panel's host alone
+// (panel-host.js, `SettleThreads`), and the view lands on the first row the notice named
+// once the draw that shows it has committed, at every join: from the notice the keyboard
+// stands on, then from the row the first landing left the user on, with no
+// floating-panel controller behind the host.
+test("each press of Threads' notice settles the list through the panel's host and lands on the row it named", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const noticeOf = (names) => ({
+    text: `${names.length} new`,
+    label: `${names.length} new thread`,
+    keys: names.map(([key]) => key),
+    unfolds: false,
+  });
+  // The list as the controller reads it: the rows it draws, and those its notice holds.
+  let listed = [["t-1", "First"]];
+  let held = [["t-2", "Second"]];
+  const propsOf = () =>
+    baseProps({
+      joinedNotice: held.length ? noticeOf(held) : null,
+      stage: threadsStage("1:", listed),
+    });
+  const props = createStateAtom(propsOf());
+  const settles = [];
+  drawPanel({
+    props: props.atom,
+    before: () => {},
+    after: () => {},
+    heard: () => {},
+    settleThreads: (unfold) => {
+      settles.push(unfold);
+      listed = [...held, ...listed];
+      held = [];
+      props.set(propsOf());
+    },
+    thread: { drawn: () => undefined, resolving: () => ({ node: null, landing: null }) },
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const root = mountChrome(FloatingPanel, host, Atom.make({}));
+  const notice = () => host.querySelector(".lf-fp-joined .lf-thread-news");
+  const row = (key) => host.querySelector(`[data-lf-walk-key="${key}"]`);
+  try {
+    await settle();
+    notice().focus();
+    await settle();
+    notice().click();
+    await settle();
+    assert.deepEqual(settles, [false]);
+    assert.equal(notice(), null);
+    assert.equal(document.activeElement, row("t-2"));
+
+    held = [["t-3", "Third"]];
+    props.set(propsOf());
+    await settle();
+    notice().click();
+    await settle();
+    assert.deepEqual(settles, [false, false]);
+    assert.equal(document.activeElement, row("t-3"));
+    assert.equal(row("t-3")?.getAttribute("tabindex"), "0");
+  } finally {
+    root.close();
+    props.dispose();
     host.remove();
   }
 });

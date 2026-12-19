@@ -70,10 +70,6 @@ from leaf.source.revision_artifact import read_revision
 RevisionReader = Callable[[int], SourceReading]
 
 
-def revisions_on_disk(page_dir: Path) -> RevisionReader:
-    return lambda revision: read_revision(page_dir, revision)
-
-
 def _nodes(content: list):
     for node in content:
         if not isinstance(node, str):
@@ -171,6 +167,11 @@ class ActionWords:
         self.by_id = {event["id"]: event for event in events}
         self._documents: dict[int | str, _Document] = {}
         self._voices: dict[str, tuple[dict, list]] = {}
+
+    @classmethod
+    def on_disk(cls, page_dir: Path, events: list, registry: dict):
+        """The words of actions on a stored page."""
+        return cls(events, registry, lambda revision: read_revision(page_dir, revision))
 
     @cached_property
     def _threads(self) -> ThreadStructure:
@@ -500,9 +501,9 @@ def anchor_context(thread: dict) -> dict[str, str] | None:
     if not named:
         return None
     placing = _placing_message(thread, named)
-    if placing is not None and (placing.get("drawing") or {}).get("says"):
+    if placing is None or (placing.get("drawing") or {}).get("says"):
         return None
-    element = thread_element(thread)
+    element = placing.get("element")
     if element is None:
         return None
     result: dict[str, str] = {}

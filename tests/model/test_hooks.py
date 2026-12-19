@@ -56,6 +56,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
+from leaf.agents.presence import read_work
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -2519,9 +2520,9 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
         page.take_claim(claude_code_model.ClaudeCodeHarness("s2", "Claude"))
     assert (
         "ref"
-        not in delivery_model.current_answers(
-            claimed, events_model.read_events(claimed)
-        )[asked["id"]]
+        not in read_work(claimed, events_model.read_events(claimed)).answer_by_input[
+            asked["id"]
+        ]
     )
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
     fresh = [

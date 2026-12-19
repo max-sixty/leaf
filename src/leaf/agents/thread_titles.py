@@ -92,13 +92,12 @@ from leaf.base.harness import claim_harness
 from leaf.base.leases import follower_up
 from leaf.base.service import claim_is_active, page_claim
 from leaf.log.event_log import EventRefused, read_events
-from leaf.log.events import build_threads, spoken_messages
+from leaf.log.events import spoken_messages
 from leaf.log.observation_log import append_observations
-from leaf.log.thread_context import thread_names
+from leaf.log.thread_context import active_threads, thread_names
 from leaf.records.event_contracts import append_admitted
 from leaf.records.transaction import PageTransaction
 from leaf.source.passages import collapse, fitted
-from leaf.source.revision_artifact import active_enclosing
 
 INSTRUCTIONS = (
     "You write titles for discussion threads on a page. Each request holds a "
@@ -158,10 +157,7 @@ def name_untitled(page, thread: str, title: str, identity: dict) -> dict | None:
     """Append `thread`'s first title in the voice of `identity`, within the caller's
     page transaction, or nothing where it has one: a name given once stands until
     someone renames the thread on purpose (`thread.cmd_edit`)."""
-    if (
-        build_threads(page.events, active_enclosing(page.page_dir))[thread]["title"]
-        is not None
-    ):
+    if active_threads(page.page_dir, page.events)[thread]["title"] is not None:
         return None
     return append_admitted(page, title_event(thread, title, identity))[0]
 
@@ -190,7 +186,7 @@ def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
     with PageTransaction(page_dir) as page:
         events = page.events
     thread_id = thread_names(events).get(message)
-    thread = build_threads(events, active_enclosing(page_dir)).get(thread_id)
+    thread = active_threads(page_dir, events).get(thread_id)
     if thread_id is None or thread is None or thread["title"] is not None:
         return None
     opening = next((m for m in spoken_messages(thread) if m.get("text")), None)
@@ -250,9 +246,7 @@ def _safe_fallback(page_dir: Path, thread_id: str, session_id: str) -> None:
             claim = page.active_claim
             if claim is None or claim["id"] != session_id:
                 return
-            thread = build_threads(page.events, active_enclosing(page_dir)).get(
-                thread_id
-            )
+            thread = active_threads(page_dir, page.events).get(thread_id)
             if thread is None or thread["resolved"] or thread["title"] is not None:
                 return
             title = fallback_title(thread)
@@ -395,7 +389,7 @@ def title_untitled_threads(page_dir: Path) -> bool:
     dispatched = _title_dispatcher(page_claim(page_dir))
     if dispatched is None:
         return False
-    threads = build_threads(read_events(page_dir), active_enclosing(page_dir))
+    threads = active_threads(page_dir, read_events(page_dir))
     pending = [
         tid
         for tid, thread in threads.items()

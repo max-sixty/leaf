@@ -664,10 +664,6 @@ def append_batch(
     if not fresh:
         return None
 
-    from leaf.agents.presence import read_work
-
-    if work is None:
-        work = read_work(page_dir, transaction.events)
     data = batch_data(page_dir, transaction, fresh, work=work)
     entry = {
         **data,

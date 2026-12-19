@@ -23,12 +23,17 @@ from interact_support import (
 )
 
 from leaf.agents import thread as thread_model
+from leaf.agents.delivery import batch_data
 from leaf.base.refusals import Refused
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import session as session_model
-from leaf.log import event_log as events_model
-from leaf.log import thread_context as thread_context_model
-from leaf.records import page_view as page_view_model
+from leaf.records.transaction import PageTransaction
+
+
+def _digest(page_dir, event, *, whole=False):
+    with PageTransaction(page_dir) as page:
+        [digest] = batch_data(page_dir, page, [event], whole=whole)["threads"]
+        return digest
 
 
 def test_thread_read_is_exact_and_paginated(page_dir):
@@ -117,11 +122,7 @@ def test_a_page_threads_later_readings_keep_what_the_user_had_on_screen(page_dir
         {"kind": "reply", "author": "user", "parent": answer["id"], "text": "Thanks"},
     )
 
-    [digest] = thread_context_model.batch_threads(
-        events_model.read_events(page_dir),
-        [latest],
-        page_view_model.PageView(page_dir).within,
-    )
+    digest = _digest(page_dir, latest)
     reading = leaf("page", "state", page_dir, root["id"])
     assert reading.exit_code == 0, reading.output
     assert digest["anchor"] is None
@@ -441,11 +442,7 @@ def test_summary_hint_passes_over_progress(page_dir):
         )
         for _ in range(4)
     ]
-    [digest] = thread_context_model.batch_threads(
-        events_model.read_events(page_dir),
-        [said[-1]],
-        page_view_model.PageView(page_dir).within,
-    )
+    digest = _digest(page_dir, said[-1])
     assert digest["summaries"] == []
     # The newest exchange stays whole.
     assert digest["summary_hint"] == {"from": root["id"], "through": said[1]["id"]}
@@ -475,11 +472,7 @@ def test_summary_hint_leaves_no_older_discussion_above_it(page_dir):
     say("agent", "Checking the config.", ephemeral=True)
     for number in range(8):
         spoken.append(say("user" if number % 2 else "agent", f"Detail {number}."))
-    [digest] = thread_context_model.batch_threads(
-        events_model.read_events(page_dir),
-        [spoken[-1]],
-        page_view_model.PageView(page_dir).within,
-    )
+    digest = _digest(page_dir, spoken[-1])
     assert digest["summary_hint"] == {
         "from": root["id"],
         "through": spoken[-3]["id"],
@@ -519,11 +512,7 @@ def test_a_summary_hint_takes_in_a_run_left_in_full_above_a_summary(
         say(author, "Next?")
         for author in ("agent", "user", "agent", "agent", "user", "agent", "user")
     ]
-    [digest] = thread_context_model.batch_threads(
-        events_model.read_events(page_dir),
-        [newer[-1]],
-        page_view_model.PageView(page_dir).within,
-    )
+    digest = _digest(page_dir, newer[-1])
     assert [summary["id"] for summary in digest["summaries"]] == [later["id"]]
     hint = digest["summary_hint"]
     if widened:
@@ -602,11 +591,7 @@ def test_a_summary_hint_spans_the_summaries_above_its_run(page_dir):
     for author in ("user", "agent", "user", "agent", "user", "agent"):
         say(author)
 
-    [digest] = thread_context_model.batch_threads(
-        events_model.read_events(page_dir),
-        [spoken[-1]],
-        page_view_model.PageView(page_dir).within,
-    )
+    digest = _digest(page_dir, spoken[-1])
     assert digest["summary_hint"] == {
         "from": progress[0]["id"],
         "through": spoken[-3]["id"],
@@ -649,11 +634,7 @@ def test_a_summary_hint_replaces_whole_the_summaries_it_reaches_into(page_dir):
     thread_model.cmd_summarize(page_dir, m[2]["id"], m[5]["id"], "The middle.")
     thread_model.cmd_summarize(page_dir, m[6]["id"], progress["id"], "")
 
-    [digest] = thread_context_model.batch_threads(
-        events_model.read_events(page_dir),
-        [m[-1]],
-        page_view_model.PageView(page_dir).within,
-    )
+    digest = _digest(page_dir, m[-1])
     hint = digest["summary_hint"]
     assert hint == {"from": root["id"], "through": m[5]["id"]}
     thread_model.cmd_summarize(page_dir, hint["from"], hint["through"], "Earlier.")
@@ -849,9 +830,7 @@ def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_di
     )
     newest = say("user", "Still going?")
 
-    events = events_model.read_events(page_dir)
-    within = page_view_model.PageView(page_dir).within
-    [digest] = thread_context_model.batch_threads(events, [newest], within)
+    digest = _digest(page_dir, newest)
     shown_ids = [m["id"] for m in digest["messages"]]
 
     assert superseded["id"] not in shown_ids
@@ -868,7 +847,7 @@ def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_di
     assert digest["elided"]["messages"] == 2
 
     # `whole=True` (used by summary_fork) still carries every prior message.
-    [whole] = thread_context_model.batch_threads(events, [newest], within, whole=True)
+    whole = _digest(page_dir, newest, whole=True)
     whole_ids = {m["id"] for m in whole["messages"]}
     assert {root["id"], superseded["id"], answered["id"]} <= whole_ids
 

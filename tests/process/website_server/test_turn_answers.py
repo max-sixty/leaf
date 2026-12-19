@@ -25,7 +25,8 @@ from interact_support import append_carried_log_record as append_event
 
 from leaf.agents import codex as codex_model
 from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
-from leaf.agents.delivery import current_answers, read_delivery
+from leaf.agents.delivery import read_delivery
+from leaf.agents.presence import read_work
 from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
 from leaf.log.event_log import read_events
@@ -280,9 +281,9 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     thread.
     """
     move = owed_move(page_dir)
-    assert current_answers(page_dir, read_events(page_dir))[move["id"]]["kind"] == (
-        answer
-    )
+    assert read_work(page_dir, read_events(page_dir)).answer_by_input[move["id"]][
+        "kind"
+    ] == (answer)
     prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),

@@ -7,9 +7,7 @@ from leaf.base.files import latest_revision
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.piped_input import NO_BODY
 from leaf.base.refusals import Refused
-from leaf.log.events import build_threads
 from leaf.log.replaced_revisions import replaced_ids
-from leaf.log.thread_context import thread_names
 from leaf.records.activity import answer_command
 from leaf.records.authored_checks.documents import (
     message_markup_findings,
@@ -45,30 +43,7 @@ def checked_text(
     return text
 
 
-def thread_answer_owed(events: list, responses: dict, message: str) -> dict | None:
-    """What the thread holding one message still owes, if anything.
-
-    A thread's response is owed by the thread rather than by the message inside it
-    that happens to carry it, so a message with nothing against its own id can still
-    sit in a thread waiting on one. Every writer that asks "what does a proactive
-    message to this one leave owed?" asks this, because two readings of the same
-    question drift: an agent told a message was owed nothing would post to its thread
-    and hear the thread still owed an answer.
-    """
-    names = thread_names(events)
-    thread = names.get(message, message)
-    return next(
-        (
-            response
-            for response in responses.values()
-            if response["kind"] == "reply"
-            and names.get(response["parent"], response["parent"]) == thread
-        ),
-        None,
-    )
-
-
-def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str | None:
+def logged_id(page_dir: Path, work, value: str) -> str | None:
     """Say what the page's log holds a bare id as, and which writer takes it now.
 
     The CLI names several kinds of id with bare strings — an element id anchors a
@@ -79,31 +54,34 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
     guess. So every writer that refuses an id says what the log holds it as, and where
     it goes instead.
 
-    Where it goes is what the log still owes, which is `current_answers`: a
+    Where it goes is what the log still owes, which is `WorkState.answer_by_input`: a
     user's press is answered through its delivery reference until it is answered and not after, and
     a resolve or an undo is owed nothing at all. A
     message is the one id whose writer turns on its thread rather than on
     itself — a proactive message to a thread that owes a response answers nothing,
     whichever of its messages is owed it — so it is read through
-    `thread_answer_owed`, the same reading `post_reply` notes beside such a message. A
+    `WorkState.reply_owed`, the same reading `post_reply` notes beside such a message. A
     thread's id is its opening comment's, so an agent holding a thread id names it
     as a message.
     """
-    event = next((event for event in events if event.get("id") == value), None)
+    event = next(
+        (event for event in work.durable.events if event.get("id") == value), None
+    )
     if event is None:
         return None
     kind = event["kind"]
     article = "an" if kind[:1] in "aeiou" else "a"
     held = f"{value} is {article} {kind} in this page's log"
-    owed = responses.get(value)
+    owed = work.answer_by_input.get(value)
     if (
         owed is None
         and kind in kinds_declaring("message")
         and not event.get("no_reply")
     ):
-        owed = thread_answer_owed(events, responses, value)
+        name = work.durable.thread.thread_by_name[value]
+        owed = work.reply_owed(name)
         if owed is None:
-            thread = build_threads(events, {}).get(thread_names(events)[value])
+            thread = work.durable.threads.get(name)
             # The agent's resolve answers for its thread, whatever the user closed
             # after it; the user's settles nothing the agent owes
             # (`events.updates_to_answer`).

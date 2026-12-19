@@ -38,7 +38,7 @@ from interact_support import (
     with_modules,
 )
 
-from leaf.agents.delivery import current_answers
+from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
@@ -575,7 +575,10 @@ def test_a_section_handed_a_delivered_move_names_the_option_for_one(page_dir):
     )
     events = events_model.read_events(page_dir)
     pressed = next(event for event in events if event["kind"] == "action")
-    assert current_answers(page_dir, events)[pressed["id"]]["responds"] == pressed["id"]
+    assert (
+        read_work(page_dir, events).answer_by_input[pressed["id"]]["responds"]
+        == pressed["id"]
+    )
     mistaken = leaf(
         "thread",
         "reply",

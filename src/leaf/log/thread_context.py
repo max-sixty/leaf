@@ -1,6 +1,7 @@
 """Thread identity, the widgets thread messages send, and bounded delivery context."""
 
 from collections.abc import Callable
+from pathlib import Path
 
 from leaf.log.events import (
     InForce,
@@ -19,6 +20,16 @@ from leaf.log.events import (
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
+
+
+def active_threads(page_dir: Path, events: list) -> dict:
+    """Fold threads against the live page for readers without a work reading.
+
+    Whether a revision took back a closing action depends on where its widget
+    sits. The document tells us that even when its registry no longer loads."""
+    from leaf.source.revision_artifact import active_enclosing
+
+    return build_threads(events, active_enclosing(page_dir))
 
 
 def thread_ids(events: list[dict]) -> set[str]:
@@ -339,7 +350,7 @@ def ends_kept(items: list, pin: frozenset = frozenset()) -> list:
 
 def thread_digest(
     thread: dict,
-    messages: list | None = None,
+    messages: list,
     pin: frozenset = frozenset(),
     *,
     whole: bool = False,
@@ -349,13 +360,11 @@ def thread_digest(
     carried, so the opening comment's names what the thread is about wherever a move
     has put it.
 
-    `messages` defaults to the thread's full history; callers filter out events
-    the batch already carries or messages the panel hides before handing them
-    here, leaving this function only the `SHOWN` bound (`ends_kept`).
+    The caller has removed messages the batch carries or the panel hides.
+    Apply the `SHOWN` bound (`ends_kept`) unless the reader needs the whole thread.
     `batch_threads` fills `elided` with the final omitted message and action
     counts."""
-    kept = thread["msgs"] if messages is None else messages
-    shown = kept if whole else ends_kept(kept, pin)
+    shown = messages if whole else ends_kept(messages, pin)
     return {
         "id": thread["id"],
         "title": thread["title"],
@@ -463,7 +472,8 @@ def _gapless(thread: dict, summaries: list, start: str, end: str) -> tuple[str, 
 def batch_threads(
     events: list,
     batch: list,
-    within: dict,
+    threads: dict,
+    markup,
     *,
     whole: bool = False,
     beside_line: bool = False,
@@ -488,14 +498,8 @@ def batch_threads(
     list with the thread named, and one fact read twice in one object is a fact
     that can differ from itself.
 
-    `within` is the active revision's containment, which the caller reads without
-    a vocabulary. A delivery may not raise, and loading a page's registry is a
-    gate — a page whose own declarations no longer validate over its layer fails
-    it by design — but containment was never the vocabulary's to answer. Folding
-    with no page at all was the alternative, and it would show a settlement a
-    floor had taken back as still in force, and a superseder taken back the same way
-    as masking one: the user sees their question reopened while the agent is
-    told it was answered, and neither side can see the disagreement.
+    `batch` names the threads each event changed. `threads` and `markup` are
+    the history and widgets from the same reading that supplied those names.
 
     The actions are unfolded because folding wants the declarations that say
     what a verb's unit is, and they need no window: no revision bounds thread
@@ -511,19 +515,14 @@ def batch_threads(
     counts in `elided`. `beside_line` says that
     a follower lists line forks for the session the batch goes to (`leases.lane_up`),
     each with a fork beside it that summarizes its thread (`summary_fork`)."""
-    names = thread_names(events)
-    structure = thread_structure(events)
-    widgets = thread_widgets(structure, names)
-    memberships = thread_memberships(events, names, widgets, within)
-    named = dict.fromkeys(
-        thread for event in batch for thread in memberships[event["id"]]
-    )
+    structure = markup.structure
+    widgets = markup.thread_by_widget
+    named = dict.fromkeys(thread for event in batch for thread in event["threads"])
     # The widgets in each thread that the batch's own actions name.
     acted_in: dict[str, set] = {}
     for event in batch:
         if event["kind"] == "action" and (thread := widgets.get(event["widget"])):
             acted_in.setdefault(thread, set()).add(event["widget"])
-    threads = build_threads(events, within, structure=structure)
     delivered = frozenset(event["seq"] for event in batch)
     actions_by_thread: dict = {}
     for event in events:
@@ -549,7 +548,7 @@ def batch_threads(
             continue
         summaries = summaries_for[t]
         prior = [m for m in threads[t]["msgs"] if m["seq"] not in delivered]
-        in_thread = [event for event in batch if t in memberships[event["id"]]]
+        in_thread = [event for event in batch if t in event["threads"]]
         resolve_only = (
             not whole
             and bool(in_thread)
@@ -616,7 +615,7 @@ def batch_threads(
 
 
 def unsent_at_messages(
-    events: list, batch: list, within: dict, unsent: Callable[[dict], bool]
+    events: list, batch: list, within: dict, markup, unsent: Callable[[dict], bool]
 ) -> dict[str, list]:
     """Input id → the unsent work in force when the user wrote it, on each widget
     their words were about, for the batch's messages and edits that had any.
@@ -648,9 +647,9 @@ def unsent_at_messages(
     ]
     if not spoken:
         return {}
-    names = thread_names(events)
+    names = markup.thread_by_name
     sent = {}
-    for widget, holder in thread_widgets(thread_structure(events), names).items():
+    for widget, holder in markup.thread_by_widget.items():
         sent.setdefault(holder, set()).add(widget)
     inputs = {
         event["id"]: names.get(

@@ -4,7 +4,7 @@
    tree; `pageSourceIndexAtom` derives the `"page"` scope's id/parent/key lookup map
    from it without a separate manual index write. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-
+import { createStateAtom,               } from "../base/state-atom.js";
 import { labelWords } from "../lib/words.js";
 
 
@@ -117,6 +117,13 @@ export const sourceLabelsOf = (
 export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pipe(
   Atom.keepAlive,
 );
+
+/** Whether the page's scripts have run over the page Leaf drew, each through its
+ *  synchronous prefix, or on a page with none, whether that page stands drawn: from then
+ *  on the page's words are its author's to change, and every route that names some may
+ *  start (readings/anchor-resolution.js, `anchoringIsReady`). The page's script runner
+ *  alone sets it, once (records/leaf-root.js, `runHeadScripts`). */
+export const pageScriptsRan = createStateAtom(false);
 
 /** The `lang` and `dir` the author wrote on `<html>`, as written, null where absent,
  *  and the title the author wrote in its document's `<title>`. */

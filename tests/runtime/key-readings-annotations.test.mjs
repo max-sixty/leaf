@@ -17,7 +17,7 @@ import {
   declareKeys,
   OutsideScopes,
 } from "/runtime/dom/keyboard/outside-keys.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
 import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
@@ -88,11 +88,11 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   t.after(() => {
     withdraw();
     drawing.setDrawMode(false, { spoken: false });
-    setAnchoringReady(false);
+    pageScriptsRan.set(false);
   });
   await settled();
   assert.equal(keys.runs("w"), null, "no anchoring yet");
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   await settled();
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
@@ -144,7 +144,7 @@ test("Restore selection follows the first passage remembered", () => {
   const words = document.querySelector("p").firstChild;
   const { remember } = createPassageSelection({ restore: async () => true });
   const restores = follow((get) => pageRow(get, "selection.restore")?.does === "runs");
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   try {
     assert.equal(restores.now(), false);
     const range = document.createRange();
@@ -157,14 +157,14 @@ test("Restore selection follows the first passage remembered", () => {
   } finally {
     restores.stop();
     getSelection().removeAllRanges();
-    setAnchoringReady(false);
+    pageScriptsRan.set(false);
     document.body.replaceChildren();
   }
 });
 
 test("Capture area's door and keys follow the capture under way and its area", async (t) => {
-  setAnchoringReady(true);
-  t.after(() => setAnchoringReady(false));
+  pageScriptsRan.set(true);
+  t.after(() => pageScriptsRan.set(false));
   const keys = await keyboard(t, CaptureArea);
   assert.deepEqual(
     [keys.door(), keys.runs("ArrowLeft"), keys.closes()],

@@ -1125,6 +1125,7 @@ def head_held(page, press):
     that grows it, so no frame shows the head carried up (leaf_dev/frames.js reads
     each frame once it has drawn)."""
     page.evaluate(FRAMES_SCRIPT.read_text())
+    inputs = page.evaluate("() => lfFrames.inputs()")
     stood = page.evaluate(
         f"""(press) => {{
           const read = () => {{
@@ -1141,13 +1142,13 @@ def head_held(page, press):
     )
     yield
     settled(page)
-    frames = page.evaluate("() => lfFrames.end().map((frame) => frame.read)")
-    assert frames, "no frame drew after the press"
+    frames = page.evaluate("() => lfFrames.end()")
+    assert any(frame["inputs"] > inputs for frame in frames), "no frame drew the press"
     carried = [
-        frame
+        frame["read"]
         for frame in frames
-        if frame["seats"] != stood["seats"]
-        or frame["press"] not in (None, stood["press"])
+        if frame["read"]["seats"] != stood["seats"]
+        or frame["read"]["press"] not in (None, stood["press"])
     ]
     assert not carried, (stood, carried[:3])
 
@@ -2888,11 +2889,7 @@ def test_a_fold_pressed_in_a_thread_s_view_stays_under_the_press(browser, serve,
     settled(page)
     toggle = ".lf-fp-view .lf-summary-checkpoint .lf-summary-expand"
     stood = page.evaluate(PRESS_AND_HEAD, toggle)
-    if press == "key":
-        page.locator(toggle).focus()
-        page.keyboard.press("Enter")
-    else:
-        page.locator(toggle).click()
+    press_on(page, toggle, press)
     expect(page.locator(toggle)).to_have_attribute("aria-expanded", "true")
     settled(page)
     assert page.evaluate(PRESS_AND_HEAD, toggle) == pytest.approx(stood, abs=0.5)
@@ -3028,8 +3025,8 @@ def test_next_unread_into_a_closed_summary_stays_under_the_press(browser, serve,
     settled(page)
     below, row = listed.evaluate(
         """view => {
-          const last = [...view.querySelectorAll('.lf-fp-thread')].at(-1).getBoundingClientRect();
-          return [view.getBoundingClientRect().bottom - last.bottom, last.height];
+          const row = view.querySelector('.lf-fp-thread').getBoundingClientRect();
+          return [view.getBoundingClientRect().bottom - row.bottom, row.height];
         }"""
     )
     assert below < row, f"Threads stands {below:.0f}px under its row, held at {held}"

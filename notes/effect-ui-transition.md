@@ -225,11 +225,12 @@ have landed. "Completed items" below lists the PRs.
        and travel's `afterDraw` on `ready` (`features/anchor-travel.ts`,
        `scrollToElement`, `scrollToRange`) goes with it.
      - **F. The panel's head-press hold: done (#10308).** A press on the thread view's
-       head line holds the view's height as it comes, as every hold of the view does:
+       head line other than Expand, which refits the view at its new width, holds the
+       view's height as it comes, as every hold of the view does:
        `holdThread` writes it at once, before the draw the press causes, and `syncRoom`
        stays the one writer of the view's height (`panel/box-motion-controller.ts`,
-       header and `headPress`). It deleted the `afterScript` hop, which ran before the
-       views' handlers for every press the browser dispatches, and `holdThread`'s
+       header and `headPress`). It deleted the `afterScript` hop, which for every
+       click the browser dispatches ran before the views' handlers, and `holdThread`'s
        `immediate` mode.
        - Left: a press inside the view is judged by a microtask queued behind the
          root's draw (`judgePress`, `queueMicrotask`), which stands in for the press's

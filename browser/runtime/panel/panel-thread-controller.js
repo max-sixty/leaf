@@ -282,9 +282,8 @@ export function createPanelThreadController({
   // the card it resolves or reopens, after holding the view's height: resolving moves on to the
   // next thread (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
-  // in the field. Enter on Resolve runs the thread's command before any click, so the
-  // press holds the view here as a pointer's does on the head line
-  // (box-motion-controller.ts, `headPress`).
+  // in the field. `r` runs the thread's command with no click, so the command holds the
+  // view here as a press on the head line does (box-motion-controller.ts, `headPress`).
   function resolving(key        , reopen         ) {
     holdThread(heightOf(openView()));
     return {

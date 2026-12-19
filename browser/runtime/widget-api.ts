@@ -58,6 +58,10 @@ export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { langForPath } from "./state/registry.js";
+// `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
+// on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
+// It waits for a navigation under way, and writes nothing where nothing would change.
+export { replaceEntry } from "./records/history.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
 // `sourceById(get, id, scope)` and `readPageSource(get)` instead.

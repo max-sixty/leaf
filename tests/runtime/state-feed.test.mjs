@@ -512,10 +512,11 @@ test("another page's change reads the list of pages only while subscribed, never
   await setImmediate();
   assert.equal(asked("/api/pages"), 3);
 
-  // Unsubscribing clears the held list and skips further fetches until a subscriber
-  // returns, which reads the retained reading immediately without waiting for a look.
+  // Unsubscribing drops the held list, so a reader sees none read, and skips further
+  // fetches until a subscriber returns, which reads the retained reading immediately
+  // without waiting for a look.
   await stop();
-  assert.deepEqual(titles(), []);
+  assert.equal(readLivePages(readAtom), null);
   pages = "four";
   listed = [neighbour("Returned")];
   looks.at(-1)();
@@ -637,14 +638,14 @@ test("a read of the list still out ends when the news names another or hears not
   assert.ok(held[4].signal.aborted);
   assert.deepEqual(titles(), []);
 
-  // Unsubscribing while a read is out aborts it, clears the list, and lets a later
+  // Unsubscribing while a read is out aborts it, drops the list, and lets a later
   // subscriber ask for the same token again.
   pages = "departing";
   await look();
   assert.equal(held.length, 6);
   await stop();
   assert.ok(held[5].signal.aborted, "unsubscribing left the list's read standing");
-  assert.deepEqual(titles(), []);
+  assert.equal(readLivePages(readAtom), null);
   watchLivePages(t);
   assert.equal(held.length, 7);
 });

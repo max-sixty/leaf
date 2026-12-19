@@ -7,7 +7,9 @@
    reader holds `watched` and the reading differs from the one last asked for; while
    unwatched, it retains the latest reading so the first reader fetches at once without
    waiting for the next news look. So another page's change re-reads this list alone, and
-   never this page's state. */
+   never this page's state. Until the list has been read, a reader gets `null` rather
+   than an empty list, so it can say the pages are loading rather than that none are
+   live. */
 import {
   Atom,
   AtomRegistry,
@@ -38,8 +40,8 @@ class PagesReadError extends Schema.TaggedError
 }) {}
 
 const NONE                      = Object.freeze([]);
-// The live neighbours, in title order (presence.py).
-const neighbours = createStateAtom(NONE);
+// The live neighbours, in title order (presence.py), or null until read.
+const neighbours = createStateAtom                            (null);
 const syncs = new Set            ();
 
 // Mounted only while a reactive reader follows it; Effect deletes the node before its
@@ -48,13 +50,14 @@ const watched = Atom.make((get) => {
   for (const sync of syncs) sync();
   get.addFinalizer(() => {
     for (const sync of syncs) sync();
-    neighbours.set(NONE);
+    neighbours.set(null);
   });
 });
 
-/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`).
- *  One-shot reads (`readAtom`, lacking `addFinalizer` as in `followKeys`) return the list
- *  already held without starting a fetch. */
+/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`),
+ *  or null until the list has been read. One-shot reads (`readAtom`, lacking
+ *  `addFinalizer` as in `followKeys`) return the list already held without starting a
+ *  fetch. */
 export const readLivePages = (get          ) => {
   if ("addFinalizer" in get) get(watched);
   return get(neighbours.atom);
@@ -129,7 +132,7 @@ export class LivePages extends Context.Service                             ()(
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           syncs.delete(sync);
-          neighbours.set(NONE);
+          neighbours.set(null);
         }),
       );
       return { hearPages: hearPagesFn };

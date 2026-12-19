@@ -322,8 +322,8 @@ for `phase === "ready"` before showing counts. In `work`:
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
 For other live pages on this machine, read `readLivePages(get)` from
-`/runtime/widget-api.js`. The list is empty without a reactive subscriber, until its
-first answer, or when none are live. Each entry holds `page_key`, `title`, `url`,
+`/runtime/widget-api.js`. It is `null` without a reactive subscriber and until its
+first answer, so a widget can say the pages are loading, and empty when none are live. Each entry holds `page_key`, `title`, `url`,
 `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`, `title`, `target`,
 `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`, `title`). Append
 `#<target>` or `?thread=<id>` to `url`.

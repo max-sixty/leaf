@@ -1,31 +1,27 @@
 /* What the page says between notices about where the keyboard has the user: the Go-to
- * filter's word while a `g` sequence holds one, a walk's position ("1 of 3 threads")
- * after a list walk, and the words of the mode the user is in ("Draw"), the innermost
- * the keyboard's reading names in the one order of its places
- * (dom/keyboard/key-reading.ts, `mode`).
- * The floating panel reads this state atom for its empty field, where the Go-to words, or
- * a walk's position for its step's moment, take the status's place, and which takes
- * no words while a mode stands (panel/field-readings.js, `still`); its row names the
- * mode beside the mode's ✕ by `modeSays`, read when it paints. Painted in the repaint
- * frame (dom/repaint.js), since these readings follow focus, the sequence's state and the
- * register. A walk's reading
- * also names the stop it stands on (`target`, its owner's key), so a list that shows
- * the walk's items, as On Me does, can mark the one the walk is at. */
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import { Notifications } from "../../transport/notifications.js";
-import { getService } from "../../base/document-context.js";
+ * filter's word while a `g` sequence holds one (page-keys/go-to-sequence.js,
+ * `goToWords`), and a walk's position ("1 of 3 threads") after a list walk
+ * (records/walk-position.js, `walkPosition`). The floating panel reads this atom for its
+ * empty field, where the Go-to words, or a walk's position for its step's moment, take
+ * the status's place. The words of the mode the user is in ("Draw"), the innermost the
+ * keyboard's reading names in the one order of its places (dom/keyboard/key-reading.ts,
+ * `mode`), are `modeSays`, which the field reads to take no words while a mode stands
+ * (panel/field-readings.js, `still`) and its row to name the mode beside the mode's ✕.
+ * Each is a reading of the state it says, so the field moves in the task that moves
+ * that state. A walk's reading also names the stop it stands on (`target`, its owner's
+ * key), so a list that shows the walk's items, as On Me does, can mark the one the walk
+ * is at. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { walkPosition } from "../../records/walk-position.js";
-import { Equal } from "/vendor/effect-ui.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { goToWords } from "./go-to-sequence.js";
 
 type Walk = NonNullable<ReturnType<typeof walkPosition>>;
-type StatusContext = { goTo: string | null; walk: Walk | null; mode: string | null };
-
-const EMPTY: StatusContext = Object.freeze({ goTo: null, walk: null, mode: null });
+type StatusContext = { goTo: string | null; walk: Walk | null };
 
 const same = (a: StatusContext, b: StatusContext) =>
   a.goTo === b.goTo &&
-  a.mode === b.mode &&
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target &&
@@ -36,20 +32,9 @@ const same = (a: StatusContext, b: StatusContext) =>
   a.walk?.jump === b.walk?.jump &&
   a.walk?.mode === b.walk?.mode;
 
-const context = createStateAtom<StatusContext>(EMPTY, { equals: same });
-export const statusContextAtom = context.atom;
+export const statusContextAtom = Atom.make((get): StatusContext => ({
+  goTo: goToWords(get),
+  walk: walkPosition(get),
+})).pipe(Atom.withEquality(same));
 /** The words of the mode the user is in, or null where none stands. */
 export const modeSays = (get: AtomRead) => keyReading(get)?.reading.mode?.says ?? null;
-
-/** Read the context again, `goToStatus` the Go-to sequence's word or null. */
-export function paintStatusContext(goToStatus: () => string | null) {
-  const position = walkPosition();
-  const goTo = goToStatus();
-  const next: StatusContext = Object.freeze({
-    goTo,
-    walk: position ? Object.freeze(position) : null,
-    mode: modeSays(readAtom),
-  });
-  getService(Notifications).setNoticeContext(Boolean(goTo));
-  context.set(next);
-}

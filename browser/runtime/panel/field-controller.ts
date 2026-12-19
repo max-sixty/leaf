@@ -325,13 +325,10 @@ export function createFieldController({
   // Null while none stand.
   const selectedWords = createStateAtom<SelectedWords | null>(null, { registry });
 
-  // Whether a mode stands, so the row is its (`modeName`) and the field takes no
-  // words (field-readings.js, `still`), as the mode's words in the repaint frame say
-  // it (status-context.js), so the field and the row's ✕ change in the same paint.
-  const modeStands = (get: AtomRead = readAtom) => get(statusContextAtom).mode !== null;
-  // Whether the field takes no words now (`closed`), read from the keyboard's reading as
-  // the repaint frame reads it, so a command in the task that ends a mode, as a Go-to
-  // destination's after `g i`, finds the field open before that frame paints it.
+  // Whether a mode stands, so the row is its (`modeName`) and the field takes no words
+  // (field-readings.js, `still`; `closed`), read from the keyboard's reading, so the
+  // field and the row's ✕ change together, and a command in the task that ends a mode,
+  // as a Go-to destination's after `g i`, finds the field open.
   const modeHolds = (get: AtomRead) => modeSays(get) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
@@ -566,7 +563,7 @@ export function createFieldController({
       },
       goTo,
       step: pips ? null : step,
-      still: modeStands(get),
+      still: modeHolds(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
       status: () => getStatus(get).summaryParts,

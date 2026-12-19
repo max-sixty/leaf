@@ -75,6 +75,7 @@ import { keyCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { currentTargetInputsLayer } from "./records/current-target.js";
+import { walkRetirement } from "./records/walk-position.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
@@ -104,7 +105,12 @@ import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
-import { GoToHints, GoToJumps, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import {
+  GoToHints,
+  GoToJumps,
+  GoToKeys,
+  goToWords,
+} from "./panel/page-keys/go-to-sequence.js";
 import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
@@ -663,7 +669,8 @@ const coreFoundationLayer = Layer.mergeAll(
 );
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
-  Notifications.layer,
+  // The panel's seat gives way to the field's Go-to words while they stand.
+  Notifications.layer((get) => goToWords(get) !== null),
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
@@ -720,11 +727,13 @@ export async function acquireEnvironment                        (
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
  *  root provides as the page shows: the count, the scroll an input aims, the walk's
- *  cursor and the carets a key goes down at. */
+ *  cursor, the walk's end once the user has left it, and the carets a key goes down
+ *  at. */
 export const pageInputsLayer = Layer.mergeAll(
   userInputsLayer,
   scrollAimLayer,
   currentTargetInputsLayer,
+  walkRetirement,
   keyCaretsLayer,
 );
 

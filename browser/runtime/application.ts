@@ -91,7 +91,11 @@ import { createDrawingController } from "./annotations/composing/drawing.js";
 import { CapturePage, captureStands } from "./annotations/composing/capture-area.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
-import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
+import {
+  createSelectMode,
+  pickerLayer,
+  searchLayer,
+} from "./annotations/composing/select-mode.js";
 import {
   createReactionController,
   marginReactionsLayer,
@@ -115,7 +119,6 @@ import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { CommandHintsHost } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
@@ -814,13 +817,9 @@ function createApplication({
     });
 
     const liveRepaintPainters = [
-      // Status.
-      () => paintStatusContext(goToSequence.goToStatus),
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
       responseSurface.letBoxRest,
-      // The page search's marks.
-      targets.paintSearchMatches,
     ];
     const offlineRepaintPainters = [
       () => publishInputHint(responseSurface.commentHint()),
@@ -894,6 +893,7 @@ function createApplication({
     walkOnMeLayer(() => onListWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),
+    searchLayer(() => targets),
     // Where `c` goes and the control the user sees for a key's route, which the key
     // chips measure (readings/key-badges/command-hints.js), once the chrome has made them.
     Layer.succeed(CommandHintsHost, {

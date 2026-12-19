@@ -77,7 +77,6 @@ import {
 import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { dismissPopovers } from "../../dom/layer-stack.js";
-import { repaint } from "../../dom/repaint.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -89,7 +88,7 @@ import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { handBack } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Caret } from "../../base/held-place.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -689,10 +688,19 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
       : null,
 });
 
+// Where the chosen command stands among the commands the search shows, which the
+// reference's walk reads through `get`, while the reference stands (`PlaceWalk`).
+const referencePlace = createStateAtom<{
+  readonly ids: readonly string[];
+  readonly chosen: string | null;
+} | null>(null);
+
 // Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
 // among the commands the search shows, once the draw that chose it has committed, and
 // go on saying it as the search narrows them, while that command stays chosen
-// (records/walk-position.js, `beginWalk`).
+// (records/walk-position.js, `beginWalk`). The Mount publishes the place its args name
+// now (`referencePlace`), which the walk reads, and takes it away as the reference
+// closes, which ends the walk.
 export const PlaceWalk = Mount.make(
   "CommandReference.walk",
   {
@@ -713,27 +721,27 @@ export const PlaceWalk = Mount.make(
         id === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(RowRef.at(id)), Option.getOrNull);
-      let latest = args;
       let placed = args.walked;
-      let live = true;
+      let place = { ids: args.ids, chosen: args.chosen };
+      referencePlace.set(place);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          live = false;
-          repaint();
+          if (referencePlace.peek() === place) referencePlace.set(null);
         }),
       );
       yield* Stream.runForEach(changes, (next) =>
         Effect.gen(function* () {
-          latest = next;
+          place = { ids: next.ids, chosen: next.chosen };
+          referencePlace.set(place);
           if (next.walked === placed || next.chosen === null) return;
           placed = next.walked;
           const ends = [yield* row(next.ids[0]), yield* row(next.ids.at(-1))];
           beginWalk(
             "shortcut-command",
-            () =>
-              live
-                ? listWalkPosition(latest.ids, latest.chosen, { noun: "Command" })
-                : null,
+            (get) => {
+              const at = get(referencePlace.atom);
+              return at && listWalkPosition(at.ids, at.chosen, { noun: "Command" });
+            },
             { list: () => ends },
           );
         }),

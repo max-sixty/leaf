@@ -4688,7 +4688,6 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         announce: () => {},
         notice: () => {},
         answerStep: () => {},
-        setNoticeContext: () => {},
         gesture: () => {},
       }),
     ),

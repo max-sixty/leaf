@@ -34,14 +34,7 @@ import { hasArea, intersect } from "../lib/rect.js";
 import { objectIds } from "../base/ids.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { layoutPx } from "../lib/keeps.js";
-import {
-  Component,
-  Effect,
-  Equal,
-  Mount,
-  Schema,
-
-} from "/vendor/effect-ui.js";
+import { Effect, Equal, Mount, Schema,           } from "/vendor/effect-ui.js";
 
 
 
@@ -530,10 +523,7 @@ export function standStyles(name        ) {
       `${name}.stand`,
       { args: { key: Schema.String }, beforeCommit: true },
       (node           , { key }) =>
-        Effect.never.pipe(
-          Effect.ensuring(Effect.sync(stand(key, node))),
-          Effect.as(Component.noop),
-        ),
+        Effect.never.pipe(Effect.ensuring(Effect.sync(stand(key, node)))),
     ),
   };
 }

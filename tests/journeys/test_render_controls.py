@@ -986,10 +986,6 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
 <lf-sample id="practice" label="Editor practice" window>
   <template id="practice-source" data-sample>
     <h1>Practice page</h1><button id="entry">Enter practice</button>
-        <script type="module">
-          import {focusDestination} from '/runtime/widget-api.js';
-          window.placeEditor = () => focusDestination(document.querySelector('#editor'), 'move');
-        </script>
   </template>
 </lf-sample>
 """,
@@ -1006,19 +1002,20 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
       document.querySelector('main').append(editor);
       editor.setSelectionRange(6, 10);
     }""")
+    editor = child.locator("#editor")
     child.locator("#entry").click()
     page.evaluate("scrollTo(0, 0)")
     scroll_settled(page)
     assert child.evaluate("document.hasFocus()")
     for _ in range(3):
-        child.evaluate("placeEditor()")
+        render_controls.move_onto(editor)
         scroll_settled(page)
         assert page.evaluate("scrollY") == 0
         expect(child.locator("#editor")).to_be_focused()
         child.locator("#entry").click()
         page.evaluate("scrollTo(0, 0)")
         scroll_settled(page)
-    child.evaluate("placeEditor()")
+    render_controls.move_onto(editor)
     # Real editing proves the arrival used the retained caret, not the browser's
     # initial caret. The browser may reveal its context for this deliberate input.
     page.keyboard.insert_text("remain")

@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from interact_support import (
     PAGE,
     STATED_TIMEOUT,
+    WIDGET_FIXTURES,
     neighbour_page,
     stamp_version,
 )
@@ -82,93 +83,8 @@ def requested_documents(page):
 
 # ---------- export: the page as one file ----------
 
-OFFLINE_WIDGET = """\
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, RecordAction, TakeBack, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Message = UiSchema.TaggedEnum({
-  Incremented: {},
-  Chosen: {},
-  ForceAttempt: {},
-  Attempted: { kind: Schema.String, outcome: Schema.String },
-});
-
-const OfflineTest = Html.component({
-  name: "lf-offline-test",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({
-    local: Schema.Number,
-    attempts: Schema.Record(Schema.String, Schema.String),
-  }),
-  message: Message,
-}).make({
-  init: () => ({ local: 0, attempts: {} }),
-  update: {
-    Incremented: ($) => $.evolve({ local: $.model.local + 1 }),
-    Chosen: ($) =>
-      $.props.state?.choose?.available
-        ? $.run(
-            RecordAction.make({
-              verb: "choose",
-              detail: { value: "chosen" },
-            }).pipe(Command.asNoop),
-          )
-        : $.model,
-    ForceAttempt: ($) =>
-      $.run(
-        RecordAction.make({
-          verb: "choose",
-          detail: { value: "other" },
-        }).pipe(
-          Command.map((outcome) => Message.Attempted({ kind: "choose", outcome })),
-        ),
-        TakeBack.make({ verb: "choose" }).pipe(
-          Command.map((outcome) => Message.Attempted({ kind: "undo", outcome })),
-        ),
-      ),
-    Attempted: ($, { kind, outcome }) =>
-      $.evolve({ attempts: { ...$.model.attempts, [kind]: outcome } }),
-  },
-  view: (h, model) => {
-    const action = h.props.state?.choose;
-    const available = Boolean(action?.available);
-    const choice = action?.value ?? h.props.attrs?.choice ?? "";
-    const unavailable = action?.unavailable;
-    return drawRoot(h, (root) => root.children(h.div.style({ display: "contents" }).children(
-      h.button
-        .attr("id", "local")
-        .attr("type", "button")
-        .style({ color: "rgb(12, 34, 56)" })
-        .on("click", Message.Incremented())
-        .children("Increment locally"),
-      h.output.attr("id", "local-value").children(String(model.local)),
-      h.button
-        .attr("id", "choose")
-        .attr("type", "button")
-        .attr("disabled", available ? undefined : "")
-        .on("click", Message.Chosen())
-        .children("Choose on host"),
-      h.button
-        .attr("id", "force-attempt")
-        .attr("type", "button")
-        .on("click", Message.ForceAttempt())
-        .children("Try offline write"),
-      h.output
-        .attr("id", "attempt-results")
-        .children(
-          `${model.attempts.choose ?? ""},${model.attempts.undo ?? ""}`,
-        ),
-      h.output.attr("id", "choice").children(String(choice)),
-      h.el("lf-age")
-        .attr("id", "chosen-at")
-        .attr("datetime", "2026-11-20T02:10:00Z"),
-      unavailable ? h.p.attr("id", "unavailable").children(String(unavailable)) : null,
-    )));
-  },
-});
-
-export default defineWidget("lf-offline-test", OfflineTest);
-"""
+# A page-owned widget an offline export carries, which records on the host.
+OFFLINE_WIDGET = (WIDGET_FIXTURES / "offline-choice.js").read_text()
 
 OFFLINE_REGISTRY = {
     "lf-offline-test": {
@@ -214,7 +130,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
     url = serve(
         content,
         page_files={
-            "media.js": "import { scopedMediaUrl } from '/runtime/widget-api.js'; document.querySelector('#from-api').src = scopedMediaUrl('/media/2930ad3df7819c50.mp4?ignored=1');"
+            "media.js": (WIDGET_FIXTURES / "scoped-media-source.js").read_text()
         },
     )
     # Heard from the first load: Firefox plays a later load of the same recording from

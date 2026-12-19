@@ -53,6 +53,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.records.work_state import work_state
 from leaf.serving.served_state import context as read_context
 from leaf.serving.served_state import page as served_page
 
@@ -603,13 +604,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
             **voice,
         },
     ]
-    waiting = activity_model.canonical_activity(
-        present,
-        [],
-        events,
-        now.isoformat(),
-        updates=standing_model.collection([]),
-    )
+    waiting = work_state(events, None, None, present, now.isoformat()).activity
     assert (
         waiting["state"],
         waiting["reason"],

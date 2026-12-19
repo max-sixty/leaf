@@ -24,7 +24,7 @@ import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { MAC, rowArrows } from "../../lib/keys.js";
 import { focusDestination, focused } from "../focus.js";
 
@@ -92,9 +92,13 @@ export const submitBindings = () =>
 // for — a field's send key, the contextual key that enters it, a control's binding
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
 // the user armed from a keyboard (Go-to, Select mode) is an answer, not an advert,
-// and draws whenever this document holds keyboard focus.
-export const advertisesKeys = (get: AtomRead) =>
-  !coarsePointer.matches && get(documentHoldsKeysAtom);
+// and draws whenever this document holds keyboard focus. A reading follows the pointer
+// as it turns between a finger and a mouse (`pointerTurned`).
+const pointerTurned = eventInvalidation(coarsePointer, "change");
+export const advertisesKeys = (get: AtomRead) => {
+  get(pointerTurned);
+  return !coarsePointer.matches && get(documentHoldsKeysAtom);
+};
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that

@@ -616,7 +616,11 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     """The `c` a thread stop's reply box says turns transparent while something stands
     over it, and a chip says `c` at its place instead, over what covers the key; once
     nothing does, the box says it again and the chip goes. A margin layout pass, which
-    may move a pin over the key, has the keys read again."""
+    may move a pin over the key, has the keys read again. The chips' layer measures
+    once each draw of the page has committed, the face it withholds and the chip it
+    seats included (readings/key-badges/command-hints.js, `PlaceChips`), and the
+    measurement after those draws finds what the last one found, so the page then rests
+    and asks for no frame."""
     url = serve(
         leaf_page(
             "a reply draft",
@@ -656,6 +660,9 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
     layout_passes.say_pass(page)
     expect(key).to_have_css("opacity", "0")
     expect(chip).to_have_text("c")
+    # Frames for the draws and the measurements after them to land, then as many again.
+    navigation_threads.unsettled_frames(page, 30)
+    assert navigation_threads.unsettled_frames(page, 60) == 0
     at = key.bounding_box()
     shown = chip.bounding_box()
     assert at and shown

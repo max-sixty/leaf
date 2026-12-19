@@ -14,9 +14,11 @@ import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-readin
 import {
   Atom,
   Command,
+  Context,
   Effect,
   Equal,
   Html,
+  Layer,
   ListNavigation,
   Schema,
   UiAtom,
@@ -90,7 +92,10 @@ import type { PageReading, Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { Box } from "../../base/box.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
-import type { HintSessionOptions } from "../../readings/key-badges/hints.js";
+import type {
+  HintMeasure,
+  HintSessionOptions,
+} from "../../readings/key-badges/hints.js";
 
 // Hints are paint only; page search highlights paint through the CSS Custom Highlight
 // Registry (`marks.css`). The floating panel draws the field and match controls in its main row.
@@ -177,12 +182,18 @@ const pickerHints = hintState<PickerCandidate>({
   id: "select.mode.hint",
   choose: { title: "choose target" },
 });
+/** The measuring of the picker's map's scene, which the picker's session does
+ *  (`createSelectMode`) and the application provides (`pickerLayer`). */
+class PickerMeasure extends Context.Service<PickerMeasure, HintMeasure>()(
+  "leaf/PickerMeasure",
+) {}
 /** The picker's chips, which the chrome draws (document-root.js), and none while page
  *  search stands over the picker, which hides them. */
 export const PickerHints = hintChips(
   "PickerHints",
   pickerHints,
   "lf-ui lf-key-chips lf-select-mode-hints",
+  PickerMeasure,
   (get) => pageSearchOpen(get),
 );
 
@@ -368,18 +379,27 @@ const PickerScopes = UiAtom.share(pickerScopes, { name: "PickerScopes" });
 class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicker", {
   args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 }) {}
-/** The picker's Command, which the application provides. The picker is the chrome's
- *  (`createSelectMode`), which the application makes once the document's root has
- *  mounted, so the Command asks for it at the press. */
+/** The picker's Command and the measuring of its map's scene, which the application
+ *  provides. The picker is the chrome's (`createSelectMode`), which the application
+ *  makes once the document's root has mounted, so each asks for it as it runs, and the
+ *  map's layer measures nothing before the picker stands. */
 export const pickerLayer = (
-  picker: () => Pick<ReturnType<typeof createSelectMode>, "pressRow">,
+  picker: () =>
+    | Pick<ReturnType<typeof createSelectMode>, "pressRow" | "measureHints">
+    | undefined,
 ) =>
-  PressPicker.toLayer(
-    Effect.gen(function* () {
-      const say = yield* Notifications;
-      return ({ command, binding }) =>
-        Effect.sync(() => picker().pressRow(command, binding, say));
+  Layer.mergeAll(
+    Layer.succeed(PickerMeasure, {
+      drawn: () => picker()?.measureHints.drawn(),
+      moved: () => picker()?.measureHints.moved(),
     }),
+    PressPicker.toLayer(
+      Effect.gen(function* () {
+        const say = yield* Notifications;
+        return ({ command, binding }) =>
+          Effect.sync(() => picker()?.pressRow(command, binding, say));
+      }),
+    ),
   );
 // Whether Select mode stands, which `PickerKeys` reads to hear the mode close.
 const PickerStands = UiAtom.share(Atom.make(selectModeOpen), {
@@ -1168,7 +1188,7 @@ export function createSelectMode({
   // edits without remove-and-readd churn. A page mutation under an open search schedules
   // a fresh pass outside the render frame so `searchableWords()` reads styles outside
   // paint.
-  function paintSearchMatches() {
+  function paintMatches() {
     if (matchesFor && !pending.peek() && pageText() !== matchesIn) {
       scheduleSearchRefresh();
       return;
@@ -1209,10 +1229,10 @@ export function createSelectMode({
     }
   }
 
-  function paintSelectModeHints() {
-    if (pageSearchOpen(readAtom)) return paintSearchMatches();
+  // The search's marks, painted in the frame that repaints the page, while search stands.
+  function paintSearchMatches() {
+    if (pageSearchOpen(readAtom)) return paintMatches();
     clearSearchPaint();
-    hints.paint();
   }
 
   // What Select mode says beside its words as it stands up: its own keys and search's,
@@ -1276,7 +1296,6 @@ export function createSelectMode({
       if (searchStands(readAtom)) moveMatch(1);
     });
     syncSearchControls();
-    hints.mount();
     document.addEventListener(LAYOUT, refreshMatchWalk);
   }
   // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
@@ -1332,7 +1351,8 @@ export function createSelectMode({
     visibleTargets,
     chooseTarget,
     choosing: choosingTarget,
-    paintSelectModeHints,
+    paintSearchMatches,
+    measureHints: hints.measure,
     selectModeOpen,
     pageSearchOpen,
     search,

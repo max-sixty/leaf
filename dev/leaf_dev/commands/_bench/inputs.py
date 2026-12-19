@@ -504,6 +504,32 @@ def wheel_step(tab: Tab) -> None:
     tab.page.mouse.wheel(0, NOTCH * WAYS[tab.sample % len(WAYS)])
 
 
+def chips_halfway(key: str, layer: str):
+    """Start in the middle of the page, as `halfway` does, with nothing focused, and
+    arm the map `key` opens, Go-to's (`g`) or Select mode's (`s`), until its layer
+    shows a chip, so each wheel step moves the page under a standing map."""
+
+    def ready(tab: Tab) -> Goals:
+        halfway(tab)
+        tab.page.evaluate("() => document.activeElement?.blur()")
+        tab.page.keyboard.press(key)
+        until(
+            tab.page,
+            f"() => [...document.querySelectorAll('{layer} .lf-chip-seat')]"
+            ".some((seat) => seat.checkVisibility())",
+            f"{layer} never drew a chip",
+        )
+        tab.quiet(600)
+        return {}
+
+    return ready
+
+
+def put_map_away(tab: Tab) -> None:
+    """Escape puts away the map `chips_halfway` armed."""
+    tab.page.keyboard.press("Escape")
+
+
 def announce_layout(tab: Tab) -> Goals:
     """Start in the middle of the page and wait for the margin to handle the change."""
     halfway(tab)
@@ -1310,6 +1336,22 @@ INPUTS: dict[str, Input] = {
     "tab": Input(tab_step, 16, focus_option, each=False, after=100, needs="lf-option"),
     "walk": Input(walk_step, 8, halfway, each=False, after=300, needs="lf-option"),
     "scroll": Input(wheel_step, 32, halfway, each=False, after=50),
+    "hint-scroll": Input(
+        wheel_step,
+        32,
+        chips_halfway("g", ".lf-go-to-hints"),
+        leave=put_map_away,
+        each=False,
+        after=50,
+    ),
+    "pick-scroll": Input(
+        wheel_step,
+        32,
+        chips_halfway("s", ".lf-select-mode-hints"),
+        leave=put_map_away,
+        each=False,
+        after=50,
+    ),
     "wheel-after-layout": Input(
         wheel_into_stale_band, 8, announce_layout, after=120, needs=".lf-margin-cluster"
     ),

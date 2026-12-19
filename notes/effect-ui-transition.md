@@ -245,7 +245,38 @@ have landed. "Completed items" below lists the PRs.
      - **D. `dom/repaint.ts`.** Each painter that boot hands `mountRepaint`
        (`application.ts`, `liveRepaintPainters`) becomes a reading that its view or host
        service follows, which deletes `mountRepaint`, `repaint` and the painter list. It
-       lands before C1, since the list is one of `mountChrome`'s outputs.
+       lands before C1, since the list is one of `mountChrome`'s outputs, in four PRs,
+       in this order:
+       - **D1. Key chips measure where they're drawn: done (#10310).** Each layer of chips
+         measures for itself from its one Mount (`readings/key-badges/command-hints.ts`,
+         `PlaceChips`; `readings/key-badges/hints.ts`, `placeHints`, `HintMeasure`): it
+         follows its routes or its map's state, and measures again, in the frame's
+         pass, once each draw of the document's tree has committed
+         (`Renderer.onFlush`), as a scroll settles, and as the window or the page's
+         layout changes. A measurement's own draw is measured once and writes nothing,
+         since the readings it writes compare by value. The application provides what
+         the layers ask of the chrome it makes (`CommandHintsHost`, `goToLayer`,
+         `pickerLayer`). It deleted the Go-to, Select-mode and command painters, the
+         hint sessions' boot listeners (`mount`) and the repaints the chips asked for
+         their own measuring.
+       - **D2. Current location as a reading.** A host Layer follows
+         `currentLocationIn` and stamps the decision (`markHere`); the margin's rows
+         read the selection through `get`, deleting `selections`; the press lag becomes
+         state written at `pointerdown` and cleared as the press ends
+         (`records/thread/focus.ts`), deleting its repaint; a seat's view switch
+         invalidates the key the reading follows, deleting `RepaintMarks`.
+       - **D3. The field's walk, Go-to and mode words as a reading.**
+         `statusContextAtom` derives from `walkPosition(get)`, every walk's reader
+         follows `get`, and PlaceWalk publishes its latest place as state, as WalkStop
+         does (`walked` stays for Gate 2); Notifications follows the reading's `goTo`,
+         deleting `setNoticeContext`. The page search's marks follow the published
+         search once `active` is state, deleting `paintSearchMatches`. Deletes
+         `paintStatusContext`, the walks' repaints and `items.mount()`.
+       - **D4. The comment key's hint and the resting box as readings.** The box `c`
+         enters is a reading of `commentDestination(get)`, and a host service follows
+         the resting target and places the floating box. Deletes the remaining
+         `repaint()` calls, `repaintAsPageChanges`, `mountRepaint`, both lists and
+         `dom/repaint.ts`.
      - **C1. The chrome's controllers join the root's Layer.** `mountChrome` and the
        `.mount()` and `declare*` calls after it (`browser/leaf.ts`), most of which add
        document listeners they never release, become Layers built and released in the

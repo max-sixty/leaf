@@ -1,6 +1,6 @@
 """Cross-port embed primitives: zero-reload `#thread=<id>` hash routing without stealing
-parent focus, host `hello` opt-in, and Escape-at-floor `postMessage` return across two
-distinct localhost ports."""
+parent focus, host `hello` opt-in, Escape-at-floor `postMessage` return, and a hidden
+frame's rest from looking for news, across two distinct localhost ports."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -294,3 +294,74 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     page.keyboard.press("Escape")
     expect(fleet).to_have_attribute("data-lf-focus-surface", "hub")
     expect(leaf_btn).not_to_have_attribute("data-lf-unfocused", "")
+
+
+# Counts, in each document, the looks for news and the state reads it asks, and the
+# requests of either kind still out.
+COUNT_ASKS = """
+window.__asked = {news: 0, state: 0, out: 0};
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (...args) => {
+  const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+  const kind = ["news", "state"].find((name) => url.includes(`api/${name}`));
+  const answer = nativeFetch(...args);
+  if (kind) {
+    window.__asked[kind] += 1;
+    window.__asked.out += 1;
+    const back = () => { window.__asked.out -= 1; };
+    answer.then(back, back);
+  }
+  return answer;
+};
+"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_page_in_a_hidden_frame_looks_for_no_news_until_it_is_shown(
+    engine, request, serve
+):
+    """A host that keeps several pages loaded, as Fleet does, hides all but one. Each
+    hidden page still reads as visible, and each engine says otherwise only by running no
+    animation frames in it."""
+    leaf_url = serve(leaf_page("Kept page", "<h1>Kept page</h1>"))
+    with running_http_server(_parent_host_server(leaf_url)) as host:
+        browser = request.getfixturevalue(engine)
+        page = browser.new_page()
+        page.add_init_script(COUNT_ASKS)
+        page.goto(f"http://127.0.0.1:{host.server_port}/")
+        frame = page.locator("#leaf")
+        child = frame.element_handle().content_frame()
+        wait_until_ready(child)
+        child.wait_for_function("() => window.__asked.news >= 2")
+
+        # The same page shown beside it, whose looks say how long the hidden one has had.
+        shown = browser.new_page()
+        shown.add_init_script(COUNT_ASKS)
+        shown.goto(leaf_url)
+        wait_until_ready(shown)
+
+        # The frame that hides it may still run its callbacks, so a look can start then.
+        frame.evaluate("frame => { frame.style.display = 'none'; }")
+        page.evaluate(
+            "() => new Promise((resolve) =>"
+            " requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+        )
+        child.wait_for_function("() => window.__asked.out === 0", polling=50)
+        hidden = child.evaluate("window.__asked")
+        before = shown.evaluate("window.__asked")
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "While away."},
+        )
+        shown.wait_for_function(
+            "before => window.__asked.state > before.state"
+            " && window.__asked.news >= before.news + 4",
+            arg=before,
+        )
+        assert child.evaluate("document.visibilityState") == "visible"
+        assert child.evaluate("window.__asked") == hidden
+
+        frame.evaluate("frame => { frame.style.display = ''; }")
+        child.wait_for_function(
+            "hidden => window.__asked.state > hidden.state", arg=hidden
+        )

@@ -35,6 +35,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   buildDocumentBaseLayer,
   captureDocumentEntry,
+  documentContextFor,
   getService,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
@@ -47,22 +48,15 @@ import {
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
-// The margin's chrome the document's root draws on a page whose annotations the overlay
-// presents (annotations/margin-chrome.js), which boot provides from the overlay; these
-// roots draw none.
-const NoMargin = Html.component({
-  name: "NoMargin",
-  props: Schema.Struct({}),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({ init: () => null, update: {}, view: (h) => h.span });
 // What the application supplies the chrome beyond the core services: the margin's
-// chrome, and what the reactions' and Capture area's Commands act through, which the
-// document's root provides (document-root.js, `mountDocument`); these roots use neither.
+// chrome, none here, as on a page that presents its own annotations
+// (annotations/margin-chrome.js), and what the reactions' and Capture area's Commands
+// act through, which the document's root provides (document-root.js, `mountDocument`);
+// these roots use neither.
 const withChrome = (layer) =>
   Layer.mergeAll(
     layer,
-    MarginChrome.toLayer(NoMargin),
+    noMarginChrome,
     Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
     Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
   );
@@ -72,7 +66,7 @@ const unframed = {
   connection: undefined,
 };
 import { ServerClient } from "/runtime/transport/server-client.js";
-import { MarginChrome } from "/runtime/annotations/margin-chrome.js";
+import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
 import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
@@ -317,7 +311,12 @@ test("roots in the same document share one AtomRegistry, while another document 
   const mountIn = (doc, key) => {
     const scope = Scope.makeUnsafe();
     const box = doc.createElement("div");
-    Effect.runSync(mountRoot(Probe, {}, box, { key }).pipe(Scope.provide(scope)));
+    Effect.runSync(
+      mountRoot(Probe, {}, box, { key }).pipe(
+        Effect.provideContext(documentContextFor(doc)),
+        Scope.provide(scope),
+      ),
+    );
     t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
   };
   mountIn(document, "same-1");
@@ -436,7 +435,7 @@ test("a draw started before the last one committed carries its promise on to the
   );
 });
 
-test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllables", async (t) => {
+test("a root mounted in its document's context records to the attached DevTools MessageLog and BrowserHost.Controllables", async (t) => {
   const devTags = [];
   const registered = [];
   const unregistered = [];
@@ -463,7 +462,10 @@ test("mountRoot provides attached DevTools MessageLog and BrowserHost.Controllab
   });
 
   const root = Effect.runSync(
-    mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(Scope.provide(scope)),
+    mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(
+      Effect.provideContext(documentContextFor(doc)),
+      Scope.provide(scope),
+    ),
   );
   root.send(CountMessage.Pressed());
   assert.ok(devTags.includes("Mounted"), "DevTools layer records mount");
@@ -581,7 +583,10 @@ test("Node runtime tests load Effect UI dev checks and reject duplicate sibling 
           failures.push(String(failure.cause));
           return h.span;
         },
-      }).pipe(Scope.provide(scope)),
+      }).pipe(
+        Effect.provideContext(documentContextFor(document)),
+        Scope.provide(scope),
+      ),
     );
   } finally {
     Effect.runSync(Scope.close(scope, Exit.void));
@@ -629,6 +634,7 @@ test("a gesture's Commands run in the task that handles it", async (t) => {
   });
   Effect.runSync(
     mountRoot(GestureButton, {}, box, { key: "gesture-task" }).pipe(
+      Effect.provideContext(documentContextFor(document)),
       Scope.provide(scope),
     ),
   );
@@ -902,7 +908,6 @@ test("readerLayer posts on open/focus/resize, skips webdriver, and aborts listen
   const { readerLayer } = await import("/runtime/panel/reader.js");
   const { DocumentConfig, readDocumentConfig } =
     await import("/runtime/state/context.js");
-  const { documentContextFor } = await import("/runtime/base/document-context.js");
   let width = 1024;
   const height = 768;
   let webdriver = false;

@@ -41,7 +41,6 @@ import {
   ThreadHead,
 } from "../records/thread/thread-head.js";
 import {
-  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -54,7 +53,6 @@ import {
   Queue,
   Renderer,
   Schema,
-  Scope,
   Stream,
   Subscription,
   UiSchema,
@@ -1406,7 +1404,7 @@ const stageView = (
   callbacks: PanelCallbacks | null,
   selection: { readonly mode: string; readonly selectedKey: string | null },
   regions: Component.Headless.Parts<typeof ReadingRegions>,
-): View.Content<FloatingPanelMessage, AtomRegistry.AtomRegistry | Scope.Scope> => {
+) => {
   const { body } = stage;
   // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
   // landing inside it scrolls the view rather than the page beneath the fixed panel.
@@ -2320,7 +2318,13 @@ export const FloatingPanelView = Html.component({
         stage
           ? ReadingRegions(h, {
               key: stage.openingKey,
-              view: (regions) =>
+              // Each kind of view the stage draws asks for what its own parts need.
+              view: (
+                regions,
+              ): View.Content<
+                FloatingPanelMessage,
+                View.Requirements<ReturnType<typeof stageView>>
+              > =>
                 stageView(
                   h,
                   stage,
@@ -2351,7 +2355,7 @@ export const FloatingPanelView = Html.component({
     // Keep the row first when no view stands open so closing a view on field focus does
     // not reorder the row in DOM and blur `leaf-text`.
     const invert = props.flipped && stage?.route !== "thread";
-    const orderInner = <T>(opened: T, row: T) =>
+    const orderInner = <O, R>(opened: O, row: R) =>
       invert ? [row, opened] : [opened, row];
     return h
       .el("leaf-floating-panel")

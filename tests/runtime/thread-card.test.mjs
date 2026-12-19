@@ -4,6 +4,7 @@ import { Atom, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
@@ -778,7 +779,7 @@ test("the page presents a thread message once its code is dressed, and again aft
         '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre>',
       ),
       host,
-    ).pipe(Scope.provide(scope)),
+    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   t.after(() => {
     void Effect.runFork(Scope.close(scope, Exit.void));

@@ -365,10 +365,12 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
         const heard = (event: MouseEvent) => {
           pending = null;
           if (event.defaultPrevented || event.button !== 0) return;
-          const control = event.composedPath().find(
-            (node): node is Element =>
-              node instanceof Element && node.hasAttribute(KEY_COMMAND),
-          );
+          const control = event
+            .composedPath()
+            .find(
+              (node): node is Element =>
+                node instanceof Element && node.hasAttribute(KEY_COMMAND),
+            );
           if (
             !control ||
             (control as HTMLButtonElement).disabled ||
@@ -378,8 +380,10 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
           const command = control.getAttribute(KEY_COMMAND);
           const names = scopesAround(control);
           const offered = () =>
-            keyReading((atom) => registry.get(atom))?.input.scopes
-              .filter(({ stands, scope }) => stands === "around" && names.has(scope))
+            keyReading((atom) => registry.get(atom))
+              ?.input.scopes.filter(
+                ({ stands, scope }) => stands === "around" && names.has(scope),
+              )
               .flatMap(({ rows }) => rows)
               .find((one) => one.command === command && one.does === "runs");
           // Capture the row before the click can change it (Resolve to Reopen).

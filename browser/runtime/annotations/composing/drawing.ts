@@ -62,7 +62,6 @@ import {
   elementOf,
 } from "../../readings/anchor-resolution.js";
 import { pointerAt } from "../../base/pointer.js";
-import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
@@ -225,7 +224,6 @@ export function createDrawingController({
               `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayKeys(get, DRAW_SAID)}`
           : "Draw mode off",
       );
-    repaint();
   }
 
   // The target on screen nearest a point outside every target. A container is never

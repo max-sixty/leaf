@@ -94,7 +94,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import { repaint } from "../dom/repaint.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
 import { handOn } from "../records/dialog-opening.js";
 
@@ -551,7 +550,6 @@ export function createReactionController({
         .filter(Boolean)
         .join(" — "),
     );
-    repaint();
   }
   // Take down the box the reactions raised on `anchor`, while it still stands there.
   function lowerBox(anchor: Anchor) {
@@ -581,7 +579,6 @@ export function createReactionController({
     // The box they stood aside for stands again where it was.
     const anchor = boxAnchorAt(readAtom);
     if (anchor) showBox(anchor);
-    repaint();
   }
 
   function setReact(on: boolean) {

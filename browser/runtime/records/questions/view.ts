@@ -50,12 +50,9 @@ import { paintLocation } from "../../readings/target-paint.js";
 import { scrollBehavior } from "../../dom/motion.js";
 import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
 import { questionIn } from "../current-target.js";
-import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
@@ -222,7 +219,6 @@ export function createQuestionView({
       answeringAll.set(next);
     }
   }
-  let mounted = false;
 
   // One blanket answer per outcome a widget declares one for (`awaits.all`), each
   // deciding its questions one at a time so the log records what was consented to rather than
@@ -548,16 +544,7 @@ export function createQuestionView({
     return ready;
   }
 
-  function mount() {
-    if (mounted) return;
-    mounted = true;
-    documentRuntime.registry.subscribe(workAtom, () => repaint());
-    repaint();
-    document.addEventListener(PRESENTATION, () => repaint());
-  }
-
   return {
-    mount,
     buildBulkAnswers,
     captureCurrentLocation,
     restoreCurrentLocation,
@@ -629,21 +616,6 @@ export const stampQuestionHere = Layer.effectDiscard(
     yield* Effect.acquireRelease(
       Effect.sync(() => window.addEventListener("resize", stamp, { passive: true })),
       () => Effect.sync(() => window.removeEventListener("resize", stamp)),
-    );
-  }),
-);
-
-/** Asks for the repaint frame (dom/repaint.js) as the walk hears the page change
- *  (readings/passages.js, `PageWalk`): its painters, the entry hints among them, read
- *  the page where they paint, and a change can take away or replace an element one of
- *  them marks. A Layer of the document's, for as long as it stands: the bridge the
- *  document scheduler's retirement takes away once each painter follows what it reads
- *  (notes/effect-ui-transition.md, item 12). */
-export const repaintAsPageChanges = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const walk = yield* PageWalk;
-    yield* Stream.runForEach(walk.changes, () => Effect.sync(repaint)).pipe(
-      Effect.forkScoped({ startImmediately: true }),
     );
   }),
 );

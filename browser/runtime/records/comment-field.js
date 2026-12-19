@@ -148,11 +148,13 @@ const BoxPlace = Schema.Struct({
   hint: Schema.String,
 });
 
-// The box `c` enters from where the user is, and the keys that make it, which the page
-// publishes as its repaint reads them (annotations/composing/surface.js, `commentHint`).
+// The box `c` enters from where the user is, and the keys that make it, as of the last
+// frame, which one owner publishes (annotations/composing/surface.js,
+// `showWhereCommentGoes`).
 const enteredBox = createStateAtom                                               (null);
 /** The box the comment key enters from where the user is, and its keys, which that
- *  box's placeholder says while the user isn't in it. */
+ *  box's placeholder says while the user isn't in it: what shows where `c` goes
+ *  publishes them (annotations/composing/surface.js, `showWhereCommentGoes`). */
 export const publishInputHint = (
   hint                                                = null,
 ) => {

@@ -677,8 +677,8 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     the Leaf icon that folds a bare anchored row or closes a view the On view led to is
     followed by a second press to open the On view. `page` may be a live sample's
     frame."""
-    # A mode's exit goes in the repaint frame. Read the controls only after the
-    # previous input has rendered, before choosing a pointer route.
+    # Read the controls only after the previous input has rendered, a mode's exit
+    # included, before choosing a pointer route.
     rendered(
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
     )

@@ -20,7 +20,6 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { repaint } from "../dom/repaint.js";
 import { LIVE_ROOT, runtime, runtimeAtoms } from "../state/context.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 import { getService } from "../base/document-context.js";
@@ -372,7 +371,6 @@ export function paintPicker(model = pickerModel(currentPickerInputs())) {
       ? "Latest edit not shown: it failed its check (see Versions)"
       : null,
   );
-  repaint();
 }
 
 // The picker's reading for another presentation of the same versions, the floating

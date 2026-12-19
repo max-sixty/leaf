@@ -98,7 +98,6 @@ import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { mountCapturedKeys } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
-import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
   openDocumentLayout,
   readDocumentHeaders,
@@ -327,22 +326,14 @@ async function boot() {
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
-      const {
-        floatingPanel,
-        responseSurface,
-        reactions,
-        targets,
-        items,
-        goToSequence,
-        liveRepaintPainters,
-      } = chrome;
+      const { floatingPanel, responseSurface, reactions, targets, goToSequence } =
+        chrome;
       version.mount();
       floatingPanel.mount();
       responseSurface.mount();
       targets.mount();
       aim.mount();
       pageGeometry.mount();
-      items.mount();
       app.overlay?.mount();
       app.mountRead();
       goToSequence.mountGoToSequence();
@@ -353,15 +344,10 @@ async function boot() {
           reactions.setReact(false);
         },
       });
-      mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
-      // Exports retain image inspection, but no page controls. Their other current location is
-      // what a widget's own box shows, such as an options group's addition field, and a
-      // widget's controls name the keys that reach them there as on a live page.
-      mountRepaint(chrome.offlineRepaintPainters);
     }
     const { floatingPanel, responseSurface, reactions, items, writingResume } = chrome;
 
@@ -497,7 +483,6 @@ async function boot() {
         document.dispatchEvent(new Event(PRESENTATION));
         return;
       }
-      repaint();
       app.overlay?.flushLayout();
       landFragment();
       // The geometry readers PRESENTATION replaces run in the turn the stamp above opens
@@ -542,7 +527,6 @@ async function boot() {
       });
       if (!offlineInteractive) {
         items.buildBulkAnswers();
-        repaint();
       }
       announcePageInterface();
       landFragment();

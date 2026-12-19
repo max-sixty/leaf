@@ -171,7 +171,6 @@ import { getService } from "../../base/document-context.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
-import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
@@ -1289,7 +1288,7 @@ export function createGoToSequence({
       pageKeys = null;
       pageCodes.set([]);
       hints.disarm();
-      return repaint();
+      return;
     }
     // The chips are the eye's copy; the sequence itself is spoken, or the context change is silent
     // to exactly the user who cannot see them.
@@ -1299,7 +1298,6 @@ export function createGoToSequence({
           `Go to — ${found.length ? `${counted(found.length, "visible target")}.` : "No visible targets."} ${sayGoToKeys(get)}`,
       ),
     );
-    repaint();
   }
 
   function filterTargets(binding: string, say: NotificationsService) {

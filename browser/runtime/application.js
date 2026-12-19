@@ -20,11 +20,7 @@ import { Notifications } from "./transport/notifications.js";
 import { isTask, questionScope } from "./state/questions/source.js";
 import { answeredInWords } from "./records/questions/model.js";
 import { readWork } from "./records/questions/place.js";
-import {
-  createQuestionView,
-  repaintAsPageChanges,
-  stampQuestionHere,
-} from "./records/questions/view.js";
+import { createQuestionView, stampQuestionHere } from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { CommandDispatch, MarginLayout, PageNavigation } from "./host/app-services.js";
@@ -77,7 +73,6 @@ import {
 
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
-import { publishInputHint } from "./records/comment-field.js";
 import {
   boxAnchor,
   CommentBox,
@@ -86,7 +81,10 @@ import {
   anchoredCommentBoxOpen,
   pendingAnchor,
 } from "./annotations/composing/anchored-comment-box.js";
-import { createResponseSurface } from "./annotations/composing/surface.js";
+import {
+  createResponseSurface,
+  showWhereCommentGoes,
+} from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
 import { CapturePage, captureStands } from "./annotations/composing/capture-area.js";
@@ -817,15 +815,6 @@ function createApplication({
       commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 
-    const liveRepaintPainters = [
-      // Contextual entry hints and resting comment box.
-      () => publishInputHint(responseSurface.commentHint()),
-      responseSurface.letBoxRest,
-    ];
-    const offlineRepaintPainters = [
-      () => publishInputHint(responseSurface.commentHint()),
-    ];
-
     return {
       floatingPanel,
       responseSurface,
@@ -834,8 +823,6 @@ function createApplication({
       items,
       writingResume,
       goToSequence,
-      liveRepaintPainters,
-      offlineRepaintPainters,
     };
   }
 
@@ -852,10 +839,15 @@ function createApplication({
     trafficWatchLayer,
     revealOnShrink,
     dataProjectionLayer,
-    repaintAsPageChanges,
     ...(offlineInteractive
       ? []
-      : [touchControlsLayer, stampQuestionHere, walkPublication]),
+      : [
+          touchControlsLayer,
+          stampQuestionHere,
+          walkPublication,
+          // What shows where `c` goes, once the chrome has made the surface it reads.
+          showWhereCommentGoes(() => responseSurface?.shows),
+        ]),
     commentMarks.pipe(
       Layer.provide(threadActionsLayer),
       Layer.provideMerge(

@@ -2,59 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
-const { mountRepaint, repaint } = await import("/runtime/dom/repaint.js");
 const { createPageGeometry } = await import("/runtime/panel/page-geometry.js");
 const { LAYOUT } = await import("/runtime/lib/widget-events.js");
 
 const frame = () => new Promise((resolve) => nextRender(resolve));
 
-test("mountRepaint runs painters in order, coalesces bursts, and re-queues mid-flush invalidations", async (t) => {
-  const order = [];
-  let requeue = true;
-  mountRepaint([
-    () => order.push("first"),
-    () => {
-      order.push("second");
-      if (requeue) {
-        requeue = false;
-        repaint();
-      }
-    },
-    () => order.push("third"),
-  ]);
-  t.after(() => mountRepaint([]));
-
-  // Multiple synchronous invalidations coalesce into the mounted frame.
-  repaint();
-  repaint();
-  await frame();
-  await frame();
-
-  // First flush ran all 3 painters and re-queued one follow-up pass.
-  assert.deepEqual(order, ["first", "second", "third", "first", "second", "third"]);
-});
-
-test("mountRepaint([]) cancels an already-queued frame", async () => {
-  let ran = 0;
-  mountRepaint([() => ran++]);
-  mountRepaint([]);
-  await frame();
-  assert.equal(ran, 0);
-});
-
 test("createPageGeometry coalesces floating chrome refresh on resize and honors reactArmed", async (t) => {
   const counts = {
     preview: 0,
     box: 0,
-    repaints: 0,
   };
   let reactActive = false;
   let activeAnchor = { element: "intro" };
-
-  mountRepaint([() => counts.repaints++]);
-  t.after(() => mountRepaint([]));
-  await frame();
-  counts.repaints = 0;
 
   const geometry = createPageGeometry({
     activeActionAnchor: () => activeAnchor,
@@ -74,7 +33,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   assert.equal(counts.box, 1);
   await frame();
   assert.equal(counts.box, 1, "resize cancelled the earlier queued actionFrame");
-  assert.equal(counts.repaints, 1);
 
   // When reactions own the layout, queued action placement skips refreshBox.
   reactActive = true;

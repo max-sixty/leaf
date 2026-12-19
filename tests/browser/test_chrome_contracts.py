@@ -1675,20 +1675,21 @@ def test_a_thread_joining_page_map_above_the_row_the_user_is_on_leaves_it_still(
     )
 
 
-def test_a_repaint_unsettles_the_rendering_until_it_lands(browser, serve):
-    """The settled reading turns false in the same turn as a gesture that queues a
-    repaint, and true once that repaint has landed, so a reader after the gesture waits
-    on the page rather than on a guessed number of frames. The fold itself — chained
-    work, observer deliveries, cancellation — is tests/runtime/rendering.test.mjs."""
+def test_a_gesture_s_frame_unsettles_the_rendering_until_it_lands(browser, serve):
+    """The settled reading turns false in the same turn as a gesture that queues work
+    for the next frame, and true once that work has landed, so a reader after the
+    gesture waits on the page rather than on a guessed number of frames. The fold itself
+    — chained work, observer deliveries, cancellation — is
+    tests/runtime/rendering.test.mjs."""
     url = serve(leaf_page("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>'))
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
     toggle.hover()
     rendered(page)
     # Read before dispatch: an earlier pointerdown capture listener may already have
-    # queued the repaint by the time a listener installed here receives the event.
+    # queued the frame's work by the time a listener installed here receives the event.
     assert widget_preparation.rendering_settled(page)
-    # Once the click has passed every listener, its repaint is pending.
+    # Once the click has passed every listener, its frame's work is pending.
     chrome_contracts.read_on_next_click(page)
     toggle.click()
     assert chrome_contracts.settled_on_click(page) is False

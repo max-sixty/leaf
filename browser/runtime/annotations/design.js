@@ -38,7 +38,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { repaint } from "../dom/repaint.js";
 import {
   createStateAtom,
   invalidate,
@@ -755,7 +754,6 @@ export function createDesignMode({
     if (on) enterPageMode("design", () => setDesignMode(false));
     else leavePageMode("design");
     kept.set(on);
-    repaint();
   }
 
   const targetOptions = { design: true, marginTargetAt };

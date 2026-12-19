@@ -187,7 +187,7 @@ export default {
       path: [`^${assets}(?!runtime/)`, "^/vendor/", "^/probes/", "\\.json$"],
     },
     // Resolve as the browser does: a specifier names its file exactly. Without this,
-    // `./repaint` finds `dom/repaint.js` and passes here while the browser 404s it.
+    // `./arrivals` finds `dom/arrivals.js` and passes here while the browser 404s it.
     enhancedResolveOptions: { extensions: [] },
   },
 };

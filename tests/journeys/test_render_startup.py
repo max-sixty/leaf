@@ -9,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import render_startup
 from interact_support import (
+    WIDGET_FIXTURES,
     wait_for,
 )
 from playwright.sync_api import expect
@@ -402,28 +403,6 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         "shadow": True,
         "example": '<lf-probe id="probe"></lf-probe>',
     }
-    widget = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-const StageProbe = Mount.make('StageProbe', {}, (node) =>
-  Effect.sync(() => {
-    const p = document.createElement('p');
-    p.textContent = 'Good words';
-    shadowStage(node, [p]);
-    return Component.noop;
-  }),
-);
-const Probe = Html.component({
-  name: 'lf-probe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.attr('data-stage', '').onMount(StageProbe()))),
-});
-export default defineWidget('lf-probe', Probe);"""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held = []
     page.route("**/api/state*", lambda r: held.append(r))
@@ -433,7 +412,9 @@ export default defineWidget('lf-probe', Probe);"""
                 "Late shadow", '<h1>Late shadow</h1><lf-probe id="probe"></lf-probe>'
             ),
             layer_registry={"lf-probe": entry},
-            layer_widgets={"lf-probe.js": widget},
+            layer_widgets={
+                "lf-probe.js": (WIDGET_FIXTURES / "inner-shadow-stage.js").read_text()
+            },
         ),
         wait_until="load",
     )

@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import diff_holds, focus, navigation_reading_place, reading_regions
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
@@ -584,98 +584,8 @@ ITEMS_LAYER = {
     },
 }
 ITEMS_WIDGETS = {
-    "lf-items.js": """
-import { Command, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, WidgetReveal, drawRoot } from '/runtime/effect-widget.js';
-
-const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
-const ItemsMsg = UiSchema.TaggedEnum({
-  Asked: { id: Schema.Number, key: Schema.String },
-  Show: { item: Schema.String, shown: Schema.NullOr(Shown) },
-});
-
-// An item other than the one drawn arrives a moment after it is asked for.
-const Fetch = Command.make(
-  'test/FetchItem',
-  { args: { item: Schema.String, shown: Shown } },
-  ({ item, shown }) =>
-    Effect.as(
-      Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50))),
-      ItemsMsg.Show({ item, shown }),
-    ),
-);
-
-const Items = Html.component({
-  name: 'Items',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ item: Schema.String, shown: Schema.NullOr(Shown) }),
-  message: ItemsMsg,
-  reads: {
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? ItemsMsg.Asked(trip) : undefined),
-      report: (model) => model.shown,
-    },
-  },
-}).make({
-  init: () => ({ item: 'a', shown: null }),
-  update: {
-    Asked: ($, { id, key }) => {
-      const [item] = key.split('/');
-      if (!['a', 'b'].includes(item)) return $.evolve({ shown: () => ({ id, at: null }) });
-      const shown = { id, at: key };
-      return item === $.model.item
-        ? $.evolve({ shown: () => shown })
-        : $.run(Fetch.make({ item, shown }));
-    },
-    Show: ($, { item, shown }) => $.evolve({ item, shown: () => shown }),
-  },
-  view: (h, model) =>
-    drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).children(
-      ...['a', 'b'].map((item) =>
-        h.button
-          .key(`show-${item}`)
-          .attr('data-show', item)
-          .on('click', ItemsMsg.Show({ item, shown: null }))
-          .children(`Item ${item}`),
-      ),
-      ...[1, 2, 3, 4].map((part) =>
-        h.p
-          .key(`${model.item}-${part}`)
-          .attr('data-item', model.item)
-          .attr('data-part', String(part))
-          .attr('data-lf-address', `${model.item}/${part}`)
-          .style({ minHeight: '400px' })
-          .children(`Item ${model.item}, part ${part}.`),
-      ),
-    ))),
-});
-
-export default defineWidget('lf-items', Items);
-""",
-    "lf-item-link.js": """
-import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
-import { defineWidget, Navigate, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-const Message = UiSchema.TaggedEnum({Clicked: {}});
-const ItemLink = Html.component({
-  name: 'ItemLink',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({}),
-  message: Message,
-}).make({
-  init: () => ({}),
-  update: {
-    Clicked: ($) => $.run(
-      Navigate.make({
-        to: {datum: $.props.attrs?.key ?? '', reference: 'for', success: '', missing: '', focus: true},
-      }).pipe(Command.map(() => Component.noop)),
-    ),
-  },
-  view: (h) => drawRoot(h, (root) => root.children(h.button.on('click', Message.Clicked()).children(`Open ${h.props.attrs?.key ?? ''}`))),
-});
-export default defineWidget('lf-item-link', ItemLink);
-""",
+    "lf-items.js": (WIDGET_FIXTURES / "reveal-items.js").read_text(),
+    "lf-item-link.js": (WIDGET_FIXTURES / "item-link.js").read_text(),
 }
 
 
@@ -2808,14 +2718,22 @@ def test_a_visit_whose_address_drops_its_fragment_doesnt_land_on_it_later(
     url = serve(
         leaf_page(
             "Late landing",
-            '<h1 id="top">Late landing</h1><div style="height:2600px"></div>'
+            '<h1 id="top">Late landing</h1><lf-arrival-hold id="hold"></lf-arrival-hold>'
+            '<div style="height:2600px"></div>'
             '<p id="target">The fragment target.</p><div style="height:1600px"></div>',
-        ).replace(
-            "</head>",
-            "<script type=\"module\">import {afterPresentation} from '/runtime/widget-api.js';"
-            "afterPresentation(() => new Promise((done) => (window.__arrived = done)));"
-            "</script></head>",
-        )
+        ),
+        # A widget whose deferred work lands only once the test lets it.
+        layer_registry={
+            "lf-arrival-hold": {
+                "description": "A widget whose deferred work waits for the page.",
+                "attributes": {"properties": {}, "required": ["id"]},
+                "content": "empty",
+                "example": '<lf-arrival-hold id="example"></lf-arrival-hold>',
+            }
+        },
+        layer_widgets={
+            "lf-arrival-hold.js": (WIDGET_FIXTURES / "arrival-hold.js").read_text()
+        },
     )
     page = browser.new_page()
     page.goto(f"{url}#target")
@@ -2846,14 +2764,7 @@ def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(serve, br
 """,
             ),
             layer_registry=ITEMS_LAYER,
-            layer_widgets={
-                **ITEMS_WIDGETS,
-                "lf-items.js": ITEMS_WIDGETS["lf-items.js"].replace(
-                    "new Promise((resolve) => setTimeout(resolve, 50))",
-                    "new Promise((resolve) => window.__holdReveal"
-                    " ? (window.__reveals ??= []).push(resolve) : setTimeout(resolve, 50))",
-                ),
-            },
+            layer_widgets=ITEMS_WIDGETS,
         )
     )
     page = open_page(browser, url)

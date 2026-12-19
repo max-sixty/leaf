@@ -1,4 +1,4 @@
-import { Html, Schema } from "/vendor/effect-ui.js";
+/* Compiled from lf-test-plan.ts by build/typescript.mjs; edit that file. */ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawAuthored,

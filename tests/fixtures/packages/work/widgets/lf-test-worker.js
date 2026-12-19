@@ -1,4 +1,4 @@
-/* A worker fixture draws its reported state and the report's note from its own
+/* Compiled from lf-test-worker.ts by build/typescript.mjs; edit that file. */ /* A worker fixture draws its reported state and the report's note from its own
  * `state`, independent of the Atlas example's composition. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {

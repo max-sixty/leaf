@@ -2,12 +2,13 @@
 /**
  * Compile Leaf's TypeScript modules to the JavaScript a page loads.
  *
- * A module of the runtime or of a bundled package may be written as `name.ts`. The
- * layer serves `name.js` beside it, which this module writes and the tree commits, so
- * a page, an install from git, the tests and the kernel compiler read JavaScript as
- * before and nothing on a user's machine compiles. A `.js` whose first line starts
- * with this module's banner is its output; every other `.js` is written by hand.
- * Package authors still write plain JavaScript, which Leaf serves as written.
+ * A module of the runtime, of a bundled package, or of the code and widgets the suite
+ * and `leaf-dev` put in a page may be written as `name.ts`. Beside it stands `name.js`,
+ * which this module writes and the tree commits, so a page, an install from git, the
+ * tests and the kernel compiler read JavaScript as before and nothing on a user's
+ * machine compiles. A `.js` whose first line starts with this module's banner is its
+ * output; every other `.js` is written by hand. Package authors still write plain
+ * JavaScript, which Leaf serves as written.
  *
  * Compiling strips the types (amaro's `transformSync` in `strip-only` mode), so a
  * source holds only syntax that erases (`erasableSyntaxOnly`), trims trailing spaces,

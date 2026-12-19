@@ -50,7 +50,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-
+import { invalidate, invalidation,               } from "./base/state-atom.js";
 import { countedKind, KINDS } from "./base/contribution-model.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
@@ -96,10 +96,7 @@ import { presentationClaims } from "./host/presentation-claims.js";
 import { LAYOUT } from "./lib/widget-events.js";
 
 
-import {
-  readerReading,
 
-} from "./records/thread/presentation.js";
 
 export { ComposeThread, OpenThread, ThreadAction };
 
@@ -516,10 +513,13 @@ const PrimaryReaderMount = Mount.makeStream(
         const laidOut = () => latestReady >= toldToken;
         const commitWaiters = new Set                                        ();
 
-        // The reader's reading, which the view's outlets are part of.
-        const reading = Atom.make((get) =>
-          readerReading(get, partsOf(get, owner.id)),
-        ).pipe(Atom.withEquality(sameFields));
+        // The reader's reading, which the view's outlets are part of, read anew for a
+        // paint something besides its reading asks for (`paintAgain`).
+        const asked = invalidation();
+        const reading = Atom.make((get) => {
+          get(asked);
+          return presentation?.read(get) ?? null;
+        }).pipe(Atom.withEquality(sameFields));
         // A paint the reader owes: its claims on the region, and the place held where a
         // reading from outside the tab owes it, one the page hadn't drawn by its last
         // flush (`authoritative`), which the paint keeps once its parts have drawn. A
@@ -566,8 +566,9 @@ const PrimaryReaderMount = Mount.makeStream(
             if (!laidOut() && presentation?.primary)
               next = { ends: run.ends, keep: held ? holdUserPlace() : null };
           };
+          const now = registry.get(reading);
           painted = (
-            presentation?.paint(registry.get(reading), drawn) ?? Promise.resolve()
+            (now && presentation?.paint(now, drawn)) ?? Promise.resolve()
           ).then(
             () => {
               if (next) carried = next;
@@ -583,6 +584,7 @@ const PrimaryReaderMount = Mount.makeStream(
           return painted;
         };
         const paintAgain = () => {
+          invalidate(asked);
           owe();
           return paint();
         };

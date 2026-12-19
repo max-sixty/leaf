@@ -129,6 +129,7 @@ import {
   AtomRegistry,
   Cause,
   Effect,
+  FiberSet,
   Equal,
   Layer,
   Option,
@@ -166,6 +167,7 @@ import { openMessageEditIn } from "./message-edit.js";
 import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
+import { placeAgain, placesThread } from "./anchor-placement.js";
 import {
 
   createStateAtom,
@@ -569,6 +571,9 @@ export function createThreadDestinations({
   async function openPageThread(id        , options                    = {}) {
     const { intent = retainUserIntent(), reader = null } = options;
     if (!intent()) return null;
+    // A route to a thread placement has yet to read, as one a send started in this
+    // task, has it placed first, where the page stands (anchor-placement.js).
+    if (!placesThread(id)) placeAgain();
     const asked = reader === "standing" ? standingReader(id) : reader;
     return route(id, { ...options, intent, reader: asked });
   }
@@ -798,6 +803,13 @@ export function createThreadDestinations({
         handOn();
         return seated();
       };
+      // A seat placement gives the thread draws it in a task after the reading that
+      // gives it, as after the send that started it (`seatDraws`).
+      const seatId = thread?.id ?? id;
+      if (!seated() && readAtom(seatedThreadsAtom).has(seatId) && runSeat) {
+        await runSeat(seatDraws(seatId, "thread"));
+        if (!mayPresent()) return null;
+      }
       if (seated()) return openSurface();
       // The card shows the thread the opening puts in it, which it records as it opens
       // (`preview.open`).
@@ -1217,7 +1229,21 @@ export function createThreadDestinations({
       },
     );
   };
+  // What runs a wait of the layer's from a route (`seatDraws`), once the layer stands.
+  let runSeat
+
+           = null;
   const layer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      runSeat = yield* FiberSet.makeRuntimePromise                           ();
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          runSeat = null;
+        }),
+      );
+    }),
+  ).pipe(
+    Layer.merge(Layer.effectDiscard(
     Atom.toStream(readingAtom).pipe(
       Stream.zipWithPrevious,
       Stream.map(workFor),
@@ -1241,12 +1267,13 @@ export function createThreadDestinations({
       ),
       Stream.runDrain,
       Effect.forkScoped({ startImmediately: true }),
-    ),
+    ))),
     // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js,
     // `seatLayer`): a seat that lets go of a thread the user writes in takes their box in
     // the draw that moved it, and they go on in the card or the panel in that task, so
     // no task finds them on the page with their words off the screen.
-  ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+    Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
+  );
 
   // Where a thread about an element an agent sent in a message goes to its subject: the
   // message stands in for a place on the page (records/thread/anchor-placement.js), so the message's

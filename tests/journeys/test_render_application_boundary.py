@@ -345,12 +345,14 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         },
     )
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_count(1)
-    widget_preparation.waits_on.wait(page, "thread", ["thread-local", "page-local"])
-    widget_preparation.watch_presented(page, "thread")
+    thread_local = "widget:thread-local:render"
+    widget_preparation.drawings_pending.wait(page, "thread-local")
+    assert widget_preparation.drawings_pending(page, "page-local")
+    widget_preparation.watch_presented(page, thread_local)
     widget_preparation.watch_presented(page, None)
-    assert widget_preparation.presented_since(page, "thread") is False
+    assert widget_preparation.presented_since(page, thread_local) is False
     widget_preparation.finish(page, "thread")
-    widget_preparation.presented_since.wait(page, "thread")
+    widget_preparation.presented_since.wait(page, thread_local)
     expect(page.locator("body")).to_have_attribute("data-lf-applied", "1")
     expect(page.locator(".lf-floating-panel #thread-local")).to_have_attribute(
         "data-rendered-choice", "chosen"
@@ -379,11 +381,12 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         },
     )
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
-    widget_preparation.waits_on.wait(page, "thread", ["thread-failing"])
+    thread_failing = "widget:thread-failing:render"
+    widget_preparation.drawings_pending.wait(page, "thread-failing")
     expect_open_threads(page, 2)
-    widget_preparation.watch_presented(page, "thread")
+    widget_preparation.watch_presented(page, thread_failing)
     widget_preparation.fail(page, "failing", "thread descendant failure")
-    widget_preparation.presented_since.wait(page, "thread")
+    widget_preparation.presented_since.wait(page, thread_failing)
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
     expect_open_threads(page, 2)
     reported_browser_errors(

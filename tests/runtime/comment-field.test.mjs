@@ -404,7 +404,7 @@ test("a dictation listens on while an owner carries its session from one box to 
   assert.equal(recognizers.length, 1);
   assert.equal(recognizers[0].aborted, false);
 
-  // An owner carries the session, as a thread pass does, while the first box goes and
+  // An owner carries the session, as a reader's paint does, while the first box goes and
   // across a task: the dictation goes on listening.
   const sessions = getService(EditorSessions);
   const letGo = sessions.keep(session);

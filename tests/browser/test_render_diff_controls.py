@@ -477,7 +477,7 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     for index in range(3):
         expect(folds.nth(index)).to_have_attribute("open", "")
     rendered(page)
-    # One press asks for one thread pass, however many files it opens.
+    # One press says the layout changed once, however many files it opens.
     assert render_diff_controls.layouts_said(page) == 1
     expect(folds.locator("[data-line]")).to_have_count(6)
     expect(press).to_have_accessible_name("Collapse all files")

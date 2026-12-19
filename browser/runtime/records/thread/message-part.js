@@ -16,7 +16,7 @@
    thread it draws parts of once, across all of them (`MeasureParts`, `partsMove`), and
    each part draws the thread as the place shows it, the first part of a thread with the
    notice of what the place holds in its head. A thread the view comes to draw a part of
-   shows what every place holds of it, as a primary reader's pass that draws a part
+   shows what every place holds of it, as a primary reader's paint that draws a part
    anew does. */
 import {
   Atom,

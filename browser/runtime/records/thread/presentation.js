@@ -99,6 +99,9 @@ export const readerReading = (get          , parts                      ) => ({
 
 
 
+
+
+
 // Paints `reader` from `reading`: prepares it, draws its parts, has placement place
 // every anchor again and says the parts have drawn (`drawn`), then waits for the widgets
 // of the messages it drew. A newer paint supersedes it, and a failed one cancels the
@@ -232,6 +235,7 @@ export function createThreadPresentation({
       get primary() {
         return Boolean(entry.attached);
       },
+      read: (get          ) => readerReading(get, spec.parts(get)),
       update: ({ release = false } = {}) => {
         if (active && authored === entry && !entry.attached) takePlace(entry);
         if (release) entry.attached?.reader.release();

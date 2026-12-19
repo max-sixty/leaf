@@ -75,6 +75,9 @@ export type ReaderReading = ReturnType<typeof readerReading>;
 
 export type ThreadPresentationHandle = Readonly<{
   primary: boolean;
+  /** The registration's reading, read through `get` (`readerReading`), with the outlets
+   *  its spec offers (`parts`). */
+  read: (get: AtomRead) => ReaderReading;
   /** Takes back the place a reader whose paint failed gave up, and shows what its
    *  places hold where `release`. */
   update: (options?: { release?: boolean }) => void;
@@ -232,6 +235,7 @@ export function createThreadPresentation({
       get primary() {
         return Boolean(entry.attached);
       },
+      read: (get: AtomRead) => readerReading(get, spec.parts(get)),
       update: ({ release = false } = {}) => {
         if (active && authored === entry && !entry.attached) takePlace(entry);
         if (release) entry.attached?.reader.release();

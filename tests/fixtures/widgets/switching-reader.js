@@ -47,14 +47,14 @@ const SwitchingReader = Html.component({
               .class("switch-split")
               .on("click", Message.SetMode({ mode: "split" }))
               .children("Split"),
-            ...model.threads.map((thread) =>
+            model.threads.map((thread) =>
               model.mode === "whole"
                 ? ThreadPart(h, {
                     key: `whole-${thread.key}`,
                     props: { kind: "thread", thread: thread.key, class: "whole-slot" },
                   })
                 : h.div.key(`split-${thread.key}`).children(
-                    ...thread.turns.map((turn) =>
+                    thread.turns.map((turn) =>
                       ThreadPart(h, {
                         key: `msg-${turn.key}`,
                         props: {

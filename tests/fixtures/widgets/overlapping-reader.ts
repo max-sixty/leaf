@@ -72,14 +72,14 @@ const OverlappingReader = Html.component({
             ),
           )
           .children(
-            ...LAYOUTS.map((layout) =>
+            LAYOUTS.map((layout) =>
               h.button
                 .key(layout)
                 .attr("data-layout", layout)
                 .on("click", Message.Lay({ layout }))
                 .children(layout),
             ),
-            ...parts,
+            parts,
           ),
       ),
     );

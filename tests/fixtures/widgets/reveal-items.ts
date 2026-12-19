@@ -67,14 +67,14 @@ const Items = Html.component({
     drawRoot(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
-          ...["a", "b"].map((item) =>
+          ["a", "b"].map((item) =>
             h.button
               .key(`show-${item}`)
               .attr("data-show", item)
               .on("click", ItemsMsg.Show({ item, shown: null }))
               .children(`Item ${item}`),
           ),
-          ...[1, 2, 3, 4].map((part) =>
+          [1, 2, 3, 4].map((part) =>
             h.p
               .key(`${model.item}-${part}`)
               .attr("data-item", model.item)

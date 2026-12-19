@@ -213,22 +213,6 @@ TOUCH_ONLY = UNLINKED | {
     "description": "A widget whose module throws on a device with touch input.",
     "example": '<lf-touch-only id="example"></lf-touch-only>',
 }
-TOUCH_ONLY_MODULE = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-if (matchMedia('(pointer: coarse)').matches) throw new Error('This module refuses touch');
-const TouchOnly = Html.component({
-  name: 'TouchOnly',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.span.children('Drawn without touch.'))),
-});
-export default defineWidget('lf-touch-only', TouchOnly);
-"""
 
 
 @pytest.mark.parametrize("touch", [False, True])

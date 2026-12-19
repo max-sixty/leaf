@@ -7,7 +7,11 @@ from html import escape
 
 import pytest
 from in_page import controls_rings
-from interact_support import append_carried_log_record, element_declaration
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    element_declaration,
+)
 from journeys.test_render_controls import seen_stop
 from PIL import Image
 from playwright.sync_api import expect
@@ -325,46 +329,7 @@ def _button_pairs(serve):
             "lf-button-pairs": element_declaration("lf-button-pairs", upgrade=True)
         },
         layer_widgets={
-            "lf-button-pairs.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAction } from '/runtime/lib/controls.js';
-
-const MountPairs = Mount.make(
-  'test/ButtonPairsMount',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      for (const [id, role, icon] of [
-        ['quiet-back', 'symbol', 'previous'],
-        ['quiet-next', 'symbol', 'next'],
-        ['plain-back', 'word'],
-        ['plain-next', 'word'],
-        ['mode-on', 'word'],
-        ['mode-off', 'word'],
-      ]) {
-        const button = offerAction(role, '', id, { action: icon });
-        button.id = id;
-        if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
-        node.append(button);
-      }
-      return Component.noop;
-    }),
-);
-
-const ButtonPairs = Html.component({
-  name: 'ButtonPairs',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(MountPairs({})))),
-});
-
-export default defineWidget('lf-button-pairs', ButtonPairs);
-"""
+            "lf-button-pairs.js": (WIDGET_FIXTURES / "button-pairs.js").read_text()
         },
     )
 

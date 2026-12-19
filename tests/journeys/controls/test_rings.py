@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from interact_support import element_declaration
+from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
@@ -46,122 +46,9 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
             ),
             layer_registry={"lf-shadow-focus": declaration},
             layer_widgets={
-                "lf-shadow-focus.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-import { offerAction } from '/runtime/lib/controls.js';
-if (!customElements.get('ring-select')) {
-  customElements.define('ring-select', class extends HTMLElement {
-    constructor() {
-      super();
-      this.value = 'first';
-      this._open = false;
-    }
-    connectedCallback() {
-      if (this.shadowRoot) return;
-      const root = this.attachShadow({ mode: 'open' });
-      const style = document.createElement('style');
-      style.textContent = `
-        [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-border); }
-        [part~="combobox"] :is(input, button) { outline: none; }
-        [part~="combobox"]:has(:focus-visible) {
-          outline: var(--lf-focus-ring);
-          outline-offset: var(--lf-focus-ring-inset);
-        }
-        [part~="listbox"] { display: flex; flex-direction: column; margin-top: 4px; }
-        [part~="listbox"][hidden] { display: none; }
-      `;
-      const comboboxWrap = document.createElement('div');
-      comboboxWrap.setAttribute('part', 'combobox');
-      const input = document.createElement('input');
-      input.setAttribute('role', 'combobox');
-      input.value = 'First route';
-      input.addEventListener('beforeinput', event => event.preventDefault());
-      const clear = document.createElement('button');
-      clear.type = 'button';
-      clear.setAttribute('part', 'clear-button');
-      clear.textContent = 'Clear';
-      comboboxWrap.append(input, clear);
-      const listbox = document.createElement('div');
-      listbox.setAttribute('part', 'listbox');
-      listbox.setAttribute('role', 'listbox');
-      listbox.hidden = true;
-      listbox.append(document.createElement('slot'));
-      root.append(style, comboboxWrap, listbox);
-      const options = () => [...this.querySelectorAll('[role="option"]')];
-      const show = () => {
-        this._open = true;
-        listbox.hidden = false;
-        const current = options().find(el => el.dataset.value === this.value) ?? options()[0];
-        current?.focus({ focusVisible: true });
-      };
-      const hide = () => {
-        this._open = false;
-        listbox.hidden = true;
-        input.focus({ focusVisible: true });
-      };
-      input.addEventListener('click', () => (this._open ? hide() : show()));
-      clear.addEventListener('click', () => {
-        this.value = null;
-        input.value = '';
-        input.focus({ focusVisible: true });
-      });
-      this.addEventListener('keydown', event => {
-        if (!this._open) return;
-        const list = options();
-        const index = list.indexOf(event.target);
-        if (event.key === 'ArrowDown' && index >= 0) {
-          event.preventDefault();
-          list[Math.min(index + 1, list.length - 1)]?.focus();
-        } else if (event.key === 'Enter' && index >= 0) {
-          event.preventDefault();
-          this.value = list[index].dataset.value;
-          input.value = list[index].textContent;
-          hide();
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          hide();
-        }
-      });
-    }
-  });
-}
-const StageShadow = Mount.make('StageShadow', {}, (node) =>
-  Effect.sync(() => {
-    const style = document.createElement('style');
-    style.textContent = `
-      ring-select [role="option"] {
-        padding: 4px 8px;
-        --lf-ring-at: var(--lf-focus-ring-inset);
-      }
-    `;
-    const select = document.createElement('ring-select');
-    for (const [value, label] of [['first', 'First route'], ['second', 'Second route']]) {
-      const option = document.createElement('div');
-      option.tabIndex = -1;
-      option.setAttribute('role', 'option');
-      option.dataset.value = value;
-      option.textContent = label;
-      select.append(option);
-    }
-    // A widget's own control in its shadow tree, built by role as a widget builds one.
-    shadowStage(node, [style, offerAction('word', '', 'Shadow button'), select]);
-    return Component.noop;
-  }),
-);
-const ShadowFocus = Html.component({
-  name: 'lf-shadow-focus',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageShadow()))),
-});
-export default defineWidget('lf-shadow-focus', ShadowFocus);
-"""
+                "lf-shadow-focus.js": (
+                    WIDGET_FIXTURES / "shadow-ring-select.js"
+                ).read_text()
             },
         ),
     )

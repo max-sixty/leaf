@@ -9,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import render_pages
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     declare_on_page,
     element_declaration,
@@ -3784,50 +3785,9 @@ def test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rule
             ),
             layer_registry={"lf-own-controls": declaration},
             layer_widgets={
-                "lf-own-controls.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(`@layer lf-base {
-  @layer library { .library { font: 18px Georgia; } }
-  .own { font: 20px Georgia; }
-}`);
-
-const StageControls = Mount.make(
-  'test/OwnControlsStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-own-controls');
-      if (!host) return Component.noop;
-      const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
-      root.adoptedStyleSheets = [sheet];
-      shadowStage(host, ['bare', 'own', 'library'].map((name) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = name;
-        button.textContent = name;
-        return button;
-      }));
-      return Component.noop;
-    }),
-);
-
-const OwnControls = Html.component({
-  name: 'OwnControls',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageControls({})))),
-});
-
-export default defineWidget('lf-own-controls', OwnControls);
-"""
+                "lf-own-controls.js": (
+                    WIDGET_FIXTURES / "own-controls-stage.js"
+                ).read_text()
             },
         ),
     )

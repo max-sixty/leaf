@@ -19,6 +19,7 @@ from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     TOKEN,
+    WIDGET_FIXTURES,
     append_carried_log_record,
     check,
     claim_page,
@@ -604,12 +605,7 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
         json.dumps({"lf-local-draft": shipped["lf-draft"]})
     )
     (overlay / "widgets" / "lf-local-draft.js").write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        'const View = Html.component({ name: "lf-local-draft", props: Schema.Struct(widgetProps), '
-        "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
-        'export default defineWidget("lf-local-draft", View);\n'
+        (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
     )
     assert (
         CliRunner()

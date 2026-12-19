@@ -20,7 +20,7 @@ import {
   widgetOutletsAtom,
   seatedIn,
 } from "/runtime/records/thread/outlets.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
@@ -82,7 +82,7 @@ function offeredOutlet(owner, { datum = null, hold = null } = {}) {
 }
 // Place `threads` and the comment box on `draft` as the page stands.
 const placeOnPage = (threads, pending = null) => {
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   placeThreads({ threads, pending, saved: [] });
 };
 

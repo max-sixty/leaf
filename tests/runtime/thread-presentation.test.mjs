@@ -10,7 +10,7 @@ import {
 } from "./seated-threads.mjs";
 
 import { readAtom } from "/runtime/base/state-atom.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
@@ -29,7 +29,7 @@ import {
 } from "/runtime/records/thread/anchor-placement.js";
 
 applicationState.identify(1);
-setAnchoringReady(true);
+pageScriptsRan.set(true);
 
 // Each reading the server sends is newer than the last.
 let taken = 0;

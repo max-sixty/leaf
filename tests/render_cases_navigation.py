@@ -6,6 +6,7 @@ import re
 from contextlib import contextmanager
 
 from click.testing import CliRunner
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -1010,73 +1011,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 """,
 )
 
-DATA_PROJECTION_MODULE = """
-import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, drawRoot, ShowFailure, widgetProps } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-import { valueDigest } from '/runtime/lib/digest.js';
-
-const tokens = new WeakMap();
-const tokenFor = (value) => {
-  if (value === null || typeof value !== 'object') return value;
-  let token = tokens.get(value);
-  if (!token) tokens.set(value, (token = Equal.byReferenceUnsafe({ value })));
-  return token;
-};
-
-const FeedMessage = UiSchema.TaggedEnum({
-  Failed: { token: Schema.Any, reason: Schema.Defect() },
-});
-const ShowFeed = Mount.makeStream(
-  'test/FeedShown',
-  { args: { token: Schema.Any } },
-  (host, _initial, changes) =>
-    Stream.map(changes, ({ token }) => {
-      const value = token && typeof token === 'object' ? token.value : token;
-      host.value = value;
-      try {
-        host.show?.(value);
-        return Component.noop;
-      } catch (reason) {
-        return FeedMessage.Failed({ token, reason });
-      }
-    }),
-);
-
-const Feed = Html.component({
-  name: 'Feed',
-  props: Schema.Struct({
-    ...widgetProps,
-    value: Schema.optional(Schema.Any),
-  }),
-  model: Schema.Struct({ failed: Schema.NullOr(FeedMessage.cases.Failed) }),
-  message: FeedMessage,
-}).make({
-  init: () => ({ failed: null }),
-  update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
-  view: (h, { failed }) => {
-    const value = h.props.value?.value ?? null;
-    const rows = Array.isArray(value) ? value : [];
-    const token = tokenFor(value);
-    return drawRoot(h, (root) => root
-      .onMount(ShowFeed({ token }))
-      .children(
-        failed?.token === token && ShowFailure(h, { props: { reason: failed.reason } }),
-        ...rows.map(({ key, value: words }) =>
-          h.p
-            .key(key)
-            .attrs(datumMarks(key, h.props.value?.origin ? { source: h.props.value.origin.source, value: valueDigest(words) } : null))
-            .children(
-              words,
-              h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
-            ),
-        ),
-      ));
-  },
-});
-
-export default defineWidget('lf-feed', Feed);
-"""
+DATA_PROJECTION_MODULE = (WIDGET_FIXTURES / "data-feed.js").read_text()
 
 
 def _source_reading(page_dir, source):

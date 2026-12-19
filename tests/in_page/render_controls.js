@@ -202,6 +202,12 @@ const focusLog = ()           => {
   return log;
 };
 
+/** Move the user onto `element`, as a page's own script may with no input from the
+ *  user (`focusDestination`). */
+export function moveOnto(element         )       {
+  focusDestination(element, "move");
+}
+
 /** In the sample's page, move to and reveal its controls, then open and close its
  *  dialog and its popover, as its own script may with no input from the user. */
 export function moveWithoutInput()       {

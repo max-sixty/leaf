@@ -5,6 +5,7 @@ import re
 
 import pytest
 from in_page import projection_revision_patches, widget_verbs
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
@@ -1174,22 +1175,8 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     expect(page.locator("#tp-notes")).to_be_visible()
 
 
-DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const DrawnData = Html.component({
-  name: 'DrawnData',
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.NullOr(Schema.String)) }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')))),
-});
-
-export default defineWidget('lf-drawn-data', DrawnData);"""
+# A data widget that draws its source and, in an `<output>`, the value read from it.
+DRAWN_DATA = (WIDGET_FIXTURES / "drawn-data.js").read_text()
 
 
 def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve):
@@ -1229,41 +1216,8 @@ def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve
     expect(page.locator("#dd output")).to_have_text("two")
 
 
-GRIPPED = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const AttachGrip = Mount.make(
-  'test/GrippedShadow',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-gripped');
-      if (!host || host.shadowRoot) return Component.noop;
-      const root = host.attachShadow({ mode: 'open' });
-      const button = document.createElement('button');
-      button.dataset.lfCarry = 'grip';
-      button.textContent = 'Move';
-      root.append(button, document.createElement('slot'));
-      return Component.noop;
-    }),
-);
-
-const Gripped = Html.component({
-  name: 'Gripped',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachGrip({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-gripped', Gripped);"""
+# A widget whose module draws a Move grip in its own shadow root, beside its words.
+GRIPPED = (WIDGET_FIXTURES / "shadow-grip.js").read_text()
 
 
 def test_a_revision_of_a_widget_leaves_the_user_on_the_grip_its_module_drew(

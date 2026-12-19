@@ -10,7 +10,11 @@ command writes it.
 import pytest
 from click.testing import CliRunner
 from in_page import plain_elements
-from interact_support import append_carried_log_record, append_command
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    append_command,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -493,25 +497,6 @@ WORKER = {
         },
     }
 }
-WORKER_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const PlainWorker = Html.component({
-  name: "PlainWorker",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const state = h.props.state?.state;
-    const text = `${state?.value ?? ""}: ${state?.detail?.text ?? "no report yet"}`;
-    return drawRoot(h, (root) => root.children(h.output.children(text)));
-  },
-});
-
-export default defineWidget("lf-plain-worker", PlainWorker);"""
 
 
 def roster(serve):
@@ -522,7 +507,9 @@ def roster(serve):
                 "Roster", '<lf-plain-worker id="wren" state="idle"></lf-plain-worker>'
             ),
             layer_registry=WORKER,
-            layer_widgets={"lf-plain-worker.js": WORKER_MODULE},
+            layer_widgets={
+                "lf-plain-worker.js": (WIDGET_FIXTURES / "plain-worker.js").read_text()
+            },
         )
     )
 

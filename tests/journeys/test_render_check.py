@@ -33,6 +33,7 @@ from browser.test_render_check import (
 )
 from in_page import render_check, restore_cases
 from interact_support import (
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -927,37 +928,7 @@ def test_the_render_check_reads_widgets_in_the_page_and_in_replies_alike(
     package = tmp_path / ".leaf"
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Paint = Html.component({\n"
-        '  name: "lf-paint",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) => root.children(\n"
-        "      h.svg\n"
-        '        .attr("width", "160")\n'
-        '        .attr("height", "80")\n'
-        '        .attr("viewBox", "0 0 160 80")\n'
-        "        .children(\n"
-        "          h.rect\n"
-        '            .attr("data-id", "missing")\n'
-        '            .attr("width", "70")\n'
-        '            .attr("height", "70")\n'
-        '            .attr("fill", "var(--accent-glow)"),\n'
-        "          h.rect\n"
-        '            .attr("x", "80")\n'
-        '            .attr("width", "70")\n'
-        '            .attr("height", "70")\n'
-        '            .attr("fill", "var(--diagram-safe)"),\n'
-        "        ),\n"
-        "    )),\n"
-        "});\n"
-        'export default defineWidget("lf-paint", Paint);\n'
+        (WIDGET_FIXTURES / "generated-paint.js").read_text()
     )
     source = leaf_page(
         "widgets in the page and in replies",

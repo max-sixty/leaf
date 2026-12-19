@@ -19,6 +19,7 @@ from in_page import (
     thread_reading,
 )
 from interact_support import (
+    WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
     response_reference,
@@ -3926,36 +3927,7 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
             }
         },
         layer_widgets={
-            "lf-decoration.js": """
-                import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-                import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-                const FillDecoration = Mount.make(
-                  'test/DecorationFill',
-                  { args: {} },
-                  (node) =>
-                    Effect.sync(() => {
-                      node.innerHTML = `
-                        <p data-lf-gen>Generated caption.</p>
-                        <svg id="decoration-icon" data-lf-gen viewBox="0 0 20 20"
-                             width="40" height="40"><path d="M2 18L18 2" /></svg>`;
-                      return Component.noop;
-                    }),
-                );
-
-                const Decoration = Html.component({
-                  name: 'Decoration',
-                  props: Schema.Struct(widgetProps),
-                  model: Schema.Null,
-                  message: Schema.Never,
-                }).make({
-                  init: () => null,
-                  update: {},
-                  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(FillDecoration({})))),
-                });
-
-                export default defineWidget('lf-decoration', Decoration);
-            """
+            "lf-decoration.js": (WIDGET_FIXTURES / "decoration.js").read_text()
         },
     )
     _publish(serve.page_dir, 2, second, "New route and map")
@@ -5676,44 +5648,7 @@ LATE_STAGE = {
     "shadow": True,
     "example": '<lf-late-stage id="example"><p>Words.</p></lf-late-stage>',
 }
-LATE_STAGE_MODULE = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const AttachStage = Mount.make(
-  'test/LateStageAttach',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-late-stage');
-      if (host) {
-        host.stage = () => {
-          const authored = node.querySelector('[data-lf-authored]') ?? node;
-          shadowStage(host, [...authored.childNodes]);
-        };
-      }
-      return Component.noop;
-    }),
-);
-
-const LateStage = Html.component({
-  name: 'LateStage',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(AttachStage({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-late-stage', LateStage);
-"""
+LATE_STAGE_MODULE = (WIDGET_FIXTURES / "late-stage.js").read_text()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -7250,41 +7185,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
 # A widget whose words read as the page's prose (`verbatim`), staged in a
 # declared shadow tree as it connects.
 VERBATIM_STAGE = {**LATE_STAGE, "verbatim": True}
-STAGED_ON_CONNECT = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageNow = Mount.make(
-  'test/StagedOnConnect',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-late-stage');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const StagedOnConnect = Html.component({
-  name: 'StagedOnConnect',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-late-stage', StagedOnConnect);
-"""
+STAGED_ON_CONNECT = (WIDGET_FIXTURES / "stage-at-connect.js").read_text()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

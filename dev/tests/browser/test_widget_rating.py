@@ -24,48 +24,7 @@ REGISTRY = {
     },
 }
 
-RATING_WIDGET = """import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, RecordAction, widgetProps } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
-
-const VALUES = ["1", "2", "3", "4", "5"];
-const Message = UiSchema.TaggedEnum({ Rate: { value: Schema.String } });
-
-const Rating = Html.component({
-  name: "Rating",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({}),
-  message: Message,
-}).make({
-  init: () => ({}),
-  update: {
-    Rate: ($, { value }) =>
-      $.run(
-        RecordAction.make({
-          verb: "rate",
-          detail: { value },
-          says: `Rated ${value} of 5`,
-        }).pipe(Command.asNoop),
-      ),
-  },
-  view: (h) => {
-    const rate = h.props.state?.rate;
-    return drawRoot(h, (root) => root.class("ratings").children(
-      VALUES.map((value) =>
-        h.button
-          .attrs(pressAttributes("answer"))
-          .attr("data-lf-part", `rate:${value}`)
-          .attr("aria-pressed", String(rate?.value === value))
-          .attr("aria-disabled", String(!rate?.available))
-          .on("click", Message.Rate({ value }))
-          .children(value),
-      ),
-    ));
-  },
-});
-
-export default defineWidget("lf-rating", Rating);
-"""
+RATING_WIDGET = (ROOT / "tests/fixtures/widgets/design-rating.js").read_text()
 
 
 def test_widget_rating_operates_saved_page_copy(tmp_path):

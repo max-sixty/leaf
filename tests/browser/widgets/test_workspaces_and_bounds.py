@@ -5,6 +5,7 @@ import re
 
 import pytest
 from in_page import reading_regions, shown_geometry, widgets_workspaces_and_bounds
+from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
@@ -1544,18 +1545,7 @@ def test_a_log_a_widget_bounds_under_a_slow_provider_opens_at_its_end(browser, s
     """A widget whose provider is yet to be built draws its log at once, and a log bounded
     at its end shows its newest entry in the first frame it is drawn in, rather than its
     first entries until the provider is built and then a jump."""
-    module = """import {Component, Effect, Html, Layer, Schema} from '/vendor/effect-ui.js';
-import {defineWidget, drawRoot, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
-const Log = Html.component({
-  name: 'SlowLog', props: Schema.Struct(widgetProps), model: Schema.Null,
-  message: Schema.Never,
-}).make({init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(
-  h.div.attr('id', 'log')
-    .style({'max-block-size': '120px', overflow: 'auto'})
-    .pipe(asReadingRegion({name: '', bound: 'end'}))
-    .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))))});
-export default defineWidget('lf-slow-log',
-  Log.pipe(Component.provide(Layer.effectDiscard(Effect.promise(() => window.lfBuilt)))));"""
+    module = (WIDGET_FIXTURES / "slow-provider-log.js").read_text()
     entry = {
         "description": "A log under a provider that takes a while to build.",
         "attributes": {"properties": {}, "required": ["id"]},

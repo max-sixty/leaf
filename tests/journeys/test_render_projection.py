@@ -9,6 +9,7 @@ from click.testing import CliRunner
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -668,57 +669,7 @@ def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
 
     module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
     module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text(
-        """\
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
-
-const MarkSettled = Mount.make("MarkSettled", {}, (node) =>
-  Effect.gen(function* () {
-    const host = node.closest("lf-trial");
-    if (!host) return Component.noop;
-    const mark = () => {
-      if (host.isConnected) keeps(host, "data-lf-state", "shelve");
-    };
-    if (document.body.dataset.lfPresented === "1") {
-      mark();
-      return Component.noop;
-    }
-    const observer = new MutationObserver(() => {
-      if (document.body.dataset.lfPresented !== "1") return;
-      observer.disconnect();
-      mark();
-    });
-    observer.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["data-lf-presented"],
-    });
-    yield* Effect.never.pipe(
-      Effect.ensuring(Effect.sync(() => observer.disconnect())),
-    );
-    return Component.noop;
-  }),
-);
-
-const Trial = Html.component({
-  name: "lf-trial",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: "contents" })
-      .onMount(MarkSettled())
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget("lf-trial", Trial);
-"""
-    )
+    module.write_text((WIDGET_FIXTURES / "false-settlement-trial.js").read_text())
     stamp_page(
         serve.page_dir,
         (serve.page_dir / "index.html")

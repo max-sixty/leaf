@@ -1,7 +1,6 @@
-/* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
+/* Registry loading and dynamic widget imports. */
 import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
-import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import {
@@ -10,17 +9,9 @@ import {
   runtimeResource,
 } from "../state/context.js";
 import { adoptRegistry, registry } from "../state/registry.js";
-import {
-  applicationState,
-  readApplication,
-  whenApplicationPresented,
-} from "../state/semantic-state.js";
+import { applicationState, readApplication } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
-import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
-import { watchMediaImages } from "./media.js";
-import { runHeadScripts } from "./leaf-root.js";
-import { watchNativeContent } from "./native-content.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
@@ -33,9 +24,9 @@ const widgetUrl = (tag: string) =>
     : runtimeResource(`/widgets/${tag}.js`);
 
 // A widget's component, the `export default` of its module, which loads the first time
-// a seat draws the tag. Its type names no requirements: `defineWidget` admits only Leaf's
-// services, which each seat's Layer provides, the document's `AtomRegistry`, and an
-// ancestor widget's shares.
+// a seat draws the tag. Its type names no requirements, as this module stands below the
+// services `defineWidget` admits; the seat that draws it names those its own Layer
+// provides (host/widget-seat.js, `SeatedWidget`).
 type Widget = Component.Mountable.Members<any, any, never>;
 
 const loadWidget = (tag: string) =>
@@ -110,27 +101,3 @@ export const prepareDocument = (captured: InitialSource) =>
     drawDescriptors(descriptors);
     return true;
   });
-
-/** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, and attach native watchers. A page script that writes code dresses it
- *  itself (`dressCode` in widget-api.js), as a widget's own draw does. */
-export async function upgradeWidgets({
-  initialDocument,
-  buildReactBox,
-  afterScripts,
-}: {
-  initialDocument: InitialSource;
-  buildReactBox: () => void;
-  afterScripts?: (() => void) | undefined;
-}) {
-  getService(ServerClient).revealLayer();
-  buildReactBox();
-  await whenApplicationPresented();
-  if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
-  afterScripts?.();
-  watchNativeContent();
-  watchMediaImages();
-  watchRootHeaders();
-  await whenApplicationPresented();
-  return true;
-}

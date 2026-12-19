@@ -23,7 +23,7 @@ import {
   coreServicesLayer,
   mountDocument,
 } from "./runtime/document-root.js";
-import { buildPageSource } from "./runtime/records/leaf-root.js";
+import { buildPageSource, runHeadScripts } from "./runtime/records/leaf-root.js";
 import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
@@ -37,11 +37,10 @@ import {
 
 } from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer, getService } from "./runtime/base/document-context.js";
-import {
-  prepareDocument,
-  upgradeWidgets,
-  warmWidgetModules,
-} from "./runtime/records/widget-loader.js";
+import { prepareDocument, warmWidgetModules } from "./runtime/records/widget-loader.js";
+import { watchNativeContent } from "./runtime/records/native-content.js";
+import { watchMediaImages } from "./runtime/records/media.js";
+import { watchRootHeaders } from "./runtime/dom/root-headers.js";
 import {
   markPagePresented,
   markPageUpgraded,
@@ -66,7 +65,6 @@ import {
   presentationStanding,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import {
   Atom,
@@ -82,12 +80,17 @@ import {
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
-import { placeAgain } from "./runtime/records/thread/anchor-placement.js";
 
 import { takeInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 import { leafIconLayer } from "./runtime/panel/panel-host.js";
+import {
+
+  noMarginChrome,
+} from "./runtime/annotations/margin-chrome.js";
+
+import { hiddenLeafIconLayer } from "./runtime/readings/authored-tree.js";
 import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
@@ -241,16 +244,20 @@ async function boot() {
       app.layer,
       seatLayer.pipe(Layer.provide(app.layer)),
     );
-    // The overlay's margin chrome (annotations/margin-chrome.js) draws threads, so it
-    // needs what the app provides, the seats of their messages' widgets included.
-    const appWithSeats = app.overlay
-      ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
-      : withSeats;
-    const rootLayer = Layer.mergeAll(
-      appWithSeats,
-      AgeElement,
-      ...(offlineInteractive ? [] : [leafIconLayer]),
-    ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
+    // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
+    // the page's annotations, which draws threads and so needs what the app provides,
+    // the seats of their messages' widgets included, and none elsewhere. Each branch of
+    // a Feature's choice is held to providing it, which a union of the two would hide.
+    const margin = (
+      app.overlay ? app.overlay.chrome.pipe(Layer.provide(withSeats)) : noMarginChrome
+    )                                                    ;
+    // An export has no panel for Leaf's icon to open, so it draws the icon hidden.
+    const icon = (
+      offlineInteractive ? hiddenLeafIconLayer : leafIconLayer
+    )                                                       ;
+    const rootLayer = Layer.mergeAll(withSeats, margin, AgeElement, icon).pipe(
+      Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
+    );
     const { version, aim, pageGeometry, designMode, anchorTravel } = app;
     let chrome                                     ;
 
@@ -514,18 +521,21 @@ async function boot() {
       // Measure any sticky page header before widget modules fetch so workspace views
       // fill the exact remaining viewport height from first paint.
       readDocumentHeaders();
-      const upgraded = await upgradeWidgets({
-        initialDocument: captured,
-        buildReactBox: () =>
-          offlineInteractive
-            ? undefined
-            : reactions.buildReactBox({
-                withdrawReaction: app.withdraw,
-                postReaction: app.post,
-              }),
-        afterScripts: reapplyCarry,
-      });
-      if (!upgraded) return;
+      serverClient.revealLayer();
+      if (!offlineInteractive)
+        reactions.buildReactBox({
+          withdrawReaction: app.withdraw,
+          postReaction: app.post,
+        });
+      // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
+      // values a reload carried go onto the controls they drew.
+      await runHeadScripts(captured.scripts);
+      reapplyCarry?.();
+      watchNativeContent();
+      watchMediaImages();
+      watchRootHeaders();
+      // The page as its scripts leave it, every widget they changed drawn.
+      await whenApplicationPresented();
       // Read native document layout and subscribe annotations to its later changes.
       openDocumentLayout({
         onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
@@ -536,17 +546,10 @@ async function boot() {
       }
       announcePageInterface();
       landFragment();
-      // Comments name the shown document, not the private history still loading. Its
-      // widgets and words are now settled; prepare the anchor-dependent chrome before
-      // opening keyboard capture, so malformed coordinates never become controls.
-      setAnchoringReady(true);
-      try {
-        placeAgain();
-        await whenApplicationPresented();
-      } catch (error) {
-        setAnchoringReady(false);
-        throw error;
-      }
+      // Anchoring opened as the page's scripts ran, and placement placed every anchor
+      // then (records/thread/anchor-placement.js); the page counts as upgraded once what
+      // that, and the steps above, drew stands.
+      await whenApplicationPresented();
       refuseBareText();
       markPageUpgraded();
       // Restoring an editor requires a visible destination. Its placement certifies

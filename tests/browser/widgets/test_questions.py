@@ -6,7 +6,7 @@ import re
 
 import pytest
 from in_page import landing
-from interact_support import append_carried_log_record
+from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CURRENT_QUESTION,
@@ -926,45 +926,7 @@ def test_the_question_itself_binds_each_contributed_action(browser, serve):
 
 # A widget that asks a question with three answers, by 1, 2 and 3 wherever the user is
 # in it, and has a command of its own by 3 on its Inspect button.
-DIGIT_PROBE = """\
-import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-
-const Message = UiSchema.TaggedEnum({ Ran: { what: Schema.String } });
-
-const DigitProbe = Html.component({
-  name: 'DigitProbe',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Array(Schema.String),
-  message: Message,
-}).make({
-  init: () => [],
-  update: { Ran: ($, { what }) => [...$.model, what] },
-  view: (h, ran) =>
-    drawRoot(h, (root) => root.children(withKeys(
-      h,
-      {
-        title: 'Inspect control',
-        rows: [
-          ...['1', '2', '3'].map((digit) => ({
-            id: `probe.answer-${digit}`, title: `Answer ${digit}`, decision: true,
-            contextKeys: [digit], message: Message.Ran({ what: `answer ${digit}` }),
-          })),
-          { id: 'probe.local-three', keys: ['3'], title: 'Run the local third command',
-            message: Message.Ran({ what: 'local three' }) },
-        ],
-      },
-      (keys) =>
-        h.div.style({ display: 'contents' }).children(
-          keys.scope(h.button.attrs(offerAttributes('button', ''))).children('Inspect'),
-          h.output.attrs(offerAttributes('output', '')).children(ran.join(', ')),
-        ),
-    ))),
-});
-
-export default defineWidget('lf-keyboard-probe', DigitProbe);
-"""
+DIGIT_PROBE = (WIDGET_FIXTURES / "digit-answer-probe.js").read_text()
 
 
 def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve):

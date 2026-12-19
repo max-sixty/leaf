@@ -437,7 +437,7 @@ const DismissMap = UiCommand.make(
  *  the act the item carries, which may open a thread or a question of its own. The
  *  application provides it from the owners that run the acts and the margin
  *  (`pressMapItemLayer`). */
-export class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
+class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
   args: {
     item: ItemSchema,
     entry: EntrySchema,

@@ -5096,6 +5096,65 @@ test("the render check's replay draws every widget's state again and waits for w
   }
 });
 
+test("the render check's replay waits for a widget that holds the page a flush after its copy arrives", async () => {
+  const { replayStates, replayDrawn } =
+    await import("../../src/leaf/source/render-probes/replay.js");
+  /** @type {PromiseWithResolvers<void>[]} */
+  const drawings = [];
+  const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
+  // Its update answers a new copy with a Command, whose answer places the `Busy` in the
+  // next flush.
+  const Start = Command.make("test/StartCopy", {}, () =>
+    Effect.succeed(Copy.Started()),
+  );
+  const Finish = Command.make("test/FinishCopy", {}, () =>
+    Effect.promise(async () => {
+      const drawing = Promise.withResolvers();
+      drawings.push(drawing);
+      await drawing.promise;
+      return Copy.Drew();
+    }),
+  );
+  const Late = Html.component({
+    name: "LateCopy",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ drawing: Schema.Boolean }),
+    message: Copy,
+  }).make({
+    init: () => ({ drawing: false }),
+    onPropsChange: (props, previous) =>
+      props.state === previous.state ? undefined : Copy.Arrived(),
+    update: {
+      Arrived: ($) => $.run(Start.make()),
+      Started: ($) => $.evolve({ drawing: true }).run(Finish.make()),
+      Drew: ($) => $.evolve({ drawing: false }),
+    },
+    view: (h, { drawing }) =>
+      drawRoot(h, (root) =>
+        root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
+      ),
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, Late, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+  const id = `late-${tags}`;
+  pushWidgetState({ [id]: "ship" });
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await settled();
+    await whenApplicationPresented();
+
+    replayStates();
+    await settled();
+    assert.equal(drawings.length, 1);
+    assert.equal(replayDrawn(), false);
+    drawings[0]?.resolve();
+    while (!replayDrawn()) await settled();
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("removing a held Seat and remounting the same identity without a hold renders cleanly", async () => {
   const Held = Html.component({
     name: "HeldReuse",

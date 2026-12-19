@@ -14,6 +14,7 @@ from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
+    WIDGET_FIXTURES,
     add_test_widget,
     element_declaration,
     running_http_server,
@@ -145,36 +146,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     posted_events = []
     subscribe_clicked = []
     hidden_clicked = []
-    widget_source = """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-
-const ToggleWidget = Html.component({
-  name: 'ToggleWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Boolean,
-  message: Schema.TaggedStruct('Flip', {}),
-}).make({
-  init: () => false,
-  update: {
-    Flip: ($) => {
-      window.__widgetToggleClicked = true;
-      return $.set(!$.model);
-    },
-  },
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div.children(
-      h.button
-        .attr('type', 'button')
-        .attr('id', 'widget-view-toggle')
-        .attr('aria-pressed', String(h.model))
-        .on('click', { _tag: 'Flip' })
-        .children(h.model ? 'On' : 'Widget view toggle'),
-    ))),
-});
-
-export default defineWidget('lf-widget-toggle', ToggleWidget);
-"""
 
     def check_page(page, registry):
         def record_post(request):
@@ -609,7 +580,11 @@ export default defineWidget('lf-widget-toggle', ToggleWidget);
             layer_registry={
                 "lf-widget-toggle": element_declaration("lf-widget-toggle")
             },
-            layer_widgets={"lf-widget-toggle.js": widget_source},
+            layer_widgets={
+                "lf-widget-toggle.js": (
+                    WIDGET_FIXTURES / "registered-view-toggle.js"
+                ).read_text()
+            },
         ),
         {"width": 1200, "height": 900},
         3_000,
@@ -782,31 +757,6 @@ def test_preview_switch_exception_is_reported_through_render_revision(browser, s
     ), reading.failures
 
 
-# A module that draws an attribute of its own on its element.
-MOOD_WIDGET = """
-import {{ Html, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, drawAuthored, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
-
-const MoodWidget = Html.component({{
-  name: 'MoodWidget',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .attr('mood', 'calm')
-        .attr('translate', 'no')
-        .children(drawAuthored(h, h.props.children ?? []))),
-}});
-
-export default defineWidget('{tag}', MoodWidget);
-"""
-
-
 def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
     browser, serve
 ):
@@ -828,7 +778,10 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
                 ),
             ),
             layer_registry=boxes,
-            layer_widgets={f"{tag}.js": MOOD_WIDGET.format(tag=tag) for tag in boxes},
+            layer_widgets={
+                f"{tag}.js": (WIDGET_FIXTURES / "mood-writer.js").read_text()
+                for tag in boxes
+            },
         ),
         served_timeout_ms=3000,
     )
@@ -1463,36 +1416,7 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
                 }
             },
             layer_widgets={
-                "lf-staged.js": """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const Stage = Mount.make(
-  'test/GateStaged',
-  { args: {} },
-  (host) =>
-    Effect.sync(() => {
-      shadowStage(host, [...host.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const Staged = Html.component({
-  name: 'GateStaged',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(Stage({})).children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget('lf-staged', Staged);
-"""
+                "lf-staged.js": (WIDGET_FIXTURES / "shadow-staged.js").read_text()
             },
         ),
         wait_until="load",
@@ -1572,8 +1496,6 @@ def test_page_navigation_reports_a_recurring_resize_notice(browser, serve):
     ]
 
 
-# A widget with a recorded value, whose drawing throws once its state is set again as
-# an equal copy, as the render check's replay sets it (render-probes/replay.js).
 REPLAY_THROWS = {
     "lf-replay-throws": {
         "description": "A widget that throws when its state is set again.",
@@ -1592,28 +1514,6 @@ REPLAY_THROWS = {
         },
     }
 }
-REPLAY_THROWS_MODULE = """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-let first;
-function replayProjection(state) {
-  if (first === undefined) first = state;
-  else if (state !== first) throw new TypeError("replay rejected");
-  return String(state?.state?.value ?? "none");
-}
-
-const ReplayThrows = Html.component({
-  name: "ReplayThrows",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.output.children(replayProjection(h.props.state)))),
-});
-
-export default defineWidget("lf-replay-throws", ReplayThrows);"""
 
 
 def test_replay_findings_keep_the_throw_site(browser, serve):
@@ -1627,7 +1527,11 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
                 '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
             ),
             layer_registry=REPLAY_THROWS,
-            layer_widgets={"lf-replay-throws.js": REPLAY_THROWS_MODULE},
+            layer_widgets={
+                "lf-replay-throws.js": (
+                    WIDGET_FIXTURES / "replay-throws.js"
+                ).read_text()
+            },
         ),
     )
     expect(page.locator("#w")).to_have_attribute("data-lf-rendered", "")
@@ -1755,24 +1659,8 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
     """A callout whose module writes an attribute its declaration doesn't name, which
     the gate reads only once the page has replayed its state (`undeclared-attr`)."""
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
-    module.write_text(
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        "const Callout = Html.component({\n"
-        '  name: "CalloutMood",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.attr("mood", "unsettled").children(drawAuthored(h, h.props.children ?? [])),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
+    (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
+        (WIDGET_FIXTURES / "mood-writer.js").read_text()
     )
 
 
@@ -4884,26 +4772,14 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
 ):
     monkeypatch.chdir(tmp_path)
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
+    # A callout that labels itself from a helper module of the same project, which it
+    # imports by relative path.
     widgets = tmp_path / ".leaf" / "widgets"
-    (widgets / "callout-label.js").write_text(
-        'export const label = "project-owned helper";\n'
-    )
-    module = widgets / "lf-callout.js"
-    source = module.read_text()
-    runtime_import = 'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";'
-    assert source.count(runtime_import) == 1
-    source = source.replace(
-        runtime_import,
-        runtime_import + '\nimport { label } from "./callout-label.js";',
-    )
-    starter = "view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),"
-    assert source.count(starter) == 1
-    module.write_text(
-        source.replace(
-            starter,
-            'view: (h) => drawRoot(h, (root) => root.attr("data-helper", label).children(drawAuthored(h, h.props.children ?? []))),',
-        )
-    )
+    for module, fixture in [
+        ("lf-callout.js", "helper-label-callout.js"),
+        ("helper-label.js", "helper-label.js"),
+    ]:
+        (widgets / module).write_text((WIDGET_FIXTURES / fixture).read_text())
 
     url = serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     page = open_page(browser, url)
@@ -5011,31 +4887,7 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
     entries["lf-callout"]["shadow"] = True
     registry_path.write_text(json.dumps(entries, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
-        'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'const StageSpan = Mount.make("test/ClearanceCallout", { args: { text: Schema.String } }, (host, initial) =>\n'
-        "  Effect.sync(() => {\n"
-        "    const content = document.createElement('span');\n"
-        "    content.textContent = initial.text;\n"
-        "    shadowStage(host, [content]);\n"
-        "    return Component.noop;\n"
-        "  }),\n"
-        ");\n"
-        "const Callout = Html.component({\n"
-        '  name: "ClearanceCallout",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
+        (WIDGET_FIXTURES / "shadow-text-callout.js").read_text()
     )
     wide = "sideways words " * 30
     source = leaf_page(

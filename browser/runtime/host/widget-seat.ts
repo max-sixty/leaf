@@ -164,7 +164,11 @@ import {
   type DataMember,
   type InputReading,
 } from "./data.js";
-import { leafServicesLayer } from "./leaf-services.js";
+import {
+  leafServicesLayer,
+  type LeafServices,
+  type PressMark,
+} from "./leaf-services.js";
 import { SeatOutlets } from "../records/thread/outlets.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
@@ -204,7 +208,10 @@ const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Hand every seated widget an equal copy of its state, as the render check does to find
  *  one whose drawing builds on its last, and wait until the page stands presented with
- *  what they drew. */
+ *  what they drew. The wait starts past the flush that draws the copies, since a widget
+ *  can claim its region a flush later, as one whose `onPropsChange` issues a Command
+ *  that places a `Busy` does, or one among more than a hundred whose Commands Effect UI
+ *  starts after the first hundred. */
 export async function replayWidgets(): Promise<void> {
   documentRuntime.registry.update(replaysAtom, (n) => n + 1);
   await afterDraw(whenApplicationPresented);
@@ -994,6 +1001,12 @@ const retrying = (
     ? { attempt: model.attempt, failedProps }
     : { attempt: model.attempt + 1, failedProps: null };
 
+// A widget's component as the seat draws it: it may ask what `defineWidget` admits
+// (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
+// Leaf's services and the mark's press, which this names, so a seat that leaves one out
+// fails to type-check. The rest the widget takes from the tree it draws in.
+type SeatedWidget = Component.Lazy<any, any, LeafServices | PressMark>;
+
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each
 // drawing the widget's `<tag>` from what the seat computes for it (`root`), and
@@ -1052,7 +1065,7 @@ const SeatInner = Html.component({
   view: (h, model) => {
     const { ext, root, told } = h.props;
     const { node, authoredChildren } = ext;
-    const Widget = lazyWidgetFor(node.tag);
+    const Widget: SeatedWidget = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
         void Widget.preload();

@@ -93,8 +93,7 @@ import {
   marginReactionCommands,
   RaisedReactions,
 } from "./annotations/reactions.js";
-import type { OpenThread } from "./host/leaf-services.js";
-import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
+import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -112,7 +111,11 @@ import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
+import {
+  type AuthoredRequirements,
+  drawNodes,
+  flushSubscription,
+} from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
@@ -123,12 +126,7 @@ import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import {
-  DocumentConfig,
-  annotationMode,
-  offlineInteractive,
-  runtime,
-} from "./state/context.js";
+import { DocumentConfig, offlineInteractive, runtime } from "./state/context.js";
 import {
   AnchoredCommentBox,
   BoxStands,
@@ -157,7 +155,6 @@ import {
   PageMap,
   mapOpening,
   type MapOpening as Mapping,
-  type PressMapItem,
 } from "./panel/page-map-dialog.js";
 import {
   MediaKeys,
@@ -355,13 +352,11 @@ export const ChromeRoot = Html.component({
         // The margin's chrome, its thread card, which the overlay draws on a page whose
         // annotations it presents (annotations/margin-chrome.js), ahead of the chips and
         // dialogs it passes under.
-        annotationMode === "overlay"
-          ? MarginChrome.render(h, {
-              key: "margin",
-              props: {},
-              fallback: () => contents(h, []),
-            })
-          : null,
+        MarginChrome.render(h, {
+          key: "margin",
+          props: {},
+          fallback: () => contents(h, []),
+        }),
         // The margin's bars, the comparison's card and the gaps' stand-ins
         // (features/margin-bars.js), which every page draws, under the chips.
         MarginBars(h, { key: "bars" }),
@@ -743,24 +738,42 @@ const chromeCommands = Layer.mergeAll(
   captureAreaCommands,
 );
 
+/** The Layers the document's root provides itself as the page shows: the chrome's
+ *  Commands, the readers of the user's inputs and a live sample's port. */
+const rootLayers = (port: MessagePort | undefined) =>
+  Layer.mergeAll(chromeCommands, pageInputsLayer, hostedSampleLayer(port));
+
+/** What the root's views and its own Layers ask of the page's application, beyond the
+ *  document's registry: each requirement of every component the root draws, as its
+ *  type carries it to the root, less what the root provides itself. */
+type RootRequirements = Exclude<
+  | Component.Requirements<typeof LeafRoot>
+  | Layer.Services<ReturnType<typeof rootLayers>>,
+  Layer.Success<ReturnType<typeof rootLayers>> | AtomRegistry.AtomRegistry
+>;
+
+/** What a Feature's implementation among the application's Layers may leave to the tree
+ *  the root draws: what the authored nodes it draws ask, the seats among them, as a seat
+ *  holds seats (`AuthoredRequirements`), and the shared state the tree's providers host.
+ *  Effect UI closes a Feature's requirements where its Layer is built and runs its
+ *  implementation with the tree's services as well (effect-widget.js,
+ *  `WidgetRequirements`), so these resolve as the implementation draws. Any other
+ *  service the application's Layers need, they provide one another as they build. */
+type TreeProvided = AuthoredRequirements | Component.Shared.Any;
+
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`pageInputsLayer`,
- *  `chromeCommands`, and the port of a live sample's `connection`), then removes what
+ *  complete context once with the root's own Layers (`rootLayers`), then removes what
  *  the body held as parsed (the source template, and where an early fault revealed it,
  *  the locked copy of the authored content and the notice of the fault), and reloads if
- *  the root fails. `rootLayer` supplies what `chromeCommands` need beyond the document's
- *  registry, which its type derives from them, so a page whose application leaves one
- *  out fails to type-check where it calls this, and what the root's views ask of the
- *  application (`PressMapItem`, `OpenThread`, `RespondTo`). `authored` is what the
- *  document delivery wrote says of its `lang`, `dir` and title. */
+ *  the root fails. `rootLayer` supplies the rest of what the root requires
+ *  (`RootRequirements`), so a page whose application leaves out a service any view or
+ *  Command under the root needs fails to type-check where it calls this. `authored` is
+ *  what the document delivery wrote says of its `lang`, `dir` and title. */
 export async function mountDocument(
   rootLayer: Layer.Layer<
-    | Exclude<Layer.Services<typeof chromeCommands>, AtomRegistry.AtomRegistry>
-    | PressMapItem
-    | OpenThread
-    | RespondTo,
+    RootRequirements,
     never,
-    AtomRegistry.AtomRegistry
+    AtomRegistry.AtomRegistry | TreeProvided
   >,
   {
     authored,
@@ -781,13 +794,12 @@ export async function mountDocument(
       : null,
   };
   try {
-    const docContext = openDocumentLayer(
+    const docContext = openDocumentLayer<
+      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements,
+      TreeProvided
+    >(
       document,
-      Layer.mergeAll(
-        chromeCommands,
-        pageInputsLayer,
-        hostedSampleLayer(connection?.port),
-      ).pipe(Layer.provideMerge(rootLayer)),
+      rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );

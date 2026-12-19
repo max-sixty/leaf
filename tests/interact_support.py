@@ -2497,9 +2497,9 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
 
     The widget is a wrapper round authored content: its declaration
     (`element_declaration`), a framed block in the theme and, for an upgraded widget,
-    a plain custom-element module that draws nothing of its own. A test specializes the
-    declaration in `registry.json` and rewrites the module where its subject needs
-    behavior of its own."""
+    a module that draws nothing of its own (`authored-wrapper.ts` in WIDGET_FIXTURES).
+    A test specializes the declaration in `registry.json` and rewrites the module
+    where its subject needs behavior of its own."""
     created = leaf("package", "init", package)
     assert created.exit_code == 0, created.output
     registry_path = package / "registry.json"
@@ -2522,19 +2522,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n\n'
-            "const View = Html.component({\n"
-            f'  name: "{tag}",\n'
-            "  props: Schema.Struct(widgetProps),\n"
-            "  model: Schema.Null,\n"
-            "  message: Schema.Never,\n"
-            "}).make({\n"
-            "  init: () => null,\n"
-            "  update: {},\n"
-            "  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),\n"
-            "});\n\n"
-            f'export default defineWidget("{tag}", View);\n'
+            (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
         )
     return declaration
 

@@ -15,7 +15,7 @@ import {
   readThreads,
   savedDraftPlace,
 } from "/runtime/records/thread/placement.js";
-import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -511,7 +511,7 @@ test("a region of the Source holds a message's widget where the widget seating i
       ),
     ],
   );
-  setAnchoringReady(true);
+  pageScriptsRan.set(true);
   placeThreads({
     threads: readAtom(threadsAtom).collection.threads,
     pending: null,
@@ -1011,7 +1011,7 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
       (get) => pendingPlacement(get)?.place ?? null,
       seenPending,
     );
-    setAnchoringReady(true);
+    pageScriptsRan.set(true);
     const liveThreads = readThreads(readAtom).threads;
     const readWith = ({ threads = liveThreads, saved = [], pending = null } = {}) =>
       placeThreads({ threads, saved, pending });
@@ -1120,7 +1120,7 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
       saved: [],
       pending: null,
     });
-    setAnchoringReady(false);
+    pageScriptsRan.set(false);
     document.body.replaceChildren();
   }
 });

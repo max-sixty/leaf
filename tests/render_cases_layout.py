@@ -8,6 +8,7 @@ import zlib
 
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
+from interact_support import WIDGET_FIXTURES
 from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -434,27 +435,9 @@ DRAWING_CONTROL_LAYER = {
     }
 }
 DRAWING_CONTROL_WIDGETS = {
-    "lf-test-drawing-control.js": """
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { offerAttributes } from '/runtime/lib/controls.js';
-const DrawingControl = Html.component({
-  name: 'DrawingControl',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.button
-      .attrs(offerAttributes('button', 'drawing-control'))
-      .attr('id', `${h.props.id ?? ''}-control`)
-      .style({ width: '100%' })
-      .children('Inspect'))),
-});
-export default defineWidget('lf-test-drawing-control', DrawingControl);
-"""
+    "lf-test-drawing-control.js": (
+        WIDGET_FIXTURES / "drawing-viewport-control.js"
+    ).read_text()
 }
 # A scroller the page wrote and did not position, beside one it did. The commented
 # words stand at the far end of the first, since a word laid out against the page from
@@ -1350,16 +1333,6 @@ def shown_frames(page):
         .map(f => f.dataset.lfState)""")
 
 
-# A module making the mistake the scaffold's own header warns about: words injected
-# into the widget wearing the chrome face, with nothing said about whose they are.
-# It has to be a module, because a page may not author `.lf-ui` — `reserved_marker_errors`
-# refuses it at the door — and no shipped widget makes the mistake, the gate being green.
-# It replaces the scaffold's view, drawing a chrome row after the authored words.
-BADGE_CHROME = """  view: (h) =>
-    drawRoot(h, (root) => root.children(
-      drawAuthored(h, h.props.children ?? []),
-      h.div.class("lf-ui").children("Sent by the reviewer"),
-    )),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

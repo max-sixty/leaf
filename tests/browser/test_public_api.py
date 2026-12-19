@@ -4,7 +4,7 @@ import json
 
 import pytest
 from in_page import landing, public_api, widget_preparation
-from interact_support import add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page
@@ -105,7 +105,20 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
         assert added() == pytest.approx(0)
 
 
+OUTPUT_PROOF_MODULE = (WIDGET_FIXTURES / "output-proof.js").read_text()
+
+
+def output_proof(value):
+    """An `lf-output-proof` whose second output is `value`."""
+    return (
+        f"<lf-output-proof id=\"proof\" output='{json.dumps(value)}'>"
+        "Output example.</lf-output-proof>"
+    )
+
+
 def output_package(path, value):
+    """A package whose `lf-output-proof` declares a count output, with an example whose
+    second output is `value`."""
     tag = "lf-output-proof"
     add_test_widget(path, tag, upgrade=True)
     registry_path = path / "registry.json"
@@ -124,87 +137,21 @@ def output_package(path, value):
         }
     }
     registry[tag]["outputs"] = {"count": {"contract": "count"}}
-    registry[tag]["example"] = (
-        '<lf-output-proof id="proof">Output example.</lf-output-proof>'
-    )
+    registry[tag]["attributes"]["properties"]["output"] = {"type": "string"}
+    registry[tag]["example"] = output_proof(value)
     registry_path.write_text(json.dumps(registry))
-    module = f"""import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, Busy, drawRoot, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
-
-const STEPS = [{{count: 2}}, {json.dumps(value)}, null];
-const Msg = UiSchema.TaggedEnum({{ Step: {{}} }});
-const StepThrough = Mount.makeStream(
-  "test/OutputProofStep",
-  {{ args: {{}} }},
-  () =>
-    Stream.callback((out) =>
-      Effect.gen(function* () {{
-        let frame = 0;
-        let left = STEPS.length - 1;
-        const advance = () => {{
-          frame = 0;
-          Queue.offerUnsafe(out, Msg.Step());
-          left -= 1;
-          if (left > 0) frame = requestAnimationFrame(advance);
-        }};
-        frame = requestAnimationFrame(advance);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {{
-            if (frame) cancelAnimationFrame(frame);
-          }}),
-        );
-      }}),
-    ),
-);
-
-const OutputProof = Html.component({{
-  name: "OutputProof",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({{ step: Schema.Number }}),
-  message: Msg,
-  reads: {{
-    output: {{
-      provider: WidgetOutput,
-      optional: true,
-      report: (model) => ({{ count: STEPS[model.step] ?? null }}),
-    }},
-  }},
-}}).make({{
-  init: () => ({{ step: 0 }}),
-  update: {{
-    Step: ($) =>
-      $.model.step + 1 < STEPS.length
-        ? $.evolve({{ step: $.model.step + 1 }})
-        : $,
-  }},
-  view: (h, model) => drawRoot(h, (root) => root.children(h.span.onMount(StepThrough({{}})).children(
-    model.step + 1 < STEPS.length && Busy(h, {{}}),
-    "Output example.",
-  ))),
-}});
-
-export default defineWidget("lf-output-proof", OutputProof);
-"""
-    (path / "widgets/lf-output-proof.js").write_text(module)
-    return module
+    (path / "widgets/lf-output-proof.js").write_text(OUTPUT_PROOF_MODULE)
 
 
 def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
     tmp_path, browser, serve
 ):
     package = tmp_path / "output-package"
-    module = output_package(package, {"count": 2})
+    output_package(package, {"count": 2})
     url = serve(
-        leaf_page(
-            "Page output",
-            '<lf-output-proof id="proof">Output example.</lf-output-proof>',
-        ),
+        leaf_page("Page output", output_proof({"count": "wrong"})),
         packages=(package,),
-        page_files={
-            "widgets/lf-output-proof.js": module.replace(
-                '{"count": 2}', '{"count": "wrong"}'
-            )
-        },
+        page_files={"widgets/lf-output-proof.js": OUTPUT_PROOF_MODULE},
     )
     artifact = read_artifact(serve.page_dir, 1)
     pages = []
@@ -357,10 +304,7 @@ def test_page_output_declaration_keeps_its_owner_beside_the_package_implementati
     if override == "contract":
         registry = {"$data": registry["$data"]}
     url = serve(
-        leaf_page(
-            "Page output contract",
-            '<lf-output-proof id="proof">Output example.</lf-output-proof>',
-        ),
+        leaf_page("Page output contract", output_proof({"count": 2})),
         packages=(package,),
         page_files={"registry.json": json.dumps(registry)},
     )
@@ -397,37 +341,7 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     tag = "lf-pending-proof"
     add_test_widget(package, tag, upgrade=True)
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        'import { PendingTaskEvent } from "/runtime/lib/pending-task.js";\n'
-        "const DrawLater = Mount.make(\n"
-        '  "test/PendingProof",\n'
-        "  { args: {} },\n"
-        "  (node) =>\n"
-        "    Effect.sync(() => {\n"
-        f'      const host = node.closest("{tag}");\n'
-        "      if (!host) return Component.noop;\n"
-        "      const held = Promise.withResolvers();\n"
-        "      window.releaseDrawing = held.resolve;\n"
-        "      const drawing = held.promise.then(() => { node.textContent = 'Drawn.'; });\n"
-        "      host.dispatchEvent(new PendingTaskEvent(drawing));\n"
-        "      return Component.noop;\n"
-        "    }),\n"
-        ");\n"
-        "const PendingProof = Html.component({\n"
-        '  name: "PendingProof",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.children(h.span.onMount(DrawLater({})).children("Drawing.")),\n'
-        "    ),\n"
-        "});\n"
-        f'export default defineWidget("{tag}", PendingProof);\n'
+        (WIDGET_FIXTURES / "pending-proof.js").read_text()
     )
     url = serve(
         leaf_page("Pending", f'<{tag} id="proof">Drawing.</{tag}>'),
@@ -455,41 +369,7 @@ SHADOW_STAGE = {
         "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
     }
 }
-SHADOW_STAGE_MODULE = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
-import { shadowStage } from '/runtime/widget-api.js';
-
-const StageNow = Mount.make(
-  'test/ShadowStage',
-  { args: {} },
-  (node) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-shadow-stage');
-      if (!host) return Component.noop;
-      const authored = node.querySelector('[data-lf-authored]') ?? node;
-      shadowStage(host, [...authored.childNodes]);
-      return Component.noop;
-    }),
-);
-
-const ShadowStage = Html.component({
-  name: 'ShadowStage',
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) => root.children(h.div
-      .style({ display: 'contents' })
-      .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])))),
-});
-
-export default defineWidget('lf-shadow-stage', ShadowStage);
-"""
+SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 
 
 def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):

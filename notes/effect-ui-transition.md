@@ -632,27 +632,27 @@ These corrections to completed ports are done.
   the controller, the store's `threadsSettle` counter with the `SettleThreads` action,
   the stage's `landingGen`, `landingKeys`, `landingCarried` and `landingCoarse`,
   `Joined`'s prop comparison, `PanelWalk`'s `landedJoin`, and `isInPanelList`.
-- **Command dependencies (1d C and E): done (#10262).** Each of the three Commands that
-  looked up its host at run time is a `Command.Service` whose `toLayer` takes the host
-  as it is built, so a page whose application leaves the host out fails to type-check
-  at `mountDocument` in `browser/leaf.ts`. The document's root provides the margin
+- **Command dependencies (1d C and E): done (#10262).** Each Command that looked up
+  its host at run time is a `Command.Service` whose `toLayer` takes the host as it is
+  built, so a page whose application leaves the host out fails to type-check at
+  `mountDocument` in `browser/leaf.ts`. The document's root provides the margin
   reactions' (`marginReactionCommands`, `annotations/reactions.ts`) and Capture area's
-  (`captureAreaCommands`, `annotations/composing/capture-area.ts`), which act through
-  `MarginReactionsHost` and `CapturePage`; `mountDocument`'s Layer type names every
-  host its own Layers need, and `openDocumentLayer` takes no other requirement, so the
-  compiler holds that list. A widget's seat provides
-  `PressMark` beside `ComposeThread` (`host/leaf-services.ts`): one Command presses the
-  mark and, where no thread or put-away draft stands, opens the comment box. It deleted
-  the `getService` lookups in the reactions' `Press` and `Leave`, Capture area's
-  `Capture` and `Attach` and the mark's press, the reactions' `PutAway` (focus entering
-  a field issues `Press`'s cancel, as Escape does), and the mark's `Compose` message
-  with its second Command. During 2a's boot step (step 3), separately try omitting the
-  view's entire Command Layer. That still compiles, since a component's requirements
-  drop out on their way to the root in four places: `ChromeRoot`'s `R` is `any`,
-  `contents` returns `never`, `drawRoot` drops a widget's child `R`, and `mountRoot`
-  supplies `R` by a cast. Once those are fixed, the first view-level requirement the
-  compiler checks is #10255's `SettleThreads`, in the panel view's own Layer, which
-  today can be taken out of that Layer with no error.
+  (`captureAreaCommands`, `annotations/composing/capture-area.ts`) with the chrome's
+  other Commands (`chromeCommands`, `document-root.ts`), from which `mountDocument`'s
+  Layer type takes every host they need, `MarginReactionsHost` and `CapturePage` among
+  them; `openDocumentLayer` takes no other requirement, so the compiler holds it. A
+  widget's seat provides `PressMark` beside `ComposeThread` (`host/leaf-services.ts`):
+  one Command presses the mark and, where no thread or put-away draft stands, opens the
+  comment box. It deleted the `getService` lookups in the reactions' `Press` and
+  `Leave`, Capture area's `Capture`, `Attach` and `Raise` and the mark's press, the
+  reactions' `PutAway` (focus entering a field issues `Press`'s cancel, as Escape
+  does), and the mark's `Compose` message with its second Command. During 2a's boot
+  step (step 3), separately try omitting the view's entire Command Layer. That still
+  compiles, since a component's requirements drop out on their way to the root in four
+  places: `ChromeRoot`'s `R` is `any`, `contents` returns `never`, `drawRoot` drops a
+  widget's child `R`, and `mountRoot` supplies `R` by a cast. Once those are fixed, the
+  first view-level requirement the compiler checks is #10255's `SettleThreads`, in the
+  panel view's own Layer, which today can be taken out of that Layer with no error.
 - **Change notice (2a, #10227): done (#10250).** The count of changes since the
   version the user last saw waits only for the page's first showing, as `traverse` in
   `records/history.ts` does (`host/since-seen.ts`, the header is the contract). A

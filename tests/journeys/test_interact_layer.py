@@ -22,6 +22,7 @@ from interact_support import (
     ROOT,
     STATED_TIMEOUT,
     TOKEN,
+    WIDGET_FIXTURES,
     add_test_widget,
     check,
     fetch,
@@ -1068,14 +1069,7 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     add_test_widget(package, "lf-callout")
     widgets = package / "widgets"
     widgets.mkdir()
-    callout_module = (
-        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
-        'const View = Html.component({ name: "lf-callout", props: Schema.Struct(widgetProps), '
-        "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
-        'export default defineWidget("lf-callout", View);\n'
-    )
+    callout_module = (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
     (widgets / "lf-calout.js").write_text(callout_module)
 
     for args in (

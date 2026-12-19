@@ -618,7 +618,7 @@ Each document-pass stage goes in the PR that removes its last user.
 The following corrections to completed ports can proceed independently of the
 thread stage. Finish them before replacing the boot runners in 2a.
 
-- **Threads notice (1c): done (#PR).** The panel's view handles a press of Threads'
+- **Threads notice (1c): done (#10255).** The panel's view handles a press of Threads'
   notice itself (`panel/panel-view.ts`, the header is the contract). It settles the
   list through `SettleThreads`, a `Command.Service` the panel's host provides beside
   the view's other services, from the rows the notice names and whether they joined

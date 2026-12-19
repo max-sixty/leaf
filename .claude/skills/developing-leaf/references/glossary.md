@@ -16,15 +16,11 @@ exists (a drawer, a focus ring, a sticky header, a full-height layout). Give fam
 terms precise Leaf-specific definitions where needed; a name need not express every
 rule of the concept it names. Qualify a noun another web or Leaf concept also uses.
 
-A rename starts from the concept's row. Change the row first, then the name in every
-layer the row lists, and then search prose, CLI help and visible copy for the row's
-retired words, which a rename of identifiers leaves behind. The rename and the search
-both cover the hand-written JavaScript in examples, page widgets, tests and dev tools:
-`rg --hidden` already skips the generated `.js` that `.rgignore` lists, so add no `.js`
-exclusion of your own. Python files hold JavaScript too, in the scripts they pass to
-`evaluate`, so search them for a renamed field's JavaScript forms (`.name`, `name:`) as
-well as its Python ones (`["name"]`): a stale read there returns `undefined` and fails
-far from the line, if at all.
+A rename starts from the concept's row: change the row first, then every layer it lists,
+then search prose, CLI help, and visible copy for its retired words. Cover hand-written
+JavaScript in examples, page widgets, tests, and dev tools (`rg --hidden` already skips
+generated `.js` via `.rgignore`, so add no `.js` exclusion), plus JavaScript inside
+Python `evaluate` strings (both `.name`/`name:` and `["name"]`).
 
 The register's tables give each concept's **Identity** and its name in each layer:
 
@@ -66,35 +62,28 @@ font style identifies each voice everywhere:
 | **Leaf** | Italic of the agent's typeface (like stage directions) | Everything Leaf infers from the harness or clock: receipts (“Queued for Claude”, “No session holding page”, “Delivered”), stalls or failures (“Stopped”, “Gone quiet”, “Not answered”), stopped turns (“Stopped 3m ago”), terminal prompts (“Question waiting in the terminal”), and instructions about the agent (“Not answering — nudge the terminal”). Also Leaf's own notices (“Updated to v4”), unread counts (“2 unread”), thread state (“Resolved”), connection status (“Lost the connection — reconnecting”), errors, and empty-input placeholders ending in an ellipsis (“Reply…”, “Comment…”, “Find text…”, “Filter files…”). |
 | **Interface (said by no one)** | Default upright UI typeface | Control names, list names, and UI labels (“On Me”, “Threads”, thread titles, Draw mode), plus positions and timestamps (“3 of 11”, a time). |
 
-- **Controls that show the agent's words:** Any control that can show the agent's words,
-  such as the comment field, uses only the agent's upright style and Leaf's italic style.
-  There, interface names and positions use Leaf's italic so they aren't mistaken for the
+- **Controls that show the agent's words:** Controls that show the agent's words
+  (such as the comment field) use only upright agent style and italic Leaf style;
+  interface names and positions take Leaf's italic so they aren't mistaken for the
   agent's words.
 - **Leaf's phrasing:** Use a state or past participle, never an elided first-person “I”
-  (“Got it”, “Couldn't answer”, “Need your approval”). When the page is working and the
-  agent hasn't written a status line, Leaf shows “Working” in its italic voice instead of
-  guessing the agent's words. Rejected alternatives: putting Leaf's inferences in the
-  agent's upright voice (“Got your comment”, “Working on it”, “Got it”), which puts
-  Leaf's words in the agent's mouth; and showing nothing, which leaves the panel field
-  blank.
+  (“Got it”, “Couldn't answer”, “Need your approval”). While working with no agent
+  status line, Leaf shows italic “Working” rather than guessing the agent's words
+  (rejected: upright inferences such as “Working on it”, or leaving the field blank).
 - **No third-person narration of the agent:** Don't narrate the agent from outside
-  (“Claude is working”, “Waiting for Claude”), which inserts a third party between the
-  user and the agent. Name the agent only when the agent isn't acting (“Queued for
-  Claude”) and in the panel's idle line (“Claude awaits”, which the user chose over
+  (“Claude is working”, “Waiting for Claude”). Name the agent only when it isn't acting
+  (“Queued for Claude”) and in the panel's idle line (“Claude awaits”, chosen over
   “Ready” alone).
 
-The agent's lines don't use the first person, so *me* and *my* always mean the user:
-**Me** as an author, **Waiting on me** and **On Me**, **my change**, and commands such as
-**Edit my last message**. Never narrate what the user saw, decided, or is doing (*since
-I last looked*), because Leaf can't know it. Text addressed to the agent, such as
-`instructions` and event handling, uses the second person, as does the website's prose to
-a visitor.
+The agent's lines don't use the first person, so *me* and *my* always mean the user
+(**Me**, **Waiting on me**, **On Me**, **my change**, **Edit my last message**). Never
+narrate what the user saw, decided, or is doing (*since I last looked*). Text addressed
+to the agent (`instructions`, event handling) and website visitor prose use second person.
 
-Visible copy is personal, not technical: it speaks of the user, the agent, and the page,
-never of the machinery between them. Say what the user did (“Moved to Done”) or what the
-agent is doing, not that something was sent, logged, stored, or retried. Name the
-machinery only when the user must act on it, such as an unreachable server asking them to
-keep the tab open.
+Visible copy is personal, not technical: speak of the user, the agent, and the page
+(“Moved to Done”), not of sending, logging, storing, or retrying. Name the machinery
+only when the user must act on it, such as an unreachable server asking them to keep the
+tab open.
 
 Name an update's kind when it is known: a **comment**, **reply**, **choice**, or
 **reaction**; in protocol text a widget's update is an **action**, after its event kind.
@@ -156,9 +145,9 @@ harness say, and `src/leaf/records/tasks.py` owns starts.
 |---|---|---|---|---|---|---|
 | **Standing** | Where a piece of work stands, in the four fields below | | `next_actor`, `state`, `reason`, `outcome` | | | |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | | `next_actor` | | **Your turn**, **Waiting on me**, **Waiting on Claude** | *whose move* |
-| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; the page's own reads `idle` while no current work is owed (including `later`-only plans) | `state` on `task` and `task_status` | `state` | `waiting`, `running`, `later`, `on_hold`, `done` | **Still to do**, **On it**, **Later**; On *agent*'s **Running**, **Stalled**, **Up next**, **On hold** | *lane*, *blocked*, *held up*, *active*, *on-hold*; *done* as a state |
-| **Reason** | What a state leaves out: `terminal` on items, `handed_back` on waiting updates, and `stopped`, `quiet`, or `undelivered` on stalled items and page activity | | `reason` | | **Waiting in the terminal**, **Not answered**, **Stopped**, **Gone quiet**, **Still queued** | *awaiting_user* |
-| **Intervention** | Operational action the page asks of the user, independent of On Me: `terminal` (dialog in agent's window), `nudge` (away with a stranded update), `reclaim` (unheld page with owed updates), or null | | `activity.intervention` | | **Waiting in the terminal**, **Not answering — nudge the terminal**; amber warning tone for `reclaim` | |
+| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; the page reads `idle` when no current work is owed (including `later`-only plans) | `state` on `task` and `task_status` | `state` | `waiting`, `running`, `later`, `on_hold`, `done` | **Still to do**, **On it**, **Later**; On *agent*'s **Running**, **Stalled**, **Up next**, **On hold** | *lane*, *blocked*, *held up*, *active*, *on-hold*; *done* as a state |
+| **Reason** | What a state leaves out: `terminal` on items, `handed_back` on waiting updates, `stopped`/`quiet`/`undelivered` on stalled items and page activity | | `reason` | | **Waiting in the terminal**, **Not answered**, **Stopped**, **Gone quiet**, **Still queued** | *awaiting_user* |
+| **Intervention** | Operational action the page asks, separate from On Me: `terminal` (dialog in agent's window), `nudge` (away + stranded update), `reclaim` (unheld + owed updates), or null | | `activity.intervention` | | **Waiting in the terminal**, **Not answering — nudge the terminal**; warning tone for `reclaim` | |
 | **Outcome** | How an `ended` item ended: `done`, `failed` or `dropped` | `task_status`'s `state` | `outcome` | `done`, `failed`, `dropped` | **Done**, **Failed**, **Dropped** | *withdrawn* |
 | **Start** | The agent's word that it has an item in hand, standing until it says otherwise | `start` | `start`, `started_by` | `task status PAGE ID running --text LINE`, `--running` | **On it** | |
 | **Status line** | A start's text: what the agent says it is doing | `start`'s `text`; an ephemeral `reply`'s `text` with its `start` | `activity.detail`, `Workflow.detail` | `--text` with `running`, `--running LINE` | the agent's words, or **Working** | *working status*, *status sentence*, *Working line* |

@@ -187,15 +187,18 @@ have landed. "Completed items" below lists the PRs.
        `state/page-source.ts`, `pageScriptsRan`): it waits for whole-app presentation,
        which counts a seat only once the draw that shows its widget has committed, runs
        the scripts, and says they have run. Anchoring is a reading of that fact
-       (`readings/anchor-resolution.ts`, `anchoringIsReady`), which placement follows,
-       placing every anchor as it opens (`records/thread/anchor-placement.ts`). The
-       render check's replay (`host/widget-seat.ts`, `replayWidgets`) and the coverage
-       stamp (`records/projection/presentation.ts`) read what the draw they wait for left
-       with no further wait, since a write queues the root's flush ahead of any wait
-       that starts after it. It deleted `upgradeWidgets` with its two waits, the
+       (`readings/anchor-resolution.ts`, `anchoringIsReady`); placement follows
+       nothing until it opens, and places every anchor as it does
+       (`records/thread/anchor-placement.ts`, `followed`). The coverage stamp
+       (`records/projection/presentation.ts`) is written once the draw it waits for has
+       committed, since the publication queues the root's flush ahead of the wait's
+       answer. The render check's replay keeps its hop past the flush that draws the
+       copies (`host/widget-seat.ts`, `replayWidgets`), since a widget can claim its
+       region a flush later. It deleted `upgradeWidgets` with its two waits, the
        hand-set `anchoringReady` with boot's writes, its rollback and its `placeAgain`,
-       and the `afterDraw`s before the page's scripts, the replay's answer and the
-       stamp. `startPage` and `presentPage` keep the rest of the sequence until C2.
+       placement's own checks of anchoring, and the `afterDraw`s before the page's
+       scripts and the stamp. `startPage` and `presentPage` keep the rest of the
+       sequence until C2.
      - Component requirements drop out on their way to `mountDocument` in four places:
        `ChromeRoot`'s `R` is `any`, `contents` returns `never`, `drawRoot` drops a
        widget's child `R`, and `mountRoot` supplies `R` by a cast. Once they carry it,
@@ -229,10 +232,11 @@ have landed. "Completed items" below lists the PRs.
        one-time event that stands in for the page having presented; its listeners
        (`records/questions/view.ts`, `lf-toc`) follow that fact instead. Needs C1's
        controllers.
-     - **G, only if no entry above takes it.** A seat holds its region a microtask past
-       publishing its outputs, so its consumers' claims join it (`host/widget-seat.ts`,
-       `PublishOutputs`, `afterDraw`); by the startup waits' reading of the root's flush
-       the hold may be unneeded, which a probe at the moment the region presents shows.
+     - **G, only if an entry above gives it a form.** A seat holds its region a
+       microtask past publishing its outputs, so its consumers' claims join it
+       (`host/widget-seat.ts`, `PublishOutputs`, `afterDraw`), the same hop the replay
+       keeps, since a consumer can claim a flush later. It goes only with a wait that
+       follows each consumer's own claim.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.

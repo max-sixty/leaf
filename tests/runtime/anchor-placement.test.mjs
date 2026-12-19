@@ -124,10 +124,6 @@ test("placement stands where a fresh resolution does, after every change", async
     /** @template T @param {readonly T[]} list @returns {T} */
     const pick = (list) => /** @type {T} */ (list[Math.floor(next() * list.length)]);
     load();
-    // The page's own placement places as anchoring opens; it does so before this test's
-    // placement reads, over the same walk.
-    pageScriptsRan.set(true);
-    await new Promise((done) => setTimeout(done, 0));
     // One anchor told from its other copy by its context, as a capture writes it.
     const reading = pageText();
     const second = [...reading.raw.matchAll(/alpha beta/g)][1]?.index ?? 0;
@@ -567,9 +563,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
         ],
       ]),
     });
-  // The page's placement places as anchoring opens, before this test places by hand.
-  pageScriptsRan.set(true);
-  await new Promise((done) => setTimeout(done, 0));
   const thread = {
     id: "on-old",
     key: "on-old",

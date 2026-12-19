@@ -204,11 +204,13 @@ const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Hand every seated widget an equal copy of its state, as the render check does to find
  *  one whose drawing builds on its last, and wait until the page stands presented with
- *  what they drew. The root's flush that draws the copies starts as its seats hear them,
- *  ahead of the wait's first look, so the wait counts each region that flush claims. */
+ *  what they drew. The wait starts past the flush that draws the copies, since a widget
+ *  can claim its region a flush later, as one whose `onPropsChange` issues a Command
+ *  that places a `Busy` does, or one among more than a hundred whose Commands Effect UI
+ *  starts after the first hundred. */
 export async function replayWidgets(): Promise<void> {
   documentRuntime.registry.update(replaysAtom, (n) => n + 1);
-  await whenApplicationPresented();
+  await afterDraw(whenApplicationPresented);
 }
 
 // ---------- Derived external + kept atom families ----------

@@ -185,11 +185,9 @@ test("data-lf-applied names a coverage only once the widgets it covers have draw
     const restated = [...log, action(log.length + 1)];
     applicationState.adopt(reading(restated, ["choice"]));
     await whenApplicationPresented();
-    await afterDraw(() => {});
     const plain = [...restated, action(restated.length + 1)];
     applicationState.adopt(reading(plain, []));
     await whenApplicationPresented();
-    await afterDraw(() => {});
     assert.deepEqual(stamped, [
       [String(restated.length), "1"],
       [String(plain.length), null],

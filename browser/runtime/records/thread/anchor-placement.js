@@ -210,12 +210,12 @@ const DRAFT = "\u0000draft";
 // context after this prefix, which no thread's id starts with.
 const SAVED = "\u0000saved:";
 // What placement follows (the header), each part one value while it stands as it was, so
-// a reading that moves none of them places nothing: whether anchoring has opened
-// (readings/anchor-resolution.js, `anchoringIsReady`), before which `read` places
-// nothing, so placement places as it opens; the threads; the anchor the comment box is
-// open on (`pending`); and the saved comment drafts, each by its context and the words
-// it is about, for a reply's or a rewrite's draft is about no place on the page, so one
-// starting or ending, as a reply's first words do, moves nothing here.
+// a reading that moves none of them places nothing: the threads; the anchor the comment
+// box is open on (`pending`); and the saved comment drafts, each by its context and the
+// words it is about, for a reply's or a rewrite's draft is about no place on the page, so
+// one starting or ending, as a reply's first words do, moves nothing here. Nothing,
+// until anchoring opens (readings/anchor-resolution.js, `anchoringIsReady`), so
+// placement first places as it does.
 function followed(pending                                  ) {
   const saved = Atom.make((get) =>
     get(draftsAtom).flatMap((each) => {
@@ -223,18 +223,17 @@ function followed(pending                                  ) {
       return anchor ? [{ context: each.context, anchor }] : [];
     }),
   ).pipe(Atom.withEquality(alike));
-  return Atom.make((get) => ({
-    open: anchoringIsReady(get),
-    threads: threadList(get),
-    pending: pending(get),
-    saved: get(saved),
-  })).pipe(Atom.withEquality(sameFields));
+  return Atom.make((get) =>
+    anchoringIsReady(get)
+      ? { threads: threadList(get), pending: pending(get), saved: get(saved) }
+      : null,
+  ).pipe(Atom.withEquality(sameFields));
 }
 
 
 function createAnchorPlacement(
   walk                 ,
-  following                      ,
+  following                             ,
   moves            ,
 ) {
   const placed = new Map                   ();
@@ -299,8 +298,9 @@ function createAnchorPlacement(
   // Every placement as the page stands now, which its readers take through `get`
   // (`placedThread`, `pendingPlacement`).
   // Says whether it placed anything again.
-  function read({ threads: all, pending, saved }                ) {
-    if (!anchoringIsReady()) return false;
+  function read(input                       ) {
+    if (!input) return false;
+    const { threads: all, pending, saved } = input;
     // What the walk holds unheard is heard first, so `hear` places nothing this reading
     // goes on to place from the page as it stands.
     walk.drain();
@@ -390,7 +390,7 @@ function createAnchorPlacement(
     const touched = new Set(sectioned);
     for (const quote of quotes)
       for (const id of byQuote.get(quote) ?? []) touched.add(id);
-    if (!touched.size || !anchoringIsReady()) return;
+    if (!touched.size) return;
     const pass = readingPass();
     for (const id of touched) {
       if (id === DRAFT) {

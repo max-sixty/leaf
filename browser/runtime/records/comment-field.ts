@@ -45,17 +45,19 @@
    resting where the corner stood empty.
 
    What the draft holds beside its words stands in the box's shelf: the drawing a stroke
-   attached, then each picture, each with its own removal. A rewrite's pictures stand
-   under its words, as its message draws them (`sentMedia`), where one an upload brings
-   can arrive out of view: it is the paste's result, so it comes into view in the draw
-   that first holds it, unless the user moved on meanwhile (`Landed`). A paste of
-   pictures uploads them in the box's session, unless the box takes none
-   (`refusesMedia`), which it says over its words. An error about the box or its draft
-   (transport/errors.js) stands over its words and actions until the user comes back to
-   them: an edit, a picture pasted, a press on the cover or a key there, a send key or
-   press, which only lifts it and puts the caret at the words' end, or Resume writing.
-   While it stands the box sends nothing, so words the user has not seen again are never
-   sent. An error about the box itself goes as the box does. */
+   attached, then each picture, each with its own removal. It stands where the box's
+   owner places it (`shelf`, field-frame.js): a widget's field stands it under the
+   field, which keeps the field still in the page's flow as pictures arrive. A
+   rewrite's pictures stand under its words, as its message draws them, where one an
+   upload brings can arrive out of view: it is the paste's result, so it comes into
+   view in the draw that first holds it, unless the user moved on meanwhile
+   (`Landed`). A paste of pictures uploads them in the box's session, unless the box
+   takes none (`refusesMedia`), which it says over its words. An error about the box or
+   its draft (transport/errors.js) stands over its words and actions until the user
+   comes back to them: an edit, a picture pasted, a press on the cover or a key there, a
+   send key or press, which only lifts it and puts the caret at the words' end, or
+   Resume writing. While it stands the box sends nothing, so words the user has not seen
+   again are never sent. An error about the box itself goes as the box does. */
 import {
   AtomRegistry,
   Command,
@@ -124,6 +126,7 @@ import {
   CompositionFrame,
   HintWordsSchema,
   NEW_LINE,
+  ShelfPlace,
   frameScopeOf,
 } from "./field-frame.js";
 import { lentFace } from "../readings/key-badges/command-hints.js";
@@ -349,8 +352,8 @@ export const CommentFieldProps = Schema.Struct({
   alternate: Schema.optional(Schema.NullOr(Schema.String)),
   // Why the box takes no picture, which it says over its words when one is pasted.
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
-  // A rewrite's pictures stand in the field under its words, as its message draws them.
-  sentMedia: Schema.optional(Schema.Boolean),
+  // Where the box's shelf stands, over its field unless its owner says otherwise.
+  shelf: Schema.optional(ShelfPlace),
   // A box of one line, as an option's title, where Return sends from every keyboard.
   oneLine: Schema.optional(Schema.Boolean),
   busy: Schema.optional(Schema.Boolean),
@@ -1171,7 +1174,9 @@ const CommentFieldNoDeps = Html.component({
       const { text, paths: before } = shownDraft($.props, $.reads.draft);
       const after = [...before, ...paths];
       const shown =
-        reveal && $.props.sentMedia ? $.evolve({ arriving: after.length - 1 }) : $;
+        reveal && $.props.shelf === "message"
+          ? $.evolve({ arriving: after.length - 1 })
+          : $;
       return edited(shown, $.props, writeAttachedMedia(text, after)).run(
         RecordPictures.make({ before, after }),
       );
@@ -1316,7 +1321,7 @@ const CommentFieldNoDeps = Html.component({
     };
     const scope = h.id("box");
     const ring = props.ring ?? "box";
-    const sentMedia = Boolean(props.sentMedia);
+    const shelfPlace = props.shelf ?? "over";
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
@@ -1384,7 +1389,7 @@ const CommentFieldNoDeps = Html.component({
           props: {
             send: props.seated ? null : send,
             words: holds,
-            sentMedia,
+            shelf: shelfPlace,
             dictation: offersDictation(props, model)
               ? {
                   phase,
@@ -1422,7 +1427,7 @@ const CommentFieldNoDeps = Html.component({
             RequestedEnter: () => FieldMessage.PressedEnter(),
           },
           slots: {
-            shelf: shelf(h, props.drawing ?? null, paths, sentMedia),
+            shelf: shelf(h, props.drawing ?? null, paths, shelfPlace === "message"),
             words: editor,
             trailing: h.slots.trailing,
           },
@@ -1549,7 +1554,7 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text", ring: "surface" },
+    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

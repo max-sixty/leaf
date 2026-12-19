@@ -123,8 +123,9 @@ ANTIGRAVITY_PROJECTS = Path.home() / ".gemini" / "config" / "projects"
 # Antigravity starts a conversation that names no model on its fastest one.
 ANTIGRAVITY_MODEL = "pro"
 LOOPBACK_TIMEOUT = 30
-# An image pasted into the prompt, as Leaf's text box writes it.
-PASTED_IMAGE = re.compile(r"\]\(/media/([^)\s/]+)\)")
+# An image pasted into the prompt, as Leaf's text box writes it: a Markdown image of
+# page media, which Leaf names by the digest of its bytes.
+PASTED_IMAGE = re.compile(r"\]\(/media/([0-9a-f]{16}\.[a-z0-9]+)\)")
 
 
 class HarnessError(Exception):

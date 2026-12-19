@@ -84,12 +84,10 @@ def repository(tmp_path: Path) -> Path:
     return repo
 
 
-def launch(
-    bin_dir: Path, request: object, page: Path | None = None, /, **env: str
-) -> tuple[int, dict]:
-    """Run `launch.py` for Fleet's page at `page`, by default one holding no media."""
+def launch(bin_dir: Path, request: object, **env: str) -> tuple[int, dict]:
+    """Run `launch.py` for a Fleet page in the test's directory."""
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), str(page or bin_dir.parent)],
+        [sys.executable, str(SCRIPT), str(bin_dir.parent)],
         input=request if isinstance(request, str) else json.dumps(request),
         env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin", **env},
         capture_output=True,
@@ -170,20 +168,20 @@ def test_without_a_branch_the_session_starts_in_the_directory_named(
 def test_a_pasted_image_reaches_the_session_as_its_file_in_fleet_s_page(
     tmp_path: Path,
 ) -> None:
-    bin_dir, plain, page = fakes(tmp_path), tmp_path / "plain", tmp_path / "fleet"
+    bin_dir, plain = fakes(tmp_path), tmp_path / "plain"
     plain.mkdir()
-    (page / "media").mkdir(parents=True)
-    (page / "media" / "0123456789abcdef.png").write_bytes(b"png")
-    prompt = "Match this mockup\n\n![Attached image](/media/0123456789abcdef.png)"
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "0123456789abcdef.png").write_bytes(b"png")
+    # A link the user typed to a path of their own stays as they wrote it.
+    words = "Match this mockup, not [the old logo](/media/logo.png)"
+    prompt = f"{words}\n\n![Attached image](/media/0123456789abcdef.png)"
     code, result = launch(
-        bin_dir,
-        {"prompt": prompt, "repo": str(plain), "harness": "claude-code"},
-        page,
+        bin_dir, {"prompt": prompt, "repo": str(plain), "harness": "claude-code"}
     )
     assert code == 0, result
     [run] = runs(bin_dir, "claude")
-    image = page.resolve() / "media" / "0123456789abcdef.png"
-    assert run["argv"][-1] == f"Match this mockup\n\n![Attached image]({image})"
+    image = tmp_path.resolve() / "media" / "0123456789abcdef.png"
+    assert run["argv"][-1] == f"{words}\n\n![Attached image]({image})"
 
 
 def test_worktrunk_makes_the_worktree_where_it_is_installed(tmp_path: Path) -> None:

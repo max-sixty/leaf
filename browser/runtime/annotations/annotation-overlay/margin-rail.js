@@ -96,6 +96,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -454,14 +455,11 @@ export function createMarginRail            (host                      ) {
     { args: {}, beforeCommit: true },
     (nav             ) =>
       Stream.callback       (() =>
-        Effect.acquireRelease(
-          Effect.sync(() =>
-            host.mountRail(
-              nav.querySelector             (":scope > .lf-margin-toolbar") ,
-              nav,
-            ),
+        registered(() =>
+          host.mountRail(
+            nav.querySelector             (":scope > .lf-margin-toolbar") ,
+            nav,
           ),
-          (release) => Effect.sync(release),
         ),
       ),
   );

@@ -76,11 +76,8 @@ export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
 
 const touchRow = (get: AtomRead, command: string) =>
   keyReading(get)?.reading.touch.find(({ at }) => at.command === command) ?? null;
-const registered = new Set<string>();
-
 function place(command: string) {
-  registered.add(command);
-  registerPageControl({
+  return registerPageControl({
     key: `command:${command}`,
     rank: PAGE_CONTROL_RANK.commands,
     command,
@@ -104,11 +101,10 @@ function place(command: string) {
 
 // The mode the user is in now, whose way out this row is, named by that row's title.
 const mode = (get: AtomRead) => keyReading(get)?.reading.mode ?? null;
-let modeRegistered = false;
+const MODE_EXIT = "mode:exit";
 function placeModeExit() {
-  modeRegistered = true;
-  registerPageControl({
-    key: "mode:exit",
+  return registerPageControl({
+    key: MODE_EXIT,
     rank: PAGE_CONTROL_RANK.exit,
     exit: true,
     label: (get) => capitalized(mode(get)?.title ?? ""),
@@ -129,16 +125,27 @@ const touchCommands = Atom.make((get) => {
 }).pipe(Atom.withEquality(Equal.equals));
 
 /** Register a row for each command the reading lists for a finger that has none yet, and
- *  for the active mode's exit, whenever the keyboard reading changes. */
+ *  for the active mode's exit, whenever the keyboard reading changes, each withdrawn as
+ *  the root's scope closes. */
 export const touchControlsLayer = Layer.effectDiscard(
-  Atom.toStream(touchCommands).pipe(
-    Stream.runForEach((commands) =>
+  Effect.gen(function* () {
+    const placed = new Map<string, () => void>();
+    yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        if (!commands) return;
-        if (!modeRegistered) placeModeExit();
-        for (const command of commands) if (!registered.has(command)) place(command);
+        for (const withdraw of placed.values()) withdraw();
+        placed.clear();
       }),
-    ),
-    Effect.forkScoped({ startImmediately: true }),
-  ),
+    );
+    yield* Atom.toStream(touchCommands).pipe(
+      Stream.runForEach((commands) =>
+        Effect.sync(() => {
+          if (!commands) return;
+          if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
+          for (const command of commands)
+            if (!placed.has(command)) placed.set(command, place(command));
+        }),
+      ),
+      Effect.forkScoped({ startImmediately: true }),
+    );
+  }),
 );

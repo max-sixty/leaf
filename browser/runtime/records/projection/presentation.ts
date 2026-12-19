@@ -37,7 +37,14 @@ export const projectionStamp = Layer.effectDiscard(
         ? null
         : root.effective.coverage,
     );
+    // The coverage a stamp waits on; none once the scope closes, so a wait still out
+    // stamps nothing.
     let latest: unknown = null;
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        latest = null;
+      }),
+    );
     yield* registered(() =>
       covered.subscribe((records) => {
         latest = records;

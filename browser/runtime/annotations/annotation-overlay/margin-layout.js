@@ -590,7 +590,8 @@ export function syncMarginContentLayout(changed         ) {
 
 // The layer's root lane, where rows whose targets scroll with the document stand, and one
 // lane per bounded reading region or plain vertical scroll box, keyed by the box that
-// scrolls it. It stands until what this returns takes it down.
+// scrolls it. It stands until what this returns takes it down. The listeners a root
+// hears its changes by (`hearTargetChanges`) are the document's, once.
 export function mountMarginLayer(root             , projection             ) {
   const mounted        = {
     root,
@@ -648,6 +649,11 @@ export function mountMarginLayer(root             , projection             ) {
     stopScrolls();
     stopScrollEnds();
     mounted.sizes.disconnect();
+    // A layer mounted later observes the geometry its own passes want afresh.
+    cancelRender(geometryObservation);
+    geometryObservation = 0;
+    observedGeometry = new Set();
+    wantedGeometry = new Set();
     if (layer === mounted) layer = null;
   };
 }

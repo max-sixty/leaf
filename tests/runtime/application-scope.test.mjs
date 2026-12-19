@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Layer, Scope } from "/vendor/effect-ui.js";
+import { settled } from "./keyboard-host.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one
 // per target, type, listener and phase, gone once removed or its signal aborts.
@@ -85,12 +86,9 @@ const unframed = {
 const commands = () =>
   documentRuntime.registry
     .get(OutsideScopes.atom)
-    .flatMap(({ rows }) => rows.map(({ command }) => command))
-    .sort();
+    .flatMap(({ rows }) => rows.map(({ command }) => command));
 const rows = () =>
-  readPageControls((atom) => documentRuntime.registry.get(atom))
-    .map(({ key }) => key)
-    .sort();
+  readPageControls((atom) => documentRuntime.registry.get(atom)).map(({ key }) => key);
 
 test("closing the root's scope lets go of what the owners hear, and a new root hears it once", async (t) => {
   t.mock.method(globalThis, "reportError", () => {});
@@ -130,14 +128,18 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
     );
   };
 
-  // Each mount settles, so what its draws and the keyboard's reading register late
-  // stands before it is read.
-  const settled = async () => {
-    for (let task = 0; task < 5; task++)
-      await new Promise((resolve) => setTimeout(resolve, 0));
+  // What stands of the page's keys and controls before the root, as its modules declare
+  // them when they load.
+  const commandsBefore = commands();
+  const rowsBefore = rows();
+  // A root settled: its draws done, and the rows a finger reaches the page's commands by,
+  // which the keyboard's reading lists once anchoring opens (touch-controls.js), standing.
+  const settle = async () => {
+    while (!rows().includes("command:draw.mode.enter")) await settled();
+    await settled();
   };
   const close = await mount();
-  await settled();
+  await settle();
   const first = standing();
   const firstCommands = commands();
   const firstRows = rows();
@@ -146,11 +148,14 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
 
   await close();
   await settled();
-  // The owners' keys and rows go with the scope, and so do listeners the root added.
-  for (const command of ["command.reference.open", "comment.create", "draw.mode.enter"])
-    assert.ok(!commands().includes(command), `${command} is offered no longer`);
-  for (const key of ["keyboard", "command:history.undo"])
-    assert.ok(!rows().includes(key), `the ${key} row stands no longer`);
+  // The owners' keys and rows go with the scope, and so do listeners the root added. The
+  // page field's row is its module's, offered while the keyboard's last reading names
+  // its command (panel/field-controller.js).
+  assert.deepEqual(commands(), commandsBefore);
+  assert.deepEqual(
+    rows().filter((key) => key !== "command:comment.page"),
+    rowsBefore,
+  );
   const closed = standing();
   assert.ok(
     [...first].some(([key, count]) => (closed.get(key) ?? 0) < count),
@@ -161,7 +166,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
   // the first root added answers beside its replacement.
   const closeAgain = await mount();
   t.after(() => closeAgain());
-  await settled();
+  await settle();
   assert.deepEqual(new Map([...standing()].sort()), new Map([...first].sort()));
   assert.deepEqual(commands(), firstCommands);
   assert.deepEqual(rows(), firstRows);

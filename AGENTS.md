@@ -168,8 +168,8 @@ timings, holds a merge on a timing, or investigates one.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-is a page's only version: the build refuses any change to a logged event's schema until
-it moves, and bump it also when a logged value takes a new meaning
+decides which Leaf can read a page: the build refuses any change to a logged event's
+schema until it moves, and bump it also when a logged value takes a new meaning
 (`src/leaf/layer-registry.md`, "Page protocol", which also says how each record Leaf
 keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
 public package APIs—keep the number.

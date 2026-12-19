@@ -512,18 +512,19 @@ def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subt
         ), geometry
 
     with subtests.test(case="layout moves the target"):
-        # The chip's own corner against the corner it names, so the step is the only
-        # thing that moves when the box does.
-        step = """() => {
-          const chip = [...document.querySelectorAll('.lf-select-mode-hint')]
-            .find(node => node.dataset.lfHintCode === 's');
-          return Math.round(chip.getBoundingClientRect().left
-                            - document.querySelector('#inner').getBoundingClientRect().left);
-        }"""
-        indented = page.evaluate(step)
-        chip_left = page.locator(
+        # Moving the chrome makes the map read the page again and code its members by
+        # position, so once #inner stands left of #outer the letter `s` names #outer.
+        # The chip node stays #inner's, so hold it rather than its letter. Its corner
+        # against #inner's is the step, the only thing that moves when the box does.
+        chip = page.locator(
             '.lf-select-mode-hint[data-lf-hint-code="s"]'
-        ).evaluate("chip => Math.round(chip.getBoundingClientRect().left)")
+        ).element_handle()
+        step = """chip => Math.round(chip.getBoundingClientRect().left
+            - document.querySelector('#inner').getBoundingClientRect().left)"""
+        indented = chip.evaluate(step)
+        chip_left = chip.evaluate(
+            "chip => Math.round(chip.getBoundingClientRect().left)"
+        )
 
         # Break the containment and ask for a frame, without scrolling or resizing the
         # window.
@@ -534,11 +535,11 @@ def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subt
             }"""
         )
         page.wait_for_function(
-            "left => Math.round(document.querySelector('[data-lf-hint-code=\"s\"]')"
-            ".getBoundingClientRect().left) === left - 60",
-            arg=chip_left,
+            "([chip, left]) => chip.isConnected"
+            " && Math.round(chip.getBoundingClientRect().left) === left - 60",
+            arg=[chip, chip_left],
         )
-        assert page.evaluate(step) == indented
+        assert chip.evaluate(step) == indented
 
 
 def test_identical_nested_target_hints_choose_the_innermost_target(browser, serve):

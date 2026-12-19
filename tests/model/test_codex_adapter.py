@@ -1804,9 +1804,7 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
     claim_record_4 = service_model.page_claim(page_dir)
     assert claim_record_4 is not None
     assert claim_record_4["turn"] == "user-turn"
-    hook_turn_result = codex_state_model.hook_turn("codex-thread")
-    assert hook_turn_result is not None
-    assert not hook_turn_result["running"]
+    assert sessions_model.turn_closed(sessions_model.session_record("codex-thread"))
     hooks_model.cmd_hook(
         "codex",
         {
@@ -1840,9 +1838,7 @@ def test_a_late_codex_tool_hook_cannot_replace_a_newer_turn(page_dir, codex_loop
     claim_record_7 = service_model.page_claim(page_dir)
     assert claim_record_7 is not None
     assert claim_record_7["turn"] == "new-turn"
-    hook_turn_result_2 = codex_state_model.hook_turn("codex-thread")
-    assert hook_turn_result_2 is not None
-    assert hook_turn_result_2["running"]
+    assert sessions_model.turn_open(sessions_model.session_record("codex-thread"))
     assert not codex_records("codex-thread")
 
 
@@ -2316,6 +2312,24 @@ def test_a_desktop_chat_the_app_cannot_start_falls_back_to_the_queue(
     [logged] = capsys.readouterr().err.splitlines()
     assert "queueing instead" in logged and reason in logged
     assert desktop_pickups(page_dir) == [("queued", None, None)]
+
+
+def test_queued_delivery_read_on_resume_before_any_hook(
+    page_dir, idle_desktop_chat, monkeypatch
+):
+    """After a restart only the transcript may know which turn reads the queue."""
+    [(path, _)] = codex_records("codex-thread")
+    monkeypatch.delenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE")
+    assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
+    with pytest.raises(Refused, match="receiving provider turn has ended"):
+        delivery_ack_model.cmd_delivery_read(path.stem)
+
+    idle_desktop_chat.transcript("event_msg", type="task_started", turn_id="resumed")
+    delivery_ack_model.cmd_delivery_read(path.stem)
+    assert desktop_pickups(page_dir) == [
+        ("queued", None, None),
+        ("opened", "resumed", None),
+    ]
 
 
 def sent_delivery(requests):

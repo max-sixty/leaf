@@ -38,18 +38,6 @@ def delivery_lock_path(session_id: str) -> Path:
     return session_lock_path(session_id)
 
 
-def hook_turn(session_id: str) -> dict | None:
-    """The canonical session observation for transport reservation revision checks.
-
-    Running is derived from the dated session lifecycle, never stored by a
-    second Codex writer. Page activity still proves current delivery eligibility.
-    """
-    record = session_record(session_id)
-    if record is None:
-        return None
-    return {**record, "running": turn_open(record)}
-
-
 def delivery_turn(session_id: str) -> str | None:
     """The observed provider turn eligible for hook delivery.
 
@@ -59,8 +47,8 @@ def delivery_turn(session_id: str) -> str | None:
     updates. Read outside the delivery lock: capture takes a page transaction
     before that lock.
     """
-    observed = hook_turn(session_id)
-    if not observed or not observed["running"]:
+    observed = session_record(session_id)
+    if not turn_open(observed):
         return None
     from leaf.agents.presence import session_turn_running
 

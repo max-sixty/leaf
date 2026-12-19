@@ -201,7 +201,6 @@ const FleetMessage = UiSchema.TaggedEnum({
   },
   StepPage: { delta: Schema.Number },
   StepRowFocus: { delta: Schema.Number },
-  EnterFromRow: {},
   FocusRowAt: { last: Schema.Boolean },
   OpenFirstMatch: {},
   SetGroup: { group: RailGroupSchema },
@@ -301,20 +300,6 @@ const StepRowFocusCmd = Command.make(
         scrollIntoView(next, { block: "nearest" });
       }
       return Component.noop;
-    }),
-);
-
-// ArrowRight on a row steps into the framed page when the row is the shown page's.
-const EnterFromRowCmd = Command.make(
-  "Fleet.enterFromRow",
-  { args: { pageKey: Schema.String } },
-  ({ pageKey }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(pageKey)));
-      return row?.closest(".lf-fleet-row-shell")?.contains(document.activeElement)
-        ? FleetMessage.FocusPage()
-        : Component.noop;
     }),
 );
 
@@ -754,6 +739,8 @@ function renderRow(
     readonly parked: boolean;
     readonly showInlineUnpark: boolean;
     readonly exhibit: boolean;
+    // The keys of the shown page's row, which stand on its button alone.
+    readonly shownRow: WidgetKeys;
   },
 ) {
   const {
@@ -765,6 +752,7 @@ function renderRow(
     parked,
     showInlineUnpark,
     exhibit,
+    shownRow,
   } = options;
   const detached = page.activity.presence === "gone";
   const counter = priorityCounter(page);
@@ -832,7 +820,7 @@ function renderRow(
     detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age, ...notes],
     disabled: exhibit || popoverOpen,
   };
-  const selectBtn = tooltip(h, button, says);
+  const selectBtn = tooltip(h, active ? shownRow.scope(button) : button, says);
 
   const moreSlot = h.span.class("lf-fleet-more-slot").children(
     actionPress(
@@ -1330,16 +1318,6 @@ const Fleet = Html.component({
         }),
       );
     },
-    EnterFromRow: ($) => {
-      const { selected } = railOf(
-        $.reads.pages ?? NO_PAGES,
-        readParked($.props.state),
-        $.model,
-      );
-      return selected
-        ? $.evolve({}).run(EnterFromRowCmd.make({ pageKey: selected.page_key }))
-        : $.model;
-    },
     FocusRowAt: ($, { last }) => {
       const { visible } = railOf(
         $.reads.pages ?? NO_PAGES,
@@ -1687,12 +1665,20 @@ const Fleet = Html.component({
           when: visible.length > 0 && !popoverOpen,
           message: FleetMessage.StepRowFocus({ delta: -1 }),
         },
+      ],
+    };
+    // The shown page's row carries a scope of its own, drawn around the whole list so
+    // the row keeps its node as the shown page changes.
+    const shownRowKeys: DrawnKeys<FleetMessage> = {
+      title: "On the shown page's row",
+      rows: [
         {
           id: "fleet.row.enter-page",
-          title: "Focus framed page from its row",
+          title: "Focus framed page",
           keys: ["ArrowRight"],
-          when: selected !== null && model.focusSurface === "hub" && !popoverOpen,
-          message: FleetMessage.EnterFromRow(),
+          itself: true,
+          when: model.focusSurface === "hub" && !popoverOpen,
+          message: FleetMessage.FocusPage(),
         },
       ],
     };
@@ -1834,94 +1820,104 @@ const Fleet = Html.component({
               .on("click", FleetMessage.OpenComposer())
               .children(iconSvg(h, "add", "lf-action-icon"), "New"),
           ),
-          withKeys(h, listKeys, (listing) =>
-            listing
-              .scope(h.div)
-              .class("lf-fleet-list")
-              .pipe(asReadingRegion({ name: "fleet-pages" }))
-              .children(
-                sections.length === 0
-                  ? h.div
-                      .class("lf-fleet-list-empty")
-                      .attr("data-lf-voice", "leaf")
-                      .children(
-                        h.p.children(listEmpty),
-                        searching
-                          ? h.button
-                              .attrs(pressAttributes("inline", "lf-fleet-clear-filter"))
-                              .attr("disabled", exhibit ? "" : undefined)
-                              .on("click", FleetMessage.ClearFilter())
-                              .children("Clear filter")
-                          : null,
-                      )
-                  : sections.map((section) =>
-                      h.div
-                        .key(section.id)
-                        .class("lf-fleet-band")
+          withKeys(h, shownRowKeys, (shownRow) =>
+            withKeys(h, listKeys, (listing) =>
+              listing
+                .scope(h.div)
+                .class("lf-fleet-list")
+                .pipe(asReadingRegion({ name: "fleet-pages" }))
+                .children(
+                  sections.length === 0
+                    ? h.div
+                        .class("lf-fleet-list-empty")
+                        .attr("data-lf-voice", "leaf")
                         .children(
-                          section.toggleId !== null
+                          h.p.children(listEmpty),
+                          searching
                             ? h.button
-                                .attrs(pressAttributes("fold", "lf-fleet-band-toggle"))
-                                .attr("data-lf-glide", `band:${section.id}`)
-                                .attr("aria-expanded", section.open ? "true" : "false")
+                                .attrs(
+                                  pressAttributes("inline", "lf-fleet-clear-filter"),
+                                )
                                 .attr("disabled", exhibit ? "" : undefined)
-                                .on(
-                                  "click",
-                                  FleetMessage.ToggleSection({
-                                    section: section.toggleId,
+                                .on("click", FleetMessage.ClearFilter())
+                                .children("Clear filter")
+                            : null,
+                        )
+                    : sections.map((section) =>
+                        h.div
+                          .key(section.id)
+                          .class("lf-fleet-band")
+                          .children(
+                            section.toggleId !== null
+                              ? h.button
+                                  .attrs(
+                                    pressAttributes("fold", "lf-fleet-band-toggle"),
+                                  )
+                                  .attr("data-lf-glide", `band:${section.id}`)
+                                  .attr(
+                                    "aria-expanded",
+                                    section.open ? "true" : "false",
+                                  )
+                                  .attr("disabled", exhibit ? "" : undefined)
+                                  .on(
+                                    "click",
+                                    FleetMessage.ToggleSection({
+                                      section: section.toggleId,
+                                    }),
+                                  )
+                                  .children(
+                                    h.span
+                                      .class("lf-fleet-band-caret")
+                                      .attr("aria-hidden", "true")
+                                      .children(section.open ? "▾" : "▸"),
+                                    h.span
+                                      .class("lf-fleet-band-label")
+                                      .children(section.label),
+                                    h.span
+                                      .class("lf-fleet-band-count")
+                                      .children(String(section.count)),
+                                  )
+                              : h.div
+                                  .class("lf-fleet-band-head")
+                                  .attr("data-lf-glide", `band:${section.id}`)
+                                  .children(
+                                    h.span
+                                      .class("lf-fleet-band-label")
+                                      .children(section.label),
+                                    h.span
+                                      .class("lf-fleet-band-count")
+                                      .children(String(section.count)),
+                                  ),
+                            section.open
+                              ? h.div.class("lf-fleet-band-rows").children(
+                                  section.pages.map((page) => {
+                                    const active =
+                                      selected !== null &&
+                                      page.page_key === selected.page_key;
+                                    const pageParked = isParked(page, parked);
+                                    return renderRow(h, page, {
+                                      active,
+                                      held:
+                                        model.railGroup === "attention" &&
+                                        !searching &&
+                                        !active &&
+                                        !pageParked &&
+                                        isHeld(page, order.order),
+                                      focusSurface: model.focusSurface,
+                                      group: model.railGroup,
+                                      popoverOpen: activePopoverKey === page.page_key,
+                                      parked: pageParked,
+                                      showInlineUnpark: section.showInlineUnpark,
+                                      exhibit,
+                                      shownRow,
+                                    });
                                   }),
                                 )
-                                .children(
-                                  h.span
-                                    .class("lf-fleet-band-caret")
-                                    .attr("aria-hidden", "true")
-                                    .children(section.open ? "▾" : "▸"),
-                                  h.span
-                                    .class("lf-fleet-band-label")
-                                    .children(section.label),
-                                  h.span
-                                    .class("lf-fleet-band-count")
-                                    .children(String(section.count)),
-                                )
-                            : h.div
-                                .class("lf-fleet-band-head")
-                                .attr("data-lf-glide", `band:${section.id}`)
-                                .children(
-                                  h.span
-                                    .class("lf-fleet-band-label")
-                                    .children(section.label),
-                                  h.span
-                                    .class("lf-fleet-band-count")
-                                    .children(String(section.count)),
-                                ),
-                          section.open
-                            ? h.div.class("lf-fleet-band-rows").children(
-                                section.pages.map((page) => {
-                                  const active =
-                                    selected !== null &&
-                                    page.page_key === selected.page_key;
-                                  const pageParked = isParked(page, parked);
-                                  return renderRow(h, page, {
-                                    active,
-                                    held:
-                                      model.railGroup === "attention" &&
-                                      !searching &&
-                                      !active &&
-                                      !pageParked &&
-                                      isHeld(page, order.order),
-                                    focusSurface: model.focusSurface,
-                                    group: model.railGroup,
-                                    popoverOpen: activePopoverKey === page.page_key,
-                                    parked: pageParked,
-                                    showInlineUnpark: section.showInlineUnpark,
-                                    exhibit,
-                                  });
-                                }),
-                              )
-                            : null,
-                        ),
-                    ),
-              ),
+                              : null,
+                          ),
+                      ),
+                ),
+            ),
           ),
         )
         .pipe((box) =>

@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import os
 import re
-import secrets
 import shutil
 import sys
 from collections.abc import Callable
@@ -537,7 +536,7 @@ def _plan_page(
     updated, or an agent following an older Leaf's advice, would otherwise take the
     page down, and the newer Leaf's next command or hook up again, reloading the
     user's tabs each time. A page an older Leaf initialized keeps its selection
-    (`layer_packages`) under a new generation."""
+    (`layer_packages`)."""
     previous = None
     if not fresh:
         try:
@@ -561,22 +560,19 @@ def _plan_page(
     # Named by the packages the selection names, before any copy into the page.
     advice = tuple(layer_advice(roots, composition.vocabulary.registry))
     copies = _copies(selected) if named else {}
-    record = _record(
-        tuple(
+    record = {
+        "packages": [
             f"./{PACKAGES_DIR}/{copies[value].name}" if value in copies else value
             for value in selected
-        ),
-        previous,
-    )
+        ]
+    }
     dropped = [package for package in held if package not in record["packages"]]
     copied = {root.name: root for root in copies.values()}
-    if record == previous and any(
+    changed = record != previous or any(
         package_files(root) != package_files(page_dir / PACKAGES_DIR / name)
         for name, root in copied.items()
-    ):
-        # A copy's new bytes change what an open document runs under.
-        record = {**record, "generation": secrets.token_hex(16)}
-    return _PagePlan(record, copied, record != previous, dropped, advice)
+    )
+    return _PagePlan(record, copied, changed, dropped, advice)
 
 
 def _copies(selected: tuple[str, ...]) -> dict[str, Path]:
@@ -597,15 +593,6 @@ def _copies(selected: tuple[str, ...]) -> dict[str, Path]:
             )
         copies[value] = root
     return copies
-
-
-def _record(selected: tuple[str, ...], previous: dict | None) -> dict:
-    """The layer record selecting `selected`, keeping `previous`'s generation where
-    it selects the same: a generation names a change in what an open document runs
-    under, not an invocation."""
-    if previous is not None and previous["packages"] == list(selected):
-        return previous
-    return {"packages": list(selected), "generation": secrets.token_hex(16)}
 
 
 def _write_record(page_dir: Path, plan: _PagePlan) -> None:

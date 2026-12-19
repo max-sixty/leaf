@@ -112,7 +112,7 @@ from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageSource, PageStateService
 from leaf.source.file_bindings import bound_files
 from leaf.source.layer import selected_layer
-from leaf.source.registry.storage import layer_metadata, layer_record
+from leaf.source.registry.storage import layer_record, require_layer
 from leaf.source.revision_artifact import read_revision
 from leaf_website import SITE_MANIFEST
 
@@ -286,13 +286,14 @@ class _Binding(Slot):
     """A published page's immutable delivery metadata."""
 
 
-def page_binding(page_dir: Path) -> tuple[dict, dict | None]:
-    """Read immutable delivery metadata once while this process keeps the page
-    (`leaf.base.page_memory`), refusing a page at another protocol, as reading its layer
-    record does (`registry.storage.layer_record`)."""
+def page_binding(page_dir: Path) -> dict | None:
+    """Read a published page's preview metadata once while this process keeps the
+    page (`leaf.base.page_memory`), refusing a page at another protocol, as reading
+    its layer record does (`registry.storage.layer_record`)."""
 
-    def bind() -> tuple[dict, dict | None]:
-        return layer_metadata(page_dir), preview_metadata(page_dir)
+    def bind() -> dict | None:
+        require_layer(page_dir)
+        return preview_metadata(page_dir)
 
     return memo(page_dir, _Binding).get(None, bind)
 
@@ -1623,9 +1624,8 @@ class WebsitePageEndpoint(PageEndpoint):
         if selected is None:
             return self.not_found()
         page_dir, page_root, inside = selected
-        identity, preview = page_binding(page_dir)
+        preview = page_binding(page_dir)
         self.page_dir = page_dir
-        self.layer_identity = identity
         self.preview = preview
         self.publication = PUBLICATION
         self.page_root = page_root

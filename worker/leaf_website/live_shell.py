@@ -75,7 +75,7 @@ def write_live_shell(
         delivery = page_delivery(
             artifact.resources,
             server_id=server_id,
-            layer_id=artifact.registry["$layer"]["generation"],
+            layer_id=artifact.registry["$layer"]["identity"],
             release_id=release_id,
             page_root=page_root,
             asset_root=revision_root,

@@ -538,12 +538,12 @@ def _reuse_server(
     A server another Leaf started keeps serving a page this Leaf cannot write, so the
     page is judged here as a fresh bind judges it (`http.page_endpoint`), before its
     URL is handed out as this Leaf's."""
-    from leaf.source.registry.storage import layer_metadata
+    from leaf.source.registry.storage import require_layer
 
     existing = running_server(page_dir)
     if not existing:
         return None
-    layer_metadata(page_dir)
+    require_layer(page_dir)
     if _reuse_differs(existing, host, persistent, port=port):
         return None
     return existing["url"]

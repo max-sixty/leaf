@@ -46,7 +46,7 @@ test("a cached registry from the previous release doesn't reload the page", asyn
     globalThis,
     "fetch",
     async () =>
-      new Response(JSON.stringify({ $layer: { generation: "layer-1" } }), {
+      new Response(JSON.stringify({ $layer: { identity: "layer-1" } }), {
         headers: { "Leaf-Release": "release-0", "Leaf-Layer": "layer-1" },
       }),
   );

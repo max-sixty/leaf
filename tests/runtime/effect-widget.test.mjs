@@ -98,7 +98,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // Accumulated registry and WidgetState store so multiple seated widgets coexist cleanly.
 const registrySnapshot = {
-  $layer: { generation: "effect-widget" },
+  $layer: { identity: "effect-widget" },
   $decisions: {},
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),

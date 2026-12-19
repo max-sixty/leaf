@@ -80,7 +80,6 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
     claim = service_model.page_claim(page_dir)
     layer = layer_record(page_dir)
     assert layer is not None
-    generation = layer["generation"]
     hosting_model.handoff_page(page_dir)
     waited = tmp_path / "wait.log"
     with waited.open("w", encoding="utf-8") as output:
@@ -107,7 +106,7 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
     assert revendored.returncode == 0, revendored.stderr
     layer_2 = layer_record(page_dir)
     assert layer_2 is not None
-    assert (layer_2["generation"] != generation) == changed
+    assert (layer_2 != layer) == changed
     assert (incarnation() != before) == changed
     assert (current := server_model.running_server(page_dir)) is not None
     assert current["url"] == url
@@ -146,7 +145,6 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     assert started.returncode == 0, started.stderr
     layer_3 = layer_record(page_dir)
     assert layer_3 is not None
-    generation = layer_3["generation"]
     if service == "stopped":
         assert hosting_model.cmd_stop(page_dir) is True
     elif service == "orphaned":
@@ -158,7 +156,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
 
     layer_4 = layer_record(page_dir)
     assert layer_4 is not None
-    revendored = layer_4["generation"] != generation
+    revendored = layer_4 != layer_3
     if service != "orphaned":
         assert result.exit_code == 1
         assert "is held by session other" in result.output

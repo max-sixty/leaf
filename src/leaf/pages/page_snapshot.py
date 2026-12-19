@@ -36,7 +36,7 @@ from leaf.source.revision_artifact import (
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
-from leaf.source.vocabulary import read_page_registry
+from leaf.source.vocabulary import page_layer, read_page_registry
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +87,11 @@ class PageSnapshot:
 
     def revision(self, revision: int) -> SourceReading:
         return self.context.revision(revision)
+
+    def layer(self, revision: int | None) -> dict:
+        if revision in (None, self.active_revision()):
+            return self.candidate.registry["$layer"]
+        return page_layer(self.page_dir, revision)
 
     def events(self) -> list[dict]:
         return list(self.context.events)
@@ -217,7 +222,6 @@ def capture_page_snapshot(
                 shown if number == revision else read_revision(page_dir, number)
             ),
             registry=registry,
-            stored_layer=lambda: registry["$layer"],
             stored_data=lambda: data,
             bound_files=dict,
             versions=versions,

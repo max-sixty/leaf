@@ -159,7 +159,6 @@ def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
                 page.evaluate(_POST_ACTION)
         page.unroute_all(behavior="ignoreErrors")
         assert page.evaluate("() => window.heldAnswer") == 200
-        page.close()
 
 
 # An event post as a pressed tuning control sends one, its answer's status kept.

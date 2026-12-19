@@ -157,6 +157,10 @@ def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
         with render_check_scheme.holding_presses(page):
             with page.expect_request("**/api/event"):
                 page.evaluate(_POST_ACTION)
+            # The request event comes before Playwright hands the route to the hold,
+            # so one round trip to the driver lets the hold take the post, as the
+            # sweep's own probes do between presses.
+            page.evaluate("() => 0")
         page.unroute_all(behavior="ignoreErrors")
         assert page.evaluate("() => window.heldAnswer") == 200
 

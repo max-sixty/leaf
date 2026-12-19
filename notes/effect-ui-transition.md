@@ -419,12 +419,17 @@ have landed. "Completed items" below lists the PRs.
     (`records/editor-sessions.ts`, `runHolder`, `Effect.never`). The field's own Mount
     scope acquires the session's `RcMap` entry instead. _Case:_ undo and dictation in a
     draft survive the box moving; uploads keep their owner.
-  - Drawing ink follows `inkMoved` and a derived atom that already reads it
-    (`annotations/composing/drawing-ink.ts`): one subscription stays, with the final
-    empty clear, and the pointer service is required rather than optional.
-  - The margin rail and bars each apply key-to-element geometry and before-commit
-    plumbing (`margin-carriers.ts`, `margin-rail.ts`, `readings/target-paint-geometry.ts`):
-    one path applies it; their calculations stay distinct.
+  - **The ink's follower and Capture area's pointer: done (#10365).** The ink's
+    placement follows the page moving under it only through `inkAtom`, which reads
+    `inkMoved`, as a Stream with its final empty clear
+    (`annotations/composing/drawing-ink.ts`, `PlaceInk`). Capture area's view requires
+    the pointer claim (`annotations/composing/capture-area.ts`, `pointed`), so a page
+    whose application leaves it out fails to type-check at `mountDocument`.
+  - **The margin's homes: done (#10365).** The rail's frames and carriers and every
+    set of paint write what host code measures through one writer
+    (`readings/target-paint-geometry.ts`, `standStyles`): `paintHomes` builds on it, and
+    the margin's homes are one instance of it (`margin-carriers.ts`, `StandHome`).
+    Their geometry calculations stay distinct.
   - On Me's messages build a thread reader with an empty parts map
     (`panel/panel-thread-controller.ts`, `NO_PARTS`): its part watching goes, card
     lookup and focus transfer stay. After C1, which changes the panel.

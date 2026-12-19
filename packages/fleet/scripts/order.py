@@ -335,16 +335,13 @@ def what_changed(before: dict | None, row: dict | None) -> str:
 def cmd_watch(page: Path) -> None:
     entry, pages = fleet_listing(page)
     holder = entry["claim_session"]
-    own_urls = {
-        p["url"] for p in pages if holder and p["claim_session"] == holder and p["url"]
-    }
+    own = {p["page_key"] for p in pages if holder and p["claim_session"] == holder}
     read = read_state(page).get("read", {})
     reading = ""
     while True:
         # The server answers once the rows' reading is no longer `reading`.
         listing = fetch(entry["url"], "/api/pages", after=reading)
         reading, rows = listing["reading"], listing["pages"]
-        own = {row["page_key"] for row in rows if row["url"] in own_urls}
         if changed := changed_rows(read, rows, own):
             state = read_state(page)
             state["woke"] = {row["page_key"]: waiting_on(row) for row in rows}

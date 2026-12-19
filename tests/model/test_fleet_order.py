@@ -180,15 +180,20 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
     rows[2]["on_user_items"][1]["title"] = "Which column?"
     before = [
         fleet_row(ORIGIN, "mine", "Mine", "Claude", 0, 0),
+        fleet_row(ORIGIN, "stopped", "Stopped", "Claude", 1, 0),
         fleet_row(ORIGIN, "read", "Read", "Claude", 0, 1),
         fleet_row(ORIGIN, "asks", "Asks", "Claude", 1, 0),
     ]
     order.write_state(
         page, {"read": {r["page_key"]: order.waiting_on(r) for r in before}}
     )
-    entry = {"page": str(page), "url": f"{ORIGIN}/?t=key", "claim_session": "holder"}
-    mine = {"page": "/pages/mine", "url": rows[0]["url"], "claim_session": "holder"}
-    monkeypatch.setattr(order, "fleet_listing", lambda _page: (entry, [entry, mine]))
+    # Both held pages restart after the watch starts. One returns at another URL
+    # and the other disappears from the serving list.
+    pages = [
+        {"page_key": key, "url": f"http://leaf.test:{port}", "claim_session": "holder"}
+        for key, port in (("fleet", 4000), ("mine", 4001), ("stopped", 4002))
+    ]
+    monkeypatch.setattr(order, "fleet_listing", lambda _page: (pages[0], pages))
     monkeypatch.setattr(
         order, "fetch", lambda _url, _path, after: {"reading": "r1", "pages": rows}
     )

@@ -345,9 +345,13 @@ export const viewsLayer = Layer.effect(
           Effect.gen(function* () {
             const revealed = yield* PubSub.subscribe(hub);
             yield* Effect.acquireRelease(
-              Effect.sync(() => following.set(holder, (following.get(holder) ?? 0) + 1)),
+              Effect.sync(() =>
+                following.set(holder, (following.get(holder) ?? 0) + 1),
+              ),
               () =>
-                Effect.sync(() => following.set(holder, (following.get(holder) ?? 1) - 1)),
+                Effect.sync(() =>
+                  following.set(holder, (following.get(holder) ?? 1) - 1),
+                ),
             );
             return Stream.fromSubscription(revealed).pipe(
               Stream.filter((reveal) => reveal.holder === holder),

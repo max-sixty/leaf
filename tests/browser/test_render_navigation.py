@@ -116,9 +116,7 @@ def test_thread_navigation_lands_after_resizing_an_open_reply(browser, serve):
     expect(reply).to_be_in_viewport(ratio=1)
 
 
-def test_a_link_into_a_widget_s_fold_lands_once_the_widget_has_drawn_it(
-    browser, serve
-):
+def test_a_link_into_a_widget_s_fold_lands_once_the_widget_has_drawn_it(browser, serve):
     """A link to a place a widget folds away opens the fold and lands on the place once
     the widget has drawn what it opened. A widget can draw that later, as a diff
     highlights a file it opens, and a landing before then would leave the user where
@@ -154,4 +152,3 @@ def test_a_link_into_a_widget_s_fold_lands_once_the_widget_has_drawn_it(
     assert page.evaluate("window.__landedOver") is False
     scroll_settled(page)
     expect(target).to_be_in_viewport()
-

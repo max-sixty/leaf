@@ -341,9 +341,7 @@ def test_a_pressed_tab_stops_naming_the_key_that_opens_it(browser, serve):
     assert "Enter" not in strip.get_attribute("aria-keyshortcuts")
 
 
-def test_a_link_into_a_tab_lands_while_another_widget_is_still_drawing(
-    browser, serve
-):
+def test_a_link_into_a_tab_lands_while_another_widget_is_still_drawing(browser, serve):
     """A link to a place in a tab the set doesn't show opens the tab and lands on the
     place once the set has drawn it, however long another widget on the page takes to
     draw what it opened."""
@@ -381,4 +379,3 @@ def test_a_link_into_a_tab_lands_while_another_widget_is_still_drawing(
     scroll_settled(page)
     expect(note).to_be_in_viewport()
     assert page.locator("#fold [data-stand-in]").count() == 1
-

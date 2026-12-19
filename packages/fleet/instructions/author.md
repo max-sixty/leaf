@@ -13,13 +13,13 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Its `detail` holds the user's `prompt` and whichever of `repo`, `harness` (`claude-code`, `codex` or `antigravity`), `branch` and `model` they filled in. Start the session and leave the task itself to it:
 
 1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask in a thread rather than launching.
-2. Pipe the action's own fields, with yours under them, to the launcher, which prints its result as JSON:
+2. Pipe the action's own fields, with yours under them, to the launcher, which prints its result as JSON. Pass it Fleet's page directory: an image the user pasted into the prompt is a file there, and the launcher gives the session its path.
 
    ```bash
    leaf page events <page> \
      | jq -c --arg id <action id> --arg repo <repository> --arg harness <harness> \
        'select(.id == $id) | {repo: $repo, harness: $harness} + .detail' \
-     | leaf package run fleet launch.py
+     | leaf package run fleet launch.py <page>
    ```
 
 3. Open a thread with the result: `leaf thread create <page> --title "<the task in a few words>" --text "…"`. On `ok`, say which harness started the session, where (`cwd`) and its `session_id`; otherwise give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app.

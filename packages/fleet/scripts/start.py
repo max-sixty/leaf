@@ -127,7 +127,7 @@ def agent(leaf: str, harness: str, page_dir: Path) -> dict:
         "harness": harness,
     }
     launched = subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("launch.py"))],
+        [sys.executable, str(Path(__file__).with_name("launch.py")), str(page_dir)],
         input=json.dumps(request),
         stdout=subprocess.PIPE,
         text=True,

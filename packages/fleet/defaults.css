@@ -803,7 +803,9 @@ lf-fleet {
     padding: 14px;
     flex-direction: column;
     gap: var(--lf-sp-3);
-    overflow: auto;
+    /* Under a finger, the reach of a pasted picture's removal mark runs a few pixels
+     * past the sheet's padding, so the sheet clips sideways rather than scroll. */
+    overflow: hidden auto;
     border: 1px solid var(--lf-border);
     border-radius: var(--lf-r);
     --lf-ground: var(--lf-paper);
@@ -830,6 +832,26 @@ lf-fleet {
     position: absolute;
     inset-block-start: 10px;
     inset-inline-end: 10px;
+  }
+
+  /* Pictures pasted into the prompt stand under it, so the prompt stays where it is
+   * while the dialog grows at its foot and the fields below the pictures move down. A
+   * picture's top stands below the prompt by the larger of a shelf's gap from a field
+   * and the reach of its removal mark (response.css, `.lf-compose-media`), which the
+   * top margin sets after taking back the dialog's gap. The dialog's gap separates
+   * the pictures from the fields. */
+  .lf-fleet-composer .lf-compose-media:not([hidden]) {
+    order: 1;
+    align-items: flex-start;
+    margin-block: calc(
+        max(var(--lf-media-gap) + var(--lf-focus-ring-w), var(--lf-media-room)) -
+          var(--lf-media-room) - var(--lf-sp-3)
+      )
+      calc(-1 * var(--lf-media-room));
+  }
+
+  .lf-fleet-composer :is(.lf-fleet-composer-fields, .lf-fleet-composer-status) {
+    order: 2;
   }
 
   .lf-fleet-composer-fields {

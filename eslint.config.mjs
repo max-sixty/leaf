@@ -1309,7 +1309,7 @@ export default [
       ".venv/**",
       "browser/vendor/**",
       "packages/*/vendor/**",
-      "browser/types/**/*.d.ts",
+      "**/*.d.ts",
       // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
       // the browser/packages Babel ESLint config below.
       "hooks/**/*.ts",

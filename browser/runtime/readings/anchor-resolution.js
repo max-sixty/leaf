@@ -12,8 +12,12 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { PAGE_OUTPUT_SCOPE,                    } from "../state/page-source.js";
+import { readAtom,               } from "../base/state-atom.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  pageScriptsRan,
+
+} from "../state/page-source.js";
 import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
@@ -114,15 +118,13 @@ import { inlineText } from "../lib/inline.js";
 
 
 
-// Every route that mints an anchor starts after the shown document's widgets and
-// selectable words have settled. Private history can still be loading: the gesture
-// names the revision and coordinate the user actually saw. The entry owns the writer.
-// A key that waits on it reads it through `get`, so the key follows it.
-const anchoringReady = createStateAtom(false);
-export const anchoringIsReady = (get           = readAtom) => get(anchoringReady.atom);
-export function setAnchoringReady(ready         ) {
-  anchoringReady.set(ready);
-}
+// Every route that mints an anchor starts once the shown document's words are its
+// author's: Leaf has drawn the page and the page's scripts have run over it
+// (state/page-source.js, `pageScriptsRan`). Private history can still be loading: the
+// gesture names the revision and coordinate the user actually saw. A key that waits on
+// it reads it through `get`, so the key follows it, and so does placement, which places
+// every anchor as it opens (records/thread/anchor-placement.js).
+export const anchoringIsReady = (get           = readAtom) => get(pageScriptsRan.atom);
 
 // Which element an anchor names, asked in one place: the element a quoteless anchor
 // resolves to and the subtree a quoted candidate must occupy.

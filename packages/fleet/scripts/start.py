@@ -59,7 +59,7 @@ STUB_HTML = """\
   </head>
   <body>
     <main class="layout-workspace">
-      <lf-fleet id="fleet">
+      <lf-fleet id="fleet" source="fleet-order">
         <lf-leaf-icon id="fleet-leaf-icon"></lf-leaf-icon>
       </lf-fleet>
     </main>

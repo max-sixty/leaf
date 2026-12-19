@@ -244,11 +244,15 @@ def _on_user_items(view: dict) -> list[dict]:
 def _unread_threads(threads: list[dict]) -> list[dict]:
     """Open threads holding words the user hasn't read (`unread_open_threads`),
     each carrying its id and collapsed title when titled, so neighbors can
-    deep-link into `?thread=<id>` without carrying message bodies."""
+    deep-link into `?thread=<id>` without carrying message bodies, and the id of
+    its newest message the user hasn't read (`last_unread`). A message arriving
+    brings a new one, and reading the thread's earlier messages first keeps it, so
+    a neighbor can tell new words from the user reading words already there."""
     return [
         {
             "id": thread["id"],
             "title": collapse(thread["title"]) if thread["title"] else None,
+            "last_unread": [*thread["unread"]][-1],
         }
         for thread in unread_open_threads(threads)
     ]

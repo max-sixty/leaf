@@ -522,9 +522,10 @@ const PrimaryReaderMount = Mount.makeStream(
         ).pipe(Atom.withEquality(sameFields));
         // A paint the reader owes: its claims on the region, and the place held where a
         // reading from outside the tab owes it, one the page hadn't drawn by its last
-        // flush (`authoritative`). A paint drawn before the view had laid out the threads
-        // it gave it hands both to the paint after it has (`carried`), as its parts of
-        // those threads draw only then.
+        // flush (`authoritative`), which the paint keeps once its parts have drawn. A
+        // paint drawn before the view had laid out the threads it gave it hands its
+        // claims, and a hold taken anew, to the paint after it has (`carried`), as its
+        // parts of those threads draw only then.
         type Owed = {
           ends: ReturnType<typeof claims.hold>[];
           keep: (() => void) | null;
@@ -535,8 +536,7 @@ const PrimaryReaderMount = Mount.makeStream(
         let authoritative = readingNow();
         const owe = (fromReading = false) => {
           owed ??= { ends: [claims.hold({ region: true })], keep: null };
-          if (fromReading && readingNow() !== authoritative && !carried?.keep)
-            owed.keep ??= holdUserPlace();
+          if (fromReading && readingNow() !== authoritative) owed.keep ??= holdUserPlace();
         };
         const settleOwed = ({ ends, keep }: Owed) => {
           keep?.();
@@ -558,15 +558,24 @@ const PrimaryReaderMount = Mount.makeStream(
             : owed;
           owed = null;
           carried = null;
+          let next: Owed | null = null;
+          const drawn = () => {
+            const held = run.keep !== null;
+            run.keep?.();
+            run.keep = null;
+            if (!laidOut() && presentation?.primary)
+              next = { ends: run.ends, keep: held ? holdUserPlace() : null };
+          };
           painted = (
-            presentation?.paint(registry.get(reading)) ?? Promise.resolve()
+            presentation?.paint(registry.get(reading), drawn) ?? Promise.resolve()
           ).then(
             () => {
-              if (laidOut() || !presentation?.primary) settleOwed(run);
-              else carried = run;
+              if (next) carried = next;
+              else settleOwed(run);
             },
             (error: unknown) => {
               settleOwed(run);
+              next?.keep?.();
               throw error;
             },
           );

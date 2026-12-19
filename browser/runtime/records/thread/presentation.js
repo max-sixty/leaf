@@ -100,10 +100,14 @@ export const readerReading = (get          , parts                      ) => ({
 
 
 // Paints `reader` from `reading`: prepares it, draws its parts, has placement place
-// every anchor again, then waits for the widgets of the messages it drew. A newer
-// paint supersedes it, and a failed one cancels the reader, which leaves its seats as
-// they stood.
-async function paintReader(reader               , reading               ) {
+// every anchor again and says the parts have drawn (`drawn`), then waits for the widgets
+// of the messages it drew. A newer paint supersedes it, and a failed one cancels the
+// reader, which leaves its seats as they stood.
+async function paintReader(
+  reader               ,
+  reading               ,
+  drawn            ,
+) {
   if (!reader.owner.isConnected) return;
   const { collection, agent, ready, gestured } = reading;
   let candidate                                       = null;
@@ -123,6 +127,7 @@ async function paintReader(reader               , reading               ) {
   }
   if (!candidate.current()) return;
   placeAgain();
+  drawn();
   await whenWidgetsPresented(widgets);
 }
 
@@ -231,9 +236,9 @@ export function createThreadPresentation({
         if (active && authored === entry && !entry.attached) takePlace(entry);
         if (release) entry.attached?.reader.release();
       },
-      paint: (reading               ) =>
+      paint: (reading               , drawn = () => {}) =>
         active && entry.attached
-          ? paintReader(entry.attached.reader, reading)
+          ? paintReader(entry.attached.reader, reading, drawn)
           : Promise.resolve(),
       unregister() {
         if (!active) return;

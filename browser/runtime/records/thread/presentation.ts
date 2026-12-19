@@ -79,10 +79,10 @@ export type ThreadPresentationHandle = Readonly<{
    *  places hold where `release`. */
   update: (options?: { release?: boolean }) => void;
   /** Paints the registration's reader from `reading`, where it holds the primary's place:
-   *  resolves once its parts have drawn and their widgets have presented, rejects with
-   *  its paint's failure. A paint drawn before the view has laid out the threads it was
-   *  given (`laidOut`) is followed by the one after it has. */
-  paint: (reading: ReaderReading) => Promise<void>;
+   *  calls `drawn` once its parts have drawn, and resolves once their widgets have
+   *  presented, rejecting with its paint's failure. A paint drawn before the view has
+   *  laid out the threads it was given (`laidOut`) is followed by the one after it has. */
+  paint: (reading: ReaderReading, drawn?: () => void) => Promise<void>;
   unregister: () => void;
 }>;
 export type RegisterChromeThreadPresentation = (
@@ -100,10 +100,14 @@ type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
 };
 
 // Paints `reader` from `reading`: prepares it, draws its parts, has placement place
-// every anchor again, then waits for the widgets of the messages it drew. A newer
-// paint supersedes it, and a failed one cancels the reader, which leaves its seats as
-// they stood.
-async function paintReader(reader: PrimaryReader, reading: ReaderReading) {
+// every anchor again and says the parts have drawn (`drawn`), then waits for the widgets
+// of the messages it drew. A newer paint supersedes it, and a failed one cancels the
+// reader, which leaves its seats as they stood.
+async function paintReader(
+  reader: PrimaryReader,
+  reading: ReaderReading,
+  drawn: () => void,
+) {
   if (!reader.owner.isConnected) return;
   const { collection, agent, ready, gestured } = reading;
   let candidate: ReturnType<PrimaryReader["prepare"]> = null;
@@ -123,6 +127,7 @@ async function paintReader(reader: PrimaryReader, reading: ReaderReading) {
   }
   if (!candidate.current()) return;
   placeAgain();
+  drawn();
   await whenWidgetsPresented(widgets);
 }
 
@@ -231,9 +236,9 @@ export function createThreadPresentation({
         if (active && authored === entry && !entry.attached) takePlace(entry);
         if (release) entry.attached?.reader.release();
       },
-      paint: (reading: ReaderReading) =>
+      paint: (reading: ReaderReading, drawn = () => {}) =>
         active && entry.attached
-          ? paintReader(entry.attached.reader, reading)
+          ? paintReader(entry.attached.reader, reading, drawn)
           : Promise.resolve(),
       unregister() {
         if (!active) return;

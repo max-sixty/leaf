@@ -223,8 +223,7 @@
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom } from "/vendor/effect-ui.js";
-import { panelDrawnAtom, pressResolution } from "../records/thread/card.js";
-import { PANEL } from "../records/thread/held-news.js";
+import { panelDrawnAtom } from "../records/thread/card.js";
 import { resolutionProps, type ThreadCommands } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
@@ -965,14 +964,6 @@ export function createFloatingPanel({
     host,
     field,
     threadActions,
-    // The field end's Reopen reopens the thread as the head line's does
-    // (records/thread/card.js, `pressResolution`).
-    reopenThread: (id, key) =>
-      pressResolution(
-        { key, id, reopen: true, surface: PANEL },
-        resolving(key, true),
-        messageCommands.resolution,
-      ),
     observeFeedback,
     getStatus: status,
     getTop: (get = readAtom) => get(store.trailAtom).at(-1),

@@ -27,6 +27,7 @@
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
 import {
+  LandResolution,
   ResolutionPress,
   ThreadCard,
   type ThreadCardEvents,
@@ -389,6 +390,9 @@ const PanelFieldProps = Schema.Struct({
       ...FieldWords,
       thread: Schema.String,
       hintLead: Schema.NullOr(HintWordsSchema),
+      // Whether the press at the field's end is the thread's Reopen, which the view
+      // presses as the head line's (`PressedReopen`).
+      reopens: Schema.Boolean,
     }),
   ),
 });
@@ -540,6 +544,11 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   SteppedSearch: { direction: Schema.Literals([-1, 1]) },
   // A command of the open thread, by its key, its button or a pick from `?`.
   AskedOfThread: { command: Schema.String },
+  // The press at the reply field's end, where it is the thread's Reopen.
+  PressedReopen: {},
+  // A press of the open thread's resolution sent its gesture under `attempt`, which the
+  // view's draw now shows (records/thread/card.ts, `LandResolution`).
+  Resolving: { attempt: Schema.String },
   // A press on the notice of the threads Threads holds back.
   PressedJoined: {},
   // The open thread's card says this opening offers Next unread.
@@ -800,9 +809,13 @@ const fieldBoxes = (h: H, field: PanelFieldProps, callbacks: PanelCallbacks | nu
                     Sent: () =>
                       emit(FloatingPanelEvents.ReplySent({ thread: reply.thread })),
                     PressedRest: () =>
-                      emit(
-                        FloatingPanelEvents.PressedFieldEnd({ thread: reply.thread }),
-                      ),
+                      reply.reopens
+                        ? FloatingPanelMessage.PressedReopen()
+                        : emit(
+                            FloatingPanelEvents.PressedFieldEnd({
+                              thread: reply.thread,
+                            }),
+                          ),
                     PressedStop: ({ index }) =>
                       emit(FloatingPanelEvents.PressedWalkStop({ index })),
                   },
@@ -1775,6 +1788,20 @@ const entered = (
 
 // A list holding no rows, as Errors' does, lands a key on its first control, which no
 // ref names, else on the list itself.
+// A press of the open thread's resolution, Reopen where `reopen`, as its head line or the
+// reply field's end takes it (records/thread/card.ts, `ResolutionPress`), whose gesture
+// the view lands once it has drawn it (`Resolving`); null with no open thread.
+const resolutionPress = (props: FloatingPanelProps, reopen: boolean) => {
+  const { threadId = null, threadKey = null } = props.head ?? {};
+  return threadId === null || threadKey === null
+    ? null
+    : ResolutionPress.make({ key: threadKey, id: threadId, reopen, surface: PANEL }).pipe(
+        Command.map((attempt) =>
+          attempt === null ? Component.noop : FloatingPanelMessage.Resolving({ attempt }),
+        ),
+      );
+};
+
 const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -2168,11 +2195,7 @@ export const FloatingPanelView = Html.component({
     },
     OfferedUnread: ($) => $.emit(FloatingPanelEvents.OfferedUnread()),
     AskedOfThread: ($, { command }) => {
-      const {
-        threadHead = null,
-        threadId = null,
-        threadKey = null,
-      } = $.props.head ?? {};
+      const { threadHead = null, threadId = null } = $.props.head ?? {};
       switch (command) {
         case "thread.primary":
           return $.run(EnterReply.make({}));
@@ -2188,19 +2211,18 @@ export const FloatingPanelView = Html.component({
             : $.model;
         // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a press of
         // a card's resolution does (records/thread/card.ts, `ResolutionPress`).
-        default:
-          return threadHead?.resolution && threadId !== null && threadKey !== null
-            ? $.run(
-                ResolutionPress.make({
-                  key: threadKey,
-                  id: threadId,
-                  reopen: threadHead.resolution.reopen,
-                  surface: PANEL,
-                }),
-              )
-            : $.model;
+        default: {
+          const press =
+            threadHead?.resolution && resolutionPress($.props, threadHead.resolution.reopen);
+          return press ? $.run(press) : $.model;
+        }
       }
     },
+    PressedReopen: ($) => {
+      const press = resolutionPress($.props, true);
+      return press ? $.run(press) : $.model;
+    },
+    Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
   },
   view: (h, model) => {
     const props = h.props;

@@ -114,7 +114,7 @@ import {
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
-import { changeResolution, type Landing } from "./folding.js";
+import { changeResolution, landResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
   landSend,
@@ -288,6 +288,9 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   UnreadSeat: { offered: Schema.Boolean },
   // The view's first draw of the thread has committed.
   Viewed: {},
+  // A press of the thread's resolution sent its gesture under `attempt`, which the
+  // card's draw now shows (`ResolutionPress`, `LandResolution`).
+  Resolving: { attempt: Schema.String },
 });
 type Msg = (typeof ThreadCardMessage)["Type"];
 /** What a card tells the surface drawing it: whether the thread it shows stands
@@ -820,13 +823,13 @@ export function pressResolution(
       return true;
     };
   };
-  void changeResolution({
+  return changeResolution({
     parent: () => id,
     key,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
     ...commands,
-  }).catch(() => {});
+  });
 }
 /** A press of the resolution drawn for the thread `id` (its key `key`) on the surface
  *  `surface`, Reopen where `reopen`: a card's own, and the floating panel's head line's,
@@ -847,10 +850,22 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
       reopen: Schema.Boolean,
       surface: Schema.String,
     },
+    success: Schema.NullOr(Schema.String),
   },
 ) {}
+/** Lands the resolution a press sent under `attempt` (folding.ts, `landResolution`): the
+ *  view that took the press issues it from its update for the press's result, which runs
+ *  once the draw showing the gesture has committed. */
+export const LandResolution = Command.make(
+  "ThreadCard.landResolution",
+  { args: { attempt: Schema.String } },
+  ({ attempt }) =>
+    Effect.promise(() => landResolution(attempt)).pipe(Effect.as(Component.noop)),
+);
 /** What a resolution's press acts by (`ResolutionPress`), which every view drawing one
- *  provides: a card, and the floating panel's head line. */
+ *  provides: a card, and the floating panel's head line and field end. It says the
+ *  gesture's attempt, which the view lands once it has drawn the gesture
+ *  (`LandResolution`). */
 export const threadResolution = ResolutionPress.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
@@ -860,7 +875,7 @@ export const threadResolution = ResolutionPress.toLayer(
           press.surface === PANEL
             ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
             : null;
-        pressResolution(
+        return pressResolution(
           press,
           panel?.resolving(press.key, press.reopen) ?? {
             node: yield* cardNode,
@@ -872,9 +887,14 @@ export const threadResolution = ResolutionPress.toLayer(
   }),
 );
 
-// A press of the thread's resolution on the surface `surface`, Reopen where `reopen`.
+// A press of the thread's resolution on the surface `surface`, Reopen where `reopen`,
+// whose gesture the card lands once it has drawn it (`Resolving`).
 const resolutionPress = (thread: ThreadReading, reopen: boolean, surface: string) =>
-  ResolutionPress.make({ key: thread.key, id: thread.id, reopen, surface });
+  ResolutionPress.make({ key: thread.key, id: thread.id, reopen, surface }).pipe(
+    Command.map((attempt) =>
+      attempt === null ? Component.noop : ThreadCardMessage.Resolving({ attempt }),
+    ),
+  );
 
 // ---------------------------------------------------------------------------
 // The card
@@ -973,6 +993,7 @@ const ThreadCardNoDeps = Html.component({
       $.model.arrived
         ? $.model
         : $.evolve({ arrived: () => true }).run(ViewDrawn.make({})),
+    Resolving: ($, { attempt }) => $.run(LandResolution.make({ attempt })),
     UnreadSeat: ($, { offered }) =>
       offered === $.model.unreadSeat
         ? $.model

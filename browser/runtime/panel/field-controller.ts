@@ -146,7 +146,7 @@ registerPageControl({
 export const pressReading = (
   press: FieldPress,
   get: AtomRead = readAtom,
-): BoxPress => ({
+): BoxPress & { run: () => unknown } => ({
   word: actionName(press.action),
   keys: pressKeys(press, get),
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
@@ -246,7 +246,6 @@ export interface FieldControllerOptions {
   host: HTMLElement;
   field: HTMLElement;
   threadActions: ThreadActions;
-  reopenThread: (id: string, key: string) => void;
   observeFeedback: ObserveFeedbackFn;
   getStatus: (get?: AtomRead) => { summaryParts: readonly StatusWord[] };
   getTop: (get?: AtomRead) => PanelRoute | undefined;
@@ -269,7 +268,6 @@ export function createFieldController({
   host,
   field,
   threadActions,
-  reopenThread,
   observeFeedback,
   getStatus,
   getTop,
@@ -503,12 +501,12 @@ export function createFieldController({
 
   // Reopen (`R`) at a resolved thread's field end: carries its key only while focus
   // stands in the panel, keeping a resolved margin card elsewhere from claiming `R` and
-  // gating the control on panel focus (panel/field-readings.ts). Clicks route through
-  // the panel's resolution handler for notices, Undo, and refusal recovery.
-  const reopenPress = (id: string, key: string, get: AtomRead): BoxPress => ({
+  // gating the control on panel focus (panel/field-readings.ts). The panel's view presses
+  // it as it presses its head line's Reopen (panel-view.ts, `PressedReopen`).
+  const reopenPress = (get: AtomRead): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     keys: currentLocationIn(get, host) ? pressKeys(REOPEN_THREAD, get) : [],
-    run: () => reopenThread(id, key),
+    reopens: true,
   });
 
   // What the empty field says and what its end offers, as field-readings.js orders the
@@ -579,9 +577,7 @@ export function createFieldController({
           ? pressReading(pageOffer, get)
           : null,
       threadPress: () =>
-        thread && (drawn ?? thread).resolved
-          ? reopenPress(thread.id, thread.key, get)
-          : null,
+        thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });
     return { ...reading, pips };
   }
@@ -709,6 +705,7 @@ export function createFieldController({
       // A notice passing over the thread's field offers its press at the field's end,
       // as over the page's (field-readings.js, `end`).
       enters: endShown(reading.end),
+      reopens: reading.end !== null && typeof reading.end !== "string" && "reopens" in reading.end,
       pips: reading.pips,
       closed: modeHolds(get),
       marks,
@@ -717,7 +714,7 @@ export function createFieldController({
   // The press at the field's end, as the field's reading offers it now.
   function pressEnd(key: string | null, drawn: DrawnThread | null = null) {
     const { end } = fieldReading(key, drawn);
-    if (end !== null && typeof end !== "string") end.run();
+    if (end !== null && typeof end !== "string" && "run" in end) end.run();
   }
   // Jump directly to a stop clicked in `slot="start"`'s interactive walk pips.
   function jumpWalkStop(index: number) {

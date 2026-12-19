@@ -108,15 +108,16 @@ import {
 } from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
 /** A press a field offers at its end (records/comment-field.js, `enters`):
- *  its word, the keys that make it now, what it does, whether it is a quiet shortcut hint
- *  (duplicate mode exit `Close [esc]`), and an optional tone. */
+ *  its word, the keys that make it now, what it does (`run`), or that it is the open
+ *  thread's Reopen, which the panel's view presses itself as its head line's
+ *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
+ *  and an optional tone. */
 export type BoxPress = {
   word: string;
   keys: readonly string[];
-  run: () => unknown;
   hint?: boolean;
   tone?: "user" | "thread";
-};
+} & ({ run: () => unknown } | { reopens: true });
 
 type End = "key" | "comment" | "moment" | "none";
 

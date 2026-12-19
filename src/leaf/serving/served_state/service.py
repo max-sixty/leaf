@@ -53,7 +53,7 @@ from leaf.source.vocabulary import page_layer
 class PageSource(Protocol):
     """What a page server reads about its page."""
 
-    # Whether the page takes writes: file saves, user views, events and media.
+    # Whether the page takes writes: file saves, reader snapshots, events and media.
     @property
     def writable(self) -> bool: ...
     # Each revision's immutable file name, in revision order.

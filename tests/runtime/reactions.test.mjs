@@ -74,13 +74,13 @@ test("reactions the page took out from under them are put away with their box, a
     await import("/runtime/annotations/reactions.js");
   const { mountChrome } = await import("/runtime/readings/effect-root.js");
   const { settled } = await import("./keyboard-host.mjs");
-  const putAways = [];
+  const backs = [];
   const View = Component.provide(
     MarginReactions,
     marginReactionCommands.pipe(
       Layer.provide(
         Layer.succeed(MarginReactionsHost, {
-          putAway: (back) => putAways.push(back),
+          putAway: (back) => backs.push(back),
           choices: () => [],
         }),
       ),
@@ -90,7 +90,13 @@ test("reactions the page took out from under them are put away with their box, a
   // they are leaving as the view first draws.
   const target = document.createElement("p");
   const leave = async (key, closing) => {
-    marginReactions.set({ key, anchor: { element: "gone" }, target, from: null, closing });
+    marginReactions.set({
+      key,
+      anchor: { element: "gone" },
+      target,
+      from: null,
+      closing,
+    });
     const box = document.createElement("div");
     document.body.append(box);
     const view = mountChrome(View, box, Atom.make({ key, leaving: true }));
@@ -102,11 +108,11 @@ test("reactions the page took out from under them are put away with their box, a
   };
   try {
     await leave(1, null);
-    assert.deepEqual(putAways, [false]);
+    assert.deepEqual(backs, [false]);
     assert.equal(marginReactions.peek(), null);
 
     await leave(2, { back: false });
-    assert.deepEqual(putAways, [false]);
+    assert.deepEqual(backs, [false]);
     assert.equal(marginReactions.peek(), null);
   } finally {
     marginReactions.set(null);

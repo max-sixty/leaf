@@ -107,7 +107,6 @@
 
 
 
-
 const UNATTACHED_REPO = "Persistent / unattached";
 
 const BAND_PRIORITY                                     = {
@@ -661,7 +660,6 @@ export function sweepStops(
     if (isTerminalBlocked(page)) {
       stops.push({
         ...stop,
-        id: `${page.page_key}::terminal`,
         item: null,
         label: "Question waiting in the terminal",
         target: null,
@@ -671,7 +669,6 @@ export function sweepStops(
     for (const item of page.on_user_items) {
       stops.push({
         ...stop,
-        id: `${page.page_key}::${item.id}`,
         item: item.id,
         label: item.title || "Untitled question",
         target: item.target,
@@ -692,6 +689,24 @@ export function sweepStopAnswered(
   if (!page) return true;
   if (stop.item === null) return !isTerminalBlocked(page);
   return !page.on_user_items.some((item) => item.id === stop.item);
+}
+
+/** The Sweep's next stop from `from` in `direction`, wrapping, passing over the stops
+ *  of pages parked since it began, or null where every stop's page is parked. */
+export function nextSweepStop(
+  stops                      ,
+  from        ,
+  direction        ,
+  pages                      ,
+  parked           ,
+)                {
+  const count = stops.length;
+  for (let step = 1; step <= count; step += 1) {
+    const at = (((from + direction * step) % count) + count) % count;
+    const page = pages.find((entry) => entry.page_key === stops[at]?.pageKey);
+    if (!page || !isParked(page, parked)) return at;
+  }
+  return null;
 }
 
 /** The page shown once the user parks the shown page `key`: the next unparked page
@@ -727,7 +742,7 @@ export function pageId(key        )         {
   return key.slice(0, 12);
 }
 
-/** The page the address asked for, by the start of its key. */
+/** The page a key names, or the start of one, as the address does. */
 export function addressedPage(
   pages                      ,
   id               ,

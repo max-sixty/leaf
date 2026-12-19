@@ -201,7 +201,9 @@ from `<tag>` via `Command`.
   intact; `lf-error` is for refused actions.
 - **Announcements**: use `Announce` for screen readers (`keys: true` appends active
   shortcuts at the user's location, such as after a grab) and `quietWord(h, word)` for
-  screen-reader prefixes.
+  screen-reader prefixes. `shown: true` makes the words news the floating panel shows
+  too, for a change the user didn't make and would otherwise miss, such as a parked page
+  coming back to Fleet's rail.
 
 ## State, data, and coordination
 
@@ -322,8 +324,8 @@ for `phase === "ready"` before showing counts. In `work`:
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
 For other live pages on this machine, read `readLivePages(get)` from
-`/runtime/widget-api.js`. It is `null` without a reactive subscriber and until its
-first answer, so a widget can say the pages are loading, and empty when none are live. Each entry holds `page_key`, `title`, `url`,
+`/runtime/widget-api.js`. It is `null` until the list has been read, so a widget can
+say the pages are loading, and empty when none are live. Each entry holds `page_key`, `title`, `url`,
 `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`, `title`, `target`,
 `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`, `title`). Append
 `#<target>` or `?thread=<id>` to `url`.

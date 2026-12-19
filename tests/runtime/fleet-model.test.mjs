@@ -16,6 +16,7 @@ import {
   isHeld,
   isParked,
   needsAttention,
+  nextSweepStop,
   normalizePages,
   onMeTotal,
   pageAfterPark,
@@ -445,6 +446,22 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
     stops.map((stop) => sweepStopAnswered(stop, later)),
     [true, true, true, false],
   );
+
+  // Stepping passes over the stops of a page parked since the Sweep began, and finds
+  // none once every stop's page is parked.
+  const parkedA = toggleParked(
+    pages,
+    parked,
+    pages.find((page) => page.page_key === "a"),
+  ).parked;
+  assert.equal(nextSweepStop(stops, 1, 1, pages, parkedA), 0);
+  assert.equal(nextSweepStop(stops, 0, -1, pages, parkedA), 1);
+  const parkedAll = toggleParked(
+    pages,
+    parkedA,
+    pages.find((page) => page.page_key === "t"),
+  ).parked;
+  assert.equal(nextSweepStop(stops, 0, 1, pages, parkedAll), null);
 
   // With nothing waiting on a live page, the unheld pages' questions are the stops.
   const unheld = sweepStops(

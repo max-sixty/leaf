@@ -1,6 +1,7 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
-reload or a copied address comes back to it, and a Sweep steps through what waits on
-the user across pages, opening each at its question.
+reload or a copied address comes back to it; the rail's keys go on working from a row
+the user picked; and a Sweep steps through what waits on the user across pages,
+opening each at its question.
 
 The machine lists one real neighbour, so the page's news names a listing; the test
 answers the list's read with fixture pages, each framed as a blank document."""
@@ -90,11 +91,13 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
         ),
     )
 
-    # Arriving at an address that names a page shows that page, not the rail's first.
+    # Arriving at an address that names a page shows that page, not the rail's first,
+    # with focus in Fleet, so its keys answer at once.
     page.goto(_with_page(fleet_url, survey[:12]))
     wait_until_ready(page)
     shown = page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')
     expect(shown).to_contain_text("Survey notes")
+    expect(page.locator("lf-fleet .lf-fleet-shell")).to_be_focused()
 
     # Showing another page names it in the address, which a reload comes back to.
     page.locator(".lf-fleet-row", has_text="Cut the importer over").click()
@@ -102,6 +105,13 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     page.reload()
     wait_until_ready(page)
     expect(shown).to_contain_text("Cut the importer over")
+
+    # The row the user picked keeps focus as it becomes the shown page's, so its keys
+    # go on working: ArrowRight steps into the framed page.
+    page.locator(".lf-fleet-row", has_text="Survey notes").click()
+    expect(shown).to_contain_text("Survey notes")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("lf-fleet")).to_have_attribute("data-lf-focus-surface", "page")
 
     # A Sweep starts at the most urgent stop, the question waiting in a terminal...
     frame = page.locator('lf-fleet iframe[data-lf-active="1"]')

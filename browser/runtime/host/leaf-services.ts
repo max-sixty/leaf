@@ -84,9 +84,16 @@ export class Navigate extends Command.Service<Navigate>()("leaf/Navigate", {
 }) {}
 
 /** Say `words` in the page's live region. With `keys`, the keys that act where the user
- *  is follow them, as a mode the user enters says how to work in it. */
+ *  is follow them, as a mode the user enters says how to work in it. With `shown`, the
+ *  words are news the user didn't make, such as a page Fleet lists changing, which the
+ *  floating panel's notice seat shows too once the user isn't busy in a surface
+ *  (transport/notifications.ts, `notice`). */
 export class Announce extends Command.Service<Announce>()("leaf/Announce", {
-  args: { words: Schema.String, keys: Schema.optional(Schema.Boolean) },
+  args: {
+    words: Schema.String,
+    keys: Schema.optional(Schema.Boolean),
+    shown: Schema.optional(Schema.Boolean),
+  },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
@@ -249,8 +256,12 @@ const sharedServicesLayer = Layer.mergeAll(
   Announce.toLayer(
     Effect.gen(function* () {
       const notifications = yield* Notifications;
-      return ({ words, keys }) =>
+      return ({ words, keys, shown }) =>
         Effect.sync(() => {
+          if (shown) {
+            notifications.notice(words, { background: true });
+            return;
+          }
           notifications.announce(
             keys
               ? // Read as the words are said, once the draw that answered the user has

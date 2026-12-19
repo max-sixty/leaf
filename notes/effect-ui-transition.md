@@ -246,8 +246,8 @@ have landed. "Completed items" below lists the PRs.
      - **D. `dom/repaint.ts`.** Each painter that boot hands `mountRepaint`
        (`application.ts`, `liveRepaintPainters`) becomes a reading that its view or host
        service follows, which deletes `mountRepaint`, `repaint` and the painter list. It
-       lands before C1, since the list is one of `mountChrome`'s outputs, in four PRs,
-       in this order:
+       lands before C1, since the list is one of `mountChrome`'s outputs, in five PRs,
+       D3 in two, in this order:
        - **D1. Key chips measure where they're drawn: done (#10310).** Each layer of chips
          measures for itself from its one Mount (`readings/key-badges/command-hints.ts`,
          `PlaceChips`; `readings/key-badges/hints.ts`, `placeHints`, `HintMeasure`): it
@@ -291,21 +291,26 @@ have landed. "Completed items" below lists the PRs.
          `paintSearchMatches`, the Go-to and mode words of `paintStatusContext` and its
          store, `setNoticeContext`, the hint session's repaints for the Go-to words and
          its `offered`, and the field's `modeStands`.
-         - Left: the walk's position (`records/walk-position.ts`, `walkPosition`), which
-           `paintStatusContext` paints in the repaint frame, with the walks' repaints.
-           Its readers read where the user is, which one gesture can move in several
-           steps, as a resolve's state and then the landing its draw issues, or a
-           widget's walk stop let go before the next one stands; a reading through `get`
-           meets each step, where the frame met only the last. It waits on the
-           maintainer's call about readings that meet a gesture's in-between states.
+         - Left, as D3's second PR, before D4: the walk's position
+           (`records/walk-position.ts`, `walkPosition`), which `paintStatusContext`
+           paints in the repaint frame, with the walks' repaints. Its readers read where
+           the user is, which one gesture can move in several steps, as a resolve's
+           state and then the landing its draw issues, or a widget's walk stop let go
+           before the next one stands, so a reading through `get` meets each step. Its
+           own owner publishes it once per frame: a host Layer that follows the live
+           reading and publishes its latest value through `nextRender`, as D1's
+           measurement and D2's `stampQuestionHere` do. The panel's pips and the walk's
+           retirement both read that publication, so a walk the user left stays
+           retired. Commands keep reading the walk live, and `WalkStop`'s lifecycle and
+           the landing form stay as they are.
        - **D4. The comment key's hint and the resting box as readings.** The box `c`
          enters is a reading of `commentDestination(get)`, and a host service follows
-         the resting target and places the floating box. Deletes the `repaint()` calls
-         left but the walk's, among them Go-to's and Select mode's as they arm and rest,
+         the resting target and places the floating box. Deletes the remaining
+         `repaint()` calls, among them Go-to's and Select mode's as they arm and rest,
          which move `c`'s binding; the atom pump (`items.mount()`,
          `records/questions/view.ts`), which repaints as the work changes and on
-         `PRESENTATION`; and `repaintAsPageChanges`. `mountRepaint`, both lists and
-         `dom/repaint.ts` go with the last painter, D4's or the walk's position (D3).
+         `PRESENTATION`; `repaintAsPageChanges`, `mountRepaint`, both lists and
+         `dom/repaint.ts`.
      - **C1. The chrome's controllers join the root's Layer.** `mountChrome` and the
        `.mount()` and `declare*` calls after it (`browser/leaf.ts`), most of which add
        document listeners they never release, become Layers built and released in the

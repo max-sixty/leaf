@@ -637,13 +637,13 @@ thread stage. Finish them before replacing the boot runners in 2a.
   try omitting the view's entire Command Layer. That can still compile because
   `contents` erases child requirements and `mountRoot` assumes the document
   supplies them.
-- **Change notice (2a, #10227): done (#PR).** The count of changes since the version
-  the user last saw waits only for the page's first showing, as `traverse` in
-  `records/history.ts` does (`host/since-seen.ts`, the header is the contract). So a
-  return to a page already shown counts at once, though a widget or a page's task is
-  still drawing, and a load's arrival, its landing on the URL's fragment included,
-  doesn't wait for the count. The case: a return to a newer revision while a task the
-  page announced with `pending-task` still draws says what changed
+- **Change notice (2a, #10227): done (#10250).** The count of changes since the
+  version the user last saw waits only for the page's first showing, as `traverse` in
+  `records/history.ts` does (`host/since-seen.ts`, the header is the contract). A
+  return to a page already shown counts at once, even while a widget or a page's task
+  is still drawing, and a load's arrival, its landing on the URL's fragment included,
+  doesn't wait for the count. A return to a newer revision while a task the page
+  announced with `pending-task` still draws says what changed
   (`tests/browser/startup/test_changes_in_place.py`). It deleted the count's wait for
   whole-app presentation (`whenApplicationPresented`).
 

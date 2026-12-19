@@ -2,4 +2,3 @@
    rectangle arithmetic reads it (lib/rect.js) and a message or a preview carries it. */
 
 export type Box = { left: number; right: number; top: number; bottom: number };
-export {};

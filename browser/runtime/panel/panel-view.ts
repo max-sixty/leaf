@@ -69,11 +69,12 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion-controller.js";
 import {
   focusDestination,
+  focusLost,
   focused,
   getLastLocation,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { drawn, focusLost } from "../dom/focus-targets.js";
+import { drawn } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {
@@ -1110,7 +1111,7 @@ export const PanelWalk = Mount.make(
       // and `onCurrentLocation` roves the stop there, so the walk leaves the stop to
       // that landing rather than lending it to a row the user won't land on.
       const droppedFromStop = () => {
-        if (stopKey === undefined || !focusLost()) return false;
+        if (stopKey === undefined || !focusLost(readAtom)) return false;
         const last = getLastLocation();
         return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
       };

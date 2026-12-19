@@ -32,7 +32,7 @@ import { landSend, SendFootSchema,               } from "./reply-landing.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { keeps } from "../../lib/keeps.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { generatedElement } from "../../dom/widget-elements.js";
+import { generatedElement } from "../../base/element-markers.js";
 import { elementById } from "../../readings/passages.js";
 import {
   THREAD,

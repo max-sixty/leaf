@@ -709,7 +709,9 @@ def page_list() -> dict:
     serves it), whether its server is restarting or waiting for its first page listing
     (`restarting`), and the session that holds it: `claim_session`, the name its
     harness gives it now (`session_name`), the directory it claimed from
-    (`session_cwd`), and whether it still runs (`session_alive`). A serving
+    (`session_cwd`), and whether that session still exists (`session_alive`). A
+    session can exist with no process running: a background job whose idle worker
+    the daemon retired is alive, and a reply on the page resumes it. A serving
     page also carries how many rows On Me holds (`on_user`, none on a developer
     preview, whose asks are test material) and its open and
     unread thread counts (`threads`). `page state PAGE` reads one page whole."""

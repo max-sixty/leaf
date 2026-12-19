@@ -268,6 +268,26 @@ def test_the_on_me_count_in_a_sessions_name_stays_off_its_pages(page_dir, monkey
     assert presence_model.presence(page_dir, [])["session_name"] == "Fix the build"
 
 
+def test_a_background_job_no_worker_hosts_is_named_by_its_job_record(
+    page_dir, tmp_path
+):
+    """A background job still exists after its daemon retires the idle worker, and
+    a reply resumes it, so its pages still name it. The worker's registry record
+    held the name and is gone; the job's record keeps it, with the count of what is
+    On Me that Leaf added."""
+    job = tmp_path / "job"
+    job.mkdir()
+    cleanup_model.write_json(
+        job / "state.json", {"sessionId": "s1", "name": "🍃1 Fix the build"}
+    )
+    record_claim(page_dir, job=str(job))
+    present = presence_model.presence(page_dir, [])
+    assert (present["session_alive"], present["session_name"]) == (
+        True,
+        "Fix the build",
+    )
+
+
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="macOS's sandbox")
 def test_a_session_whose_shell_is_sandboxed_claims_its_page(page_dir, monkeypatch):
     """Claude Code's and Codex's macOS sandboxes refuse their commands any signal

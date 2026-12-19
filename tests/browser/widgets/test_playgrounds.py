@@ -725,13 +725,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(title).to_have_value("Ridge note; alert")
 
 
-def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
-    browser, serve
-):
-    """A revision that draws a playground's field anew, as one that puts its label in a
-    box does, shows the words the user typed there, which are what the playground sends,
-    and leaves the page's own draft empty."""
+def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
+    """Redrawing a field keeps typed words. Replacing a picked option restores the
+    field's default even when the revision changed no defaults."""
     page = open_page(browser, live_url(serve(PLAYGROUND_PAGE)))
+    page.get_by_role("radio", name="Bold").check()
     title = page.get_by_label("Title", exact=True)
     title.fill("Ridge note")
     page.keyboard.press("Tab")
@@ -739,12 +737,21 @@ def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
     label = re.search(r'<label id="title">.*?</label>', PLAYGROUND_PAGE, re.S)
     assert label
     label = label[0]
+    revised = PLAYGROUND_PAGE.replace(label, f'<div id="box">{label}</div>')
     (serve.page_dir / "index.html").write_text(
-        PLAYGROUND_PAGE.replace(label, f'<div id="box">{label}</div>')
+        revised.replace("bold", "calm").replace("Bold", "Calm")
     )
     expect(page.locator("#box")).to_be_visible()
     expect(title).to_have_value("Ridge note")
     expect(panel_field(page)).to_have_js_property("value", "")
+    expect(page.get_by_role("radio", name="Quiet")).to_be_checked()
+    expect(page.locator("#card-instruction")).to_contain_text("a quiet tone")
+    with sending(page, "the revised card"):
+        page.get_by_role("button", name="Use these settings").click()
+    choice = actions(serve.page_dir)[-1]["detail"]
+    assert choice["values"]["title"] == "Ridge note"
+    assert choice["values"]["tone"] == "quiet"
+    assert "a quiet tone" in choice["instruction"]
 
 
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(

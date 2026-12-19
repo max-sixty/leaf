@@ -2,8 +2,8 @@
    and collaborating runtime owners.
 
    Importing this module is inert. leaf.js supplies the initial document snapshot and
-   optional dynamically imported annotation overlay once, mounts the application before
-   widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
+   optional dynamically imported annotation overlay once, makes the application, mounts
+   the document's root with the application's Layer, and runs startup. Runtime owners
    and the public widget facade reach the mounted application through Effect services:
    host/app-services.js's, and the page's thread acts (records/thread/actions.js,
    `ThreadActions`).

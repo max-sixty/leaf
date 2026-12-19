@@ -6,6 +6,7 @@ import json
 import pytest
 from in_page import projection_widget_actions, widget_verbs
 from interact_support import (
+    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
@@ -49,6 +50,9 @@ from leaf.source.render_probes import rendered
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# A widget that draws its authored children, served under the tag a test gives it.
+AUTHORED_WRAPPER = (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
 
 # `lf-test-list` orders its own `lf-test-entry` members: no element stands between.
 SORTABLE = PLUGIN_ROOT / "tests" / "fixtures" / "packages" / "sortable"
@@ -156,25 +160,7 @@ def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
         },
     }
     registry_path.write_text(json.dumps(declarations, indent=2))
-    (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(
-        """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Tally = Html.component({
-  name: "Tally",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-tally", Tally);
-"""
-    )
+    (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(AUTHORED_WRAPPER)
     url = serve(RELATIVE_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     for kind, author, widget, action, count in [
         ("action", "user", "tally-fitted", "set", "7"),
@@ -208,72 +194,8 @@ export default defineWidget("lf-tally", Tally);
     assert original.evaluate("node => node === document.getElementById('tally-seen')")
 
 
-LEAF_OWNER = """\
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const syncOwner = (state) => {
-  const value = state?.move?.value ?? {};
-  for (const [id, order] of Object.entries(value)) {
-    const zone = document.getElementById(id);
-    if (!zone) continue;
-    for (const child of order) {
-      const member = document.getElementById(child);
-      if (member && !zone.contains(member)) zone.append(member);
-    }
-  }
-};
-
-const SyncOwner = Mount.make(
-  "test/OwnerSync",
-  { args: { state: Schema.Any } },
-  (_node, initial, changes) =>
-    Effect.sync(() => syncOwner(initial.state)).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-          Effect.sync(() => syncOwner(state)),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
-const Owner = Html.component({
-  name: "Owner",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .onMount(SyncOwner({ state: h.props.state }))
-        .children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-owner", Owner);
-"""
-
-
-LEAF_PIECE = """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-
-const Piece = Html.component({
-  name: "Piece",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-piece", Piece);
-"""
+# An owner that moves each member into the zone its `move` value names.
+LEAF_OWNER = (WIDGET_FIXTURES / "member-owner.js").read_text()
 
 
 def test_lit_parent_moves_before_controller_members_render_selection(
@@ -324,56 +246,9 @@ def test_lit_parent_moves_before_controller_members_render_selection(
         declaration.pop("example", None)
     path.write_text(json.dumps(declarations))
     (package / "widgets/lf-owner.js").write_text(LEAF_OWNER)
-    (package / "widgets/lf-zone.js").write_text("""\
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
-
-const syncZone = (host, state) => {
-  const chosen = state?.choose?.value ?? [];
-  for (const piece of host.querySelectorAll("lf-piece"))
-    keeps(piece, "selected", chosen.includes(piece.id) ? "" : null);
-};
-
-const SyncZone = Mount.make(
-  "test/ZoneSync",
-  { args: { state: Schema.Any } },
-  (host, initial, changes) =>
-    Effect.suspend(() => {
-      let latest = initial.state;
-      const sync = () => syncZone(host, latest);
-      sync();
-      const observer = new MutationObserver(sync);
-      observer.observe(host, { childList: true });
-      return Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
-        Effect.sync(() => {
-          latest = state;
-          sync();
-        }),
-      ).pipe(
-        Effect.ensuring(Effect.sync(() => observer.disconnect())),
-        Effect.as(Component.noop),
-      );
-    }),
-);
-
-const Zone = Html.component({
-  name: "Zone",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    drawRoot(h, (root) =>
-      root
-        .onMount(SyncZone({ state: h.props.state }))
-        .children(drawAuthored(h, h.props.children ?? []))),
-});
-
-export default defineWidget("lf-zone", Zone);
-""")
+    (package / "widgets/lf-zone.js").write_text(
+        (WIDGET_FIXTURES / "selection-zone.js").read_text()
+    )
     page = open_page(
         browser, serve(leaf_page("Moved selection", markup), packages=["./.leaf"])
     )
@@ -445,7 +320,7 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
     piece.pop("example", None)
     registry_path.write_text(json.dumps(declarations, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-owner.js").write_text(LEAF_OWNER)
-    (tmp_path / ".leaf" / "widgets" / "lf-piece.js").write_text(LEAF_PIECE)
+    (tmp_path / ".leaf" / "widgets" / "lf-piece.js").write_text(AUTHORED_WRAPPER)
     html = leaf_page(
         "owned coordinates",
         """<h1>Owned coordinates</h1><lf-owner id="owner">
@@ -791,25 +666,7 @@ def test_a_throwing_settlement_still_reaches_the_layers_terminal_state(
     monkeypatch.chdir(tmp_path)
     trial_family(tmp_path)
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
-        """\
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-
-const Trial = Html.component({
-  name: "Trial",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: () => {
-    throw new Error("trial replay broke");
-  },
-});
-
-export default defineWidget("lf-trial", Trial);
-"""
+        (WIDGET_FIXTURES / "replay-breaking-trial.js").read_text()
     )
     url = serve(TWO_HOLDER_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     append_command(

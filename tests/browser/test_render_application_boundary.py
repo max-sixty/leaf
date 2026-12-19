@@ -585,17 +585,6 @@ def activation_page(source):
     ).replace(f'<p id="live-reading">{LIVE_READING}</p>', ACTIVATION_READING)
 
 
-STARTUP_PROJECTION_WIDGET = PAGE_WIDGET.replace(
-    "      const held = globalThis.__heldLocalPresentations?.get(host.id);",
-    """\
-      if (!host.dataset.startupInvalidated) {
-        host.dataset.startupInvalidated = "1";
-        node.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
-      }
-      const held = globalThis.__heldLocalPresentations?.get(host.id);""",
-)
-
-
 def test_current_readiness_releases_a_connected_page_widget(browser, serve):
     """The readiness edge includes a late module's owner and first gesture route."""
     source = LIVE_V1.replace(
@@ -645,14 +634,14 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
     source = LIVE_V1.replace(
         '<h1 id="live-title">Live first</h1>',
         '<h1 id="live-title">Live first</h1>'
-        '<lf-local id="page-local" choice="idle"></lf-local>',
+        '<lf-local id="page-local" choice="idle" startup-task></lf-local>',
     )
     url = live_url(
         serve(
             source,
             page_files={
                 "registry.json": json.dumps(PAGE_DECLARATION),
-                "widgets/lf-local.js": STARTUP_PROJECTION_WIDGET,
+                "widgets/lf-local.js": PAGE_WIDGET,
             },
         )
     )

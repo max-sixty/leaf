@@ -56,13 +56,18 @@ export const sourceRoots = async (directory) => [
  * the tree without them, such as a harness's plugin payload, has none. */
 const IN_PAGE = ["tests/in_page", "dev/leaf_dev/in_page"];
 const inPage = (name) => IN_PAGE.some((directory) => name.startsWith(`${directory}/`));
+/** The widgets the suite serves in a page under test: its fixture packages' modules,
+ * and the modules a test lays into a page's own package (tests/AGENTS.md). */
+const TEST_WIDGETS = ["tests/fixtures/widgets", "tests/fixtures/packages"];
 
-/** Every module file with `suffix` under the layer, the packages and the
- * in-page code, by its path from `directory`, sorted. The bundles in a root's
- * `vendor/` and the type check's `browser/types/` hold none. */
+/** Every module file with `suffix` under the layer, the packages, the in-page code
+ * and the suite's widgets, by its path from `directory`, sorted. The bundles in a
+ * root's `vendor/` and the type check's `browser/types/` hold none. */
 async function modulesEndingWith(suffix, directory) {
   const modules = [];
-  const pageCode = IN_PAGE.filter((base) => existsSync(path.join(directory, base)));
+  const pageCode = [...IN_PAGE, ...TEST_WIDGETS].filter((base) =>
+    existsSync(path.join(directory, base)),
+  );
   for (const base of [...(await sourceRoots(directory)), ...pageCode])
     for (const entry of await readdir(path.join(directory, base), {
       recursive: true,

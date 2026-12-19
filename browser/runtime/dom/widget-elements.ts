@@ -1,4 +1,3 @@
-export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.
 
    A module builds the chrome it injects with the library's control constructors

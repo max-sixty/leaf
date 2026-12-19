@@ -376,6 +376,29 @@ def test_what_lands_while_the_user_works_elsewhere_counts_when_they_return(
     assert marked_ids(page) == ["d"]
 
 
+def test_a_return_says_what_changed_while_other_work_still_draws(browser, serve):
+    """A return to a page that has shown says what changed at once, even while a task
+    the page announced with `pending-task` is still drawing. The count needs only the
+    page's first showing."""
+    url = live_url(serve(PAGE))
+    d = serve.page_dir
+    page = open_page(browser, url)
+    attention(page, False)
+    wait_for_seen(d, [1], "losing focus named no revision the user saw")
+    revise(d, DELTA)
+    wait_for_revision(page, 2)
+    page.evaluate("""async () => {
+      const { PendingTaskEvent } = await import('/runtime/lib/pending-task.js');
+      const task = Promise.withResolvers();
+      window.__finishTask = task.resolve;
+      document.getElementById('c').dispatchEvent(new PendingTaskEvent(task.promise));
+    }""")
+
+    attention(page, True)
+    expect(page.locator(".lf-live")).to_have_text("1 change since v1")
+    page.evaluate("window.__finishTask()")
+
+
 def test_a_draft_the_user_watched_land_is_no_news_when_they_return(browser, serve):
     """A draft after the version the user last saw differs from it, but once they
     watched it land a return counts nothing; what lands while they are away is news.

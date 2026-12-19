@@ -16,6 +16,7 @@ export {
   readApplicationPresentation,
   whenApplicationPresented,
   whenApplicationRegionsPresented,
+  watchPresentation,
   widgetRegion,
   attachApplicationPresentation,
 } from "./state/semantic-state.js";

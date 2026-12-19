@@ -102,6 +102,7 @@ import {
   excludedByInert,
 } from "../lib/shadow-tree.js";
 import { eventSource } from "../base/pointer.js";
+import { pressOf } from "../base/field-keys.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import type { Question, Task } from "../state/semantic-application.js";
@@ -411,7 +412,7 @@ export const currentTargetInputsLayer = userInputLayer((event) => {
     cursor.tag === "stepping" &&
     cursor.chaining &&
     flightHandle?.token === cursor.token &&
-    flightHandle.keys.some((key) => answers(key, event))
+    flightHandle.keys.some((key) => answers(key, pressOf(event)))
       ? cursor.walk
       : null;
   const wasParked = cursor.tag === "parked";

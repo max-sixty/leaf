@@ -10,7 +10,6 @@
 import { followKeys, invalidateKeys,               } from "../base/state-atom.js";
 import {
   contributionControl,
-  contributionContains,
   contributionHasCurrentLocation,
   forgetContributionControls,
   requestControlFocus,
@@ -28,8 +27,6 @@ import { questionScope } from "../state/questions/source.js";
 
 
 // The control the press was on, which a command the entry runs records as its origin.
-
-
 
 
 
@@ -151,13 +148,7 @@ export function registerContribution({
     visible          = false,
   ) => contributionControl(offered, entryKey, surface, visible);
   const registration                           = Object.freeze({
-    entry(entryKey) {
-      return entry(text(entryKey));
-    },
     control,
-    contains(node) {
-      return contributionContains(offered, node);
-    },
     hasCurrentLocation() {
       return contributionHasCurrentLocation(offered);
     },

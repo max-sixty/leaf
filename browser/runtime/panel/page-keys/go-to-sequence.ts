@@ -290,7 +290,7 @@ const reach = (command: string, binding: string | null) =>
 
 // `g g` and `g G` take the box the user reads to its edges, and the page shows each
 // where it goes: a jump at that box's corner, as a thread's jumps over its messages
-// stand in its box (records/thread/thread-card.js, `#jumps`), wearing its key as its
+// stand in its box (records/thread/thread-view.js, `jump`), wearing its key as its
 // chip (`namedKey`). A jump stands while the sequence does, on a box of the page's
 // own, and only where its step would move that box, as a thread's shows only while
 // messages stand past its edge. In Leaf's own surfaces, as a thread's view, the

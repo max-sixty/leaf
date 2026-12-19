@@ -241,11 +241,11 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   edit: { name: "Edit", icon: "edit" },
   expand: { name: "Expand", icon: "expand" },
   find: { name: "Find", icon: "search" },
-  // A thread's jumps over its messages (records/thread/thread-card.js, `#jumps`).
+  // A thread's jumps over its messages (records/thread/thread-view.js, `jump`).
   "first-message": { name: "Go to the first message", icon: "up" },
   "latest-message": { name: "Go to the latest message", icon: "down" },
   // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-sequence.js,
-  // `pageJumps`).
+  // `PAGE_EDGES`).
   top: { name: "Go to the top", icon: "up" },
   bottom: { name: "Go to the bottom", icon: "down" },
   "collapse-all": { name: "Collapse all", icon: "fold" },

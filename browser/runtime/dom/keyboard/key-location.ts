@@ -179,5 +179,5 @@ const inScope = Atom.family((scope: string) =>
   }),
 );
 /** Whether the user is in the scope `select` names, for a component that reports its
- *  commands only while they are (keyboard.ts, `KeyScopeHere`). */
+ *  commands only while they are (key-scopes.ts, `KeyScopeHere`). */
 export const InKeyScope = UiAtom.family(inScope, { name: "InKeyScope" });

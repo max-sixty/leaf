@@ -59,6 +59,7 @@ import { closeNativeLayer } from "../dom/layer-stack.js";
 import { handBack, letGo } from "../dom/focus-layers.js";
 import { blurFocused, readCaret,                       } from "../dom/focus-targets.js";
 import { currentLocationIn } from "../dom/focus.js";
+import { clearSelection } from "../dom/native-selection.js";
 
 import { readAtom,               } from "../base/state-atom.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -97,6 +98,12 @@ export const handOn =                    (
       const refs = yield* Renderer.Refs;
       const shown = Option.getOrNull(yield* refs.lookup(layer));
       if (currentLocationIn(get, shown)) blurFocused();
+      // Firefox leaves a collapsed selection beside the field that held focus. Removing
+      // its layer moves that caret and resets where Tab starts, even after a landing
+      // in the page. Release only a caret the layer will take away with it.
+      const selection = getSelection();
+      if (selection?.isCollapsed && shown?.contains(selection.anchorNode))
+        clearSelection(selection);
     }
     land();
   });

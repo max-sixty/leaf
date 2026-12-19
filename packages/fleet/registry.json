@@ -19,6 +19,30 @@
           "required": ["parked"]
         },
         "unsent": true
+      },
+      "launch": {
+        "detail": {
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "harness": {
+              "enum": ["claude-code", "codex", "antigravity"]
+            },
+            "branch": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            }
+          },
+          "required": ["prompt"]
+        },
+        "attention": true
       }
     },
     "example": "<lf-fleet id=\"fleet\"></lf-fleet>",

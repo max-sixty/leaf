@@ -33,7 +33,7 @@ def _listed(origin, key, title, *, questions=(), **activity):
             "presence": "here",
             "state": "waiting",
             "reason": None,
-            "next_actor": "user",
+            "intervention": None,
             "detail": "",
             "observed": "",
             "observed_kind": None,
@@ -72,7 +72,9 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     importer, baffles, survey = "a" * 32, "b" * 32, "c" * 32
     pages = [
         _listed(origin, importer, "Cut the importer over", questions=("q1", "q2")),
-        _listed(origin, baffles, "Fit the baffles", state="running", reason="terminal"),
+        _listed(
+            origin, baffles, "Fit the baffles", state="running", intervention="terminal"
+        ),
         _listed(origin, survey, "Survey notes", state="running", detail="counting"),
     ]
     page = browser.new_page(viewport={"width": 1280, "height": 900})

@@ -200,12 +200,6 @@ function pageParkSignature(page                )         {
 
 export function describeStanding(page                )           {
   const act = page.activity;
-  const silence = (mark              )           =>
-    act.state === "stalled" && act.reason === "stopped"
-      ? { mark, text: "Stopped", dated: Boolean(act.ts) }
-      : act.ts
-        ? { mark, text: "Last checked in", dated: true }
-        : { mark, text: "Haven’t checked in yet", dated: false };
   const said = (mark              , text        )           => ({
     mark,
     text,
@@ -216,7 +210,13 @@ export function describeStanding(page                )           {
   if (isTerminalBlocked(page)) {
     return said("terminal", "Question waiting in the terminal");
   }
-  if (act.state === "stalled") return silence("stalled");
+  if (act.state === "stalled") {
+    return act.reason === "stopped"
+      ? { mark: "stalled", text: "Stopped", dated: Boolean(act.ts) }
+      : act.ts
+        ? { mark: "stalled", text: "Last checked in", dated: true }
+        : said("stalled", "Haven’t checked in yet");
+  }
   if (act.state === "running") return said("running", act.detail || "Working");
   if (page.on_user_items.length > 0) {
     return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
@@ -226,10 +226,10 @@ export function describeStanding(page                )           {
 }
 
 /** Whether a row draws its title heavier: something on the page waits on the user,
- *  needs operational intervention, its agent has gone quiet, or it holds unread threads. */
+ *  its agent has gone quiet, or it holds unread threads. */
 export function needsAttention(page           )          {
   return (
-    page.activity.intervention !== null ||
+    isTerminalBlocked(page) ||
     page.activity.state === "stalled" ||
     page.on_user_items.length > 0 ||
     page.threads.unread > 0
@@ -249,7 +249,7 @@ function urgencyRank(page                )         {
   const unread = page.threads.unread;
 
   if (act.presence === "gone") {
-    if (onUser > 0 || act.intervention === "reclaim") return 8;
+    if (onUser > 0) return 8;
     if (unread > 0) return 9;
     return 10;
   }

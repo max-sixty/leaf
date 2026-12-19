@@ -3,18 +3,16 @@ reload or a copied address comes back to it; the rail's keys go on working from 
 the user picked; and a Sweep steps through what waits on the user across pages,
 opening each at its question.
 
-The machine lists one real neighbour, so the page's news names a listing; the test
-answers the list's read with fixture pages, each framed as a blank document."""
+The test answers the page's first request for the machine's pages with fixture pages,
+each framed as a blank document, and holds each later request, as the server holds one
+until the list changes (`http_routes.pages_route`)."""
 
 import re
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from interact_support import serving
 from playwright.sync_api import expect
-from render_harness import leaf_page
 
-from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.source.render_probes import wait_until_ready
 
 FLEET = (
@@ -68,11 +66,6 @@ def _with_page(url, page_id):
 def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     browser, serve
 ):
-    child_url = serve(leaf_page("Neighbour", "<p>Neighbour</p>"))
-    child_port = urlsplit(child_url).port
-    assert child_port is not None
-    serving(serve.page_dir, child_port)
-    PageListingPublisher(serve.page_dir, "fixture-server").refresh()
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
 
@@ -85,7 +78,15 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
         _listed(origin, survey, "Survey notes", state="running", detail="counting"),
     ]
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    page.route("**/api/pages*", lambda route: route.fulfill(json=pages))
+    held = []
+
+    def listing(route):
+        if "after=fixture" in route.request.url:
+            held.append(route)
+        else:
+            route.fulfill(json={"reading": "fixture", "pages": pages})
+
+    page.route("**/api/pages*", listing)
     page.route(
         "**/fleet-fixture/**",
         lambda route: route.fulfill(

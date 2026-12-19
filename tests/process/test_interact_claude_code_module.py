@@ -369,50 +369,16 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     driven.quit()
 
 
-def test_the_band_surfaces_terminal_nudge_and_reclaim_interventions(
-    spawn, sessionless, tmp_path
-):
-    """The Claude Code band surfaces operational interventions directly from
-    `activity.intervention`: terminal waits lead the status line, stranded away pages
-    ask to nudge the terminal, and unheld pages needing reclaim take the warning tone."""
+def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tmp_path):
+    """An unheld page with owed updates (`intervention: "reclaim"`) wears the warning
+    tone in the Claude Code band, matching the Leaf icon, while a quiet unheld page
+    stays inactive."""
     launcher = tmp_path / "bin" / "leaf"
     launcher.parent.mkdir()
     pages = [
         {
-            "page_key": "k-term",
-            "url": "http://127.0.0.1:1/?t=k1",
-            "title": "Term",
-            "on_user": 0,
-            "on_user_names": [],
-            "threads": {"open": 0, "unread": 0},
-            "preview": False,
-            "activity": {
-                "presence": "here",
-                "state": "running",
-                "reason": None,
-                "intervention": "terminal",
-                "detail": "Writing the notes",
-            },
-        },
-        {
-            "page_key": "k-nudge",
-            "url": "http://127.0.0.1:2/?t=k2",
-            "title": "Nudge",
-            "on_user": 0,
-            "on_user_names": [],
-            "threads": {"open": 0, "unread": 0},
-            "preview": False,
-            "activity": {
-                "presence": "away",
-                "state": "stalled",
-                "reason": "quiet",
-                "intervention": "nudge",
-                "detail": "",
-            },
-        },
-        {
             "page_key": "k-reclaim",
-            "url": "http://127.0.0.1:3/?t=k3",
+            "url": "http://127.0.0.1:1/?t=k1",
             "title": "Reclaim",
             "on_user": 0,
             "on_user_names": [],
@@ -426,6 +392,22 @@ def test_the_band_surfaces_terminal_nudge_and_reclaim_interventions(
                 "detail": "",
             },
         },
+        {
+            "page_key": "k-idle",
+            "url": "http://127.0.0.1:2/?t=k2",
+            "title": "Idle",
+            "on_user": 0,
+            "on_user_names": [],
+            "threads": {"open": 0, "unread": 0},
+            "preview": False,
+            "activity": {
+                "presence": "gone",
+                "state": "idle",
+                "reason": None,
+                "intervention": None,
+                "detail": "",
+            },
+        },
     ]
     launcher.write_text(
         "#!/bin/sh\n"
@@ -435,12 +417,11 @@ def test_the_band_surfaces_terminal_nudge_and_reclaim_interventions(
         "esac\n"
     )
     launcher.chmod(0o755)
-    driven = ClaudeCode(spawn, "cc-interventions", {"pluginRoot": str(tmp_path)})
+    driven = ClaudeCode(spawn, "cc-reclaim", {"pluginRoot": str(tmp_path)})
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
     expected = [
-        ("Leaf Term · Waiting in the terminal — Writing the notes", pages[0]["url"]),
-        ("Leaf Nudge · Not answering — nudge the terminal", pages[1]["url"]),
-        ("Leaf Reclaim", pages[2]["url"]),
+        ("Leaf Reclaim", pages[0]["url"]),
+        ("Leaf Idle", pages[1]["url"]),
     ]
     drawn = wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT),
@@ -452,7 +433,7 @@ def test_the_band_surfaces_terminal_nudge_and_reclaim_interventions(
         for node in elements(drawn["terminal"], "Text")
         if node.get("children") == ["Leaf"]
     ]
-    assert tones == ["suggestion", "warning", "warning"]
+    assert tones == ["warning", "inactive"]
     driven.quit()
 
 

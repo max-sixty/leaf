@@ -3219,6 +3219,56 @@ def test_a_size_animation_carries_what_its_box_lays_out(browser, arm):
         consume_browser_errors(page, moved_within("span#words"))
 
 
+@pytest.mark.parametrize("drift", [False, True])
+def test_a_resizing_card_and_its_growing_tail_carry_the_reply_once(browser, drift):
+    """A reply follows the growing message while the card opens. At the end of
+    the unfold each step is under a pixel and the append rule can credit it too.
+    A reply moving beyond the card's growth still fails."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            """<!doctype html><body style="margin:0">
+            <button id="start">Start</button>
+            <div id="card" data-lf-runtime style="position:fixed;height:100px">
+              <div data-lf-reflow="append">
+                <div id="tail" data-lf-append-tail style="height:40px">Answer</div>
+              </div>
+              <button id="reply">Reply</button>
+            </div>
+            <script>
+              start.addEventListener("pointerdown", () => {
+                window.effect = card.animate([{height:"100px"}, {height:"200px"}],
+                  {duration:100, fill:"forwards"});
+                effect.playbackRate = 0;
+                effect.currentTime = 0;
+              });
+            </script>"""
+        )
+    )
+    page.locator("#start").click()
+    paint(page)
+    reply = page.locator("#reply")
+    top = reply.bounding_box()["y"]
+    page.evaluate(
+        """async drift => {
+          for (const growth of [80, 80.5, 81, 81.5, 82]) {
+            await new Promise(requestAnimationFrame);
+            effect.currentTime = growth;
+            tail.style.height = 40 + growth + "px";
+          }
+          if (drift) reply.style.translate = "0 10px";
+        }""",
+        drift,
+    )
+    assert reply.bounding_box()["y"] == top + (92 if drift else 82)
+    judge_watches()
+    if drift:
+        consume_browser_errors(page, moved_within("button#reply"))
+    else:
+        assert take_browser_errors(page) == []
+
+
 # A frame standing on its foot, sized by the card in it, with a mark pinned over its top
 # corner. A press begins a native animation of the card's height, paused at its start.
 FRAMED = """<!doctype html><body style="margin:0">
@@ -3310,6 +3360,7 @@ def test_a_size_animation_carries_words_its_scroller_follows(browser, script):
     page.evaluate("script => shrink(script)", script)
     judge_watches()
     if script:
+        chromium_alone(page, "a move during a scroll needs a layout-shift entry")
         consume_browser_errors(page, moved_within("p#words"))
     else:
         assert take_browser_errors(page) == []

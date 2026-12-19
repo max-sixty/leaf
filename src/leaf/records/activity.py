@@ -774,8 +774,11 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    due_promises = [promise for promise in promises if promise["state"] != "later"]
-    state = "waiting" if answers or due_promises else "idle"
+    state = (
+        "waiting"
+        if answers or any(promise["state"] != "later" for promise in promises)
+        else "idle"
+    )
     reason = None
     detail = ""
     detail_source = None

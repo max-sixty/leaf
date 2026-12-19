@@ -5,7 +5,9 @@ boundary; this module owns what each page route reads and mutates once a request
 passes that boundary, and the ordered gates each POST route runs before its handler.
 """
 
+import functools
 import re
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +16,7 @@ from typing import Any, Protocol
 from starlette.requests import Request
 from starlette.responses import Response
 
-from leaf.agents.presence import pages_reading
+from leaf.agents.presence import PRESENCE_CACHE_S, pages_reading
 from leaf.base.files import (
     missing_revision,
     revision_num,
@@ -24,7 +26,10 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
+from leaf.base.page_listings import PAGE_LISTINGS_DIR
 from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
+from leaf.base.state import state_home
+from leaf.log.file_changes import FileChanges
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
@@ -53,9 +58,14 @@ from leaf.source.runtime_selection import executing, serving_runtime
 
 
 class EventServer(Protocol):
-    """The server surface `accept_event_route` nudges once a browser event lands."""
+    """The server surface routes reach: the hook `accept_event_route` nudges once a
+    browser event lands, and whether the server has begun to stop, which ends a
+    wait on the list of other pages (`pages_route`)."""
 
     on_admitted: Callable[[], None] | None
+
+    @property
+    def stopping(self) -> bool: ...
 
 
 class RouteEndpoint(Protocol):
@@ -203,26 +213,68 @@ def _other_pages(endpoint: RouteEndpoint) -> list[dict]:
 
 def news_route(endpoint: RouteEndpoint) -> Response:
     """A finite reading of what a visible page is watching: the page's own files
-    and presence (`reading`), and the machine's other live pages (`pages`).
+    and presence (`reading`), and the store and version of the user's drafts.
 
     The browser compares each cheap token with the one it has in hand, and asks
-    `/api/state` only when the page's own reading differs, and `/api/pages` only
-    when the pages reading does, so another page's change never makes this one
-    read its state again. Each request releases its HTTP slot, so live child
-    pages cannot hold the origin's connections away from modules, updates or
-    revisions. Presence caches its process and lease observations; page files
-    are read anew, including external data and authored dependencies. A look
-    never waits for the page's transaction (`LivePage.news`).
+    `/api/state` only when the page's own reading differs. Each request releases its
+    HTTP slot, so live child pages cannot hold the origin's connections away from
+    modules, updates or revisions. Presence caches its process and lease
+    observations; page files are read anew, including external data and authored
+    dependencies. A look never waits for the page's transaction (`LivePage.news`).
     """
     endpoint.housekeeping = True
     drafts = endpoint.source.drafts()
     return endpoint.json_body(
         {
             "reading": endpoint.source.news(),
-            "pages": pages_reading(_other_pages(endpoint)),
             "drafts": {"store": drafts["store"], "version": drafts["version"]},
         }
     )
+
+
+# How long a request for the list of other pages waits for the list to change
+# before answering it as it stands (`pages_route`). The tab asks again at once, so
+# no reader sees the bound. It caps what a wait whose tab has gone holds, since a
+# route on a worker thread can't hear its client leave: the thread, and its look at
+# the listings every `PRESENCE_CACHE_S`. It also keeps each wait well inside the
+# 60 s a proxy in front of the server, such as nginx, waits on a response by default.
+PAGES_HOLD_S = 25.0
+
+
+@functools.cache
+def _listing_changes(listings: Path) -> FileChanges:
+    """This process's watch of the folder every serving page writes its listing to,
+    made when a tab first waits on the list of other pages. The folder is made too,
+    as its first listing would make it, since a watch of a missing folder watches
+    its parent and would go on missing the listings."""
+    listings.mkdir(parents=True, exist_ok=True)
+    return FileChanges({listings: False}, lambda _path: True)
+
+
+def pages_route(endpoint: RouteEndpoint) -> Response:
+    """The machine's other live pages and their reading (`presence.pages_reading`),
+    once that reading is no longer the one the tab names in `after`: at once for a
+    tab that names none.
+
+    A tab following the list keeps one such request out (`host/live-pages.js`), so
+    another page's change reaches it once that page's server writes its listing. The
+    wait wakes when a listing is written, and looks again every `PRESENCE_CACHE_S`,
+    since a server that ends may leave its listing behind and its page leaves the
+    list once its lease is seen gone. It answers the list as it stands after
+    `PAGES_HOLD_S`, or at its next look once this server begins to stop.
+    """
+    endpoint.housekeeping = True
+    after = endpoint.query.get("after", [""])[-1]
+    changes = _listing_changes(state_home() / PAGE_LISTINGS_DIR)
+    deadline = time.monotonic() + PAGES_HOLD_S
+    while True:
+        mark = changes.mark()
+        pages = _other_pages(endpoint)
+        reading = pages_reading(pages)
+        left = deadline - time.monotonic()
+        if reading != after or left <= 0 or endpoint.server.stopping:
+            return endpoint.json_body({"reading": reading, "pages": pages})
+        changes.wait(mark, min(PRESENCE_CACHE_S, left))
 
 
 def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
@@ -344,8 +396,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/pages":
-        endpoint.housekeeping = True
-        return endpoint.json_body(_other_pages(endpoint))
+        return pages_route(endpoint)
     if path == "/api/drafts":
         return endpoint.json_body(endpoint.source.drafts())
     if path == "/api/events":

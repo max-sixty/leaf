@@ -86,7 +86,7 @@ function activityFacts(get          , { activity }                        ) {
     working: activity.state === "running",
     waits,
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
-    left: activity.state === "stalled" && activity.reason === "stopped",
+    left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
       ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`

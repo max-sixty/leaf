@@ -272,12 +272,6 @@ test("a row draws its title heavier where something on the page waits on the use
     true,
   );
   assert.equal(attention({ activity: { state: "stalled" } }), true);
-  assert.equal(
-    attention({
-      activity: { presence: "gone", state: "waiting", intervention: "reclaim" },
-    }),
-    true,
-  );
   assert.equal(attention({ threads: { unread: 1 } }), true);
   assert.equal(
     attention({
@@ -380,8 +374,8 @@ test("priorityCounter counts only what waits on the user, never unread threads",
   assert.equal(counter(unread), null);
 });
 
-test("explicit interventions route nudge to needs_attention, reclaim to stranded, and unpark", () => {
-  const [nudge, reclaim] = normalizePages(
+test("intervention changes unpark a parked page and stalled nudges need attention", () => {
+  const [nudge] = normalizePages(
     [
       livePage({
         page_key: "nudge",
@@ -393,27 +387,16 @@ test("explicit interventions route nudge to needs_attention, reclaim to stranded
           intervention: "nudge",
         },
       }),
-      livePage({
-        page_key: "reclaim",
-        title: "Reclaim",
-        activity: {
-          presence: "gone",
-          state: "waiting",
-          intervention: "reclaim",
-        },
-      }),
     ],
     BASE,
   );
   assert.equal(nudge.band, "needs_attention");
-  assert.equal(reclaim.band, "stranded");
-  assert.equal(priorityCounter(reclaim), null);
 
-  const [idle] = normalizePages(
+  const [running] = normalizePages(
     [livePage({ page_key: "p1", activity: { state: "running" } })],
     BASE,
   );
-  const { parked } = toggleParked([idle], {}, idle);
+  const { parked } = toggleParked([running], {}, running);
   const [terminal] = normalizePages(
     [
       livePage({

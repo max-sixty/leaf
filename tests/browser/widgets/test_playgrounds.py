@@ -1677,7 +1677,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
     preset replaced."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     playground = page.locator("#shadow-playground")
-    presets = playground.get_by_role("group", name="Start from")
+    presets = playground.get_by_role("group", name="Scale presets")
     soft, deep, flat = (
         presets.get_by_role("button", name=name, exact=True)
         for name in ("Soft", "Deep", "Flat")
@@ -1731,7 +1731,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
 
 def test_a_playground_rail_stays_in_view_beside_a_tall_stage(browser, serve):
     """The alert playground's stage, an alert per section with its controls beside it,
-    runs past the window. While the user works down it, the sticky Choice bar (budget
+    runs past the window. While the user works down it, the sticky Choices bar (budget
     and submit button) stays in the window alongside the sticky totals below it. In a
     window shorter than 480px the bar flows with the page, and at phone width the
     shared controls stay above the stage while the actions follow it."""
@@ -1843,8 +1843,8 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     deck = page.locator(".lf-playground-controls").bounding_box()
     assert reached.bounding_box()["y"] >= deck["y"] + deck["height"] - 1
 
-    # On a narrow phone (<= 22rem), Choice switches to a vertical column (stacking
-    # controls that fit side-by-side in a row) without letting its `Choice` heading
+    # On a narrow phone (<= 22rem), the Choices bar switches to a vertical column (stacking
+    # controls that fit side-by-side in a row) without letting its `Choices` heading
     # push the controls out of view.
     resized(page, 360, 844)
     aside_box = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
@@ -2007,10 +2007,10 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         "Pick a word",
         """<lf-group id="word-ask" label="Which word should a box say?"><h2 id="word-ask-h">Which word should a box say?</h2>
 <lf-playground id="word-playground">
-  <lf-playground-preset id="start-today" label="Start from today">
-    <lf-playground-setting for="word" value="today"></lf-playground-setting>
+  <lf-playground-preset id="match-existing" label="Match existing">
+    <lf-playground-setting for="word" value="existing"></lf-playground-setting>
   </lf-playground-preset>
-  <aside><fieldset id="word"><legend>At rest</legend><label id="word-today"><input type="radio" name="word" value="today" checked /> Reply, and Comment beside a target</label><label id="word-verb"><input type="radio" name="word" value="verb" /> Reply, Comment</label></fieldset></aside>
+  <aside><fieldset id="word"><legend>At rest</legend><label id="word-existing"><input type="radio" name="word" value="existing" checked /> Reply, and Comment beside a target</label><label id="word-verb"><input type="radio" name="word" value="verb" /> Reply, Comment</label></fieldset></aside>
     <fieldset id="shape"><legend>Shape</legend>
       <div id="shape-round"><label><input type="radio" name="shape" value="round" checked /> Round</label>
         <p>A round box.</p>
@@ -2032,7 +2032,7 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         ("word-verb", lambda: page.get_by_text("Reply, Comment", exact=True).hover()),
         ("shape-square", lambda: page.get_by_text("A square box.", exact=True).hover()),
         ("word", lambda: page.get_by_text("At rest", exact=True).hover()),
-        ("start-today", lambda: page.locator("#start-today > button").hover()),
+        ("match-existing", lambda: page.locator("#match-existing > button").hover()),
     ):
         with subtests.test(member=member):
             reach()
@@ -2103,7 +2103,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
 ):
     """By default, a playground keeps `<form method="dialog">`, `<aside>`, and the stage
     as unwrapped direct children: `<form method="dialog">` stands as a detached neutral
-    Scene bar below the sticky accent Choice bar with docked actions, keeps local
+    Scene bar below the sticky accent Choices bar with docked actions, keeps local
     controls out of submitted values and Reset, keeps `<select>` width-stable, and keeps
     `lf-gloss` pins working in uppercase legends and candidate labels."""
     source = leaf_page(
@@ -2150,7 +2150,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 720)
     playground = page.locator("#tb-playground")
-    lens = playground.locator("#tb-inspect")
+    scene = playground.locator("#tb-inspect")
     choice_head = playground.locator(".lf-playground-controls > aside")
     actions_bar = playground.locator(".lf-playground-actions")
     preview = playground.locator("#tb-candidates")
@@ -2170,9 +2170,9 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
             && Boolean(aside.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING);
         }"""
     )
-    assert bar_labels(playground) == ['"Choice"', '"Scene"']
+    assert bar_labels(playground) == ['"Choices"', '"Scene"']
     pg_box = playground.bounding_box()
-    lens_box = lens.bounding_box()
+    scene_box = scene.bounding_box()
     head_box = choice_head.bounding_box()
     actions_box = actions_bar.bounding_box()
     preview_box = preview.bounding_box()
@@ -2190,12 +2190,12 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     assert submit_box["x"] >= cutoff_box["x"] + cutoff_box["width"]
 
     # `<form method="dialog">` spans the full inner card width right on the lip of the
-    # stage (below the Choice band, above the inset stage well) with neutral selected
+    # stage (below the Choices bar, above the inset stage well) with neutral selected
     # capsules distinct from submitted options' accent capsules and zero width shift.
     assert playground.evaluate("node => getComputedStyle(node).borderTopWidth") == "1px"
-    assert lens_box["width"] == pytest.approx(pg_box["width"] - 2, abs=2)
-    assert head_box["y"] + head_box["height"] <= lens_box["y"] + 1
-    assert lens_box["y"] + lens_box["height"] <= preview_box["y"] - 2
+    assert scene_box["width"] == pytest.approx(pg_box["width"] - 2, abs=2)
+    assert head_box["y"] + head_box["height"] <= scene_box["y"] + 1
+    assert scene_box["y"] + scene_box["height"] <= preview_box["y"] - 2
     assert preview_box["x"] > pg_box["x"] + 8
     assert choice_head.evaluate("node => node.scrollWidth <= node.clientWidth")
 
@@ -2207,7 +2207,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
         item_box = playground.locator(first_sel).bounding_box()
         assert leg_box["y"] + leg_box["height"] <= item_box["y"] + 1
 
-    # Bare lens buttons align along the same bottom edge as labeled lens tabs beside them.
+    # Bare Scene buttons align with the bottom of the labeled tabs beside them.
     btn_box = playground.locator("#tb-width-narrow").bounding_box()
     tab_box = playground.locator("#tb-case-short").bounding_box()
     assert btn_box["y"] + btn_box["height"] == pytest.approx(
@@ -2338,7 +2338,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
     page.locator("#tb-cand-a-body").click()
     expect(page.locator('#tb-pick-a input[type="radio"]')).to_be_checked()
 
-    # Names explained in the lens and the Choice options: pressing one pins its card
+    # Pressing a name in Scene or Choices pins its explanation
     # below the name, set in normal casing inside an uppercase legend.
     for name, words in (
         ("Thin cutoff", "Width below which the side rail collapses."),
@@ -2355,7 +2355,7 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
         page.keyboard.press("Escape")
         expect(open_card).to_have_count(0)
 
-    # Scrolling down keeps the Choice bar and Submit pinned at the top of the viewport.
+    # Scrolling down keeps the Choices bar and Submit pinned at the top of the viewport.
     page.evaluate("() => window.scrollTo(0, 700)")
     wait_for(
         lambda: page.evaluate("() => window.scrollY"),
@@ -2415,7 +2415,7 @@ def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
             '#focus-playground form[method="dialog"] input[type="radio"]'
         ).first
     ).to_have_css("opacity", "0")
-    # Choice and Scene align their legends and controls identically (zero offset on select).
+    # Choices and Scene align their legends and controls identically (zero offset on select).
     indicator_legend = page.locator(
         "#focus-playground #focus-model > legend"
     ).bounding_box()
@@ -2938,7 +2938,7 @@ def test_top_bar_workspace_playground_with_aside_keeps_stage_height(browser, ser
     </aside>
     <form method="dialog">
       <fieldset id="ws-scene">
-        <legend>Scene</legend>
+        <legend>Theme</legend>
         <label><input type="radio" name="scene" value="light" checked> Light</label>
         <label><input type="radio" name="scene" value="dark"> Dark</label>
       </fieldset>
@@ -3488,9 +3488,9 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
         <label id="r-16"><input type="radio" name="radius" value="16" /><span>16</span></label>
       </fieldset>
     </aside>
-    <form method="dialog" id="preview-bar">
+    <form method="dialog" id="scene-bar">
       <fieldset id="scene-field">
-        <legend>Scene</legend>
+        <legend>Theme</legend>
         <label><input type="radio" name="scene" value="light" checked /><span>Light</span></label>
       </fieldset>
     </form>
@@ -3509,7 +3509,7 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
       const b = s => pg.querySelector(s).getBoundingClientRect();
       const pr = pg.getBoundingClientRect();
       const c = b(':scope > .lf-playground-controls');
-      const f = b('#preview-bar');
+      const f = b('#scene-bar');
       const a = b('#stage-a');
       const sb = b('#stage-b');
       const sceneLbl = pg.querySelector('#scene-field label');
@@ -3528,7 +3528,7 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
     resized(page, 900, 600)
     wide = pg.evaluate("""pg => {
       const b = s => pg.querySelector(s).getBoundingClientRect();
-      const f = b('#preview-bar');
+      const f = b('#scene-bar');
       const a = b('#stage-a');
       const sb = b('#stage-b');
       const c = b(':scope > .lf-playground-controls');

@@ -42,12 +42,14 @@ The table lists each fact the fold reads, and when it stops being believed.
 
 ### Activity
 
-Activity says where the agent's side of the page stands in the words every record
-uses (`standing.py`): `state` is `running`, `stalled`, `waiting`, or `done` once
-it owes nothing, with the `reason` a stalled or terminal-waiting one is and the
-`next_actor` whose turn it is to change it. Beside it, `presence` says whether anyone is
-there to take input: `here`, `away` between turns, or `gone` when no session holds the
-page. It describes the claimant and its watcher, not any one message.
+Activity says where the agent's side of the page stands (`activity.py`): `state` is
+`running`, `stalled`, `waiting`, or `idle` once no current work is owed (including
+pages whose only open promises are `later`). A `stalled` reading adds a `reason`
+(`stopped`, `quiet`, or `undelivered`), and `intervention` names the operational action
+asked of the user (`terminal`, `nudge`, `reclaim`, or `null`), independent of On Me.
+Beside it, `presence` says whether anyone is there to take input: `here`, `away`
+between turns, or `gone` when no session holds the page. It describes the claimant and
+its watcher, not any one message.
 
 Every rule that asks whether the claimant's turn is running reads one answer,
 `activity.claimant_turn`, which dates each piece of evidence and lets the newest
@@ -71,16 +73,17 @@ starts no longer hold: the claimant's when its generation ends, another session'
 once it goes quiet. An update's task is stranded when it stalled
 with the agent to act: `undelivered` past the pickup grace, or `stopped` by a turn
 that ended before answering. Where nobody is `here`, a stranded
-update makes the page `stalled` with the user as its next actor, and the status asks
-them to nudge the session.
+update makes the page `stalled`; when the claimant is `away`, `intervention` is `nudge`
+and the status asks the user to nudge the session. When no session holds the page
+(`presence` is `gone`) and updates remain owed, `intervention` is `reclaim`.
 
 What the harness's own record observes (`working`, or `terminal` for a dialog in the
 agent's own terminal) refines the page's work and never a message's, since no harness
 binds a step to an input. A current authored declaration keeps the page's sentence and
 date; the observation is served beside it as `observed` and `observed_kind`, and
 supplies the sentence only where the declaration has none. A dialog in the agent's own
-window keeps the page, and whatever that turn has in hand, `running` with reason
-`terminal`.
+window keeps the page `running` with `intervention: "terminal"`, and keeps whatever
+that turn has in hand `running` with `reason: "terminal"`.
 
 ### Workflows and tasks
 

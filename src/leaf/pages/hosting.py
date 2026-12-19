@@ -158,9 +158,9 @@ class LeafHTTPServer:
     to detect a replacement after failure. Page records survive process replacement,
     including website records restored from the Durable Object; an already-presented
     document keeps its state and drafts across that replacement. Uvicorn owns signal
-    handling and the order of a stop; every page response completes, so no held-open response
-    needs a second stop flag or an application signal wrapper. The stop's timing is
-    this server's own (`_page_uvicorn`).
+    handling and the order of a stop; every page response completes, a wait on the
+    list of other pages once it reads `stopping`, so no response needs an application
+    signal wrapper. The stop's timing is this server's own (`_page_uvicorn`).
     """
 
     # Initialized by http.page_app while constructing the server application.
@@ -234,6 +234,11 @@ class LeafHTTPServer:
         """Ask the serving loop to stop, from any thread."""
         self._uvicorn.should_exit = True
         self._uvicorn.wake()
+
+    @property
+    def stopping(self) -> bool:
+        """Whether a stop has begun, by `shutdown` or by a signal uvicorn handles."""
+        return self._uvicorn.should_exit
 
     def server_close(self) -> None:
         """Release the listening socket after the serving loop has ended."""

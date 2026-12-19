@@ -749,8 +749,9 @@ def page_app(endpoint, server):
     Every request becomes its own `PageEndpoint` and nothing else: no state crosses
     between two of them. The routes are ordinary blocking code — page transactions,
     log reads, atomic writes — so they run on the serving loop's worker threads.
-    Each answer completes rather than keeping a per-document HTTP connection open.
-    The Leaf the server runs, and the browser runtime it serves, are read here, as
+    Each answer completes rather than keeping a per-document HTTP connection open;
+    the one that waits, for the list of other pages to change, answers within
+    `http_routes.PAGES_HOLD_S`. The Leaf the server runs, and the browser runtime it serves, are read here, as
     it is built, rather than at its first request, after which its checkout may have
     moved on (`layer.running_leaf`, `runtime_selection.serving_runtime`).
     """

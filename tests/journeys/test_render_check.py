@@ -1373,7 +1373,7 @@ def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
 
 
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
-    browser, serve, live_page
+    browser, serve, live_page, static_site, tmp_path
 ):
     """The gate's browser holds no key for another live Leaf page, so its frame
     would fail the page framing it with a fault that page's author can't fix.
@@ -1383,12 +1383,16 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     framed, _ = live_page("framed", "Framed")
     named, _ = live_page("named", "Named", host="tail.example")
     named_loopback = f"http://127.0.0.1:{urlsplit(named).port}"
-    other = urlsplit(
-        serve(leaf_page("Other", "<h1>Other</h1>"), packages=(), token="other-secret")
+    # A plain frame reports during parsing, without a second runtime to start
+    # or a browser-specific console message for a refused document.
+    directory = tmp_path / "other"
+    directory.mkdir()
+    (directory / "index.html").write_text(
+        '<!doctype html><title>Other</title><script>console.error("Framed fault")</script>'
     )
-    other = f"{other.scheme}://{other.netloc}"
+    other = static_site(directory)
     frames = "".join(
-        f'<iframe src="{src}/" title="{title}" '
+        f'<iframe src="{src}" title="{title}" '
         'style="display:block;width:100%;height:200px;border:0"></iframe>'
         for src, title in (
             (framed, "Another Leaf page"),
@@ -1401,8 +1405,7 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
         serve(leaf_page("Framing", f"<h1>Framing</h1>{frames}"), packages=()),
     ).failures
     assert failures and all(
-        failure.code == "console-error"
-        and other in failure.values["text"] + failure.values["url"]
+        failure.code == "console-error" and failure.values["text"] == "Framed fault"
         for failure in failures
     ), failures
 

@@ -20,4 +20,3 @@ export type WorkingPlace = {
   ends: [[WeakRef<Node>, number], [WeakRef<Node>, number]] | null;
   thread: { id: string; reading: ThreadReading | null } | null;
 };
-export {};

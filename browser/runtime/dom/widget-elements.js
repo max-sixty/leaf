@@ -1,5 +1,4 @@
-/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ export { generatedElement } from "../base/element-markers.js";
-/* The chrome a widget injects and the words it labels, as the runtime reads them.
+/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ /* The chrome a widget injects and the words it labels, as the runtime reads them.
 
    A module builds the chrome it injects with the library's control constructors
    (lib/controls.js), which write the marks read here, and marks words it writes apart

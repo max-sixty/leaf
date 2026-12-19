@@ -35,7 +35,7 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollport } from "../lib/scroll-range.js";
+import { scrollRange, userScrollsDown } from "../lib/scroll-range.js";
 
 
 
@@ -1598,9 +1598,8 @@ export function verticalScroller(item         , clips           , stop          
     clipWalk(item, clips, false, stop).cuts.find(
       ({ box, scrolls }) =>
         scrolls &&
-        box.scrollHeight > box.clientHeight &&
         box.namespaceURI !== "http://www.w3.org/2000/svg" &&
-        userScrollport(getComputedStyle(box).overflowY),
+        userScrollsDown(box),
     )?.box ?? null
   );
 }

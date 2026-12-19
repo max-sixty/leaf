@@ -36,7 +36,7 @@ Once the page is yours, and before you end your turn, start the watcher with the
 leaf package run fleet order.py watch <page>
 ```
 
-It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, or new messages in a thread, with its title. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
+It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, new messages in a thread, with its title, or that the row is gone from Fleet. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
 - Keep the order when the change can't move another row: a question answered that nothing else waited on, or new messages in a row whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed row shows Fleet's own second line until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:
@@ -48,3 +48,7 @@ It exits when what waits on the user changes in a row since your last order, and
   > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<at most 48 characters, to the user>"}]}` with every row once, ranked and worded as the printed instructions say, to `leaf package run fleet order.py set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which rows moved and why.
+
+## Sessions on an older Leaf
+
+Fleet lists every session that still runs, but a session keeps the Leaf it started with until it loads an update (the leaf skill's `references/serving-pages.md`, "Leaf updates"), and a newer Leaf may not read what an older one records. Fleet can then drop that session's row, or show its agent as not on the page, while it still works. Rows also leave for ordinary reasons, such as a session that ended or a server restarting for a moment, so the rows worth a look are one that stays gone and one the user asks after. Where the session's harness shows it still running (`claude agents`, or the Codex or Antigravity app), bring it back: tell the user in a thread on the widget which session it is and how it loads the update, such as `/reload-plugins` in that Claude Code session, which `claude attach <id>` opens when it runs in the background.

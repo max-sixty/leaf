@@ -711,10 +711,11 @@ def page_list() -> dict:
     harness gives it now (`session_name`), the directory it claimed from
     (`session_cwd`), and whether that session still exists (`session_alive`). A
     session can exist with no process running: a background job whose idle worker
-    the daemon retired is alive, and a reply on the page resumes it. A serving
-    page also carries how many rows On Me holds (`on_user`, none on a developer
-    preview, whose asks are test material) and its open and
-    unread thread counts (`threads`). `page state PAGE` reads one page whole."""
+    the daemon retired is alive, and a reply on the page resumes it. A session
+    running an older Leaf than this one can read as not alive while it works, since
+    this Leaf may not read its records. A serving page also carries how many rows
+    On Me holds (`on_user`, none on a developer preview, whose asks are test
+    material) and its open and unread thread counts (`threads`). `page state PAGE` reads one page whole."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}

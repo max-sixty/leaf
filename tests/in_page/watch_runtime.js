@@ -113,9 +113,16 @@ Object.defineProperty(HTMLScriptElement.prototype, PORT, {
 
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
-// its address on the page, which the page's import map answers with its own instance.
+// its address beside the page's runtime entry, which the page's import map answers with
+// its own instance. A served page's entry shares the page's origin; an export's is
+// `leaf:/leaf.js`, which its import map answers under `leaf:/`.
 const checkApi = ()                         =>
-  import(new URL("/runtime/check-api.js", document.baseURI).href);
+  import(
+    new URL(
+      "/runtime/check-api.js",
+      new URL(entry()?.dataset.lfEntry ?? "", location.href),
+    ).href
+  );
 
 // A script that imports only types holds each name it spells to the runtime's own.
 const COMMAND_RAN                                = "lf-command-invoked";

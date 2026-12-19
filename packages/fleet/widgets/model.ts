@@ -1,12 +1,23 @@
-/* Pure data normalization, standing classification, asymmetric FIFO rail ordering,
- * park signatures, and deep-link URL helpers for `<lf-fleet>`.
+/* Pure data normalization, standing classification, rail ordering, park signatures,
+ * and deep-link URL helpers for `<lf-fleet>`.
  *
  * Kept free of DOM globals so runtime tests can exercise every rule directly.
  *
- * Asymmetric FIFO ordering (maintainer choice from Fleet Hub): in Attention grouping,
- * newly seen pages and pages promoted to a higher-priority band append to the end of
- * that band immediately; demotions stay pinned in their current band until the reader
- * moves to another page or re-clicks Attention (`settleRailDemotions`).
+ * Rail order in Attention grouping (maintainer choice, Fleet agent-order page,
+ * 18 Dec 2026): the listing settles a row's tier, which is its band and, within Needs
+ * attention, whether its session sits idle until the user answers (`railTier`), and
+ * the agent holding Fleet ranks the rows within each tier (`agentOrder`, from the
+ * `fleet-order` data that `scripts/order.py` writes). One move rule covers both: a new
+ * row places at once, at the end of its tier until the agent ranks it, and a change of
+ * an existing row's tier, like a new order, applies whenever the reader's pointer and
+ * focus are outside the sidebar. While either is in it, the move is held
+ * (`syncRailOrder`'s `held`) and applies when they leave (`lf-fleet.ts`).
+ *
+ * A row in Needs attention shows the agent's reason for its place as its second line
+ * while something waits on the user there and nothing changed since the agent read it
+ * (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * (`waitingChanged`). Reading a thread is no change, since the order stands.
+ * `scripts/order.py` wakes the agent by the same rule.
  *
  * A row ends in the same marks as the page's own Leaf icon (maintainer choice): a
  * number that counts only what waits on the user (`priorityCounter`), and a blue dot
@@ -50,8 +61,29 @@ export type FleetPage = ServedLivePage &
 
 export type RailSlot = Readonly<{
   band: RailBand;
+  tier: number;
   seq: number;
 }>;
+
+/** What waits on the user in a row, by id and sorted: its On Me items and its
+ *  threads with messages they haven't read. */
+export type Waiting = Readonly<{
+  on_user: readonly string[];
+  unread: readonly string[];
+}>;
+
+/** The `fleet-order` data the agent holding Fleet writes (`registry.json`). */
+export type FleetOrderValue = Readonly<{
+  order: ReadonlyArray<
+    Readonly<{ page_key: string; title: string; why: string; waiting: Waiting }>
+  >;
+}>;
+
+/** A row's place in the agent's order: its rank, its reason, and what waited on the
+ *  user in the row when the agent read it. */
+export type AgentPlace = Readonly<{ rank: number; why: string; waiting: Waiting }>;
+
+export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
 export type RailOrder = Readonly<Record<string, RailSlot>>;
 
@@ -79,6 +111,8 @@ export type RowSubtitle = Readonly<{
   text: string;
   voice: "agent" | "leaf" | "interface";
   tone: "default" | "warn" | "danger";
+  // Set where the line is the agent's reason for the row's place (`agentReason`).
+  reason?: true;
 }>;
 
 const UNATTACHED_REPO = "Persistent / unattached";
@@ -165,11 +199,44 @@ export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boole
   return page.activity.reason === "terminal";
 }
 
+export function waitingOn(
+  page: Pick<ServedLivePage, "on_user_items" | "unread_threads">,
+): Waiting {
+  return {
+    on_user: page.on_user_items.map((item) => item.id).sort(),
+    unread: page.unread_threads.map((thread) => thread.id).sort(),
+  };
+}
+
+const NOTHING_WAITING: Waiting = { on_user: [], unread: [] };
+
+/** Whether what waits on the user in a row changed between two readings: a question
+ *  asked or answered, or a thread gaining messages they haven't read. A row missing
+ *  from a reading has nothing waiting. `scripts/order.py` keeps the same rule. */
+export function waitingChanged(
+  before: Waiting = NOTHING_WAITING,
+  after: Waiting = NOTHING_WAITING,
+): boolean {
+  const unreadBefore = new Set(before.unread);
+  return (
+    before.on_user.length !== after.on_user.length ||
+    before.on_user.some((id, index) => id !== after.on_user[index]) ||
+    after.unread.some((id) => !unreadBefore.has(id))
+  );
+}
+
+/** Whether a session sits idle until the user answers: something waits on them and
+ *  nothing is the agent's move. */
+function waitsOnlyOnReader(
+  page: Pick<ServedLivePage, "on_user_items" | "activity">,
+): boolean {
+  return page.on_user_items.length > 0 && page.activity.next_actor !== "agent";
+}
+
 function pageParkSignature(page: ServedLivePage): string {
   const act = page.activity;
-  const onUserIds = page.on_user_items.map((item) => item.id).sort();
-  const unreadIds = page.unread_threads.map((thread) => thread.id).sort();
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${onUserIds.join(",")}|${unreadIds.join(",")}`;
+  const { on_user, unread } = waitingOn(page);
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${on_user.join(",")}|${unread.join(",")}`;
 }
 
 export function describeStanding(page: ServedLivePage): Standing {
@@ -237,6 +304,36 @@ function bandForRank(rank: number): RailBand {
   if (rank === 6) return "working";
   if (rank === 8 || rank === 9) return "stranded";
   return "quiet";
+}
+
+/** A row's place before the agent's rank: its band, and within Needs attention
+ *  whether its session sits idle until the user answers (first) or its agent has work. */
+export function railTier(page: FleetPage): number {
+  const working = page.band === "needs_attention" && !waitsOnlyOnReader(page);
+  return BAND_PRIORITY[page.band] * 2 + (working ? 1 : 0);
+}
+
+/** The agent's order as ranks by page key, from the `fleet-order` data. */
+export function agentOrder(value: FleetOrderValue | null | undefined): AgentOrder {
+  const order: Record<string, AgentPlace> = {};
+  for (const [rank, { page_key, why, waiting }] of (value?.order ?? []).entries()) {
+    order[page_key] ??= { rank, why, waiting };
+  }
+  return order;
+}
+
+/** The agent's reason for a row's place, while something waits on the user in the
+ *  row and `waiting`, what the reader saw there, is what the agent read. */
+export function agentReason(
+  pageKey: string,
+  order: AgentOrder,
+  waiting: Waiting,
+): string | null {
+  const place = order[pageKey];
+  const somethingWaits = waiting.on_user.length + waiting.unread.length > 0;
+  return place && somethingWaits && !waitingChanged(place.waiting, waiting)
+    ? place.why
+    : null;
 }
 
 function compareTitleThenKey(
@@ -312,43 +409,27 @@ function filterPages(pages: readonly FleetPage[], query: string): readonly Fleet
   );
 }
 
+/** Each unparked row's slot: a new row joins the end of its tier, and an existing row
+ *  whose tier changed moves to the end of its new one unless `held`, when it keeps its
+ *  slot until a later sync. */
 export function syncRailOrder(
   pages: readonly FleetPage[],
   parked: ParkedMap,
   current: RailOrder,
   seq: number,
+  held = false,
 ): { readonly order: RailOrder; readonly seq: number } {
   const next: Record<string, RailSlot> = {};
   let nextSeq = seq;
   for (const page of pages) {
     if (isParked(page, parked)) continue;
     const slot = current[page.page_key];
-    if (!slot || BAND_PRIORITY[page.band] < BAND_PRIORITY[slot.band]) {
+    const tier = railTier(page);
+    if (!slot || (slot.tier !== tier && !held)) {
       nextSeq += 1;
-      next[page.page_key] = { band: page.band, seq: nextSeq };
+      next[page.page_key] = { band: page.band, tier, seq: nextSeq };
     } else {
       next[page.page_key] = slot;
-    }
-  }
-  return { order: next, seq: nextSeq };
-}
-
-export function settleRailDemotions(
-  pages: readonly FleetPage[],
-  parked: ParkedMap,
-  current: RailOrder,
-  seq: number,
-  exceptKey: string | null = null,
-): { readonly order: RailOrder; readonly seq: number } {
-  const next: Record<string, RailSlot> = { ...current };
-  let nextSeq = seq;
-  for (const page of pages) {
-    if (isParked(page, parked) || page.page_key === exceptKey) continue;
-    const slot = next[page.page_key];
-    if (!slot) continue;
-    if (BAND_PRIORITY[page.band] > BAND_PRIORITY[slot.band]) {
-      nextSeq += 1;
-      next[page.page_key] = { band: page.band, seq: nextSeq };
     }
   }
   return { order: next, seq: nextSeq };
@@ -361,6 +442,7 @@ export function buildRailSections(
     readonly search: string;
     readonly parked: ParkedMap;
     readonly railOrder: RailOrder;
+    readonly agentOrder: AgentOrder;
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
@@ -413,12 +495,17 @@ export function buildRailSections(
       buckets[band].push(page);
     }
     if (!searching) {
-      const compareSeq = (a: FleetPage, b: FleetPage) => {
-        const sa = options.railOrder[a.page_key]?.seq ?? Number.MAX_SAFE_INTEGER;
-        const sb = options.railOrder[b.page_key]?.seq ?? Number.MAX_SAFE_INTEGER;
-        return sa !== sb ? sa - sb : compareTitleThenKey(a, b);
-      };
-      for (const list of Object.values(buckets)) list.sort(compareSeq);
+      const last = Number.MAX_SAFE_INTEGER;
+      const tier = (page: FleetPage) =>
+        options.railOrder[page.page_key]?.tier ?? railTier(page);
+      const rank = (page: FleetPage) => options.agentOrder[page.page_key]?.rank ?? last;
+      const seq = (page: FleetPage) => options.railOrder[page.page_key]?.seq ?? last;
+      const byPlace = (a: FleetPage, b: FleetPage) =>
+        tier(a) - tier(b) ||
+        rank(a) - rank(b) ||
+        seq(a) - seq(b) ||
+        compareTitleThenKey(a, b);
+      for (const list of Object.values(buckets)) list.sort(byPlace);
     }
     const trueCount = (list: readonly FleetPage[], band: RailBand) =>
       list.filter((page) => page.band === band).length;
@@ -532,7 +619,15 @@ export function priorityCounter(page: FleetPage): PriorityCounter | null {
   return null;
 }
 
-export function rowSubtitle(page: FleetPage, group: RailGroup): RowSubtitle {
+/** A row's second line. `reason` is the agent's reason for the row's place, where the
+ *  row shows one (`agentReason`); it gives way only to a question in the terminal and a
+ *  stall, and stands in for a running agent's status line, since the row's mark already
+ *  says it runs. */
+export function rowSubtitle(
+  page: FleetPage,
+  group: RailGroup,
+  reason: string | null = null,
+): RowSubtitle {
   const waitsTerminal = isTerminalBlocked(page);
   const running = page.activity.state === "running" && !waitsTerminal;
 
@@ -541,6 +636,9 @@ export function rowSubtitle(page: FleetPage, group: RailGroup): RowSubtitle {
   }
   if (page.activity.state === "stalled") {
     return { text: page.standing.text, voice: "leaf", tone: "warn" };
+  }
+  if (reason !== null) {
+    return { text: reason, voice: "agent", tone: "default", reason: true };
   }
   if (running && page.activity.detail) {
     return { text: page.activity.detail, voice: "agent", tone: "default" };

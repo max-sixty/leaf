@@ -1,0 +1,65 @@
+{
+  "description": "Cases of the rule that says whether what waits on the user in a Fleet row changed (`waitingChanged` in packages/fleet/widgets/model.ts, `waiting_changed` in packages/fleet/scripts/order.py), which both implementations must answer alike. A null reading is a row missing from the listing.",
+  "cases": [
+    {
+      "name": "nothing changed",
+      "before": { "on_user": ["widget:a"], "unread": ["t1"] },
+      "after": { "on_user": ["widget:a"], "unread": ["t1"] },
+      "changed": false
+    },
+    {
+      "name": "a question asked",
+      "before": { "on_user": ["widget:a"], "unread": [] },
+      "after": { "on_user": ["widget:a", "widget:b"], "unread": [] },
+      "changed": true
+    },
+    {
+      "name": "a question answered",
+      "before": { "on_user": ["widget:a", "widget:b"], "unread": [] },
+      "after": { "on_user": ["widget:b"], "unread": [] },
+      "changed": true
+    },
+    {
+      "name": "one question answered as another is asked",
+      "before": { "on_user": ["widget:a"], "unread": [] },
+      "after": { "on_user": ["widget:b"], "unread": [] },
+      "changed": true
+    },
+    {
+      "name": "a thread gaining unread messages",
+      "before": { "on_user": [], "unread": ["t1"] },
+      "after": { "on_user": [], "unread": ["t1", "t2"] },
+      "changed": true
+    },
+    {
+      "name": "the user reading a thread",
+      "before": { "on_user": [], "unread": ["t1", "t2"] },
+      "after": { "on_user": [], "unread": ["t2"] },
+      "changed": false
+    },
+    {
+      "name": "a row arriving with nothing waiting",
+      "before": null,
+      "after": { "on_user": [], "unread": [] },
+      "changed": false
+    },
+    {
+      "name": "a row arriving with a question",
+      "before": null,
+      "after": { "on_user": ["widget:a"], "unread": [] },
+      "changed": true
+    },
+    {
+      "name": "a row with a question leaving the listing",
+      "before": { "on_user": ["widget:a"], "unread": [] },
+      "after": null,
+      "changed": true
+    },
+    {
+      "name": "a row with only unread threads leaving the listing",
+      "before": { "on_user": [], "unread": ["t1"] },
+      "after": null,
+      "changed": false
+    }
+  ]
+}

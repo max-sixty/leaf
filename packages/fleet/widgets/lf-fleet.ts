@@ -11,8 +11,11 @@
  *   Fleet server, undo with ⌘Z, and never create agent attention when a session claims
  *   the page.
  * - Rail fold/group/section-open toggles live in `Kept` (tab-local across reloads).
- * - Selection, search filter, overlay drawer, popover target, and asymmetric FIFO rail
- *   order live in component `Model`. */
+ * - The agent's order arrives as the `order` input (`fleet-order` data), so every tab
+ *   of the page draws the same one.
+ * - Selection, search filter, overlay drawer, popover target, rail order, and what the
+ *   reader saw on entering the sidebar (`held`, `model.ts` "Rail order") live in
+ *   component `Model`. */
 import {
   Atom,
   Command,
@@ -32,6 +35,7 @@ import {
   type DrawnKeys,
   drawRoot,
   drawSource,
+  InputReading,
   Kept,
   RecordAction,
   widgetProps,
@@ -53,8 +57,12 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
+  type AgentOrder,
+  agentOrder,
+  agentReason,
   buildRailSections,
   dedupedUnreadThreads,
+  type FleetOrderValue,
   type FleetPage,
   isParked,
   isTerminalBlocked,
@@ -67,10 +75,11 @@ import {
   type RailSection,
   rowSubtitle,
   rowTooltipDetail,
-  settleRailDemotions,
   syncRailOrder,
   toggleParked,
   visiblePagesInSections,
+  type Waiting,
+  waitingOn,
 } from "./model.js";
 import { type FocusSurface, makeStageMount } from "./stage.js";
 
@@ -91,7 +100,20 @@ const RailBandSchema = Schema.Literals([
   "stranded",
   "quiet",
 ]);
-const RailSlotSchema = Schema.Struct({ band: RailBandSchema, seq: Schema.Number });
+const RailSlotSchema = Schema.Struct({
+  band: RailBandSchema,
+  tier: Schema.Number,
+  seq: Schema.Number,
+});
+const WaitingSchema = Schema.Struct({
+  on_user: Schema.Array(Schema.String),
+  unread: Schema.Array(Schema.String),
+});
+const AgentPlaceSchema = Schema.Struct({
+  rank: Schema.Number,
+  why: Schema.String,
+  waiting: WaitingSchema,
+});
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const CollapsibleSectionSchema = Schema.Literals(["quiet", "stranded", "parked"]);
 
@@ -112,9 +134,26 @@ const FleetModel = Schema.Struct({
   popoverSection: Schema.NullOr(Schema.String),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
   railSeq: Schema.Number,
+  pointerInRail: Schema.Boolean,
+  focusInRail: Schema.Boolean,
+  // While the reader's pointer or focus is in the sidebar: the agent's order and what
+  // waited on the user in each row as they stood when the reader entered it.
+  held: Schema.NullOr(
+    Schema.Struct({
+      order: Schema.Record(Schema.String, AgentPlaceSchema),
+      waiting: Schema.Record(Schema.String, WaitingSchema),
+    }),
+  ),
 });
 
 type FleetModel = typeof FleetModel.Type;
+
+const FleetProps = Schema.Struct({
+  ...widgetProps,
+  order: Schema.optional(InputReading<FleetOrderValue>()),
+});
+
+type FleetProps = typeof FleetProps.Type;
 
 const FleetMessage = UiSchema.TaggedEnum({
   PagesChanged: {},
@@ -137,6 +176,8 @@ const FleetMessage = UiSchema.TaggedEnum({
   FocusSearch: {},
   OpenOverlayForSearch: {},
   FocusChanged: { surface: FocusSurfaceSchema },
+  PointerInRail: { inside: Schema.Boolean },
+  FocusInRail: { inside: Schema.Boolean },
   ReturnedFromPage: {},
   DismissOverlayOrSearch: {},
 });
@@ -248,7 +289,48 @@ function effectiveOrder(
   if (model.railGroup !== "attention" || model.search.trim().length > 0) {
     return { order: model.railOrder, seq: model.railSeq };
   }
-  return syncRailOrder(pages, parked, model.railOrder, model.railSeq);
+  return syncRailOrder(
+    pages,
+    parked,
+    model.railOrder,
+    model.railSeq,
+    model.held !== null,
+  );
+}
+
+/** The agent's order the rail draws: the one it held when the reader entered the
+ *  sidebar, or else the latest. */
+function shownOrder(props: FleetProps, model: FleetModel): AgentOrder {
+  return model.held?.order ?? agentOrder(props.order?.value);
+}
+
+/** What waits on the user in a row as the reader saw it: as they entered the sidebar,
+ *  while they are in it, or else as it is now. */
+function seenWaiting(page: FleetPage, model: FleetModel): Waiting {
+  return model.held?.waiting[page.page_key] ?? waitingOn(page);
+}
+
+/** The reader's pointer or focus entering or leaving the sidebar: entering holds the
+ *  agent's order and what waits on the user in each row as they stand, and every row's
+ *  tier (`syncRailOrder`); leaving lets go of all three. */
+function railPresence(
+  pages: readonly FleetPage[],
+  props: FleetProps,
+  model: FleetModel,
+  inside: boolean,
+): Pick<FleetModel, "held" | "railOrder" | "railSeq"> {
+  if (inside) {
+    const held = model.held ?? {
+      order: agentOrder(props.order?.value),
+      waiting: Object.fromEntries(
+        pages.map((page) => [page.page_key, waitingOn(page)]),
+      ),
+    };
+    return { held, railOrder: model.railOrder, railSeq: model.railSeq };
+  }
+  const released = { ...model, held: null };
+  const synced = effectiveOrder(pages, readParked(props.state), released);
+  return { held: null, railOrder: synced.order, railSeq: synced.seq };
 }
 
 function resolveSelected(
@@ -268,12 +350,14 @@ function sectionsFor(
   parked: ParkedMap,
   model: FleetModel,
   railOrder: RailOrder,
+  agentOrder: AgentOrder,
 ): readonly RailSection[] {
   return buildRailSections(pages, {
     group: model.railGroup,
     search: model.search,
     parked,
     railOrder,
+    agentOrder,
     quietOpen: model.quietOpen,
     strandedOpen: model.strandedOpen,
     parkedOpen: model.parkedOpen,
@@ -304,6 +388,7 @@ function renderRow(
     readonly parked: boolean;
     readonly showInlineUnpark: boolean;
     readonly exhibit: boolean;
+    readonly reason: string | null;
   },
 ) {
   const {
@@ -314,10 +399,11 @@ function renderRow(
     parked,
     showInlineUnpark,
     exhibit,
+    reason,
   } = options;
   const detached = page.activity.presence === "gone";
   const counter = priorityCounter(page);
-  const subtitle = rowSubtitle(page, group);
+  const subtitle = rowSubtitle(page, group, reason);
   const popId = h.id("pop", page.page_key);
 
   const selectBtn = tooltip(
@@ -364,6 +450,7 @@ function renderRow(
         h.div.class("lf-fleet-row-sub").children(
           h.span
             .class("lf-fleet-sub-text")
+            .attr("data-lf-reason", subtitle.reason ? "" : undefined)
             .attr(
               "data-lf-voice",
               subtitle.voice === "interface" ? undefined : subtitle.voice,
@@ -600,7 +687,7 @@ function renderPopoverContent(
 
 const Fleet = Html.component({
   name: "lf-fleet",
-  props: Schema.Struct(widgetProps),
+  props: FleetProps,
   model: FleetModel,
   message: FleetMessage,
   reads: {
@@ -627,13 +714,22 @@ const Fleet = Html.component({
     popoverSection: null,
     railOrder: {},
     railSeq: 0,
+    pointerInRail: false,
+    focusInRail: false,
+    held: null,
   }),
   update: {
     PagesChanged: ($) => {
       const pages = $.reads.pages;
       const parked = readParked($.props.state);
       const synced = effectiveOrder(pages, parked, $.model);
-      const sections = sectionsFor(pages, parked, $.model, synced.order);
+      const sections = sectionsFor(
+        pages,
+        parked,
+        $.model,
+        synced.order,
+        shownOrder($.props, $.model),
+      );
       // Clear popover tracking if the row moved sections or left the tree, since
       // detached popover elements do not fire `toggle(open: false)`.
       const nextPopoverSection = openSectionOf(sections, $.model.popoverKey);
@@ -656,14 +752,10 @@ const Fleet = Html.component({
       if (!page) return $.model;
       const synced = effectiveOrder(pages, parked, $.model);
       const visible = visiblePagesInSections(
-        sectionsFor(pages, parked, $.model, synced.order),
+        sectionsFor(pages, parked, $.model, synced.order, shownOrder($.props, $.model)),
       );
       const currentSelected = resolveSelected(pages, visible, $.model.selectedKey);
       const currentKey = currentSelected ? currentSelected.page_key : null;
-      const settled =
-        $.model.railGroup === "attention" && currentKey !== pageKey
-          ? settleRailDemotions(pages, parked, synced.order, synced.seq, pageKey)
-          : synced;
       const samePage = currentKey === pageKey && target === null && thread === null;
       const shouldFocus =
         (focusIfSelected && samePage) || target !== null || thread !== null;
@@ -675,15 +767,21 @@ const Fleet = Html.component({
         railOverlayOpen: false,
         popoverKey: null,
         popoverSection: null,
-        railOrder: () => settled.order,
-        railSeq: settled.seq,
+        railOrder: () => synced.order,
+        railSeq: synced.seq,
       });
     },
     StepPage: ($, { delta }) => {
       const pages = $.reads.pages;
       const parked = readParked($.props.state);
       const synced = effectiveOrder(pages, parked, $.model);
-      const sections = sectionsFor(pages, parked, $.model, synced.order);
+      const sections = sectionsFor(
+        pages,
+        parked,
+        $.model,
+        synced.order,
+        shownOrder($.props, $.model),
+      );
       const visible = visiblePagesInSections(sections);
       if (visible.length === 0) return $.model;
       const currentSelected = resolveSelected(pages, visible, $.model.selectedKey);
@@ -698,10 +796,6 @@ const Fleet = Html.component({
           : (idx + delta + visible.length) % visible.length;
       const next = visible[nextIdx];
       if (!next) return $.model;
-      const settled =
-        $.model.railGroup === "attention"
-          ? settleRailDemotions(pages, parked, synced.order, synced.seq, next.page_key)
-          : synced;
       return $.evolve({
         selectedKey: next.page_key,
         target: null,
@@ -709,8 +803,8 @@ const Fleet = Html.component({
         railOverlayOpen: false,
         popoverKey: null,
         popoverSection: null,
-        railOrder: () => settled.order,
-        railSeq: settled.seq,
+        railOrder: () => synced.order,
+        railSeq: synced.seq,
       }).run(FocusRowCmd.make({ pageKey: next.page_key }));
     },
     SetGroup: ($, { group }) => {
@@ -719,9 +813,7 @@ const Fleet = Html.component({
       const nextOrder =
         group !== $.model.railGroup
           ? syncRailOrder(pages, parked, {}, 0)
-          : group === "attention"
-            ? settleRailDemotions(pages, parked, $.model.railOrder, $.model.railSeq)
-            : { order: $.model.railOrder, seq: $.model.railSeq };
+          : { order: $.model.railOrder, seq: $.model.railSeq };
       const step = $.evolve({
         railGroup: group,
         popoverKey: null,
@@ -779,7 +871,7 @@ const Fleet = Html.component({
       const parked = readParked($.props.state);
       const synced = effectiveOrder(pages, parked, $.model);
       const sectionId = openSectionOf(
-        sectionsFor(pages, parked, $.model, synced.order),
+        sectionsFor(pages, parked, $.model, synced.order, shownOrder($.props, $.model)),
         pageKey,
       );
       return $.evolve({
@@ -815,7 +907,7 @@ const Fleet = Html.component({
       const parked = readParked($.props.state);
       const synced = effectiveOrder(pages, parked, $.model);
       const visible = visiblePagesInSections(
-        sectionsFor(pages, parked, $.model, synced.order),
+        sectionsFor(pages, parked, $.model, synced.order, shownOrder($.props, $.model)),
       );
       const selected = resolveSelected(pages, visible, $.model.selectedKey);
       if (!selected) return $.model;
@@ -838,8 +930,35 @@ const Fleet = Html.component({
       $.evolve({ railOverlayOpen: true }).run(
         FocusSearchCmd.make({ openIfHidden: false }),
       ),
-    FocusChanged: ($, { surface }) =>
-      surface === $.model.focusSurface ? $.model : $.evolve({ focusSurface: surface }),
+    FocusChanged: ($, { surface }) => {
+      if (surface === $.model.focusSurface) return $.model;
+      // Focus on the framed page is outside the sidebar, which also lets go of a hold
+      // whose focused row was removed without a `focusout`.
+      if (surface === "page" && $.model.focusInRail) {
+        const { pages } = $.reads;
+        return $.evolve({
+          focusSurface: surface,
+          focusInRail: false,
+          ...railPresence(pages, $.props, $.model, $.model.pointerInRail),
+        });
+      }
+      return $.evolve({ focusSurface: surface });
+    },
+    PointerInRail: ($, { inside }) =>
+      $.evolve({
+        pointerInRail: inside,
+        ...railPresence($.reads.pages, $.props, $.model, inside || $.model.focusInRail),
+      }),
+    FocusInRail: ($, { inside }) =>
+      $.evolve({
+        focusInRail: inside,
+        ...railPresence(
+          $.reads.pages,
+          $.props,
+          $.model,
+          inside || $.model.pointerInRail,
+        ),
+      }),
     ReturnedFromPage: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
         FocusHostCmd.make({ cause: "return" }),
@@ -859,7 +978,8 @@ const Fleet = Html.component({
     const pages = h.reads.pages;
     const parked = readParked(h.props.state);
     const { order } = effectiveOrder(pages, parked, model);
-    const sections = sectionsFor(pages, parked, model, order);
+    const ranks = shownOrder(h.props, model);
+    const sections = sectionsFor(pages, parked, model, order, ranks);
     const visible = visiblePagesInSections(sections);
     const selected = resolveSelected(pages, visible, model.selectedKey);
     const activePopoverKey =
@@ -958,6 +1078,22 @@ const Fleet = Html.component({
                 h.aside
                   .class("lf-fleet-rail")
                   .attr("aria-label", "Fleet pages")
+                  .on("pointerenter", ({ pointerType }) =>
+                    pointerType === "touch"
+                      ? undefined
+                      : FleetMessage.PointerInRail({ inside: true }),
+                  )
+                  .on("pointerleave", ({ pointerType }) =>
+                    pointerType === "touch"
+                      ? undefined
+                      : FleetMessage.PointerInRail({ inside: false }),
+                  )
+                  .on("focusin", ({ within }) =>
+                    within ? undefined : FleetMessage.FocusInRail({ inside: true }),
+                  )
+                  .on("focusout", ({ within }) =>
+                    within ? undefined : FleetMessage.FocusInRail({ inside: false }),
+                  )
                   .children(
                     h.div.class("lf-fleet-rail-head").children(
                       actionPress(
@@ -1120,6 +1256,14 @@ const Fleet = Html.component({
                                             parked: isParked(page, parked),
                                             showInlineUnpark: section.showInlineUnpark,
                                             exhibit,
+                                            reason:
+                                              section.id === "needs_attention"
+                                                ? agentReason(
+                                                    page.page_key,
+                                                    ranks,
+                                                    seenWaiting(page, model),
+                                                  )
+                                                : null,
                                           }),
                                         ),
                                       )

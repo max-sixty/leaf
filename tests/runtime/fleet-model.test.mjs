@@ -1,12 +1,16 @@
 /* `<lf-fleet>` pure data rules (`packages/fleet/widgets/model.js`): host rewriting and
- * zero-reload deep links, standing and band classification, asymmetric FIFO rail order
- * (new arrivals and promotions append immediately; demotions wait for settle),
- * park-until-changed signature matching, and the row's count of what waits on the user. */
+ * zero-reload deep links, standing and band classification, the rail's tiers, the
+ * agent's rank within them and the one move rule, whether what waits on the user in a
+ * row changed and the reason a row shows, park-until-changed signature matching, and the
+ * row's count of what waits on the user. */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  agentOrder,
+  agentReason,
   buildPageTargetUrl,
   buildRailSections,
   dedupedUnreadThreads,
@@ -15,11 +19,17 @@ import {
   normalizePages,
   parseRepoWorktree,
   priorityCounter,
+  railTier,
   rowSubtitle,
-  settleRailDemotions,
   syncRailOrder,
   toggleParked,
+  waitingChanged,
+  waitingOn,
 } from "../../packages/fleet/widgets/model.js";
+
+const WAITING_CASES = JSON.parse(
+  readFileSync(new URL("../fixtures/fleet-waiting.json", import.meta.url), "utf8"),
+).cases;
 
 const BASE = { protocol: "http:", hostname: "leaf.maxroos.com" };
 
@@ -136,6 +146,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     search: "",
     parked: {},
     railOrder: {},
+    agentOrder: {},
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -154,63 +165,191 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
   assert.equal(rowSubtitle(pages[1], "attention").voice, "agent");
 });
 
-test("asymmetric FIFO promotes immediately and holds demotions until settled", () => {
-  const initial = normalizePages(
-    [
-      livePage({
-        page_key: "a",
-        title: "Alpha",
-        on_user_items: [
-          { id: "w:1", kind: "widget", title: "Q", target: "w", thread: null },
-        ],
-      }),
-      livePage({ page_key: "b", title: "Beta", activity: { state: "running" } }),
-    ],
-    BASE,
-  );
-  const s1 = syncRailOrder(initial, {}, {}, 0);
-  assert.equal(s1.order.a.band, "needs_attention");
-  assert.equal(s1.order.b.band, "working");
+const QUESTION = { id: "w:1", kind: "widget", title: "Q", target: "w", thread: null };
 
-  // `a` clears (demotes to quiet), `b` asks a question (promotes to needs_attention).
-  const updated = normalizePages(
-    [
-      livePage({ page_key: "a", title: "Alpha" }),
-      livePage({
-        page_key: "b",
-        title: "Beta",
-        on_user_items: [
-          { id: "w:2", kind: "widget", title: "Q2", target: "w2", thread: null },
-        ],
-      }),
-    ],
-    BASE,
-  );
-  const s2 = syncRailOrder(updated, {}, s1.order, s1.seq);
-  assert.equal(s2.order.a.band, "needs_attention");
-  assert.equal(s2.order.b.band, "needs_attention");
-  assert.ok(s2.order.a.seq < s2.order.b.seq);
-
-  // Header count reflects true band count (1), while both rows remain in the band.
-  const sections = buildRailSections(updated, {
+function sections(pages, railOrder, order = {}) {
+  return buildRailSections(pages, {
     group: "attention",
     search: "",
     parked: {},
-    railOrder: s2.order,
+    railOrder,
+    agentOrder: order,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
   });
-  assert.equal(sections[0].count, 1);
+}
+
+test("Needs attention puts sessions idle until the user answers above working ones", () => {
+  const pages = normalizePages(
+    [
+      livePage({
+        page_key: "working-asks",
+        title: "A",
+        on_user_items: [QUESTION],
+        activity: { state: "running", next_actor: "agent" },
+      }),
+      livePage({
+        page_key: "unread",
+        title: "B",
+        threads: { unread: 1 },
+        unread_threads: [{ id: "t1", title: "T" }],
+      }),
+      livePage({
+        page_key: "idle-asks",
+        title: "C",
+        on_user_items: [QUESTION],
+        activity: { next_actor: "user" },
+      }),
+      livePage({ page_key: "run", title: "D", activity: { state: "running" } }),
+    ],
+    BASE,
+  );
+  const tiers = Object.fromEntries(pages.map((p) => [p.page_key, railTier(p)]));
+  assert.ok(tiers["idle-asks"] < tiers["working-asks"]);
+  assert.equal(tiers["working-asks"], tiers.unread);
+  assert.ok(tiers.unread < tiers.run);
+
+  const { order } = syncRailOrder(pages, {}, {}, 0);
   assert.deepEqual(
-    sections[0].pages.map((p) => p.page_key),
-    ["a", "b"],
+    sections(pages, order).map((s) => [s.id, s.pages.map((p) => p.page_key)]),
+    [
+      ["needs_attention", ["idle-asks", "working-asks", "unread"]],
+      ["working", ["run"]],
+    ],
+  );
+});
+
+test("the agent's rank orders rows within each tier, with rows it left out last", () => {
+  const pages = normalizePages(
+    ["a", "b", "c", "d"].map((key) =>
+      livePage({
+        page_key: key,
+        title: key,
+        on_user_items: [QUESTION],
+        activity: key === "d" ? { state: "running", next_actor: "agent" } : {},
+      }),
+    ),
+    BASE,
+  );
+  const waiting = { on_user: ["w:1"], unread: [] };
+  const order = agentOrder({
+    order: ["d", "c", "a", "c"].map((key) => ({
+      page_key: key,
+      title: key,
+      why: key,
+      waiting,
+    })),
+  });
+  // A repeated row keeps its first place.
+  assert.equal(order.c.rank, 1);
+  const { order: railOrder } = syncRailOrder(pages, {}, {}, 0);
+  // `d` ranks first, but its agent is working, so it follows the idle sessions.
+  assert.deepEqual(
+    sections(pages, railOrder, order)[0].pages.map((p) => p.page_key),
+    ["c", "a", "b", "d"],
+  );
+});
+
+test("a new row places at once; a tier change waits while the move is held", () => {
+  const asks = (key) =>
+    livePage({ page_key: key, title: key.toUpperCase(), on_user_items: [QUESTION] });
+  const first = normalizePages(
+    [asks("a"), livePage({ page_key: "b", title: "B" })],
+    BASE,
+  );
+  const s1 = syncRailOrder(first, {}, {}, 0);
+  assert.equal(s1.order.a.band, "needs_attention");
+  assert.equal(s1.order.b.band, "quiet");
+
+  // `a` is answered, `b` asks, and `c` arrives asking, while the reader is in the sidebar.
+  const next = normalizePages(
+    [livePage({ page_key: "a", title: "A" }), asks("b"), asks("c")],
+    BASE,
+  );
+  const held = syncRailOrder(next, {}, s1.order, s1.seq, true);
+  assert.deepEqual(held.order.a, s1.order.a);
+  assert.deepEqual(held.order.b, s1.order.b);
+  assert.equal(held.order.c.band, "needs_attention");
+  const heldSections = sections(next, held.order);
+  assert.deepEqual(
+    heldSections.map((s) => [s.id, s.pages.map((p) => p.page_key), s.count]),
+    [
+      ["needs_attention", ["a", "c"], 1],
+      ["quiet", ["b"], 0],
+    ],
   );
 
-  // Moving to `b` settles `a` down to quiet.
-  const s3 = settleRailDemotions(updated, {}, s2.order, s2.seq, "b");
-  assert.equal(s3.order.a.band, "quiet");
-  assert.equal(s3.order.b.band, "needs_attention");
+  // Once the reader leaves, both moves apply; a later-moved row joins its tier's end.
+  const released = syncRailOrder(next, {}, held.order, held.seq);
+  assert.equal(released.order.a.band, "quiet");
+  assert.deepEqual(
+    sections(next, released.order).map((s) => [s.id, s.pages.map((p) => p.page_key)]),
+    [
+      ["needs_attention", ["c", "b"]],
+      ["quiet", ["a"]],
+    ],
+  );
+});
+
+test("waitingChanged answers the cases order.py answers too", () => {
+  for (const { name, before, after, changed } of WAITING_CASES) {
+    assert.equal(
+      waitingChanged(before ?? undefined, after ?? undefined),
+      changed,
+      name,
+    );
+  }
+});
+
+test("a row shows the agent's reason until what waits on the user there changes", () => {
+  const [page] = normalizePages(
+    [
+      livePage({
+        on_user_items: [QUESTION],
+        unread_threads: [{ id: "t1", title: "T" }],
+        activity: { state: "running", detail: "running pytest", next_actor: "agent" },
+      }),
+    ],
+    BASE,
+  );
+  const read = waitingOn(page);
+  const order = agentOrder({
+    order: [
+      {
+        page_key: page.page_key,
+        title: page.title,
+        why: "Unblocks the push",
+        waiting: read,
+      },
+    ],
+  });
+  assert.equal(agentReason(page.page_key, order, read), "Unblocks the push");
+  // Reading the thread keeps the reason; a new question hides it.
+  assert.equal(
+    agentReason(page.page_key, order, { ...read, unread: [] }),
+    "Unblocks the push",
+  );
+  assert.equal(
+    agentReason(page.page_key, order, { ...read, on_user: ["w:1", "w:2"] }),
+    null,
+  );
+  // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
+  assert.equal(agentReason(page.page_key, order, { on_user: [], unread: [] }), null);
+  assert.equal(agentReason("other", order, read), null);
+
+  // The reason stands in for a running agent's status line, not for a terminal question.
+  assert.deepEqual(rowSubtitle(page, "attention", "Unblocks the push"), {
+    text: "Unblocks the push",
+    voice: "agent",
+    tone: "default",
+    reason: true,
+  });
+  const [terminal] = normalizePages(
+    [livePage({ activity: { state: "running", reason: "terminal" } })],
+    BASE,
+  );
+  assert.equal(rowSubtitle(terminal, "attention", "Unblocks the push").tone, "danger");
 });
 
 test("park expires automatically when the page's signature changes", () => {

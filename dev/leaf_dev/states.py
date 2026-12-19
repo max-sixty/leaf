@@ -3900,69 +3900,114 @@ def deck_card_by_keyboard(page: Page) -> None:
     settle(page)
 
 
-def fleet_row_marks(page: Page) -> None:
-    """Fleet's rail listing three other live pages with unread threads, whose rows end
-    in each mark of what waits on the user: a question in the terminal, an On Me count,
-    and nothing. The pages are a fixture listing, which the page reads once its news
-    names a listing (state-feed.js, `hearPages`), each framed as a blank document."""
-    origin = page.evaluate("location.origin")
+def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
+    """One row of a fixture listing of Fleet's other live pages, as `/api/pages` serves
+    it, framed as a blank document (`serve_fleet_listing`)."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
+    return {
+        "page_key": key,
+        "url": f"{origin}/fleet-listing/{key}",
+        "title": title,
+        "session_cwd": f"/Users/max/workspace/aviary.{key}",
+        "agent": agent,
+        "activity": {
+            "presence": "here",
+            "state": "waiting",
+            "reason": None,
+            "next_actor": "user",
+            "detail": "",
+            "observed": "",
+            "observed_kind": None,
+            "counts": {"running": 0, "waiting": 0, "stalled": 0, "undelivered": 0},
+            "ts": an_hour_ago,
+            "next_transition_at": None,
+            **activity,
+        },
+        "on_user_items": [
+            {
+                "id": f"w:{n}",
+                "kind": "widget",
+                "title": None,
+                "target": None,
+                "thread": None,
+            }
+            for n in range(on_user)
+        ],
+        "threads": {"open": unread, "unread": unread},
+        "unread_threads": [{"id": f"t{n}", "title": None} for n in range(unread)],
+    }
 
-    def listed(key, title, agent, on_user, unread, **activity):
-        return {
-            "page_key": key,
-            "url": f"{origin}/fleet-row-marks/{key}",
-            "title": title,
-            "session_cwd": f"/Users/max/workspace/aviary.{key}",
-            "agent": agent,
-            "activity": {
-                "presence": "here",
-                "state": "waiting",
-                "reason": None,
-                "next_actor": "user",
-                "detail": "",
-                "observed": "",
-                "observed_kind": None,
-                "counts": {"running": 0, "waiting": 0, "stalled": 0, "undelivered": 0},
-                "ts": an_hour_ago,
-                "next_transition_at": None,
-                **activity,
-            },
-            "on_user_items": [
-                {
-                    "id": f"w:{n}",
-                    "kind": "widget",
-                    "title": None,
-                    "target": None,
-                    "thread": None,
-                }
-                for n in range(on_user)
-            ],
-            "threads": {"open": unread, "unread": unread},
-            "unread_threads": [{"id": f"t{n}", "title": None} for n in range(unread)],
-        }
 
-    pages = [
-        listed(
-            "baffles", "Fit the squirrel baffles", "Claude", 0, 1, reason="terminal"
-        ),
-        listed("importer", "Cut the importer over", "Claude", 2, 1),
-        listed("survey", "Feeder survey notes", "Codex", 0, 2, state="done"),
-    ]
+def route_fleet_listing(page: Page, pages: list[dict]) -> None:
+    """Has Fleet read `pages` as the machine's other live pages. Its news names the
+    listing by its encoding, as the server's names a listing by its digest
+    (`presence.pages_reading`), so Fleet reads it again once a later call routes
+    another."""
+    listing = json.dumps(pages, sort_keys=True)
 
     def news_names_listing(route):
         response = route.fetch()
-        route.fulfill(response=response, json=response.json() | {"pages": "fixture"})
+        route.fulfill(response=response, json=response.json() | {"pages": listing})
 
     page.route("**/api/news*", news_names_listing)
     page.route("**/api/pages*", lambda route: route.fulfill(json=pages))
     page.route(
-        "**/fleet-row-marks/**",
+        "**/fleet-listing/**",
         lambda route: route.fulfill(body="<!doctype html>", content_type="text/html"),
     )
+
+
+def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
+    """Reloads Fleet reading `pages` as the machine's other live pages."""
+    route_fleet_listing(page, pages)
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
     expect(page.locator(".lf-fleet-row")).to_have_count(len(pages))
+
+
+def fleet_row_marks(page: Page) -> None:
+    """Fleet's rail listing three other live pages with unread threads, whose rows end
+    in each mark of what waits on the user: a question in the terminal, an On Me count,
+    and nothing."""
+    origin = page.evaluate("location.origin")
+    pages = [
+        fleet_row(
+            origin,
+            "baffles",
+            "Fit the squirrel baffles",
+            "Claude",
+            0,
+            1,
+            reason="terminal",
+        ),
+        fleet_row(origin, "importer", "Cut the importer over", "Claude", 2, 1),
+        fleet_row(origin, "survey", "Feeder survey notes", "Codex", 0, 2, state="done"),
+    ]
+    serve_fleet_listing(page, pages)
+
+
+def fleet_agent_listing(origin: str) -> list[dict]:
+    """The listing the example's `fleet-order` data orders (`fleet.data.json`): two
+    sessions idle until the user answers, one whose agent works with a question
+    waiting, one with only unread threads, and one working with nothing waiting."""
+    working = {"state": "running", "next_actor": "agent"}
+    return [
+        fleet_row(origin, "release", "Ship the importer release", "Claude", 1, 0),
+        fleet_row(origin, "schema", "Schema review", "Codex", 1, 0, **working),
+        fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="done"),
+        fleet_row(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
+        fleet_row(
+            origin, "docs", "Docs sweep", "Codex", 0, 0, detail="Rewording", **working
+        ),
+    ]
+
+
+def fleet_agent_order(page: Page) -> None:
+    """Fleet's rail ordered by its agent: sessions idle until the user answers above
+    the one whose agent works, each group in the agent's rank, and each row in Needs
+    attention with the agent's reason as its second line."""
+    origin = page.evaluate("location.origin")
+    serve_fleet_listing(page, fleet_agent_listing(origin))
 
 
 @dataclass(frozen=True)
@@ -3983,6 +4028,7 @@ class State:
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
     State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
     State(
         "dynamic-request-preview",
         "dynamic-widgets",

@@ -593,82 +593,6 @@ def restart_under_another_runtime(page, serve, answer=None):
     page.unroute("**/registry.json")
 
 
-def reload_in_a_row(page, serve, waits, slow=()):
-    """Reloads Leaf asks for in a row: the tab's server restarted under another Leaf
-    (`answer_as_another_runtime`), and so did the server each of the documents the
-    first reloads bring first hears from, so each reloads too, while its arrival still
-    waits for its first answer and so before it has put the user back. `waits` runs
-    one step in each of those documents while it waits, so there is one reload more
-    than steps. `slow` numbers those documents, from 1, whose startup stays held
-    before anchoring becomes ready (by holding `/icon.svg`, as a widget slow to
-    upgrade also holds `startPage` in `leaf.ts`). Returns once the last reload has
-    landed."""
-    reloads = {"count": 0}
-    replaced = {"documents": 0}
-    # The answers each document the reloads bring asks for, by its number from 1, held
-    # until it has taken its step; from then on its answers go out as it asks.
-    held = {}
-    released = {"through": 0}
-
-    # Each reload asks for a new document; a rename of the entry the page makes is no
-    # new document.
-    def navigated(request):
-        if request.is_navigation_request() and request.frame == page.main_frame:
-            replaced["documents"] += 1
-
-    def answer(route):
-        response = route.fetch()
-        route.fulfill(
-            response=response,
-            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
-        )
-
-    # A document's probe of its source, the registry at the server's root, settles
-    # that the runtime moved on, and the document reloads; every other answer to a
-    # document still to take a step waits, its own layer's registry among them.
-    def another_runtime(route):
-        if reloads["count"] > len(waits):
-            route.continue_()
-            return
-        if urlsplit(route.request.url).path == "/registry.json":
-            answer(route)
-            reloads["count"] += 1
-        elif released["through"] < replaced["documents"] == reloads["count"]:
-            held.setdefault(replaced["documents"], []).append(route)
-        else:
-            answer(route)
-
-    def hold_icon(route):
-        if replaced["documents"] not in slow:
-            route.continue_()
-
-    page.on("request", navigated)
-    page.route("**/api/**", another_runtime)
-    page.route("**/registry.json", another_runtime)
-    if slow:
-        page.route("**/icon.svg", hold_icon)
-    with page.expect_navigation(wait_until="commit"):
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-        )
-    for document, wait in enumerate(waits, start=1):
-        waiting = held.setdefault(document, [])
-        holding(page, waiting, 1, "the arriving document's first answer")
-        page.wait_for_function("() => document.readyState !== 'loading'")
-        wait()
-        with page.expect_navigation(wait_until="commit"):
-            released["through"] = document
-            while waiting:
-                answer(waiting.pop(0))
-    wait_until_ready(page)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    if slow:
-        page.unroute("**/icon.svg")
-    page.remove_listener("request", navigated)
-
-
 def test_the_options_chosen_in_a_select_ride_a_reload(browser, serve):
     """The option the user chose in the page's own select, and the several they chose
     in a select that takes many, come back after a reload Leaf asks for, as the words
@@ -1225,6 +1149,14 @@ def test_a_reload_leaf_asked_for_that_the_page_s_prompt_holds_leaves_it_taking_t
     expect(who).to_have_value("Ada Lovelace")
 
 
+def check_interrupted_script(page, url):
+    """Firefox can warn when a reload cancels the script the test is holding."""
+    for problem in take_browser_errors(page):
+        assert is_problem(
+            problem, f"Loading failed for the <script> with source “{url}”"
+        ), problem
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
     request, serve, engine
@@ -1254,6 +1186,7 @@ def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
             )
         holding(page, held, 1, "the page's script")
+        interrupted = held[0].request.url
         expect(page.locator("#town")).to_have_value("Paris")
         page.locator("#town").click()
         page.reload(wait_until="commit")
@@ -1261,8 +1194,7 @@ def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
     wait_until_ready(page)
     expect(page.locator("#town")).to_have_value("Paris")
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
-    # Firefox says the script it was holding failed to load as the page left.
-    take_browser_errors(page)
+    check_interrupted_script(page, interrupted)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2367,19 +2299,14 @@ def scroll_away(page):
     page.wait_for_function("window.__lfWheeled === true")
 
 
-def reload_with_its_answers_held(page, serve, anchored=True):
-    """A reload Leaf asks for, as a server restarted under another Leaf causes, whose
-    document then waits on the server's answers, as on a slow server, with its runtime
-    started and, where `anchored`, the page's words anchored, so the document records
-    where the user is as it goes. Returns `release(again, then)`: `then()` runs, as a
-    reload the user asks for, say, and the document's waiting requests are answered, as
-    are those it makes from then on, as another Leaf would answer them where `again`,
-    which has it reload once more as Leaf asks; it returns once the document then
-    standing is ready, or at once where `presents` is false, as for a page that
-    reported a fault of its own."""
+def reload_with_its_answers_held(page, serve, *, hold_script=False):
+    """Hold the first answers to the document a runtime change brings. Wait for
+    anchoring unless the test asks to hold the page's script before anchoring.
+    Call release(again=True) to have the answers ask for a second reload. Otherwise
+    run then() before allowing the server to answer normally."""
     documents = {"count": 0, "again": False, "released": False}
     held = []
-    held_icons = []
+    scripts = []
 
     def navigated(request):
         if request.is_navigation_request() and request.frame == page.main_frame:
@@ -2404,32 +2331,22 @@ def reload_with_its_answers_held(page, serve, anchored=True):
         else:
             route.continue_()
 
-    def hold_icon(route):
-        if documents["count"] == 1 and not documents["released"]:
-            held_icons.append(route)
-        else:
-            route.continue_()
-
     page.on("request", navigated)
     page.route("**/api/**", answer)
     page.route("**/registry.json", answer)
-    if not anchored:
-        page.route("**/icon.svg", hold_icon)
+    if hold_script:
+        page.route("**/held.js", scripts.append, times=1)
     with page.expect_navigation(wait_until="commit"):
         append_carried_log_record(
             serve.page_dir,
             {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
         )
     holding(page, held, 1, "the arriving document's first answer")
-    if anchored:
-        startup_readiness.anchoring_is_ready.wait(page)
-    else:
-        # The panel mounts in the task that begins the document's arrival (leaf.js),
-        # while holding `/icon.svg` holds the page's presentation, so its scripts, and
-        # anchoring with them, wait (records/leaf-root.js, `runHeadScripts`).
-        holding(page, held_icons, 1, "the arriving document's startup icon")
-        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
+    if hold_script:
+        holding(page, scripts, 1, "the arriving document's page script")
         assert not startup_readiness.anchoring_is_ready(page)
+    else:
+        startup_readiness.anchoring_is_ready.wait(page)
 
     def answer_held(again):
         for route in held:
@@ -2437,14 +2354,8 @@ def reload_with_its_answers_held(page, serve, anchored=True):
                 another(route) if again else route.continue_()
             except Exception:
                 pass
-        if not again:
-            for route in held_icons:
-                try:
-                    route.continue_()
-                except Exception:
-                    pass
 
-    def release(again, then=lambda: None, presents=True):
+    def release(again, then=lambda: None):
         documents["again"] = again
         documents["released"] = True
         then()
@@ -2453,12 +2364,12 @@ def reload_with_its_answers_held(page, serve, anchored=True):
                 answer_held(True)
         else:
             answer_held(False)
-        if presents:
-            wait_until_ready(page)
+        wait_until_ready(page)
+        if scripts:
+            scripts[0].continue_()
+            check_interrupted_script(page, scripts[0].request.url)
         page.unroute("**/api/**")
         page.unroute("**/registry.json")
-        if not anchored:
-            page.unroute("**/icon.svg")
         page.remove_listener("request", navigated)
 
     return release

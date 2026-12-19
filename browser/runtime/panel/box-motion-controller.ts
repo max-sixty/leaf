@@ -212,9 +212,8 @@ export function createBoxMotionController({
   let capturedRow: number | null = null;
   let boxMotion: Animation | null = null;
   const innerMotions: Animation[] = [];
-  let sending = false;
   // A send's wait for its rendering to settle, which a newer send or the box going
-  // withdraws.
+  // withdraws; the box is sending while it waits.
   let unsettle: (() => void) | null = null;
 
   let roomFrame = 0;
@@ -486,11 +485,9 @@ export function createBoxMotionController({
   function streamSend() {
     captureBoxState();
     pendingHeight = "send";
-    sending = true;
     unsettle?.();
     unsettle = afterSettling(() => {
       unsettle = null;
-      sending = false;
       if (pendingHeight === "send") playPendingHeight({ includeSend: true });
     });
   }
@@ -819,7 +816,7 @@ export function createBoxMotionController({
     fadeMs,
     gestureLeaf,
     streamSend,
-    isSending: () => sending,
+    isSending: () => unsettle !== null,
     captureHeight,
     playPendingHeight,
     extendViewMotion,

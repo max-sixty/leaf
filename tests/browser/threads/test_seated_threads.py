@@ -1293,16 +1293,18 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     )
     told(page)
     expect(inline).to_have_count(0)
+    # Start at the file heading. Firefox won't scroll to the fixed marker
+    # anchored to it, and the line the thread will return to is still far below.
+    page.locator("lf-diff summary").scroll_into_view_if_needed()
+    rendered(page)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
+    expect(marker).to_be_in_viewport()
     if focus_route == "close":
         marker.click()
         close = page.locator(".lf-margin-preview-close")
         close.focus()
         expect(close).to_be_focused()
     else:
-        # `told` waits only for the state, and the margin row it brought stays hidden,
-        # so unfocusable, until layout places it (annotation-theme.css).
-        expect(marker).to_be_visible()
         marker.focus()
         expect(marker).to_be_focused()
     # Without a scroll, the seat would stand below the window.

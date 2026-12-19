@@ -227,10 +227,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
-
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
@@ -1144,7 +1140,7 @@ export function createResponseSurface({
     letGoOfBox,
     takeDownBox,
     createComment,
-      drawingEdits,
+    drawingEdits,
   });
 
   // Touch handles and browser selection commands do not owe the page a mouseup or keyup.

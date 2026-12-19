@@ -705,7 +705,10 @@ export function createFieldController({
       // A notice passing over the thread's field offers its press at the field's end,
       // as over the page's (field-readings.js, `end`).
       enters: endShown(reading.end),
-      reopens: reading.end !== null && typeof reading.end !== "string" && "reopens" in reading.end,
+      reopens:
+        reading.end !== null &&
+        typeof reading.end !== "string" &&
+        "reopens" in reading.end,
       pips: reading.pips,
       closed: modeHolds(get),
       marks,

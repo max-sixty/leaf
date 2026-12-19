@@ -536,7 +536,8 @@ const PrimaryReaderMount = Mount.makeStream(
         let authoritative = readingNow();
         const owe = (fromReading = false) => {
           owed ??= { ends: [claims.hold({ region: true })], keep: null };
-          if (fromReading && readingNow() !== authoritative) owed.keep ??= holdUserPlace();
+          if (fromReading && readingNow() !== authoritative)
+            owed.keep ??= holdUserPlace();
         };
         const settleOwed = ({ ends, keep }: Owed) => {
           keep?.();
@@ -568,7 +569,8 @@ const PrimaryReaderMount = Mount.makeStream(
           };
           const now = registry.get(reading);
           painted = (
-            (now && presentation?.paint(now, drawn)) ?? Promise.resolve()
+            (now && presentation?.paint(now, drawn)) ??
+            Promise.resolve()
           ).then(
             () => {
               if (next) carried = next;
@@ -580,7 +582,9 @@ const PrimaryReaderMount = Mount.makeStream(
               throw error;
             },
           );
-          void painted.catch((error: unknown) => reportFault("Presentation failed", error));
+          void painted.catch((error: unknown) =>
+            reportFault("Presentation failed", error),
+          );
           return painted;
         };
         const paintAgain = () => {

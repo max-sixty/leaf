@@ -275,8 +275,6 @@ test("a domain-scoped wait retires when its value is superseded in the same publ
   await older.ready;
 });
 
-const flushed = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 test("region readiness observes completion and same-publication replacement without other domains", async () => {
   const { coordinator } = setup();
   const publication = coordinator.begin();

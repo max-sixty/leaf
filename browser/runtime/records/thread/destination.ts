@@ -471,7 +471,7 @@ export function createThreadDestinations({
     const moved = now?.key === thread?.key && now?.at !== "primary";
     const primary =
       !page && !moved && thread && presentation?.owner.isConnected
-        ? presentation.reader.destination(thread.key, addressedPart(thread, id, part))
+        ? presentation.reader.destination(thread, addressedPart(thread, id, part))
         : null;
     const candidates = [
       primary,
@@ -680,7 +680,7 @@ export function createThreadDestinations({
       async function taken(ready: PromiseLike<void> | null) {
         if (ready) await whileCurrent(ready);
         if (!mayPresent()) return null;
-        const destination = selected.reader.destination(thread.key, request);
+        const destination = selected.reader.destination(thread, request);
         if (destination === null) return null;
         if (
           !(destination instanceof Element) ||
@@ -710,7 +710,7 @@ export function createThreadDestinations({
         const reached = await whileCurrent(
           arrive(
             () => {
-              const current = selected.reader.destination(thread.key, request);
+              const current = selected.reader.destination(thread, request);
               return (
                 current && {
                   where: current,
@@ -739,7 +739,7 @@ export function createThreadDestinations({
           );
         if (!mayPresent()) return null;
         departure?.commit();
-        return selected.reader.destination(thread.key, request);
+        return selected.reader.destination(thread, request);
       }
     }
     // The page's own drawings of the thread: its outlet or seat, a preview. Its
@@ -805,9 +805,8 @@ export function createThreadDestinations({
       };
       // A seat placement gives the thread draws it in a task after the reading that
       // gives it, as after the send that started it (`seatDraws`).
-      const seatId = thread?.id ?? id;
-      if (!seated() && readAtom(seatedThreadsAtom).has(seatId) && runSeat) {
-        await runSeat(seatDraws(seatId, "thread"));
+      if (!seated() && runSeat) {
+        await runSeat(seatDraws(thread?.id ?? id, "thread"));
         if (!mayPresent()) return null;
       }
       if (seated()) return openSurface();
@@ -1012,10 +1011,17 @@ export function createThreadDestinations({
       return { part: "thread", node };
     return replyIsEditing(readAtom, key) ? { part: "writing" } : null;
   };
-  // A seat taking a thread draws it in a later task than the reading that gives it.
+  // A seat taking a thread draws it in a later task than the reading that gives it:
+  // this waits while a seat takes the thread `id` and hasn't drawn it.
   const seatDraws = (id: string, part: Standing["part"]) =>
     Stream.runForEachWhile(
-      Atom.toStream(Atom.make((get) => surfaceFocusTarget(get, id, { part }) === null)),
+      Atom.toStream(
+        Atom.make(
+          (get) =>
+            get(seatedThreadsAtom).has(id) &&
+            surfaceFocusTarget(get, id, { part }) === null,
+        ),
+      ),
       (undrawn) => Effect.succeed(undrawn),
     );
   // The user lands in the page's drawing of the thread on the part they stood on: on the
@@ -1243,31 +1249,34 @@ export function createThreadDestinations({
       );
     }),
   ).pipe(
-    Layer.merge(Layer.effectDiscard(
-    Atom.toStream(readingAtom).pipe(
-      Stream.zipWithPrevious,
-      Stream.map(workFor),
-      Stream.filter((work) => work !== null),
-      // Every change of the opening ends work still waiting on its view, and so does
-      // the user going on with another thread.
-      Stream.switchMap((work) =>
-        Stream.fromEffect(
-          work.pipe(
-            Effect.catchCause((cause) =>
-              Effect.sync(() => {
-                if (!Cause.hasInterruptsOnly(cause))
-                  getService(ServerClient).reportPageError(
-                    Cause.squash(cause),
-                    "Carrying a thread failed",
-                  );
-              }),
+    Layer.merge(
+      Layer.effectDiscard(
+        Atom.toStream(readingAtom).pipe(
+          Stream.zipWithPrevious,
+          Stream.map(workFor),
+          Stream.filter((work) => work !== null),
+          // Every change of the opening ends work still waiting on its view, and so does
+          // the user going on with another thread.
+          Stream.switchMap((work) =>
+            Stream.fromEffect(
+              work.pipe(
+                Effect.catchCause((cause) =>
+                  Effect.sync(() => {
+                    if (!Cause.hasInterruptsOnly(cause))
+                      getService(ServerClient).reportPageError(
+                        Cause.squash(cause),
+                        "Carrying a thread failed",
+                      );
+                  }),
+                ),
+              ),
             ),
           ),
+          Stream.runDrain,
+          Effect.forkScoped({ startImmediately: true }),
         ),
       ),
-      Stream.runDrain,
-      Effect.forkScoped({ startImmediately: true }),
-    ))),
+    ),
     // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js,
     // `seatLayer`): a seat that lets go of a thread the user writes in takes their box in
     // the draw that moved it, and they go on in the card or the panel in that task, so

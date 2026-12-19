@@ -64,7 +64,7 @@ import { placeAgain } from "./anchor-placement.js";
  *  which widgets a message draws; and the surface context (inline.js,
  *  `surfaceContext`). Before the page has read the log, an epoch with no thread draws
  *  the same line about waiting, and such epochs leave the collection as it was. */
-export const readerReading = (get          , parts                      ) => ({
+const readerReading = (get          , parts                      ) => ({
   collection: get(threadCollectionAtom),
   parts,
   held: get(readerHoldsAtom),

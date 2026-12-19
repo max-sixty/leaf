@@ -778,12 +778,11 @@ const AlreadyResolved = Command.make(
 );
 /** Resolves or reopens the thread as `press`, a press of its resolution on the surface
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
- *  holds, then resolves or reopens it, landing the user where the surface takes them (`landing`),
- *  as the floating panel's view does (panel-thread-controller.ts), else in the
- *  thread's card `node` as the card lands them. A press the panel's field end makes,
- *  outside any view, resolves or reopens through it too (panel/field-controller.ts,
- *  `reopenPress`). */
-export function pressResolution(
+ *  holds, then resolves or reopens it, and says the gesture's attempt, whose landing
+ *  takes the user where the surface takes them (`landing`), as the floating panel's view
+ *  does (panel-thread-controller.ts), else into the thread's card `node` as the card
+ *  lands them (folding.ts, `landResolution`). */
+function pressResolution(
   {
     key,
     id,

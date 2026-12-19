@@ -541,7 +541,10 @@ function createApplication({
         );
       return getService(StateApplication).runSerialized(async () => {
         const dependents = ledger.refuse(entry, cover);
-        drawnAnswers([entry.event.attempt, ...dependents.map(({ attempt }) => attempt)]);
+        drawnAnswers([
+          entry.event.attempt,
+          ...dependents.map(({ attempt }) => attempt),
+        ]);
         return dependents;
       });
     },

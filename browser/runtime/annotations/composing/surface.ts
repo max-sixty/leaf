@@ -200,11 +200,7 @@ type Placement = ReturnType<typeof createFloatingResponsePlacement>;
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
 type ResponseOptions = Pick<
   AnchoredCommentBoxOptions,
-  | "setReact"
-  | "designModeActive"
-  | "openPageThread"
-  | "createComment"
-  | "drawingEdits"
+  "setReact" | "designModeActive" | "openPageThread" | "createComment" | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
   threadHere: ThreadDestinations["threadHere"];
@@ -1144,7 +1140,7 @@ export function createResponseSurface({
     letGoOfBox,
     takeDownBox,
     createComment,
-      drawingEdits,
+    drawingEdits,
   });
 
   // Touch handles and browser selection commands do not owe the page a mouseup or keyup.

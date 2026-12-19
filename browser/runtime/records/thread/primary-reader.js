@@ -6,7 +6,7 @@
    part's news or words, and the user arriving in a part (`paintAgain`). */
 import { Atom, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { threadKey } from "../../state/thread/model.js";
-import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
+import { threadCollectionAtom } from "./state.js";
 import { randomId } from "../../base/ids.js";
 import { documentRuntimeFor } from "../../base/effect-runtime.js";
 import {
@@ -31,7 +31,6 @@ import { ReplyBox } from "./reply-box.js";
 import { landSend, SendFootSchema,               } from "./reply-landing.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { keeps } from "../../lib/keeps.js";
-import { readAtom } from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { elementById } from "../../readings/passages.js";
@@ -806,18 +805,12 @@ export function createPrimaryReader(
       renderedUnder(elementById(id, owner), owner),
     );
   }
-  // The thread `key` names as the reader shows it, else as it stands, as for a reader
-  // that paints no parts, as the floating panel's.
-  const recordOf = (key        ) =>
-    shown.get(key)?.source ?? threadNamed(key, readAtom(threadStateAtom));
-  // The card drawn for the thread `key` names: the one in a whole thread's part, or one
+  // The card drawn for the thread `id` names: the one in a whole thread's part, or one
   // the presentation's view draws itself, as the floating panel's does (card.ts), in the
   // owner's document or a shadow tree its view lays parts out in.
   const partNodes = () =>
     new Set         ([...views.values()].map((view) => view.node));
-  const cardOf = (key        ) => {
-    const id = recordOf(key)?.id;
-    if (!id) return null;
+  const cardOf = (id        ) => {
     const parts = partNodes();
     for (const tree of treesUnder(owner))
       for (const node of drawnThreadsWithId(tree, id))
@@ -832,22 +825,21 @@ export function createPrimaryReader(
       ),
     );
   };
-  // Where a route lands in the thread `key` names: the message `message` names, the
-  // thread, or its reply box, in the thread's card, else among the parts the reader
-  // draws. A message drawn as no row of its own, as a later reaction or a step of the
-  // agent's work, is reached at its thread (focus.js, `threadFocusDestination`).
+  // Where a route lands in `thread`: the message `message` names, the thread, or its
+  // reply box, in the thread's card, else among the parts the reader draws. A message
+  // drawn as no row of its own, as a later reaction or a step of the agent's work, is
+  // reached at its thread (focus.js, `threadFocusDestination`).
   const destination = (
-    key        ,
+    thread                                           ,
     {
       message = null,
       part = null,
     }                                                 = {},
   ) => {
-    const id = message
-      ? recordOf(key)?.msgs.find((item) => item.key === message)?.id
-      : null;
+    const { key } = thread;
+    const id = message ? thread.msgs.find((item) => item.key === message)?.id : null;
     if (message && !id) return null;
-    const card = cardOf(key);
+    const card = cardOf(thread.id);
     if (card) {
       const node = id ? card.querySelector(messageWithId(id)) : null;
       if (node) return node;

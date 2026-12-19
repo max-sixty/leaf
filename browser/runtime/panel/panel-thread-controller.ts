@@ -8,7 +8,7 @@
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what opening a thread in the view shows
      (`showOpened`), what the view does once the card has drawn (`drawn`), and the head
-     line's resolution (`pressResolution`).
+     line's and the field end's resolution (`resolving`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */

@@ -1795,9 +1795,16 @@ const resolutionPress = (props: FloatingPanelProps, reopen: boolean) => {
   const { threadId = null, threadKey = null } = props.head ?? {};
   return threadId === null || threadKey === null
     ? null
-    : ResolutionPress.make({ key: threadKey, id: threadId, reopen, surface: PANEL }).pipe(
+    : ResolutionPress.make({
+        key: threadKey,
+        id: threadId,
+        reopen,
+        surface: PANEL,
+      }).pipe(
         Command.map((attempt) =>
-          attempt === null ? Component.noop : FloatingPanelMessage.Resolving({ attempt }),
+          attempt === null
+            ? Component.noop
+            : FloatingPanelMessage.Resolving({ attempt }),
         ),
       );
 };
@@ -2213,7 +2220,8 @@ export const FloatingPanelView = Html.component({
         // a card's resolution does (records/thread/card.ts, `ResolutionPress`).
         default: {
           const press =
-            threadHead?.resolution && resolutionPress($.props, threadHead.resolution.reopen);
+            threadHead?.resolution &&
+            resolutionPress($.props, threadHead.resolution.reopen);
           return press ? $.run(press) : $.model;
         }
       }

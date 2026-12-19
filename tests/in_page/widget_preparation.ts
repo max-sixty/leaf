@@ -116,4 +116,3 @@ export function prepareOnMount(id: string, name: string): void {
   work.set(id, underWay(name));
   Object.assign(globalThis, { __heldLocalPresentations: work });
 }
-

@@ -2371,7 +2371,9 @@ def test_a_package_readers_part_growing_above_the_reply_the_user_sent_from_keeps
     write(editor, "Thanks, that reads well.")
     editor.press("Control+Enter")
     holding(page, held, 1, "the reply's admission")
-    expect(workspace.locator(".lf-msg", has_text="Thanks, that reads well.")).to_have_count(1)
+    expect(
+        workspace.locator(".lf-msg", has_text="Thanks, that reads well.")
+    ).to_have_count(1)
     rendered(page)
     before = editor.bounding_box()
     append_carried_log_record(

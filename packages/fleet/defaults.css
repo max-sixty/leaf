@@ -292,6 +292,17 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  /* The page's unread threads, marked as its own leaf button marks them: a dot in the
+   * agent's blue (tokens.css, "Leaf's own marks"), beside the count of what waits on the
+   * user rather than in it. */
+  .lf-fleet-unread {
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    background: var(--lf-accent);
+  }
+
   .lf-fleet-count {
     flex: none;
     display: inline-flex;
@@ -314,11 +325,6 @@ lf-fleet {
   .lf-fleet-count[data-lf-count-kind="stranded"] {
     background: var(--lf-chip);
     color: var(--lf-muted);
-  }
-
-  .lf-fleet-count[data-lf-count-kind="unread"] {
-    background: var(--lf-accent-tint);
-    color: var(--lf-accent);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {

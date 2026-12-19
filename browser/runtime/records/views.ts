@@ -220,18 +220,21 @@ export const viewsLayer = Layer.effect(
       drawn: (shown: boolean) => void,
     ) => {
       const ended = Promise.withResolvers<void>();
-      const keeps = () =>
-        !holder.id || registry.get(lastShownAtom(holder.id)) === memberIdOf(member);
+      // Whether the wait has ended, which it tells `drawn` as it does.
+      const ends = () => {
+        const superseded =
+          (holder.id !== "" &&
+            registry.get(lastShownAtom(holder.id)) !== memberIdOf(member)) ||
+          !member.isConnected;
+        if (!superseded && member.hasAttribute("hidden")) return false;
+        drawn(!superseded);
+        ended.resolve();
+        return true;
+      };
+      if (ends()) return Effect.void;
       return Effect.scoped(
         Effect.gen(function* () {
-          yield* Renderer.onFlush({
-            after: () => {
-              const superseded = !keeps() || !member.isConnected;
-              if (!superseded && member.hasAttribute("hidden")) return;
-              drawn(!superseded);
-              ended.resolve();
-            },
-          });
+          yield* Renderer.onFlush({ after: () => void ends() });
           yield* Effect.promise(() => ended.promise);
         }),
       ).pipe(Effect.forkIn(owner, { startImmediately: true }), Effect.asVoid);
@@ -330,11 +333,9 @@ export const viewsLayer = Layer.effect(
         // drawn yet while another still shows, as one link's travel asks twice, keeps
         // nothing more, and its widget hears it again, so it waits for the same draw.
         if (!from || switching.changes) begin(holder, member, switching, true);
-        if (!member.hasAttribute("hidden") || !following.get(holder))
-          return Promise.resolve();
         const drawn = Promise.withResolvers<void>();
         PubSub.publishUnsafe(hub, { holder, member, drawn });
-        return drawn.promise;
+        return following.get(holder) ? drawn.promise : Promise.resolve();
       },
       reveals: (holder) =>
         Stream.unwrap(

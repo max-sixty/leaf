@@ -5,11 +5,13 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import HELD_FOLD
 from render_harness import (
     FEATURE_GALLERY,
     leaf_page,
     open_page,
     resized,
+    scroll_settled,
     stamp_page,
     wait_for_revision,
 )
@@ -337,3 +339,46 @@ def test_a_pressed_tab_stops_naming_the_key_that_opens_it(browser, serve):
     expect(tab).to_have_attribute("aria-selected", "true")
     rendered(page)
     assert "Enter" not in strip.get_attribute("aria-keyshortcuts")
+
+
+def test_a_link_into_a_tab_lands_while_another_widget_is_still_drawing(
+    browser, serve
+):
+    """A link to a place in a tab the set doesn't show opens the tab and lands on the
+    place once the set has drawn it, however long another widget on the page takes to
+    draw what it opened."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Views",
+                '<h1 id="top">Views</h1>'
+                '<p><a id="to-later" href="#later-note">The later note</a></p>'
+                '<lf-held-fold id="fold"><p>Folded words.</p></lf-held-fold>'
+                '<div style="height:1600px"></div>'
+                '<lf-tabs id="views">'
+                '<lf-tab id="first" label="First"><p>The first view.</p></lf-tab>'
+                '<lf-tab id="later" label="Later"><div style="height:800px"></div>'
+                '<p id="later-note">The later note.</p></lf-tab>'
+                "</lf-tabs>"
+                '<div style="height:1600px"></div>',
+            ),
+            **HELD_FOLD,
+        )
+    )
+    page = open_page(browser, url)
+    # The fold opens, and its widget goes on drawing what it opened.
+    page.evaluate(
+        """() => document.querySelector('#fold [hidden="until-found"]')
+            .dispatchEvent(new Event('beforematch'))"""
+    )
+    page.wait_for_function("typeof window.__drawFold === 'function'")
+    page.click("#to-later")
+    note = page.locator("#later-note")
+    expect(note).to_be_focused()
+    expect(page.locator("#views").get_by_role("tab", name="Later")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    scroll_settled(page)
+    expect(note).to_be_in_viewport()
+    assert page.locator("#fold [data-stand-in]").count() == 1
+

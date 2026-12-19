@@ -19,6 +19,7 @@ close_inner_modal = InPage("tests/in_page/navigation_key_scopes.js", "closeInner
 reopen_staged_popover = InPage("tests/in_page/navigation_key_scopes.js", "reopenStagedPopover")
 hear_arrivals = InPage("tests/in_page/navigation_key_scopes.js", "hearArrivals")
 arrivals_heard = InPage("tests/in_page/navigation_key_scopes.js", "arrivalsHeard")
+follow_shown_focus = InPage("tests/in_page/navigation_key_scopes.js", "followShownFocus")
 answer_keys = InPage("tests/in_page/navigation_key_scopes.js", "answerKeys")
 answer_key_redrawn = InPage("tests/in_page/navigation_key_scopes.js", "answerKeyRedrawn")
 answered_and_ran = InPage("tests/in_page/navigation_key_scopes.js", "answeredAndRan")

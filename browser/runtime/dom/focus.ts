@@ -43,13 +43,19 @@
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
 import { Atom } from "/vendor/effect-ui.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+  type AtomRead,
+} from "../base/state-atom.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
 } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { MODIFIER_KEYS, TAB_STOP, TEXT_BOX } from "./control-selectors.js";
+import { MODIFIER_KEYS, TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import {
   eachRenderedElement,
@@ -385,9 +391,19 @@ function landLabelPress() {
 // user's node away and lands them on another tells no reader they were nowhere
 // between. A script that blurs a node and reads focus at once still finds the user on
 // it; the reading moves a microtask later.
+//
+// The browser's focus can move while the answer stays put: a label press, and a press
+// on what a tab panel holds, stand the user on a node the browser's focus has left or
+// not yet reached. So a write that leaves the answer where it stood moves `focusRead`
+// instead, which the reading of whether the browser shows focus on the user's node
+// follows (`shown`). The `focusin` of a node a label press passes through writes the
+// answer again for that reading.
 const standing = createStateAtom<Element | null>(deepFocus());
+const focusRead = invalidation();
 function locationMoved() {
-  tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
+  tell(() => {
+    if (!standing.set(heldByLabel() ?? standingFor(deepFocus()))) invalidate(focusRead);
+  });
 }
 export const focused = (get: AtomRead, tree: Node | null = null) => {
   const at = get(standing.atom);
@@ -689,24 +705,29 @@ function watchCurrentLocationAround(node: Element | null) {
 }
 
 // Where the user is, where it shows their keyboard focus, or none: the element they are
-// on while the browser shows it as `:focus-visible`, or a text field, which shows its
-// focus however the user arrived, as the platform's own fields do. A closed field's
-// root exposes only its host, which never matches `:focus-visible`
-// (annotations/composing/text-field.js). A frame's host never matches it either, so a
-// frame shows its focus unless a press put the user there or is their latest input in
-// it (`inputInFrame`), as a live sample rings its frame. It is a reading of where the
-// user is and of whether their latest input was a press (`pressLedState`), so a widget
-// follows it through `get`, and a frame's owner asks it what no focus pseudo-class says
-// of a frame. A painter of the page's focus reads it once (`visibleFocus`) in the frame
-// a move or a turn of the input asks for (`onCurrentLocation`, `onPressTurn`).
+// on while it is in a focus state the stylesheet rings (element-marks.css, "Tier 1").
+// That is `:focus-visible`, or, for Leaf's text field, its own `:focus`: a field shows
+// its focus however the user arrived, as the platform's own fields do, and the field's
+// closed root exposes only its host, which never matches `:focus-visible`
+// (annotations/composing/text-field.js). A frame's host never matches `:focus-visible`
+// either, so a frame shows its focus unless a press put the user there or is their
+// latest input in it (`inputInFrame`), as a live sample rings its frame. It is a reading
+// of where the user is, of the browser's focus each time this module reads it
+// (`focusRead`), and of whether their latest input was a press (`pressLedState`), so a
+// widget follows it through `get`, and a frame's owner asks it what no focus
+// pseudo-class says of a frame. A painter of the page's focus reads it once
+// (`visibleFocus`) in the frame a move or a turn of the input asks for
+// (`onCurrentLocation`, `onPressTurn`). Across a label press the browser's focus leaves
+// the node the user stands on, so no ring shows there until the press lands.
 const shown = Atom.make((get) => {
+  get(focusRead);
   const node = focused(get);
   const pressed = get(pressLedState.atom);
   return node &&
     node !== document.body &&
     node !== document.documentElement &&
     (node.matches(":focus-visible") ||
-      node.matches(TEXT_BOX) ||
+      node.matches(`${TEXT_FIELD}:focus`) ||
       (isHTML(node, "iframe") && !pressed))
     ? node
     : null;
@@ -802,11 +823,12 @@ function readFocusEvent(event: Event) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
-  // A node briefly focused during a label press is not a new current location; a
-  // runtime placement during the press ends it, as does focus reaching the label's
-  // control, where the press lands.
+  // A node briefly focused during a label press is not a new current location, so the
+  // reading keeps the user on the held node; a runtime placement during the press ends
+  // it, as does focus reaching the label's control, where the press lands.
   if (heldByLabel()) {
-    if (placing === null && deepFocus() !== labelPress?.label.control) return;
+    if (placing === null && deepFocus() !== labelPress?.label.control)
+      return locationMoved();
     finishLabelPress();
   }
   if (!restoring && !(placing === null && leftClosedLayer(event.relatedTarget)))

@@ -224,7 +224,7 @@ have landed. "Completed items" below lists the PRs.
        unrelated busy widgets and tasks; it waits on the revealed widgets' own regions,
        and travel's `afterDraw` on `ready` (`features/anchor-travel.ts`,
        `scrollToElement`, `scrollToRange`) goes with it.
-     - **F. The panel's head-press hold: done (#PRNUM).** A press on the thread view's
+     - **F. The panel's head-press hold: done (#10308).** A press on the thread view's
        head line holds the view's height as it comes, as every hold of the view does:
        `holdThread` writes it at once, before the draw the press causes, and `syncRoom`
        stays the one writer of the view's height (`panel/box-motion-controller.ts`,

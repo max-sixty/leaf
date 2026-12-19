@@ -410,9 +410,9 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     assert info and info["url"] == url
     # The child claims only after its refusal and bind checks, which is what lets
     # the loop's hooks find the session's pages without a failed start taking one.
-    claim_record_3 = service_model.page_claim(page_dir)
-    assert claim_record_3 is not None
-    assert claim_record_3["id"] == "starter"
+    claim = service_model.page_claim(page_dir)
+    assert claim is not None
+    assert claim["id"] == "starter"
     service = server_model.read_service(page_dir)
     assert service is not None
     assert service["lifetime"] == "session"
@@ -430,6 +430,16 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
     response = urllib.request.urlopen(state)
     assert response.status == 200
     assert response.headers["Leaf-Server"] == service["server_id"]
+
+    # Replacing a running server also takes ownership only after binding.
+    with socket.create_server(("127.0.0.1", 0)) as busy:
+        refused = start_server_command(
+            page_dir, "--port", str(busy.getsockname()[1]), session_id="successor"
+        )
+    assert refused.returncode != 0
+    assert "can't serve" in json.loads(refused.stdout)["error"]
+    assert service_model.page_claim(page_dir) == claim
+    assert server_model.read_service(page_dir) == service
 
 
 def test_server_start_forwards_flags_and_restarts_in_place_on_flag_change(page_dir):

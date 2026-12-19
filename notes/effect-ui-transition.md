@@ -182,7 +182,7 @@ have landed. "Completed items" below lists the PRs.
   3. **Boot and readiness.** Keep an explicit owner for the wait before authored
      scripts run (`records/leaf-root.ts`, `runHeadScripts`), anchoring before upgrade,
      lazy rendering and region completion. Its entries land in this order:
-     - **Startup's waits: done (#PRNUM).** The page's script runner owns the one wait
+     - **Startup's waits: done (#10278).** The page's script runner owns the one wait
        before the page's scripts and the fact that they have run (`runHeadScripts`;
        `state/page-source.ts`, `pageScriptsRan`): it waits for whole-app presentation,
        which counts a seat only once the draw that shows its widget has committed, runs

@@ -285,7 +285,9 @@ function measure(
     new Set(faces.flatMap(({ exposed, frame }) => (exposed ? [] : [frame]))),
   );
   const worn = new Set(faces.flatMap(({ exposed, face }) => (exposed ? [face] : [])));
-  const faceBoxes = new Map(faces.flatMap(({ face, box }) => (box ? [[face, box]] : [])));
+  const faceBoxes = new Map(
+    faces.flatMap(({ face, box }) => (box ? [[face, box]] : [])),
+  );
   // The chips read where each goes, then the placement seats them.
   const chips = new Map<string, Chip>();
   for (const { face, control, binding } of routes) {
@@ -395,13 +397,13 @@ const PlaceChips = Mount.make(
       const marginLaidOut = "lf-margin-layout" satisfies keyof DocumentEventMap;
       document.addEventListener(marginLaidOut, again);
       document.addEventListener(LAYOUT, moved);
-      addEventListener("resize", moved, { passive: true });
+      window.addEventListener("resize", moved, { passive: true });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           for (const end of stop) end();
           document.removeEventListener(marginLaidOut, again);
           document.removeEventListener(LAYOUT, moved);
-          removeEventListener("resize", moved);
+          window.removeEventListener("resize", moved);
           cancelRender(measuring);
           cancelRender(seating);
           homes.place(layer, []);

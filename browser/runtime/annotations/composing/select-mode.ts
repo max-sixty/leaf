@@ -92,7 +92,10 @@ import type { PageReading, Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { Box } from "../../base/box.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
-import type { HintMeasure, HintSessionOptions } from "../../readings/key-badges/hints.js";
+import type {
+  HintMeasure,
+  HintSessionOptions,
+} from "../../readings/key-badges/hints.js";
 
 // Hints are paint only; page search highlights paint through the CSS Custom Highlight
 // Registry (`marks.css`). The floating panel draws the field and match controls in its main row.

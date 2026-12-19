@@ -779,7 +779,7 @@ export type HintMeasure = Readonly<{ drawn: () => void; moved: () => void }>;
    that shows with no home, or a walk onto a chip withheld for want of room, which seats
    the map again with that chip first (`seatHints`, `browsed`). Otherwise, and through a
    scroll, each chip stays in the seat it stands in, and the view draws what it says. */
-const placeHints = <I,>(
+const placeHints = <I>(
   name: string,
   { homes, stale }: Pick<HintState<{ code: string }>, "homes" | "stale">,
   measure: Context.Key<I, HintMeasure>,
@@ -792,11 +792,11 @@ const placeHints = <I,>(
         const scene = yield* measure;
         yield* Renderer.onFlush({ after: scene.drawn });
         const stopScrolls = watchScrollEnds(scene.moved);
-        addEventListener("resize", scene.moved, { passive: true });
+        window.addEventListener("resize", scene.moved, { passive: true });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopScrolls();
-            removeEventListener("resize", scene.moved);
+            window.removeEventListener("resize", scene.moved);
           }),
         );
         yield* Stream.runForEach(Atom.toStream(stale.atom), (again) =>

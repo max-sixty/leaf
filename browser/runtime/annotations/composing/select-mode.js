@@ -94,6 +94,9 @@ import {
 
 
 
+
+
+
 // Hints are paint only; page search highlights paint through the CSS Custom Highlight
 // Registry (`marks.css`). The floating panel draws the field and match controls in its main row.
 const SEARCH_MATCH = "lf-search-match";

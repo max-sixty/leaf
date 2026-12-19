@@ -2663,13 +2663,19 @@ export const followOwn = (get: AtomRead, element: Element) =>
  * an element bearing it comes or goes (`tellReaders`). */
 export const followId = (get: AtomRead, id: string) => followKeys(get, [idKey(id)]);
 /** The element `elementById` finds by `id`, read through a `get` handed it, which
- * follows an element bearing the id coming or going (`followId`). */
+ * follows an element bearing the id coming or going (`followId`). Within `scope` it
+ * follows what is drawn under `scope` too (`followDrawn`): the walk tells no ids inside
+ * Leaf's surfaces, where a thread's view draws a message's widgets, and a widget's place
+ * there draws its `<tag>` anew as it switches views. */
 export const elementByIdWith = (
   get: AtomRead | undefined,
   id: string,
   scope?: Element | null,
 ) => {
-  if (get) followId(get, id);
+  if (get) {
+    followId(get, id);
+    if (scope) followDrawn(get, scope);
+  }
   return elementById(id, scope);
 };
 /** Follows through `get` what the page's filings read, its ids, headings and what names

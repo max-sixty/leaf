@@ -86,7 +86,7 @@ import { emojiChoices, reactionsAt } from "../../state/thread/model.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { Thread } from "../../records/thread/placement.js";
 import type { AnchoredCommentBoxParts } from "./selection.js";
-import type { createCommentTarget } from "./comment-target.js";
+import type { commentTarget } from "./comment-target.js";
 import type { ReactionCommands } from "../reactions.js";
 import {
   advertisesKeys,
@@ -211,7 +211,7 @@ export const anchoredCommentBoxStands = createStateAtom(false);
 // the id each element wears, which the anchored comment box keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
 export const refusedSeats = createStateAtom<ReadonlySet<string>>(new Set());
-type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCommentTarget>>>;
+type RestingTarget = NonNullable<ReturnType<typeof commentTarget>>;
 // The target the box rests beside, the one `c` would open it on, which the response
 // surface decides (surface.js, `letBoxRest`).
 export const restingOn = createStateAtom<RestingTarget | null>(null);

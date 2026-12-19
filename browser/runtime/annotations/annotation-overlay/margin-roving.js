@@ -87,9 +87,7 @@ export function createMarginRoving({
   setOptionsOpen,
   inRetainedContext,
   onEnterCluster,
-  onLeaveCluster,
 }
-
 
 
 
@@ -388,7 +386,6 @@ export function createMarginRoving({
     if (!left) return;
     const row = rowOf(left);
     if (!row || (node && under(node, row.element))) return;
-    onLeaveCluster();
     if (!inRetainedContext(node)) setOptionsOpen(row.entry, false);
   });
 

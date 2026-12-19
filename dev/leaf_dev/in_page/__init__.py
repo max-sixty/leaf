@@ -26,7 +26,8 @@ reaches a runtime module through a loader that imports the module's address on t
 `new URL(path, base).href`, since WebKit resolves a rooted path in such a script against
 the script's own address; the page's import map answers the address with the page's own
 instance. The base is `document.baseURI`, or, in a script that runs on exported pages
-too, the runtime entry the page declares (`watch_runtime`). The loader's return type
+too, the runtime entry the page declares (`watch_runtime`), since an export's import
+map names the runtime under the entry's `leaf:/` address. The loader's return type
 names the module through a type-only namespace import of the same path
 (`import type * as Checks`, `(): Promise<typeof Checks> => …`), which types what the
 script reads of it and lets knip see those reads. A script that is one function runs in a page with no route, by

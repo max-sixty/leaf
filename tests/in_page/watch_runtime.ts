@@ -126,19 +126,18 @@ type Listen = (
   capture?: boolean,
 ) => void;
 
-// Where the page's runtime is served: the address of the entry the page declares, which
-// an exported page gives as `leaf:/leaf.js`, for its import map to answer.
-const runtimeEntry = () => {
-  const declared = entry()?.dataset["lfEntry"];
-  if (!declared) throw new Error("the page declares no runtime entry");
-  return new URL(declared, document.baseURI);
-};
-
 // The page's check API. A script a page runs before its modules resolves a rooted path
 // against its own address in WebKit (`web-inspector://…`), so it imports the module by
-// its whole address, which the page's import map answers with its own instance.
+// its address beside the page's runtime entry, which the page's import map answers with
+// its own instance. A served page's entry shares the page's origin; an export's is
+// `leaf:/leaf.js`, which its import map answers under `leaf:/`.
 const checkApi = (): Promise<typeof Checks> =>
-  import(new URL("/runtime/check-api.js", runtimeEntry()).href);
+  import(
+    new URL(
+      "/runtime/check-api.js",
+      new URL(entry()?.dataset.lfEntry ?? "", location.href),
+    ).href
+  );
 
 // Each name this spells is held to the runtime's own, whose owners it would carry into
 // the page by importing them.

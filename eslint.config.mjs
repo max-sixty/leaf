@@ -1527,7 +1527,7 @@ export default [
         {
           // A script a page runs before its modules can't import a module by its
           // rooted path, which WebKit resolves against the script's own address, so it
-          // imports the page's address of a path it spells out (`pageAddressed`).
+          // imports the full address of a path it spells out (`pageAddressed`).
           selector: `ImportExpression:not(${pageAddressed})`,
           message:
             "Import statically, or before the page's modules through a typed loader of new URL(path, base).href (dev/leaf_dev/in_page/__init__.py).",

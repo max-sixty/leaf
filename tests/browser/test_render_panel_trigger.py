@@ -76,7 +76,8 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     card shadow, mirrors `:state(open)`, keeps `.lf-fp-leaf` pinned while the panel opens
     and closes, exposes `"Close"` while unfolded, returns focus to the page on `c` then a
     single `Escape`, preserves typed drafts, folds on a press elsewhere on the page, and
-    leaves `lf-chrome-rest` untouched."""
+    leaves `lf-chrome-rest` untouched. While folded over an unsent page comment, the leaf
+    wears the grey draft dot and opens Threads, whose field holds the words."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
     page = open_page(browser, url)
     page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
@@ -152,6 +153,18 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     assert editor.evaluate("el => el.value") == "Keep this draft safe"
     page.locator("#pt-intro").click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # Folded, the leaf counts the unsent comment and opens on it.
+    dot = leaf.locator(".lf-fp-news-dot")
+    expect(dot).to_have_attribute("data-lf-drafts", "")
+    expect(leaf).to_have_accessible_name(re.compile(r"^Threads\b.*1 draft unsent"))
+    leaf.click()
+    expect(panel).to_have_attribute("data-lf-open", "threads")
+    expect(editor).to_have_js_property("value", "Keep this draft safe")
+    expect(dot).to_be_hidden()
+    leaf.click()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator("#pt-intro").click()
 
     # Draw mode (`w`) keeps the row visible; pressing `.` must not claim it folded.
     page.keyboard.press("w")
@@ -760,10 +773,13 @@ def test_panel_trigger_menu_comment_on_page_opens_field(browser, serve):
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    # Menu search ranks `Comment on the page` ahead of `About this page`, and Enter runs
-    # it without handing that same Enter to the newly focused editor (`prevented: "stays"`),
+    # With the draft folded away the leaf opens Threads, and Menu is its next tab. Menu
+    # search ranks `Comment on the page` ahead of `About this page`, and Enter runs it
+    # without handing that same Enter to the newly focused editor (`prevented: "stays"`),
     # which would otherwise send the restored draft immediately.
     leaf.click()
+    expect(panel).to_have_attribute("data-lf-open", "threads")
+    page.locator(".lf-fp-controls button", has_text=re.compile(r"^Menu\b")).click()
     expect(menu).to_be_visible()
     page.get_by_role("combobox", name="Search menu").fill("page")
     expect(menu.locator(".lf-fp-item").first).to_have_attribute(

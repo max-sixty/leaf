@@ -131,7 +131,7 @@ export async function typescriptOutputs(directory = root) {
 
 /** Whether `code`, the module `name`, is one this build compiled: its first line starts
  * with the banner naming the TypeScript beside it. */
-export const compiledModule = (name, code) =>
+const compiledModule = (name, code) =>
   String(code).startsWith(banner(sourceOf(name), path.extname(name)));
 
 /** Every compiled module in `directory` that `outputs` doesn't hold: each `.js` whose
@@ -153,41 +153,48 @@ export async function staleCompiledModules(outputs, directory = root) {
 }
 
 /** The error header when a compiled `.js` on disk differs from what its `.ts` compiles to. */
-export const DIVERGED_MESSAGE =
+const DIVERGED_MESSAGE =
   "A compiled module differs from what the TypeScript beside it compiles to. Move any change made in the .js, by hand or by a merge, into the .ts, then run `node build/typescript.mjs`:";
 
-/** Check each compiled module in `outputs` against `directory`, returning orphaned or
- * missing outputs in `stale` and existing outputs that differ in `diverged`. */
-export async function compiledOutputProblems(outputs, directory = root) {
-  const stale = await staleCompiledModules(outputs, directory);
+function readOutput(file) {
+  return readFile(file).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+}
+
+/** Throw with missing or outdated outputs and `orphaned` files under `staleMessage`.
+ * A compiled module that differs from its source gets its own repair instructions. */
+export async function checkGeneratedFiles(
+  outputs,
+  directory,
+  staleMessage,
+  orphaned = [],
+) {
+  const stale = [...orphaned];
   const diverged = [];
   for (const [name, expected] of outputs) {
-    if (!compiledModule(name, expected)) continue;
-    let actual;
-    try {
-      actual = await readFile(path.join(directory, name));
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
+    const actual = await readOutput(path.join(directory, name));
     if (actual?.equals(expected)) continue;
-    if (actual) diverged.push(name);
+    if (actual && compiledModule(name, expected)) diverged.push(name);
     else stale.push(name);
   }
-  return { stale, diverged };
+  const problems = [];
+  if (diverged.length) problems.push(`${DIVERGED_MESSAGE}\n${diverged.join("\n")}`);
+  if (stale.length) problems.push(`${staleMessage}:\n${stale.join("\n")}`);
+  if (problems.length) throw new Error(problems.join("\n\n"));
 }
 
 /** Check that every compiled module matches its TypeScript source and none is
  * orphaned, throwing with the paths that need attention. */
 export async function checkTypescriptOutputs(directory = root) {
   const outputs = await typescriptOutputs(directory);
-  const { stale, diverged } = await compiledOutputProblems(outputs, directory);
-  const problems = [];
-  if (diverged.length) problems.push(`${DIVERGED_MESSAGE}\n${diverged.join("\n")}`);
-  if (stale.length)
-    problems.push(
-      `Missing or orphaned compiled TypeScript outputs; run \`node build/typescript.mjs\`:\n${stale.join("\n")}`,
-    );
-  if (problems.length) throw new Error(problems.join("\n\n"));
+  await checkGeneratedFiles(
+    outputs,
+    directory,
+    "Missing or orphaned compiled TypeScript outputs; run `node build/typescript.mjs`",
+    await staleCompiledModules(outputs, directory),
+  );
 }
 
 /** Write missing or changed compiled outputs in `directory` and remove orphaned ones.
@@ -203,10 +210,7 @@ async function writeTypescriptOutputs(
   const writes = [];
   for (const [name, expected] of outputs) {
     const destination = path.join(directory, name);
-    const existing = await readFile(destination).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
-      return null;
-    });
+    const existing = await readOutput(destination);
     if (existing?.equals(expected)) continue;
     if (!allowOverwrite && existing !== null) {
       const source = path.join(directory, sourceOf(name));

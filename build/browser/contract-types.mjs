@@ -19,7 +19,7 @@
  * does.
  *
  * `protocolSchemas` reads those schemas, with each `state.Record`'s, as one value: the
- * types are generated from it, and `protocol.mjs` compares all but the served state
+ * types are generated from it, and `protocol.mjs` compares logged events and records
  * with the baseline.
  */
 import { execFileSync } from "node:child_process";
@@ -128,15 +128,15 @@ function typeOf(input, referenceName = reference) {
   }
 }
 
-function eventTypes(registry) {
-  const kinds = Object.entries(registry.$events.kinds);
+function eventTypes(events) {
+  const kinds = Object.entries(events.kinds);
+  const owned = new Set(Object.values(events.ownership).flat());
   const records = kinds.map(
     ([kind, { record }]) => `${JSON.stringify(kind)}: ${typeOf(record)};`,
   );
   const browser = kinds
     .filter(([, contract]) => contract.browser)
     .map(([kind, contract]) => {
-      const owned = new Set(Object.values(registry.$events.ownership).flat());
       // Server-owned fields leave every branch of the record, not only its top level:
       // a branch naming one (an edit's `author`) would otherwise put it back.
       const unowned = (schema) => ({
@@ -188,7 +188,7 @@ function eventTypes(registry) {
 // Each page-wide declaration an author writes (`$authored`), with the values the
 // runtime may read from it, so a reader comparing against another value fails to
 // type-check.
-function authoredTypes({ $authored: { allocations } }) {
+function authoredTypes({ allocations }) {
   const table = (declared) =>
     `{ ${Object.entries(declared)
       .map(
@@ -231,15 +231,16 @@ print(json.dumps({"references": leaf_resources(), "records": records, "widget": 
 }
 
 /** Every schema the generated types and the page protocol read (`protocol.mjs`): the
- * kernel event records and browser commands (`$events`), the served state, the
+ * kernel event records and browser commands (`$events`), `$authored`, the served state, the
  * verb (`verbs`), and each `state.Record` with the `since` that numbers its shape. */
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
-  const { $events } = await read("browser/runtime/kernel-registry.json");
+  const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
   const { references, records, widget } = pythonSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
+    authored: $authored,
     served: await read("src/leaf/serving/served_state/state.schema.json"),
     verb: references["leaf:verb"],
     widget,
@@ -314,9 +315,6 @@ async function packageDataTypes(root) {
   return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\n`;
 }
 
-export async function contractTypes(root, { events, served, verb, widget }) {
-  const registry = JSON.parse(
-    await readFile(new URL("browser/runtime/kernel-registry.json", root), "utf8"),
-  );
-  return `/* Generated from kernel-registry.json, state.schema.json and schema.VERB_SCHEMA by build/browser/contract-types.mjs. */\n${eventTypes({ $events: events })}${authoredTypes(registry)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+export async function contractTypes(root, { events, authored, served, verb, widget }) {
+  return `/* Generated from kernel-registry.json, state.schema.json and schema.VERB_SCHEMA by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}${servedTypes(served, verb)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
 }

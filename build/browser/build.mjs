@@ -33,18 +33,16 @@ import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
 import { styleOutputs } from "../styles.mjs";
 import { vendorOutputs, vendorTypePaths } from "../vendor.mjs";
 import {
-  DIVERGED_MESSAGE,
-  compiledModule,
-  compiledOutputProblems,
+  checkGeneratedFiles,
   sourceRoots,
   staleCompiledModules,
   typescriptOutputs,
 } from "../typescript.mjs";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
+const rootURL = new URL("../../", import.meta.url);
+const root = fileURLToPath(rootURL);
 /** The type check's configurations and the declarations of the bundles it reads. */
 const typeRoot = "browser/types";
-const compilerPathsFile = `${typeRoot}/tsconfig.paths.json`;
 
 /** Compiler paths for the rooted URLs the layer serves, with the framework's bundles
  * typed from the packages they bundle. */
@@ -91,7 +89,7 @@ function layout(value, depth, indent = "") {
 }
 
 async function protocolOutputs() {
-  const schemas = await protocolSchemas(new URL("../../", import.meta.url));
+  const schemas = await protocolSchemas(rootURL);
   const baseline = JSON.parse(await readFile(path.join(root, baselineName), "utf8"));
   const held = baselineSchemas(schemas);
   const refused = protocolBreaks(baseline, held);
@@ -100,7 +98,7 @@ async function protocolOutputs() {
       `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json for an event, or move a record's since up by one; then run pnpm run build:browser.`,
     );
   return {
-    contract: await contractTypes(new URL("../../", import.meta.url), schemas),
+    contract: await contractTypes(rootURL, schemas),
     baseline: `${layout(held, 3)}\n`,
   };
 }
@@ -123,24 +121,8 @@ function typecheck() {
   );
 }
 
-async function buildOutputs() {
-  const paths = await compilerPaths();
-  if (!(await readFile(path.join(root, compilerPathsFile))).equals(paths))
-    throw new Error("Stale compiler paths; run pnpm run build:browser");
-  const contractPath = path.join(root, typeRoot, "contract.d.ts");
-  const protocol = await protocolOutputs();
-  if ((await readFile(contractPath, "utf8")) !== protocol.contract)
-    throw new Error("Stale protocol types; run pnpm run build:browser");
-  typecheck();
-
-  const outputs = new Map([
-    [compilerPathsFile, paths],
-    [baselineName, Buffer.from(protocol.baseline)],
-  ]);
-  for (const producer of [styleOutputs, vendorOutputs, typescriptOutputs])
-    for (const [name, bytes] of await producer()) outputs.set(name, bytes);
-  return outputs;
-}
+const staleMessage =
+  "Stale browser output; rebuild it with `pnpm install --frozen-lockfile && pnpm run build:browser`";
 
 const missing = (error) => {
   if (error.code !== "ENOENT") throw error;
@@ -156,9 +138,7 @@ async function ownedDirectories(directory) {
 }
 
 export async function checkOutputs(outputs, directory = root) {
-  // Compiled TypeScript outputs are checked by their owner, distinguishing a diverged
-  // `.js` (hand-edited or merged) from a missing or orphaned one.
-  const { stale, diverged } = await compiledOutputProblems(outputs, directory);
+  const stale = await staleCompiledModules(outputs, directory);
   for (const owned of await ownedDirectories(directory))
     for (const file of await readdir(path.join(directory, owned), {
       recursive: true,
@@ -171,23 +151,15 @@ export async function checkOutputs(outputs, directory = root) {
           .join("/");
         if (!outputs.has(name)) stale.push(name);
       }
-  for (const [name, expected] of outputs) {
-    if (compiledModule(name, expected)) continue;
-    let actual;
-    try {
-      actual = await readFile(path.join(directory, name));
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (!actual?.equals(expected)) stale.push(name);
+  await checkGeneratedFiles(outputs, directory, staleMessage, stale);
+}
+
+async function writeOutputs(outputs) {
+  for (const [name, bytes] of outputs) {
+    const destination = path.join(root, name);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await writeFile(destination, bytes);
   }
-  const problems = [];
-  if (diverged.length) problems.push(`${DIVERGED_MESSAGE}\n${diverged.join("\n")}`);
-  if (stale.length)
-    problems.push(
-      `Stale browser output; rebuild it with \`pnpm install --frozen-lockfile && pnpm run build:browser\`:\n${stale.join("\n")}`,
-    );
-  if (problems.length) throw new Error(problems.join("\n\n"));
 }
 
 async function main(args) {
@@ -199,23 +171,29 @@ async function main(args) {
     return;
   }
   if (args.length > 1 || (args.length && args[0] !== "--check")) throw new Error(usage);
-  if (args[0] !== "--check") {
-    await writeFile(path.join(root, compilerPathsFile), await compilerPaths());
-    const { contract } = await protocolOutputs();
-    await writeFile(path.join(root, typeRoot, "contract.d.ts"), contract);
-  }
-  const outputs = await buildOutputs();
-  if (args[0] === "--check") await checkOutputs(outputs);
+  const check = args[0] === "--check";
+
+  // The type checker reads these two outputs from disk before we build the rest.
+  const { contract, baseline } = await protocolOutputs();
+  const inputs = new Map([
+    [`${typeRoot}/tsconfig.paths.json`, await compilerPaths()],
+    [`${typeRoot}/contract.d.ts`, Buffer.from(contract)],
+  ]);
+  if (check) await checkGeneratedFiles(inputs, root, staleMessage);
+  else await writeOutputs(inputs);
+  typecheck();
+
+  const outputs = new Map([[baselineName, Buffer.from(baseline)]]);
+  for (const producer of [styleOutputs, vendorOutputs, typescriptOutputs])
+    for (const [name, bytes] of await producer()) outputs.set(name, bytes);
+
+  if (check) await checkOutputs(outputs);
   else {
     for (const owned of await ownedDirectories(root))
       await rm(path.join(root, owned), { force: true, recursive: true });
     for (const name of await staleCompiledModules(outputs, root))
       await rm(path.join(root, name));
-    for (const [name, bytes] of outputs) {
-      const destination = path.join(root, name);
-      await mkdir(path.dirname(destination), { recursive: true });
-      await writeFile(destination, bytes);
-    }
+    await writeOutputs(outputs);
   }
 }
 

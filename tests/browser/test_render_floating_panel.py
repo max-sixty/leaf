@@ -7344,9 +7344,10 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
 
 
 def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
-    """Less room over a draft taller than the field's cap lands with the field scrolled to
-    the caret at the draft's end. The bounds the motion lifts end with it, before the
-    field is laid out at the height of the whole draft, which would scroll it to its top."""
+    """Less room over a draft taller than the field's cap keeps the caret at the draft's
+    end in view in every frame, from the first, so the words never drop and jump back. The
+    bounds the motion lifts end with it, before the field is laid out at the height of the
+    whole draft, which would scroll it to its top."""
     page = open_page(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -7365,9 +7366,16 @@ def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
       new MutationObserver(() => {
         if (!panel.hasAttribute('data-lf-expand-motion')) window.landed = box.scrollTop;
       }).observe(panel, {attributeFilter: ['data-lf-expand-motion']});
+      // Hears each size after the field's own observer, as the frame is about to paint.
+      window.hidden = 0;
+      new ResizeObserver(() => {
+        const below = box.scrollHeight - box.clientHeight - box.scrollTop;
+        window.hidden = Math.max(window.hidden, below);
+      }).observe(box);
     }""")
     expand.click()
     settled(page)
+    assert page.evaluate("hidden") <= 1
     assert page.evaluate("landed") > 90
     assert field(page).evaluate("box => box.scrollTop") > 90
 

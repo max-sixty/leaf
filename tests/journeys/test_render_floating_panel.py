@@ -693,8 +693,9 @@ def test_more_room_over_a_scrolled_draft_animates_height_and_backspace_lands_at_
 ):
     """A draft past the field's cap scrolls inside it. Clicking More room animates the
     panel card's height, the field riding it, so the draft stops scrolling once the
-    motion lands, and pasting an image mid-motion completes cleanly. Removing lines below the cap by Backspace lands in one frame with
-    no tween, so active editing never drifts."""
+    motion lands, and pasting an image mid-motion completes cleanly. Less room keeps the
+    draft's end in view as the card shrinks. Removing lines below the cap by Backspace
+    lands in one frame with no tween, so active editing never drifts."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
